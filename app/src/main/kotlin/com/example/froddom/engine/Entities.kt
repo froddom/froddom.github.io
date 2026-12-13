@@ -1,0 +1,135 @@
+package com.example.froddom.engine
+
+import com.example.froddom.domain.Item
+
+/**
+ * The Briar creatures. [windup] is the telegraph time before an attack lands; [attackRange] is how
+ * close they want to be (spitters keep their distance and shoot from it).
+ */
+enum class EnemyType(
+  val displayName: String,
+  val maxHp: Int,
+  val damage: Int,
+  val speed: Float,
+  val radius: Float,
+  val aggroRange: Float,
+  val attackRange: Float,
+  val attackCooldown: Float,
+  val windup: Float,
+  val xp: Int,
+  val lootChance: Float,
+  val isBoss: Boolean = false,
+) {
+  BRIAR_RAT("Briar Thornrat", 34, 5, 3.4f, 0.36f, 6.5f, 0.95f, 1.1f, 0.3f, 12, 0.2f),
+  BRIAR_TOAD("Briar Spittoad", 26, 7, 2.2f, 0.42f, 8.5f, 6.0f, 2.1f, 0.5f, 15, 0.25f),
+  BRIAR_BOAR("Briar Bristleboar", 100, 15, 2.1f, 0.62f, 5.5f, 1.35f, 2.4f, 0.75f, 32, 0.45f),
+  GRIMFANG("Grimfang the Blighted Stoat", 700, 11, 2.7f, 0.8f, 9f, 1.5f, 1.3f, 0.4f, 200, 1f, isBoss = true),
+}
+
+enum class AttackKind { BITE, SPIT, GORE, BLIGHT_SLAM, LUNGE }
+
+enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
+
+/** A telegraphed attack zone shown on the ground before it lands. */
+sealed interface Telegraph {
+  val progress: Float
+  data class Circle(val center: Vec2, val radius: Float, override val progress: Float) : Telegraph
+  data class Line(val from: Vec2, val to: Vec2, val width: Float, override val progress: Float) : Telegraph
+  data class Arc(val center: Vec2, val facing: Float, val radius: Float, val arc: Float, override val progress: Float) : Telegraph
+}
+
+class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
+  var pos: Vec2 = home
+  var hp: Float = type.maxHp.toFloat()
+  var state: AiState = AiState.IDLE
+  var facing: Float = 0f
+  var attackTimer = 0.6f
+  var windupTimer = 0f
+  var pendingAttack: AttackKind? = null
+  var pendingTarget: Vec2 = Vec2.ZERO
+  var stunTimer = 0f
+  var slowTimer = 0f
+  var hitFlash = 0f
+  var wanderTarget: Vec2 = home
+  var wanderTimer = 0f
+  var respawnTimer = 0f
+  var specialTimer = 4f
+  var specialToggle = false
+  var lungeLeft = 0f
+  var lungeDir: Vec2 = Vec2.ZERO
+  var lungeHit = false
+  var animTime = 0f
+
+  val alive: Boolean get() = state != AiState.DEAD
+  val enraged: Boolean get() = type.isBoss && hp < type.maxHp * 0.5f
+
+  fun telegraph(): Telegraph? {
+    if (state != AiState.WINDUP) return null
+    val total = windupTotal()
+    val p = (1f - windupTimer / total).coerceIn(0f, 1f)
+    return when (pendingAttack) {
+      AttackKind.BLIGHT_SLAM -> Telegraph.Circle(pos, BOSS_SLAM_RADIUS, p)
+      AttackKind.LUNGE -> Telegraph.Line(pos, pos + (pendingTarget - pos).normalized() * BOSS_LUNGE_LENGTH, 1.5f, p)
+      AttackKind.GORE -> Telegraph.Arc(pos, facing, BOAR_GORE_RADIUS, 2.2f, p)
+      else -> null
+    }
+  }
+
+  fun windupTotal(): Float {
+    val base = when (pendingAttack) {
+      AttackKind.BLIGHT_SLAM -> 1.2f
+      AttackKind.LUNGE -> 0.9f
+      else -> type.windup
+    }
+    return if (enraged) base * 0.75f else base
+  }
+
+  fun reset() {
+    pos = home; hp = type.maxHp.toFloat(); state = AiState.IDLE; stunTimer = 0f; slowTimer = 0f
+    pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f
+  }
+
+  companion object {
+    const val BOSS_SLAM_RADIUS = 3.2f
+    const val BOSS_LUNGE_LENGTH = 7.5f
+    const val BOAR_GORE_RADIUS = 2.0f
+  }
+}
+
+class Projectile(
+  var pos: Vec2,
+  val vel: Vec2,
+  var range: Float,
+  val radius: Float,
+  val damage: Float,
+  val fromHero: Boolean,
+  val crit: Boolean = false,
+  val source: Enemy? = null,
+) {
+  val hitIds = mutableSetOf<Int>()
+  var dead = false
+}
+
+/** Bramble Hex rune on the ground: slows and ticks damage to enemies inside. */
+class HexField(val pos: Vec2, val radius: Float, var timeLeft: Float, val tickDamage: Float) {
+  var tickTimer = 0f
+}
+
+enum class FxKind { CLEAVE, SLAM, NOVA, DASH, BLINK, LEVEL_UP, HEAL, BOSS_SLAM, DEATH_PUFF }
+
+/** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */
+class Fx(val kind: FxKind, val pos: Vec2, val angle: Float, val radius: Float, val duration: Float) {
+  var age = 0f
+  val progress: Float get() = (age / duration).coerceIn(0f, 1f)
+}
+
+enum class FloatKind { DAMAGE, CRIT, HURT, HEAL, XP, GOLD, INFO }
+
+class FloatingText(val text: String, var pos: Vec2, val kind: FloatKind, val duration: Float = 1.0f) {
+  var age = 0f
+}
+
+/** Something lying on the ground: a gear piece or a pile of gold. */
+class LootDrop(val id: Int, val pos: Vec2, val item: Item?, val gold: Int = 0) {
+  var age = 0f
+}

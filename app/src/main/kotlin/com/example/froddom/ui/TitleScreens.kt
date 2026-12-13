@@ -1,0 +1,214 @@
+package com.example.froddom.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.HeroClass
+import com.example.froddom.domain.HeroProfile
+import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.NameGenerator
+import com.example.froddom.ui.theme.MedievalFont
+import com.example.froddom.ui.theme.Palette
+
+/** Painted dusk-forest backdrop shared by the title and creation screens. */
+@Composable
+fun ForestBackdrop() {
+  Canvas(Modifier.fillMaxSize()) {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF2A1F3D), Color(0xFF5A3A4A), Color(0xFFB0604A))))
+    drawCircle(Color(0xFFFFE3A0), size.height * 0.12f, Offset(size.width * 0.78f, size.height * 0.28f))
+    val layers = listOf(Color(0xFF2A3A24) to 0.55f, Color(0xFF1F2C1A) to 0.68f, Color(0xFF14200F) to 0.8f)
+    layers.forEachIndexed { li, (col, base) ->
+      val path = Path().apply {
+        moveTo(0f, size.height)
+        var x = 0f
+        val step = size.width / (14 + li * 4)
+        var i = 0
+        while (x <= size.width + step) {
+          val peak = size.height * (base - 0.12f - ((i * 37 + li * 11) % 7) * 0.012f)
+          lineTo(x, size.height * base)
+          lineTo(x + step / 2f, peak)
+          x += step
+          i++
+        }
+        lineTo(size.width, size.height)
+        close()
+      }
+      drawPath(path, col)
+    }
+    drawRect(Color(0xFF14200F), Offset(0f, size.height * 0.8f), Size(size.width, size.height * 0.2f))
+  }
+}
+
+@Composable
+fun TitleScreen(saved: HeroState?, onContinue: () -> Unit, onNewHero: () -> Unit) {
+  Box(Modifier.fillMaxSize()) {
+    ForestBackdrop()
+    Column(
+      Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      OutlinedTitle("FRODDOM", 64)
+      Text(
+        "Tales of the Briar Hollow", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Bold,
+        fontSize = 18.sp, maxLines = 1, softWrap = false,
+      )
+      Spacer(Modifier.height(22.dp))
+      if (saved != null) {
+        ParchmentButton(
+          "Continue: ${saved.profile.name} (Lv ${saved.level} ${saved.heroClass.title})", onContinue,
+          Modifier.widthIn(min = 260.dp, max = 420.dp), primary = true,
+        )
+        Spacer(Modifier.height(10.dp))
+      }
+      ParchmentButton(if (saved != null) "New Hero (replaces save)" else "Create Your Hero", onNewHero, Modifier.widthIn(min = 260.dp), primary = saved == null)
+    }
+  }
+}
+
+@Composable
+fun HeroCreationScreen(initialClass: HeroClass, onBack: () -> Unit, onCreate: (String, HeroClass) -> Unit) {
+  BackHandler(onBack = onBack)
+  var heroClass by rememberSaveable { mutableStateOf(initialClass) }
+  var name by rememberSaveable { mutableStateOf(initialClass.defaultName) }
+  var nameEdited by rememberSaveable { mutableStateOf(false) }
+  val focus = LocalFocusManager.current
+  Box(Modifier.fillMaxSize()) {
+    ForestBackdrop()
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 8.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        ParchmentButton("‹ Back", onBack)
+        Spacer(Modifier.width(12.dp))
+        OutlinedTitle("Choose Your Hero", 26)
+      }
+      Spacer(Modifier.height(8.dp))
+      Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HeroClass.entries.forEach { c ->
+          ClassCard(c, c == heroClass, Modifier.weight(1f).fillMaxHeight()) {
+            heroClass = c
+            if (!nameEdited) name = c.defaultName
+          }
+        }
+        Column(
+          Modifier.width(260.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Palette.Parchment)
+            .border(3.dp, Palette.Ink, RoundedCornerShape(14.dp)).padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Text("Name your hero", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, color = Palette.Ink, maxLines = 1, softWrap = false)
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+              value = name,
+              onValueChange = { name = it.take(HeroProfile.MAX_NAME_LENGTH); nameEdited = true },
+              singleLine = true,
+              placeholder = { Text(heroClass.defaultName, maxLines = 1, softWrap = false) },
+              keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+              keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+              colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Palette.Ink, unfocusedTextColor = Palette.Ink, focusedBorderColor = Palette.Ember,
+                unfocusedBorderColor = Palette.Leather, cursorColor = Palette.Ink,
+              ),
+              modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
+            Box(
+              Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Gold).border(2.dp, Palette.Ink, RoundedCornerShape(10.dp))
+                .clickable { name = NameGenerator.next(); nameEdited = true },
+              contentAlignment = Alignment.Center,
+            ) { Text("🎲", fontSize = 24.sp, maxLines = 1, softWrap = false) }
+          }
+          Text(
+            "Up to ${HeroProfile.MAX_NAME_LENGTH} letters. Tap 🎲 for a random critter name.", color = Palette.Leather, fontSize = 11.sp,
+            lineHeight = 14.sp,
+          )
+          Spacer(Modifier.weight(1f))
+          ParchmentButton(
+            "Enter Froddom ›", { focus.clearFocus(); onCreate(name, heroClass) }, Modifier.fillMaxWidth(), primary = true,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ClassCard(c: HeroClass, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(14.dp)
+  Column(
+    modifier.clip(shape).background(if (selected) Color(0xFF5A3A1E) else Color(0xCC2A1C10))
+      .border(if (selected) 4.dp else 2.dp, if (selected) Palette.Gold else Palette.Ink, shape)
+      .clickable(onClick = onClick).padding(10.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Portrait(c, Modifier.size(78.dp))
+    Spacer(Modifier.height(4.dp))
+    Text(
+      c.displayName, color = if (selected) Palette.Gold else Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black,
+      fontSize = 17.sp, lineHeight = 20.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
+    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+      Text(c.blurb, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp)
+      Spacer(Modifier.height(4.dp))
+      val s = c.baseStats
+      Text(
+        "HP ${s.maxHp} · Mana ${s.maxMana} · Armour ${s.armour}", color = Palette.Parchment, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      Spacer(Modifier.height(4.dp))
+      c.skills.forEach { sk ->
+        Spacer(Modifier.height(3.dp))
+        Text(
+          "${sk.icon} ${sk.displayName}", color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+          maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+        Text(sk.description, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 13.sp)
+      }
+    }
+  }
+}

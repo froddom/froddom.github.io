@@ -1,0 +1,68 @@
+package com.example.froddom.engine
+
+import com.example.froddom.domain.HeroClass
+import com.example.froddom.domain.Stats
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.random.Random
+
+data class Hit(val amount: Float, val crit: Boolean)
+
+/** Pure combat maths, shared by the hero and the creatures. No state; safe to unit test. */
+object CombatEngine {
+  const val CRIT_MULTIPLIER = 1.75f
+  const val MAX_MITIGATION = 0.75f
+  const val MAX_CRIT = 75
+  const val AEGIS_DAMAGE_TAKEN = 0.65f
+  const val AEGIS_REFLECT = 0.5f
+
+  /**
+   * One hero hit: (class base + flat damage) × (1 + damage% [+ spell power% for casters]) × [skillMultiplier],
+   * ±10% variance, then a crit roll.
+   */
+  fun heroHit(stats: Stats, heroClass: HeroClass, baseDamage: Int, skillMultiplier: Float, random: Random): Hit {
+    val pct = stats.damagePct + if (heroClass.isCaster) stats.spellPowerPct else 0
+    val base = (baseDamage + stats.flatDamage) * (1f + pct / 100f) * skillMultiplier
+    val varied = base * (0.9f + random.nextFloat() * 0.2f)
+    val crit = random.nextInt(100) < stats.critChance.coerceIn(0, MAX_CRIT)
+    return Hit(if (crit) varied * CRIT_MULTIPLIER else varied, crit)
+  }
+
+  /** PoE-style armour: big hits are mitigated less than small ones. Capped at [MAX_MITIGATION]. */
+  fun mitigate(raw: Float, armour: Int): Float {
+    if (raw <= 0f) return 0f
+    if (armour <= 0) return raw
+    val reduction = (armour / (armour + 6f * raw)).coerceAtMost(MAX_MITIGATION)
+    return raw * (1f - reduction)
+  }
+
+  /** Seconds between basic attacks given a speed bonus in percent. */
+  fun attackInterval(baseCooldown: Float, speedPct: Int): Float = baseCooldown / (1f + speedPct.coerceAtLeast(-50) / 100f)
+
+  fun moveSpeed(base: Float, moveSpeedPct: Int): Float = base * (1f + moveSpeedPct.coerceIn(-50, 100) / 100f)
+
+  /** Is a circle at [target] ([targetRadius]) inside the arc of [arcRadians] centred on [facing]? */
+  fun inArc(origin: Vec2, facing: Float, target: Vec2, radius: Float, arcRadians: Float, targetRadius: Float = 0f): Boolean {
+    val d = target - origin
+    if (d.length > radius + targetRadius) return false
+    if (d.length < 0.3f + targetRadius) return true
+    return abs(angleDiff(atan2(d.y, d.x), facing)) <= arcRadians / 2f
+  }
+
+  fun angleDiff(a: Float, b: Float): Float {
+    var d = a - b
+    val tau = (2 * PI).toFloat()
+    while (d > PI) d -= tau
+    while (d < -PI) d += tau
+    return d
+  }
+
+  fun distToSegment(p: Vec2, a: Vec2, b: Vec2): Float {
+    val ab = b - a
+    val len2 = ab.dot(ab)
+    if (len2 < 1e-6f) return p.dist(a)
+    val t = ((p - a).dot(ab) / len2).coerceIn(0f, 1f)
+    return p.dist(a + ab * t)
+  }
+}

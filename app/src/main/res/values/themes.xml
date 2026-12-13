@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Froddom" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/forest_night</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <color name="forest_night">#FF14200F</color>
+</resources>

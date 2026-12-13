@@ -1,0 +1,185 @@
+package com.example.froddom.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.Skill
+import com.example.froddom.engine.Vec2
+import com.example.froddom.ui.theme.MedievalFont
+import com.example.froddom.ui.theme.Palette
+
+val Skill.shortLabel: String
+  get() = when (this) {
+    Skill.SUNBEAM_CLEAVE -> "Cleave"
+    Skill.CONSECRATED_SLAM -> "Slam"
+    Skill.AEGIS_OF_PURR -> "Aegis"
+    Skill.PAW_STEP_DASH -> "Dash"
+    Skill.VOID_BOLT -> "Bolt"
+    Skill.BRAMBLE_HEX -> "Hex"
+    Skill.SOUL_SIPHON -> "Siphon"
+    Skill.BURROW_BLINK -> "Blink"
+  }
+
+/**
+ * Floating left thumbstick: wherever the thumb lands inside this area becomes the stick's centre.
+ * Reports a vector of length ≤ 1 through [onMove].
+ */
+@Composable
+fun FloatingThumbstick(onMove: (Vec2) -> Unit, modifier: Modifier = Modifier) {
+  var origin by remember { mutableStateOf<Offset?>(null) }
+  var knob by remember { mutableStateOf(Offset.Zero) }
+  val maxPx = with(LocalDensity.current) { 56.dp.toPx() }
+  Canvas(
+    modifier.pointerInput(Unit) {
+      awaitEachGesture {
+        val down = awaitFirstDown()
+        origin = down.position
+        knob = Offset.Zero
+        val id = down.id
+        while (true) {
+          val event = awaitPointerEvent()
+          val change = event.changes.firstOrNull { it.id == id } ?: break
+          if (!change.pressed) break
+          var d = change.position - origin!!
+          if (d.getDistance() > maxPx) d = d * (maxPx / d.getDistance())
+          knob = d
+          onMove(Vec2(d.x / maxPx, d.y / maxPx))
+          change.consume()
+        }
+        origin = null
+        knob = Offset.Zero
+        onMove(Vec2.ZERO)
+      }
+    },
+  ) {
+    val o = origin ?: Offset(maxPx * 1.5f, size.height - maxPx * 1.5f)
+    val active = origin != null
+    drawCircle(Color.Black.copy(alpha = if (active) 0.3f else 0.15f), maxPx, o)
+    drawCircle(Palette.Parchment.copy(alpha = if (active) 0.7f else 0.3f), maxPx, o, style = Stroke(3.dp.toPx()))
+    drawCircle(Palette.Parchment.copy(alpha = if (active) 0.85f else 0.35f), maxPx * 0.42f, o + knob)
+    drawCircle(Palette.Ink.copy(alpha = 0.6f), maxPx * 0.42f, o + knob, style = Stroke(2.dp.toPx()))
+  }
+}
+
+/**
+ * A round action button that fires on touch-down (no tap delay). [cooldown] is read in the draw
+ * phase only, so the sweeping cooldown shade never recomposes the HUD. [onHold] reports hold state
+ * for the auto-repeating basic attack.
+ */
+@Composable
+fun ActionButton(
+  icon: String,
+  label: String,
+  size: Dp,
+  fill: Color,
+  cooldown: () -> Float,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  badge: String? = null,
+  onPress: () -> Unit = {},
+  onHold: ((Boolean) -> Unit)? = null,
+) {
+  Box(modifier.size(size)) {
+    Box(
+      Modifier
+        .size(size)
+        .clip(CircleShape)
+        .background(if (enabled) fill else fill.copy(alpha = 0.45f))
+        .border(3.dp, Palette.Ink, CircleShape)
+        .drawWithContent {
+          drawContent()
+          val f = cooldown()
+          if (f > 0f) {
+            drawArc(Color.Black.copy(alpha = 0.55f), -90f, 360f * f, true, Offset.Zero, Size(this.size.width, this.size.height))
+          }
+        }
+        .pointerInput(enabled) {
+          awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            if (!enabled) return@awaitEachGesture
+            onPress()
+            onHold?.invoke(true)
+            while (true) {
+              val e = awaitPointerEvent()
+              val c = e.changes.firstOrNull { it.id == down.id } ?: break
+              if (!c.pressed) break
+            }
+            onHold?.invoke(false)
+          }
+        },
+      contentAlignment = Alignment.Center,
+    ) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(icon, fontSize = (size.value * 0.36f).sp, color = Color.White, maxLines = 1, softWrap = false, lineHeight = (size.value * 0.4f).sp)
+        Text(
+          label, fontSize = 10.sp, lineHeight = 11.sp, color = Color.White, fontWeight = FontWeight.Bold, fontFamily = MedievalFont,
+          maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, textAlign = TextAlign.Center,
+        )
+      }
+    }
+    if (badge != null) {
+      Box(
+        Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(22.dp).clip(CircleShape).background(Palette.Gold)
+          .border(2.dp, Palette.Ink, CircleShape),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(badge, fontSize = 12.sp, lineHeight = 13.sp, color = Palette.Ink, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+      }
+    }
+  }
+}
+
+/** Pill-shaped context button ("Talk", "Trade", "Rest", "Pick up"). */
+@Composable
+fun InteractButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  Box(
+    modifier
+      .clip(RoundedCornerShape(50))
+      .background(Palette.Gold)
+      .border(3.dp, Palette.Ink, RoundedCornerShape(50))
+      .pointerInput(Unit) {
+        awaitEachGesture {
+          awaitFirstDown().consume()
+          onClick()
+        }
+      }
+      .size(width = 112.dp, height = 44.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      "✋ $label", color = Palette.Ink, fontWeight = FontWeight.Black, fontFamily = MedievalFont, fontSize = 16.sp,
+      maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
+  }
+}

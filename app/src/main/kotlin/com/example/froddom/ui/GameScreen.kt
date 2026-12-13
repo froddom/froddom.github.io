@@ -1,0 +1,353 @@
+package com.example.froddom.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.froddom.domain.HeroClass
+import com.example.froddom.domain.QuestStage
+import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.SkillSlot
+import com.example.froddom.ui.theme.MedievalFont
+import com.example.froddom.ui.theme.Palette
+import kotlinx.coroutines.delay
+
+@Composable
+fun GameScreen(vm: GameViewModel) {
+  val state by vm.state.collectAsStateWithLifecycle()
+  val engine = vm.engine ?: return
+
+  // Swallow back (incl. accidental edge swipes): close modal → pause → only a second back leaves.
+  BackHandler { if (vm.onBack()) vm.exitToTitle() }
+  LaunchedEffect(state.exitArmed) {
+    if (state.exitArmed) {
+      delay(2500)
+      vm.disarmExit()
+    }
+  }
+  LaunchedEffect(vm) {
+    while (true) withFrameNanos { vm.onFrame(it) }
+  }
+
+  val tm = rememberTextMeasurer()
+  val cam = remember { Camera() }
+
+  Box(Modifier.fillMaxSize().background(Palette.Forest)) {
+    // The world canvas reads vm.frameTick in the draw phase: it redraws every frame without
+    // recomposing anything else.
+    Canvas(Modifier.fillMaxSize()) {
+      @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
+      cam.follow(engine.pos, engine.world, size, engine.time)
+      drawWorld(engine, cam, tm)
+    }
+
+    // Controls & HUD live inside the cutout / gesture-safe area.
+    val safe = WindowInsets.safeDrawing.union(WindowInsets.systemGestures)
+    Box(Modifier.fillMaxSize().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 4.dp)) {
+      val hud = vm.hud
+      FloatingThumbstick(
+        onMove = { vm.stick = it },
+        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
+      )
+      HeroPanel(hud, Modifier.align(Alignment.TopStart))
+      CenterTracker(hud, Modifier.align(Alignment.TopCenter))
+      TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd))
+      ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
+      Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = if (hud.bossHpPct != null) 116.dp else 78.dp))
+    }
+
+    ZoneBanner(state.banner, state.bannerId, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
+
+    if (vm.hud.dead) {
+      Box(Modifier.fillMaxSize().background(Color(0x99300000)), contentAlignment = Alignment.Center) {
+        OutlinedTitle("You have fallen", 40)
+      }
+    }
+
+    when (state.modal) {
+      Modal.DRAWER -> HeroDrawer(vm, state.drawerTab)
+      Modal.ELDER -> ElderDialog(vm)
+      Modal.MERCHANT -> MerchantDialog(vm)
+      Modal.NONE -> Unit
+    }
+    if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, onResume = vm::resume, onExit = vm::exitToTitle)
+  }
+}
+
+@Composable
+private fun HeroPanel(hud: HudState, modifier: Modifier) {
+  Row(
+    modifier.clip(RoundedCornerShape(12.dp)).background(Palette.HudBg).border(2.dp, Palette.Ink, RoundedCornerShape(12.dp)).padding(6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Portrait(hud.heroClass, Modifier.size(50.dp))
+    Spacer(Modifier.width(6.dp))
+    Column(Modifier.width(150.dp)) {
+      Text(
+        hud.name, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
+        lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        "Lv ${hud.level} ${hud.heroClass.title}", color = Palette.Gold, fontSize = 11.sp, lineHeight = 13.sp,
+        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      Spacer(Modifier.height(2.dp))
+      StatBar(hud.hp, hud.maxHp, Palette.Blood, "${hud.hp}/${hud.maxHp}", 13)
+      Spacer(Modifier.height(2.dp))
+      StatBar(hud.mana, hud.maxMana, Palette.Mana, "${hud.mana}/${hud.maxMana}", 11)
+      Spacer(Modifier.height(2.dp))
+      StatBar(hud.xpPct, 100, Palette.Xp, null, 4)
+    }
+  }
+}
+
+@Composable
+fun StatBar(value: Int, max: Int, color: Color, label: String?, heightDp: Int, modifier: Modifier = Modifier) {
+  Box(
+    modifier.fillMaxWidth().height(heightDp.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF2A1A10))
+      .drawBehind { drawRect(color, size = size.copy(width = size.width * (value.toFloat() / max.coerceAtLeast(1)).coerceIn(0f, 1f))) },
+    contentAlignment = Alignment.Center,
+  ) {
+    if (label != null) {
+      Text(
+        label, color = Color.White, fontSize = (heightDp - 3).coerceAtLeast(7).sp, lineHeight = (heightDp - 1).sp,
+        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+      )
+    }
+  }
+}
+
+@Composable
+fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier) {
+  Canvas(modifier.clip(CircleShape).background(Color(0xFF3B5A2E)).border(2.dp, Palette.Gold, CircleShape)) {
+    val r = size.minDimension * 0.22f
+    val ink = Stroke(r * 0.12f)
+    drawContext.transform.translate(size.width / 2f - r * 0.15f, size.height * 0.5f + r * 2.1f)
+    when (heroClass) {
+      HeroClass.PALADIN -> drawCatPaladin(r, ink)
+      HeroClass.WARLOCK -> drawMoleWarlock(r, ink, 0f)
+    }
+  }
+}
+
+@Composable
+private fun CenterTracker(hud: HudState, modifier: Modifier) {
+  Column(modifier.widthIn(max = 300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val q = hud.quest
+    val line = when (q.stage) {
+      QuestStage.NOT_STARTED -> "Speak with Elder Aldous"
+      QuestStage.ACTIVE ->
+        "Briar ${q.briarKills}/${QuestState.REQUIRED_KILLS} · Grimfang ${if (q.grimfangSlain) "✔" else "✘"}"
+      QuestStage.READY_TO_TURN_IN -> "Return to Elder Aldous!"
+      QuestStage.COMPLETE -> "The Hollow is safe"
+    }
+    Column(
+      Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 10.dp, vertical = 3.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Text(
+        hud.zone.displayName, color = if (hud.zone.safe) Palette.Good else Color(0xFFE07A5F), fontFamily = MedievalFont,
+        fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
+      )
+      Text(line, color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+    val boss = hud.bossHpPct
+    if (boss != null) {
+      Spacer(Modifier.height(4.dp))
+      Text(
+        "Grimfang the Blighted Stoat", color = Color(0xFFFF8C1A), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
+        fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
+      )
+      StatBar(boss, 100, Color(0xFF9B3AB0), null, 8, Modifier.width(240.dp))
+    }
+  }
+}
+
+@Composable
+private fun TopRightButtons(hud: HudState, onBag: () -> Unit, onPause: () -> Unit, modifier: Modifier) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Box(
+      Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+      Text("● ${hud.gold}", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1, softWrap = false)
+    }
+    HudIconButton("🎒", if (hud.unspentPoints > 0) "+${hud.unspentPoints}" else null, onBag)
+    HudIconButton("⏸", null, onPause)
+  }
+}
+
+@Composable
+private fun HudIconButton(icon: String, badge: String?, onClick: () -> Unit) {
+  Box(Modifier.size(46.dp)) {
+    Box(
+      Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Leather).border(2.dp, Palette.Ink, RoundedCornerShape(10.dp))
+        .clickable(onClick = onClick),
+      contentAlignment = Alignment.Center,
+    ) { Text(icon, fontSize = 20.sp, maxLines = 1, softWrap = false) }
+    if (badge != null) {
+      Box(
+        Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Gold)
+          .border(1.5.dp, Palette.Ink, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
+      ) { Text(badge, color = Palette.Ink, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false) }
+    }
+  }
+}
+
+@Composable
+private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) {
+  val g = vm.engine ?: return
+  val cls = hud.heroClass
+  val inCombat = !hud.zone.safe
+  val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
+  val primary = if (cls == HeroClass.PALADIN) Color(0xFFC77A1E) else Color(0xFF6A3FB0)
+  Box(modifier.size(width = 300.dp, height = 210.dp)) {
+    val attack = cls.skill(SkillSlot.ATTACK)
+    ActionButton(
+      attack.icon, attack.shortLabel, 84.dp, primary, cd(SkillSlot.ATTACK), Modifier.align(Alignment.BottomEnd),
+      enabled = inCombat, onHold = { vm.attackHeld = it },
+    )
+    val s1 = cls.skill(SkillSlot.SKILL_1)
+    ActionButton(
+      s1.icon, s1.shortLabel, 62.dp, Color(0xFF8A5A2A), cd(SkillSlot.SKILL_1),
+      Modifier.align(Alignment.BottomEnd).offset(x = (-96).dp, y = (-4).dp), enabled = inCombat,
+      onPress = { vm.useSkill(SkillSlot.SKILL_1) },
+    )
+    val s2 = cls.skill(SkillSlot.SKILL_2)
+    ActionButton(
+      s2.icon, s2.shortLabel, 62.dp, Color(0xFF2F6A8A), cd(SkillSlot.SKILL_2),
+      Modifier.align(Alignment.BottomEnd).offset(x = (-78).dp, y = (-76).dp), enabled = inCombat,
+      onPress = { vm.useSkill(SkillSlot.SKILL_2) },
+    )
+    val dash = cls.skill(SkillSlot.DASH)
+    ActionButton(
+      dash.icon, dash.shortLabel, 58.dp, Color(0xFF3E6B3A), cd(SkillSlot.DASH),
+      Modifier.align(Alignment.BottomEnd).offset(x = (-12).dp, y = (-98).dp),
+      onPress = { vm.useSkill(SkillSlot.DASH) },
+    )
+    ActionButton(
+      "⚱", "Flask", 54.dp, Color(0xFFA0282A), { 0f },
+      Modifier.align(Alignment.BottomEnd).offset(x = (-172).dp, y = (-4).dp),
+      enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), onPress = vm::drinkFlask,
+    )
+    val label = hud.interactLabel
+    if (label != null) {
+      InteractButton(label, vm::interact, Modifier.align(Alignment.BottomEnd).offset(x = (-150).dp, y = (-100).dp))
+    }
+  }
+}
+
+@Composable
+private fun Toasts(toasts: List<Toast>, modifier: Modifier) {
+  Column(modifier.widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    toasts.forEach { t ->
+      Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xDD1A1208)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Text(
+          t.text, color = Color(t.color), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+          textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun ZoneBanner(text: String?, id: Long, modifier: Modifier) {
+  val alpha = remember { Animatable(0f) }
+  LaunchedEffect(id) {
+    if (text == null) return@LaunchedEffect
+    alpha.snapTo(0f)
+    alpha.animateTo(1f, tween(400))
+    delay(1600)
+    alpha.animateTo(0f, tween(700))
+  }
+  if (text != null && alpha.value > 0f) {
+    OutlinedTitle(text, 28, modifier, alpha.value)
+  }
+}
+
+/** Big comic title text with a fake ink outline (shadow copies). */
+@Composable
+fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alpha: Float = 1f, color: Color = Palette.Gold) {
+  Box(modifier) {
+    for ((dx, dy) in listOf(-2 to -2, 2 to -2, -2 to 2, 2 to 2, 0 to 3)) {
+      Text(
+        text, Modifier.offset(dx.dp, dy.dp), color = Palette.Ink.copy(alpha = alpha), fontSize = sizeSp.sp, lineHeight = (sizeSp + 6).sp,
+        fontFamily = MedievalFont, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+      )
+    }
+    Text(
+      text, color = color.copy(alpha = alpha), fontSize = sizeSp.sp, lineHeight = (sizeSp + 6).sp, fontFamily = MedievalFont,
+      fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+    )
+  }
+}
+
+@Composable
+private fun PauseOverlay(exitArmed: Boolean, onResume: () -> Unit, onExit: () -> Unit) {
+  BoxWithConstraints(
+    Modifier.fillMaxSize().background(Color(0xAA000000)).pointerInput(Unit) { /* swallow touches */ awaitPointerEventScope { while (true) awaitPointerEvent() } },
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Parchment).border(3.dp, Palette.Ink, RoundedCornerShape(16.dp))
+        .padding(horizontal = 28.dp, vertical = 16.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Text("Paused", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 28.sp, color = Palette.Ink, maxLines = 1, softWrap = false)
+      ParchmentButton("Resume", onResume, primary = true)
+      ParchmentButton("Save & Return to Title", onExit)
+      if (exitArmed) {
+        Text(
+          "Swipe back again to return to the title", color = Palette.Leather, fontSize = 12.sp, maxLines = 1, softWrap = false,
+          fontWeight = FontWeight.Bold,
+        )
+      }
+    }
+  }
+}

@@ -1,0 +1,62 @@
+package com.example.froddom.domain
+
+/**
+ * Every number a hero (or a gear piece, or a passive node) can contribute. Percentages are whole
+ * numbers (`15` = +15%). Gear and passives are plain [Stats] bonuses that are summed with [plus].
+ */
+data class Stats(
+  val maxHp: Int = 0,
+  val maxMana: Int = 0,
+  val armour: Int = 0,
+  val flatDamage: Int = 0,
+  val damagePct: Int = 0,
+  val spellPowerPct: Int = 0,
+  val attackSpeedPct: Int = 0,
+  val castSpeedPct: Int = 0,
+  val critChance: Int = 0,
+  val moveSpeedPct: Int = 0,
+  val lifeOnHit: Int = 0,
+) {
+  operator fun plus(o: Stats) = Stats(
+    maxHp + o.maxHp, maxMana + o.maxMana, armour + o.armour, flatDamage + o.flatDamage,
+    damagePct + o.damagePct, spellPowerPct + o.spellPowerPct, attackSpeedPct + o.attackSpeedPct,
+    castSpeedPct + o.castSpeedPct, critChance + o.critChance, moveSpeedPct + o.moveSpeedPct, lifeOnHit + o.lifeOnHit,
+  )
+
+  operator fun minus(o: Stats) = Stats(
+    maxHp - o.maxHp, maxMana - o.maxMana, armour - o.armour, flatDamage - o.flatDamage,
+    damagePct - o.damagePct, spellPowerPct - o.spellPowerPct, attackSpeedPct - o.attackSpeedPct,
+    castSpeedPct - o.castSpeedPct, critChance - o.critChance, moveSpeedPct - o.moveSpeedPct, lifeOnHit - o.lifeOnHit,
+  )
+
+  /** The non-zero lines, labelled for tooltips and stat deltas, in a stable order. */
+  fun lines(): List<StatLine> = StatKind.entries.mapNotNull { kind ->
+    val v = kind.of(this)
+    if (v == 0) null else StatLine(kind, v)
+  }
+
+  companion object {
+    val ZERO = Stats()
+    fun sum(all: Iterable<Stats>): Stats = all.fold(ZERO) { acc, s -> acc + s }
+  }
+}
+
+enum class StatKind(val label: String, val percent: Boolean, val of: (Stats) -> Int) {
+  MAX_HP("Max HP", false, { it.maxHp }),
+  MAX_MANA("Max Mana", false, { it.maxMana }),
+  ARMOUR("Armour", false, { it.armour }),
+  FLAT_DAMAGE("Damage", false, { it.flatDamage }),
+  DAMAGE_PCT("Damage", true, { it.damagePct }),
+  SPELL_POWER("Spell Power", true, { it.spellPowerPct }),
+  ATTACK_SPEED("Attack Speed", true, { it.attackSpeedPct }),
+  CAST_SPEED("Cast Speed", true, { it.castSpeedPct }),
+  CRIT("Crit Chance", true, { it.critChance }),
+  MOVE_SPEED("Move Speed", true, { it.moveSpeedPct }),
+  LIFE_ON_HIT("Life on Hit", false, { it.lifeOnHit }),
+}
+
+data class StatLine(val kind: StatKind, val value: Int) {
+  /** "+12 Armour", "-5% Move Speed". */
+  val text: String
+    get() = (if (value >= 0) "+" else "") + value + (if (kind.percent) "% " else " ") + kind.label
+}

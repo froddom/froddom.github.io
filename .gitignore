@@ -1,0 +1,23 @@
+# Gradle / build output
+.gradle/
+build/
+app/build/
+.kotlin/
+/captures
+.externalNativeBuild
+.cxx
+
+# IDE
+.idea/
+*.iml
+
+# Local machine config
+local.properties
+
+# Signing keys never go in git
+*.keystore
+*.jks
+
+# Python / OS noise
+__pycache__/
+.DS_Store

@@ -1,0 +1,100 @@
+package com.example.froddom.domain
+
+/**
+ * Plain-text save format for [HeroState] (one string in DataStore). Line-based so it is easy to
+ * read in a debugger; unknown or corrupt input decodes to null rather than crashing.
+ *
+ * ```
+ * v1
+ * name=<escaped>
+ * class=PALADIN
+ * level=3 ...
+ * item=<slot|bag>;id;slot;rarity;ilvl;name;implicit;affix:val,affix:val
+ * ```
+ */
+object SaveCodec {
+  private const val VERSION = "v1"
+
+  fun encode(s: HeroState): String = buildString {
+    appendLine(VERSION)
+    appendLine("name=${esc(s.profile.name)}")
+    appendLine("class=${s.heroClass.name}")
+    appendLine("level=${s.level}")
+    appendLine("xp=${s.xp}")
+    appendLine("gold=${s.gold}")
+    appendLine("passives=${s.passives.sorted().joinToString(",")}")
+    appendLine("flask=${s.flask.charges},${s.flask.killProgress}")
+    appendLine("quest=${s.quest.stage.name},${s.quest.briarKills},${s.quest.grimfangSlain}")
+    appendLine("nextItemId=${s.nextItemId}")
+    s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
+    s.bag.forEach { appendLine("item=bag;" + item(it)) }
+  }
+
+  fun decode(text: String?): HeroState? = runCatching {
+    if (text == null) return null
+    val lines = text.lines().filter { it.isNotBlank() }
+    if (lines.firstOrNull() != VERSION) return null
+    val kv = mutableMapOf<String, String>()
+    val worn = mutableListOf<Item>()
+    val bag = mutableListOf<Item>()
+    for (line in lines.drop(1)) {
+      val eq = line.indexOf('=')
+      if (eq < 0) continue
+      val key = line.substring(0, eq)
+      val value = line.substring(eq + 1)
+      if (key == "item") {
+        val where = value.substringBefore(';')
+        val item = parseItem(value.substringAfter(';')) ?: continue
+        if (where == "worn") worn += item else bag += item
+      } else kv[key] = value
+    }
+    val heroClass = HeroClass.fromId(kv["class"]) ?: return null
+    val profile = HeroProfile.create(unesc(kv["name"] ?: ""), heroClass)
+    val flask = kv["flask"]?.split(",")?.let { Flask(it[0].toInt().coerceIn(0, Flask.MAX_CHARGES), it[1].toInt()) } ?: Flask()
+    val quest = kv["quest"]?.split(",")?.let { QuestState(QuestStage.valueOf(it[0]), it[1].toInt(), it[2].toBoolean()) } ?: QuestState()
+    val level = (kv["level"]?.toInt() ?: 1).coerceIn(1, Progression.MAX_LEVEL)
+    val passives = kv["passives"].orEmpty().split(",").filter { PassiveTree.node(it) != null }.toSet()
+    HeroState(
+      profile = profile,
+      level = level,
+      xp = kv["xp"]?.toInt() ?: 0,
+      gold = kv["gold"]?.toInt() ?: 0,
+      equipment = Equipment(worn.associateBy { it.slot }),
+      bag = bag.take(HeroState.BAG_CAPACITY),
+      passives = if (passives.size <= level - 1) passives else emptySet(),
+      flask = flask,
+      quest = quest,
+      nextItemId = kv["nextItemId"]?.toLong() ?: ((worn + bag).maxOfOrNull { it.id } ?: 0L) + 1,
+    )
+  }.getOrNull()
+
+  private fun item(i: Item): String = listOf(
+    i.id.toString(), i.slot.name, i.rarity.name, i.itemLevel.toString(), esc(i.name),
+    statsToString(i.implicit), i.affixes.joinToString(",") { "${it.type.name}:${it.value}" },
+  ).joinToString(";")
+
+  private fun parseItem(s: String): Item? = runCatching {
+    val p = s.split(";")
+    Item(
+      id = p[0].toLong(),
+      slot = Slot.valueOf(p[1]),
+      rarity = Rarity.valueOf(p[2]),
+      itemLevel = p[3].toInt(),
+      name = unesc(p[4]),
+      implicit = statsFromString(p[5]),
+      affixes = p.getOrNull(6).orEmpty().split(",").filter { it.isNotEmpty() }.map {
+        Affix(AffixType.valueOf(it.substringBefore(':')), it.substringAfter(':').toInt())
+      },
+    )
+  }.getOrNull()
+
+  private fun statsToString(s: Stats) = StatKind.entries.joinToString(",") { it.of(s).toString() }
+
+  private fun statsFromString(s: String): Stats {
+    val v = s.split(",").map { it.toInt() }
+    return Stats(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10])
+  }
+
+  private fun esc(s: String) = s.replace("%", "%25").replace(";", "%3B").replace("\n", "%0A").replace(",", "%2C")
+  private fun unesc(s: String) = s.replace("%2C", ",").replace("%0A", "\n").replace("%3B", ";").replace("%25", "%")
+}
