@@ -15,6 +15,8 @@ data class HeroState(
   val flask: Flask = Flask(),
   val quest: QuestState = QuestState(),
   val nextItemId: Long = 1L,
+  val forgeShards: Int = 0,
+  val abbeyQuest: AbbeyQuestState = AbbeyQuestState(),
 ) {
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)
@@ -63,6 +65,21 @@ data class HeroState(
 
   fun buy(item: Item): HeroState? =
     if (gold < item.buyPrice || bagFull) null else copy(gold = gold - item.buyPrice, bag = bag + item)
+
+  /** The item with [id], whether bagged or worn. */
+  fun findItem(id: Long): Item? = bag.firstOrNull { it.id == id } ?: equipment.items.values.firstOrNull { it.id == id }
+
+  /** Swaps in [updated] wherever the item with its id lives (bag position or worn slot). */
+  fun replaceItem(updated: Item): HeroState {
+    val inBag = bag.indexOfFirst { it.id == updated.id }
+    if (inBag >= 0) return copy(bag = bag.toMutableList().also { it[inBag] = updated })
+    val worn = equipment.items.entries.firstOrNull { it.value.id == updated.id } ?: return this
+    return copy(equipment = Equipment(equipment.items + (worn.key to updated)))
+  }
+
+  /** The Sunken Abbey crypt door opens once the Briar Hollow quest's work is done. */
+  val cryptUnlocked: Boolean
+    get() = quest.stage == QuestStage.READY_TO_TURN_IN || quest.stage == QuestStage.COMPLETE
 
   /** The stat sheet change from equipping [item] instead of what is in its slot. */
   fun deltaIfEquipped(item: Item): Stats {

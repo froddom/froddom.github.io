@@ -15,6 +15,11 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   var nextId: Long = nextId
     private set
 
+  /** Hands out a fresh id (e.g. for an item withdrawn from the shared stash). */
+  fun reserveId(): Long = nextId++
+
+  /** A uniformly random int in [from, until), from the injected [Random]. */
+  fun nextInt(from: Int, until: Int): Int = random.nextInt(from, until)
 
   fun roll(itemLevel: Int, minRarity: Rarity = Rarity.NORMAL, slot: Slot? = null, magicFind: Int = 0): Item {
     val rarity = maxOf(rollRarity(magicFind), minRarity)
@@ -48,6 +53,15 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     )
   }
 
+  /** One affix of [type], rolled for [level] and [rarity]. */
+  fun rollAffix(type: AffixType, level: Int, rarity: Rarity): Affix = Affix(type, rollValue(type, level, rarity))
+
+  /** Picks a random affix type not already in [exclude]; null if every type is taken. */
+  fun pickAffixType(exclude: Collection<AffixType>): AffixType? =
+    AffixType.entries.filter { it !in exclude }.takeIf { it.isNotEmpty() }?.random(random)
+
+  fun rareName(): String = "${RARE_FIRST.random(random)} ${RARE_SECOND.random(random)}"
+
   /** Base + per-level growth, ±25% spread, and Relics roll 50% higher. */
   internal fun rollValue(type: AffixType, level: Int, rarity: Rarity): Int {
     val mid = type.min + type.perLevel * level
@@ -64,7 +78,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       append(base.name)
       if (second != null) append(' ').append(second.type.suffix)
     }
-    Rarity.RARE -> "${RARE_FIRST.random(random)} ${RARE_SECOND.random(random)}"
+    Rarity.RARE -> rareName()
     Rarity.RELIC -> RELIC_NAMES.random(random)
   }
 
@@ -84,6 +98,16 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       ItemBase("Bone Charm", Slot.AMULET) { Stats(critChance = 2) },
       ItemBase("Acorn Locket", Slot.AMULET) { Stats(spellPowerPct = 5) },
     )
+    /**
+     * The base an item was rolled from, recovered from its slot and implicit stats (items don't
+     * store their base). Null for items whose implicit matches no base, e.g. hand-made test items.
+     */
+    fun baseOf(item: Item): ItemBase? =
+      BASES.firstOrNull { it.slot == item.slot && it.implicit(item.itemLevel) == item.implicit }
+
+    /** The middle of an affix's roll range at [level], before spread and the Relic bonus. */
+    fun affixMid(type: AffixType, level: Int): Float = type.min + type.perLevel * level
+
     private val RARE_FIRST = listOf("Briar", "Gloom", "Mossy", "Hollow", "Blight", "Dusk", "Bramble", "Ember", "Rook", "Thistle")
     private val RARE_SECOND = listOf("Bite", "Ward", "Fang", "Whisper", "Grip", "Hymn", "Mantle", "Spur", "Coil", "Song")
     private val RELIC_NAMES = listOf(

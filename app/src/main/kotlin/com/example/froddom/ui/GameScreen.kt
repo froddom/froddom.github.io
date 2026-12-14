@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
@@ -113,6 +114,8 @@ fun GameScreen(vm: GameViewModel) {
       Modal.DRAWER -> HeroDrawer(vm, state.drawerTab)
       Modal.ELDER -> ElderDialog(vm)
       Modal.MERCHANT -> MerchantDialog(vm)
+      Modal.STASH -> StashDialog(vm)
+      Modal.BLACKSMITH -> BlacksmithDialog(vm)
       Modal.NONE -> Unit
     }
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, onResume = vm::resume, onExit = vm::exitToTitle)
@@ -171,6 +174,7 @@ fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier) {
     when (heroClass) {
       HeroClass.PALADIN -> drawCatPaladin(r, ink)
       HeroClass.WARLOCK -> drawMoleWarlock(r, ink, 0f)
+      HeroClass.TEDDY_GUARDIAN -> drawTeddyGuardian(r, ink, 0f)
     }
   }
 }
@@ -179,12 +183,16 @@ fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier) {
 private fun CenterTracker(hud: HudState, modifier: Modifier) {
   Column(modifier.widthIn(max = 300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val q = hud.quest
-    val line = when (q.stage) {
-      QuestStage.NOT_STARTED -> "Speak with Elder Aldous"
-      QuestStage.ACTIVE ->
+    val a = hud.abbeyQuest
+    val line = when {
+      q.stage == QuestStage.NOT_STARTED -> "Speak with Elder Aldous"
+      q.stage == QuestStage.ACTIVE ->
         "Briar ${q.briarKills}/${QuestState.REQUIRED_KILLS} · Grimfang ${if (q.grimfangSlain) "✔" else "✘"}"
-      QuestStage.READY_TO_TURN_IN -> "Return to Elder Aldous!"
-      QuestStage.COMPLETE -> "The Hollow is safe"
+      q.stage == QuestStage.READY_TO_TURN_IN || a.stage == QuestStage.READY_TO_TURN_IN -> "Return to Elder Aldous!"
+      a.stage == QuestStage.NOT_STARTED -> "Elder Aldous has a new task"
+      a.stage == QuestStage.ACTIVE ->
+        "Crypt ${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS} · Abbot ${if (a.abbotSlain) "✔" else "✘"}"
+      else -> "Froddom is safe"
     }
     Column(
       Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 10.dp, vertical = 3.dp),
@@ -200,7 +208,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier) {
     if (boss != null) {
       Spacer(Modifier.height(4.dp))
       Text(
-        "Grimfang the Blighted Stoat", color = Color(0xFFFF8C1A), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
+        hud.bossName.orEmpty(), color = Color(0xFFFF8C1A), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
         fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
       )
       StatBar(boss, 100, Color(0xFF9B3AB0), null, 8, Modifier.width(240.dp))
@@ -214,7 +222,7 @@ private fun TopRightButtons(hud: HudState, onBag: () -> Unit, onPause: () -> Uni
     Box(
       Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
-      Text("● ${hud.gold}", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1, softWrap = false)
+      PurseText(hud.gold, hud.shards, 14)
     }
     HudIconButton("🎒", if (hud.unspentPoints > 0) "+${hud.unspentPoints}" else null, onBag)
     HudIconButton("⏸", null, onPause)
@@ -244,7 +252,11 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) 
   val cls = hud.heroClass
   val inCombat = !hud.zone.safe
   val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
-  val primary = if (cls == HeroClass.PALADIN) Color(0xFFC77A1E) else Color(0xFF6A3FB0)
+  val primary = when (cls) {
+    HeroClass.PALADIN -> Color(0xFFC77A1E)
+    HeroClass.WARLOCK -> Color(0xFF6A3FB0)
+    HeroClass.TEDDY_GUARDIAN -> Color(0xFFB0605A)
+  }
   Box(modifier.size(width = 300.dp, height = 210.dp)) {
     val attack = cls.skill(SkillSlot.ATTACK)
     ActionButton(

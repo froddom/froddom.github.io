@@ -10,9 +10,16 @@ fun FroddomApp(vm: GameViewModel) {
   val state by vm.state.collectAsStateWithLifecycle()
   when (state.screen) {
     Screen.LOADING -> ForestBackdrop()
-    Screen.TITLE -> TitleScreen(state.savedHero, onContinue = vm::continueGame, onNewHero = vm::openCreation)
+    Screen.TITLE -> TitleScreen(
+      slots = state.slots,
+      stashCount = state.stash.items.size,
+      onPlay = vm::playSlot,
+      onCreate = vm::openCreation,
+      onDelete = vm::deleteSlot,
+    )
     Screen.CREATION -> HeroCreationScreen(
-      initialClass = state.savedHero?.heroClass ?: HeroClass.PALADIN,
+      slotNumber = state.activeSlot + 1,
+      initialClass = HeroClass.PALADIN,
       onBack = vm::backToTitle,
       onCreate = vm::createHero,
     )

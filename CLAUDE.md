@@ -1,8 +1,10 @@
 # Froddom — Woodland Real-Time Action-RPG (Android)
 
 Top-down Diablo 2 / Path of Exile-style ARPG set in the medieval woodland realm of **Froddom**. The player
-creates a named hero (**Ginger Cat Paladin** or **Mole Warlock**), takes Elder Badger Aldous's quest in the
-**Oakhaven Watch** hub camp, and fights through the **Briar Hollow** wilds to slay **Grimfang the Blighted Stoat**.
+creates a named hero (**Ginger Cat Paladin**, **Mole Warlock** or **Teddy Bear Guardian**) in one of three save
+slots, takes Elder Badger Aldous's quests in the **Oakhaven Watch** hub town, fights through the **Briar Hollow**
+wilds to slay **Grimfang the Blighted Stoat**, then descends into the **Sunken Abbey Crypts** (Lv 8–15) to put down
+**Abbot Hollowbone**.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -24,13 +26,15 @@ Package / applicationId: `com.example.froddom`.
 ```
 app/src/main/kotlin/com/example/froddom/
   domain/   pure Kotlin rules & data: Stats, HeroClass/Skill, HeroProfile + NameGenerator, Item/Rarity/Affix/
-            Equipment, LootGenerator, PassiveTree, Progression (XP curve), QuestState + Flask, HeroState, SaveCodec
+            Equipment, LootGenerator, PassiveTree, Progression (XP curve), QuestState/AbbeyQuestState + Flask,
+            HeroState, SaveCodec, SaveSlots (keys + legacy migration), SharedStash, Blacksmith (salvage/forge maths)
   engine/   pure Kotlin real-time simulation: Vec2, World (map, collisions, zones, NPCs, spawns),
             Entities (enemies, projectiles, hex fields, FX, floating text, loot drops), CombatEngine (pure maths),
             GameEngine (frame update, skills, AI, loot, quest hooks, events)
-  data/     HeroRepository: Jetpack Preferences DataStore (name, class, full SaveCodec string)
+  data/     HeroRepository: Preferences DataStore "froddom_hero": hero_slot_1..3 + shared_stash (SaveSnapshot)
   ui/       Jetpack Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer,
-            HeroDrawer (gear/bag, passive web, quest), NpcDialogs (Elder, Quartermaster), ItemViews, theme/
+            HeroDrawer (gear/bag, passive web, quest), NpcDialogs (Elder, Quartermaster, Stash, Blacksmith),
+            ItemViews (adaptive 6×4 BagGrid, HeroSheet), theme/
 ```
 - **`domain/` and `engine/` have zero Android or Compose imports.** Everything there is unit-testable on the JVM.
   Randomness is always an injected `kotlin.random.Random` (seeded in tests).
@@ -41,9 +45,18 @@ app/src/main/kotlin/com/example/froddom/
   reruns at 60 fps. The HUD reads the `hud` data class, which recomposes only when a value changes. Cooldown sweeps
   are drawn in `drawWithContent`. Drawers re-read the engine when `heroVersion` changes. Never mutate engine
   state from a composable; go through the ViewModel.
-- Persistence: `SaveCodec` (versioned `v1` line format) → one DataStore string. Saves are throttled (3 s) on hero
-  changes, plus on pause, `onStop` and exit to the title. Corrupt or unknown saves decode to `null`, never crash.
-- Adding content: new enemies → `EnemyType` + `World.spawns` + a `draw*` in `WorldRenderer`. New affixes →
+- Persistence: `SaveCodec` (versioned `v1` line format; Session 2 keys `shards=`/`quest2=` are additive and default
+  when missing) → one DataStore string per slot (`hero_slot_1..3`), plus a `stash1` document under `shared_stash`.
+  The pre-slot save under `hero_save_v1` is copied into the first empty slot exactly once (`slots_migrated` flag,
+  inside one `store.edit`) and is kept as a read-only backup, never written. Saves are throttled (3 s) on hero
+  changes, plus on pause, `onStop` and exit to the title; stash moves save immediately. Corrupt or unknown saves
+  decode to `null` (an empty stash for the stash), never crash.
+- Item ids are per-hero (`HeroState.nextItemId`); `SharedStash.withdraw` re-ids an item from the receiver's counter.
+- World: one tile grid. The overworld (Briar Hollow + the Oakhaven yard) spans x < `BRIAR_WIDTH` (76); the crypt is
+  a separate area at x ≥ `CRYPT_X` (80), built from rectangular rooms in `World.crypt*`. `World.areaAt` clamps the
+  camera to the current area. The crypt door (north-east, end of `northRoad`) is thorn-sealed until quest 1 is
+  ready to turn in (`HeroState.cryptUnlocked`). Enemies need line of sight to aggro and give up after 6 s.
+- Adding content: new enemies → `EnemyType` (with `level`/`zone`) + `World.spawns` + a `draw*` in `WorldRenderer`. New affixes →
   `AffixType` (also update `StatKind`/`Stats` if it is a new stat, and keep `SaveCodec.statsFromString` in order).
   New passive nodes → `PassiveTree.nodes`/`links` (keep the web connected; `PassiveTreeTest` checks it).
 
@@ -64,16 +77,24 @@ app/src/main/kotlin/com/example/froddom/
   Skills auto-aim at the nearest enemy in range.
 
 ## Gameplay reference
+- Teddy Guardian (default name Bearium): Button-Bash (melee + knockback) · Fluff Cyclone (3 s steerable spin) ·
+  Mending Stitch (heal 25% + 30% absorb shield for 6 s) · Belly-Flop Leap (invulnerable leap, stunning landing).
 - Paladin: Sunbeam Cleave (144° melee arc) · Consecrated Slam (AoE + 1.5 s stun) · Aegis of Purr (6 s, −35% damage
   taken, reflects 50%) · Paw-Step Dash (invulnerable dash).
 - Warlock: Void Bolt (piercing projectile) · Bramble Hex (ground rune: 50% slow + DoT) · Soul Siphon (nova, heals 35%
   of damage dealt) · Burrow Blink (teleport).
 - Loot: 6 slots × 4 rarities (Normal / Magic / Rare / Relic), 9 affix types scaled by item level. Grimfang always
   drops a Rare+ item. Selling only works in Oakhaven Watch.
-- Passive web: 12 nodes in 3 branches (Valor / Hexcraft / Swiftness), with cross links. 1 point per level, max level 20.
+- Passive web: 16 nodes in 4 branches (Valor / Hexcraft / Swiftness / Stuffing & Grit), one per quadrant, with
+  the four roots ringing the centre and cross links. 1 point per level, max level 20.
+- Bag 24 slots (6×4, all visible without scrolling); Shared Stash Chest 20 slots in Oakhaven Watch.
+- Blacksmith Garrick: Salvage bag items → Forge Shards; Temper (+1 iLvl, rescales base + affixes, max iLvl 25),
+  Imbue (Magic → Rare, +1 affix), Reforge (reroll Rare/Relic affixes). Costs live in `Blacksmith.cost`.
 - Flask: 3 charges, +45% max HP per sip, 1 charge back per 3 kills (a full refill from the boss or campfire).
 - Quest "Clear the Briar Hollow": accept from Elder Aldous, kill 10 Briar creatures + Grimfang, then turn in for
-  150 gold, 400 XP and a Rare amulet. Resting at the campfire heals, refills the flask, respawns the Hollow and
+  150 gold, 400 XP and a Rare amulet. Quest 2 "Cleanse the Sunken Abbey": kill 12 crypt creatures (Rat-Knight,
+  Candle-Wraith, Stone Gargoyle) + Abbot Hollowbone (telegraphed Bone Nova and Shadow Slam), for 300 gold,
+  30 shards, 1200 XP and a guaranteed iLvl 15 Relic. Resting at the campfire heals, refills the flask, respawns the Hollow and
   restocks the Quartermaster. Death respawns you at camp and costs 10% gold.
 
 ## Sprites (future)

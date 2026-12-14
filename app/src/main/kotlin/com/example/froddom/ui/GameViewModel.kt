@@ -8,12 +8,17 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.froddom.data.HeroRepository
+import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.ForgeAction
+import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.SaveSlots
+import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
 import com.example.froddom.engine.GameEngine
@@ -30,7 +35,7 @@ import kotlinx.coroutines.launch
 
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
-enum class Modal { NONE, ELDER, MERCHANT, DRAWER }
+enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH }
 
 enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest") }
 
@@ -39,7 +44,11 @@ data class Toast(val text: String, val color: Long = 0xFFF3E3BC, val id: Long)
 /** Screen-level state: which screen, which modal, pause/back guard, and the transient toasts. */
 data class AppState(
   val screen: Screen = Screen.LOADING,
-  val savedHero: HeroState? = null,
+  /** The three save slots (null = empty), as last loaded or saved. */
+  val slots: List<HeroState?> = List(SaveSlots.COUNT) { null },
+  val stash: SharedStash = SharedStash(),
+  /** The slot being played, or the empty slot a new hero is being created in. */
+  val activeSlot: Int = 0,
   val modal: Modal = Modal.NONE,
   val drawerTab: DrawerTab = DrawerTab.GEAR,
   val paused: Boolean = false,
@@ -60,11 +69,14 @@ data class HudState(
   val maxMana: Int = 1,
   val xpPct: Int = 0,
   val gold: Int = 0,
+  val shards: Int = 0,
   val flaskCharges: Int = 3,
   val unspentPoints: Int = 0,
   val interactLabel: String? = null,
   val zone: Zone = Zone.OAKHAVEN_WATCH,
   val quest: QuestState = QuestState(),
+  val abbeyQuest: AbbeyQuestState = AbbeyQuestState(),
+  val bossName: String? = null,
   val bossHpPct: Int? = null,
   val dead: Boolean = false,
   val aegis: Boolean = false,
@@ -104,34 +116,45 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
   init {
     viewModelScope.launch {
-      val saved = repo.load()
-      _state.update { it.copy(screen = Screen.TITLE, savedHero = saved) }
+      val snap = repo.load() // migrates a single-hero save into Slot 1 on first run
+      _state.update { it.copy(screen = Screen.TITLE, slots = snap.slots, stash = snap.stash) }
     }
   }
 
   // ---------------------------------------------------------------- navigation
 
-  fun openCreation() = _state.update { it.copy(screen = Screen.CREATION) }
+  fun openCreation(slot: Int) = _state.update { it.copy(screen = Screen.CREATION, activeSlot = slot) }
   fun backToTitle() = _state.update { it.copy(screen = Screen.TITLE) }
 
   fun createHero(rawName: String, heroClass: HeroClass) {
+    val slot = _state.value.activeSlot
+    if (_state.value.slots[slot] != null) return // never overwrite a hero from the creation screen
     val hero = HeroState(HeroProfile.create(rawName, heroClass))
-    viewModelScope.launch { repo.save(hero) }
-    startGame(hero)
+    viewModelScope.launch { repo.saveSlot(slot, hero) }
+    startGame(slot, hero)
   }
 
-  fun continueGame() {
-    val saved = _state.value.savedHero ?: return
-    startGame(saved)
+  fun playSlot(slot: Int) {
+    val saved = _state.value.slots.getOrNull(slot) ?: return
+    startGame(slot, saved)
   }
 
-  private fun startGame(hero: HeroState) {
-    engine = GameEngine(hero, seed = System.nanoTime())
+  /** Deletes the hero in [slot] (the title screen asks for confirmation first). The shared stash is kept. */
+  fun deleteSlot(slot: Int) {
+    _state.update { s -> s.copy(slots = s.slots.toMutableList().also { it[slot] = null }) }
+    viewModelScope.launch { repo.deleteSlot(slot) }
+  }
+
+  private fun startGame(slot: Int, hero: HeroState) {
+    engine = GameEngine(hero, seed = System.nanoTime(), initialStash = _state.value.stash)
     lastFrameNanos = 0L
     stick = Vec2.ZERO
     attackHeld = false
     _state.update {
-      it.copy(screen = Screen.GAME, savedHero = hero, modal = Modal.NONE, paused = false, exitArmed = false, toasts = emptyList())
+      it.copy(
+        screen = Screen.GAME, activeSlot = slot, slots = it.slots.withSlot(slot, hero), modal = Modal.NONE, paused = false,
+        exitArmed = false, toasts = emptyList(),
+      )
     }
     showBanner(Zone.OAKHAVEN_WATCH.displayName)
     val name = hero.profile.name
@@ -148,9 +171,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
   fun exitToTitle() {
     saveNow()
-    val hero = engine?.saveState()
     engine = null
-    _state.update { AppState(screen = Screen.TITLE, savedHero = hero ?: it.savedHero) }
+    _state.update { AppState(screen = Screen.TITLE, slots = it.slots, stash = it.stash, activeSlot = it.activeSlot) }
   }
 
   // ---------------------------------------------------------------- frame loop
@@ -168,7 +190,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
       lastHero = g.hero
       heroVersion++
     }
-    if (g.dirty) {
+    if (g.stashDirty) {
+      saveNow() // the stash is shared by every slot: never let a transfer sit unsaved
+    } else if (g.dirty) {
       saveCooldown -= dt
       if (saveCooldown <= 0f) saveNow()
     }
@@ -180,8 +204,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   private fun refreshHud() {
     val g = engine ?: return
     val h = g.hero
-    val boss = g.boss
-    val bossNear = boss.alive && boss.hp < boss.type.maxHp && boss.pos.dist(g.pos) < 14f
+    val boss = g.engagedBoss()
     hud = HudState(
       name = h.profile.name,
       heroClass = h.heroClass,
@@ -192,12 +215,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
       maxMana = g.stats.maxMana,
       xpPct = (h.xp * 100 / h.xpToNext.coerceAtLeast(1)),
       gold = h.gold,
+      shards = h.forgeShards,
       flaskCharges = h.flask.charges,
       unspentPoints = h.unspentPoints,
       interactLabel = g.interaction()?.label,
       zone = g.zone,
       quest = h.quest,
-      bossHpPct = if (bossNear) (boss.hp * 100 / boss.type.maxHp).roundToInt().coerceAtLeast(1) else null,
+      abbeyQuest = h.abbeyQuest,
+      bossName = boss?.type?.displayName,
+      bossHpPct = boss?.let { (it.hp * 100 / it.type.maxHp).roundToInt().coerceAtLeast(1) },
       dead = g.heroDead,
       aegis = g.aegisTimer > 0f,
     )
@@ -213,10 +239,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         is GameEvent.OpenNpc -> {
           stick = Vec2.ZERO
           attackHeld = false
-          _state.update { it.copy(modal = if (e.kind == NpcKind.ELDER) Modal.ELDER else Modal.MERCHANT) }
+          val modal = when (e.kind) {
+            NpcKind.ELDER -> Modal.ELDER
+            NpcKind.QUARTERMASTER -> Modal.MERCHANT
+            NpcKind.STASH -> Modal.STASH
+            NpcKind.BLACKSMITH -> Modal.BLACKSMITH
+            else -> null
+          }
+          if (modal != null) _state.update { it.copy(modal = modal) }
         }
         GameEvent.HeroDied -> toast("You have fallen... Oakhaven's fire calls you back.", 0xFFE0453A)
-        GameEvent.BossSlain -> toast("Grimfang the Blighted Stoat is slain!", 0xFFFF8C1A)
+        is GameEvent.BossSlain -> toast("${e.type.displayName} is slain!", 0xFFFF8C1A)
       }
     }
   }
@@ -277,6 +310,40 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     toast("Quest accepted: ${QuestState.TITLE}", 0xFFFFC53D)
   }
 
+  fun acceptAbbeyQuest() {
+    if (engine?.acceptAbbeyQuest() == true) toast("Quest accepted: ${AbbeyQuestState.TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInAbbeyQuest() {
+    val reward = engine?.turnInAbbeyQuest() ?: return
+    toast(
+      "Quest complete! +${AbbeyQuestState.REWARD_GOLD} gold, +${AbbeyQuestState.REWARD_SHARDS} shards, +${AbbeyQuestState.REWARD_XP} XP",
+      0xFFFFC53D,
+    )
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  fun salvage(item: Item) {
+    val shards = engine?.salvage(item) ?: 0
+    if (shards > 0) toast("Salvaged ${item.name}: +$shards Forge Shards", 0xFFC89BFF)
+  }
+
+  /** Runs a forge action; returns the reworked item on success (toasting the reason otherwise). */
+  fun forge(item: Item, action: ForgeAction): Item? = when (val r = engine?.forge(item, action)) {
+    is ForgeResult.Success -> {
+      toast("${action.displayName}: ${r.item.name} (iLvl ${r.item.itemLevel})", r.item.rarity.color)
+      r.item
+    }
+    is ForgeResult.Failure -> { toast(r.reason); null }
+    null -> null
+  }
+
+  fun deposit(item: Item) {
+    if (engine?.deposit(item) != true) toast("The stash chest is full.")
+  }
+
+  fun withdraw(index: Int): Item? = engine?.withdraw(index).also { if (it == null) toast("Your bag is full.") }
+
   fun turnInQuest() {
     val g = engine ?: return
     if (g.hero.quest.stage != QuestStage.READY_TO_TURN_IN) return
@@ -310,10 +377,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val g = engine ?: return
     saveCooldown = SAVE_INTERVAL
     val snapshot = g.saveState()
+    val stash = g.stash
+    val slot = _state.value.activeSlot
     g.markSaved()
-    _state.update { it.copy(savedHero = snapshot) }
-    viewModelScope.launch { repo.save(snapshot) }
+    _state.update { it.copy(slots = it.slots.withSlot(slot, snapshot), stash = stash) }
+    viewModelScope.launch { repo.saveSlot(slot, snapshot, stash) }
   }
+
+  private fun List<HeroState?>.withSlot(slot: Int, hero: HeroState) = toMutableList().also { it[slot] = hero }
 
   companion object {
     const val TOAST_MS = 3200L

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -112,21 +113,91 @@ private fun StatText(text: String, color: Color) {
 }
 
 
-/** The hero's full stat sheet (shown when nothing is selected). */
+/**
+ * A fixed grid of [slots] item tiles, [columns] wide, sized so every row fits the space it is given:
+ * nothing scrolls and nothing is clipped, whatever the screen height.
+ */
+@Composable
+fun AdaptiveItemGrid(
+  slots: Int,
+  columns: Int,
+  itemAt: (Int) -> Item?,
+  isSelected: (Int) -> Boolean,
+  onPick: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+  maxTile: Dp = 60.dp,
+  slotAt: (Int) -> Slot? = { null },
+) {
+  val rows = (slots + columns - 1) / columns
+  val gap = 5.dp
+  BoxWithConstraints(modifier) {
+    val byWidth = (maxWidth - gap * (columns - 1)) / columns
+    val byHeight = (maxHeight - gap * (rows - 1)) / rows
+    val tile = minOf(byWidth, byHeight, maxTile).coerceAtLeast(24.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+      for (r in 0 until rows) {
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+          for (c in 0 until columns) {
+            val i = r * columns + c
+            if (i >= slots) break
+            val item = itemAt(i)
+            ItemTile(item, slotAt(i), item != null && isSelected(i), tile, { if (item != null) onPick(i) })
+          }
+        }
+      }
+    }
+  }
+}
+
+/** The hero's 24-slot bag as a 6 × 4 grid: every slot visible at once. */
+@Composable
+fun BagGrid(bag: List<Item>, selectedId: Long?, onPick: (Item) -> Unit, modifier: Modifier = Modifier) {
+  AdaptiveItemGrid(
+    slots = HeroState.BAG_CAPACITY, columns = BAG_COLUMNS, itemAt = { bag.getOrNull(it) },
+    isSelected = { bag.getOrNull(it)?.id == selectedId }, onPick = { onPick(bag[it]) }, modifier = modifier,
+  )
+}
+
+const val BAG_COLUMNS = 6
+
+/** "● 120  ◆ 14": gold and Forge Shards. */
+@Composable
+fun PurseText(gold: Int, shards: Int, sizeSp: Int = 15) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Text("● $gold", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = sizeSp.sp, maxLines = 1, softWrap = false)
+    Spacer(Modifier.width(8.dp))
+    Text("◆ $shards", color = ShardColor, fontWeight = FontWeight.Black, fontSize = sizeSp.sp, maxLines = 1, softWrap = false)
+  }
+}
+
+val ShardColor = Color(0xFFC89BFF)
+
+/**
+ * The hero's full stat sheet (shown when nothing is selected). Damage is split into the flat bonus
+ * added to every hit and the percentage multiplier; armour is shown as the physical damage
+ * reduction it gives against a typical hit at the hero's level.
+ */
 @Composable
 fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
   val s = hero.stats
-  val pct = s.damagePct + if (hero.heroClass.isCaster) s.spellPowerPct else 0
+  val caster = hero.heroClass.isCaster
+  val pct = s.damagePct + if (caster) s.spellPowerPct else 0
   val hit = ((hero.heroClass.baseDamage + s.flatDamage) * (1 + pct / 100f)).toInt()
+  val refHit = CombatEngine.typicalHit(hero.level)
+  val reduction = CombatEngine.physicalReductionPct(s.armour, refHit)
   val rows = buildList {
     add("Hit damage" to "~$hit")
+    add("Flat Damage" to "+${s.flatDamage}")
+    add("+% Damage" to "${if (s.damagePct >= 0) "+" else ""}${s.damagePct}%")
+    if (caster || s.spellPowerPct != 0) add("Spell Power" to "+${s.spellPowerPct}%")
     StatKind.entries.forEach { k ->
+      if (k == StatKind.FLAT_DAMAGE || k == StatKind.DAMAGE_PCT || k == StatKind.SPELL_POWER) return@forEach
       val v = k.of(s)
       if (v != 0 || k == StatKind.MAX_HP || k == StatKind.MAX_MANA || k == StatKind.ARMOUR) {
         add(k.label to (if (k.percent) "$v%" else "$v"))
       }
     }
-    add("Armour vs 10 dmg" to "-${(100 - CombatEngine.mitigate(10f, s.armour) * 10).toInt()}%")
+    add("Physical Reduction:" to "$reduction%")
   }
   Column(modifier) {
     Text("Hero Sheet", color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, maxLines = 1, softWrap = false)
@@ -138,7 +209,11 @@ fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
         Text(v, color = Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
       }
     }
+    Text(
+      "Reduction vs a typical Lv ${hero.level} hit (${refHit.toInt()} dmg); bigger hits get through more.", color = Palette.ParchmentDark,
+      fontSize = 10.sp, lineHeight = 12.sp,
+    )
     Spacer(Modifier.height(6.dp))
-    Text("Tap gear to compare, equip or sell.", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp)
+    Text("Tap gear to compare, equip, sell or salvage.", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp)
   }
 }

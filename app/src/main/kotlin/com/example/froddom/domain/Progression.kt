@@ -12,7 +12,7 @@ object Progression {
     val growth = Stats(
       maxHp = heroClass.hpPerLevel * (level - 1),
       maxMana = heroClass.manaPerLevel * (level - 1),
-      armour = if (heroClass == HeroClass.PALADIN) 2 * (level - 1) else level - 1,
+      armour = heroClass.armourPerLevel * (level - 1),
       flatDamage = level - 1,
     )
     return heroClass.baseStats + growth + equipment.stats + PassiveTree.bonus(passives)

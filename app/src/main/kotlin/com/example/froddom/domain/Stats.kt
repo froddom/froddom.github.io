@@ -45,7 +45,7 @@ enum class StatKind(val label: String, val percent: Boolean, val of: (Stats) -> 
   MAX_HP("Max HP", false, { it.maxHp }),
   MAX_MANA("Max Mana", false, { it.maxMana }),
   ARMOUR("Armour", false, { it.armour }),
-  FLAT_DAMAGE("Damage", false, { it.flatDamage }),
+  FLAT_DAMAGE("Flat Damage", false, { it.flatDamage }),
   DAMAGE_PCT("Damage", true, { it.damagePct }),
   SPELL_POWER("Spell Power", true, { it.spellPowerPct }),
   ATTACK_SPEED("Attack Speed", true, { it.attackSpeedPct }),

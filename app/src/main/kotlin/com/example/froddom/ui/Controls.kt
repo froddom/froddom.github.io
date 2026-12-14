@@ -48,6 +48,10 @@ val Skill.shortLabel: String
     Skill.BRAMBLE_HEX -> "Hex"
     Skill.SOUL_SIPHON -> "Siphon"
     Skill.BURROW_BLINK -> "Blink"
+    Skill.BUTTON_BASH -> "Bash"
+    Skill.FLUFF_CYCLONE -> "Cyclone"
+    Skill.MENDING_STITCH -> "Stitch"
+    Skill.BELLY_FLOP_LEAP -> "Leap"
   }
 
 /**

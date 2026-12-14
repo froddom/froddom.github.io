@@ -6,38 +6,50 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.SaveCodec
-import kotlinx.coroutines.flow.Flow
+import com.example.froddom.domain.SaveSlots
+import com.example.froddom.domain.SharedStash
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
+
+/** Everything on the title screen: the three save slots and the shared stash chest. */
+data class SaveSnapshot(val slots: List<HeroState?>, val stash: SharedStash)
 
 /**
- * The hero's chosen name and class plus the full save (via [SaveCodec]) in Preferences DataStore.
- * Name and class are also stored as their own keys so the title screen can show them cheaply.
+ * Three independent hero save slots plus the [SharedStash], all as [SaveCodec] strings in one
+ * Preferences DataStore. Key layout and the one-time legacy migration live in [SaveSlots].
+ * The DataStore file name is unchanged from the single-hero version, so an existing install's save
+ * is found and moved into Slot 1 the first time [load] runs.
  */
 class HeroRepository(private val store: DataStore<Preferences>) {
 
-  val savedHero: Flow<HeroState?> = store.data.map { SaveCodec.decode(it[SAVE]) }
+  /** Runs the legacy → slot migration (once, atomically), then reads every slot and the stash. */
+  suspend fun load(): SaveSnapshot {
+    store.edit { prefs ->
+      val edits = SaveSlots.migrationEdits(prefs.strings())
+      edits.forEach { (k, v) -> prefs[stringPreferencesKey(k)] = v }
+    }
+    val map = store.data.first().strings()
+    return SaveSnapshot(SaveSlots.slots(map), SaveSlots.stash(map))
+  }
 
-  suspend fun load(): HeroState? = savedHero.first()
-
-  suspend fun save(hero: HeroState) {
+  /** Saves [hero] into [slot], and the stash with it when given (one atomic write). */
+  suspend fun saveSlot(slot: Int, hero: HeroState, stash: SharedStash? = null) {
     store.edit {
-      it[HERO_NAME] = hero.profile.name
-      it[HERO_CLASS] = hero.heroClass.name
-      it[SAVE] = SaveCodec.encode(hero)
+      it[stringPreferencesKey(SaveSlots.slotKey(slot))] = SaveCodec.encode(hero)
+      if (stash != null) it[STASH] = SaveCodec.encodeStash(stash)
     }
   }
 
-  /** Last class picked on the creation screen (pre-selects it next time). */
-  val lastClass: Flow<HeroClass?> = store.data.map { HeroClass.fromId(it[HERO_CLASS]) }
+  suspend fun deleteSlot(slot: Int) {
+    store.edit { it.remove(stringPreferencesKey(SaveSlots.slotKey(slot))) }
+  }
+
+  private fun Preferences.strings(): Map<String, String> =
+    asMap().entries.mapNotNull { (k, v) -> (v as? String)?.let { k.name to it } }.toMap()
 
   companion object {
-    private val HERO_NAME = stringPreferencesKey("hero_name")
-    private val HERO_CLASS = stringPreferencesKey("hero_class")
-    private val SAVE = stringPreferencesKey("hero_save_v1")
+    private val STASH = stringPreferencesKey(SaveSlots.STASH_KEY)
 
     @Volatile private var instance: HeroRepository? = null
 

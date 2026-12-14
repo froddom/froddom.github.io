@@ -11,6 +11,10 @@ package com.example.froddom.domain
  * level=3 ...
  * item=<slot|bag>;id;slot;rarity;ilvl;name;implicit;affix:val,affix:val
  * ```
+ *
+ * Session 2 added keys to v1 without a version bump (`shards=`, `quest2=`): every key is optional
+ * and defaults sensibly, so original saves load unchanged. The shared stash is its own `stash1`
+ * document of `item=` lines.
  */
 object SaveCodec {
   private const val VERSION = "v1"
@@ -26,6 +30,8 @@ object SaveCodec {
     appendLine("flask=${s.flask.charges},${s.flask.killProgress}")
     appendLine("quest=${s.quest.stage.name},${s.quest.briarKills},${s.quest.grimfangSlain}")
     appendLine("nextItemId=${s.nextItemId}")
+    appendLine("shards=${s.forgeShards}")
+    appendLine("quest2=${s.abbeyQuest.stage.name},${s.abbeyQuest.cryptKills},${s.abbeyQuest.abbotSlain}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
   }
@@ -52,6 +58,8 @@ object SaveCodec {
     val profile = HeroProfile.create(unesc(kv["name"] ?: ""), heroClass)
     val flask = kv["flask"]?.split(",")?.let { Flask(it[0].toInt().coerceIn(0, Flask.MAX_CHARGES), it[1].toInt()) } ?: Flask()
     val quest = kv["quest"]?.split(",")?.let { QuestState(QuestStage.valueOf(it[0]), it[1].toInt(), it[2].toBoolean()) } ?: QuestState()
+    val quest2 = kv["quest2"]?.split(",")?.let { AbbeyQuestState(QuestStage.valueOf(it[0]), it[1].toInt(), it[2].toBoolean()) }
+      ?: AbbeyQuestState()
     val level = (kv["level"]?.toInt() ?: 1).coerceIn(1, Progression.MAX_LEVEL)
     val passives = kv["passives"].orEmpty().split(",").filter { PassiveTree.node(it) != null }.toSet()
     HeroState(
@@ -65,8 +73,26 @@ object SaveCodec {
       flask = flask,
       quest = quest,
       nextItemId = kv["nextItemId"]?.toLong() ?: ((worn + bag).maxOfOrNull { it.id } ?: 0L) + 1,
+      forgeShards = (kv["shards"]?.toInt() ?: 0).coerceAtLeast(0),
+      abbeyQuest = quest2,
     )
   }.getOrNull()
+
+  private const val STASH_VERSION = "stash1"
+
+  fun encodeStash(stash: SharedStash): String = buildString {
+    appendLine(STASH_VERSION)
+    stash.items.forEach { appendLine("item=stash;" + item(it)) }
+  }
+
+  /** The chest's contents; missing, unknown or corrupt text decodes to an empty chest (bad lines are skipped). */
+  fun decodeStash(text: String?): SharedStash {
+    val lines = text?.lines()?.filter { it.isNotBlank() } ?: return SharedStash()
+    if (lines.firstOrNull() != STASH_VERSION) return SharedStash()
+    val items = lines.drop(1).filter { it.startsWith("item=") }
+      .mapNotNull { parseItem(it.removePrefix("item=").substringAfter(';')) }
+    return SharedStash(items.take(SharedStash.CAPACITY))
+  }
 
   private fun item(i: Item): String = listOf(
     i.id.toString(), i.slot.name, i.rarity.name, i.itemLevel.toString(), esc(i.name),

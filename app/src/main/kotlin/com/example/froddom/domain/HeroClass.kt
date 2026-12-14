@@ -24,10 +24,16 @@ enum class Skill(
   BRAMBLE_HEX("Bramble Hex", "❋", SkillSlot.SKILL_1, 4f, 18, "Thorny rune: slows foes 50% and deals damage over 4 s."),
   SOUL_SIPHON("Soul Siphon", "◎", SkillSlot.SKILL_2, 8f, 30, "Draining nova; heals for 35% of the damage dealt."),
   BURROW_BLINK("Burrow Blink", "↯", SkillSlot.DASH, 3.5f, 0, "Tunnel underground and pop up further ahead."),
+
+  BUTTON_BASH("Button-Bash", "◉", SkillSlot.ATTACK, 0.65f, 0, "Swings a giant button shield: hits the foes in front and knocks them back."),
+  FLUFF_CYCLONE("Fluff Cyclone", "🌀", SkillSlot.SKILL_1, 7f, 22, "3 s whirling spin you can steer, shredding everything around you."),
+  MENDING_STITCH("Mending Stitch", "✚", SkillSlot.SKILL_2, 10f, 28, "Heals 25% max HP and stitches on a shield that absorbs 30% max HP for 6 s."),
+  BELLY_FLOP_LEAP("Belly-Flop Leap", "⤼", SkillSlot.DASH, 4f, 0, "Untouchable leap that lands with a stunning belly-flop."),
 }
 
 /**
- * The two playable heroes. Base stats are level 1; [hpPerLevel] / [manaPerLevel] are added each level.
+ * The three playable heroes. Base stats are level 1; [hpPerLevel] / [manaPerLevel] / [armourPerLevel]
+ * are added each level.
  * [baseDamage] is the unarmed hit of the hero's basic attack before gear.
  */
 enum class HeroClass(
@@ -38,6 +44,7 @@ enum class HeroClass(
   val baseStats: Stats,
   val hpPerLevel: Int,
   val manaPerLevel: Int,
+  val armourPerLevel: Int,
   val baseDamage: Int,
   val moveSpeed: Float,
   val skills: List<Skill>,
@@ -50,6 +57,7 @@ enum class HeroClass(
     baseStats = Stats(maxHp = 140, maxMana = 60, armour = 18, critChance = 5),
     hpPerLevel = 14,
     manaPerLevel = 4,
+    armourPerLevel = 2,
     baseDamage = 11,
     moveSpeed = 4.4f,
     skills = listOf(Skill.SUNBEAM_CLEAVE, Skill.CONSECRATED_SLAM, Skill.AEGIS_OF_PURR, Skill.PAW_STEP_DASH),
@@ -62,9 +70,23 @@ enum class HeroClass(
     baseStats = Stats(maxHp = 90, maxMana = 120, armour = 6, spellPowerPct = 10, critChance = 5),
     hpPerLevel = 9,
     manaPerLevel = 10,
+    armourPerLevel = 1,
     baseDamage = 10,
     moveSpeed = 4.2f,
     skills = listOf(Skill.VOID_BOLT, Skill.BRAMBLE_HEX, Skill.SOUL_SIPHON, Skill.BURROW_BLINK),
+  ),
+  TEDDY_GUARDIAN(
+    displayName = "Teddy Bear Guardian",
+    title = "Guardian",
+    defaultName = "Bearium",
+    blurb = "Stitched-together patchwork bruiser: button-bashes, a steerable fluff cyclone and self-mending seams.",
+    baseStats = Stats(maxHp = 165, maxMana = 70, armour = 14, critChance = 4),
+    hpPerLevel = 16,
+    manaPerLevel = 5,
+    armourPerLevel = 2,
+    baseDamage = 10,
+    moveSpeed = 4.3f,
+    skills = listOf(Skill.BUTTON_BASH, Skill.FLUFF_CYCLONE, Skill.MENDING_STITCH, Skill.BELLY_FLOP_LEAP),
   );
 
   fun skill(slot: SkillSlot): Skill = skills.first { it.slot == slot }

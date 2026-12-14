@@ -39,6 +39,13 @@ object NameGenerator {
     "foot", "snout", "mane", "puff", "wick",
   )
 
+  /** Teddy Bear Guardians come from the toy chest, not the hedgerow. */
+  val TEDDY_NAMES = listOf("Bearium", "Sir Buttons", "Patchwork Pete", "Captain Cuddles", "Major Fluff", "Lady Thimble")
+
+  /** A random name suited to [heroClass]: teddies get toy-chest names, everyone else critter names. */
+  fun nextFor(heroClass: HeroClass, random: Random = Random.Default): String =
+    if (heroClass == HeroClass.TEDDY_GUARDIAN) TEDDY_NAMES.random(random) else next(random)
+
   fun next(random: Random = Random.Default): String {
     repeat(20) {
       val first = firsts.random(random)

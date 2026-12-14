@@ -50,10 +50,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.NameGenerator
+import com.example.froddom.domain.QuestStage
+import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.SharedStash
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 
@@ -87,34 +91,150 @@ fun ForestBackdrop() {
 }
 
 @Composable
-fun TitleScreen(saved: HeroState?, onContinue: () -> Unit, onNewHero: () -> Unit) {
+fun TitleScreen(
+  slots: List<HeroState?>,
+  stashCount: Int,
+  onPlay: (Int) -> Unit,
+  onCreate: (Int) -> Unit,
+  onDelete: (Int) -> Unit,
+) {
+  // Which slot is asking "Delete for good?"; a second tap on the red button confirms.
+  var confirmDelete by remember { mutableStateOf<Int?>(null) }
   Box(Modifier.fillMaxSize()) {
     ForestBackdrop()
     Column(
-      Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+      Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
     ) {
-      OutlinedTitle("FRODDOM", 64)
+      OutlinedTitle("FRODDOM", 50)
       Text(
         "Tales of the Briar Hollow", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Bold,
-        fontSize = 18.sp, maxLines = 1, softWrap = false,
+        fontSize = 16.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false,
       )
-      Spacer(Modifier.height(22.dp))
-      if (saved != null) {
-        ParchmentButton(
-          "Continue: ${saved.profile.name} (Lv ${saved.level} ${saved.heroClass.title})", onContinue,
-          Modifier.widthIn(min = 260.dp, max = 420.dp), primary = true,
-        )
-        Spacer(Modifier.height(10.dp))
+      Spacer(Modifier.height(12.dp))
+      Row(Modifier.widthIn(max = 820.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        slots.forEachIndexed { i, hero ->
+          SlotCard(
+            slot = i, hero = hero, confirming = confirmDelete == i, modifier = Modifier.weight(1f),
+            onPlay = { confirmDelete = null; onPlay(i) },
+            onCreate = { confirmDelete = null; onCreate(i) },
+            onDelete = {
+              if (confirmDelete == i) { onDelete(i); confirmDelete = null } else confirmDelete = i
+            },
+            onCancelDelete = { confirmDelete = null },
+          )
+        }
       }
-      ParchmentButton(if (saved != null) "New Hero (replaces save)" else "Create Your Hero", onNewHero, Modifier.widthIn(min = 260.dp), primary = saved == null)
+      Spacer(Modifier.height(8.dp))
+      Text(
+        "🧰 Shared Stash Chest: $stashCount/${SharedStash.CAPACITY} items, shared by every hero in Oakhaven Watch",
+        color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
     }
   }
 }
 
 @Composable
-fun HeroCreationScreen(initialClass: HeroClass, onBack: () -> Unit, onCreate: (String, HeroClass) -> Unit) {
+private fun SlotCard(
+  slot: Int,
+  hero: HeroState?,
+  confirming: Boolean,
+  modifier: Modifier,
+  onPlay: () -> Unit,
+  onCreate: () -> Unit,
+  onDelete: () -> Unit,
+  onCancelDelete: () -> Unit,
+) {
+  val shape = RoundedCornerShape(14.dp)
+  Column(
+    modifier.height(196.dp).clip(shape).background(if (hero != null) Color(0xE65A3A1E) else Color(0xB32A1C10))
+      .border(if (hero != null) 3.dp else 2.dp, if (hero != null) Palette.Gold else Palette.Ink, shape).padding(10.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(
+      "Slot ${slot + 1}", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold,
+      maxLines = 1, softWrap = false,
+    )
+    if (hero == null) {
+      Spacer(Modifier.weight(1f))
+      Text(
+        "Empty Slot", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp,
+        maxLines = 1, softWrap = false,
+      )
+      Spacer(Modifier.weight(1f))
+      ParchmentButton("Create Hero", onCreate, Modifier.fillMaxWidth(), primary = true)
+      return@Column
+    }
+    Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+      Portrait(hero.heroClass, Modifier.size(58.dp))
+      Spacer(Modifier.width(8.dp))
+      Column(Modifier.weight(1f)) {
+        Text(
+          hero.profile.name, color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp,
+          lineHeight = 18.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          "Lv ${hero.level} ${hero.heroClass.title}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp,
+          fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          "● ${hero.gold}  ◆ ${hero.forgeShards}", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp,
+          maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          slotQuestLine(hero), color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+    if (confirming) {
+      Text(
+        "Delete ${hero.profile.name} for good?", color = Color(0xFFFF8A7A), fontSize = 11.sp, lineHeight = 13.sp,
+        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      Spacer(Modifier.height(4.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ParchmentButton("Keep", onCancelDelete, Modifier.weight(1f))
+        DangerButton("Delete", onDelete, Modifier.weight(1f))
+      }
+    } else {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        ParchmentButton("Play ›", onPlay, Modifier.weight(1f), primary = true)
+        DangerButton("🗑", onDelete)
+      }
+    }
+  }
+}
+
+private fun slotQuestLine(hero: HeroState): String {
+  val q1 = hero.quest
+  val q2 = hero.abbeyQuest
+  return when {
+    q1.stage != QuestStage.COMPLETE -> "Quest: ${QuestState.TITLE}"
+    q2.stage == QuestStage.COMPLETE -> "Both quests complete ✔"
+    q2.stage == QuestStage.NOT_STARTED -> "Briar Hollow cleared ✔"
+    else -> "Quest: ${AbbeyQuestState.TITLE}"
+  }
+}
+
+@Composable
+private fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  val shape = RoundedCornerShape(10.dp)
+  Box(
+    modifier.clip(shape).background(Palette.Blood).border(2.dp, Palette.Ink, shape).clickable(onClick = onClick)
+      .padding(horizontal = 12.dp, vertical = 8.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text, color = Color.White, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 14.sp, lineHeight = 16.sp,
+      maxLines = 1, softWrap = false,
+    )
+  }
+}
+
+@Composable
+fun HeroCreationScreen(slotNumber: Int, initialClass: HeroClass, onBack: () -> Unit, onCreate: (String, HeroClass) -> Unit) {
   BackHandler(onBack = onBack)
   var heroClass by rememberSaveable { mutableStateOf(initialClass) }
   var name by rememberSaveable { mutableStateOf(initialClass.defaultName) }
@@ -127,9 +247,11 @@ fun HeroCreationScreen(initialClass: HeroClass, onBack: () -> Unit, onCreate: (S
         ParchmentButton("‹ Back", onBack)
         Spacer(Modifier.width(12.dp))
         OutlinedTitle("Choose Your Hero", 26)
+        Spacer(Modifier.width(12.dp))
+        Text("Slot $slotNumber", color = Palette.ParchmentDark, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
       }
       Spacer(Modifier.height(8.dp))
-      Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         HeroClass.entries.forEach { c ->
           ClassCard(c, c == heroClass, Modifier.weight(1f).fillMaxHeight()) {
             heroClass = c
@@ -137,7 +259,7 @@ fun HeroCreationScreen(initialClass: HeroClass, onBack: () -> Unit, onCreate: (S
           }
         }
         Column(
-          Modifier.width(260.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Palette.Parchment)
+          Modifier.width(230.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Palette.Parchment)
             .border(3.dp, Palette.Ink, RoundedCornerShape(14.dp)).padding(12.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -159,12 +281,12 @@ fun HeroCreationScreen(initialClass: HeroClass, onBack: () -> Unit, onCreate: (S
             Spacer(Modifier.width(6.dp))
             Box(
               Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Gold).border(2.dp, Palette.Ink, RoundedCornerShape(10.dp))
-                .clickable { name = NameGenerator.next(); nameEdited = true },
+                .clickable { name = NameGenerator.nextFor(heroClass); nameEdited = true },
               contentAlignment = Alignment.Center,
             ) { Text("🎲", fontSize = 24.sp, maxLines = 1, softWrap = false) }
           }
           Text(
-            "Up to ${HeroProfile.MAX_NAME_LENGTH} letters. Tap 🎲 for a random critter name.", color = Palette.Leather, fontSize = 11.sp,
+            "Up to ${HeroProfile.MAX_NAME_LENGTH} letters. Tap 🎲 for a random name.", color = Palette.Leather, fontSize = 11.sp,
             lineHeight = 14.sp,
           )
           Spacer(Modifier.weight(1f))
@@ -183,14 +305,14 @@ private fun ClassCard(c: HeroClass, selected: Boolean, modifier: Modifier, onCli
   Column(
     modifier.clip(shape).background(if (selected) Color(0xFF5A3A1E) else Color(0xCC2A1C10))
       .border(if (selected) 4.dp else 2.dp, if (selected) Palette.Gold else Palette.Ink, shape)
-      .clickable(onClick = onClick).padding(10.dp),
+      .clickable(onClick = onClick).padding(8.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Portrait(c, Modifier.size(78.dp))
+    Portrait(c, Modifier.size(64.dp))
     Spacer(Modifier.height(4.dp))
     Text(
       c.displayName, color = if (selected) Palette.Gold else Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black,
-      fontSize = 17.sp, lineHeight = 20.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
       Text(c.blurb, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp)

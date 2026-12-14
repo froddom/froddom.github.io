@@ -42,8 +42,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.Blacksmith
+import com.example.froddom.domain.ForgeAction
+import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.QuestStage
+import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.SharedStash
+import com.example.froddom.domain.Slot
+import com.example.froddom.domain.elderDialogue
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
@@ -83,14 +91,19 @@ fun ElderDialog(vm: GameViewModel) {
         )
         Spacer(Modifier.height(4.dp))
         Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
-          Text(q.elderDialogue(hero.profile.name), color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp, fontFamily = MedievalFont)
+          Text(elderDialogue(hero), color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp, fontFamily = MedievalFont)
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          when (q.stage) {
-            QuestStage.NOT_STARTED -> ParchmentButton("Accept: Clear the Briar Hollow", { vm.acceptQuest(); vm.closeModal() }, primary = true)
-            QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in quest", { vm.turnInQuest(); vm.closeModal() }, primary = true)
-            else -> Unit
+          val a = hero.abbeyQuest
+          when {
+            q.stage == QuestStage.NOT_STARTED ->
+              ParchmentButton("Accept: ${QuestState.TITLE}", { vm.acceptQuest(); vm.closeModal() }, primary = true)
+            q.stage == QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in quest", { vm.turnInQuest(); vm.closeModal() }, primary = true)
+            q.stage == QuestStage.COMPLETE && a.stage == QuestStage.NOT_STARTED ->
+              ParchmentButton("Accept: ${AbbeyQuestState.TITLE}", { vm.acceptAbbeyQuest(); vm.closeModal() }, primary = true)
+            a.stage == QuestStage.READY_TO_TURN_IN ->
+              ParchmentButton("Turn in: ${AbbeyQuestState.TITLE}", { vm.turnInAbbeyQuest(); vm.closeModal() }, primary = true)
           }
           ParchmentButton("Farewell", vm::closeModal)
         }
@@ -141,9 +154,9 @@ fun MerchantDialog(vm: GameViewModel) {
         }
       }
       SectionBox(Modifier.weight(1f).fillMaxHeight()) {
-        SectionTitle("Your Bag ${hero.bag.size}/${com.example.froddom.domain.HeroState.BAG_CAPACITY}")
+        SectionTitle("Your Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
         Spacer(Modifier.height(4.dp))
-        BagGrid(hero.bag, (pick as? ShopPick.Bag)?.id) { pick = ShopPick.Bag(it.id) }
+        BagGrid(hero.bag, (pick as? ShopPick.Bag)?.id, { pick = ShopPick.Bag(it.id) }, Modifier.fillMaxSize())
       }
       SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
         val selected: Item? = when (val p = pick) {
@@ -195,5 +208,203 @@ private fun StockRow(item: Item, selected: Boolean, affordable: Boolean, onClick
       "●${item.buyPrice}", color = if (affordable) Palette.Gold else Palette.Bad, fontSize = 12.sp, fontWeight = FontWeight.Black,
       maxLines = 1, softWrap = false,
     )
+  }
+}
+
+/** Header row shared by the trade-style dialogs: portrait, name and a quote, the purse, and close. */
+@Composable
+private fun DialogHeader(kind: NpcKind, title: String, quote: String, hero: HeroState, onClose: () -> Unit) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    NpcPortrait(kind, Modifier.size(40.dp))
+    Spacer(Modifier.width(8.dp))
+    Column(Modifier.weight(1f)) {
+      Text(
+        title, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
+        lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        quote, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    PurseText(hero.gold, hero.forgeShards, 16)
+    Spacer(Modifier.width(10.dp))
+    CloseButton(onClose)
+  }
+}
+
+private sealed interface StashPick {
+  data class Chest(val index: Int) : StashPick
+  data class Bag(val id: Long) : StashPick
+}
+
+/** The Shared Stash Chest: a 20-slot chest every save slot can reach, beside the hero's bag. */
+@Composable
+fun StashDialog(vm: GameViewModel) {
+  @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
+  val g = vm.engine ?: return
+  val hero = g.hero
+  val stash = g.stash
+  var pick by remember { mutableStateOf<StashPick?>(null) }
+  ModalFrame {
+    DialogHeader(
+      NpcKind.STASH, "Shared Stash Chest", "\"Whatever goes in here, any of your heroes can take out.\"", hero, vm::closeModal,
+    )
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+        SectionTitle("Chest ${stash.items.size}/${SharedStash.CAPACITY}")
+        Spacer(Modifier.height(4.dp))
+        AdaptiveItemGrid(
+          slots = SharedStash.CAPACITY, columns = 5, itemAt = { stash.items.getOrNull(it) },
+          isSelected = { pick == StashPick.Chest(it) }, onPick = { pick = StashPick.Chest(it) }, modifier = Modifier.fillMaxSize(),
+        )
+      }
+      SectionBox(Modifier.weight(1.15f).fillMaxHeight()) {
+        SectionTitle("Your Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
+        Spacer(Modifier.height(4.dp))
+        BagGrid(hero.bag, (pick as? StashPick.Bag)?.id, { pick = StashPick.Bag(it.id) }, Modifier.fillMaxSize())
+      }
+      SectionBox(Modifier.width(220.dp).fillMaxHeight()) {
+        val selected: Item? = when (val p = pick) {
+          is StashPick.Chest -> stash.items.getOrNull(p.index)
+          is StashPick.Bag -> hero.bag.firstOrNull { it.id == p.id }
+          null -> null
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+          if (selected == null) {
+            Text(
+              "Tap an item in your bag to store it, or one in the chest to take it. The chest is shared by all three save slots.",
+              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
+            )
+          } else {
+            ItemDetail(selected, hero, equipped = false)
+          }
+        }
+        if (selected != null) {
+          Spacer(Modifier.height(6.dp))
+          when (val p = pick) {
+            is StashPick.Chest -> ParchmentButton(
+              "Take ›", { if (vm.withdraw(p.index) != null) pick = null }, Modifier.fillMaxWidth(), primary = true, enabled = !hero.bagFull,
+            )
+            is StashPick.Bag -> ParchmentButton(
+              "‹ Store", { vm.deposit(selected); pick = null }, Modifier.fillMaxWidth(), primary = true, enabled = !stash.isFull,
+            )
+            null -> Unit
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Master Forge-Badger Garrick's anvil: pick any worn or bagged item, then Temper, Imbue or Reforge
+ * it for gold + Forge Shards, or Salvage a bagged item into shards.
+ */
+@Composable
+fun BlacksmithDialog(vm: GameViewModel) {
+  @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
+  val g = vm.engine ?: return
+  val hero = g.hero
+  var selectedId by remember { mutableStateOf<Long?>(null) }
+  val selected = selectedId?.let { hero.findItem(it) }
+  val worn = selected != null && hero.bag.none { it.id == selected.id }
+  ModalFrame {
+    DialogHeader(
+      NpcKind.BLACKSMITH, "Master Forge-Badger Garrick", "\"Bring me shards and coin, ${hero.profile.name}, and I'll make that gear sing.\"",
+      hero, vm::closeModal,
+    )
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+        SectionTitle("Worn")
+        Spacer(Modifier.height(3.dp))
+        AdaptiveItemGrid(
+          slots = Slot.entries.size, columns = BAG_COLUMNS, itemAt = { hero.equipment[Slot.entries[it]] },
+          isSelected = { hero.equipment[Slot.entries[it]]?.id == selectedId },
+          onPick = { selectedId = hero.equipment[Slot.entries[it]]?.id },
+          slotAt = { Slot.entries[it] }, modifier = Modifier.fillMaxWidth().weight(1f),
+        )
+        Spacer(Modifier.height(4.dp))
+        SectionTitle("Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
+        Spacer(Modifier.height(3.dp))
+        BagGrid(hero.bag, selectedId, { selectedId = it.id }, Modifier.fillMaxWidth().weight(4f))
+      }
+      SectionBox(Modifier.width(210.dp).fillMaxHeight()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+          if (selected == null) {
+            SectionTitle("The Anvil")
+            Text(
+              "Pick a piece of gear. Salvage spare items for Forge Shards (◆), then spend shards and gold to make your best gear better.",
+              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
+            )
+          } else {
+            ItemDetail(selected, hero, equipped = worn)
+          }
+        }
+      }
+      SectionBox(Modifier.width(236.dp).fillMaxHeight()) {
+        SectionTitle("Forge")
+        Spacer(Modifier.height(4.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+          ForgeAction.entries.forEach { action ->
+            ForgeActionCard(action, selected, hero) { if (selected != null) vm.forge(selected, action) }
+          }
+        }
+        Spacer(Modifier.height(5.dp))
+        if (selected != null && !worn) {
+          ParchmentButton(
+            "Salvage for ◆${Blacksmith.salvageValue(selected)}", { vm.salvage(selected); selectedId = null }, Modifier.fillMaxWidth(),
+          )
+        } else {
+          ParchmentButton(if (worn) "Unequip to salvage" else "Salvage", {}, Modifier.fillMaxWidth(), enabled = false)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ForgeActionCard(action: ForgeAction, item: Item?, hero: HeroState, onForge: () -> Unit) {
+  val shape = RoundedCornerShape(9.dp)
+  val blocker = if (item == null) "Pick an item first." else Blacksmith.blocker(action, item, hero)
+  val restricted = item != null && Blacksmith.restriction(action, item) != null
+  val cost = item?.let { Blacksmith.cost(action, it) }
+  val detail = when {
+    blocker != null -> blocker
+    action == ForgeAction.TEMPER -> "iLvl ${item!!.itemLevel} → ${item.itemLevel + 1}: base stats and affixes grow."
+    action == ForgeAction.IMBUE -> "Magic → Rare with one extra affix."
+    else -> "Rerolls all ${item!!.affixes.size} affixes."
+  }
+  Column(
+    Modifier.fillMaxWidth().clip(shape).background(Color(0xFF3A2814)).border(1.5.dp, if (blocker == null) Palette.Ember else Color(0xFF6B5A40), shape)
+      .padding(horizontal = 7.dp, vertical = 5.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        "${action.icon} ${action.displayName}", color = if (restricted) Palette.ParchmentDark else Palette.Gold, fontFamily = MedievalFont,
+        fontWeight = FontWeight.Black, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
+      )
+      if (cost != null && !restricted) {
+        Text(
+          "●${cost.gold}", color = if (hero.gold >= cost.gold) Palette.Gold else Palette.Bad, fontSize = 12.sp, fontWeight = FontWeight.Black,
+          maxLines = 1, softWrap = false,
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+          "◆${cost.shards}", color = if (hero.forgeShards >= cost.shards) ShardColor else Palette.Bad, fontSize = 12.sp,
+          fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+        )
+      }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        detail, color = if (blocker == null) Palette.Parchment else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
+        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+      )
+      Spacer(Modifier.width(4.dp))
+      ParchmentButton(action.displayName, onForge, primary = true, enabled = blocker == null)
+    }
   }
 }

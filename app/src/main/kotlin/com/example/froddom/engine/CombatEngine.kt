@@ -5,6 +5,7 @@ import com.example.froddom.domain.Stats
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 data class Hit(val amount: Float, val crit: Boolean)
@@ -36,6 +37,13 @@ object CombatEngine {
     val reduction = (armour / (armour + 6f * raw)).coerceAtMost(MAX_MITIGATION)
     return raw * (1f - reduction)
   }
+
+  /** A typical creature hit at a hero's [level], the yardstick for the Hero Sheet's reduction figure. */
+  fun typicalHit(level: Int): Float = 6f + 1.5f * level
+
+  /** Whole-percent physical damage reduction from [armour] against a hit of [raw] damage. */
+  fun physicalReductionPct(armour: Int, raw: Float): Int =
+    if (raw <= 0f) 0 else ((1f - mitigate(raw, armour) / raw) * 100f).roundToInt()
 
   /** Seconds between basic attacks given a speed bonus in percent. */
   fun attackInterval(baseCooldown: Float, speedPct: Int): Float = baseCooldown / (1f + speedPct.coerceAtLeast(-50) / 100f)

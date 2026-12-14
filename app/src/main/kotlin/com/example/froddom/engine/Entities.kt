@@ -3,8 +3,9 @@ package com.example.froddom.engine
 import com.example.froddom.domain.Item
 
 /**
- * The Briar creatures. [windup] is the telegraph time before an attack lands; [attackRange] is how
- * close they want to be (spitters keep their distance and shoot from it).
+ * Every creature. [windup] is the telegraph time before an attack lands; [attackRange] is how close
+ * they want to be ([ranged] ones keep their distance and shoot from it). [level] is the creature's
+ * area level: it sets the item level of what it drops. [zone] decides which quest a kill counts for.
  */
 enum class EnemyType(
   val displayName: String,
@@ -18,15 +19,23 @@ enum class EnemyType(
   val windup: Float,
   val xp: Int,
   val lootChance: Float,
+  val level: Int,
+  val zone: Zone,
   val isBoss: Boolean = false,
+  val ranged: Boolean = false,
 ) {
-  BRIAR_RAT("Briar Thornrat", 34, 5, 3.4f, 0.36f, 6.5f, 0.95f, 1.1f, 0.3f, 12, 0.2f),
-  BRIAR_TOAD("Briar Spittoad", 26, 7, 2.2f, 0.42f, 8.5f, 6.0f, 2.1f, 0.5f, 15, 0.25f),
-  BRIAR_BOAR("Briar Bristleboar", 100, 15, 2.1f, 0.62f, 5.5f, 1.35f, 2.4f, 0.75f, 32, 0.45f),
-  GRIMFANG("Grimfang the Blighted Stoat", 700, 11, 2.7f, 0.8f, 9f, 1.5f, 1.3f, 0.4f, 200, 1f, isBoss = true),
+  BRIAR_RAT("Briar Thornrat", 34, 5, 3.4f, 0.36f, 6.5f, 0.95f, 1.1f, 0.3f, 12, 0.2f, 2, Zone.BRIAR_HOLLOW),
+  BRIAR_TOAD("Briar Spittoad", 26, 7, 2.2f, 0.42f, 8.5f, 6.0f, 2.1f, 0.5f, 15, 0.25f, 3, Zone.BRIAR_HOLLOW, ranged = true),
+  BRIAR_BOAR("Briar Bristleboar", 100, 15, 2.1f, 0.62f, 5.5f, 1.35f, 2.4f, 0.75f, 32, 0.45f, 4, Zone.BRIAR_HOLLOW),
+  GRIMFANG("Grimfang the Blighted Stoat", 700, 11, 2.7f, 0.8f, 9f, 1.5f, 1.3f, 0.4f, 200, 1f, 6, Zone.BRIAR_HOLLOW, isBoss = true),
+
+  ABBEY_RAT_KNIGHT("Abbey Rat-Knight", 175, 16, 3.1f, 0.45f, 7f, 1.1f, 1.25f, 0.4f, 55, 0.3f, 9, Zone.SUNKEN_CRYPTS),
+  CANDLE_WRAITH("Candle-Wraith", 120, 18, 2.5f, 0.42f, 9f, 6.5f, 2.0f, 0.55f, 60, 0.3f, 10, Zone.SUNKEN_CRYPTS, ranged = true),
+  STONE_GARGOYLE("Stone Gargoyle", 340, 30, 1.9f, 0.65f, 5f, 1.5f, 2.6f, 0.8f, 95, 0.5f, 12, Zone.SUNKEN_CRYPTS),
+  ABBOT_HOLLOWBONE("Abbot Hollowbone", 2600, 20, 2.5f, 0.85f, 10f, 1.6f, 1.4f, 0.45f, 900, 1f, 15, Zone.SUNKEN_CRYPTS, isBoss = true),
 }
 
-enum class AttackKind { BITE, SPIT, GORE, BLIGHT_SLAM, LUNGE }
+enum class AttackKind { BITE, SPIT, GORE, BLIGHT_SLAM, LUNGE, SLASH, WISP, STONE_SWIPE, BONE_NOVA, SHADOW_SLAM }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
 
@@ -59,6 +68,7 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
   var lungeDir: Vec2 = Vec2.ZERO
   var lungeHit = false
   var animTime = 0f
+  var returnTimer = 0f
 
   val alive: Boolean get() = state != AiState.DEAD
   val enraged: Boolean get() = type.isBoss && hp < type.maxHp * 0.5f
@@ -71,6 +81,9 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
       AttackKind.BLIGHT_SLAM -> Telegraph.Circle(pos, BOSS_SLAM_RADIUS, p)
       AttackKind.LUNGE -> Telegraph.Line(pos, pos + (pendingTarget - pos).normalized() * BOSS_LUNGE_LENGTH, 1.5f, p)
       AttackKind.GORE -> Telegraph.Arc(pos, facing, BOAR_GORE_RADIUS, 2.2f, p)
+      AttackKind.STONE_SWIPE -> Telegraph.Arc(pos, facing, GARGOYLE_SWIPE_RADIUS, GARGOYLE_SWIPE_ARC, p)
+      AttackKind.BONE_NOVA -> Telegraph.Circle(pos, BONE_NOVA_RADIUS, p)
+      AttackKind.SHADOW_SLAM -> Telegraph.Circle(pendingTarget, SHADOW_SLAM_RADIUS, p)
       else -> null
     }
   }
@@ -79,6 +92,8 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
     val base = when (pendingAttack) {
       AttackKind.BLIGHT_SLAM -> 1.2f
       AttackKind.LUNGE -> 0.9f
+      AttackKind.BONE_NOVA -> 1.4f
+      AttackKind.SHADOW_SLAM -> 1.1f
       else -> type.windup
     }
     return if (enraged) base * 0.75f else base
@@ -86,13 +101,19 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
 
   fun reset() {
     pos = home; hp = type.maxHp.toFloat(); state = AiState.IDLE; stunTimer = 0f; slowTimer = 0f
-    pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f
+    pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f
   }
 
   companion object {
     const val BOSS_SLAM_RADIUS = 3.2f
     const val BOSS_LUNGE_LENGTH = 7.5f
     const val BOAR_GORE_RADIUS = 2.0f
+    const val GARGOYLE_SWIPE_RADIUS = 2.4f
+    const val GARGOYLE_SWIPE_ARC = 2.4f
+    const val BONE_NOVA_RADIUS = 4.2f
+    const val SHADOW_SLAM_RADIUS = 2.3f
+    /** Bone shards flung outward when the bone-nova lands. */
+    const val BONE_SHARDS = 12
   }
 }
 
@@ -115,7 +136,10 @@ class HexField(val pos: Vec2, val radius: Float, var timeLeft: Float, val tickDa
   var tickTimer = 0f
 }
 
-enum class FxKind { CLEAVE, SLAM, NOVA, DASH, BLINK, LEVEL_UP, HEAL, BOSS_SLAM, DEATH_PUFF }
+enum class FxKind {
+  CLEAVE, SLAM, NOVA, DASH, BLINK, LEVEL_UP, HEAL, BOSS_SLAM, DEATH_PUFF,
+  BASH, CYCLONE, STITCH, BELLY_FLOP, BONE_NOVA, SHADOW_SLAM,
+}
 
 /** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */
 class Fx(val kind: FxKind, val pos: Vec2, val angle: Float, val radius: Float, val duration: Float) {
@@ -123,13 +147,13 @@ class Fx(val kind: FxKind, val pos: Vec2, val angle: Float, val radius: Float, v
   val progress: Float get() = (age / duration).coerceIn(0f, 1f)
 }
 
-enum class FloatKind { DAMAGE, CRIT, HURT, HEAL, XP, GOLD, INFO }
+enum class FloatKind { DAMAGE, CRIT, HURT, HEAL, XP, GOLD, INFO, SHARDS, SHIELD }
 
 class FloatingText(val text: String, var pos: Vec2, val kind: FloatKind, val duration: Float = 1.0f) {
   var age = 0f
 }
 
-/** Something lying on the ground: a gear piece or a pile of gold. */
-class LootDrop(val id: Int, val pos: Vec2, val item: Item?, val gold: Int = 0) {
+/** Something lying on the ground: a gear piece, a pile of gold or a few Forge Shards. */
+class LootDrop(val id: Int, val pos: Vec2, val item: Item?, val gold: Int = 0, val shards: Int = 0) {
   var age = 0f
 }

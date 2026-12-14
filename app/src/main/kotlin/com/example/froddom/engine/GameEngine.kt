@@ -1,11 +1,17 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.Flask
+import com.example.froddom.domain.ForgeAction
+import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.LootGenerator
+import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.Rarity
+import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.Skill
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
@@ -21,7 +27,7 @@ sealed interface GameEvent {
   data class OpenNpc(val kind: NpcKind) : GameEvent
   data class LootPicked(val item: Item) : GameEvent
   data object HeroDied : GameEvent
-  data object BossSlain : GameEvent
+  data class BossSlain(val type: EnemyType) : GameEvent
 }
 
 /** What the context button would do right now. */
@@ -38,15 +44,24 @@ sealed interface Interaction {
 /**
  * The real-time ARPG simulation. Pure Kotlin: the UI calls [update] once per frame with the
  * thumbstick vector, and the action methods ([useSkill], [drinkFlask], [interact], ...) on taps.
- * Persistent progress lives in [hero] (a [HeroState]); everything else is per-session.
+ * Persistent progress lives in [hero] (a [HeroState]) and the account-wide [stash]; everything
+ * else is per-session.
  */
-class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L) {
+class GameEngine(
+  initial: HeroState,
+  val world: World = World(),
+  seed: Long = 1L,
+  initialStash: SharedStash = SharedStash(),
+) {
   private val random = Random(seed)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
     private set
   var stats: Stats = initial.stats
+    private set
+  /** The Shared Stash Chest; the ViewModel persists it whenever [stashDirty] is set. */
+  var stash: SharedStash = initialStash
     private set
 
   // ---- Hero body ----
@@ -62,6 +77,16 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     private set
   var dashTimer = 0f
     private set
+  /** Mending Stitch's absorb shield (HP points) and its remaining time. */
+  var shield = 0f
+    private set
+  var shieldTimer = 0f
+    private set
+  /** Fluff Cyclone spin time left. */
+  var cycloneTimer = 0f
+    private set
+  /** 0..1 through a Belly-Flop Leap, or null when not leaping (the renderer arcs the hero). */
+  val leapProgress: Float? get() = if (leaping && dashTotal > 0f) (1f - dashTimer / dashTotal).coerceIn(0f, 1f) else null
   var deadTimer = 0f
     private set
   var walking = false
@@ -72,6 +97,10 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
   private val cooldowns = FloatArray(SkillSlot.entries.size)
   private val cooldownTotals = FloatArray(SkillSlot.entries.size) { 1f }
   private var dashDir = Vec2.ZERO
+  private var dashSpeed = DASH_SPEED
+  private var dashTotal = 0f
+  private var leaping = false
+  private var cycloneTick = 0f
   private var invulnTimer = 0f
   private var sinceHurt = 10f
   private var manaToastCooldown = 0f
@@ -92,17 +121,28 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
   /** True when [hero] changed since the last [markSaved]. */
   var dirty = false
     private set
+  /** True when [stash] changed since the last [markSaved]. */
+  var stashDirty = false
+    private set
   private var nextDropId = 1
 
   init {
     restockShop()
   }
 
-  val boss: Enemy get() = enemies.first { it.type.isBoss }
+  /** Grimfang, the Briar Hollow's boss. */
+  val boss: Enemy get() = enemies.first { it.type == EnemyType.GRIMFANG }
+  /** Abbot Hollowbone, the crypts' boss. */
+  val abbot: Enemy get() = enemies.first { it.type == EnemyType.ABBOT_HOLLOWBONE }
+
+  /** The boss whose health bar the HUD should show: engaged, alive and close by. */
+  fun engagedBoss(): Enemy? = enemies.firstOrNull {
+    it.type.isBoss && it.alive && it.hp < it.type.maxHp && it.pos.dist(pos) < 14f && world.zoneAt(it.pos) == zone
+  }
 
   fun cooldownFraction(slot: SkillSlot): Float = (cooldowns[slot.ordinal] / cooldownTotals[slot.ordinal]).coerceIn(0f, 1f)
 
-  fun markSaved() { dirty = false }
+  fun markSaved() { dirty = false; stashDirty = false }
 
   /** Hero state with the loot id counter folded in, ready to persist. */
   fun saveState(): HeroState = hero.copy(nextItemId = loot.nextId)
@@ -123,26 +163,37 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     for (i in cooldowns.indices) cooldowns[i] = (cooldowns[i] - dt).coerceAtLeast(0f)
     aegisTimer = (aegisTimer - dt).coerceAtLeast(0f)
     invulnTimer = (invulnTimer - dt).coerceAtLeast(0f)
+    shieldTimer = (shieldTimer - dt).coerceAtLeast(0f)
+    if (shieldTimer <= 0f) shield = 0f
     manaToastCooldown -= dt
     sinceHurt += dt
 
     moveHero(dt, move)
     regen(dt)
+    updateCyclone(dt)
     if (attackHeld) useSkill(SkillSlot.ATTACK)
 
     for (e in enemies) updateEnemy(e, dt)
     separateEnemies()
     updateProjectiles(dt)
     updateHexFields(dt)
-    pickUpGold()
+    pickUpCurrency()
   }
 
   private fun moveHero(dt: Float, move: Vec2) {
     val m = if (move.length > 1f) move.normalized() else move
     if (dashTimer > 0f) {
-      dashTimer -= dt
-      pos += dashDir * (DASH_SPEED * dt)
+      val step = minOf(dt, dashTimer)
+      dashTimer -= step
+      // Sub-step fast movement so a dash can't tunnel through a crypt wall.
+      var left = dashSpeed * step
+      while (left > 0f) {
+        val s = minOf(left, 0.3f)
+        pos = world.resolve(pos + dashDir * s, HERO_RADIUS)
+        left -= s
+      }
       walking = true
+      if (dashTimer <= 0f && leaping) land()
     } else {
       walking = m.length > 0.1f
       if (walking) {
@@ -190,6 +241,7 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     val skill = hero.heroClass.skill(slot)
     if (cooldowns[slot.ordinal] > 0f) return false
     if (zone.safe && slot != SkillSlot.DASH) return false
+    if (slot == SkillSlot.ATTACK && cycloneTimer > 0f) return false // busy spinning
     if (mana < skill.manaCost) {
       if (manaToastCooldown <= 0f) {
         float("No mana!", pos, FloatKind.INFO)
@@ -216,23 +268,22 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     return target
   }
 
+  private fun hit(multiplier: Float): Hit = CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, multiplier, random)
+
   private fun perform(skill: Skill) {
-    val base = hero.heroClass.baseDamage
     when (skill) {
       Skill.SUNBEAM_CLEAVE -> {
         aimAt(CLEAVE_RADIUS + 1.2f)
         effects += Fx(FxKind.CLEAVE, pos, facing, CLEAVE_RADIUS, 0.25f)
         for (e in liveEnemies()) {
-          if (CombatEngine.inArc(pos, facing, e.pos, CLEAVE_RADIUS, CLEAVE_ARC, e.type.radius)) {
-            damageEnemy(e, CombatEngine.heroHit(stats, hero.heroClass, base, 1f, random), lifeOnHit = true)
-          }
+          if (CombatEngine.inArc(pos, facing, e.pos, CLEAVE_RADIUS, CLEAVE_ARC, e.type.radius)) damageEnemy(e, hit(1f), lifeOnHit = true)
         }
       }
       Skill.CONSECRATED_SLAM -> {
         effects += Fx(FxKind.SLAM, pos, 0f, SLAM_RADIUS, 0.45f)
         for (e in liveEnemies()) {
           if (e.pos.dist(pos) <= SLAM_RADIUS + e.type.radius) {
-            damageEnemy(e, CombatEngine.heroHit(stats, hero.heroClass, base, 1.6f, random), lifeOnHit = true)
+            damageEnemy(e, hit(1.6f), lifeOnHit = true)
             if (e.alive) stun(e, if (e.type.isBoss) 0.6f else SLAM_STUN)
           }
         }
@@ -241,44 +292,95 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
         aegisTimer = AEGIS_DURATION
         float("Aegis!", pos, FloatKind.INFO)
       }
-      Skill.PAW_STEP_DASH -> {
-        dashDir = Vec2.fromAngle(facing)
-        dashTimer = DASH_DISTANCE / DASH_SPEED
-        invulnTimer = dashTimer + 0.1f
-        effects += Fx(FxKind.DASH, pos, facing, 1f, 0.3f)
-      }
+      Skill.PAW_STEP_DASH -> startDash(DASH_DISTANCE, DASH_SPEED, leap = false)
       Skill.VOID_BOLT -> {
         aimAt(BOLT_RANGE)
-        val hit = CombatEngine.heroHit(stats, hero.heroClass, base, 1f, random)
+        val h = hit(1f)
         projectiles += Projectile(
           pos + Vec2.fromAngle(facing, 0.5f), Vec2.fromAngle(facing, BOLT_SPEED), BOLT_RANGE, 0.3f,
-          hit.amount, fromHero = true, crit = hit.crit,
+          h.amount, fromHero = true, crit = h.crit,
         )
       }
       Skill.BRAMBLE_HEX -> {
         val target = aimAt(HEX_CAST_RANGE)
         val at = target?.pos ?: (pos + Vec2.fromAngle(facing, 3.5f))
-        val tick = CombatEngine.heroHit(stats, hero.heroClass, base, 0.4f, random).amount
-        hexFields += HexField(at, HEX_RADIUS, HEX_DURATION, tick)
+        hexFields += HexField(at, HEX_RADIUS, HEX_DURATION, hit(0.4f).amount)
       }
       Skill.SOUL_SIPHON -> {
         effects += Fx(FxKind.NOVA, pos, 0f, SIPHON_RADIUS, 0.5f)
         var drained = 0f
         for (e in liveEnemies()) {
           if (e.pos.dist(pos) <= SIPHON_RADIUS + e.type.radius) {
-            val hit = CombatEngine.heroHit(stats, hero.heroClass, base, 1.3f, random)
-            drained += minOf(hit.amount, e.hp)
-            damageEnemy(e, hit, lifeOnHit = true)
+            val h = hit(1.3f)
+            drained += minOf(h.amount, e.hp)
+            damageEnemy(e, h, lifeOnHit = true)
           }
         }
         if (drained > 0f) healHero(drained * SIPHON_HEAL)
       }
       Skill.BURROW_BLINK -> {
         effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
-        pos = world.resolve(pos + Vec2.fromAngle(facing, BLINK_DISTANCE), HERO_RADIUS)
+        pos = world.travel(pos, Vec2.fromAngle(facing), BLINK_DISTANCE, HERO_RADIUS)
         invulnTimer = 0.25f
         effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
       }
+      Skill.BUTTON_BASH -> {
+        aimAt(BASH_RADIUS + 1.2f)
+        effects += Fx(FxKind.BASH, pos, facing, BASH_RADIUS, 0.28f)
+        for (e in liveEnemies()) {
+          if (CombatEngine.inArc(pos, facing, e.pos, BASH_RADIUS, BASH_ARC, e.type.radius)) {
+            damageEnemy(e, hit(1.15f), lifeOnHit = true)
+            if (e.alive && !e.type.isBoss) e.pos = world.resolve(e.pos + (e.pos - pos).normalized() * BASH_KNOCKBACK, e.type.radius)
+          }
+        }
+      }
+      Skill.FLUFF_CYCLONE -> {
+        cycloneTimer = CYCLONE_DURATION
+        cycloneTick = 0f
+        float("Fluff Cyclone!", pos, FloatKind.INFO)
+      }
+      Skill.MENDING_STITCH -> {
+        healHero(stats.maxHp * STITCH_HEAL)
+        shield = stats.maxHp * STITCH_SHIELD
+        shieldTimer = STITCH_DURATION
+        effects += Fx(FxKind.STITCH, pos, 0f, 1.3f, 0.7f)
+      }
+      Skill.BELLY_FLOP_LEAP -> startDash(LEAP_DISTANCE, LEAP_SPEED, leap = true)
+    }
+  }
+
+  private fun startDash(distance: Float, speed: Float, leap: Boolean) {
+    dashDir = Vec2.fromAngle(facing)
+    dashSpeed = speed
+    dashTimer = distance / speed
+    dashTotal = dashTimer
+    leaping = leap
+    invulnTimer = dashTimer + 0.1f
+    effects += Fx(FxKind.DASH, pos, facing, 1f, 0.3f)
+  }
+
+  /** Belly-Flop landing: AoE damage and a short stun around where the leap ends. */
+  private fun land() {
+    leaping = false
+    effects += Fx(FxKind.BELLY_FLOP, pos, 0f, FLOP_RADIUS, 0.45f)
+    for (e in liveEnemies()) {
+      if (e.pos.dist(pos) <= FLOP_RADIUS + e.type.radius) {
+        damageEnemy(e, hit(1.3f), lifeOnHit = true)
+        if (e.alive) stun(e, if (e.type.isBoss) 0.3f else FLOP_STUN)
+      }
+    }
+  }
+
+  /** Fluff Cyclone: a damage pulse around the hero every [CYCLONE_TICK] while the spin lasts. */
+  private fun updateCyclone(dt: Float) {
+    if (cycloneTimer <= 0f) return
+    cycloneTimer = (cycloneTimer - dt).coerceAtLeast(0f)
+    cycloneTick -= dt
+    if (cycloneTick > 0f) return
+    cycloneTick = CYCLONE_TICK
+    effects += Fx(FxKind.CYCLONE, pos, time * 12f, CYCLONE_RADIUS, CYCLONE_TICK)
+    for (e in liveEnemies()) {
+      if (e.pos.dist(pos) <= CYCLONE_RADIUS + e.type.radius) damageEnemy(e, hit(0.6f), lifeOnHit = true)
     }
   }
 
@@ -312,9 +414,36 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
       is Interaction.PickUp -> pickUp(i.drop)
       is Interaction.WithNpc -> when (i.npc.kind) {
         NpcKind.CAMPFIRE -> rest()
+        NpcKind.CRYPT_ENTRANCE -> enterCrypts()
+        NpcKind.CRYPT_EXIT -> teleport(world.cryptReturn)
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
+    }
+  }
+
+  /** Through the crypt door, if the Briar Hollow quest has opened it. */
+  fun enterCrypts(): Boolean {
+    if (!hero.cryptUnlocked) {
+      events += GameEvent.Toast("The crypt door is sealed with blighted thorns. Clear the Briar Hollow for Elder Aldous first.")
+      return false
+    }
+    teleport(world.cryptArrival)
+    return true
+  }
+
+  private fun teleport(to: Vec2) {
+    pos = world.resolve(to, HERO_RADIUS)
+    dashTimer = 0f
+    leaping = false
+    cycloneTimer = 0f
+    projectiles.clear()
+    hexFields.clear()
+    effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
+    val z = world.zoneAt(pos)
+    if (z != zone) {
+      zone = z
+      events += GameEvent.ZoneEntered(z)
     }
   }
 
@@ -322,7 +451,7 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     val item = drop.item ?: return
     val next = hero.addToBag(item)
     if (next == null) {
-      events += GameEvent.Toast("Your bag is full: sell or drop something first.")
+      events += GameEvent.Toast("Your bag is full: sell, salvage or stash something first.")
       return
     }
     drops.remove(drop)
@@ -330,7 +459,7 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     events += GameEvent.LootPicked(item)
   }
 
-  /** Campfire rest: full heal, flask refill, the Hollow repopulates and the Quartermaster restocks. */
+  /** Campfire rest: full heal, flask refill, the wilds repopulate and the Quartermaster restocks. */
   fun rest() {
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
@@ -340,7 +469,7 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     hexFields.clear()
     restockShop()
     effects += Fx(FxKind.HEAL, pos, 0f, 1.5f, 0.8f)
-    events += GameEvent.Toast("You rest by the fire. Wounds mended, flask refilled; the Briar Hollow stirs again.")
+    events += GameEvent.Toast("You rest by the fire. Wounds mended, flask refilled; the wilds stir again.")
   }
 
   // ---- Menu actions (called from the drawers) ----
@@ -348,12 +477,33 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
   fun acceptQuest() = setHero(hero.copy(quest = hero.quest.accept()))
 
   fun turnInQuest(): Item? {
-    if (hero.quest.stage != com.example.froddom.domain.QuestStage.READY_TO_TURN_IN) return null
+    if (hero.quest.stage != QuestStage.READY_TO_TURN_IN) return null
     val reward = loot.roll(itemLevel = hero.level + 1, minRarity = Rarity.RARE, slot = Slot.AMULET)
     var next = hero.copy(quest = hero.quest.turnIn(), gold = hero.gold + QuestState.REWARD_GOLD)
     next = next.addToBag(reward) ?: next.also { dropItem(reward, pos) }
     setHero(next)
     gainXp(QuestState.REWARD_XP)
+    return reward
+  }
+
+  /** Quest #2 is only offered once the Briar Hollow quest is turned in. */
+  fun acceptAbbeyQuest(): Boolean {
+    if (hero.quest.stage != QuestStage.COMPLETE || hero.abbeyQuest.stage != QuestStage.NOT_STARTED) return false
+    setHero(hero.copy(abbeyQuest = hero.abbeyQuest.accept()))
+    return true
+  }
+
+  fun turnInAbbeyQuest(): Item? {
+    if (hero.abbeyQuest.stage != QuestStage.READY_TO_TURN_IN) return null
+    val reward = loot.roll(itemLevel = AbbeyQuestState.REWARD_ITEM_LEVEL, minRarity = Rarity.RELIC)
+    var next = hero.copy(
+      abbeyQuest = hero.abbeyQuest.turnIn(),
+      gold = hero.gold + AbbeyQuestState.REWARD_GOLD,
+      forgeShards = hero.forgeShards + AbbeyQuestState.REWARD_SHARDS,
+    )
+    next = next.addToBag(reward) ?: next.also { dropItem(reward, pos) }
+    setHero(next)
+    gainXp(AbbeyQuestState.REWARD_XP)
     return reward
   }
 
@@ -368,6 +518,37 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     shopStock = shopStock - item
     setHero(next)
     return true
+  }
+
+  /** Breaks a bagged item into Forge Shards; returns the shards gained (0 if nothing happened). */
+  fun salvage(item: Item): Int {
+    val (next, shards) = Blacksmith.salvage(hero, item.id) ?: return 0
+    setHero(next)
+    return shards
+  }
+
+  /** Temper / Imbue / Reforge at Garrick's anvil. */
+  fun forge(item: Item, action: ForgeAction): ForgeResult {
+    val result = Blacksmith.forge(hero, item.id, action, loot)
+    if (result is ForgeResult.Success) setHero(result.hero)
+    return result
+  }
+
+  fun deposit(item: Item): Boolean {
+    val (h, s) = stash.deposit(hero, item.id) ?: return false
+    stash = s
+    stashDirty = true
+    setHero(h)
+    return true
+  }
+
+  fun withdraw(index: Int): Item? {
+    if (hero.bagFull) return null
+    val (h, s) = stash.withdraw(hero, index, loot.reserveId()) ?: return null
+    stash = s
+    stashDirty = true
+    setHero(h)
+    return h.bag.last()
   }
 
   private fun restockShop() {
@@ -408,7 +589,7 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     if (healed > 0) float("+$healed", pos + Vec2(0f, -0.6f), FloatKind.HEAL)
   }
 
-  /** Enemy damage to the hero: dodge while dashing, armour, then the Aegis cut and reflect. */
+  /** Enemy damage to the hero: dodge while dashing, armour, the Aegis cut and reflect, then the stitch shield. */
   fun hurtHero(raw: Float, source: Enemy?) {
     if (heroDead) return
     if (invulnTimer > 0f) {
@@ -422,6 +603,14 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
         damageEnemy(source, Hit(raw * CombatEngine.AEGIS_REFLECT, false), lifeOnHit = false)
       }
     }
+    if (shield > 0f) {
+      val absorbed = minOf(shield, dmg)
+      shield -= absorbed
+      dmg -= absorbed
+      if (shield <= 0.01f) { shield = 0f; shieldTimer = 0f }
+      float("(${absorbed.roundToInt().coerceAtLeast(1)})", pos + Vec2(0.3f, -0.9f), FloatKind.SHIELD)
+      if (dmg <= 0f) return
+    }
     hp -= dmg
     sinceHurt = 0f
     float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0f, -0.5f), FloatKind.HURT)
@@ -429,6 +618,8 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
       hp = 0f
       deadTimer = RESPAWN_DELAY
       projectiles.clear()
+      shield = 0f
+      cycloneTimer = 0f
       val lost = hero.gold / 10
       setHero(hero.copy(gold = hero.gold - lost))
       events += GameEvent.HeroDied
@@ -453,7 +644,8 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
   private fun liveEnemies() = enemies.filter { it.alive }
 
   fun nearestEnemy(range: Float): Enemy? =
-    enemies.filter { it.alive && it.pos.dist(pos) <= range + it.type.radius }.minByOrNull { it.pos.dist(pos) }
+    enemies.filter { it.alive && it.pos.dist(pos) <= range + it.type.radius && world.lineOfSight(pos, it.pos) }
+      .minByOrNull { it.pos.dist(pos) }
 
   private fun stun(e: Enemy, seconds: Float) {
     e.stunTimer = maxOf(e.stunTimer, seconds)
@@ -482,20 +674,37 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, e.type.radius * 2f, 0.5f)
     float("+${e.type.xp} XP", e.pos + Vec2(0f, -1.2f), FloatKind.XP, 1.3f)
     var next = hero.copy(flask = hero.flask.onKill(boss = e.type.isBoss))
-    next = next.copy(quest = if (e.type.isBoss) next.quest.onGrimfangSlain() else next.quest.onBriarKill())
+    next = when (e.type.zone) {
+      Zone.SUNKEN_CRYPTS -> next.copy(abbeyQuest = if (e.type.isBoss) next.abbeyQuest.onAbbotSlain() else next.abbeyQuest.onCryptKill())
+      else -> next.copy(quest = if (e.type.isBoss) next.quest.onGrimfangSlain() else next.quest.onBriarKill())
+    }
     setHero(next)
     gainXp(e.type.xp)
 
-    if (e.type.isBoss) {
-      dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.RARE, magicFind = 10), e.pos + Vec2(-0.6f, 0.2f))
-      dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.MAGIC), e.pos + Vec2(0.6f, 0.3f))
-      dropGold(60 + random.nextInt(50), e.pos + Vec2(0f, 0.8f))
-      events += GameEvent.BossSlain
-    } else {
-      if (random.nextFloat() < e.type.lootChance) {
-        dropItem(loot.roll(itemLevel = ZONE_ITEM_LEVEL + random.nextInt(3)), e.pos)
+    when {
+      e.type == EnemyType.ABBOT_HOLLOWBONE -> {
+        dropItem(loot.roll(itemLevel = e.type.level, minRarity = Rarity.RARE, magicFind = 20), e.pos + Vec2(-0.7f, 0.2f))
+        dropItem(loot.roll(itemLevel = e.type.level, minRarity = Rarity.MAGIC, magicFind = 10), e.pos + Vec2(0.7f, 0.3f))
+        dropGold(180 + random.nextInt(120), e.pos + Vec2(0f, 0.9f))
+        dropShards(8 + random.nextInt(6), e.pos + Vec2(0.4f, -0.5f))
+        events += GameEvent.BossSlain(e.type)
       }
-      if (random.nextFloat() < 0.5f) dropGold(2 + random.nextInt(8), e.pos + Vec2(0.4f, 0.3f))
+      e.type.isBoss -> {
+        dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.RARE, magicFind = 10), e.pos + Vec2(-0.6f, 0.2f))
+        dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.MAGIC), e.pos + Vec2(0.6f, 0.3f))
+        dropGold(60 + random.nextInt(50), e.pos + Vec2(0f, 0.8f))
+        events += GameEvent.BossSlain(e.type)
+      }
+      else -> {
+        if (random.nextFloat() < e.type.lootChance) dropItem(loot.roll(itemLevel = lootLevel(e.type, random)), e.pos)
+        if (random.nextFloat() < 0.5f) {
+          val gold = if (e.type.zone == Zone.SUNKEN_CRYPTS) 10 + random.nextInt(20) else 2 + random.nextInt(8)
+          dropGold(gold, e.pos + Vec2(0.4f, 0.3f))
+        }
+        if (e.type.zone == Zone.SUNKEN_CRYPTS && random.nextFloat() < CRYPT_SHARD_CHANCE) {
+          dropShards(1 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
+        }
+      }
     }
   }
 
@@ -504,15 +713,21 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
   }
 
   private fun dropGold(amount: Int, at: Vec2) {
-    drops += LootDrop(nextDropId++, at, null, amount)
+    drops += LootDrop(nextDropId++, at, null, gold = amount)
   }
 
-  private fun pickUpGold() {
+  private fun dropShards(amount: Int, at: Vec2) {
+    drops += LootDrop(nextDropId++, at, null, shards = amount)
+  }
+
+  /** Gold and Forge Shards are picked up just by walking over them. */
+  private fun pickUpCurrency() {
     val near = drops.filter { it.item == null && it.age > 0.3f && it.pos.dist(pos) < GOLD_PICKUP_RADIUS }
     for (d in near) {
       drops.remove(d)
-      setHero(hero.copy(gold = hero.gold + d.gold))
-      float("+${d.gold} gold", d.pos, FloatKind.GOLD)
+      setHero(hero.copy(gold = hero.gold + d.gold, forgeShards = hero.forgeShards + d.shards))
+      if (d.gold > 0) float("+${d.gold} gold", d.pos, FloatKind.GOLD)
+      if (d.shards > 0) float("+${d.shards} shards", d.pos + Vec2(0f, -0.4f), FloatKind.SHARDS)
     }
   }
 
@@ -526,7 +741,7 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
   // Creature AI
   // =====================================================================================
 
-  private fun heroTargetable(): Boolean = !heroDead && pos.x > world.hub.right + 0.6f
+  private fun heroTargetable(): Boolean = !heroDead && !zone.safe
 
   private fun updateEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
@@ -547,21 +762,25 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
 
     when (e.state) {
       AiState.IDLE -> {
-        e.wanderTimer -= dt
-        if (e.wanderTimer <= 0f) {
-          e.wanderTimer = 2f + random.nextFloat() * 3f
-          e.wanderTarget = e.home + Vec2((random.nextFloat() - 0.5f) * 3f, (random.nextFloat() - 0.5f) * 3f)
+        // Gargoyles are statues until something wakes them.
+        if (e.type != EnemyType.STONE_GARGOYLE) {
+          e.wanderTimer -= dt
+          if (e.wanderTimer <= 0f) {
+            e.wanderTimer = 2f + random.nextFloat() * 3f
+            e.wanderTarget = e.home + Vec2((random.nextFloat() - 0.5f) * 3f, (random.nextFloat() - 0.5f) * 3f)
+          }
+          val d = e.wanderTarget - e.pos
+          if (d.length > 0.2f) {
+            e.pos += d.normalized() * (speed * 0.35f * dt)
+            e.facing = d.angle
+          }
         }
-        val d = e.wanderTarget - e.pos
-        if (d.length > 0.2f) {
-          e.pos += d.normalized() * (speed * 0.35f * dt)
-          e.facing = d.angle
-        }
-        if (heroTargetable() && dist < e.type.aggroRange) e.state = AiState.CHASE
+        if (heroTargetable() && dist < e.type.aggroRange && world.lineOfSight(e.pos, pos)) e.state = AiState.CHASE
       }
       AiState.CHASE -> {
-        if (!heroTargetable() || e.pos.dist(e.home) > leash) {
+        if (!heroTargetable() || e.pos.dist(e.home) > leash || world.zoneAt(e.pos) != zone) {
           e.state = AiState.RETURN
+          e.returnTimer = 0f
           return
         }
         e.facing = toHero.angle
@@ -569,23 +788,17 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
         if (e.type.isBoss) {
           e.specialTimer -= dt
           if (e.specialTimer <= 0f && dist < 9f) {
-            startWindup(e, if (dist < Enemy.BOSS_SLAM_RADIUS + 0.4f) AttackKind.BLIGHT_SLAM else AttackKind.LUNGE)
+            startWindup(e, bossSpecial(e, dist))
             e.specialTimer = if (e.enraged) 3.8f else 5.5f
             return
           }
         }
         val reach = e.type.attackRange + HERO_RADIUS
         if (dist <= reach) {
-          if (e.type == EnemyType.BRIAR_TOAD && dist < 3.5f) {
+          if (e.type.ranged && dist < 3.5f) {
             e.pos -= toHero.normalized() * (speed * 0.8f * dt) // keep its distance
           }
-          if (e.attackTimer <= 0f) {
-            startWindup(e, when (e.type) {
-              EnemyType.BRIAR_TOAD -> AttackKind.SPIT
-              EnemyType.BRIAR_BOAR -> AttackKind.GORE
-              else -> AttackKind.BITE
-            })
-          }
+          if (e.attackTimer <= 0f) startWindup(e, basicAttack(e.type))
         } else {
           e.pos += toHero.normalized() * (speed * dt)
         }
@@ -606,20 +819,40 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
       }
       AiState.RETURN -> {
         val d = e.home - e.pos
+        e.returnTimer += dt
         e.hp = (e.hp + e.type.maxHp * 0.4f * dt).coerceAtMost(e.type.maxHp.toFloat())
         if (d.length < 0.4f) {
           e.state = AiState.IDLE
+        } else if (e.returnTimer > RETURN_GIVE_UP) {
+          e.reset() // stuck behind a wall or pillar: snap home rather than grind against it
+          return
         } else {
           e.pos += d.normalized() * (speed * 1.3f * dt)
           e.facing = d.angle
         }
-        if (heroTargetable() && dist < e.type.aggroRange * 0.6f && e.pos.dist(e.home) < leash * 0.5f) e.state = AiState.CHASE
+        if (heroTargetable() && dist < e.type.aggroRange * 0.6f && e.pos.dist(e.home) < leash * 0.5f && world.lineOfSight(e.pos, pos)) {
+          e.state = AiState.CHASE
+        }
       }
       AiState.DEAD -> Unit
     }
     // Creatures never set foot in Oakhaven Watch.
-    val resolved = world.resolve(e.pos, e.type.radius)
-    e.pos = if (resolved.x < world.hub.right + 1.5f) Vec2(world.hub.right + 1.5f, resolved.y) else resolved
+    e.pos = world.pushOutOfHub(world.resolve(e.pos, e.type.radius), e.type.radius)
+  }
+
+  private fun basicAttack(type: EnemyType): AttackKind = when (type) {
+    EnemyType.BRIAR_TOAD -> AttackKind.SPIT
+    EnemyType.BRIAR_BOAR -> AttackKind.GORE
+    EnemyType.ABBEY_RAT_KNIGHT -> AttackKind.SLASH
+    EnemyType.CANDLE_WRAITH -> AttackKind.WISP
+    EnemyType.STONE_GARGOYLE -> AttackKind.STONE_SWIPE
+    else -> AttackKind.BITE
+  }
+
+  /** Grimfang slams up close and lunges from range; the Abbot novas up close and shadow-slams from range. */
+  private fun bossSpecial(e: Enemy, dist: Float): AttackKind = when (e.type) {
+    EnemyType.ABBOT_HOLLOWBONE -> if (dist < Enemy.BONE_NOVA_RADIUS - 0.6f) AttackKind.BONE_NOVA else AttackKind.SHADOW_SLAM
+    else -> if (dist < Enemy.BOSS_SLAM_RADIUS + 0.4f) AttackKind.BLIGHT_SLAM else AttackKind.LUNGE
   }
 
   private fun startWindup(e: Enemy, kind: AttackKind) {
@@ -635,22 +868,40 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     e.pendingAttack = null
     e.state = AiState.CHASE
     e.attackTimer = e.type.attackCooldown * (if (e.enraged) 0.75f else 1f)
+    val dmg = e.type.damage.toFloat()
     when (kind) {
-      AttackKind.BITE -> if (e.pos.dist(pos) <= e.type.attackRange + HERO_RADIUS + 0.35f) hurtHero(e.type.damage.toFloat(), e)
-      AttackKind.SPIT -> {
+      AttackKind.BITE, AttackKind.SLASH -> if (e.pos.dist(pos) <= e.type.attackRange + HERO_RADIUS + 0.35f) hurtHero(dmg, e)
+      AttackKind.SPIT, AttackKind.WISP -> {
         val dir = (pos - e.pos).normalized()
-        projectiles += Projectile(e.pos + dir * 0.5f, dir * SPIT_SPEED, 9f, 0.25f, e.type.damage.toFloat(), fromHero = false, source = e)
+        val speed = if (kind == AttackKind.WISP) WISP_SPEED else SPIT_SPEED
+        projectiles += Projectile(e.pos + dir * 0.5f, dir * speed, 9f, 0.25f, dmg, fromHero = false, source = e)
       }
-      AttackKind.GORE -> if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.BOAR_GORE_RADIUS, 2.2f, HERO_RADIUS)) hurtHero(e.type.damage.toFloat(), e)
+      AttackKind.GORE -> if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.BOAR_GORE_RADIUS, 2.2f, HERO_RADIUS)) hurtHero(dmg, e)
+      AttackKind.STONE_SWIPE -> {
+        effects += Fx(FxKind.BOSS_SLAM, e.pos + Vec2.fromAngle(e.facing, 1.2f), 0f, 1.2f, 0.35f)
+        if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.GARGOYLE_SWIPE_RADIUS, Enemy.GARGOYLE_SWIPE_ARC, HERO_RADIUS)) hurtHero(dmg, e)
+      }
       AttackKind.BLIGHT_SLAM -> {
         effects += Fx(FxKind.BOSS_SLAM, e.pos, 0f, Enemy.BOSS_SLAM_RADIUS, 0.5f)
-        if (e.pos.dist(pos) <= Enemy.BOSS_SLAM_RADIUS + HERO_RADIUS) hurtHero(e.type.damage * 2.6f, e)
+        if (e.pos.dist(pos) <= Enemy.BOSS_SLAM_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.6f, e)
       }
       AttackKind.LUNGE -> {
         e.state = AiState.LUNGING
         e.lungeDir = (e.pendingTarget - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2(-1f, 0f) else it }
         e.lungeLeft = Enemy.BOSS_LUNGE_LENGTH
         e.lungeHit = false
+      }
+      AttackKind.BONE_NOVA -> {
+        effects += Fx(FxKind.BONE_NOVA, e.pos, 0f, Enemy.BONE_NOVA_RADIUS, 0.55f)
+        if (e.pos.dist(pos) <= Enemy.BONE_NOVA_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.2f, e)
+        for (i in 0 until Enemy.BONE_SHARDS) {
+          val dir = Vec2.fromAngle(i * 2f * PI.toFloat() / Enemy.BONE_SHARDS + e.animTime)
+          projectiles += Projectile(e.pos + dir * Enemy.BONE_NOVA_RADIUS, dir * BONE_SHARD_SPEED, 7f, 0.22f, dmg * 0.8f, fromHero = false, source = e)
+        }
+      }
+      AttackKind.SHADOW_SLAM -> {
+        effects += Fx(FxKind.SHADOW_SLAM, e.pendingTarget, 0f, Enemy.SHADOW_SLAM_RADIUS, 0.5f)
+        if (e.pendingTarget.dist(pos) <= Enemy.SHADOW_SLAM_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.8f, e)
       }
       null -> Unit
     }
@@ -666,15 +917,15 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
       val len = d.length
       if (len in 1e-4f..min) {
         val push = d.normalized() * ((min - len) / 2f)
-        a.pos -= push
-        b.pos += push
+        a.pos = world.resolve(a.pos - push, a.type.radius)
+        b.pos = world.resolve(b.pos + push, b.type.radius)
       }
     }
     // Enemies don't stand inside the hero either.
     for (e in live) {
       val d = e.pos - pos
       val min = e.type.radius + HERO_RADIUS
-      if (d.length in 1e-4f..min && e.state != AiState.LUNGING) e.pos = pos + d.normalized() * min
+      if (d.length in 1e-4f..min && e.state != AiState.LUNGING) e.pos = world.resolve(pos + d.normalized() * min, e.type.radius)
     }
   }
 
@@ -684,7 +935,7 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
       p.pos += step
       p.range -= step.length
       if (p.range <= 0f) p.dead = true
-      if (world.obstacles.any { it.kind != ObstacleKind.BUSH && it.pos.dist(p.pos) < it.radius }) p.dead = true
+      if (world.blocksProjectile(p.pos)) p.dead = true
       if (p.fromHero) {
         for (e in enemies) {
           if (!e.alive || e.id in p.hitIds) continue
@@ -734,8 +985,27 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     const val SIPHON_RADIUS = 3.4f
     const val SIPHON_HEAL = 0.35f
     const val BLINK_DISTANCE = 5f
+    // Teddy Bear Guardian
+    const val BASH_RADIUS = 1.9f
+    val BASH_ARC = (PI * 0.62).toFloat()
+    const val BASH_KNOCKBACK = 0.6f
+    const val CYCLONE_DURATION = 3f
+    const val CYCLONE_TICK = 0.35f
+    const val CYCLONE_RADIUS = 2.0f
+    const val STITCH_HEAL = 0.25f
+    const val STITCH_SHIELD = 0.30f
+    const val STITCH_DURATION = 6f
+    const val LEAP_DISTANCE = 5f
+    const val LEAP_SPEED = 13f
+    const val FLOP_RADIUS = 2.2f
+    const val FLOP_STUN = 0.8f
+    // Creatures
     const val SPIT_SPEED = 7.5f
+    const val WISP_SPEED = 6.5f
+    const val BONE_SHARD_SPEED = 6.5f
     const val LUNGE_SPEED = 16f
+    const val RETURN_GIVE_UP = 6f
+    // Pickups, NPCs, respawns
     const val PICKUP_RADIUS = 1.6f
     const val GOLD_PICKUP_RADIUS = 1.1f
     const val TALK_RADIUS = 2.4f
@@ -745,6 +1015,16 @@ class GameEngine(initial: HeroState, val world: World = World(), seed: Long = 1L
     const val BOSS_RESPAWN = 180f
     const val ZONE_ITEM_LEVEL = 2
     const val BOSS_ITEM_LEVEL = 6
+    const val CRYPT_SHARD_CHANCE = 0.3f
     const val MAX_FLOATS = 40
+
+    /**
+     * Item level of a normal creature's drop: Briar creatures 2–4 (as before), crypt creatures
+     * from one below their area level to two above, so the Abbey drops iLvl 8–14 gear.
+     */
+    fun lootLevel(type: EnemyType, random: Random): Int = when (type.zone) {
+      Zone.SUNKEN_CRYPTS -> type.level - 1 + random.nextInt(4)
+      else -> ZONE_ITEM_LEVEL + random.nextInt(3)
+    }
   }
 }

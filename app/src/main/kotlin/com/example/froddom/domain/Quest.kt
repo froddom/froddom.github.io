@@ -47,6 +47,60 @@ data class QuestState(
   }
 }
 
+/**
+ * Quest #2, "Cleanse the Sunken Abbey": offered by Elder Aldous once the Briar Hollow is clear.
+ * Defeat [REQUIRED_KILLS] crypt creatures and Abbot Hollowbone, then report back for gold, Forge
+ * Shards and a guaranteed Relic. Kills only count while ACTIVE.
+ */
+data class AbbeyQuestState(
+  val stage: QuestStage = QuestStage.NOT_STARTED,
+  val cryptKills: Int = 0,
+  val abbotSlain: Boolean = false,
+) {
+  val objectivesMet: Boolean get() = cryptKills >= REQUIRED_KILLS && abbotSlain
+
+  fun accept(): AbbeyQuestState = if (stage == QuestStage.NOT_STARTED) copy(stage = QuestStage.ACTIVE).settle() else this
+
+  fun onCryptKill(): AbbeyQuestState =
+    if (stage == QuestStage.ACTIVE) copy(cryptKills = (cryptKills + 1).coerceAtMost(REQUIRED_KILLS)).settle() else this
+
+  fun onAbbotSlain(): AbbeyQuestState = if (stage == QuestStage.ACTIVE) copy(abbotSlain = true).settle() else this
+
+  fun turnIn(): AbbeyQuestState = if (stage == QuestStage.READY_TO_TURN_IN) copy(stage = QuestStage.COMPLETE) else this
+
+  private fun settle(): AbbeyQuestState =
+    if (stage == QuestStage.ACTIVE && objectivesMet) copy(stage = QuestStage.READY_TO_TURN_IN) else this
+
+  fun elderDialogue(heroName: String): String = when (stage) {
+    QuestStage.NOT_STARTED ->
+      "The Hollow is quiet, $heroName, but something older stirs. North-east, past the Watch road, the " +
+        "Sunken Abbey has woken: rat-knights in rusted mail, wraiths of candle-smoke, and stone gargoyles " +
+        "that should never move. Their master is Abbot Hollowbone. Put down $REQUIRED_KILLS of his crypt-kin " +
+        "and the Abbot himself. Mind you, it's no place for anyone under level 8."
+    QuestStage.ACTIVE ->
+      "$cryptKills of $REQUIRED_KILLS crypt creatures destroyed" +
+        (if (abbotSlain) ", and the Abbot's bones are dust. Well done!" else ". Hollowbone waits in the deepest hall, east of the pillared nave. Watch the ground: his bone-nova and shadow-slam glow before they strike.")
+    QuestStage.READY_TO_TURN_IN ->
+      "The bells of the Sunken Abbey have fallen silent at last. Here, $heroName: gold, shards for Garrick's forge, and a Relic from our oldest vault."
+    QuestStage.COMPLETE ->
+      "Two shadows lifted from Froddom, $heroName. The Watch will remember."
+  }
+
+  companion object {
+    const val REQUIRED_KILLS = 12
+    const val TITLE = "Cleanse the Sunken Abbey"
+    const val REWARD_GOLD = 300
+    const val REWARD_SHARDS = 30
+    const val REWARD_XP = 1200
+    const val REWARD_ITEM_LEVEL = 15
+  }
+}
+
+/** What Elder Aldous says: Quest #1 until it is turned in, then Quest #2. */
+fun elderDialogue(hero: HeroState): String =
+  if (hero.quest.stage != QuestStage.COMPLETE) hero.quest.elderDialogue(hero.profile.name)
+  else hero.abbeyQuest.elderDialogue(hero.profile.name)
+
 /** The 3-charge Healing Flask; kills refill it ([KILLS_PER_CHARGE] kills per charge). */
 data class Flask(val charges: Int = MAX_CHARGES, val killProgress: Int = 0) {
   val isFull: Boolean get() = charges >= MAX_CHARGES

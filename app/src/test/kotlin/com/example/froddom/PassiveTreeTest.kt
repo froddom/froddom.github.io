@@ -16,10 +16,14 @@ class PassiveTreeTest {
 
   private fun hero(level: Int) = HeroState(HeroProfile.create("", HeroClass.PALADIN), level = level)
 
-  @Test fun twelveNodesInThreeBranches() {
-    assertEquals(12, PassiveTree.nodes.size)
-    PassiveBranch.entries.forEach { b -> assertEquals(4, PassiveTree.nodes.count { it.branch == b }) }
-    assertEquals(12, PassiveTree.nodes.map { it.id }.toSet().size)
+  @Test fun sixteenNodesInFourBranches() {
+    assertEquals(4, PassiveBranch.entries.size)
+    assertEquals(16, PassiveTree.nodes.size)
+    PassiveBranch.entries.forEach { b ->
+      assertEquals(4, PassiveTree.nodes.count { it.branch == b })
+      assertEquals("one root per branch", 1, PassiveTree.nodes.count { it.branch == b && it.root })
+    }
+    assertEquals(16, PassiveTree.nodes.map { it.id }.toSet().size)
   }
 
   @Test fun webIsFullyConnected() {
