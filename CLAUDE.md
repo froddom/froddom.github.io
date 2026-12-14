@@ -1,7 +1,7 @@
 # Froddom — Woodland Real-Time Action-RPG (Android)
 
 Top-down Diablo 2 / Path of Exile-style ARPG set in the medieval woodland realm of **Froddom**. The player
-creates a named hero (**Ginger Cat Paladin**, **Mole Warlock** or **Teddy Bear Guardian**) in one of three save
+creates a named hero (**Ginger Cat Paladin**, **Mole Warlock** or **Teddy Bear Guardian**) in one of six save
 slots, takes Elder Badger Aldous's quests in the **Oakhaven Watch** hub town, fights through the **Briar Hollow**
 wilds to slay **Grimfang the Blighted Stoat** in his Root-Den, then descends into the **Sunken Abbey Crypts** (Lv 8–15)
 to put down **Abbot Hollowbone** in the Ossuary Sanctum. Session 3 added Magic packs / Named Rare champions, base
@@ -13,6 +13,10 @@ auto-advance, Level-Gap scaling, seeded semi-procedural zones (crates, shrines, 
 Session 5 tuned it from real-device playtesting: waystones only in town and at region entrances (none in Briar
 Hollow, lair exits go home), lethal telegraphed boss rings, a glass-cannon Warlock, trimmed early melee damage,
 45% fewer creature item drops and a PoE-style orb scarcity curve (`Session5BalanceTest`).
+Session 6 (`Session6Test`) split the melee classes (Rage-fuelled Teddy juggernaut vs. agile holy-duelist Paladin),
+made creatures solid (no shoving through packs), fair leashing (no immunity, slow delayed regen), 90–120 s / 180–210 s
+respawns, ~2× lethal floor hazards, D2-style dual lair portals (Return Portal + Golden Town Portal), rarer champions,
+Relics and Sets, six save slots and a tighter Warlock mana economy.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -43,7 +47,7 @@ app/src/main/kotlin/com/example/froddom/
             (MonsterRank/MonsterMod, pack + rare rolls, rare names), CombatEngine (pure maths),
             ZoneDressing (seeded crates/barrels, chests, Combat Shrines + Blessing, slag pools, elite sites),
             GameEngine (frame update, skills, AI, champion powers, lairs, waystones, loot, quest hooks, events)
-  data/     HeroRepository: Preferences DataStore "froddom_hero": hero_slot_1..3 + shared_stash (SaveSnapshot)
+  data/     HeroRepository: Preferences DataStore "froddom_hero": hero_slot_1..6 + shared_stash (SaveSnapshot)
   ui/       Jetpack Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer,
             ZoneArt (Session 4 creatures, dressing, region gates, Foundry/Highroad obstacles), HeroDrawer (gear/bag, passive web, quest), NpcDialogs (Elder, Quartermaster, Stash, Blacksmith with
             Anvil / Orb Bench tabs, Waystone menu),
@@ -60,7 +64,8 @@ app/src/main/kotlin/com/example/froddom/
   state from a composable; go through the ViewModel.
 - Persistence: `SaveCodec` (versioned `v1` line format; Session 2 keys `shards=`/`quest2=` and Session 3 keys
   `orbs=`/`waystones=` plus the item line's 8th field (base name) and 12th stat (block) are additive and default
-  when missing) → one DataStore string per slot (`hero_slot_1..3`), plus a `stash1` document under `shared_stash`.
+  when missing) → one DataStore string per slot (`hero_slot_1..6`; Session 6 added 4–6 with
+  slots 1–3 keeping their keys, so no migration is needed), plus a `stash1` document under `shared_stash`.
   The pre-slot save under `hero_save_v1` is copied into the first empty slot exactly once (`slots_migrated` flag,
   inside one `store.edit`) and is kept as a read-only backup, never written. Saves are throttled (3 s) on hero
   changes, plus on pause, `onStop` and exit to the title; stash moves save immediately. Corrupt or unknown saves
@@ -71,7 +76,7 @@ app/src/main/kotlin/com/example/froddom/
   (`Lair`/`LairLayout`) sit further east: Grimfang's Root-Den at `DEN_X` (136), the Ossuary Sanctum at `SANCTUM_X`
   (166). Each is antechamber → corridor with a gate tile → arena; reached only by `enterLair` from a portal NPC. `World.areaAt` clamps the
   camera to the current area. The crypt door (north-east, end of `northRoad`) is thorn-sealed until quest 1 is
-  ready to turn in (`HeroState.cryptUnlocked`). Enemies need line of sight to aggro and give up after 6 s.
+  ready to turn in (`HeroState.cryptUnlocked`). Enemies need line of sight to aggro.
   Session 4 regions sit further east again: the Foundry at `FOUNDRY_X` (196, reached through the sluice-gate in the
   crypt's north-east hall), the Highroad at `HIGHROAD_X` (256, through the gate at the Foundry's east end), and their
   lairs at `WORKS_X` (324) / `COURT_X` (354). The gates open with quests 3 / 4 (`foundryUnlocked`/`highroadUnlocked`).
@@ -115,15 +120,39 @@ app/src/main/kotlin/com/example/froddom/
   Skills auto-aim at the nearest enemy in range.
 
 ## Gameplay reference
-- Base hero stats (Session 5): Paladin HP 140 +14/lvl, base damage 9; Guardian HP 165 +16/lvl, base damage 8
-  (both melee bases trimmed ~20%); Warlock HP 63 +6/lvl (−30%, glass cannon), base damage 10.
-- Teddy Guardian (default name Bearium): Button-Bash (melee + knockback) · Fluff Cyclone (3 s steerable spin) ·
-  Mending Stitch (heal 25% + 30% absorb shield for 6 s) · Belly-Flop Leap (invulnerable leap, stunning landing).
-- Paladin: Sunbeam Cleave (144° melee arc) · Consecrated Slam (AoE + 1.5 s stun) · Aegis of Purr (6 s, −35% damage
-  taken, reflects 50%) · Paw-Step Dash (invulnerable dash).
-- Warlock: Void Bolt (piercing projectile) · Bramble Hex (ground rune: 50% slow + DoT) · Soul Siphon (nova, heals 35%
-  of damage dealt) · Burrow Blink (teleport).
-- Loot: 7 slots (incl. Head) × Normal / Magic / Rare / Relic / Set, 9 affix types scaled by item level. Every item
+- Base hero stats (Session 5): Paladin HP 140 +14/lvl, base damage 9, move 4.6 (Session 6); Guardian HP 165
+  +16/lvl, base damage 8 (both melee bases trimmed ~20%); Warlock HP 63 +6/lvl (−30%, glass cannon), base damage 10.
+- Teddy Guardian (default name Bearium), Session 6 Stuffing-Rage juggernaut: **no mana** (`HeroClass.usesRage`,
+  base/level mana 0). `GameEngine.rage` 0–100 is 0 out of combat: it resets in town and drains 15/s once 3 s pass
+  without dealing or taking damage (`sinceCombat`). Built by Heavy Paw-Smash (frontal cleave + knockback, +8 Rage per
+  foe hit, max 3 foes) and by every blow that connects (+6 + 50 × hit/MaxHP, ≤ +14 extra; blocked/shielded hits
+  count). Fluff Cyclone needs 30 Rage (`Skill.rageCost`) and spends all of it: 3 s steerable spin, radius 2.4, each
+  pulse ×(0.7 + 0.9 × spent/100). Stuffing Roar (free, 12 s cd): drags foes within 5.5 tiles (in sight, not bosses)
+  against the bear and staggers them 0.5 s, 40% Max HP Patchwork Absorb Shield and Thorns (75% of each raw hit back)
+  for 6 s, +10 Rage +4 per foe. Belly-Flop Leap (invulnerable leap, stunning landing). The HUD shows an orange Rage bar.
+- Paladin (Session 6 agile holy duelist): Sunbeam Slash (0.42 s, 126° arc, a 3-hit combo ×0.85/×0.85/×1.25 that
+  resets after 1.1 s idle; the 3rd strike also fires a piercing golden crescent wave, `ProjectileKind.CRESCENT`,
+  ×1.0, 7 tiles) · Judgment Lance (18 mana, 4 s: instant 9-tile piercing beam ×2.0, stops at walls, `lanceEnd`) ·
+  Sanctuary Ward (28 mana, 12 s: 6 s consecrated ring of radius 3 (`SanctuaryWard`) pulsing ×0.45 holy damage every
+  0.5 s, healing 1.2% Max HP per pulse while the cat stands in it, and striking back ×0.8 at whoever hits the cat
+  there) · Paw-Step Dash (invulnerable dash).
+- Warlock: Void Bolt (piercing projectile) · Bramble Hex (22 mana; ground rune: 50% slow + DoT) · Soul Siphon (36 mana;
+  nova, heals 35% of damage dealt) · Burrow Blink (teleport). Session 6 mana: base 78 +7/lvl (was 120 +10), regen
+  `manaRegenPerSecond` = class multiplier (Warlock 0.6) × (2.5 + 2% Max Mana), so Max Mana gear also speeds regen.
+- Solid bodies (Session 6): creatures block the hero (`GameEngine.blockedByEnemies` in `moveHero`); the hero never
+  shoves them, and `separateEnemies` stops them at the hero's body, so packs can corner you. Dashes, leaps and blinks
+  ignore bodies: they are the way out. Knockbacks and the Roar still move creatures.
+- Leashing (Session 6): tether 13 × 1.4 = 18.2 tiles (bosses 15.4). Returning creatures take full damage (a hit
+  within the tether turns them back to fight) and only regenerate 8% Max HP/s once `Enemy.calmTimer` passes 2.5 s
+  (reset by any hit). Stuck for 6 s on the way home, they `snapHome` keeping their wounds.
+- Respawns (Session 6, `GameEngine.respawnDelay`, own `Random` stream): normal creatures 90–120 s, champions
+  180–210 s, bosses 180 s; a creature only respawns when the hero is 14+ tiles from its home.
+- Floor hazards (Session 6, ~2×): Molten death nova 4× the champion's damage, flame trails and Arcane orb pulses
+  1.2× (`Champions.NOVA_DAMAGE`/`TRAIL_DAMAGE`/`ORB_DAMAGE`), Foundry slag pools 72/s. Boss rings are unchanged; the
+  Foreman (5880 HP) and Vane (9975 HP) got a 5% HP bump.
+- Loot: 7 slots (incl. Head) × Normal / Magic / Rare / Relic / Set, 9 affix types scaled by item level. Session 6
+  rarity (`LootGenerator.rollRarity`, one `nextInt(1000)` draw): Relic first at `relicPerMille(mf)` = 6‰ × (1 + MF/40)
+  (a boss's +20 MF ≈ 0.9%, was 22%), then Rare / Magic / Normal from the same roll as before. Every item
   has a base (2 per slot per tier; Tier 2 from iLvl 6, Tier 3 from iLvl 11) whose implicit scales with iLvl:
   shields +Block Chance (hero block capped at 60%), wands +Cast Speed, boots +Move Speed. Grimfang always drops a
   Rare+ item. Selling only works in Oakhaven Watch.
@@ -133,10 +162,12 @@ app/src/main/kotlin/com/example/froddom/
   "Requires Lv X". The Shared Stash still moves any item between heroes.
 - Selling at Bramwell or salvaging (Garrick, bag drawer) auto-selects the next item to the right, else the nearest
   to the left (`BagSelection`), so a bag can be cleared by tapping one button repeatedly.
-- Champions: wild spawns can roll as a Magic pack (blue aura, a camp shares 1 mod, ×1.7 HP) or a Named Rare
+- Champions: wild spawns can roll (Session 6 `ChampionOdds.DEFAULT`: 7% per spawn group; Named Rare 2.5%; elite camps
+  are still always champions, led by a Named Rare 25% of the time) as a Magic pack (blue aura, a camp shares 1 mod, ×1.7 HP) or a Named Rare
   (gold aura + nameplate, generated title, 2–3 mods, ×3 HP, gets the HUD boss bar). Mods: Molten (flame trail +
   death nova), Arcane (drifting pulsing orb), Chilling (slow on hit), Extra Fast, Vampiric (leech). They drop
-  Woodland Crafting Orbs, white crafting bases at +2 iLvl, and roll Set items more often.
+  Woodland Crafting Orbs, white crafting bases at +2 iLvl, and roll Set items more often. Session 6 Set odds:
+  normal 0.3%, Magic champion 1.2%, Named Rare 4%, boss 8% (`GameEngine.*SET_CHANCE`).
 - Orbs (pouch on the hero; dropped, found in chests, or bought for shards at Garrick's Orb Bench): Acorn of
   Transmutation (N→M), Bramble of Alteration (reroll M), Amber of Regal (M→R keep +1), Thistle of Chaos (reroll R),
   Starlight Exalt (+1 affix to a Rare below 5). Session 5 scarcity (`CraftOrb.dropWeight`, out of 100): Transmutation
@@ -148,9 +179,12 @@ app/src/main/kotlin/com/example/froddom/
   Regalia (Guardian), 4 pieces each with 2-piece and 4-piece bonuses (`ItemSet.bonus` is added to `Equipment.stats`).
 - Boss Lairs: Grimfang's portal sits in the thorn ring (open once quest 1 is accepted), the Abbot's in the deepest
   crypt hall (open once quest 2 is accepted). Crossing into the arena seals the gate until the boss dies; dying or
-  leaving by the exit stone resets the boss. The exit stone (`NpcKind.LAIR_EXIT`) is not a waystone: interacting
-  with it (`GameEngine.leaveLair`) sends the hero home to Oakhaven Watch, so farming a boss again means fighting
-  back through its region.
+  leaving through the Return Portal resets a living boss. Session 6 dual portals (D2 style): the Entry Return Portal
+  in the antechamber (`NpcKind.LAIR_EXIT`, `GameEngine.leaveLair`) is dark while the arena is sealed and otherwise
+  sets the hero down at `LairLayout.returnPoint`, just outside the lair's portal in its parent region. When the boss
+  dies a Golden Town Portal (`NpcKind.TOWN_PORTAL` at `LairLayout.townPortal`, `World.setTownPortal`,
+  `GameEngine.takeTownPortal`) opens in the arena and warps straight to Oakhaven Watch; it stays until the boss is
+  back (respawn or campfire rest). Neither portal is a waystone.
 - Ancient Waystones (Session 5): only in Oakhaven Watch (attuned from the start) and at the entrance of each major
   region from Zone 2 on: the Sunken Abbey, the Coppermill Foundry and the King's Highroad. Briar Hollow has none
   (walk out of town through the east gate). Walking up to one attunes it; the menu warps between attuned stones

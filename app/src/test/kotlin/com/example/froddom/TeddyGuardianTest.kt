@@ -41,7 +41,7 @@ class TeddyGuardianTest {
   @Test fun beariumHasTheTeddyKitAndNames() {
     val cls = HeroClass.TEDDY_GUARDIAN
     assertEquals("Bearium", HeroProfile.create("  ", cls).name)
-    assertEquals(listOf(Skill.BUTTON_BASH, Skill.FLUFF_CYCLONE, Skill.MENDING_STITCH, Skill.BELLY_FLOP_LEAP), cls.skills)
+    assertEquals(listOf(Skill.HEAVY_PAW_SMASH, Skill.FLUFF_CYCLONE, Skill.STUFFING_ROAR, Skill.BELLY_FLOP_LEAP), cls.skills)
     SkillSlot.entries.forEach { assertEquals(it, cls.skill(it).slot) }
     assertFalse("melee: scales with attack speed", cls.isCaster)
     assertTrue("tankiest base HP", cls.baseStats.maxHp > HeroClass.PALADIN.baseStats.maxHp)
@@ -53,7 +53,7 @@ class TeddyGuardianTest {
     }
   }
 
-  @Test fun buttonBashHitsInFrontAndKnocksBack() {
+  @Test fun heavyPawSmashHitsInFrontAndKnocksBack() {
     val g = bear()
     g.walkTo(Vec2(26f, 20f))
     val (front, back) = g.boars().take(2)
@@ -75,9 +75,11 @@ class TeddyGuardianTest {
     a.pos = g.pos + Vec2(1.0f, 0f); a.stunTimer = 99f
     b.pos = g.pos + Vec2(0f, 4.5f); b.stunTimer = 99f
     val start = g.pos
-    val mana = g.mana
+    assertFalse("no Rage, no Cyclone", g.useSkill(SkillSlot.SKILL_1))
+    repeat(2) { g.hurtHero(40f, null) } // taking hits stokes Stuffing Rage
+    assertTrue(g.rage >= Skill.FLUFF_CYCLONE.rageCost)
     assertTrue(g.useSkill(SkillSlot.SKILL_1))
-    assertEquals(mana - Skill.FLUFF_CYCLONE.manaCost, g.mana, 0.01f)
+    assertEquals("the Cyclone spends all the Rage", 0f, g.rage, 0.01f)
     assertFalse("no basic attacks mid-spin", g.useSkill(SkillSlot.ATTACK))
     // Spin in place for a second, then steer south onto the second boar.
     repeat(60) { g.update(1 / 60f, Vec2.ZERO, false) }
@@ -90,22 +92,20 @@ class TeddyGuardianTest {
     assertEquals(0f, g.cycloneTimer, 0.0001f)
   }
 
-  @Test fun mendingStitchHealsAndAbsorbsDamage() {
+  @Test fun stuffingRoarShieldAbsorbsDamage() {
     val g = bear()
     g.walkTo(Vec2(26f, 20f))
     g.parkEnemies()
     g.hurtHero(90f, null)
-    val wounded = g.hp
     assertTrue(g.useSkill(SkillSlot.SKILL_2))
-    assertEquals(wounded + g.stats.maxHp * GameEngine.STITCH_HEAL, g.hp, 0.5f)
-    assertEquals(g.stats.maxHp * GameEngine.STITCH_SHIELD, g.shield, 0.01f)
+    assertEquals(g.stats.maxHp * GameEngine.ROAR_SHIELD, g.shield, 0.01f)
     val hp = g.hp
     val shield = g.shield
     g.hurtHero(20f, null)
     assertEquals("the shield took it all", hp, g.hp, 0.001f)
     assertTrue(g.shield < shield)
     // The shield fades after its duration.
-    repeat((GameEngine.STITCH_DURATION * 60).toInt() + 5) { g.update(1 / 60f, Vec2.ZERO, false) }
+    repeat((GameEngine.ROAR_DURATION * 60).toInt() + 5) { g.update(1 / 60f, Vec2.ZERO, false) }
     assertEquals(0f, g.shield, 0.0001f)
   }
 

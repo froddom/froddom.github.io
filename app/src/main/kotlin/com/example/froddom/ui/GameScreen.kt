@@ -146,7 +146,11 @@ private fun HeroPanel(hud: HudState, modifier: Modifier) {
       Spacer(Modifier.height(2.dp))
       StatBar(hud.hp, hud.maxHp, Palette.Blood, "${hud.hp}/${hud.maxHp}", 13)
       Spacer(Modifier.height(2.dp))
-      StatBar(hud.mana, hud.maxMana, Palette.Mana, "${hud.mana}/${hud.maxMana}", 11)
+      if (hud.usesRage) {
+        StatBar(hud.rage, HeroClass.MAX_RAGE, Palette.Rage, "Rage ${hud.rage}/${HeroClass.MAX_RAGE}", 11)
+      } else {
+        StatBar(hud.mana, hud.maxMana, Palette.Mana, "${hud.mana}/${hud.maxMana}", 11)
+      }
       Spacer(Modifier.height(2.dp))
       StatBar(hud.xpPct, 100, Palette.Xp, null, 4)
     }
@@ -310,7 +314,9 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) 
     val s1 = cls.skill(SkillSlot.SKILL_1)
     ActionButton(
       s1.icon, s1.shortLabel, 62.dp, Color(0xFF8A5A2A), cd(SkillSlot.SKILL_1),
-      Modifier.align(Alignment.BottomEnd).offset(x = (-96).dp, y = (-4).dp), enabled = inCombat,
+      Modifier.align(Alignment.BottomEnd).offset(x = (-96).dp, y = (-4).dp),
+      // The Rage-powered Cyclone greys out until the bear has the Rage to spin.
+      enabled = inCombat && hud.rage >= s1.rageCost,
       onPress = { vm.useSkill(SkillSlot.SKILL_1) },
     )
     val s2 = cls.skill(SkillSlot.SKILL_2)

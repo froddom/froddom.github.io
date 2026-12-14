@@ -40,17 +40,17 @@ import com.example.froddom.ui.theme.Palette
 
 val Skill.shortLabel: String
   get() = when (this) {
-    Skill.SUNBEAM_CLEAVE -> "Cleave"
-    Skill.CONSECRATED_SLAM -> "Slam"
-    Skill.AEGIS_OF_PURR -> "Aegis"
+    Skill.SUNBEAM_SLASH -> "Slash"
+    Skill.JUDGMENT_LANCE -> "Lance"
+    Skill.SANCTUARY_WARD -> "Ward"
     Skill.PAW_STEP_DASH -> "Dash"
     Skill.VOID_BOLT -> "Bolt"
     Skill.BRAMBLE_HEX -> "Hex"
     Skill.SOUL_SIPHON -> "Siphon"
     Skill.BURROW_BLINK -> "Blink"
-    Skill.BUTTON_BASH -> "Bash"
+    Skill.HEAVY_PAW_SMASH -> "Smash"
     Skill.FLUFF_CYCLONE -> "Cyclone"
-    Skill.MENDING_STITCH -> "Stitch"
+    Skill.STUFFING_ROAR -> "Roar"
     Skill.BELLY_FLOP_LEAP -> "Leap"
   }
 

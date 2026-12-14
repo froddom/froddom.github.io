@@ -35,12 +35,15 @@ enum class Lair(val zone: Zone, val bossType: EnemyType, val portalName: String)
 }
 
 /**
- * A lair's geometry (tile-local x from [originX]): an antechamber with the exit portal, a short
- * corridor whose gate tiles seal during the fight, and the boss arena east of it.
+ * A lair's geometry (tile-local x from [originX]): an antechamber with the Entry Return Portal, a short
+ * corridor whose gate tiles seal during the fight, and the boss arena east of it. [returnPoint] is
+ * just outside the lair's portal in its parent region, where the Return Portal sets the hero down.
+ * Session 6: [townPortal] is where the Golden Town Portal opens in the arena once the boss is slain.
  */
 class LairLayout(val lair: Lair, val originX: Float, val returnPoint: Vec2) {
   val arrival = Vec2(originX + 4.5f, 20f)
   val exit = Vec2(originX + 2f, 20f)
+  val townPortal = Vec2(originX + 16.5f, 20f)
   val bossHome = Vec2(originX + 20f, 20f)
   val arenaCenter = Vec2(originX + 19.5f, 20f)
   /** The gate: tiles x in [gateX, gateX + 1), y in [19, 21). */
@@ -92,14 +95,19 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   WAYSTONE("Ancient Waystone", "Travel", 0.5f),
   TREASURE_CHEST("Treasure Chest", "Open", 0.45f),
   LAIR_PORTAL("Lair Portal", "Enter", 0.55f),
-  /** Session 5: no longer a waystone; it sends the hero home to Oakhaven Watch. */
-  LAIR_EXIT("Lair Exit Stone", "Return", 0.55f),
+  /**
+   * The Entry Return Portal in a lair's antechamber (Session 6): back out to just outside the lair's
+   * portal in its parent region. Dark while the arena is sealed.
+   */
+  LAIR_EXIT("Return Portal", "Return", 0.55f),
   // Session 4
   FOUNDRY_GATE("Coppermill Sluice-Gate", "Enter", 0.5f),
   FOUNDRY_EXIT("Stairs to the Abbey", "Ascend", 0.5f),
   HIGHROAD_GATE("King's Highroad Gate", "Enter", 0.5f),
   HIGHROAD_EXIT("Back to the Foundry", "Return", 0.5f),
   SHRINE("Combat Shrine", "Pray", 0.45f),
+  /** Session 6: the Golden Town Portal that opens in a boss arena on victory; straight home to Oakhaven Watch. */
+  TOWN_PORTAL("Town Portal", "To Town", 0.55f),
 }
 
 /**
@@ -108,7 +116,7 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
  */
 data class Npc(val kind: NpcKind, val pos: Vec2, val id: Int = 0, val variant: Int = 0) {
   val waystone: Waystone? get() = if (kind == NpcKind.WAYSTONE) Waystone.entries[id] else null
-  val lair: Lair? get() = if (kind == NpcKind.LAIR_PORTAL || kind == NpcKind.LAIR_EXIT) Lair.entries[id] else null
+  val lair: Lair? get() = if (kind == NpcKind.LAIR_PORTAL || kind == NpcKind.LAIR_EXIT || kind == NpcKind.TOWN_PORTAL) Lair.entries[id] else null
   val shrine: ShrineKind? get() = if (kind == NpcKind.SHRINE) ShrineKind.entries[variant] else null
 }
 
@@ -196,6 +204,16 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun isSealed(l: Lair) = l in sealed
   /** Closes (or opens) a lair's gate. The engine seals it while the boss fight is on. */
   fun setSealed(l: Lair, on: Boolean) { if (on) sealed += l else sealed -= l }
+
+  // ---- Golden Town Portals (Session 6): open in a lair's arena from the boss's death until it returns ----
+  private val townPortals = mutableSetOf<Lair>()
+  fun townPortalOpen(l: Lair) = l in townPortals
+  fun setTownPortal(l: Lair, open: Boolean) {
+    val changed = if (open) townPortals.add(l) else townPortals.remove(l)
+    if (changed) npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs()
+  }
+  private fun townPortalNpcs(): List<Npc> =
+    Lair.entries.filter { it in townPortals }.map { Npc(NpcKind.TOWN_PORTAL, lair(it).townPortal, it.ordinal) }
   /** The lair whose gate covers tile ([ix], [iy]), if any. */
   fun gateAt(ix: Int, iy: Int): Lair? = Lair.entries.firstOrNull { lair(it).isGateTile(ix, iy) }
 
@@ -424,7 +442,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Fixed obstacles plus the dressing's clusters. */
   var obstacles: List<Obstacle> = fixedObstacles + dressing.obstacles
     private set
-  /** Fixed NPCs plus the dressing's treasure chests and Combat Shrines. */
+  /** Fixed NPCs plus the dressing's treasure chests and Combat Shrines (and any open Town Portals). */
   var npcs: List<Npc> = fixedNpcs + dressingNpcs(dressing)
     private set
   val breakables: List<Breakable> get() = dressing.breakables
@@ -436,7 +454,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun redress(layoutSeed: Long) {
     dressing = generateDressing(layoutSeed)
     obstacles = fixedObstacles + dressing.obstacles
-    npcs = fixedNpcs + dressingNpcs(dressing)
+    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs()
   }
 
   /** Where an elite camp creature lives under the current dressing. */

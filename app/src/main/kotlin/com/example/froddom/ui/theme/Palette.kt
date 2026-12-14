@@ -19,6 +19,8 @@ object Palette {
   val Ember = Color(0xFFF08A24)
   val Blood = Color(0xFFD6362B)
   val Mana = Color(0xFF3D7BFF)
+  /** Session 6: the Teddy Guardian's Stuffing Rage bar. */
+  val Rage = Color(0xFFE8752A)
   val Xp = Color(0xFFE8C547)
   val Good = Color(0xFF3BB54A)
   val Bad = Color(0xFFE0453A)

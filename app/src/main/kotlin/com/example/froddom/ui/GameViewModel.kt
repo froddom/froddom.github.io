@@ -50,7 +50,7 @@ data class Toast(val text: String, val color: Long = 0xFFF3E3BC, val id: Long)
 /** Screen-level state: which screen, which modal, pause/back guard, and the transient toasts. */
 data class AppState(
   val screen: Screen = Screen.LOADING,
-  /** The three save slots (null = empty), as last loaded or saved. */
+  /** The six save slots (null = empty), as last loaded or saved. */
   val slots: List<HeroState?> = List(SaveSlots.COUNT) { null },
   val stash: SharedStash = SharedStash(),
   /** The slot being played, or the empty slot a new hero is being created in. */
@@ -73,6 +73,9 @@ data class HudState(
   val maxHp: Int = 1,
   val mana: Int = 0,
   val maxMana: Int = 1,
+  /** Session 6: the Teddy Guardian shows a Stuffing Rage bar (0–100) where the others show mana. */
+  val usesRage: Boolean = false,
+  val rage: Int = 0,
   val xpPct: Int = 0,
   val gold: Int = 0,
   val shards: Int = 0,
@@ -88,7 +91,8 @@ data class HudState(
   val bossIsRare: Boolean = false,
   val bossMods: String? = null,
   val dead: Boolean = false,
-  val aegis: Boolean = false,
+  /** Standing on the Paladin's Sanctuary Ward. */
+  val warded: Boolean = false,
   val chilled: Boolean = false,
   /** Session 4: quests 3 & 4, Level-Gap danger, and a shrine blessing with its seconds left. */
   val foundryQuest: RegionQuestState = RegionQuestState(),
@@ -229,6 +233,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
       maxHp = g.stats.maxHp,
       mana = g.mana.roundToInt(),
       maxMana = g.stats.maxMana,
+      usesRage = h.heroClass.usesRage,
+      rage = g.rage.roundToInt(),
       xpPct = (h.xp * 100 / h.xpToNext.coerceAtLeast(1)),
       gold = h.gold,
       shards = h.forgeShards,
@@ -243,7 +249,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
       bossIsRare = boss?.rank == MonsterRank.RARE,
       bossMods = boss?.takeIf { it.mods.isNotEmpty() }?.mods?.joinToString(" · ") { it.displayName },
       dead = g.heroDead,
-      aegis = g.aegisTimer > 0f,
+      warded = g.inWard(),
       chilled = g.chilled,
       foundryQuest = h.foundryQuest,
       highroadQuest = h.highroadQuest,

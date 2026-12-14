@@ -4,13 +4,14 @@ package com.example.froddom.domain
  * Key layout of the save store (one Preferences DataStore of strings) and the one-time migration
  * from the original single-hero save. Pure, so the migration is unit-tested without Android.
  *
- * - `hero_slot_1` .. `hero_slot_3`: one [SaveCodec] hero per slot (absent = empty slot).
+ * - `hero_slot_1` .. `hero_slot_6`: one [SaveCodec] hero per slot (absent = empty slot). Session 6 added
+ *   slots 4–6; slots 1–3 keep their keys, so existing heroes are untouched.
  * - `shared_stash`: the [SharedStash] chest, shared by all slots.
  * - `slots_migrated`: set once the legacy save has been looked at, so it is migrated exactly once.
  * - `hero_save_v1` (legacy): left untouched as a backup; never written again.
  */
 object SaveSlots {
-  const val COUNT = 3
+  const val COUNT = 6
   const val LEGACY_SAVE_KEY = "hero_save_v1"
   const val STASH_KEY = "shared_stash"
   const val MIGRATED_KEY = "slots_migrated"

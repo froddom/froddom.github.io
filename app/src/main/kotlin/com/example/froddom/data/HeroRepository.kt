@@ -12,11 +12,11 @@ import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.SharedStash
 import kotlinx.coroutines.flow.first
 
-/** Everything on the title screen: the three save slots and the shared stash chest. */
+/** Everything on the title screen: the six save slots and the shared stash chest. */
 data class SaveSnapshot(val slots: List<HeroState?>, val stash: SharedStash)
 
 /**
- * Three independent hero save slots plus the [SharedStash], all as [SaveCodec] strings in one
+ * Six independent hero save slots (Session 6; slots 1–3 keep their keys) plus the [SharedStash], all as [SaveCodec] strings in one
  * Preferences DataStore. Key layout and the one-time legacy migration live in [SaveSlots].
  * The DataStore file name is unchanged from the single-hero version, so an existing install's save
  * is found and moved into Slot 1 the first time [load] runs.

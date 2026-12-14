@@ -55,9 +55,10 @@ class WaystoneTest {
       assertFalse("${l.name} exit stone does not open the waystone network", g.nearWaystone())
       assertFalse(g.travel(Waystone.SUNKEN_ABBEY))
       g.interact()
-      assertEquals("${l.name} exit returns to Oakhaven", Zone.OAKHAVEN_WATCH, g.zone)
+      // Session 6: the Entry Return Portal steps back out into the lair's parent region.
+      assertEquals("${l.name} return portal goes back to its region", l.bossType.zone, g.zone)
     }
-    assertTrue("no OpenNpc for exit stones (no waystone menu)", g.events.none { it is com.example.froddom.engine.GameEvent.OpenNpc })
+    assertTrue("no OpenNpc for return portals (no waystone menu)", g.events.none { it is com.example.froddom.engine.GameEvent.OpenNpc })
   }
 
   @Test fun travelNeedsAWaystoneUnderfoot() {

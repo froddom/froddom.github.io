@@ -34,6 +34,7 @@ import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.Obstacle
 import com.example.froddom.engine.ShrineKind
 import com.example.froddom.engine.ObstacleKind
+import com.example.froddom.engine.ProjectileKind
 import com.example.froddom.engine.Telegraph
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
@@ -125,6 +126,22 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
       drawThorn(p, u * 0.35f, a)
     }
   }
+  // Session 6: the Paladin's Sanctuary Ward, a ring of consecrated golden ground.
+  for (w in g.wards) {
+    val c = cam.s(w.pos)
+    val fadeIn = ((w.total - w.timeLeft) / 0.3f).coerceIn(0f, 1f)
+    val fadeOut = (w.timeLeft / 0.6f).coerceIn(0f, 1f)
+    val a = fadeIn * fadeOut
+    drawCircle(Color(0xFFFFD866).copy(alpha = 0.22f * a), w.radius * u, c)
+    drawCircle(Palette.Gold.copy(alpha = 0.9f * a), w.radius * u, c, style = Stroke(u * 0.08f))
+    drawCircle(Color(0xFFFFF3C0).copy(alpha = 0.5f * a), w.radius * u * 0.7f, c, style = Stroke(u * 0.04f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.25f, u * 0.18f), g.time * u)))
+    for (i in 0 until 4) {
+      val ang = i / 4f * 2f * PI.toFloat() + g.time * 0.6f
+      val p = c + Offset(cos(ang), sin(ang)) * (w.radius * u * 0.85f)
+      drawLine(Palette.Gold.copy(alpha = a), p - Offset(0f, u * 0.22f), p + Offset(0f, u * 0.22f), u * 0.07f)
+      drawLine(Palette.Gold.copy(alpha = a), p - Offset(u * 0.15f, u * 0.06f), p + Offset(u * 0.15f, -u * 0.06f), u * 0.07f)
+    }
+  }
   for (p in g.world.slagPools) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
   for (h in g.hazards) if (cam.visible(h.pos)) drawHazard(h, cam, g.time)
   for (e in g.enemies) {
@@ -194,7 +211,8 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
       NpcKind.WAYSTONE -> n.waystone!!.let { if (it in g.hero.waystones) "Waystone · ${it.displayName}" else "Ancient Waystone" }
       NpcKind.TREASURE_CHEST -> "Treasure Chest"
       NpcKind.LAIR_PORTAL -> n.lair!!.portalName + (if (npcActive(g, n)) "" else " (sealed)")
-      NpcKind.LAIR_EXIT -> "Exit Stone · Oakhaven"
+      NpcKind.LAIR_EXIT -> "Return Portal · " + n.lair!!.bossType.zone.displayName + (if (npcActive(g, n)) "" else " (dark)")
+      NpcKind.TOWN_PORTAL -> "Town Portal · Oakhaven Watch"
       NpcKind.FOUNDRY_GATE -> if (g.hero.foundryUnlocked) "Coppermill Foundry" else "Sluice-Gate (chained)"
       NpcKind.FOUNDRY_EXIT -> "To the Sunken Abbey"
       NpcKind.HIGHROAD_GATE -> if (g.hero.highroadUnlocked) "King's Highroad" else "Highroad Gate (barred)"
@@ -204,6 +222,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
       NpcKind.SHRINE -> Color(n.shrine!!.color)
+      NpcKind.TOWN_PORTAL -> Palette.Gold
       else -> Palette.Parchment
     }
     val style = TextStyle(color = plateColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = MedievalFont)
@@ -216,11 +235,13 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
       NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT -> 2.4f
       NpcKind.BLACKSMITH -> 2.0f
       NpcKind.WAYSTONE -> 2.6f
-      NpcKind.LAIR_PORTAL, NpcKind.LAIR_EXIT -> 2.5f
+      NpcKind.LAIR_PORTAL, NpcKind.LAIR_EXIT, NpcKind.TOWN_PORTAL -> 2.5f
       NpcKind.TREASURE_CHEST -> 1.3f
       else -> 1.75f
     }
-    val tl = Offset(c.x - layout.size.width / 2f, c.y - u * lift - layout.size.height)
+    // Kept fully on screen, so a portal by a lair's edge (where the camera clamps) still shows its whole name.
+    val plateX = (c.x - layout.size.width / 2f).coerceIn(10f, (size.width - layout.size.width - 10f).coerceAtLeast(10f))
+    val tl = Offset(plateX, c.y - u * lift - layout.size.height)
     drawRoundRect(
       Color(0xAA1A1208), tl - Offset(6f, 2f), Size(layout.size.width + 12f, layout.size.height + 4f),
       androidx.compose.ui.geometry.CornerRadius(8f, 8f),
@@ -257,6 +278,13 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
         drawCircle(Color(0xFFEDE6D2), p.radius * u * 0.45f, c - Offset(p.radius * u * 1.4f, 0f))
       }
       drawCircle(Color(0x669B5ACF), p.radius * u * 1.6f, c)
+    } else if (p.kind == ProjectileKind.CRESCENT) {
+      // The Paladin's golden crescent wave: a bright sickle of light, convex side forward.
+      val deg = Math.toDegrees(p.vel.angle.toDouble()).toFloat()
+      val rr = p.radius * u * 1.5f
+      drawGlow(c, rr * 1.6f, Palette.Gold, 0.45f)
+      drawArc(Color(0xFFFFF3C0), deg - 70f, 140f, false, Offset(c.x - rr, c.y - rr), Size(rr * 2, rr * 2), style = Stroke(u * 0.2f, cap = StrokeCap.Round))
+      drawArc(Palette.Gold, deg - 60f, 120f, false, Offset(c.x - rr * 0.8f, c.y - rr * 0.8f), Size(rr * 1.6f, rr * 1.6f), style = Stroke(u * 0.09f, cap = StrokeCap.Round))
     } else if (p.fromHero) {
       val tail = c - Offset(p.vel.x, p.vel.y) * (u * 0.025f)
       drawLine(Palette.Void.copy(alpha = 0.5f), tail, c, u * 0.3f, StrokeCap.Round)
@@ -578,6 +606,7 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
   NpcKind.FOUNDRY_GATE -> g.hero.foundryUnlocked
   NpcKind.HIGHROAD_GATE -> g.hero.highroadUnlocked
   NpcKind.SHRINE -> n.id !in g.usedShrines
+  NpcKind.LAIR_EXIT -> !g.world.isSealed(n.lair!!)
   else -> true
 }
 
@@ -589,7 +618,8 @@ fun DrawScope.drawNpc(
     NpcKind.WAYSTONE -> drawWaystone(c, u, ink, time, active)
     NpcKind.TREASURE_CHEST -> drawTreasureChest(c, u, ink, time, opened = !active)
     NpcKind.LAIR_PORTAL -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = true)
-    NpcKind.LAIR_EXIT -> drawPortal(c, u, ink, time, Lair.entries[variant], true, big = false)
+    NpcKind.LAIR_EXIT -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = false)
+    NpcKind.TOWN_PORTAL -> drawTownPortal(c, u, ink, time)
     NpcKind.STASH -> drawStashChest(c, u, ink, time)
     NpcKind.BLACKSMITH -> drawGarrick(c, u, ink, time)
     NpcKind.CRYPT_ENTRANCE -> drawCryptDoor(c, u, ink, time, cryptOpen)
@@ -821,9 +851,18 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
     drawCircle(Color(0x339FD8FF), r * 2.3f, c + Offset(0f, -r - bob))
     drawCircle(Color(0xFF9FD8FF), r * 2.3f, c + Offset(0f, -r - bob), style = Stroke(u * 0.045f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.16f, u * 0.1f))))
   }
-  if (g.aegisTimer > 0f) {
-    drawCircle(Palette.Gold.copy(alpha = 0.22f), r * 2.4f, c + Offset(0f, -r))
-    drawCircle(Palette.Gold, r * 2.4f, c + Offset(0f, -r), style = Stroke(u * 0.06f))
+  if (g.inWard()) {
+    drawCircle(Palette.Gold.copy(alpha = 0.18f), r * 2.4f, c + Offset(0f, -r))
+    drawCircle(Palette.Gold, r * 2.4f, c + Offset(0f, -r), style = Stroke(u * 0.05f))
+  }
+  if (g.thornsTimer > 0f) {
+    // Stuffing Roar's Thorns: a ring of bristling stitched spikes around the bear.
+    val tc = c + Offset(0f, -r - bob)
+    for (i in 0 until 12) {
+      val a = i / 12f * 2f * PI.toFloat() + g.time * 0.8f
+      val dir = Offset(cos(a), sin(a) * 0.75f)
+      drawLine(Color(0xFFE8752A), tc + dir * (r * 1.9f), tc + dir * (r * 2.6f), u * 0.06f, StrokeCap.Round)
+    }
   }
   translate(c.x, c.y - bob) {
     scale(if (right) 1f else -1f, 1f, pivot = Offset.Zero) {
@@ -1046,6 +1085,25 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
         val q = c + Offset(cos(a), sin(a) * 0.7f) * (r * (0.3f + p)) + Offset(0f, -u * 0.4f * (1f - (2f * p - 1f) * (2f * p - 1f)))
         drawRect(Color(0xFF9A6A38).copy(alpha = fade), q, Size(u * 0.14f, u * 0.08f))
       }
+    }
+    FxKind.LANCE -> {
+      // r is the beam's length on screen: a white-hot core in a golden sheath, thinning as it fades.
+      val dir = Offset(cos(angle), sin(angle))
+      val from = c + Offset(0f, -u * 0.45f) + dir * (u * 0.4f)
+      val to = c + Offset(0f, -u * 0.45f) + dir * r
+      drawLine(Palette.Gold.copy(alpha = 0.45f * fade), from, to, u * (0.9f * fade + 0.2f), StrokeCap.Round)
+      drawLine(Color(0xFFFFF3C0).copy(alpha = fade), from, to, u * (0.35f * fade + 0.08f), StrokeCap.Round)
+      drawCircle(Color.White.copy(alpha = fade), u * 0.35f * (1f + p), to)
+    }
+    FxKind.WARD_PULSE -> {
+      drawCircle(Palette.Gold.copy(alpha = 0.5f * fade), r * (0.3f + 0.7f * p), c, style = Stroke(u * 0.1f * fade + 1f))
+    }
+    FxKind.ROAR -> {
+      for (k in 0 until 3) {
+        val q = ((p + k * 0.22f) % 1f)
+        drawCircle(Color(0xFFE8752A).copy(alpha = 0.7f * (1f - q) * fade), r * (1f - q * 0.8f), c + Offset(0f, -u * 0.4f), style = Stroke(u * 0.12f))
+      }
+      drawCircle(Color(0xFF9FD8FF).copy(alpha = 0.3f * fade), u * 1.1f, c + Offset(0f, -u * 0.5f))
     }
     FxKind.DEATH_PUFF -> {
       for (i in 0 until 6) {
@@ -1972,4 +2030,25 @@ private fun DrawScope.drawPortal(c: Offset, u: Float, ink: Stroke, time: Float, 
       drawLine(if (lair == Lair.ROOT_DEN) Color(0xFF6A3A6A) else Color(0xFFEDE6D2), Offset(center.x - u * 0.6f * s, y), Offset(center.x + u * 0.6f * s, y - u * 0.15f * s), u * 0.09f, StrokeCap.Round)
     }
   }
+}
+
+/** Session 6: the Golden Town Portal that opens in a boss arena on victory (home to Oakhaven Watch). */
+private fun DrawScope.drawTownPortal(c: Offset, u: Float, ink: Stroke, time: Float) {
+  val center = c + Offset(0f, -u * 1.05f)
+  shadow(c, u * 0.8f)
+  drawGlow(center, u * 1.8f, Palette.Gold, 0.35f + 0.1f * sin(time * 3f))
+  drawOval(Color(0xFFFFF3C0), Offset(center.x - u * 0.7f, center.y - u * 1.0f), Size(u * 1.4f, u * 2.0f))
+  for (k in 0 until 4) {
+    val a = Math.toDegrees((time * (2.6f + k * 0.5f) + k * 1.7f).toDouble()).toFloat()
+    val rr = u * (0.62f - k * 0.12f)
+    drawArc(Palette.Gold.copy(alpha = 0.95f - k * 0.18f), a, 230f, false, Offset(center.x - rr, center.y - rr * 1.4f), Size(rr * 2f, rr * 2.8f), style = Stroke(u * 0.09f, cap = StrokeCap.Round))
+  }
+  drawOval(Palette.Ink, Offset(center.x - u * 0.7f, center.y - u * 1.0f), Size(u * 1.4f, u * 2.0f), style = ink)
+  // A little town banner: a roof peak above the oval.
+  val roof = Path().apply {
+    moveTo(center.x - u * 0.35f, center.y - u * 1.0f)
+    lineTo(center.x, center.y - u * 1.35f)
+    lineTo(center.x + u * 0.35f, center.y - u * 1.0f)
+  }
+  drawPath(roof, Palette.Gold, style = Stroke(u * 0.09f, cap = StrokeCap.Round))
 }

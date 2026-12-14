@@ -6,6 +6,7 @@ import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.Flask
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.ForgeResult
+import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.Keystone
@@ -67,6 +68,8 @@ class GameEngine(
   private val championRandom = Random(seed * 31 + 7)
   /** Zone dressing re-rolls draw from their own stream too (Session 4). */
   private val layoutRandom = Random(seed * 131 + 17)
+  /** Session 6: respawn timers draw from their own stream too, so they never shift loot rolls. */
+  private val respawnRandom = Random(seed * 53 + 29)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -86,17 +89,31 @@ class GameEngine(
     private set
   var mana: Float = stats.maxMana.toFloat()
     private set
-  var aegisTimer = 0f
-    private set
   var dashTimer = 0f
     private set
-  /** Mending Stitch's absorb shield (HP points) and its remaining time. */
+  /** Stuffing Roar's Patchwork Absorb Shield (HP points) and its remaining time. */
   var shield = 0f
     private set
   var shieldTimer = 0f
     private set
   /** Fluff Cyclone spin time left. */
   var cycloneTimer = 0f
+    private set
+  /** Session 6: the Teddy Guardian's Stuffing Rage, 0..[HeroClass.MAX_RAGE]; always 0 for the other heroes. */
+  var rage = 0f
+    private set
+  /** Damage multiplier of each pulse of the current Fluff Cyclone (set by the Rage it spent). */
+  var cyclonePower = 0f
+    private set
+  /** Stuffing Roar's Thorns: while above 0, creatures that hit the bear take damage back. */
+  var thornsTimer = 0f
+    private set
+  /** Session 6: the Paladin's next Sunbeam Slash in the combo (0, 1, or 2 = the crescent finisher). */
+  var comboStep = 0
+    private set
+  private var lastSlashTime = -10f
+  /** Seconds since the hero last dealt or took damage: Rage drains once this passes [RAGE_IDLE_DELAY]. */
+  var sinceCombat = 99f
     private set
   /** 0..1 through a Belly-Flop Leap, or null when not leaping (the renderer arcs the hero). */
   val leapProgress: Float? get() = if (leaping && dashTotal > 0f) (1f - dashTimer / dashTotal).coerceIn(0f, 1f) else null
@@ -139,6 +156,8 @@ class GameEngine(
   val usedShrines = mutableSetOf<Int>()
   val projectiles = mutableListOf<Projectile>()
   val hexFields = mutableListOf<HexField>()
+  /** Session 6: the Paladin's Sanctuary Ward (at most one). */
+  val wards = mutableListOf<SanctuaryWard>()
   val effects = mutableListOf<Fx>()
   val floats = mutableListOf<FloatingText>()
   val drops = mutableListOf<LootDrop>()
@@ -207,6 +226,9 @@ class GameEngine(
 
   val chilled: Boolean get() = chillTimer > 0f
 
+  /** Is the hero standing on their Sanctuary Ward? */
+  fun inWard(): Boolean = wards.any { it.contains(pos, HERO_RADIUS) }
+
   fun cooldownFraction(slot: SkillSlot): Float = (cooldowns[slot.ordinal] / cooldownTotals[slot.ordinal]).coerceIn(0f, 1f)
 
   fun markSaved() { dirty = false; stashDirty = false }
@@ -228,7 +250,7 @@ class GameEngine(
       return
     }
     for (i in cooldowns.indices) cooldowns[i] = (cooldowns[i] - dt).coerceAtLeast(0f)
-    aegisTimer = (aegisTimer - dt).coerceAtLeast(0f)
+    thornsTimer = (thornsTimer - dt).coerceAtLeast(0f)
     invulnTimer = (invulnTimer - dt).coerceAtLeast(0f)
     shieldTimer = (shieldTimer - dt).coerceAtLeast(0f)
     if (shieldTimer <= 0f) shield = 0f
@@ -238,9 +260,11 @@ class GameEngine(
     if (blessingTimer <= 0f) blessing = null
     manaToastCooldown -= dt
     sinceHurt += dt
+    sinceCombat += dt
 
     moveHero(dt, move)
     regen(dt)
+    updateRage(dt)
     updateCyclone(dt)
     if (attackHeld) useSkill(SkillSlot.ATTACK)
 
@@ -248,6 +272,7 @@ class GameEngine(
     separateEnemies()
     updateProjectiles(dt)
     updateHexFields(dt)
+    updateWards(dt)
     updateHazards(dt)
     updateSlag(dt)
     pickUpCurrency()
@@ -297,7 +322,8 @@ class GameEngine(
     } else {
       walking = m.length > 0.1f
       if (walking) {
-        pos += m * (heroMoveSpeed() * dt)
+        // Session 6: creatures are solid. Walking into one stops the hero; it never shoves them aside.
+        pos = blockedByEnemies(pos + m * (heroMoveSpeed() * dt))
         facing = m.angle
       }
     }
@@ -309,8 +335,30 @@ class GameEngine(
     }
   }
 
+  /**
+   * Session 6 solid bodies: pushes a hero circle at [p] back out of every live creature (twice, so a
+   * ring of them corners the hero). Dashes, leaps and blinks skip this: they are the way out.
+   */
+  private fun blockedByEnemies(p: Vec2): Vec2 {
+    var q = p
+    repeat(2) {
+      for (e in enemies) {
+        if (!e.alive) continue
+        val min = e.type.radius + HERO_RADIUS
+        val d = q - e.pos
+        if (d.x > min || d.x < -min || d.y > min || d.y < -min) continue
+        val len = d.length
+        if (len < min) q = e.pos + (if (len < 1e-4f) Vec2(1f, 0f) else d / len) * min
+      }
+    }
+    return q
+  }
+
+  /** Mana regained per second: a flat 2.5 plus 2% of Max Mana, times the class's regen (Warlock ×0.6). */
+  fun manaRegenPerSecond(): Float = hero.heroClass.manaRegenMultiplier * (MANA_REGEN_FLAT + stats.maxMana * MANA_REGEN_PCT)
+
   private fun regen(dt: Float) {
-    mana = (mana + (2.5f + stats.maxMana * 0.02f) * dt).coerceAtMost(stats.maxMana.toFloat())
+    mana = (mana + manaRegenPerSecond() * dt).coerceAtMost(stats.maxMana.toFloat())
     val perSec = when {
       pos.dist(world.campfire) < CAMPFIRE_RADIUS -> stats.maxHp * 0.12f
       zone.safe -> stats.maxHp * 0.03f
@@ -342,6 +390,13 @@ class GameEngine(
     if (cooldowns[slot.ordinal] > 0f) return false
     if (zone.safe && slot != SkillSlot.DASH) return false
     if (slot == SkillSlot.ATTACK && cycloneTimer > 0f) return false // busy spinning
+    if (skill.rageCost > 0 && rage < skill.rageCost) {
+      if (manaToastCooldown <= 0f) {
+        float("Need ${skill.rageCost} Rage!", pos, FloatKind.INFO)
+        manaToastCooldown = 1f
+      }
+      return false
+    }
     val cost = manaCost(skill)
     if (mana < cost) {
       if (manaToastCooldown <= 0f) {
@@ -385,27 +440,13 @@ class GameEngine(
 
   private fun perform(skill: Skill) {
     when (skill) {
-      Skill.SUNBEAM_CLEAVE -> {
-        aimAt(CLEAVE_RADIUS + 1.2f)
-        effects += Fx(FxKind.CLEAVE, pos, facing, CLEAVE_RADIUS, 0.25f)
-        smash(pos, CLEAVE_RADIUS, facing, CLEAVE_ARC)
-        for (e in liveEnemies()) {
-          if (CombatEngine.inArc(pos, facing, e.pos, CLEAVE_RADIUS, CLEAVE_ARC, e.type.radius)) damageEnemy(e, hit(1f), lifeOnHit = true)
-        }
-      }
-      Skill.CONSECRATED_SLAM -> {
-        effects += Fx(FxKind.SLAM, pos, 0f, SLAM_RADIUS, 0.45f)
-        smash(pos, SLAM_RADIUS)
-        for (e in liveEnemies()) {
-          if (e.pos.dist(pos) <= SLAM_RADIUS + e.type.radius) {
-            damageEnemy(e, hit(1.6f), lifeOnHit = true)
-            if (e.alive) stun(e, if (e.type.isBoss) 0.6f else SLAM_STUN)
-          }
-        }
-      }
-      Skill.AEGIS_OF_PURR -> {
-        aegisTimer = AEGIS_DURATION
-        float("Aegis!", pos, FloatKind.INFO)
+      Skill.SUNBEAM_SLASH -> sunbeamSlash()
+      Skill.JUDGMENT_LANCE -> judgmentLance()
+      Skill.SANCTUARY_WARD -> {
+        wards.clear()
+        wards += SanctuaryWard(pos, WARD_RADIUS, WARD_DURATION, hit(WARD_PULSE_DAMAGE).amount)
+        effects += Fx(FxKind.WARD_PULSE, pos, 0f, WARD_RADIUS, 0.5f)
+        float("Sanctuary!", pos, FloatKind.INFO)
       }
       Skill.PAW_STEP_DASH -> startDash(DASH_DISTANCE, DASH_SPEED, leap = false)
       Skill.VOID_BOLT -> {
@@ -440,28 +481,30 @@ class GameEngine(
         invulnTimer = 0.25f
         effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
       }
-      Skill.BUTTON_BASH -> {
-        aimAt(BASH_RADIUS + 1.2f)
-        effects += Fx(FxKind.BASH, pos, facing, BASH_RADIUS, 0.28f)
-        smash(pos, BASH_RADIUS, facing, BASH_ARC)
+      Skill.HEAVY_PAW_SMASH -> {
+        aimAt(SMASH_RADIUS + 1.2f)
+        effects += Fx(FxKind.BASH, pos, facing, SMASH_RADIUS, 0.28f)
+        smash(pos, SMASH_RADIUS, facing, SMASH_ARC)
+        var struck = 0
         for (e in liveEnemies()) {
-          if (CombatEngine.inArc(pos, facing, e.pos, BASH_RADIUS, BASH_ARC, e.type.radius)) {
+          if (CombatEngine.inArc(pos, facing, e.pos, SMASH_RADIUS, SMASH_ARC, e.type.radius)) {
             damageEnemy(e, hit(1.15f), lifeOnHit = true)
-            if (e.alive && !e.type.isBoss) e.pos = world.resolve(e.pos + (e.pos - pos).normalized() * BASH_KNOCKBACK, e.type.radius)
+            struck++
+            if (e.alive && !e.type.isBoss) e.pos = world.resolve(e.pos + (e.pos - pos).normalized() * SMASH_KNOCKBACK, e.type.radius)
           }
         }
+        gainRage(RAGE_PER_SMASH_HIT * minOf(struck, RAGE_SMASH_TARGETS))
       }
       Skill.FLUFF_CYCLONE -> {
+        // Spends every point of Rage: 30 Rage spins at ×0.97 a pulse, a full 100 at ×1.6.
+        val spent = rage
+        rage = 0f
+        cyclonePower = CYCLONE_BASE + CYCLONE_RAGE_BONUS * spent / HeroClass.MAX_RAGE
         cycloneTimer = CYCLONE_DURATION
         cycloneTick = 0f
-        float("Fluff Cyclone!", pos, FloatKind.INFO)
+        float("Fluff Cyclone! (${spent.roundToInt()} Rage)", pos, FloatKind.INFO)
       }
-      Skill.MENDING_STITCH -> {
-        healHero(stats.maxHp * STITCH_HEAL)
-        shield = stats.maxHp * STITCH_SHIELD
-        shieldTimer = STITCH_DURATION
-        effects += Fx(FxKind.STITCH, pos, 0f, 1.3f, 0.7f)
-      }
+      Skill.STUFFING_ROAR -> stuffingRoar()
       Skill.BELLY_FLOP_LEAP -> startDash(LEAP_DISTANCE, LEAP_SPEED, leap = true)
     }
   }
@@ -489,6 +532,110 @@ class GameEngine(
     }
   }
 
+  /**
+   * Sunbeam Slash: a fast three-strike rhythm. Strikes 1 and 2 are quick arcs; the 3rd hits harder and
+   * looses a piercing golden crescent wave. The combo restarts after [COMBO_WINDOW] without a swing.
+   */
+  private fun sunbeamSlash() {
+    if (time - lastSlashTime > COMBO_WINDOW) comboStep = 0
+    lastSlashTime = time
+    val finisher = comboStep == 2
+    comboStep = (comboStep + 1) % 3
+    aimAt(SLASH_RADIUS + 1.2f)
+    effects += Fx(FxKind.CLEAVE, pos, facing, SLASH_RADIUS, if (finisher) 0.3f else 0.2f)
+    smash(pos, SLASH_RADIUS, facing, SLASH_ARC)
+    for (e in liveEnemies()) {
+      if (CombatEngine.inArc(pos, facing, e.pos, SLASH_RADIUS, SLASH_ARC, e.type.radius)) {
+        damageEnemy(e, hit(if (finisher) SLASH_FINISHER else SLASH_HIT), lifeOnHit = true)
+      }
+    }
+    if (finisher) {
+      val h = hit(CRESCENT_DAMAGE)
+      projectiles += Projectile(
+        pos + Vec2.fromAngle(facing, 0.6f), Vec2.fromAngle(facing, CRESCENT_SPEED), CRESCENT_RANGE, CRESCENT_RADIUS,
+        h.amount, fromHero = true, crit = h.crit, kind = ProjectileKind.CRESCENT,
+      )
+    }
+  }
+
+  /** Where a Judgment Lance fired from [from] along [dir] stops: its full length, or the first wall. */
+  fun lanceEnd(from: Vec2, dir: Vec2): Vec2 {
+    var p = from
+    var gone = 0f
+    while (gone < LANCE_LENGTH) {
+      val step = minOf(0.25f, LANCE_LENGTH - gone)
+      val next = p + dir * step
+      if (world.isSolidAt(next)) break
+      p = next
+      gone += step
+    }
+    return p
+  }
+
+  /** Judgment Lance: an instant beam of holy light that pierces every creature (and crate) along it. */
+  private fun judgmentLance() {
+    aimAt(LANCE_LENGTH)
+    val end = lanceEnd(pos, Vec2.fromAngle(facing))
+    effects += Fx(FxKind.LANCE, pos, facing, pos.dist(end), 0.4f)
+    for (b in world.breakables) {
+      if (!b.broken && CombatEngine.distToSegment(b.pos, pos, end) <= LANCE_WIDTH / 2f + Breakable.RADIUS) breakOpen(b)
+    }
+    for (e in liveEnemies()) {
+      if (CombatEngine.distToSegment(e.pos, pos, end) <= LANCE_WIDTH / 2f + e.type.radius) damageEnemy(e, hit(LANCE_DAMAGE), lifeOnHit = true)
+    }
+  }
+
+  /**
+   * Stuffing Roar: drags every creature within [ROAR_RADIUS] (in sight) up against the bear and
+   * staggers it, stitches on a Patchwork Absorb Shield and turns on Thorns, and the roar itself
+   * stokes some Rage.
+   */
+  private fun stuffingRoar() {
+    effects += Fx(FxKind.ROAR, pos, 0f, ROAR_RADIUS, 0.6f)
+    var pulled = 0
+    for (e in liveEnemies()) {
+      val d = e.pos - pos
+      if (d.length > ROAR_RADIUS + e.type.radius || !world.lineOfSight(pos, e.pos)) continue
+      pulled++
+      if (e.state == AiState.IDLE || e.state == AiState.RETURN) e.state = AiState.CHASE
+      if (e.type.isBoss) continue
+      val close = e.type.radius + HERO_RADIUS + 0.15f
+      if (d.length > close) e.pos = world.travel(e.pos, (pos - e.pos).normalized(), d.length - close, e.type.radius)
+      stun(e, ROAR_STAGGER)
+    }
+    shield = stats.maxHp * ROAR_SHIELD
+    shieldTimer = ROAR_DURATION
+    thornsTimer = ROAR_DURATION
+    gainRage(ROAR_RAGE + ROAR_RAGE_PER_FOE * pulled)
+    float("Stuffing Roar!", pos, FloatKind.INFO)
+  }
+
+  private fun gainRage(amount: Float) {
+    if (!hero.heroClass.usesRage || amount <= 0f) return
+    rage = (rage + amount).coerceAtMost(HeroClass.MAX_RAGE.toFloat())
+  }
+
+  /** Rage is 0 out of combat: in town at once, elsewhere draining once the fighting stops. */
+  private fun updateRage(dt: Float) {
+    if (rage <= 0f) return
+    if (zone.safe) rage = 0f
+    else if (sinceCombat > RAGE_IDLE_DELAY) rage = (rage - RAGE_DECAY * dt).coerceAtLeast(0f)
+  }
+
+  /** Sanctuary Ward: pulses holy damage at creatures inside and lightly heals the hero standing in it. */
+  private fun updateWards(dt: Float) {
+    for (w in wards) {
+      w.timeLeft -= dt
+      w.tickTimer -= dt
+      if (w.tickTimer > 0f) continue
+      w.tickTimer = WARD_TICK
+      effects += Fx(FxKind.WARD_PULSE, w.pos, 0f, w.radius, WARD_TICK)
+      for (e in liveEnemies()) if (w.contains(e.pos, e.type.radius)) damageEnemy(e, Hit(w.tickDamage, false), lifeOnHit = false)
+      if (!heroDead && w.contains(pos, HERO_RADIUS)) healHero(stats.maxHp * WARD_HEAL)
+    }
+    wards.removeAll { it.timeLeft <= 0f }
+  }
+
   /** Fluff Cyclone: a damage pulse around the hero every [CYCLONE_TICK] while the spin lasts. */
   private fun updateCyclone(dt: Float) {
     if (cycloneTimer <= 0f) return
@@ -499,7 +646,7 @@ class GameEngine(
     effects += Fx(FxKind.CYCLONE, pos, time * 12f, CYCLONE_RADIUS, CYCLONE_TICK)
     smash(pos, CYCLONE_RADIUS)
     for (e in liveEnemies()) {
-      if (e.pos.dist(pos) <= CYCLONE_RADIUS + e.type.radius) damageEnemy(e, hit(0.6f), lifeOnHit = true)
+      if (e.pos.dist(pos) <= CYCLONE_RADIUS + e.type.radius) damageEnemy(e, hit(cyclonePower), lifeOnHit = true)
     }
   }
 
@@ -541,6 +688,7 @@ class GameEngine(
         NpcKind.TREASURE_CHEST -> openChest(i.npc)
         NpcKind.LAIR_PORTAL -> enterLair(i.npc.lair!!)
         NpcKind.LAIR_EXIT -> leaveLair(i.npc.lair!!)
+        NpcKind.TOWN_PORTAL -> takeTownPortal(i.npc.lair!!)
         NpcKind.FOUNDRY_GATE -> enterFoundry()
         NpcKind.FOUNDRY_EXIT -> teleport(world.foundryReturn)
         NpcKind.HIGHROAD_GATE -> enterHighroad()
@@ -611,14 +759,30 @@ class GameEngine(
   }
 
   /**
-   * Out of a lair through its exit stone, home to Oakhaven Watch (the lair resets behind the hero).
-   * Session 5: exit stones are not waystones, so farming a boss again means fighting back down
-   * through its region from the nearest waystone. Only from beside the exit stone.
+   * Session 6 dual portals, Diablo 2 style. The Entry Return Portal in the antechamber steps the hero
+   * back out to just outside the lair's portal in its parent region (the lair resets behind them if
+   * the boss still lives). It is dark while the arena is sealed, and opens again once the boss falls.
+   * Only from beside the portal.
    */
   fun leaveLair(lair: Lair): Boolean {
     if (heroDead || world.lair(lair).exit.dist(pos) > TALK_RADIUS + 0.3f) return false
+    if (world.isSealed(lair)) {
+      events += GameEvent.Toast("The Return Portal is dark while the arena is sealed.")
+      return false
+    }
+    teleport(world.lair(lair).returnPoint)
+    events += GameEvent.Toast("The Return Portal sets you down outside ${lair.portalName}.")
+    return true
+  }
+
+  /**
+   * The Golden Town Portal that opens in the arena when the boss dies: straight home to Oakhaven Watch.
+   * Only while it is open and the hero stands beside it.
+   */
+  fun takeTownPortal(lair: Lair): Boolean {
+    if (heroDead || !world.townPortalOpen(lair) || world.lair(lair).townPortal.dist(pos) > TALK_RADIUS + 0.3f) return false
     teleport(world.waystoneArrival(Waystone.OAKHAVEN))
-    events += GameEvent.Toast("The exit stone carries you home to Oakhaven Watch.")
+    events += GameEvent.Toast("The Golden Town Portal carries you home to Oakhaven Watch.")
     return true
   }
 
@@ -655,6 +819,8 @@ class GameEngine(
   private fun updateLairs() {
     for (l in Lair.entries) {
       val b = bossOf(l)
+      // The Golden Town Portal stays open from the boss's death until it is back (respawn or rest).
+      if (b.alive && world.townPortalOpen(l)) world.setTownPortal(l, false)
       val layout = world.lair(l)
       // Seal on crossing into the arena; once sealed, stay sealed while the hero is anywhere past the gate.
       val inside = if (world.isSealed(l)) pos.x > layout.gateX + 1f else layout.inArena(pos)
@@ -671,7 +837,7 @@ class GameEngine(
           },
         )
       } else if (!b.alive) {
-        events += GameEvent.Toast("The seal crumbles away. The way back is open.")
+        events += GameEvent.Toast("The seal crumbles away. A Golden Town Portal shimmers open, and the Return Portal glows again.")
       }
     }
   }
@@ -750,6 +916,7 @@ class GameEngine(
     cycloneTimer = 0f
     projectiles.clear()
     hexFields.clear()
+    wards.clear()
     hazards.clear()
     effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
     val z = world.zoneAt(pos)
@@ -779,11 +946,12 @@ class GameEngine(
     enemies.forEach { it.reset() }
     redressZones()
     rollChampions(enemies)
-    Lair.entries.forEach { resetLair(it) }
+    Lair.entries.forEach { resetLair(it); world.setTownPortal(it, false) }
     openedChests.clear()
     usedShrines.clear()
     projectiles.clear()
     hexFields.clear()
+    wards.clear()
     restockShop()
     effects += Fx(FxKind.HEAL, pos, 0f, 1.5f, 0.8f)
     events += GameEvent.Toast("You rest by the fire. Wounds mended, flask refilled; the wilds stir again.")
@@ -938,7 +1106,8 @@ class GameEngine(
 
   /**
    * Enemy damage to the hero: Level-Gap scaling by the attacker's [level], dodge while dashing, block,
-   * armour, the Aegis cut and reflect, then the stitch shield.
+   * armour, then (Session 6) Sanctuary Ward retaliation, Stuffing Roar's Thorns, the Patchwork shield.
+   * Every blow that connects stokes the Teddy Guardian's Rage.
    */
   fun hurtHero(rawHit: Float, source: Enemy?, level: Int = source?.level ?: 0) {
     if (heroDead) return
@@ -947,6 +1116,8 @@ class GameEngine(
       float("Dodge", pos, FloatKind.INFO)
       return
     }
+    sinceCombat = 0f
+    gainRage(RAGE_ON_HURT + (RAGE_HURT_SCALE * raw / stats.maxHp.coerceAtLeast(1)).coerceAtMost(RAGE_HURT_CAP))
     if (stats.blockChance > 0 && random.nextInt(100) < stats.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK)) {
       float("Block", pos + Vec2(0f, -0.5f), FloatKind.SHIELD)
       if (hero.has(Keystone.RIGHTEOUS_BULWARK)) {
@@ -961,11 +1132,11 @@ class GameEngine(
       if (chillTimer <= 0f) float("Chilled", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
       chillTimer = MonsterMod.CHILL_SECONDS
     }
-    if (aegisTimer > 0f) {
-      dmg *= CombatEngine.AEGIS_DAMAGE_TAKEN
-      if (source != null && source.alive) {
-        damageEnemy(source, Hit(raw * CombatEngine.AEGIS_REFLECT, false), lifeOnHit = false)
-      }
+    if (source != null && source.alive && inWard()) {
+      damageEnemy(source, hit(WARD_RETALIATION), lifeOnHit = false)
+    }
+    if (source != null && source.alive && thornsTimer > 0f) {
+      damageEnemy(source, Hit(raw * THORNS_REFLECT, false), lifeOnHit = false)
     }
     if (shield > 0f) {
       val absorbed = minOf(shield, dmg)
@@ -988,7 +1159,10 @@ class GameEngine(
       shield = 0f
       cycloneTimer = 0f
       chillTimer = 0f
+      thornsTimer = 0f
+      rage = 0f
       hazards.clear()
+      wards.clear()
       val lost = hero.gold / 10
       setHero(hero.copy(gold = hero.gold - lost))
       events += GameEvent.HeroDied
@@ -1031,7 +1205,10 @@ class GameEngine(
     val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour)
     e.hp -= amount
     e.hitFlash = 0.12f
-    if (e.state == AiState.IDLE) e.state = AiState.CHASE
+    e.calmTimer = 0f
+    sinceCombat = 0f
+    // Session 6: no leash immunity. A creature struck on its way home turns to fight while within its leash.
+    if (e.state == AiState.IDLE || (e.state == AiState.RETURN && e.pos.dist(e.home) < leashOf(e))) e.state = AiState.CHASE
     val label = amount.roundToInt().coerceAtLeast(1).toString()
     float(if (hit.crit) "$label!" else label, e.pos + Vec2(0f, -0.7f), if (hit.crit) FloatKind.CRIT else FloatKind.DAMAGE)
     if (lifeOnHit && stats.lifeOnHit > 0) hp = (hp + stats.lifeOnHit).coerceAtMost(stats.maxHp.toFloat())
@@ -1046,11 +1223,12 @@ class GameEngine(
     e.hp = 0f
     e.state = AiState.DEAD
     e.pendingAttack = null
-    e.respawnTimer = if (e.type.isBoss) BOSS_RESPAWN else ENEMY_RESPAWN
+    e.respawnTimer = respawnDelay(e)
+    if (e.type.isBoss) Lair.entries.firstOrNull { it.bossType == e.type }?.let { world.setTownPortal(it, true) }
     effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, e.type.radius * 2f, 0.5f)
     float("+${e.xp} XP", e.pos + Vec2(0f, -1.2f), FloatKind.XP, 1.3f)
     if (e.has(MonsterMod.MOLTEN)) {
-      hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, Champions.NOVA_FUSE, e.damage * 2f, e.level)
+      hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, Champions.NOVA_FUSE, e.damage * Champions.NOVA_DAMAGE, e.level)
     }
     if (hero.has(Keystone.SWIFT_SCAVENGER)) hasteTimer = Keystone.SCAVENGER_HASTE_SECONDS
     var next = hero.copy(flask = hero.flask.onKill(boss = e.type.isBoss))
@@ -1133,6 +1311,17 @@ class GameEngine(
     }
   }
 
+  /**
+   * Session 6 respawn timers: a normal creature stays dead [ENEMY_RESPAWN_MIN]–[ENEMY_RESPAWN_MAX] s and a
+   * champion [CHAMPION_RESPAWN_MIN]–[CHAMPION_RESPAWN_MAX] s (was 60 s for both), so cleared rooms
+   * stay cleared while exploring and looting. Bosses keep [BOSS_RESPAWN].
+   */
+  fun respawnDelay(e: Enemy): Float = when {
+    e.type.isBoss -> BOSS_RESPAWN
+    e.isChampion -> CHAMPION_RESPAWN_MIN + respawnRandom.nextFloat() * (CHAMPION_RESPAWN_MAX - CHAMPION_RESPAWN_MIN)
+    else -> ENEMY_RESPAWN_MIN + respawnRandom.nextFloat() * (ENEMY_RESPAWN_MAX - ENEMY_RESPAWN_MIN)
+  }
+
   private fun dropOrb(orb: CraftOrb, at: Vec2) {
     drops += LootDrop(nextDropId++, at, null, orb = orb)
   }
@@ -1199,7 +1388,12 @@ class GameEngine(
     val speed = e.type.speed * slow * (if (e.enraged) 1.2f else 1f) * e.speedMultiplier
     val toHero = pos - e.pos
     val dist = toHero.length
-    val leash = if (e.type.isBoss) 11f else 13f
+    val leash = leashOf(e)
+    // Session 6 leash regen: slow (8% Max HP/s), and only once it has been left alone for 2.5 s.
+    if (e.state == AiState.RETURN || e.state == AiState.IDLE) {
+      e.calmTimer += dt
+      if (e.calmTimer >= LEASH_REGEN_DELAY && e.hp < e.maxHp) e.hp = (e.hp + e.maxHp * LEASH_REGEN_PCT * dt).coerceAtMost(e.maxHp)
+    }
 
     when (e.state) {
       AiState.IDLE -> {
@@ -1222,6 +1416,7 @@ class GameEngine(
         if (!heroTargetable() || e.pos.dist(e.home) > leash || world.zoneAt(e.pos) != zone) {
           e.state = AiState.RETURN
           e.returnTimer = 0f
+          e.calmTimer = 0f
           return
         }
         e.facing = toHero.angle
@@ -1262,11 +1457,10 @@ class GameEngine(
       AiState.RETURN -> {
         val d = e.home - e.pos
         e.returnTimer += dt
-        e.hp = (e.hp + e.maxHp * 0.4f * dt).coerceAtMost(e.maxHp)
         if (d.length < 0.4f) {
           e.state = AiState.IDLE
         } else if (e.returnTimer > RETURN_GIVE_UP) {
-          e.reset() // stuck behind a wall or pillar: snap home rather than grind against it
+          e.snapHome() // stuck behind a wall or pillar: pop home (wounds and all) rather than grind against it
           return
         } else {
           e.pos += d.normalized() * (speed * 1.3f * dt)
@@ -1282,20 +1476,23 @@ class GameEngine(
     e.pos = world.pushOutOfHub(world.resolve(e.pos, e.type.radius), e.type.radius)
   }
 
+  /** How far a creature chases from home before going back (Session 6: +40%, 18.2 tiles; bosses 15.4). */
+  fun leashOf(e: Enemy): Float = if (e.type.isBoss) BOSS_LEASH_RADIUS else LEASH_RADIUS
+
   /** Molten champions leave burning footprints; Arcane ones loose slow, pulsing orbs at the hero. */
   private fun championPowers(e: Enemy, dt: Float, dist: Float) {
     if (e.has(MonsterMod.MOLTEN)) {
       e.trailTimer -= dt
       if (e.trailTimer <= 0f) {
         e.trailTimer = Champions.TRAIL_INTERVAL
-        hazards += Hazard(HazardKind.FLAME_TRAIL, e.pos, Champions.TRAIL_RADIUS, Champions.TRAIL_SECONDS, e.damage * 0.6f, e.level)
+        hazards += Hazard(HazardKind.FLAME_TRAIL, e.pos, Champions.TRAIL_RADIUS, Champions.TRAIL_SECONDS, e.damage * Champions.TRAIL_DAMAGE, e.level)
       }
     }
     if (e.has(MonsterMod.ARCANE)) {
       e.orbTimer -= dt
       if (e.orbTimer <= 0f && dist < 9f && world.lineOfSight(e.pos, pos)) {
         e.orbTimer = Champions.ORB_INTERVAL
-        hazards += Hazard(HazardKind.ARCANE_ORB, e.pos + (pos - e.pos).normalized() * 0.6f, Champions.ORB_RADIUS, Champions.ORB_SECONDS, e.damage * 0.6f, e.level)
+        hazards += Hazard(HazardKind.ARCANE_ORB, e.pos + (pos - e.pos).normalized() * 0.6f, Champions.ORB_RADIUS, Champions.ORB_SECONDS, e.damage * Champions.ORB_DAMAGE, e.level)
       }
     }
     if (hazards.size > MAX_HAZARDS) hazards.subList(0, hazards.size - MAX_HAZARDS).clear()
@@ -1439,7 +1636,7 @@ class GameEngine(
         b.pos = world.resolve(b.pos + push, b.type.radius)
       }
     }
-    // Enemies don't stand inside the hero either.
+    // Enemies don't stand inside the hero either: they stop at the hero's body (the hero never shoves them, see moveHero).
     for (e in live) {
       val d = e.pos - pos
       val min = e.type.radius + HERO_RADIUS
@@ -1488,11 +1685,28 @@ class GameEngine(
 
   companion object {
     const val HERO_RADIUS = 0.4f
-    const val CLEAVE_RADIUS = 2.1f
-    val CLEAVE_ARC = (PI * 0.8).toFloat()
-    const val SLAM_RADIUS = 2.8f
-    const val SLAM_STUN = 1.5f
-    const val AEGIS_DURATION = 6f
+    // Ginger Cat Paladin (Session 6)
+    const val SLASH_RADIUS = 2.0f
+    val SLASH_ARC = (PI * 0.7).toFloat()
+    const val SLASH_HIT = 0.85f
+    const val SLASH_FINISHER = 1.25f
+    /** Seconds without a swing before the Sunbeam Slash combo starts over. */
+    const val COMBO_WINDOW = 1.1f
+    const val CRESCENT_DAMAGE = 1.0f
+    const val CRESCENT_SPEED = 12f
+    const val CRESCENT_RANGE = 7f
+    const val CRESCENT_RADIUS = 0.6f
+    const val LANCE_LENGTH = 9f
+    const val LANCE_WIDTH = 1.0f
+    const val LANCE_DAMAGE = 2.0f
+    const val WARD_RADIUS = 3.0f
+    const val WARD_DURATION = 6f
+    const val WARD_TICK = 0.5f
+    const val WARD_PULSE_DAMAGE = 0.45f
+    /** Max HP healed per Ward pulse while standing in it (2.4% a second, ~14% over the whole Ward). */
+    const val WARD_HEAL = 0.012f
+    /** A creature that strikes the Paladin on the Ward takes a hit of this multiplier back. */
+    const val WARD_RETALIATION = 0.8f
     const val DASH_DISTANCE = 4.5f
     const val DASH_SPEED = 22f
     const val BOLT_SPEED = 14f
@@ -1504,16 +1718,33 @@ class GameEngine(
     const val SIPHON_RADIUS = 3.4f
     const val SIPHON_HEAL = 0.35f
     const val BLINK_DISTANCE = 5f
-    // Teddy Bear Guardian
-    const val BASH_RADIUS = 1.9f
-    val BASH_ARC = (PI * 0.62).toFloat()
-    const val BASH_KNOCKBACK = 0.6f
+    // Teddy Bear Guardian (Session 6: Stuffing Rage)
+    const val SMASH_RADIUS = 1.9f
+    val SMASH_ARC = (PI * 0.62).toFloat()
+    const val SMASH_KNOCKBACK = 0.6f
+    const val RAGE_PER_SMASH_HIT = 8f
+    /** Only this many creatures per Paw-Smash build Rage (up to 24 a swing). */
+    const val RAGE_SMASH_TARGETS = 3
+    /** Rage per blow that connects (blocked or shielded too), plus a share of the hit's size. */
+    const val RAGE_ON_HURT = 6f
+    const val RAGE_HURT_SCALE = 50f
+    const val RAGE_HURT_CAP = 14f
+    /** Seconds after the last blow dealt or taken before Rage drains, and how fast it drains. */
+    const val RAGE_IDLE_DELAY = 3f
+    const val RAGE_DECAY = 15f
     const val CYCLONE_DURATION = 3f
     const val CYCLONE_TICK = 0.35f
-    const val CYCLONE_RADIUS = 2.0f
-    const val STITCH_HEAL = 0.25f
-    const val STITCH_SHIELD = 0.30f
-    const val STITCH_DURATION = 6f
+    const val CYCLONE_RADIUS = 2.4f
+    const val CYCLONE_BASE = 0.7f
+    const val CYCLONE_RAGE_BONUS = 0.9f
+    const val ROAR_RADIUS = 5.5f
+    const val ROAR_STAGGER = 0.5f
+    const val ROAR_SHIELD = 0.40f
+    const val ROAR_DURATION = 6f
+    const val ROAR_RAGE = 10f
+    const val ROAR_RAGE_PER_FOE = 4f
+    /** Thorns: a creature that hits the bear while the Roar lasts takes this share of its raw hit back. */
+    const val THORNS_REFLECT = 0.75f
     const val LEAP_DISTANCE = 5f
     const val LEAP_SPEED = 13f
     const val FLOP_RADIUS = 2.2f
@@ -1524,13 +1755,24 @@ class GameEngine(
     const val BONE_SHARD_SPEED = 6.5f
     const val LUNGE_SPEED = 16f
     const val RETURN_GIVE_UP = 6f
+    /** Session 6 leashing: +40% tether, and slow regen that waits 2.5 s after disengaging. */
+    const val LEASH_RADIUS = 13f * 1.4f
+    const val BOSS_LEASH_RADIUS = 11f * 1.4f
+    const val LEASH_REGEN_DELAY = 2.5f
+    const val LEASH_REGEN_PCT = 0.08f
+    // Mana
+    const val MANA_REGEN_FLAT = 2.5f
+    const val MANA_REGEN_PCT = 0.02f
     // Pickups, NPCs, respawns
     const val PICKUP_RADIUS = 1.6f
     const val GOLD_PICKUP_RADIUS = 1.1f
     const val TALK_RADIUS = 2.4f
     const val CAMPFIRE_RADIUS = 3.5f
     const val RESPAWN_DELAY = 3f
-    const val ENEMY_RESPAWN = 60f
+    const val ENEMY_RESPAWN_MIN = 90f
+    const val ENEMY_RESPAWN_MAX = 120f
+    const val CHAMPION_RESPAWN_MIN = 180f
+    const val CHAMPION_RESPAWN_MAX = 210f
     const val BOSS_RESPAWN = 180f
     const val ZONE_ITEM_LEVEL = 2
     const val BOSS_ITEM_LEVEL = 6
@@ -1539,22 +1781,22 @@ class GameEngine(
     const val MAX_HAZARDS = 60
     const val HAZARD_TICK = 0.5f
     const val ATTUNE_RADIUS = 3.0f
-    // Session 3 drop odds
+    // Session 3 drop odds (Set chances cut by ~60% in Session 6)
     const val ORB_CHANCE = 0.04f
     const val CRYPT_ORB_CHANCE = 0.07f
-    const val SET_CHANCE = 0.008f
+    const val SET_CHANCE = 0.003f
     const val MAGIC_ORB_CHANCE = 0.35f
     const val MAGIC_BASE_CHANCE = 0.25f
-    const val MAGIC_SET_CHANCE = 0.03f
-    const val RARE_SET_CHANCE = 0.10f
-    const val BOSS_SET_CHANCE = 0.2f
+    const val MAGIC_SET_CHANCE = 0.012f
+    const val RARE_SET_CHANCE = 0.04f
+    const val BOSS_SET_CHANCE = 0.08f
     // Session 4
     const val DANGER_RADIUS = 13f
     const val BREAKABLE_GOLD_CHANCE = 0.65f
     const val BREAKABLE_ORB_CHANCE = 0.06f
     const val BREAKABLE_ITEM_CHANCE = 0.1f
-    /** Slag pool burn, raw damage per second. */
-    const val SLAG_DAMAGE = 36f
+    /** Slag pool burn, raw damage per second (Session 6: doubled from 36). */
+    const val SLAG_DAMAGE = 72f
 
     /**
      * Item level of a normal creature's drop: Briar creatures 2–4 (as before); everywhere deeper,

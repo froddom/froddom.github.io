@@ -43,13 +43,13 @@ enum class EnemyType(
   CLOCKWORK_SAPPER("Clockwork Rat-Sapper", 320, 28, 3.7f, 0.4f, 7.5f, 1.0f, 1.15f, 0.35f, 160, 0.3f, 14, Zone.COPPERMILL_FOUNDRY, armour = 70),
   CINDER_ELEMENTAL("Furnace Cinder-Elemental", 260, 34, 2.4f, 0.46f, 9.5f, 6.8f, 2.0f, 0.5f, 180, 0.3f, 16, Zone.COPPERMILL_FOUNDRY, ranged = true, armour = 25),
   BRASS_AUTOMATON("Brass Automaton", 760, 50, 1.8f, 0.7f, 5.5f, 1.6f, 2.6f, 0.8f, 280, 0.5f, 18, Zone.COPPERMILL_FOUNDRY, armour = 170),
-  FOREMAN_IRONWHISKER("Foreman Ironwhisker", 5600, 36, 2.6f, 0.9f, 10f, 1.6f, 1.3f, 0.45f, 2600, 1f, 19, Zone.COPPERMILL_FOUNDRY, isBoss = true, armour = 120),
+  FOREMAN_IRONWHISKER("Foreman Ironwhisker", 5880, 36, 2.6f, 0.9f, 10f, 1.6f, 1.3f, 0.45f, 2600, 1f, 19, Zone.COPPERMILL_FOUNDRY, isBoss = true, armour = 120),
 
   // ---- Zone 4: King's Blighted Highroad (Lv 18–24) ----
   HEDGE_KNIGHT("Blighted Hedge-Knight", 640, 46, 3.0f, 0.5f, 7.5f, 1.2f, 1.3f, 0.4f, 320, 0.3f, 19, Zone.KINGS_HIGHROAD, armour = 150),
   OWL_MAGUS("Cursed Owl-Magus", 450, 52, 2.6f, 0.46f, 10f, 7.0f, 2.0f, 0.5f, 350, 0.35f, 21, Zone.KINGS_HIGHROAD, ranged = true, armour = 35),
   DREAD_BADGER("Dread Badger", 1150, 66, 2.3f, 0.72f, 6f, 1.5f, 2.4f, 0.75f, 480, 0.5f, 23, Zone.KINGS_HIGHROAD, armour = 220),
-  INQUISITOR_VANE("High Inquisitor Vane", 9500, 48, 2.7f, 0.85f, 10f, 1.7f, 1.3f, 0.45f, 5500, 1f, 25, Zone.KINGS_HIGHROAD, isBoss = true, armour = 160),
+  INQUISITOR_VANE("High Inquisitor Vane", 9975, 48, 2.7f, 0.85f, 10f, 1.7f, 1.3f, 0.45f, 5500, 1f, 25, Zone.KINGS_HIGHROAD, isBoss = true, armour = 160),
 }
 
 enum class AttackKind {
@@ -102,6 +102,12 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
   var lungeHit = false
   var animTime = 0f
   var returnTimer = 0f
+  /**
+   * Session 6 leash regen: seconds since this creature disengaged (went home) or was last hit. It only
+   * regenerates ([GameEngine.LEASH_REGEN_PCT] of Max HP a second) once this passes
+   * [GameEngine.LEASH_REGEN_DELAY].
+   */
+  var calmTimer = 0f
 
   val alive: Boolean get() = state != AiState.DEAD
   /** Level for Level-Gap scaling: the creature's area level. */
@@ -162,7 +168,12 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
 
   fun reset() {
     pos = home; hp = maxHp; state = AiState.IDLE; stunTimer = 0f; slowTimer = 0f; trailTimer = 0f; orbTimer = 2f
-    pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f
+    pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f; calmTimer = 0f
+  }
+
+  /** Session 6: stuck on the way home, it pops back to its home spot, keeping its wounds (no free full heal). */
+  fun snapHome() {
+    pos = home; state = AiState.IDLE; pendingAttack = null; lungeLeft = 0f; returnTimer = 0f
   }
 
   companion object {
@@ -184,6 +195,9 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
   }
 }
 
+/** What a projectile looks like (Session 6: the Paladin's golden crescent wave). */
+enum class ProjectileKind { NORMAL, CRESCENT }
+
 class Projectile(
   var pos: Vec2,
   val vel: Vec2,
@@ -193,6 +207,7 @@ class Projectile(
   val fromHero: Boolean,
   val crit: Boolean = false,
   val source: Enemy? = null,
+  val kind: ProjectileKind = ProjectileKind.NORMAL,
 ) {
   val hitIds = mutableSetOf<Int>()
   var dead = false
@@ -203,10 +218,22 @@ class HexField(val pos: Vec2, val radius: Float, var timeLeft: Float, val tickDa
   var tickTimer = 0f
 }
 
+/**
+ * Session 6: the Paladin's Sanctuary Ward, consecrated ground that pulses [tickDamage] holy damage at
+ * every creature inside and lightly heals the hero while they stand in it.
+ */
+class SanctuaryWard(val pos: Vec2, val radius: Float, var timeLeft: Float, val tickDamage: Float) {
+  val total = timeLeft
+  var tickTimer = 0f
+  fun contains(p: Vec2, margin: Float = 0f) = pos.dist(p) <= radius + margin
+}
+
 enum class FxKind {
   CLEAVE, SLAM, NOVA, DASH, BLINK, LEVEL_UP, HEAL, BOSS_SLAM, DEATH_PUFF,
   BASH, CYCLONE, STITCH, BELLY_FLOP, BONE_NOVA, SHADOW_SLAM,
   STEAM, JUDGEMENT, SHRINE, SMASH,
+  // Session 6: Judgment Lance's beam ([Fx.radius] = its length), Sanctuary Ward's pulse, Stuffing Roar.
+  LANCE, WARD_PULSE, ROAR,
 }
 
 /** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */

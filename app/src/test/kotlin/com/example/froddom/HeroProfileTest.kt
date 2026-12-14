@@ -40,7 +40,7 @@ class HeroProfileTest {
 
   @Test fun classesHaveTheirSignatureKits() {
     assertEquals(
-      listOf(Skill.SUNBEAM_CLEAVE, Skill.CONSECRATED_SLAM, Skill.AEGIS_OF_PURR, Skill.PAW_STEP_DASH),
+      listOf(Skill.SUNBEAM_SLASH, Skill.JUDGMENT_LANCE, Skill.SANCTUARY_WARD, Skill.PAW_STEP_DASH),
       HeroClass.PALADIN.skills,
     )
     assertEquals(listOf(Skill.VOID_BOLT, Skill.BRAMBLE_HEX, Skill.SOUL_SIPHON, Skill.BURROW_BLINK), HeroClass.WARLOCK.skills)

@@ -4,6 +4,7 @@ import com.example.froddom.domain.Flask
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.Skill
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Stats
 import com.example.froddom.engine.AiState
@@ -101,17 +102,16 @@ class CombatEngineTest {
     assertEquals(back.type.maxHp.toFloat(), back.hp, 0.001f)
   }
 
-  @Test fun consecratedSlamStunsAndCostsMana() {
+  @Test fun judgmentLanceCostsManaAndHasACooldown() {
     val g = engine(HeroClass.PALADIN)
     g.walkTo(Vec2(26f, 20f))
     val boar = g.enemies.first { it.type.name == "BRIAR_BOAR" }
     g.parkEnemies(except = setOf(boar.id))
-    boar.pos = g.pos + Vec2(1.5f, 0.5f)
+    boar.pos = g.pos + Vec2(4f, 0f); boar.stunTimer = 5f
     val mana = g.mana
     assertTrue(g.useSkill(SkillSlot.SKILL_1))
     assertTrue(boar.hp < boar.type.maxHp)
-    assertTrue(boar.stunTimer >= GameEngine.SLAM_STUN - 0.01f)
-    assertEquals(mana - 20f, g.mana, 0.01f)
+    assertEquals(mana - Skill.JUDGMENT_LANCE.manaCost, g.mana, 0.01f)
     assertFalse("on cooldown", g.useSkill(SkillSlot.SKILL_1))
   }
 
@@ -128,21 +128,18 @@ class CombatEngineTest {
     assertTrue(b.hp < b.type.maxHp)
   }
 
-  @Test fun aegisReducesAndReflectsDamage() {
+  @Test fun sanctuaryWardRetaliatesOnlyWhileStandingInIt() {
     val g = engine(HeroClass.PALADIN)
     g.walkTo(Vec2(26f, 20f))
     val rat = g.enemies.first { it.type.name == "BRIAR_RAT" }
     g.parkEnemies(except = setOf(rat.id))
-    rat.stunTimer = 10f
-    val hp0 = g.hp
+    rat.pos = Vec2(70f, 30f); rat.stunTimer = 10f
     g.hurtHero(20f, rat)
-    val plainLoss = hp0 - g.hp
+    assertEquals("no ward, no retaliation", rat.type.maxHp.toFloat(), rat.hp, 0.01f)
     assertTrue(g.useSkill(SkillSlot.SKILL_2))
-    val hp1 = g.hp
+    assertTrue(g.inWard())
     g.hurtHero(20f, rat)
-    val shieldedLoss = hp1 - g.hp
-    assertEquals(plainLoss * CombatEngine.AEGIS_DAMAGE_TAKEN, shieldedLoss, 0.01f)
-    assertEquals(rat.type.maxHp - 10f, rat.hp, 0.01f)
+    assertTrue("struck back from the ward", rat.hp < rat.type.maxHp)
   }
 
   @Test fun flaskHealsAndRefillsOnKills() {

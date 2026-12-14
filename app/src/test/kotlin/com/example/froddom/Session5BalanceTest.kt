@@ -98,8 +98,8 @@ class Session5BalanceTest {
       assertTrue("Lv $lvl: $now vs $old", now <= old * 0.72f && now >= old * 0.66f)
       assertTrue(now * 2 < hero(HeroClass.PALADIN, lvl).stats.maxHp)
     }
-    // The caster kit is untouched.
-    assertEquals(120, w.baseStats.maxMana)
+    // Session 6 tightened the mana well (see Session6Test); the damage is untouched.
+    assertEquals(78, w.baseStats.maxMana)
     assertEquals(10, w.baseDamage)
   }
 

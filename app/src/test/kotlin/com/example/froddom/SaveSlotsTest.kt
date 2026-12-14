@@ -67,7 +67,7 @@ class SaveSlotsTest {
     assertNull(edits[SaveSlots.slotKey(1)])
     val after = store + edits
     assertEquals("Barnaby", SaveSlots.slots(after)[0]!!.profile.name)
-    assertEquals(listOf(null, null), SaveSlots.slots(after).drop(1))
+    assertEquals(List(SaveSlots.COUNT - 1) { null }, SaveSlots.slots(after).drop(1))
     assertTrue("second run is a no-op", SaveSlots.migrationEdits(after).isEmpty())
     // Deleting slot 1 later must not resurrect the legacy hero.
     assertTrue(SaveSlots.migrationEdits(after - SaveSlots.slotKey(0)).isEmpty())

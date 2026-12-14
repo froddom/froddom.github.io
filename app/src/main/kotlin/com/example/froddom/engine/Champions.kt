@@ -32,7 +32,8 @@ enum class MonsterMod(val displayName: String, val epithet: String, val color: L
 /** Per-spawn-group odds of a Magic pack or a Named Rare. */
 data class ChampionOdds(val magicPack: Float, val rare: Float) {
   companion object {
-    val DEFAULT = ChampionOdds(magicPack = 0.18f, rare = 0.10f)
+    /** Session 6: 7% Magic packs and 2.5% Named Rares (were 18% / 10%), so champions are memorable. */
+    val DEFAULT = ChampionOdds(magicPack = 0.07f, rare = 0.025f)
     val NONE = ChampionOdds(0f, 0f)
   }
 }
@@ -51,6 +52,13 @@ object Champions {
   const val ORB_SPEED = 1.7f
   const val ORB_RADIUS = 0.9f
   const val ORB_PULSE = 0.9f
+  /**
+   * Session 6 lethal floors: a Molten death nova lands for this × the champion's damage (was 2×), and
+   * flame-trail burns and Arcane orb pulses for this share of it (was 0.6) — about double before.
+   */
+  const val NOVA_DAMAGE = 4f
+  const val TRAIL_DAMAGE = 1.2f
+  const val ORB_DAMAGE = 1.2f
 
   private val GIVEN = listOf(
     "Snotwhisker", "Mudgrub", "Thistlebum", "Gristlechop", "Muckpaw", "Sootfang", "Wartnose", "Rotwhisker", "Grubgnaw", "Bramblebelly",
@@ -82,7 +90,8 @@ object Champions {
     }
   }
 
-  const val ELITE_RARE_CHANCE = 0.45f
+  /** Session 6: an elite camp is led by a Named Rare 25% of the time (was 45%); otherwise a Magic pack. */
+  const val ELITE_RARE_CHANCE = 0.25f
 
   /**
    * Rolls champions over [enemies] (bosses excluded): creatures are grouped into packs by home

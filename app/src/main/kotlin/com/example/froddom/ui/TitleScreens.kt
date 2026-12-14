@@ -108,26 +108,32 @@ fun TitleScreen(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
     ) {
-      OutlinedTitle("FRODDOM", 50)
+      OutlinedTitle("FRODDOM", 38)
       Text(
         "Tales of the Briar Hollow", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Bold,
-        fontSize = 16.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false,
+        fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
       )
-      Spacer(Modifier.height(12.dp))
-      Row(Modifier.widthIn(max = 820.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        slots.forEachIndexed { i, hero ->
-          SlotCard(
-            slot = i, hero = hero, confirming = confirmDelete == i, modifier = Modifier.weight(1f),
-            onPlay = { confirmDelete = null; onPlay(i) },
-            onCreate = { confirmDelete = null; onCreate(i) },
-            onDelete = {
-              if (confirmDelete == i) { onDelete(i); confirmDelete = null } else confirmDelete = i
-            },
-            onCancelDelete = { confirmDelete = null },
-          )
+      Spacer(Modifier.height(8.dp))
+      // Session 6: six save slots in a 2 × 3 grid (two rows of three), sized for a ~411 dp tall landscape phone.
+      Column(Modifier.widthIn(max = 900.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        slots.chunked(SLOTS_PER_ROW).forEachIndexed { row, rowSlots ->
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            rowSlots.forEachIndexed { col, hero ->
+              val i = row * SLOTS_PER_ROW + col
+              SlotCard(
+                slot = i, hero = hero, confirming = confirmDelete == i, modifier = Modifier.weight(1f),
+                onPlay = { confirmDelete = null; onPlay(i) },
+                onCreate = { confirmDelete = null; onCreate(i) },
+                onDelete = {
+                  if (confirmDelete == i) { onDelete(i); confirmDelete = null } else confirmDelete = i
+                },
+                onCancelDelete = { confirmDelete = null },
+              )
+            }
+          }
         }
       }
-      Spacer(Modifier.height(8.dp))
+      Spacer(Modifier.height(6.dp))
       Text(
         "🧰 Shared Stash Chest: $stashCount/${SharedStash.CAPACITY} items, shared by every hero in Oakhaven Watch",
         color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
@@ -136,6 +142,9 @@ fun TitleScreen(
   }
 }
 
+private const val SLOTS_PER_ROW = 3
+
+/** One compact save-slot card: portrait + four one-line facts on top, the buttons underneath. */
 @Composable
 private fun SlotCard(
   slot: Int,
@@ -147,40 +156,40 @@ private fun SlotCard(
   onDelete: () -> Unit,
   onCancelDelete: () -> Unit,
 ) {
-  val shape = RoundedCornerShape(14.dp)
+  val shape = RoundedCornerShape(12.dp)
   Column(
-    modifier.height(196.dp).clip(shape).background(if (hero != null) Color(0xE65A3A1E) else Color(0xB32A1C10))
-      .border(if (hero != null) 3.dp else 2.dp, if (hero != null) Palette.Gold else Palette.Ink, shape).padding(10.dp),
+    modifier.height(132.dp).clip(shape).background(if (hero != null) Color(0xE65A3A1E) else Color(0xB32A1C10))
+      .border(if (hero != null) 3.dp else 2.dp, if (hero != null) Palette.Gold else Palette.Ink, shape).padding(horizontal = 8.dp, vertical = 6.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Text(
-      "Slot ${slot + 1}", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold,
-      maxLines = 1, softWrap = false,
-    )
     if (hero == null) {
+      Text(
+        "Slot ${slot + 1}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold,
+        maxLines = 1, softWrap = false,
+      )
       Spacer(Modifier.weight(1f))
       Text(
-        "Empty Slot", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp,
-        maxLines = 1, softWrap = false,
+        "Empty Slot", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp,
+        lineHeight = 18.sp, maxLines = 1, softWrap = false,
       )
       Spacer(Modifier.weight(1f))
       ParchmentButton("Create Hero", onCreate, Modifier.fillMaxWidth(), primary = true)
       return@Column
     }
     Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-      Portrait(hero.heroClass, Modifier.size(58.dp))
-      Spacer(Modifier.width(8.dp))
+      Portrait(hero.heroClass, Modifier.size(46.dp))
+      Spacer(Modifier.width(6.dp))
       Column(Modifier.weight(1f)) {
         Text(
-          hero.profile.name, color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp,
-          lineHeight = 18.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+          hero.profile.name, color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 14.sp,
+          lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
         Text(
-          "Lv ${hero.level} ${hero.heroClass.title}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp,
+          "Slot ${slot + 1} · Lv ${hero.level} ${hero.heroClass.title}", color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp,
           fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
         Text(
-          "● ${hero.gold}  ◆ ${hero.forgeShards}", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp,
+          "● ${hero.gold}  ◆ ${hero.forgeShards}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
           maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
         Text(
@@ -190,14 +199,9 @@ private fun SlotCard(
       }
     }
     if (confirming) {
-      Text(
-        "Delete ${hero.profile.name} for good?", color = Color(0xFFFF8A7A), fontSize = 11.sp, lineHeight = 13.sp,
-        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-      )
-      Spacer(Modifier.height(4.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         ParchmentButton("Keep", onCancelDelete, Modifier.weight(1f))
-        DangerButton("Delete", onDelete, Modifier.weight(1f))
+        DangerButton("Delete ${hero.profile.name}?", onDelete, Modifier.weight(1.6f))
       }
     } else {
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -233,7 +237,7 @@ private fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier =
   ) {
     Text(
       text, color = Color.White, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 14.sp, lineHeight = 16.sp,
-      maxLines = 1, softWrap = false,
+      maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
   }
 }
@@ -324,7 +328,7 @@ private fun ClassCard(c: HeroClass, selected: Boolean, modifier: Modifier, onCli
       Spacer(Modifier.height(4.dp))
       val s = c.baseStats
       Text(
-        "HP ${s.maxHp} · Mana ${s.maxMana} · Armour ${s.armour}", color = Palette.Parchment, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        "HP ${s.maxHp} · ${if (c.usesRage) "Rage 0–${HeroClass.MAX_RAGE}" else "Mana ${s.maxMana}"} · Armour ${s.armour}", color = Palette.Parchment, fontSize = 11.sp, fontWeight = FontWeight.Bold,
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       Spacer(Modifier.height(4.dp))

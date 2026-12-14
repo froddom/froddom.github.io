@@ -109,7 +109,7 @@ class KeystoneTest {
     assertEquals(plain.stats.spellPowerPct, over.stats.spellPowerPct)
     assertEquals(plainDmg * Keystone.OVERCHARGE_DAMAGE, overDmg, 0.05f)
     assertEquals(skill.manaCost, plain.manaCost(skill))
-    assertEquals(45, over.manaCost(skill))
+    assertEquals(54, over.manaCost(skill)) // Session 6: Soul Siphon costs 36 (×1.5)
   }
 
   @Test fun swiftScavengerReachesFurtherAndSprintsAfterKills() {

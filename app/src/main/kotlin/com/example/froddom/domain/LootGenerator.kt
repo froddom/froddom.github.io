@@ -61,11 +61,17 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     return Item(nextId++, piece.name, piece.slot, Rarity.SET, level, base.implicit(level), affixes, base.name)
   }
 
-  /** Rarity odds before magic find: 60% Normal, 28% Magic, 10% Rare, 2% Relic. Never Set. */
+  /**
+   * Rarity odds before magic find: 60% Normal, ~28% Magic, ~11.4% Rare and a 0.6% Relic. Never Set.
+   * Session 6: Relics are a separate per-mille roll that magic find only nudges ([relicPerMille]),
+   * instead of the bottom of the 0–99 roll that magic find used to push straight into Relic
+   * (a boss's +20 magic find made 22% of its drops Relics; now under 1%).
+   */
   fun rollRarity(magicFind: Int = 0): Rarity {
-    val r = random.nextInt(100) - magicFind
+    val roll = random.nextInt(1000)
+    if (roll < relicPerMille(magicFind)) return Rarity.RELIC
+    val r = roll / 10 - magicFind
     return when {
-      r < 2 -> Rarity.RELIC
       r < 12 -> Rarity.RARE
       r < 40 -> Rarity.MAGIC
       else -> Rarity.NORMAL
@@ -134,6 +140,15 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
      * spoils, chests and breakables are unaffected.
      */
     const val CREATURE_DROP_RATE = 0.55f
+
+    /** Session 6: base Relic odds per thousand rolls (was 2% = 20‰ before magic find). */
+    const val RELIC_PER_MILLE = 6
+    /** Every [RELIC_MF_STEP] points of magic find add one more [RELIC_PER_MILLE] (so +40 MF doubles it). */
+    const val RELIC_MF_STEP = 40f
+
+    /** Relic odds per thousand rarity rolls at [magicFind]. */
+    fun relicPerMille(magicFind: Int): Int =
+      (RELIC_PER_MILLE * (1f + magicFind.coerceAtLeast(0) / RELIC_MF_STEP)).roundToInt()
 
     /** Item levels at which tier 2 and tier 3 bases start dropping. */
     const val TIER2_LEVEL = 6
