@@ -15,6 +15,7 @@ enum class Slot(val displayName: String, val icon: String) {
  * Item rarities, D2/PoE-style: white, blue, yellow, the gold-orange Relic tier, and green Set items.
  * [minAffixes]..[maxAffixes] is what a fresh drop rolls; [affixCap] is the most crafting can reach
  * (a Starlight Exalt fills a Rare up to it). Set items have fixed, named affixes and are never crafted.
+ * [requirementBump] is how many levels the rarity adds to an item's level requirement (Session 4).
  */
 enum class Rarity(
   val displayName: String,
@@ -23,12 +24,17 @@ enum class Rarity(
   val maxAffixes: Int,
   val valueMultiplier: Int,
   val affixCap: Int,
+  val requirementBump: Int,
 ) {
-  NORMAL("Normal", 0xFFE8E2D0, 0, 0, 1, 0),
-  MAGIC("Magic", 0xFF6FA8FF, 1, 2, 3, 2),
-  RARE("Rare", 0xFFFFE04A, 3, 4, 7, 5),
-  RELIC("Relic", 0xFFFF8C1A, 5, 5, 15, 5),
-  SET("Set", 0xFF4CDB5A, 3, 3, 12, 3),
+  NORMAL("Normal", 0xFFE8E2D0, 0, 0, 1, 0, 0),
+  MAGIC("Magic", 0xFF6FA8FF, 1, 2, 3, 2, 0),
+  RARE("Rare", 0xFFFFE04A, 3, 4, 7, 5, 1),
+  RELIC("Relic", 0xFFFF8C1A, 5, 5, 15, 5, 2),
+  SET("Set", 0xFF4CDB5A, 3, 3, 12, 3, 1),
+  ;
+
+  /** Relic and Set items keep their handcrafted affixes: no orbs, only Tempering (Session 4). */
+  val handcrafted: Boolean get() = this == RELIC || this == SET
 }
 
 /** A rollable stat modifier; values scale with item level ([min] + [perLevel] × level, rolled). */
@@ -51,7 +57,8 @@ data class Affix(val type: AffixType, val value: Int) {
 /**
  * A piece of gear. [implicit] is the base type's built-in stat; [affixes] are the random rolls.
  * [baseName] names its [ItemBase] (Session 3; empty for older saves, which fall back to matching
- * the implicit, see [LootGenerator.baseOf]).
+ * the implicit, see [LootGenerator.baseOf]). [temper] is Garrick's Temper rank (Session 4, 0..
+ * [Blacksmith.MAX_TEMPER]): each rank grows every stat on the item by [Blacksmith.TEMPER_PCT_PER_RANK]%.
  */
 data class Item(
   val id: Long,
@@ -62,13 +69,37 @@ data class Item(
   val implicit: Stats,
   val affixes: List<Affix>,
   val baseName: String = "",
+  val temper: Int = 0,
 ) {
-  val stats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })
+  /** The item's own stats before Tempering. */
+  val rawStats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })
+  val stats: Stats get() = rawStats.scaledPct(temper * Blacksmith.TEMPER_PCT_PER_RANK)
+  /** The hero level needed to equip this (Session 4): see [requiredLevelFor]. */
+  val requiredLevel: Int get() = requiredLevelFor(itemLevel, rarity, LootGenerator.baseOf(this)?.tier ?: 1)
   val sellPrice: Int get() = (4 + itemLevel * 2) * rarity.valueMultiplier
   val buyPrice: Int get() = sellPrice * 4
   /** The Set this item belongs to, if it is a Set piece. */
   val set: ItemSet? get() = if (rarity == Rarity.SET) ItemSet.ofPiece(name) else null
 }
+
+/**
+ * Level requirement: item level − 3, plus the rarity's bump (Rare/Set +1, Relic +2), but never below
+ * what the base's tier demands (Tier 2 → Lv 4, Tier 3 → Lv 9). Everything up to iLvl 2 on a Tier 1
+ * base is Lv 1. Capped at [Progression.MAX_LEVEL].
+ */
+fun requiredLevelFor(itemLevel: Int, rarity: Rarity, baseTier: Int): Int {
+  if (itemLevel <= 2 && baseTier <= 1) return 1
+  val fromLevel = itemLevel - 3 + rarity.requirementBump
+  val fromBase = when (baseTier) {
+    1 -> 1
+    2 -> TIER2_REQUIREMENT
+    else -> TIER3_REQUIREMENT
+  }
+  return maxOf(fromLevel, fromBase).coerceIn(1, Progression.MAX_LEVEL)
+}
+
+const val TIER2_REQUIREMENT = 4
+const val TIER3_REQUIREMENT = 9
 
 /** What the hero is wearing: at most one item per [Slot]. Set bonuses are part of [stats]. */
 data class Equipment(val items: Map<Slot, Item> = emptyMap()) {

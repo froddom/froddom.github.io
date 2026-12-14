@@ -96,10 +96,97 @@ data class AbbeyQuestState(
   }
 }
 
-/** What Elder Aldous says: Quest #1 until it is turned in, then Quest #2. */
-fun elderDialogue(hero: HeroState): String =
-  if (hero.quest.stage != QuestStage.COMPLETE) hero.quest.elderDialogue(hero.profile.name)
-  else hero.abbeyQuest.elderDialogue(hero.profile.name)
+/**
+ * Session 4's two high-level regional quests from Elder Aldous, chained after the Abbey: each asks for
+ * [requiredKills] creatures of its region and its Boss Lair's master. [minLevel] is the level the Elder
+ * recommends. Enum names are not persisted (each quest has its own save key).
+ */
+enum class RegionQuest(
+  val title: String,
+  val regionName: String,
+  val areaLevels: IntRange,
+  val requiredKills: Int,
+  val creatureNoun: String,
+  val bossName: String,
+  val rewardGold: Int,
+  val rewardShards: Int,
+  val rewardXp: Int,
+  val rewardItemLevel: Int,
+) {
+  FOUNDRY(
+    "Stoke Out the Coppermill", "The Coppermill Foundry", 13..18, 14, "foundry constructs", "Foreman Ironwhisker",
+    rewardGold = 550, rewardShards = 45, rewardXp = 4000, rewardItemLevel = 20,
+  ),
+  HIGHROAD(
+    "Reclaim the King's Highroad", "King's Blighted Highroad", 18..24, 16, "highroad horrors", "High Inquisitor Vane",
+    rewardGold = 900, rewardShards = 70, rewardXp = 9000, rewardItemLevel = 25,
+  ),
+  ;
+
+  fun dialogue(state: RegionQuestState, heroName: String): String = when (state.stage) {
+    QuestStage.NOT_STARTED -> when (this) {
+      FOUNDRY ->
+        "The Abbey's bells are quiet, $heroName, but listen: hammering, under the hall where the Abbot fell. " +
+          "The old Coppermill Foundry has fired its furnaces again. Clockwork rat-sappers, living cinders and " +
+          "brass automatons, all driven by Foreman Ironwhisker. Break $requiredKills of his $creatureNoun and the " +
+          "Foreman himself. The sluice-gate is in the Abbot's hall. It's no place for anyone under level ${areaLevels.first}."
+      HIGHROAD ->
+        "Past the Foundry's far gallery runs the King's Highroad, the old royal causeway, and it has turned. " +
+          "Blighted hedge-knights hold the toll-gates, owl-magi curse the milestones, and dread badgers dig " +
+          "under the road. High Inquisitor Vane rules them from his Court. Put down $requiredKills $creatureNoun and Vane. " +
+          "Only heroes of level ${areaLevels.first} and up should try."
+    }
+    QuestStage.ACTIVE ->
+      "${state.kills} of $requiredKills $creatureNoun destroyed" +
+        (if (state.bossSlain) ", and $bossName is beaten! Come back when the count is done." else ". $bossName waits behind the Boss Lair portal at the far end of $regionName.")
+    QuestStage.READY_TO_TURN_IN ->
+      "$regionName is ours again, $heroName. Gold, shards for Garrick, and a Relic fit for a legend: take them."
+    QuestStage.COMPLETE -> when (this) {
+      FOUNDRY -> "The Coppermill is cold and quiet. Froddom owes you, $heroName."
+      HIGHROAD -> "The King's Highroad is open again, $heroName. Every road in Froddom will carry your name."
+    }
+  }
+}
+
+/** Progress on a [RegionQuest]: same shape as the Abbey quest. Kills only count while ACTIVE. */
+data class RegionQuestState(
+  val stage: QuestStage = QuestStage.NOT_STARTED,
+  val kills: Int = 0,
+  val bossSlain: Boolean = false,
+) {
+  fun objectivesMet(q: RegionQuest): Boolean = kills >= q.requiredKills && bossSlain
+
+  fun accept(q: RegionQuest): RegionQuestState = if (stage == QuestStage.NOT_STARTED) copy(stage = QuestStage.ACTIVE).settle(q) else this
+
+  fun onKill(q: RegionQuest): RegionQuestState =
+    if (stage == QuestStage.ACTIVE) copy(kills = (kills + 1).coerceAtMost(q.requiredKills)).settle(q) else this
+
+  fun onBossSlain(q: RegionQuest): RegionQuestState = if (stage == QuestStage.ACTIVE) copy(bossSlain = true).settle(q) else this
+
+  fun turnIn(): RegionQuestState = if (stage == QuestStage.READY_TO_TURN_IN) copy(stage = QuestStage.COMPLETE) else this
+
+  private fun settle(q: RegionQuest): RegionQuestState =
+    if (stage == QuestStage.ACTIVE && objectivesMet(q)) copy(stage = QuestStage.READY_TO_TURN_IN) else this
+
+  fun encode(): String = "${stage.name},$kills,$bossSlain"
+
+  companion object {
+    fun decode(s: String?): RegionQuestState = s?.split(",")?.let {
+      runCatching { RegionQuestState(QuestStage.valueOf(it[0]), it[1].toInt().coerceAtLeast(0), it[2].toBoolean()) }.getOrNull()
+    } ?: RegionQuestState()
+  }
+}
+
+/** What Elder Aldous says: the earliest quest in the chain that isn't turned in yet. */
+fun elderDialogue(hero: HeroState): String {
+  val name = hero.profile.name
+  return when {
+    hero.quest.stage != QuestStage.COMPLETE -> hero.quest.elderDialogue(name)
+    hero.abbeyQuest.stage != QuestStage.COMPLETE -> hero.abbeyQuest.elderDialogue(name)
+    hero.foundryQuest.stage != QuestStage.COMPLETE -> RegionQuest.FOUNDRY.dialogue(hero.foundryQuest, name)
+    else -> RegionQuest.HIGHROAD.dialogue(hero.highroadQuest, name)
+  }
+}
 
 /** The 3-charge Healing Flask; kills refill it ([KILLS_PER_CHARGE] kills per charge). */
 data class Flask(val charges: Int = MAX_CHARGES, val killProgress: Int = 0) {

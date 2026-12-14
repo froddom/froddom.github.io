@@ -40,6 +40,36 @@ object CombatEngine {
     return raw * (1f - reduction)
   }
 
+  /**
+   * Level-Gap Combat Scaling (Session 4). A creature [LEVEL_GAP_THRESHOLD]+ levels above the hero hits
+   * harder and shrugs off more of the hero's damage; each level of gap past the first adds
+   * [GAP_DAMAGE_TAKEN_STEP] to its damage (up to ×[GAP_DAMAGE_TAKEN_MAX]) and takes
+   * [GAP_DAMAGE_DEALT_STEP] off the hero's (down to ×[GAP_DAMAGE_DEALT_MIN]). Gaps under the threshold,
+   * and creatures below the hero, are unscaled.
+   */
+  const val LEVEL_GAP_THRESHOLD = 2
+  const val GAP_DAMAGE_TAKEN_STEP = 0.15f
+  const val GAP_DAMAGE_TAKEN_MAX = 2.5f
+  const val GAP_DAMAGE_DEALT_STEP = 0.08f
+  const val GAP_DAMAGE_DEALT_MIN = 0.4f
+
+  /** Multiplier on damage a creature of [enemyLevel] deals to a hero of [heroLevel]. */
+  fun gapDamageTaken(enemyLevel: Int, heroLevel: Int): Float {
+    val gap = enemyLevel - heroLevel
+    if (gap < LEVEL_GAP_THRESHOLD) return 1f
+    return (1f + GAP_DAMAGE_TAKEN_STEP * (gap - 1)).coerceAtMost(GAP_DAMAGE_TAKEN_MAX)
+  }
+
+  /** Multiplier on damage a hero of [heroLevel] deals to a creature of [enemyLevel]. */
+  fun gapDamageDealt(enemyLevel: Int, heroLevel: Int): Float {
+    val gap = enemyLevel - heroLevel
+    if (gap < LEVEL_GAP_THRESHOLD) return 1f
+    return (1f - GAP_DAMAGE_DEALT_STEP * (gap - 1)).coerceAtLeast(GAP_DAMAGE_DEALT_MIN)
+  }
+
+  /** True when a creature of [enemyLevel] is far enough above the hero to be scaled ("Danger: Under-leveled"). */
+  fun underLeveled(enemyLevel: Int, heroLevel: Int): Boolean = enemyLevel - heroLevel >= LEVEL_GAP_THRESHOLD
+
   /** A typical creature hit at a hero's [level], the yardstick for the Hero Sheet's reduction figure. */
   fun typicalHit(level: Int): Float = 6f + 1.5f * level
 

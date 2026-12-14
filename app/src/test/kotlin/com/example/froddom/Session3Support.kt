@@ -42,3 +42,9 @@ internal fun GameEngine.toTheHollow(): Vec2 {
   walk(spot)
   return spot
 }
+
+/** Session 4: a hero who has turned in the first two quests (Foundry quest on offer). */
+internal fun endgameHero(level: Int = 18, heroClass: HeroClass = HeroClass.PALADIN) =
+  veteranHero(level, heroClass).copy(
+    abbeyQuest = com.example.froddom.domain.AbbeyQuestState(QuestStage.COMPLETE, com.example.froddom.domain.AbbeyQuestState.REQUIRED_KILLS, true),
+  )

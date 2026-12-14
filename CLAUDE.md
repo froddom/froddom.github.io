@@ -6,7 +6,10 @@ slots, takes Elder Badger Aldous's quests in the **Oakhaven Watch** hub town, fi
 wilds to slay **Grimfang the Blighted Stoat** in his Root-Den, then descends into the **Sunken Abbey Crypts** (Lv 8–15)
 to put down **Abbot Hollowbone** in the Ossuary Sanctum. Session 3 added Magic packs / Named Rare champions, base
 tiers + implicits, Woodland Crafting Orbs, Set items, Boss Lairs, Ancient Waystones and a 36-node passive web with
-4 Keystones.
+4 Keystones. Session 4 added item level requirements, a capped Temper (+3), Relic/Set orb protection, sell/salvage
+auto-advance, Level-Gap scaling, seeded semi-procedural zones (crates, shrines, elite camps) and two new regions:
+**The Coppermill Foundry** (Lv 13–18, boss **Foreman Ironwhisker**) and **King's Blighted Highroad** (Lv 18–24, boss
+**High Inquisitor Vane**).
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -30,14 +33,16 @@ app/src/main/kotlin/com/example/froddom/
   domain/   pure Kotlin rules & data: Stats, HeroClass/Skill, HeroProfile + NameGenerator, Item/Rarity/Affix/
             Equipment, LootGenerator (+ ItemBase tiers/implicits), ItemSet, CraftOrb (OrbPouch, OrbCrafting),
             Waystone, PassiveTree (+ Keystone), Progression (XP curve), QuestState/AbbeyQuestState + Flask,
-            HeroState, SaveCodec, SaveSlots (keys + legacy migration), SharedStash, Blacksmith (salvage/forge maths)
+            HeroState, SaveCodec, SaveSlots (keys + legacy migration), SharedStash, Blacksmith (salvage/temper maths),
+            RegionQuest/RegionQuestState (quests 3–4), BagSelection (sell/salvage auto-advance)
   engine/   pure Kotlin real-time simulation: Vec2, World (map, collisions, zones, lairs, NPCs, spawns),
             Entities (enemies, projectiles, hex fields, hazards, FX, floating text, loot drops), Champions
             (MonsterRank/MonsterMod, pack + rare rolls, rare names), CombatEngine (pure maths),
+            ZoneDressing (seeded crates/barrels, chests, Combat Shrines + Blessing, slag pools, elite sites),
             GameEngine (frame update, skills, AI, champion powers, lairs, waystones, loot, quest hooks, events)
   data/     HeroRepository: Preferences DataStore "froddom_hero": hero_slot_1..3 + shared_stash (SaveSnapshot)
   ui/       Jetpack Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer,
-            HeroDrawer (gear/bag, passive web, quest), NpcDialogs (Elder, Quartermaster, Stash, Blacksmith with
+            ZoneArt (Session 4 creatures, dressing, region gates, Foundry/Highroad obstacles), HeroDrawer (gear/bag, passive web, quest), NpcDialogs (Elder, Quartermaster, Stash, Blacksmith with
             Anvil / Orb Bench tabs, Waystone menu),
             ItemViews (adaptive 6×4 BagGrid, HeroSheet), theme/
 ```
@@ -64,9 +69,22 @@ app/src/main/kotlin/com/example/froddom/
   (166). Each is antechamber → corridor with a gate tile → arena; reached only by `enterLair` from a portal NPC. `World.areaAt` clamps the
   camera to the current area. The crypt door (north-east, end of `northRoad`) is thorn-sealed until quest 1 is
   ready to turn in (`HeroState.cryptUnlocked`). Enemies need line of sight to aggro and give up after 6 s.
+  Session 4 regions sit further east again: the Foundry at `FOUNDRY_X` (196, reached through the sluice-gate in the
+  crypt's north-east hall), the Highroad at `HIGHROAD_X` (256, through the gate at the Foundry's east end), and their
+  lairs at `WORKS_X` (324) / `COURT_X` (354). The gates open with quests 3 / 4 (`foundryUnlocked`/`highroadUnlocked`).
+- Semi-procedural zones: `World.redress(layoutSeed)` regenerates `World.dressing` (obstacle clusters, crates/barrels,
+  2 chests, 1 shrine, Foundry slag pools, one elite site per wild zone) on engine start and every campfire rest,
+  from the engine's own layout stream. Landmarks (entrances, waystones, lair portals, gates, NPCs, normal spawns)
+  never move: generation keeps clear of the `recipes()` routes and arrival points, and `ZoneDressingTest`
+  flood-fills every seed to prove they stay reachable. `World.eliteSlots` add 3 champion creatures per wild zone,
+  appended after `spawns` and rehomed to the elite site on each redress.
 - Champions are rolled on their own `Random` stream (`seed * 31 + 7`) so normal loot/AI streams are unchanged; pass
   `championOdds = ChampionOdds.NONE` to `GameEngine` in tests that need plain creatures. Bosses are never champions.
-- Adding content: new enemies → `EnemyType` (with `level`/`zone`) + `World.spawns` + a `draw*` in `WorldRenderer`. New affixes →
+  Elite camps are always champions (45% a Rare leader + Magic escort), unless the odds are `NONE`.
+- Combat scaling (`CombatEngine`): enemy `armour` mitigates hero hits (`mitigate`), and once a creature is 2+
+  levels above the hero, `gapDamageTaken` (+15%/level, ×2.5 cap) and `gapDamageDealt` (−8%/level, ×0.4 floor)
+  apply. The HUD shows "⚠ Danger: Under-leveled" from `GameEngine.dangerGap()`.
+- Adding content: new enemies → `EnemyType` (with `level`/`zone`) + `World.spawns` + a `draw*` (Session 4+ art goes in `ZoneArt.kt`). New affixes →
   `AffixType` (also update `StatKind`/`Stats` if it is a new stat, and keep `SaveCodec.statsFromString` in order).
   New passive nodes → `PassiveTree.nodes`/`links` (keep the web connected; `PassiveTreeTest` checks it; node ids
   are persisted, so never rename one). New bases → `LootGenerator.BASES` (slot, tier, minLevel, implicit). New set
@@ -99,6 +117,12 @@ app/src/main/kotlin/com/example/froddom/
   has a base (2 per slot per tier; Tier 2 from iLvl 6, Tier 3 from iLvl 11) whose implicit scales with iLvl:
   shields +Block Chance (hero block capped at 60%), wands +Cast Speed, boots +Move Speed. Grimfang always drops a
   Rare+ item. Selling only works in Oakhaven Watch.
+- Level requirements: `Item.requiredLevel` = `requiredLevelFor(iLvl, rarity, base tier)` (iLvl ≤ 2 → 1; otherwise
+  iLvl − 3 + rarity bump (Rare/Set +1, Relic +2), at least 4 on Tier 2 and 9 on Tier 3 bases). `HeroState.equip`
+  refuses gear above the hero's level; the tooltip shows "Req Lv X" (red when unmet) and the Equip button reads
+  "Requires Lv X". The Shared Stash still moves any item between heroes.
+- Selling at Bramwell or salvaging (Garrick, bag drawer) auto-selects the next item to the right, else the nearest
+  to the left (`BagSelection`), so a bag can be cleared by tapping one button repeatedly.
 - Champions: wild spawns can roll as a Magic pack (blue aura, a camp shares 1 mod, ×1.7 HP) or a Named Rare
   (gold aura + nameplate, generated title, 2–3 mods, ×3 HP, gets the HUD boss bar). Mods: Molten (flame trail +
   death nova), Arcane (drifting pulsing orb), Chilling (slow on hit), Extra Fast, Vampiric (leech). They drop
@@ -111,24 +135,38 @@ app/src/main/kotlin/com/example/froddom/
 - Boss Lairs: Grimfang's portal sits in the thorn ring (open once quest 1 is accepted), the Abbot's in the deepest
   crypt hall (open once quest 2 is accepted). Crossing into the arena seals the gate until the boss dies; dying,
   leaving by the exit stone, or warping away resets the boss.
-- Ancient Waystones in Oakhaven Watch (attuned from the start), Briar Hollow and the Sunken Abbey: walking up to
-  one attunes it; the menu warps between attuned stones (the Abbey one needs the crypt unsealed). A lair's exit
+- Ancient Waystones in Oakhaven Watch (attuned from the start), Briar Hollow, the Sunken Abbey, the Coppermill
+  Foundry and the King's Highroad: walking up to one attunes it; the menu warps between attuned stones (each
+  region's stone needs that region unlocked). A lair's exit
   stone also opens the waystone menu.
 - Passive web: 36 nodes in 4 branches (Valor / Hexcraft / Swiftness / Stuffing & Grit), 9 per quadrant, with the
   four roots ringing the centre, cross links, and a Major Keystone in each corner: Righteous Bulwark (block heals
   4% + reflects), Eldritch Overcharge (+15% spell damage, ×1.5 mana costs), Swift Scavenger (2.5× pickup radius,
   +25% magic find, haste on kill), Iron Stuffing (−15% damage taken, chill immune, slower). 1 point per level,
-  max level 20.
+  max level 25.
 - Bag 24 slots (6×4, all visible without scrolling); Shared Stash Chest 20 slots in Oakhaven Watch. Treasure
-  chests (one-shot until the next campfire rest) hold 1–2 orbs, gold and sometimes a Magic+ item.
-- Blacksmith Garrick: Salvage bag items → Forge Shards; Temper (+1 iLvl, rescales base + affixes, max iLvl 25),
-  Imbue (Magic → Rare, +1 affix), Reforge (reroll Rare/Relic affixes). Costs live in `Blacksmith.cost`.
+  chests (one-shot until the next campfire rest) hold 1–2 orbs, gold and sometimes a Magic+ item. Crates and
+  barrels break under any attack (gold, sometimes an orb or item). Combat Shrines (Haste +30% speed, Smiting +40%
+  damage, Fortune +60% magic find and double gold) bless for 30 s, once per rest.
+- Blacksmith Garrick: Salvage bag items → Forge Shards; Temper is the only anvil action: up to +3 ranks
+  (`Item.temper`), each +6% to every stat line (`Item.stats` = `rawStats.scaledPct`), item level unchanged, cost
+  growing per rank (`Blacksmith.cost`). Affixes only come from orbs. Relic and Set items refuse every orb
+  (`OrbCrafting.HANDCRAFTED`), so Tempering is their only upgrade.
 - Flask: 3 charges, +45% max HP per sip, 1 charge back per 3 kills (a full refill from the boss or campfire).
 - Quest "Clear the Briar Hollow": accept from Elder Aldous, kill 10 Briar creatures + Grimfang, then turn in for
   150 gold, 400 XP and a Rare amulet. Quest 2 "Cleanse the Sunken Abbey": kill 12 crypt creatures (Rat-Knight,
   Candle-Wraith, Stone Gargoyle) + Abbot Hollowbone (telegraphed Bone Nova and Shadow Slam), for 300 gold,
   30 shards, 1200 XP and a guaranteed iLvl 15 Relic. Resting at the campfire heals, refills the flask, respawns the Hollow and
   restocks the Quartermaster. Death respawns you at camp and costs 10% gold.
+- Abbey creatures are Lv 9–15 and armoured (Rat-Knight 250 HP, Gargoyle 500 HP/90 armour, Abbot 3600 HP).
+- Quest 3 "Stoke Out the Coppermill" (offered once quest 2 is complete; opens the sluice-gate): kill 14 Foundry
+  creatures (Clockwork Rat-Sapper, Furnace Cinder-Elemental (ranged), Brass Automaton (dormant until disturbed))
+  + Foreman Ironwhisker in the Foreman's Works (Steam Vent up close, Slag Barrage leaving burning pools at range),
+  for 550 gold, 45 shards, 4000 XP and an iLvl 20 Relic. Foundry slag pools burn while stood in.
+- Quest 4 "Reclaim the King's Highroad": kill 16 Highroad creatures (Blighted Hedge-Knight, Cursed Owl-Magus
+  (ranged), Dread Badger) + High Inquisitor Vane in the Inquisitor's Court (Radiant Nova, Judgement pillar of light
+  at range), for 900 gold, 70 shards, 9000 XP and an iLvl 25 Relic. Region quests live in `RegionQuest` and save
+  as `quest3=`/`quest4=`; item temper is the item line's 9th field.
 
 ## Sprites (future)
 - All art is currently procedural Compose `DrawScope` vector drawing (comic ink outlines) in `ui/WorldRenderer.kt`.

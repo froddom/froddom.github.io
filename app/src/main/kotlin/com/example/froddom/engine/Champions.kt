@@ -67,6 +67,24 @@ object Champions {
   fun rollMods(random: Random, count: Int): List<MonsterMod> = MonsterMod.entries.shuffled(random).take(count)
 
   /**
+   * An elite camp (Session 4): either a Named Rare leading a Magic-pack escort that shares one of its
+   * modifiers, or a plain Magic pack. Always champions.
+   */
+  fun promoteElite(pack: List<Enemy>, random: Random) {
+    if (pack.isEmpty()) return
+    if (random.nextFloat() < ELITE_RARE_CHANCE) {
+      val mods = rollMods(random, 2 + random.nextInt(2))
+      pack.first().promote(MonsterRank.RARE, mods, rareName(random, mods))
+      pack.drop(1).forEach { it.promote(MonsterRank.MAGIC, listOf(mods.first())) }
+    } else {
+      val mod = rollMods(random, 1)
+      pack.forEach { it.promote(MonsterRank.MAGIC, mod) }
+    }
+  }
+
+  const val ELITE_RARE_CHANCE = 0.45f
+
+  /**
    * Rolls champions over [enemies] (bosses excluded): creatures are grouped into packs by home
    * distance, then each pack may become a Magic pack (one shared modifier) or have its leader
    * become a Named Rare with 2–3 modifiers. Everyone else is reset to normal.

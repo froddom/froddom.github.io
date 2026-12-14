@@ -13,8 +13,8 @@ package com.example.froddom.domain
  * ```
  *
  * Session 2 added keys to v1 without a version bump (`shards=`, `quest2=`), and Session 3 added
- * `orbs=`, `waystones=`, a 12th stat (Block Chance) and an 8th item field (the base name): every
- * key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * `orbs=`, `waystones=`, a 12th stat (Block Chance) and an 8th item field (the base name). Session 4
+ * added `quest3=` / `quest4=` and a 9th item field (temper rank): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
@@ -35,6 +35,8 @@ object SaveCodec {
     appendLine("quest2=${s.abbeyQuest.stage.name},${s.abbeyQuest.cryptKills},${s.abbeyQuest.abbotSlain}")
     appendLine("orbs=${s.orbs.encode()}")
     appendLine("waystones=${Waystone.encode(s.waystones)}")
+    appendLine("quest3=${s.foundryQuest.encode()}")
+    appendLine("quest4=${s.highroadQuest.encode()}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
   }
@@ -80,6 +82,8 @@ object SaveCodec {
       abbeyQuest = quest2,
       orbs = OrbPouch.decode(kv["orbs"]),
       waystones = Waystone.decode(kv["waystones"]),
+      foundryQuest = RegionQuestState.decode(kv["quest3"]),
+      highroadQuest = RegionQuestState.decode(kv["quest4"]),
     )
   }.getOrNull()
 
@@ -102,6 +106,7 @@ object SaveCodec {
   private fun item(i: Item): String = listOf(
     i.id.toString(), i.slot.name, i.rarity.name, i.itemLevel.toString(), esc(i.name),
     statsToString(i.implicit), i.affixes.joinToString(",") { "${it.type.name}:${it.value}" }, esc(i.baseName),
+    i.temper.toString(),
   ).joinToString(";")
 
   private fun parseItem(s: String): Item? = runCatching {
@@ -117,6 +122,7 @@ object SaveCodec {
         Affix(AffixType.valueOf(it.substringBefore(':')), it.substringAfter(':').toInt())
       },
       baseName = unesc(p.getOrNull(7).orEmpty()),
+      temper = (p.getOrNull(8)?.toIntOrNull() ?: 0).coerceIn(0, Blacksmith.MAX_TEMPER),
     )
   }.getOrNull()
 

@@ -26,9 +26,12 @@ class WaystoneTest {
   @Test fun oneWaystonePerRegion() {
     val g = plainEngine()
     val stones = g.world.npcs.filter { it.kind == NpcKind.WAYSTONE }
-    assertEquals(3, stones.size)
+    assertEquals(5, stones.size)
     assertEquals(
-      mapOf(Waystone.OAKHAVEN to Zone.OAKHAVEN_WATCH, Waystone.BRIAR_HOLLOW to Zone.BRIAR_HOLLOW, Waystone.SUNKEN_ABBEY to Zone.SUNKEN_CRYPTS),
+      mapOf(
+        Waystone.OAKHAVEN to Zone.OAKHAVEN_WATCH, Waystone.BRIAR_HOLLOW to Zone.BRIAR_HOLLOW, Waystone.SUNKEN_ABBEY to Zone.SUNKEN_CRYPTS,
+        Waystone.COPPERMILL_FOUNDRY to Zone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD to Zone.KINGS_HIGHROAD,
+      ),
       stones.associate { it.waystone!! to g.world.zoneAt(it.pos) },
     )
     Waystone.entries.forEach { assertEquals(g.world.zoneAt(g.world.waystonePos(it)), g.world.zoneAt(g.world.waystoneArrival(it))) }

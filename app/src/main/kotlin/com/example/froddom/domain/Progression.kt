@@ -2,7 +2,7 @@ package com.example.froddom.domain
 
 /** XP curve and level-derived stats. */
 object Progression {
-  const val MAX_LEVEL = 20
+  const val MAX_LEVEL = 25
 
   /** XP needed to go from [level] to level + 1. */
   fun xpToNext(level: Int): Int = 40 * level + 20 * level * level

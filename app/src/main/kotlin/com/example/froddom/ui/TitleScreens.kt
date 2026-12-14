@@ -57,6 +57,7 @@ import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.NameGenerator
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.RegionQuest
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
@@ -212,9 +213,13 @@ private fun slotQuestLine(hero: HeroState): String {
   val q2 = hero.abbeyQuest
   return when {
     q1.stage != QuestStage.COMPLETE -> "Quest: ${QuestState.TITLE}"
-    q2.stage == QuestStage.COMPLETE -> "Both quests complete ✔"
     q2.stage == QuestStage.NOT_STARTED -> "Briar Hollow cleared ✔"
-    else -> "Quest: ${AbbeyQuestState.TITLE}"
+    q2.stage != QuestStage.COMPLETE -> "Quest: ${AbbeyQuestState.TITLE}"
+    hero.highroadQuest.stage == QuestStage.COMPLETE -> "All four quests complete ✔"
+    hero.highroadQuest.stage != QuestStage.NOT_STARTED -> "Quest: ${RegionQuest.HIGHROAD.title}"
+    hero.foundryQuest.stage == QuestStage.COMPLETE -> "Coppermill stoked out ✔"
+    hero.foundryQuest.stage != QuestStage.NOT_STARTED -> "Quest: ${RegionQuest.FOUNDRY.title}"
+    else -> "Sunken Abbey cleansed ✔"
   }
 }
 

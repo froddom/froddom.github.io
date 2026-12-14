@@ -6,8 +6,9 @@ import com.example.froddom.domain.Item
 /**
  * Every creature. [windup] is the telegraph time before an attack lands; [attackRange] is how close
  * they want to be ([ranged] ones keep their distance and shoot from it). [level] is the creature's
- * area level: it sets the item level of what it drops. [zone] is the quest region a kill counts for
- * (the bosses keep their region's zone even though they now live in their own lairs).
+ * area level: it sets the item level of what it drops and drives Level-Gap scaling (Session 4).
+ * [zone] is the quest region a kill counts for (the bosses keep their region's zone even though they
+ * live in their own lairs). [armour] mitigates the hero's hits exactly as hero armour does (Session 4).
  */
 enum class EnemyType(
   val displayName: String,
@@ -25,19 +26,37 @@ enum class EnemyType(
   val zone: Zone,
   val isBoss: Boolean = false,
   val ranged: Boolean = false,
+  val armour: Int = 0,
 ) {
   BRIAR_RAT("Briar Thornrat", 34, 5, 3.4f, 0.36f, 6.5f, 0.95f, 1.1f, 0.3f, 12, 0.2f, 2, Zone.BRIAR_HOLLOW),
   BRIAR_TOAD("Briar Spittoad", 26, 7, 2.2f, 0.42f, 8.5f, 6.0f, 2.1f, 0.5f, 15, 0.25f, 3, Zone.BRIAR_HOLLOW, ranged = true),
   BRIAR_BOAR("Briar Bristleboar", 100, 15, 2.1f, 0.62f, 5.5f, 1.35f, 2.4f, 0.75f, 32, 0.45f, 4, Zone.BRIAR_HOLLOW),
   GRIMFANG("Grimfang the Blighted Stoat", 700, 11, 2.7f, 0.8f, 9f, 1.5f, 1.3f, 0.4f, 200, 1f, 6, Zone.BRIAR_HOLLOW, isBoss = true),
 
-  ABBEY_RAT_KNIGHT("Abbey Rat-Knight", 175, 16, 3.1f, 0.45f, 7f, 1.1f, 1.25f, 0.4f, 55, 0.3f, 9, Zone.SUNKEN_CRYPTS),
-  CANDLE_WRAITH("Candle-Wraith", 120, 18, 2.5f, 0.42f, 9f, 6.5f, 2.0f, 0.55f, 60, 0.3f, 10, Zone.SUNKEN_CRYPTS, ranged = true),
-  STONE_GARGOYLE("Stone Gargoyle", 340, 30, 1.9f, 0.65f, 5f, 1.5f, 2.6f, 0.8f, 95, 0.5f, 12, Zone.SUNKEN_CRYPTS),
-  ABBOT_HOLLOWBONE("Abbot Hollowbone", 2600, 20, 2.5f, 0.85f, 10f, 1.6f, 1.4f, 0.45f, 900, 1f, 15, Zone.SUNKEN_CRYPTS, isBoss = true),
+  // Session 4 rebalance: the Abbey (Lv 9–13, Abbot 15) hits harder, soaks more and wears armour.
+  ABBEY_RAT_KNIGHT("Abbey Rat-Knight", 250, 22, 3.1f, 0.45f, 7f, 1.1f, 1.25f, 0.4f, 70, 0.3f, 9, Zone.SUNKEN_CRYPTS, armour = 40),
+  CANDLE_WRAITH("Candle-Wraith", 170, 25, 2.5f, 0.42f, 9f, 6.5f, 2.0f, 0.55f, 80, 0.3f, 11, Zone.SUNKEN_CRYPTS, ranged = true, armour = 12),
+  STONE_GARGOYLE("Stone Gargoyle", 500, 40, 1.9f, 0.65f, 5f, 1.5f, 2.6f, 0.8f, 130, 0.5f, 13, Zone.SUNKEN_CRYPTS, armour = 90),
+  ABBOT_HOLLOWBONE("Abbot Hollowbone", 3600, 27, 2.5f, 0.85f, 10f, 1.6f, 1.4f, 0.45f, 1100, 1f, 15, Zone.SUNKEN_CRYPTS, isBoss = true, armour = 60),
+
+  // ---- Zone 3: The Coppermill Foundry (Lv 13–18) ----
+  CLOCKWORK_SAPPER("Clockwork Rat-Sapper", 320, 28, 3.7f, 0.4f, 7.5f, 1.0f, 1.15f, 0.35f, 160, 0.3f, 14, Zone.COPPERMILL_FOUNDRY, armour = 70),
+  CINDER_ELEMENTAL("Furnace Cinder-Elemental", 260, 34, 2.4f, 0.46f, 9.5f, 6.8f, 2.0f, 0.5f, 180, 0.3f, 16, Zone.COPPERMILL_FOUNDRY, ranged = true, armour = 25),
+  BRASS_AUTOMATON("Brass Automaton", 760, 50, 1.8f, 0.7f, 5.5f, 1.6f, 2.6f, 0.8f, 280, 0.5f, 18, Zone.COPPERMILL_FOUNDRY, armour = 170),
+  FOREMAN_IRONWHISKER("Foreman Ironwhisker", 5600, 36, 2.6f, 0.9f, 10f, 1.6f, 1.3f, 0.45f, 2600, 1f, 19, Zone.COPPERMILL_FOUNDRY, isBoss = true, armour = 120),
+
+  // ---- Zone 4: King's Blighted Highroad (Lv 18–24) ----
+  HEDGE_KNIGHT("Blighted Hedge-Knight", 640, 46, 3.0f, 0.5f, 7.5f, 1.2f, 1.3f, 0.4f, 320, 0.3f, 19, Zone.KINGS_HIGHROAD, armour = 150),
+  OWL_MAGUS("Cursed Owl-Magus", 450, 52, 2.6f, 0.46f, 10f, 7.0f, 2.0f, 0.5f, 350, 0.35f, 21, Zone.KINGS_HIGHROAD, ranged = true, armour = 35),
+  DREAD_BADGER("Dread Badger", 1150, 66, 2.3f, 0.72f, 6f, 1.5f, 2.4f, 0.75f, 480, 0.5f, 23, Zone.KINGS_HIGHROAD, armour = 220),
+  INQUISITOR_VANE("High Inquisitor Vane", 9500, 48, 2.7f, 0.85f, 10f, 1.7f, 1.3f, 0.45f, 5500, 1f, 25, Zone.KINGS_HIGHROAD, isBoss = true, armour = 160),
 }
 
-enum class AttackKind { BITE, SPIT, GORE, BLIGHT_SLAM, LUNGE, SLASH, WISP, STONE_SWIPE, BONE_NOVA, SHADOW_SLAM }
+enum class AttackKind {
+  BITE, SPIT, GORE, BLIGHT_SLAM, LUNGE, SLASH, WISP, STONE_SWIPE, BONE_NOVA, SHADOW_SLAM,
+  // Session 4 bosses: Ironwhisker vents steam up close and lobs slag from range; Vane novas and calls Judgement.
+  STEAM_VENT, SLAG_BARRAGE, RADIANT_NOVA, JUDGEMENT,
+}
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
 
@@ -49,7 +68,9 @@ sealed interface Telegraph {
   data class Arc(val center: Vec2, val facing: Float, val radius: Float, val arc: Float, override val progress: Float) : Telegraph
 }
 
-class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
+class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
+  /** Where it lives. Elite camps (Session 4) move their homes when the zones are re-dressed. */
+  var home: Vec2 = home
   var pos: Vec2 = home
   var hp: Float = type.maxHp.toFloat()
   /** Champion status (Magic pack member or Named Rare), rolled on every (re)spawn. */
@@ -83,6 +104,8 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
   var returnTimer = 0f
 
   val alive: Boolean get() = state != AiState.DEAD
+  /** Level for Level-Gap scaling: the creature's area level. */
+  val level: Int get() = type.level
   val enraged: Boolean get() = type.isBoss && hp < maxHp * 0.5f
   val maxHp: Float get() = type.maxHp * rank.hpMultiplier
   val damage: Float get() = type.damage * rank.damageMultiplier
@@ -114,6 +137,10 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
       AttackKind.STONE_SWIPE -> Telegraph.Arc(pos, facing, GARGOYLE_SWIPE_RADIUS, GARGOYLE_SWIPE_ARC, p)
       AttackKind.BONE_NOVA -> Telegraph.Circle(pos, BONE_NOVA_RADIUS, p)
       AttackKind.SHADOW_SLAM -> Telegraph.Circle(pendingTarget, SHADOW_SLAM_RADIUS, p)
+      AttackKind.STEAM_VENT -> Telegraph.Circle(pos, STEAM_VENT_RADIUS, p)
+      AttackKind.SLAG_BARRAGE -> Telegraph.Circle(pendingTarget, SLAG_RADIUS, p)
+      AttackKind.RADIANT_NOVA -> Telegraph.Circle(pos, RADIANT_NOVA_RADIUS, p)
+      AttackKind.JUDGEMENT -> Telegraph.Circle(pendingTarget, JUDGEMENT_RADIUS, p)
       else -> null
     }
   }
@@ -124,6 +151,10 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
       AttackKind.LUNGE -> 0.9f
       AttackKind.BONE_NOVA -> 1.4f
       AttackKind.SHADOW_SLAM -> 1.1f
+      AttackKind.STEAM_VENT -> 1.2f
+      AttackKind.SLAG_BARRAGE -> 1.0f
+      AttackKind.RADIANT_NOVA -> 1.3f
+      AttackKind.JUDGEMENT -> 1.0f
       else -> type.windup
     }
     return if (enraged) base * 0.75f else base
@@ -144,6 +175,12 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
     const val SHADOW_SLAM_RADIUS = 2.3f
     /** Bone shards flung outward when the bone-nova lands. */
     const val BONE_SHARDS = 12
+    const val STEAM_VENT_RADIUS = 3.4f
+    const val SLAG_RADIUS = 2.0f
+    /** A landed slag glob leaves a burning pool this long. */
+    const val SLAG_POOL_SECONDS = 4.5f
+    const val RADIANT_NOVA_RADIUS = 4.0f
+    const val JUDGEMENT_RADIUS = 2.5f
   }
 }
 
@@ -169,6 +206,7 @@ class HexField(val pos: Vec2, val radius: Float, var timeLeft: Float, val tickDa
 enum class FxKind {
   CLEAVE, SLAM, NOVA, DASH, BLINK, LEVEL_UP, HEAL, BOSS_SLAM, DEATH_PUFF,
   BASH, CYCLONE, STITCH, BELLY_FLOP, BONE_NOVA, SHADOW_SLAM,
+  STEAM, JUDGEMENT, SHRINE, SMASH,
 }
 
 /** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */
@@ -188,15 +226,16 @@ class LootDrop(val id: Int, val pos: Vec2, val item: Item?, val gold: Int = 0, v
   var age = 0f
 }
 
-enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB }
+enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL }
 
 /**
  * A champion's ground hazard. A [HazardKind.FLAME_TRAIL] patch burns [damage] per second while the
  * hero stands in it; a [HazardKind.MOLTEN_NOVA] is a telegraphed blast that lands once when its
  * fuse runs out; an [HazardKind.ARCANE_ORB] drifts after the hero, pulsing [damage] every
- * [Champions.ORB_PULSE] seconds.
+ * [Champions.ORB_PULSE] seconds; a [HazardKind.SLAG_POOL] (Foreman Ironwhisker's barrage) burns like a
+ * flame trail. [level] is the caster's level, for Level-Gap scaling.
  */
-class Hazard(val kind: HazardKind, var pos: Vec2, val radius: Float, var timeLeft: Float, val damage: Float) {
+class Hazard(val kind: HazardKind, var pos: Vec2, val radius: Float, var timeLeft: Float, val damage: Float, val level: Int = 0) {
   val total = timeLeft
   var tick = 0f
   val progress: Float get() = (1f - timeLeft / total).coerceIn(0f, 1f)

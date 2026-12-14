@@ -1,5 +1,7 @@
 package com.example.froddom.domain
 
+import kotlin.math.roundToInt
+
 /**
  * Every number a hero (or a gear piece, or a passive node) can contribute. Percentages are whole
  * numbers (`15` = +15%). Gear and passives are plain [Stats] bonuses that are summed with [plus].
@@ -31,6 +33,15 @@ data class Stats(
     castSpeedPct - o.castSpeedPct, critChance - o.critChance, moveSpeedPct - o.moveSpeedPct, lifeOnHit - o.lifeOnHit,
     blockChance - o.blockChance,
   )
+
+  /** Applies [f] to every stat value. */
+  fun map(f: (Int) -> Int): Stats = Stats(
+    f(maxHp), f(maxMana), f(armour), f(flatDamage), f(damagePct), f(spellPowerPct), f(attackSpeedPct), f(castSpeedPct),
+    f(critChance), f(moveSpeedPct), f(lifeOnHit), f(blockChance),
+  )
+
+  /** Every value grown by [pct] percent, rounded (Session 4 Tempering). */
+  fun scaledPct(pct: Int): Stats = if (pct == 0) this else map { it + (it * pct / 100f).roundToInt() }
 
   /** The non-zero lines, labelled for tooltips and stat deltas, in a stable order. */
   fun lines(): List<StatLine> = StatKind.entries.mapNotNull { kind ->

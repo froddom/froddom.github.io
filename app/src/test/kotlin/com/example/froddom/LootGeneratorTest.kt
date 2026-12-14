@@ -62,7 +62,8 @@ class LootGeneratorTest {
     val gen = LootGenerator(Random(21))
     val sword = gen.roll(itemLevel = 5, slot = Slot.MAIN_HAND)
     val betterSword = sword.copy(id = 999, implicit = sword.implicit.copy(flatDamage = sword.implicit.flatDamage + 10))
-    var hero = HeroState(HeroProfile.create("Tester", HeroClass.PALADIN), bag = listOf(sword, betterSword))
+    // Level 5 meets any iLvl 5 roll's requirement (Session 4 level requirements).
+    var hero = HeroState(HeroProfile.create("Tester", HeroClass.PALADIN), level = 5, bag = listOf(sword, betterSword))
     hero = hero.equip(sword)!!
     assertEquals(sword, hero.equipment[Slot.MAIN_HAND])
     assertEquals(1, hero.bag.size)

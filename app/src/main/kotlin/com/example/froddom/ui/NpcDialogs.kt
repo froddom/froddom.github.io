@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.BagSelection
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.ForgeAction
@@ -51,6 +52,7 @@ import com.example.froddom.domain.Item
 import com.example.froddom.domain.OrbCrafting
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.RegionQuest
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Waystone
@@ -107,6 +109,16 @@ fun ElderDialog(vm: GameViewModel) {
               ParchmentButton("Accept: ${AbbeyQuestState.TITLE}", { vm.acceptAbbeyQuest(); vm.closeModal() }, primary = true)
             a.stage == QuestStage.READY_TO_TURN_IN ->
               ParchmentButton("Turn in: ${AbbeyQuestState.TITLE}", { vm.turnInAbbeyQuest(); vm.closeModal() }, primary = true)
+            else -> RegionQuest.entries.firstOrNull { rq ->
+              val st = hero.regionQuest(rq).stage
+              st == QuestStage.READY_TO_TURN_IN || (st == QuestStage.NOT_STARTED && hero.regionQuestOffered(rq))
+            }?.let { rq ->
+              if (hero.regionQuest(rq).stage == QuestStage.READY_TO_TURN_IN) {
+                ParchmentButton("Turn in: ${rq.title}", { vm.turnInRegionQuest(rq); vm.closeModal() }, primary = true)
+              } else {
+                ParchmentButton("Accept: ${rq.title}", { vm.acceptRegionQuest(rq); vm.closeModal() }, primary = true)
+              }
+            }
           }
           ParchmentButton("Farewell", vm::closeModal)
         }
@@ -182,9 +194,19 @@ fun MerchantDialog(vm: GameViewModel) {
               Modifier.fillMaxWidth(), primary = true, enabled = hero.gold >= selected.buyPrice,
             )
           } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              ParchmentButton("Equip", { vm.equip(selected); pick = null }, Modifier.weight(1f))
-              ParchmentButton("Sell ●${selected.sellPrice}", { vm.sell(selected); pick = null }, Modifier.weight(1f), primary = true)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              ParchmentButton(
+                "Sell ●${selected.sellPrice}",
+                {
+                  // Auto-advance: select the next item to the right (or the nearest to the left) for quick bulk selling.
+                  val next = BagSelection.afterRemovingId(hero.bag, selected.id)
+                  vm.sell(selected)
+                  pick = next?.let { ShopPick.Bag(it) }
+                },
+                Modifier.fillMaxWidth(), primary = true,
+              )
+              // Full width, so a greyed "Requires Lv X" is never clipped.
+              EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = null }, Modifier.fillMaxWidth())
             }
           }
         }
@@ -351,7 +373,9 @@ fun BlacksmithDialog(vm: GameViewModel) {
           } else if (selected == null) {
             SectionTitle("The Anvil")
             Text(
-              "Pick a piece of gear. Salvage spare items for Forge Shards (◆), then spend shards and gold to make your best gear better.",
+              "Pick a piece of gear. Salvage spare items for Forge Shards (◆), then Temper your best pieces: up to " +
+                "+${Blacksmith.MAX_TEMPER} ranks, +${Blacksmith.TEMPER_PCT_PER_RANK}% to every stat per rank. " +
+                "New affixes come only from the Orb Bench.",
               color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
             )
           } else {
@@ -381,7 +405,14 @@ fun BlacksmithDialog(vm: GameViewModel) {
         Spacer(Modifier.height(5.dp))
         if (selected != null && !worn) {
           ParchmentButton(
-            "Salvage for ◆${Blacksmith.salvageValue(selected)}", { vm.salvage(selected); selectedId = null }, Modifier.fillMaxWidth(),
+            "Salvage for ◆${Blacksmith.salvageValue(selected)}",
+            {
+              // Auto-advance to the next bagged item so a run of junk can be salvaged tap-tap-tap.
+              val next = BagSelection.afterRemovingId(hero.bag, selected.id)
+              vm.salvage(selected)
+              selectedId = next
+            },
+            Modifier.fillMaxWidth(),
           )
         } else {
           ParchmentButton(if (worn) "Unequip to salvage" else "Salvage", {}, Modifier.fillMaxWidth(), enabled = false)
@@ -399,9 +430,8 @@ private fun ForgeActionCard(action: ForgeAction, item: Item?, hero: HeroState, o
   val cost = item?.let { Blacksmith.cost(action, it) }
   val detail = when {
     blocker != null -> blocker
-    action == ForgeAction.TEMPER -> "iLvl ${item!!.itemLevel} → ${item.itemLevel + 1}: base stats and affixes grow."
-    action == ForgeAction.IMBUE -> "Magic → Rare with one extra affix."
-    else -> "Rerolls all ${item!!.affixes.size} affixes."
+    else -> "+${item!!.temper} → +${item.temper + 1}: every stat +${Blacksmith.TEMPER_PCT_PER_RANK}% " +
+      "(total +${(item.temper + 1) * Blacksmith.TEMPER_PCT_PER_RANK}%)."
   }
   Column(
     Modifier.fillMaxWidth().clip(shape).background(Color(0xFF3A2814)).border(1.5.dp, if (blocker == null) Palette.Ember else Color(0xFF6B5A40), shape)
@@ -421,6 +451,23 @@ private fun ForgeActionCard(action: ForgeAction, item: Item?, hero: HeroState, o
         Text(
           "◆${cost.shards}", color = if (hero.forgeShards >= cost.shards) ShardColor else Palette.Bad, fontSize = 12.sp,
           fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+        )
+      }
+    }
+    if (item != null && action == ForgeAction.TEMPER) {
+      // Temper rank pips: filled for each rank already hammered in, out of the cap.
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        repeat(Blacksmith.MAX_TEMPER) { i ->
+          Text(
+            if (i < item.temper) "★" else "☆", color = if (i < item.temper) Palette.Ember else Palette.ParchmentDark, fontSize = 15.sp,
+            lineHeight = 17.sp, maxLines = 1, softWrap = false,
+          )
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+          if (item.temper >= Blacksmith.MAX_TEMPER) "Max temper" else "Rank ${item.temper}/${Blacksmith.MAX_TEMPER}",
+          color = if (item.temper >= Blacksmith.MAX_TEMPER) Palette.Gold else Palette.Parchment, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+          maxLines = 1, softWrap = false,
         )
       }
     }

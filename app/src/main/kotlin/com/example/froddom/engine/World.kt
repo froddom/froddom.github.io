@@ -7,21 +7,31 @@ import kotlin.math.floor
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-enum class Zone(val displayName: String, val safe: Boolean, val underground: Boolean = false) {
+/**
+ * Every named area. [underground] areas are torch-lit and gloomy; [levels] is the area level band shown
+ * on the zone banner and used for breakable/chest loot.
+ */
+enum class Zone(val displayName: String, val safe: Boolean, val underground: Boolean = false, val levels: IntRange = 1..1) {
   OAKHAVEN_WATCH("Oakhaven Watch", true),
-  BRIAR_HOLLOW("Briar Hollow", false),
-  SUNKEN_CRYPTS("Sunken Abbey Crypts", false, underground = true),
-  ROOT_DEN("Grimfang's Root-Den", false, underground = true),
-  OSSUARY_SANCTUM("The Ossuary Sanctum", false, underground = true),
+  BRIAR_HOLLOW("Briar Hollow", false, levels = 2..6),
+  SUNKEN_CRYPTS("Sunken Abbey Crypts", false, underground = true, levels = 9..15),
+  ROOT_DEN("Grimfang's Root-Den", false, underground = true, levels = 6..6),
+  OSSUARY_SANCTUM("The Ossuary Sanctum", false, underground = true, levels = 15..15),
+  COPPERMILL_FOUNDRY("The Coppermill Foundry", false, underground = true, levels = 13..18),
+  KINGS_HIGHROAD("King's Blighted Highroad", false, levels = 18..24),
+  FOREMANS_WORKS("Ironwhisker's Works", false, underground = true, levels = 19..19),
+  INQUISITORS_COURT("The Inquisitor's Court", false, levels = 25..25),
 }
 
 /**
- * The two Boss Lairs: sealed arenas each holding one boss, reached through a portal at the end of
- * their region. [bossType] lives there and nowhere else.
+ * The Boss Lairs: sealed arenas each holding one boss, reached through a portal at the end of
+ * their region. [bossType] lives there and nowhere else. Appended in Session 4 (ordinals are NPC ids).
  */
 enum class Lair(val zone: Zone, val bossType: EnemyType, val portalName: String) {
   ROOT_DEN(Zone.ROOT_DEN, EnemyType.GRIMFANG, "Grimfang's Root-Den"),
   OSSUARY_SANCTUM(Zone.OSSUARY_SANCTUM, EnemyType.ABBOT_HOLLOWBONE, "The Ossuary Sanctum"),
+  FOREMANS_WORKS(Zone.FOREMANS_WORKS, EnemyType.FOREMAN_IRONWHISKER, "Ironwhisker's Works"),
+  INQUISITORS_COURT(Zone.INQUISITORS_COURT, EnemyType.INQUISITOR_VANE, "The Inquisitor's Court"),
 }
 
 /**
@@ -56,7 +66,11 @@ class LairLayout(val lair: Lair, val originX: Float, val returnPoint: Vec2) {
   }
 }
 
-enum class ObstacleKind { TREE, PINE, ROCK, BUSH, TENT, STALL, THORNS, COTTAGE, LANTERN, FORGE, PILLAR, GRAVESTONE, WELL }
+enum class ObstacleKind {
+  TREE, PINE, ROCK, BUSH, TENT, STALL, THORNS, COTTAGE, LANTERN, FORGE, PILLAR, GRAVESTONE, WELL,
+  // Session 4: crypt/highroad rubble, the Foundry's furnaces, brass pillars and cog heaps, the Highroad's ruins.
+  RUBBLE, FURNACE, BRASS_PILLAR, COG_HEAP, BROKEN_COLUMN, HEDGE,
+}
 
 /** A round blocker (tree trunk, rock, cottage...). */
 data class Obstacle(val pos: Vec2, val radius: Float, val kind: ObstacleKind, val variant: Int = 0)
@@ -79,12 +93,22 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   TREASURE_CHEST("Treasure Chest", "Open", 0.45f),
   LAIR_PORTAL("Lair Portal", "Enter", 0.55f),
   LAIR_EXIT("Lair Exit Stone", "Leave", 0.55f),
+  // Session 4
+  FOUNDRY_GATE("Coppermill Sluice-Gate", "Enter", 0.5f),
+  FOUNDRY_EXIT("Stairs to the Abbey", "Ascend", 0.5f),
+  HIGHROAD_GATE("King's Highroad Gate", "Enter", 0.5f),
+  HIGHROAD_EXIT("Back to the Foundry", "Return", 0.5f),
+  SHRINE("Combat Shrine", "Pray", 0.45f),
 }
 
-/** An interactive thing in the world. [id] tells apart several of a kind (waystone / lair ordinal, chest index). */
-data class Npc(val kind: NpcKind, val pos: Vec2, val id: Int = 0) {
+/**
+ * An interactive thing in the world. [id] tells apart several of a kind (waystone / lair ordinal, chest
+ * or shrine index); [variant] carries a shrine's [ShrineKind] ordinal.
+ */
+data class Npc(val kind: NpcKind, val pos: Vec2, val id: Int = 0, val variant: Int = 0) {
   val waystone: Waystone? get() = if (kind == NpcKind.WAYSTONE) Waystone.entries[id] else null
   val lair: Lair? get() = if (kind == NpcKind.LAIR_PORTAL || kind == NpcKind.LAIR_EXIT) Lair.entries[id] else null
+  val shrine: ShrineKind? get() = if (kind == NpcKind.SHRINE) ShrineKind.entries[variant] else null
 }
 
 data class SpawnPoint(val type: EnemyType, val pos: Vec2)
@@ -92,11 +116,17 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
 /**
  * The world. The overworld (x < [BRIAR_WIDTH]) holds the walled Oakhaven Watch town on the west,
  * whose east gate opens onto the Briar Hollow and whose north gate opens onto the Watch road to the
- * Sunken Abbey's crypt door. The crypts are a separate tile-grid region east of it (x ≥ [CRYPT_X]),
- * reached only through that door. Layout is fixed; tree scatter is seeded so it is the same every run.
+ * Sunken Abbey's crypt door. Everything east of it is a tile grid of separate regions, each reached
+ * only through a door, gate or portal: the crypts ([CRYPT_X]), the four Boss Lairs, the Coppermill
+ * Foundry ([FOUNDRY_X], through a sluice-gate in the Abbot's hall) and King's Blighted Highroad
+ * ([HIGHROAD_X], through a gate at the end of the Foundry).
+ *
+ * Landmarks, walls, rooms and creature camps are fixed. The forest scatter is seeded by [seed] and
+ * never changes; the [ZoneDressing] (clusters, crates, chests, shrines, slag, elite camp sites) is
+ * seeded by [layoutSeed] and re-rolled by [redress] on every zone reset.
  */
-class World(seed: Int = 7) {
-  val width = SANCTUM_X + LairLayout.LAIR_W + 2f
+class World(seed: Int = 7, layoutSeed: Long = 1L) {
+  val width = COURT_X + LairLayout.LAIR_W + 2f
   val height = 40f
 
   // ---- Oakhaven Watch ----
@@ -120,18 +150,45 @@ class World(seed: Int = 7) {
   val cryptArrival = Vec2(CRYPT_X + 4.5f, 20f)
   val cryptStairs = Vec2(CRYPT_X + 2.0f, 20f)
   val abbotHall = Vec2(CRYPT_X + 45.5f, 20f)
+  /** The Coppermill sluice-gate in the north wall of the Abbot's hall, and where you stand on coming back up. */
+  val foundryGate = Vec2(CRYPT_X + 45.5f, 10.9f)
+  val foundryReturn = Vec2(CRYPT_X + 45.5f, 12.7f)
+
+  // ---- The Coppermill Foundry (local x offset FOUNDRY_X) ----
+  val foundryArrival = Vec2(FOUNDRY_X + 4.5f, 20f)
+  val foundryStairs = Vec2(FOUNDRY_X + 2.0f, 20f)
+  val foundryPortal = Vec2(FOUNDRY_X + 46.5f, 20f)
+  val highroadGate = Vec2(FOUNDRY_X + 51.5f, 10.4f)
+  val highroadReturn = Vec2(FOUNDRY_X + 51.5f, 12.2f)
+
+  // ---- King's Blighted Highroad (local x offset HIGHROAD_X) ----
+  val highroadArrival = Vec2(HIGHROAD_X + 4.5f, 20f)
+  val highroadExit = Vec2(HIGHROAD_X + 2.0f, 20f)
+  val highroadPortal = Vec2(HIGHROAD_X + 58.5f, 20f)
 
   val overworld = Area(0f, 0f, BRIAR_WIDTH, height)
   val crypts = Area(CRYPT_X, 0f, CRYPT_X + CRYPT_W, height)
   val den = Area(DEN_X, 0f, DEN_X + LairLayout.LAIR_W, height)
   val sanctum = Area(SANCTUM_X, 0f, SANCTUM_X + LairLayout.LAIR_W, height)
+  val foundry = Area(FOUNDRY_X, 0f, FOUNDRY_X + FOUNDRY_W, height)
+  val highroad = Area(HIGHROAD_X, 0f, HIGHROAD_X + HIGHROAD_W, height)
+  val works = Area(WORKS_X, 0f, WORKS_X + LairLayout.LAIR_W, height)
+  val court = Area(COURT_X, 0f, COURT_X + LairLayout.LAIR_W, height)
 
   // ---- Boss Lairs ----
-  private val lairLayouts = mapOf(
-    Lair.ROOT_DEN to LairLayout(Lair.ROOT_DEN, DEN_X, Vec2(bossArena.x - 2.6f, bossArena.y)),
-    Lair.OSSUARY_SANCTUM to LairLayout(Lair.OSSUARY_SANCTUM, SANCTUM_X, Vec2(abbotHall.x - 2.6f, abbotHall.y)),
+  private val lairPortals = mapOf(
+    Lair.ROOT_DEN to bossArena,
+    Lair.OSSUARY_SANCTUM to abbotHall,
+    Lair.FOREMANS_WORKS to foundryPortal,
+    Lair.INQUISITORS_COURT to highroadPortal,
   )
+  private val lairOrigins = mapOf(Lair.ROOT_DEN to DEN_X, Lair.OSSUARY_SANCTUM to SANCTUM_X, Lair.FOREMANS_WORKS to WORKS_X, Lair.INQUISITORS_COURT to COURT_X)
+  private val lairLayouts = Lair.entries.associateWith { l ->
+    val portal = lairPortals.getValue(l)
+    LairLayout(l, lairOrigins.getValue(l), Vec2(portal.x - 2.6f, portal.y))
+  }
   fun lair(l: Lair): LairLayout = lairLayouts.getValue(l)
+  fun lairPortal(l: Lair): Vec2 = lairPortals.getValue(l)
   fun lairAt(p: Vec2): Lair? = Lair.entries.firstOrNull { it.zone == zoneAt(p) }
 
   private val sealed = mutableSetOf<Lair>()
@@ -141,22 +198,20 @@ class World(seed: Int = 7) {
   /** The lair whose gate covers tile ([ix], [iy]), if any. */
   fun gateAt(ix: Int, iy: Int): Lair? = Lair.entries.firstOrNull { lair(it).isGateTile(ix, iy) }
 
-  // ---- Ancient Waystones & treasure chests ----
+  // ---- Ancient Waystones ----
   private val waystonePositions = mapOf(
     Waystone.OAKHAVEN to Vec2(19.0f, 16.6f),
     Waystone.BRIAR_HOLLOW to Vec2(52f, 17.5f),
     Waystone.SUNKEN_ABBEY to Vec2(CRYPT_X + 7.5f, 16.5f),
+    Waystone.COPPERMILL_FOUNDRY to Vec2(FOUNDRY_X + 8f, 16.5f),
+    Waystone.KINGS_HIGHROAD to Vec2(HIGHROAD_X + 9f, 15.8f),
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
   fun waystoneArrival(w: Waystone): Vec2 = waystonePos(w) + Vec2(0f, 1.6f)
 
-  val chests: List<Vec2> = listOf(
-    Vec2(44f, 8.2f), Vec2(61f, 32f), // Briar Hollow
-    Vec2(CRYPT_X + 32.6f, 2.2f), Vec2(CRYPT_X + 23.9f, 37.8f), // chapel and ossuary
-  )
-
-  val npcs = listOf(
+  /** The NPCs and landmarks that never move. */
+  val fixedNpcs: List<Npc> = listOf(
     Npc(NpcKind.ELDER, Vec2(8.5f, 14.5f)),
     Npc(NpcKind.QUARTERMASTER, Vec2(8.5f, 25.3f)),
     Npc(NpcKind.CAMPFIRE, campfire),
@@ -164,9 +219,12 @@ class World(seed: Int = 7) {
     Npc(NpcKind.BLACKSMITH, Vec2(17.3f, 25.2f)),
     Npc(NpcKind.CRYPT_ENTRANCE, cryptDoor),
     Npc(NpcKind.CRYPT_EXIT, cryptStairs),
+    Npc(NpcKind.FOUNDRY_GATE, foundryGate),
+    Npc(NpcKind.FOUNDRY_EXIT, foundryStairs),
+    Npc(NpcKind.HIGHROAD_GATE, highroadGate),
+    Npc(NpcKind.HIGHROAD_EXIT, highroadExit),
   ) + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
-    chests.mapIndexed { i, p -> Npc(NpcKind.TREASURE_CHEST, p, i) } +
-    listOf(Npc(NpcKind.LAIR_PORTAL, bossArena, Lair.ROOT_DEN.ordinal), Npc(NpcKind.LAIR_PORTAL, abbotHall, Lair.OSSUARY_SANCTUM.ordinal)) +
+    Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) }
 
   val walls: List<Wall> = run {
@@ -220,12 +278,36 @@ class World(seed: Int = 7) {
     intArrayOf(40, 10, 51, 30),  // Abbot's hall
   )
 
-  /** Every underground room (crypt + lairs) in absolute tile coordinates. */
-  private val dungeonRooms: List<IntArray> =
-    cryptRooms.map { intArrayOf(it[0] + CRYPT_X.toInt(), it[1], it[2] + CRYPT_X.toInt(), it[3]) } +
-      lairLayouts.values.flatMap { l -> l.rooms.map { intArrayOf(it[0] + l.originX.toInt(), it[1], it[2] + l.originX.toInt(), it[3]) } }
+  /** The Coppermill Foundry, foundry-local. */
+  private val foundryRooms: List<IntArray> = listOf(
+    intArrayOf(1, 14, 12, 26),   // sluice yard (entrance)
+    intArrayOf(12, 18, 17, 22),  // west culvert
+    intArrayOf(17, 8, 33, 32),   // casting hall
+    intArrayOf(23, 5, 27, 8),    // north flue
+    intArrayOf(18, 1, 32, 5),    // smelter
+    intArrayOf(23, 32, 27, 34),  // south flue
+    intArrayOf(18, 34, 32, 39),  // boiler room
+    intArrayOf(33, 17, 38, 23),  // east culvert
+    intArrayOf(38, 9, 53, 31),   // the Foreman's gallery
+  )
 
-  /** Walkable underground tiles, indexed from x = [BRIAR_WIDTH]. */
+  /** King's Blighted Highroad, highroad-local: hedge-walled causeway, ruined village, court approach. */
+  private val highroadRooms: List<IntArray> = listOf(
+    intArrayOf(1, 13, 14, 27),   // the broken toll-gate
+    intArrayOf(14, 16, 30, 24),  // west causeway
+    intArrayOf(30, 5, 45, 35),   // ruined village
+    intArrayOf(45, 16, 52, 24),  // east causeway
+    intArrayOf(52, 9, 63, 31),   // the Court approach
+  )
+
+  private fun offset(rooms: List<IntArray>, x: Float) = rooms.map { intArrayOf(it[0] + x.toInt(), it[1], it[2] + x.toInt(), it[3]) }
+
+  /** Every tile-grid room (crypt, Foundry, Highroad, lairs) in absolute tile coordinates. */
+  private val dungeonRooms: List<IntArray> =
+    offset(cryptRooms, CRYPT_X) + offset(foundryRooms, FOUNDRY_X) + offset(highroadRooms, HIGHROAD_X) +
+      lairLayouts.values.flatMap { l -> offset(l.rooms.toList(), l.originX) }
+
+  /** Walkable tile-grid tiles, indexed from x = [BRIAR_WIDTH]. */
   private val dungeonFloor: Array<BooleanArray> = Array((width - BRIAR_WIDTH).toInt()) { lx ->
     val x = lx + BRIAR_WIDTH.toInt()
     BooleanArray(height.toInt()) { y -> dungeonRooms.any { r -> x >= r[0] && x < r[2] && y >= r[1] && y < r[3] } }
@@ -234,11 +316,16 @@ class World(seed: Int = 7) {
   /** Wall-mounted torches: underground wall tiles that face a floor tile to their south, spaced out. */
   val torches: List<Vec2> = buildList {
     for (lx in dungeonFloor.indices) for (ly in 0 until height.toInt() - 1) {
-      if (!dungeonFloor[lx][ly] && dungeonFloor[lx][ly + 1] && (lx + ly) % 4 == 0) add(Vec2(BRIAR_WIDTH + lx + 0.5f, ly + 0.75f))
+      if (!dungeonFloor[lx][ly] && dungeonFloor[lx][ly + 1] && (lx + ly) % 4 == 0) {
+        val p = Vec2(BRIAR_WIDTH + lx + 0.5f, ly + 0.75f)
+        if (zoneAt(p).underground) add(p)
+      }
     }
   }
 
   private fun crypt(x: Float, y: Float) = Vec2(CRYPT_X + x, y)
+  private fun fnd(x: Float, y: Float) = Vec2(FOUNDRY_X + x, y)
+  private fun hr(x: Float, y: Float) = Vec2(HIGHROAD_X + x, y)
 
   val spawns: List<SpawnPoint> = listOf(
     // ---- Briar Hollow (kept first: quest and tests rely on this order) ----
@@ -280,11 +367,90 @@ class World(seed: Int = 7) {
     SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(44f, 14f)), SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(47f, 26f)),
     // Abbot Hollowbone, in the Ossuary Sanctum
     SpawnPoint(EnemyType.ABBOT_HOLLOWBONE, lair(Lair.OSSUARY_SANCTUM).bossHome),
+
+    // ---- The Coppermill Foundry ----
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(14.5f, 20f)),
+    // Casting hall
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(21f, 13f)), SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(23f, 14.5f)),
+    SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(29f, 13f)), SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(28.5f, 27f)),
+    SpawnPoint(EnemyType.BRASS_AUTOMATON, fnd(25f, 20f)), SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(21f, 26.5f)),
+    // Smelter
+    SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(21f, 3f)), SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(29f, 3f)),
+    SpawnPoint(EnemyType.BRASS_AUTOMATON, fnd(25f, 2.8f)),
+    // Boiler room
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(21f, 36.5f)), SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(29f, 36.5f)),
+    SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(25f, 37f)),
+    // The Foreman's gallery
+    SpawnPoint(EnemyType.BRASS_AUTOMATON, fnd(35.5f, 20f)),
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(42f, 14f)), SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(49f, 25.5f)),
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(43f, 26f)),
+    // Foreman Ironwhisker, in his Works
+    SpawnPoint(EnemyType.FOREMAN_IRONWHISKER, lair(Lair.FOREMANS_WORKS).bossHome),
+
+    // ---- King's Blighted Highroad ----
+    SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(20f, 19f)), SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(25f, 21f)),
+    SpawnPoint(EnemyType.OWL_MAGUS, hr(28f, 18f)),
+    // Ruined village
+    SpawnPoint(EnemyType.OWL_MAGUS, hr(34f, 9f)), SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(36f, 11f)),
+    SpawnPoint(EnemyType.DREAD_BADGER, hr(40.5f, 9.5f)), SpawnPoint(EnemyType.DREAD_BADGER, hr(34f, 29f)),
+    SpawnPoint(EnemyType.OWL_MAGUS, hr(40f, 30.5f)), SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(38f, 26f)),
+    SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(41.5f, 20f)), SpawnPoint(EnemyType.OWL_MAGUS, hr(32f, 20f)),
+    // East causeway and the Court approach
+    SpawnPoint(EnemyType.DREAD_BADGER, hr(48.5f, 20f)),
+    SpawnPoint(EnemyType.OWL_MAGUS, hr(55f, 13f)), SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(56f, 27f)),
+    SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(61f, 14f)), SpawnPoint(EnemyType.OWL_MAGUS, hr(61f, 27f)),
+    SpawnPoint(EnemyType.DREAD_BADGER, hr(60.5f, 20.5f)),
+    // High Inquisitor Vane, in his Court
+    SpawnPoint(EnemyType.INQUISITOR_VANE, lair(Lair.INQUISITORS_COURT).bossHome),
   )
 
-  val obstacles: List<Obstacle> = buildObstacles(Random(seed))
+  /**
+   * Each wild zone's elite camp: three fixed creatures who stand together wherever the dressing puts
+   * the camp, and who are always rolled as a Magic pack or a Named Rare's band. Appended after [spawns].
+   */
+  val eliteSlots: List<EliteSlot> = listOf(
+    Zone.BRIAR_HOLLOW to listOf(EnemyType.BRIAR_BOAR, EnemyType.BRIAR_RAT, EnemyType.BRIAR_RAT),
+    Zone.SUNKEN_CRYPTS to listOf(EnemyType.ABBEY_RAT_KNIGHT, EnemyType.CANDLE_WRAITH, EnemyType.ABBEY_RAT_KNIGHT),
+    Zone.COPPERMILL_FOUNDRY to listOf(EnemyType.BRASS_AUTOMATON, EnemyType.CLOCKWORK_SAPPER, EnemyType.CLOCKWORK_SAPPER),
+    Zone.KINGS_HIGHROAD to listOf(EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS, EnemyType.HEDGE_KNIGHT),
+  ).flatMap { (zone, types) -> types.mapIndexed { i, t -> EliteSlot(zone, t, ELITE_OFFSETS[i]) } }
+
+  /** The obstacles that never move: the town, the thorn ring, pillars, furnaces, ruins and the forest scatter. */
+  val fixedObstacles: List<Obstacle> = buildObstacles(Random(seed))
+
+  // ---- The seeded dressing (Session 4) ----
+  var dressing: ZoneDressing = generateDressing(layoutSeed)
+    private set
+  /** Fixed obstacles plus the dressing's clusters. */
+  var obstacles: List<Obstacle> = fixedObstacles + dressing.obstacles
+    private set
+  /** Fixed NPCs plus the dressing's treasure chests and Combat Shrines. */
+  var npcs: List<Npc> = fixedNpcs + dressingNpcs(dressing)
+    private set
+  val breakables: List<Breakable> get() = dressing.breakables
+  val slagPools: List<SlagPool> get() = dressing.slagPools
+  /** Treasure chest positions (their NPCs' ids are their indices). */
+  val chests: List<Vec2> get() = dressing.chests
+
+  /** Re-rolls every wild zone's dressing from [layoutSeed]. Landmarks, walls and creature camps stay put. */
+  fun redress(layoutSeed: Long) {
+    dressing = generateDressing(layoutSeed)
+    obstacles = fixedObstacles + dressing.obstacles
+    npcs = fixedNpcs + dressingNpcs(dressing)
+  }
+
+  /** Where an elite camp creature lives under the current dressing. */
+  fun eliteHome(slot: EliteSlot): Vec2 = resolve(dressing.eliteSites.getValue(slot.zone) + slot.offset, slot.type.radius)
+
+  private fun dressingNpcs(d: ZoneDressing): List<Npc> =
+    d.chests.mapIndexed { i, p -> Npc(NpcKind.TREASURE_CHEST, p, i) } +
+      d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= COURT_X -> Zone.INQUISITORS_COURT
+    p.x >= WORKS_X -> Zone.FOREMANS_WORKS
+    p.x >= HIGHROAD_X -> Zone.KINGS_HIGHROAD
+    p.x >= FOUNDRY_X -> Zone.COPPERMILL_FOUNDRY
     p.x >= SANCTUM_X -> Zone.OSSUARY_SANCTUM
     p.x >= DEN_X -> Zone.ROOT_DEN
     p.x >= BRIAR_WIDTH -> Zone.SUNKEN_CRYPTS
@@ -293,6 +459,10 @@ class World(seed: Int = 7) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= COURT_X -> court
+    p.x >= WORKS_X -> works
+    p.x >= HIGHROAD_X -> highroad
+    p.x >= FOUNDRY_X -> foundry
     p.x >= SANCTUM_X -> sanctum
     p.x >= DEN_X -> den
     p.x >= BRIAR_WIDTH -> crypts
@@ -304,7 +474,7 @@ class World(seed: Int = 7) {
   /** Inside the palisade, counting the gateways (the safe zone). */
   fun inHubYard(p: Vec2) = p.x in (hub.left - 0.8f)..(hub.right + 0.8f) && p.y in (hub.top - 0.8f)..(hub.bottom + 0.8f)
 
-  /** Is underground tile ([ix], [iy]) solid rock (or a sealed lair gate)? The overworld has no solid tiles. */
+  /** Is tile-grid tile ([ix], [iy]) solid rock / hedge (or a sealed lair gate)? The overworld has no solid tiles. */
   fun isSolidTile(ix: Int, iy: Int): Boolean {
     if (iy < 0 || iy >= height.toInt() || ix < 0 || ix >= width.toInt()) return true
     if (ix < BRIAR_WIDTH.toInt()) return false
@@ -314,15 +484,15 @@ class World(seed: Int = 7) {
 
   fun isSolidAt(p: Vec2): Boolean = isSolidTile(floor(p.x).toInt(), floor(p.y).toInt())
 
-  /** An underground floor tile (crypt or lair), ignoring whether a gate is sealed on it. */
+  /** A tile-grid floor tile (crypt, Foundry, Highroad or lair), ignoring whether a gate is sealed on it. */
   fun isCryptFloor(ix: Int, iy: Int): Boolean =
     ix >= BRIAR_WIDTH.toInt() && ix < width.toInt() && iy in 0 until height.toInt() && dungeonFloor[ix - BRIAR_WIDTH.toInt()][iy]
 
   /** Do solid things (trunks, rocks, pillars, crypt walls) stop a projectile here? */
   fun blocksProjectile(p: Vec2): Boolean =
-    isSolidAt(p) || obstacles.any { it.kind != ObstacleKind.BUSH && it.kind != ObstacleKind.LANTERN && it.pos.dist(p) < it.radius }
+    isSolidAt(p) || obstacles.any { it.kind != ObstacleKind.BUSH && it.kind != ObstacleKind.LANTERN && it.kind != ObstacleKind.HEDGE && it.pos.dist(p) < it.radius }
 
-  /** No crypt wall between [a] and [b] (sampled every 0.25 tiles). Always true in the overworld. */
+  /** No wall between [a] and [b] (sampled every 0.25 tiles). Always true in the overworld. */
   fun lineOfSight(a: Vec2, b: Vec2): Boolean {
     if (a.x < BRIAR_WIDTH && b.x < BRIAR_WIDTH) return true
     val d = b - a
@@ -331,7 +501,7 @@ class World(seed: Int = 7) {
     return true
   }
 
-  /** Moves from [from] along [dir] up to [dist], stopping short of the first crypt wall (for blinks and leaps). */
+  /** Moves from [from] along [dir] up to [dist], stopping short of the first wall (for blinks and leaps). */
   fun travel(from: Vec2, dir: Vec2, dist: Float, radius: Float): Vec2 {
     var p = from
     var gone = 0f
@@ -345,7 +515,7 @@ class World(seed: Int = 7) {
     return resolve(p, radius)
   }
 
-  /** Pushes a circle of [radius] at [p] out of every obstacle, wall and crypt wall, and inside the map. */
+  /** Pushes a circle of [radius] at [p] out of every obstacle, crate, wall and tile wall, and inside the map. */
   fun resolve(p: Vec2, radius: Float): Vec2 {
     var x = p.x
     var y = p.y
@@ -354,12 +524,25 @@ class World(seed: Int = 7) {
         val dx = x - o.pos.x
         val dy = y - o.pos.y
         val min = o.radius + radius
+        if (dx > min || dx < -min || dy > min || dy < -min) continue
         val d2 = dx * dx + dy * dy
         if (d2 < min * min) {
           val d = sqrt(d2)
           if (d < 1e-4f) { x += min; continue }
           x = o.pos.x + dx / d * min
           y = o.pos.y + dy / d * min
+        }
+      }
+      for (b in dressing.breakables) {
+        if (b.broken) continue
+        val min = Breakable.RADIUS + radius
+        val dx = x - b.pos.x
+        val dy = y - b.pos.y
+        val d2 = dx * dx + dy * dy
+        if (d2 < min * min && d2 > 1e-8f) {
+          val d = sqrt(d2)
+          x = b.pos.x + dx / d * min
+          y = b.pos.y + dy / d * min
         }
       }
       for (n in npcs) {
@@ -432,6 +615,175 @@ class World(seed: Int = 7) {
     return best
   }
 
+  // =====================================================================================
+  // Seeded semi-procedural dressing
+  // =====================================================================================
+
+  /**
+   * How one zone is dressed: the open rectangles things may be scattered in, the routes that must stay
+   * walkable ([keepClear], every landmark-to-landmark path), and how many of each thing to place.
+   */
+  private class Recipe(
+    val zone: Zone,
+    val areas: List<Area>,
+    val keepClear: List<List<Vec2>>,
+    val clusterKinds: List<ObstacleKind>,
+    val clusters: Int,
+    val breakables: Int,
+    val chests: Int,
+    val slagPools: Int = 0,
+    /** Where the zone is entered: the elite camp keeps its distance from here. */
+    val entrance: Vec2,
+  )
+
+  /** Rooms shrunk by a tile, as sampling areas. */
+  private fun interiors(rooms: List<IntArray>, x: Float, pick: List<Int>): List<Area> =
+    pick.map { rooms[it] }.map { Area(it[0] + x + 1f, it[1] + 1f, it[2] + x - 1f, it[3] - 1f) }
+
+  private fun recipes(): List<Recipe> =
+    listOf(
+      Recipe(
+        Zone.BRIAR_HOLLOW, listOf(Area(25f, 3f, BRIAR_WIDTH - 3f, height - 3f)),
+        listOf(trail, northRoad, listOf(Vec2(56f, 20f), waystoneArrival(Waystone.BRIAR_HOLLOW)), listOf(Vec2(22f, 20f), Vec2(26f, 20f))),
+        listOf(ObstacleKind.ROCK, ObstacleKind.BUSH, ObstacleKind.TREE), clusters = 5, breakables = 6, chests = 2,
+        entrance = Vec2(hub.right, 20f),
+      ),
+      Recipe(
+        Zone.SUNKEN_CRYPTS, interiors(cryptRooms, CRYPT_X, listOf(0, 2, 4, 6, 8)),
+        listOf(
+          listOf(cryptArrival, crypt(16f, 20f), crypt(28f, 20f), crypt(37.5f, 20f), abbotHall),
+          listOf(cryptArrival, waystoneArrival(Waystone.SUNKEN_ABBEY)),
+          listOf(crypt(28f, 20f), crypt(28.5f, 6f), crypt(28.5f, 3f)),
+          listOf(crypt(28f, 20f), crypt(28.5f, 33f), crypt(28.5f, 36.5f)),
+          listOf(abbotHall, foundryReturn),
+        ),
+        listOf(ObstacleKind.RUBBLE, ObstacleKind.GRAVESTONE), clusters = 4, breakables = 7, chests = 2, entrance = cryptArrival,
+      ),
+      Recipe(
+        Zone.COPPERMILL_FOUNDRY, interiors(foundryRooms, FOUNDRY_X, listOf(0, 2, 4, 6, 8)),
+        listOf(
+          listOf(foundryArrival, fnd(14.5f, 20f), fnd(25f, 20f), fnd(35.5f, 20f), foundryPortal),
+          listOf(foundryArrival, waystoneArrival(Waystone.COPPERMILL_FOUNDRY)),
+          listOf(fnd(25f, 20f), fnd(25f, 6.5f), fnd(25f, 3f)),
+          listOf(fnd(25f, 20f), fnd(25f, 33f), fnd(25f, 36.5f)),
+          listOf(foundryPortal, highroadReturn),
+        ),
+        listOf(ObstacleKind.COG_HEAP, ObstacleKind.RUBBLE), clusters = 4, breakables = 7, chests = 2, slagPools = 6, entrance = foundryArrival,
+      ),
+      Recipe(
+        Zone.KINGS_HIGHROAD, interiors(highroadRooms, HIGHROAD_X, listOf(0, 1, 2, 3, 4)),
+        listOf(
+          listOf(highroadArrival, hr(22f, 20f), hr(37f, 20f), hr(48f, 20f), highroadPortal),
+          listOf(highroadArrival, waystoneArrival(Waystone.KINGS_HIGHROAD)),
+          listOf(hr(37f, 20f), hr(37f, 8f)),
+          listOf(hr(37f, 20f), hr(37f, 32f)),
+        ),
+        listOf(ObstacleKind.HEDGE, ObstacleKind.BROKEN_COLUMN, ObstacleKind.RUBBLE), clusters = 5, breakables = 6, chests = 2,
+        entrance = highroadArrival,
+      ),
+    )
+
+  private fun generateDressing(layoutSeed: Long): ZoneDressing {
+    val rnd = Random(layoutSeed * 7919L + 104729L)
+    val arrivals = Waystone.entries.map { waystoneArrival(it) } + Lair.entries.map { lairPortal(it) }
+    val obstacles = mutableListOf<Obstacle>()
+    val breakables = mutableListOf<Breakable>()
+    val chests = mutableListOf<Vec2>()
+    val shrines = mutableListOf<Pair<ShrineKind, Vec2>>()
+    val slag = mutableListOf<SlagPool>()
+    val elites = mutableMapOf<Zone, Vec2>()
+    /** Everything placed so far (centre, radius), to keep things apart. */
+    val placed = mutableListOf<Pair<Vec2, Float>>()
+    val landmarks = fixedNpcs.map { it.pos } + Waystone.entries.map { waystoneArrival(it) }
+
+    for (r in recipes()) {
+      fun sample(): Vec2 {
+        val a = r.areas[rnd.nextInt(r.areas.size)]
+        return Vec2(a.left + rnd.nextFloat() * (a.right - a.left), a.top + rnd.nextFloat() * (a.bottom - a.top))
+      }
+
+      /** Is a circle of [rad] at [p] free: on floor, off every route, clear of landmarks, camps and other things? */
+      fun free(p: Vec2, rad: Float, routeGap: Float = 1.3f, spawnGap: Float = 2.2f): Boolean {
+        if (zoneAt(p) != r.zone) return false
+        val probe = rad + 0.55f
+        for (dx in listOf(-probe, 0f, probe)) for (dy in listOf(-probe, 0f, probe)) if (isSolidAt(p + Vec2(dx, dy))) return false
+        if (p.x < BRIAR_WIDTH) {
+          if (p.y < 3f || p.y > height - 3f || p.x > BRIAR_WIDTH - 3f) return false
+          if (p.x in (hub.left - 2f)..(hub.right + 3f) && p.y in (hub.top - 2f)..(hub.bottom + 2f)) return false
+          if (p.dist(bossArena) < bossArenaRadius + 2f + rad || p.dist(cryptDoor) < 5f) return false
+        }
+        if (r.keepClear.any { distToPath(p, it) < rad + routeGap }) return false
+        if (landmarks.any { it.dist(p) < 3.6f + rad }) return false
+        if (spawns.any { it.pos.dist(p) < spawnGap + rad }) return false
+        if (fixedObstacles.any { it.pos.dist(p) < it.radius + rad + 0.5f }) return false
+        if (placed.any { it.first.dist(p) < it.second + rad + 0.6f }) return false
+        return true
+      }
+
+      fun place(rad: Float, tries: Int = 300, check: (Vec2) -> Boolean = { free(it, rad) }): Vec2? {
+        repeat(tries) {
+          val p = sample()
+          if (check(p)) { placed += p to rad; return p }
+        }
+        return null
+      }
+
+      // The elite camp first: it needs the most room, away from the entrance and the fixed camps. Each
+      // zone always gets one: the constraints relax step by step, down to "anywhere on the zone's floor".
+      // Kept out of aggro range of every arrival point (entrance, waystone, lair portal), so a warp
+      // never drops the hero into a champion pack.
+      fun clearOfArrivals(p: Vec2, d: Float) = p.dist(r.entrance) > d && arrivals.all { it.dist(p) > d }
+      val site = place(1.6f, 500) { free(it, 1.6f, routeGap = 0.6f, spawnGap = 4.0f) && clearOfArrivals(it, 12f) }
+        ?: place(1.2f, 500) { free(it, 1.2f, routeGap = 0.3f, spawnGap = 3.0f) && clearOfArrivals(it, 9f) }
+        ?: place(0.8f, 1500) { free(it, 0.8f, routeGap = 0f, spawnGap = 2.0f) && clearOfArrivals(it, 9f) }
+        ?: place(0.8f, 800) { free(it, 0.8f, routeGap = 0f, spawnGap = 2.0f) }
+        ?: r.areas.first().let { Vec2((it.left + it.right) / 2f, (it.top + it.bottom) / 2f) }
+      elites[r.zone] = site
+      // Obstacle clusters: 3–5 pieces scattered around a centre.
+      repeat(r.clusters) {
+        val c = place(1.6f) ?: return@repeat
+        placed.removeAt(placed.lastIndex)
+        repeat(3 + rnd.nextInt(3)) {
+          val kind = r.clusterKinds[rnd.nextInt(r.clusterKinds.size)]
+          val rad = when (kind) {
+            ObstacleKind.BUSH, ObstacleKind.HEDGE -> 0.42f + rnd.nextFloat() * 0.2f
+            ObstacleKind.GRAVESTONE -> 0.3f
+            ObstacleKind.TREE -> 0.5f + rnd.nextFloat() * 0.2f
+            else -> 0.35f + rnd.nextFloat() * 0.2f
+          }
+          val p = c + Vec2.fromAngle(rnd.nextFloat() * 6.2832f, rnd.nextFloat() * 1.4f)
+          if (free(p, rad)) {
+            placed += p to rad
+            obstacles += Obstacle(p, rad, kind, rnd.nextInt(3))
+          }
+        }
+      }
+      // Crates and barrels, in small stacks of 1–3.
+      var crates = 0
+      while (crates < r.breakables) {
+        val c = place(Breakable.RADIUS) ?: break
+        breakables += Breakable(breakables.size, c, if (rnd.nextBoolean()) BreakableKind.CRATE else BreakableKind.BARREL, r.zone)
+        crates++
+        repeat(rnd.nextInt(3)) {
+          if (crates >= r.breakables) return@repeat
+          val p = c + Vec2.fromAngle(rnd.nextFloat() * 6.2832f, 0.85f)
+          if (free(p, Breakable.RADIUS)) {
+            placed += p to Breakable.RADIUS
+            breakables += Breakable(breakables.size, p, if (rnd.nextBoolean()) BreakableKind.CRATE else BreakableKind.BARREL, r.zone)
+            crates++
+          }
+        }
+      }
+      repeat(r.chests) { place(0.6f)?.let { chests += it } }
+      place(0.6f)?.let { shrines += ShrineKind.entries[rnd.nextInt(ShrineKind.entries.size)] to it }
+      repeat(r.slagPools) {
+        val rad = 0.7f + rnd.nextFloat() * 0.5f
+        place(rad) { free(it, rad, routeGap = 0.9f, spawnGap = 1.2f) }?.let { slag += SlagPool(it, rad) }
+      }
+    }
+    return ZoneDressing(layoutSeed, obstacles, breakables, chests, shrines, slag, elites)
+  }
+
   private fun buildObstacles(rnd: Random): List<Obstacle> {
     val out = mutableListOf<Obstacle>()
     // ---- Oakhaven Watch: timber-and-slate cottages, market stall, forge, well, lanterns ----
@@ -461,15 +813,30 @@ class World(seed: Int = 7) {
     for (p in listOf(crypt(42.5f, 12.5f), crypt(48.5f, 12.5f), crypt(42.5f, 27.5f), crypt(48.5f, 27.5f))) {
       out += Obstacle(p, 0.6f, ObstacleKind.PILLAR, 7)
     }
-    // ---- Lairs: twisted roots in the Den, bone pillars in the Sanctum (arena centres kept clear) ----
+    // ---- The Coppermill Foundry: four furnaces in the casting hall, brass pillars in the gallery ----
+    for (p in listOf(fnd(19.6f, 10.6f), fnd(30.4f, 10.6f), fnd(19.6f, 29.4f), fnd(30.4f, 29.4f))) out += Obstacle(p, 0.9f, ObstacleKind.FURNACE)
+    for (p in listOf(fnd(41.5f, 12.5f), fnd(41.5f, 27.5f), fnd(50.5f, 27.5f), fnd(50.5f, 15.5f))) out += Obstacle(p, 0.55f, ObstacleKind.BRASS_PILLAR)
+    // ---- King's Highroad: broken columns along the causeway, ruins in the village ----
+    for (x in listOf(17f, 22f, 27f)) {
+      out += Obstacle(hr(x, 16.9f), 0.42f, ObstacleKind.BROKEN_COLUMN, x.toInt() % 3)
+      out += Obstacle(hr(x + 2.5f, 23.1f), 0.42f, ObstacleKind.BROKEN_COLUMN, (x.toInt() + 1) % 3)
+    }
+    for ((i, p) in listOf(hr(32.5f, 7f), hr(43f, 7f), hr(32.5f, 33f), hr(43f, 33f), hr(54f, 11f), hr(54f, 29f)).withIndex()) {
+      out += Obstacle(p, 0.5f, ObstacleKind.BROKEN_COLUMN, i % 3)
+    }
+    for (p in listOf(hr(35f, 14f), hr(40f, 26.5f), hr(44f, 14.5f))) out += Obstacle(p, 0.6f, ObstacleKind.HEDGE, 1)
+    // ---- Lairs: twisted roots in the Den, bone pillars in the Sanctum, furnaces in the Works, ruins in the Court ----
     val denX = lair(Lair.ROOT_DEN).originX
     for ((i, p) in listOf(Vec2(14.5f, 13.5f), Vec2(25f, 13.5f), Vec2(14.5f, 26.5f), Vec2(25f, 26.5f), Vec2(2.5f, 16.5f), Vec2(7.5f, 23.5f)).withIndex()) {
       out += Obstacle(Vec2(denX + p.x, p.y), 0.6f, ObstacleKind.THORNS, i % 3)
     }
+    val corners = listOf(Vec2(15f, 14f), Vec2(24f, 14f), Vec2(15f, 26f), Vec2(24f, 26f))
     val sanX = lair(Lair.OSSUARY_SANCTUM).originX
-    for (p in listOf(Vec2(15f, 14f), Vec2(24f, 14f), Vec2(15f, 26f), Vec2(24f, 26f))) {
-      out += Obstacle(Vec2(sanX + p.x, p.y), 0.6f, ObstacleKind.PILLAR, 9)
-    }
+    for (p in corners) out += Obstacle(Vec2(sanX + p.x, p.y), 0.6f, ObstacleKind.PILLAR, 9)
+    val worksX = lair(Lair.FOREMANS_WORKS).originX
+    for (p in corners) out += Obstacle(Vec2(worksX + p.x, p.y), 0.7f, ObstacleKind.FURNACE)
+    val courtX = lair(Lair.INQUISITORS_COURT).originX
+    for ((i, p) in corners.withIndex()) out += Obstacle(Vec2(courtX + p.x, p.y), 0.55f, ObstacleKind.BROKEN_COLUMN, i % 3)
     // ---- Forest scatter (overworld only) ----
     var tries = 0
     while (tries++ < 2600) {
@@ -482,7 +849,7 @@ class World(seed: Int = 7) {
         if (p.dist(bossArena) < bossArenaRadius + 1.6f) continue
         if (p.dist(cryptDoor) < 4.5f) continue
         if (spawns.any { it.pos.dist(p) < 3.2f }) continue
-        if (npcs.any { it.pos.dist(p) < 2.6f }) continue
+        if (fixedNpcs.any { it.pos.dist(p) < 2.6f }) continue
         if (rnd.nextFloat() > 0.16f) continue
       } else if (p.y < 2.5f && p.x in (cryptDoor.x - 3f)..(cryptDoor.x + 3f)) {
         continue // keep the crypt door's backdrop clear
@@ -501,7 +868,7 @@ class World(seed: Int = 7) {
   }
 
   companion object {
-    /** The overworld's width; everything east of it is crypt rock. */
+    /** The overworld's width; everything east of it is tile-grid rock. */
     const val BRIAR_WIDTH = 76f
     /** Where the crypt region begins, and its width (crypt-local x runs 0 until CRYPT_W). */
     const val CRYPT_X = 80f
@@ -509,5 +876,14 @@ class World(seed: Int = 7) {
     /** Where Grimfang's Root-Den and the Ossuary Sanctum begin (each [LairLayout.LAIR_W] wide). */
     const val DEN_X = 136f
     const val SANCTUM_X = 166f
+    /** Session 4: the Coppermill Foundry, King's Blighted Highroad, and their two Boss Lairs. */
+    const val FOUNDRY_X = 196f
+    const val FOUNDRY_W = 56f
+    const val HIGHROAD_X = 256f
+    const val HIGHROAD_W = 64f
+    const val WORKS_X = 324f
+    const val COURT_X = 354f
+
+    private val ELITE_OFFSETS = listOf(Vec2(0f, 0f), Vec2(1.3f, 0.9f), Vec2(-1.3f, 0.9f))
   }
 }

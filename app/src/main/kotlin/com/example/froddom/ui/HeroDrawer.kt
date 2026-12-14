@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.BagSelection
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
@@ -53,6 +54,7 @@ import com.example.froddom.domain.PassiveNode
 import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.RegionQuest
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.StatKind
 import com.example.froddom.engine.Zone
@@ -203,22 +205,24 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
       }
       if (selected != null) {
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          if (pick is Pick.Worn) {
-            ParchmentButton("Unequip", { vm.unequip(selected.slot); pick = Pick.Bagged(selected.id) }, Modifier.weight(1f))
-          } else {
-            ParchmentButton("Equip", { vm.equip(selected); pick = Pick.Worn(selected.slot) }, Modifier.weight(1f), primary = true)
+        if (pick is Pick.Worn) {
+          ParchmentButton("Unequip", { vm.unequip(selected.slot); pick = Pick.Bagged(selected.id) }, Modifier.fillMaxWidth())
+        } else {
+          // Equip (or the greyed "Requires Lv X") gets a full row so the requirement is never clipped.
+          EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = Pick.Worn(selected.slot) }, Modifier.fillMaxWidth())
+          Spacer(Modifier.height(6.dp))
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ParchmentButton(
-              "Salvage ◆${Blacksmith.salvageValue(selected)}", { vm.salvage(selected); pick = null }, Modifier.weight(1f),
+              "Salvage ◆${Blacksmith.salvageValue(selected)}",
+              { val next = BagSelection.afterRemovingId(hero.bag, selected.id); vm.salvage(selected); pick = next?.let { Pick.Bagged(it) } },
+              Modifier.weight(1f),
+            )
+            ParchmentButton(
+              if (canSell) "Sell ●${selected.sellPrice}" else "Sell: town",
+              { val next = BagSelection.afterRemovingId(hero.bag, selected.id); vm.sell(selected); pick = next?.let { Pick.Bagged(it) } },
+              Modifier.weight(1f), enabled = canSell,
             )
           }
-        }
-        if (pick is Pick.Bagged) {
-          Spacer(Modifier.height(6.dp))
-          ParchmentButton(
-            if (canSell) "Sell ●${selected.sellPrice}" else "Sell (in town only)", { vm.sell(selected); pick = null },
-            Modifier.fillMaxWidth(), enabled = canSell,
-          )
         }
       }
     }
@@ -379,66 +383,72 @@ private fun PassiveTab(vm: GameViewModel, hero: HeroState) {
 private fun QuestTab(hero: HeroState) {
   val q = hero.quest
   val a = hero.abbeyQuest
+  fun status(locked: String?, stage: QuestStage, done: String): String = when {
+    locked != null -> "Locked: finish \"$locked\" first."
+    stage == QuestStage.NOT_STARTED -> "Available: speak with Elder Aldous."
+    stage == QuestStage.ACTIVE -> "In progress"
+    stage == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Elder Aldous!"
+    else -> done
+  }
   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     SectionBox(Modifier.weight(1f).fillMaxHeight()) {
       Column(Modifier.verticalScroll(rememberScrollState())) {
-        SectionTitle("I. ${QuestState.TITLE}")
-        Text("Given by Elder Badger Aldous", color = Palette.ParchmentDark, fontSize = 11.sp, maxLines = 1, softWrap = false)
-        Spacer(Modifier.height(6.dp))
-        val status = when (q.stage) {
-          QuestStage.NOT_STARTED -> "Not started: speak with Elder Aldous."
-          QuestStage.ACTIVE -> "In progress"
-          QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Elder Aldous!"
-          QuestStage.COMPLETE -> "Complete. Oakhaven is grateful."
-        }
-        Text(status, color = Palette.Parchment, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Objective("Defeat Briar creatures (${q.briarKills}/${QuestState.REQUIRED_KILLS})", q.briarKills >= QuestState.REQUIRED_KILLS)
-        Objective("Slay Grimfang the Blighted Stoat", q.grimfangSlain)
-        Spacer(Modifier.height(8.dp))
-        Text(
+        QuestBlock(
+          "I. ${QuestState.TITLE}", "Area level 2–6 · Briar Hollow", status(null, q.stage, "Complete. Oakhaven is grateful."),
+          listOf(
+            "Defeat Briar creatures (${q.briarKills}/${QuestState.REQUIRED_KILLS})" to (q.briarKills >= QuestState.REQUIRED_KILLS),
+            "Slay Grimfang the Blighted Stoat" to q.grimfangSlain,
+          ),
           "Reward: ${QuestState.REWARD_GOLD} gold, ${QuestState.REWARD_XP} XP and a Rare amulet.",
-          color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp,
+          "East through the town gate; Grimfang waits through the portal in the thorn ring. Red ground means a big attack: dash out!",
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-          "Briar Hollow lies east through the town gate; Grimfang waits in his Root-Den, through the portal in the thorn ring at the far east. " +
-            "Red ground means a big attack is coming: dash out of it! Resting at the campfire refills your flask.",
-          color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp,
+        Spacer(Modifier.height(10.dp))
+        QuestBlock(
+          "II. ${AbbeyQuestState.TITLE}", "Area level 9–15 · Sunken Abbey Crypts",
+          status(if (q.stage != QuestStage.COMPLETE) QuestState.TITLE else null, a.stage, "Complete. The Abbey's bells are silent."),
+          listOf(
+            "Destroy crypt creatures (${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS})" to (a.cryptKills >= AbbeyQuestState.REQUIRED_KILLS),
+            "Defeat Abbot Hollowbone" to a.abbotSlain,
+          ),
+          "Reward: ${AbbeyQuestState.REWARD_GOLD} gold, ${AbbeyQuestState.REWARD_SHARDS} shards, ${AbbeyQuestState.REWARD_XP} XP and a Relic.",
+          "North Gate → Watch road → crypt door. The Abbot waits in the Ossuary Sanctum, through the portal in the deepest hall.",
         )
       }
     }
     SectionBox(Modifier.weight(1f).fillMaxHeight()) {
       Column(Modifier.verticalScroll(rememberScrollState())) {
-        SectionTitle("II. ${AbbeyQuestState.TITLE}")
-        Text("Area level 8–15 · Sunken Abbey Crypts", color = Palette.ParchmentDark, fontSize = 11.sp, maxLines = 1, softWrap = false)
-        Spacer(Modifier.height(6.dp))
-        val status = when {
-          q.stage != QuestStage.COMPLETE -> "Locked: finish \"${QuestState.TITLE}\" first."
-          a.stage == QuestStage.NOT_STARTED -> "Available: speak with Elder Aldous."
-          a.stage == QuestStage.ACTIVE -> "In progress"
-          a.stage == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Elder Aldous!"
-          else -> "Complete. The Abbey's bells are silent."
+        RegionQuest.entries.forEachIndexed { i, rq ->
+          val st = hero.regionQuest(rq)
+          val prev = if (rq == RegionQuest.FOUNDRY) AbbeyQuestState.TITLE else RegionQuest.FOUNDRY.title
+          if (i > 0) Spacer(Modifier.height(10.dp))
+          QuestBlock(
+            "${if (i == 0) "III" else "IV"}. ${rq.title}", "Area level ${rq.areaLevels.first}–${rq.areaLevels.last} · ${rq.regionName}",
+            status(if (hero.regionQuestOffered(rq)) null else prev, st.stage, "Complete. ${rq.regionName} is free."),
+            listOf(
+              "Destroy ${rq.creatureNoun} (${st.kills}/${rq.requiredKills})" to (st.kills >= rq.requiredKills),
+              "Defeat ${rq.bossName}" to st.bossSlain,
+            ),
+            "Reward: ${rq.rewardGold} gold, ${rq.rewardShards} shards, ${rq.rewardXp} XP and an iLvl ${rq.rewardItemLevel} Relic.",
+            if (rq == RegionQuest.FOUNDRY) "Through the sluice-gate in the Abbot's hall. Slag pools burn; the Foreman lobs molten slag at your feet."
+            else "Through the gate at the far end of the Foundry. Vane's Judgement marks your feet: keep moving.",
+          )
         }
-        Text(status, color = Palette.Parchment, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Objective("Destroy crypt creatures (${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS})", a.cryptKills >= AbbeyQuestState.REQUIRED_KILLS)
-        Objective("Defeat Abbot Hollowbone", a.abbotSlain)
-        Spacer(Modifier.height(8.dp))
-        Text(
-          "Reward: ${AbbeyQuestState.REWARD_GOLD} gold, ${AbbeyQuestState.REWARD_SHARDS} Forge Shards, ${AbbeyQuestState.REWARD_XP} XP " +
-            "and a guaranteed Relic.",
-          color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-          "Leave town by the carved North Gate and follow the Watch road to the crypt door in the north-east. The Abbot waits in " +
-            "the Ossuary Sanctum, through the portal in the deepest hall. His bone-nova rings him in red, and his shadow-slam marks your feet.",
-          color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp,
-        )
       }
     }
   }
+}
+
+@Composable
+private fun QuestBlock(title: String, area: String, status: String, objectives: List<Pair<String, Boolean>>, reward: String, hint: String) {
+  SectionTitle(title)
+  Text(area, color = Palette.ParchmentDark, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+  Spacer(Modifier.height(3.dp))
+  Text(status, color = Palette.Parchment, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+  Spacer(Modifier.height(3.dp))
+  objectives.forEach { (text, done) -> Objective(text, done) }
+  Spacer(Modifier.height(4.dp))
+  Text(reward, color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp)
+  Text(hint, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp)
 }
 
 @Composable

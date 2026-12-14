@@ -44,11 +44,12 @@ data class OrbPouch(val counts: Map<CraftOrb, Int> = emptyMap()) {
 
 /**
  * The Currency Orb Crafting Bench at Garrick's forge: pure rules for slamming an orb into an item.
- * Randomness comes from the [LootGenerator] passed in. Set and Relic items can't be orb-crafted.
+ * Randomness comes from the [LootGenerator] passed in. Set and Relic items can't be orb-crafted:
+ * they keep their handcrafted identity, and only Garrick's Temper can improve them.
  */
 object OrbCrafting {
   /** Why [orb] can't be used on [item] (whatever the hero carries), or null if it can. */
-  fun restriction(orb: CraftOrb, item: Item): String? = when (orb) {
+  fun restriction(orb: CraftOrb, item: Item): String? = if (item.rarity.handcrafted) HANDCRAFTED else when (orb) {
     CraftOrb.TRANSMUTATION -> if (item.rarity != Rarity.NORMAL) "Transmutation needs a Normal (white) item." else null
     CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) items." else null
     CraftOrb.REGAL -> if (item.rarity != Rarity.MAGIC) "Regal only upgrades Magic (blue) items." else null
@@ -59,6 +60,8 @@ object OrbCrafting {
       else -> null
     }
   }
+
+  const val HANDCRAFTED = "Relic and Set items keep their handcrafted affixes: only Tempering can improve them."
 
   /** Full check: restriction, then whether the hero has the orb. */
   fun blocker(orb: CraftOrb, item: Item, hero: HeroState): String? =

@@ -52,6 +52,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.QuestStage
+import com.example.froddom.domain.RegionQuest
+import com.example.froddom.engine.CombatEngine
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.ui.theme.MedievalFont
@@ -99,7 +101,8 @@ fun GameScreen(vm: GameViewModel) {
       CenterTracker(hud, Modifier.align(Alignment.TopCenter))
       TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd))
       ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
-      Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
+      val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
+      Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
     }
 
     ZoneBanner(state.banner, state.bannerId, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
@@ -180,6 +183,21 @@ fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier) {
   }
 }
 
+/** The tracker line once the first two quests are done: whichever of quests 3 and 4 is in play. */
+private fun regionLine(hud: HudState): String {
+  val f = hud.foundryQuest
+  val h = hud.highroadQuest
+  return when {
+    f.stage == QuestStage.NOT_STARTED || (f.stage == QuestStage.COMPLETE && h.stage == QuestStage.NOT_STARTED) -> "Elder Aldous has a new task"
+    f.stage == QuestStage.READY_TO_TURN_IN || h.stage == QuestStage.READY_TO_TURN_IN -> "Return to Elder Aldous!"
+    f.stage == QuestStage.ACTIVE ->
+      "Foundry ${f.kills}/${RegionQuest.FOUNDRY.requiredKills} · Foreman ${if (f.bossSlain) "✔" else "✘"}"
+    h.stage == QuestStage.ACTIVE ->
+      "Highroad ${h.kills}/${RegionQuest.HIGHROAD.requiredKills} · Vane ${if (h.bossSlain) "✔" else "✘"}"
+    else -> "Froddom is safe"
+  }
+}
+
 @Composable
 private fun CenterTracker(hud: HudState, modifier: Modifier) {
   Column(modifier.widthIn(max = 300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -193,7 +211,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier) {
       a.stage == QuestStage.NOT_STARTED -> "Elder Aldous has a new task"
       a.stage == QuestStage.ACTIVE ->
         "Crypt ${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS} · Abbot ${if (a.abbotSlain) "✔" else "✘"}"
-      else -> "Froddom is safe"
+      else -> regionLine(hud)
     }
     Column(
       Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 10.dp, vertical = 3.dp),
@@ -204,6 +222,25 @@ private fun CenterTracker(hud: HudState, modifier: Modifier) {
         fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
       )
       Text(line, color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+    if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) {
+      Spacer(Modifier.height(3.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD) {
+          Text(
+            "⚠ Danger: Under-leveled (+${hud.dangerGap})", color = Color(0xFFFFB4A8), fontSize = 10.sp, lineHeight = 12.sp,
+            fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xB0581A14)).padding(horizontal = 7.dp, vertical = 2.dp),
+          )
+        }
+        hud.blessing?.let { b ->
+          Text(
+            "${b.icon} ${b.displayName.removePrefix("Shrine of ")} ${hud.blessingSecs}s", color = Color(b.color), fontSize = 10.sp,
+            lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.HudBg).padding(horizontal = 7.dp, vertical = 2.dp),
+          )
+        }
+      }
     }
     val boss = hud.bossHpPct
     if (boss != null) {

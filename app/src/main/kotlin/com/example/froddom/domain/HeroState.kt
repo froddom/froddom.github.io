@@ -20,6 +20,9 @@ data class HeroState(
   /** Session 3: the Woodland Crafting Orb pouch and the attuned Ancient Waystones. */
   val orbs: OrbPouch = OrbPouch(),
   val waystones: Set<Waystone> = Waystone.DEFAULT,
+  /** Session 4: quests 3 (the Coppermill Foundry) and 4 (King's Blighted Highroad). */
+  val foundryQuest: RegionQuestState = RegionQuestState(),
+  val highroadQuest: RegionQuestState = RegionQuestState(),
 ) {
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)
@@ -54,9 +57,19 @@ data class HeroState(
 
   fun addToBag(item: Item): HeroState? = if (bagFull) null else copy(bag = bag + item)
 
-  /** Moves [item] from the bag into its slot; the replaced piece goes back into the bag. */
+  /** Why [item] can't be worn by this hero (its level requirement), or null if it can. */
+  fun equipBlocker(item: Item): String? =
+    if (item.requiredLevel > level) "Requires Lv ${item.requiredLevel}" else null
+
+  fun canEquip(item: Item): Boolean = equipBlocker(item) == null
+
+  /**
+   * Moves [item] from the bag into its slot; the replaced piece goes back into the bag. Null if it
+   * isn't bagged or the hero is below its level requirement. (Gear worn before Session 4 stays worn.)
+   */
   fun equip(item: Item): HeroState? {
     if (bag.none { it.id == item.id }) return null
+    if (!canEquip(item)) return null
     val (eq, old) = equipment.equip(item)
     val newBag = bag.filterNot { it.id == item.id } + listOfNotNull(old)
     return copy(equipment = eq, bag = newBag)
@@ -95,6 +108,28 @@ data class HeroState(
   /** The Sunken Abbey crypt door opens once the Briar Hollow quest's work is done. */
   val cryptUnlocked: Boolean
     get() = quest.stage == QuestStage.READY_TO_TURN_IN || quest.stage == QuestStage.COMPLETE
+
+  fun regionQuest(q: RegionQuest): RegionQuestState = when (q) {
+    RegionQuest.FOUNDRY -> foundryQuest
+    RegionQuest.HIGHROAD -> highroadQuest
+  }
+
+  fun withRegionQuest(q: RegionQuest, state: RegionQuestState): HeroState = when (q) {
+    RegionQuest.FOUNDRY -> copy(foundryQuest = state)
+    RegionQuest.HIGHROAD -> copy(highroadQuest = state)
+  }
+
+  /** Quest 3 is offered once the Abbey quest is turned in; quest 4 once quest 3 is. */
+  fun regionQuestOffered(q: RegionQuest): Boolean = when (q) {
+    RegionQuest.FOUNDRY -> abbeyQuest.stage == QuestStage.COMPLETE
+    RegionQuest.HIGHROAD -> foundryQuest.stage == QuestStage.COMPLETE
+  }
+
+  /** The Foundry's sluice-gate (and Ironwhisker's Works) open once Elder Aldous sends the hero there. */
+  val foundryUnlocked: Boolean get() = cryptUnlocked && foundryQuest.stage != QuestStage.NOT_STARTED
+
+  /** The Highroad gate (and the Inquisitor's Court) open once quest 4 is accepted. */
+  val highroadUnlocked: Boolean get() = foundryUnlocked && highroadQuest.stage != QuestStage.NOT_STARTED
 
   /** The stat sheet change from equipping [item] instead of what is in its slot. */
   fun deltaIfEquipped(item: Item): Stats {

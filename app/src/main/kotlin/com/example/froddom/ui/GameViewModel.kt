@@ -18,6 +18,8 @@ import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.RegionQuest
+import com.example.froddom.domain.RegionQuestState
 import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.SkillSlot
@@ -27,6 +29,7 @@ import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.MonsterRank
 import com.example.froddom.engine.GameEvent
 import com.example.froddom.engine.NpcKind
+import com.example.froddom.engine.ShrineKind
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.Zone
 import kotlin.math.roundToInt
@@ -87,6 +90,12 @@ data class HudState(
   val dead: Boolean = false,
   val aegis: Boolean = false,
   val chilled: Boolean = false,
+  /** Session 4: quests 3 & 4, Level-Gap danger, and a shrine blessing with its seconds left. */
+  val foundryQuest: RegionQuestState = RegionQuestState(),
+  val highroadQuest: RegionQuestState = RegionQuestState(),
+  val dangerGap: Int = 0,
+  val blessing: ShrineKind? = null,
+  val blessingSecs: Int = 0,
 )
 
 /**
@@ -236,6 +245,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
       dead = g.heroDead,
       aegis = g.aegisTimer > 0f,
       chilled = g.chilled,
+      foundryQuest = h.foundryQuest,
+      highroadQuest = h.highroadQuest,
+      dangerGap = g.dangerGap(),
+      blessing = g.blessing,
+      blessingSecs = kotlin.math.ceil(g.blessingTimer).toInt(),
     )
   }
 
@@ -243,7 +257,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     while (g.events.isNotEmpty()) {
       when (val e = g.events.removeFirst()) {
         is GameEvent.LevelUp -> toast("Level ${e.level}! +1 Passive Point", 0xFFFFC53D)
-        is GameEvent.ZoneEntered -> showBanner(e.zone.displayName)
+        is GameEvent.ZoneEntered -> {
+          showBanner(e.zone.displayName)
+          val gap = e.zone.levels.first - g.hero.level
+          if (!e.zone.safe && gap >= com.example.froddom.engine.CombatEngine.LEVEL_GAP_THRESHOLD) {
+            toast("Danger: ${e.zone.displayName} is Lv ${e.zone.levels.first}+. You are Lv ${g.hero.level}.", 0xFFE0453A)
+          }
+        }
         is GameEvent.Toast -> toast(e.text)
         is GameEvent.LootPicked -> toast("Picked up ${e.item.name}", e.item.rarity.color)
         is GameEvent.OpenNpc -> {
@@ -313,7 +333,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
   // ---------------------------------------------------------------- drawers & NPCs
 
-  fun equip(item: Item) = engine?.equip(item)?.also { if (!it) toast("Can't equip that.") }
+  fun equip(item: Item) = engine?.let { g ->
+    val blocker = g.hero.equipBlocker(item)
+    g.equip(item).also { if (!it) toast(blocker ?: "Can't equip that.", if (blocker != null) 0xFFE0453A else 0xFFF3E3BC) }
+  }
   fun unequip(slot: Slot) = engine?.unequip(slot)?.also { if (!it) toast("Your bag is full.") }
   fun sell(item: Item) = engine?.sell(item)
   fun buy(item: Item) = engine?.buy(item)?.also { if (!it) toast("Not enough gold, or your bag is full.") }
@@ -325,6 +348,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
   fun acceptAbbeyQuest() {
     if (engine?.acceptAbbeyQuest() == true) toast("Quest accepted: ${AbbeyQuestState.TITLE}", 0xFFFFC53D)
+  }
+
+  fun acceptRegionQuest(q: RegionQuest) {
+    if (engine?.acceptRegionQuest(q) == true) toast("Quest accepted: ${q.title}", 0xFFFFC53D)
+  }
+
+  fun turnInRegionQuest(q: RegionQuest) {
+    val reward = engine?.turnInRegionQuest(q) ?: return
+    toast("Quest complete! +${q.rewardGold} gold, +${q.rewardShards} shards, +${q.rewardXp} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
   }
 
   fun turnInAbbeyQuest() {
@@ -344,7 +377,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   /** Runs a forge action; returns the reworked item on success (toasting the reason otherwise). */
   fun forge(item: Item, action: ForgeAction): Item? = when (val r = engine?.forge(item, action)) {
     is ForgeResult.Success -> {
-      toast("${action.displayName}: ${r.item.name} (iLvl ${r.item.itemLevel})", r.item.rarity.color)
+      toast("${action.displayName}: ${r.item.name} is now +${r.item.temper}/${com.example.froddom.domain.Blacksmith.MAX_TEMPER}", r.item.rarity.color)
       r.item
     }
     is ForgeResult.Failure -> { toast(r.reason); null }

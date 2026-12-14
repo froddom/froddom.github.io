@@ -1,0 +1,59 @@
+package com.example.froddom.engine
+
+/**
+ * Session 4's seeded semi-procedural layer. The key landmarks of every wild zone (its entrance,
+ * Ancient Waystone, Boss Lair portal, region gates and the hand-placed creature camps) never move;
+ * what [World.redress] re-rolls on each zone reset (a campfire rest, or a new session) is the
+ * "dressing" around them: interior obstacle clusters, destructible crates and barrels, treasure
+ * chests, one Combat Shrine per zone, the Foundry's slag pools, and where each zone's elite
+ * (Magic / Rare) camp makes its stand. The same seed always gives the same dressing.
+ */
+class ZoneDressing(
+  val seed: Long,
+  val obstacles: List<Obstacle>,
+  val breakables: List<Breakable>,
+  val chests: List<Vec2>,
+  val shrines: List<Pair<ShrineKind, Vec2>>,
+  val slagPools: List<SlagPool>,
+  val eliteSites: Map<Zone, Vec2>,
+) {
+  companion object {
+    /** The zones that get dressed. Oakhaven and the Boss Lairs are always hand-made. */
+    val ZONES = listOf(Zone.BRIAR_HOLLOW, Zone.SUNKEN_CRYPTS, Zone.COPPERMILL_FOUNDRY, Zone.KINGS_HIGHROAD)
+  }
+}
+
+enum class BreakableKind { CRATE, BARREL }
+
+/** A destructible crate or barrel: one hit from any skill smashes it open. Solid until broken. */
+class Breakable(val id: Int, val pos: Vec2, val kind: BreakableKind, val zone: Zone) {
+  var broken = false
+
+  companion object {
+    const val RADIUS = 0.36f
+  }
+}
+
+/** A pool of molten slag on the Foundry floor: it burns whoever stands in it (Session 4). */
+data class SlagPool(val pos: Vec2, val radius: Float)
+
+/**
+ * Combat Shrines: pray at one for a [Blessing.SECONDS]-long blessing. One use each until the next zone reset.
+ * Enum ordinals are carried in [Npc.variant] (not persisted).
+ */
+enum class ShrineKind(val displayName: String, val icon: String, val color: Long, val description: String) {
+  HASTE("Shrine of Haste", "»", 0xFF7FE6FF, "+${Blessing.HASTE_PCT}% move, attack and cast speed"),
+  SMITING("Shrine of Smiting", "⚔", 0xFFFF7A4A, "+${Blessing.SMITING_PCT}% damage"),
+  FORTUNE("Shrine of Fortune", "✪", 0xFFFFD23A, "+${Blessing.FORTUNE_MAGIC_FIND} magic find, double gold"),
+}
+
+/** Shrine blessing numbers. */
+object Blessing {
+  const val SECONDS = 30f
+  const val HASTE_PCT = 30
+  const val SMITING_PCT = 40
+  const val FORTUNE_MAGIC_FIND = 60
+}
+
+/** A slot in a zone's elite camp: a fixed creature type standing at [offset] from the camp's (moving) site. */
+data class EliteSlot(val zone: Zone, val type: EnemyType, val offset: Vec2)

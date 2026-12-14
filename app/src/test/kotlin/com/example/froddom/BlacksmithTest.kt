@@ -59,81 +59,81 @@ class BlacksmithTest {
     }
   }
 
-  @Test fun temperAddsAnItemLevelAndRescalesItsStats() {
+  @Test fun temperAddsARankWithoutTouchingItemLevelOrAffixes() {
     val sword = item(Rarity.RARE, 5)
-    val base = LootGenerator.baseOf(sword)!!
     val t = Blacksmith.temper(sword)
-    assertEquals(6, t.itemLevel)
-    assertEquals(base.implicit(6), t.implicit)
-    assertEquals(sword.affixes.map { it.type }, t.affixes.map { it.type })
-    sword.affixes.zip(t.affixes).forEach { (old, new) -> assertTrue("${old.type} grows", new.value > old.value) }
+    assertEquals(1, t.temper)
+    assertEquals("item level never moves", sword.itemLevel, t.itemLevel)
+    assertEquals(sword.requiredLevel, t.requiredLevel)
+    assertEquals(sword.affixes, t.affixes)
+    assertEquals(sword.implicit, t.implicit)
     assertEquals(sword.id, t.id)
     assertEquals(sword.name, t.name)
+    // +6% per rank on every stat line.
+    assertEquals(sword.rawStats.scaledPct(6), t.stats)
+    val maxed = Blacksmith.temper(Blacksmith.temper(t))
+    assertEquals(3, maxed.temper)
+    assertEquals(sword.rawStats.scaledPct(18), maxed.stats)
+    assertTrue(maxed.stats.flatDamage > sword.stats.flatDamage)
   }
 
-  @Test fun temperCostsGoldAndShardsAndStopsAtTheCap() {
+  @Test fun temperCostsGoldAndShardsAndStopsAtPlusThree() {
     val ring = item(Rarity.MAGIC, 7, Slot.RING)
     val cost = Blacksmith.cost(ForgeAction.TEMPER, ring)
-    assertEquals(20 + 10 * 7, cost.gold)
-    assertEquals(2 + 7 / 3 + Rarity.MAGIC.ordinal, cost.shards)
-    val r = Blacksmith.forge(rich(ring), ring.id, ForgeAction.TEMPER, gen) as ForgeResult.Success
-    assertEquals(5000 - cost.gold, r.hero.gold)
-    assertEquals(500 - cost.shards, r.hero.forgeShards)
-    assertEquals(8, r.hero.bag.single().itemLevel)
-
-    val maxed = ring.copy(itemLevel = Blacksmith.MAX_TEMPER_LEVEL)
-    assertTrue(Blacksmith.forge(rich(maxed), maxed.id, ForgeAction.TEMPER, gen) is ForgeResult.Failure)
-  }
-
-  @Test fun imbueTurnsMagicIntoRareWithAnExtraAffix() {
-    val magic = item(Rarity.MAGIC, 8, Slot.CHEST)
-    val cost = Blacksmith.cost(ForgeAction.IMBUE, magic)
-    assertEquals(60 + 15 * 8, cost.gold)
-    assertEquals(8 + 8 / 2, cost.shards)
-    val r = Blacksmith.forge(rich(magic), magic.id, ForgeAction.IMBUE, gen) as ForgeResult.Success
-    val rare = r.item
-    assertEquals(Rarity.RARE, rare.rarity)
-    assertEquals(magic.affixes.size + 1, rare.affixes.size)
-    assertEquals(magic.affixes, rare.affixes.dropLast(1))
-    assertEquals("affix types stay distinct", rare.affixes.size, rare.affixes.map { it.type }.toSet().size)
-    assertEquals(magic.implicit, rare.implicit)
-    // Only Magic items can be imbued.
-    val rareAlready = item(Rarity.RARE, 8)
-    assertTrue(Blacksmith.forge(rich(rareAlready), rareAlready.id, ForgeAction.IMBUE, gen) is ForgeResult.Failure)
-  }
-
-  @Test fun reforgeRerollsRareAndRelicAffixes() {
-    val relic = item(Rarity.RELIC, 12, Slot.AMULET)
-    val results = List(8) { (Blacksmith.forge(rich(relic), relic.id, ForgeAction.REFORGE, gen) as ForgeResult.Success).item }
-    results.forEach {
-      assertEquals(Rarity.RELIC, it.rarity)
-      assertEquals(relic.affixes.size, it.affixes.size)
-      assertEquals(it.affixes.size, it.affixes.map { a -> a.type }.toSet().size)
-      assertEquals(relic.itemLevel, it.itemLevel)
+    assertEquals(25 + 10 * 7, cost.gold)
+    assertEquals(3 + 7 / 3 + Rarity.MAGIC.ordinal, cost.shards)
+    var hero = rich(ring)
+    repeat(Blacksmith.MAX_TEMPER) { rank ->
+      val before = hero
+      val c = Blacksmith.cost(ForgeAction.TEMPER, hero.bag.single())
+      assertEquals("each rank costs more", cost.gold * (rank + 1), c.gold)
+      val r = Blacksmith.forge(hero, ring.id, ForgeAction.TEMPER) as ForgeResult.Success
+      hero = r.hero
+      assertEquals(before.gold - c.gold, hero.gold)
+      assertEquals(before.forgeShards - c.shards, hero.forgeShards)
+      assertEquals(rank + 1, hero.bag.single().temper)
+      assertEquals(7, hero.bag.single().itemLevel)
     }
-    assertTrue("rerolls actually change things", results.any { it.affixes != relic.affixes })
-    assertEquals(2 * (40 + 10 * 12), Blacksmith.cost(ForgeAction.REFORGE, relic).gold)
-    val normal = item(Rarity.NORMAL, 12)
-    assertTrue(Blacksmith.forge(rich(normal), normal.id, ForgeAction.REFORGE, gen) is ForgeResult.Failure)
+    val capped = Blacksmith.forge(hero, ring.id, ForgeAction.TEMPER)
+    assertTrue(capped is ForgeResult.Failure && capped.reason.contains("+3"))
+    assertEquals("a refused temper costs nothing", hero, (Blacksmith.forge(hero, ring.id, ForgeAction.TEMPER) as? ForgeResult.Success)?.hero ?: hero)
+  }
+
+  @Test fun relicAndSetPiecesCanBeTemperedButNothingElse() {
+    assertEquals("the anvil only tempers now", listOf(ForgeAction.TEMPER), ForgeAction.entries.toList())
+    val relic = item(Rarity.RELIC, 12, Slot.AMULET)
+    val set = gen.rollSetItem(10)
+    for (it in listOf(relic, set)) {
+      val r = Blacksmith.forge(rich(it), it.id, ForgeAction.TEMPER) as ForgeResult.Success
+      assertEquals(1, r.item.temper)
+      assertEquals(it.affixes, r.item.affixes)
+      assertEquals(it.rarity, r.item.rarity)
+    }
   }
 
   @Test fun notEnoughGoldOrShardsChangesNothing() {
     val magic = item(Rarity.MAGIC, 10)
     val poor = rich(magic).copy(gold = 10)
-    val r = Blacksmith.forge(poor, magic.id, ForgeAction.IMBUE, gen)
+    val r = Blacksmith.forge(poor, magic.id, ForgeAction.TEMPER)
     assertTrue(r is ForgeResult.Failure && r.reason.contains("gold"))
     val noShards = rich(magic).copy(forgeShards = 1)
-    assertTrue((Blacksmith.forge(noShards, magic.id, ForgeAction.IMBUE, gen) as ForgeResult.Failure).reason.contains("Shards"))
+    assertTrue((Blacksmith.forge(noShards, magic.id, ForgeAction.TEMPER) as ForgeResult.Failure).reason.contains("Shards"))
+  }
+
+  @Test fun temperedItemsSalvageForMore() {
+    val magic = item(Rarity.MAGIC, 6)
+    assertEquals(Blacksmith.salvageValue(magic) + 4, Blacksmith.salvageValue(magic.copy(temper = 2)))
   }
 
   @Test fun forgingWornGearUpdatesTheHeroSheet() {
-    val sword = Item(77, "Test Blade", Slot.MAIN_HAND, Rarity.MAGIC, 4, LootGenerator.BASES[0].implicit(4), listOf(Affix(AffixType.FLAT_DAMAGE, 6)))
+    val sword = Item(77, "Test Blade", Slot.MAIN_HAND, Rarity.MAGIC, 4, LootGenerator.BASES[0].implicit(4), listOf(Affix(AffixType.FLAT_DAMAGE, 20)))
     val g = GameEngine(rich(sword), seed = 4)
     assertTrue(g.equip(sword))
     val before = g.stats.flatDamage
     val r = g.forge(g.hero.equipment[Slot.MAIN_HAND]!!, ForgeAction.TEMPER)
     assertTrue(r is ForgeResult.Success)
-    assertEquals(5, g.hero.equipment[Slot.MAIN_HAND]!!.itemLevel)
+    assertEquals(4, g.hero.equipment[Slot.MAIN_HAND]!!.itemLevel)
+    assertEquals(1, g.hero.equipment[Slot.MAIN_HAND]!!.temper)
     assertTrue(g.stats.flatDamage > before)
     assertTrue(g.hero.bag.isEmpty())
   }

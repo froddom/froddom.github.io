@@ -9,6 +9,8 @@ enum class Waystone(val displayName: String, val region: String) {
   OAKHAVEN("Oakhaven Watch", "Town square, by the Elder's lanterns"),
   BRIAR_HOLLOW("Briar Hollow", "Bramble clearing, near Grimfang's thorn ring"),
   SUNKEN_ABBEY("Sunken Abbey Crypts", "Entrance hall, under the stairs"),
+  COPPERMILL_FOUNDRY("The Coppermill Foundry", "Sluice yard, beside the slag channel"),
+  KINGS_HIGHROAD("King's Blighted Highroad", "Broken toll-gate at the causeway's foot"),
   ;
 
   companion object {
@@ -23,6 +25,8 @@ enum class Waystone(val displayName: String, val region: String) {
     fun travelBlocker(hero: HeroState, to: Waystone): String? = when {
       to !in hero.waystones -> "${to.displayName}'s waystone is not attuned yet: find it first."
       to == SUNKEN_ABBEY && !hero.cryptUnlocked -> "The Abbey's waystone lies behind the sealed crypt door."
+      to == COPPERMILL_FOUNDRY && !hero.foundryUnlocked -> "The Foundry's waystone hums behind a locked sluice-gate."
+      to == KINGS_HIGHROAD && !hero.highroadUnlocked -> "The Highroad's waystone lies past a barred gate."
       else -> null
     }
   }

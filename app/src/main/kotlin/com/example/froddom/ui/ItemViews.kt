@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
@@ -52,6 +53,12 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
   ) {
     val glyph = (item?.slot ?: slot)?.icon ?: ""
     Text(glyph, fontSize = (size.value * 0.42f).sp, color = Color.White.copy(alpha = if (item == null) 0.3f else 1f), maxLines = 1, softWrap = false)
+    if (item != null && item.temper > 0) {
+      Text(
+        "+${item.temper}", Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp), color = Palette.Ember, fontSize = 9.sp,
+        lineHeight = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+      )
+    }
     if (item != null) {
       Text(
         "${item.itemLevel}", Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), color = frame, fontSize = 9.sp,
@@ -71,7 +78,7 @@ fun ParchmentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
   }
   Box(
     modifier.clip(shape).background(bg).border(2.dp, Palette.Ink, shape).clickable(enabled = enabled, onClick = onClick)
-      .padding(horizontal = 14.dp, vertical = 8.dp),
+      .padding(horizontal = 6.dp, vertical = 8.dp),
     contentAlignment = Alignment.Center,
   ) {
     Text(
@@ -81,7 +88,17 @@ fun ParchmentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
   }
 }
 
-/** Item tooltip: name, rarity line, stats, and the green/red delta versus what is equipped. */
+/**
+ * Equip for a bagged item, or a disabled "Requires Lv X" when the hero is below the item's level
+ * requirement (Session 4).
+ */
+@Composable
+fun EquipButton(item: Item, hero: HeroState, onEquip: () -> Unit, modifier: Modifier = Modifier) {
+  val req = hero.equipBlocker(item)
+  ParchmentButton(req ?: "Equip", onEquip, modifier, primary = req == null, enabled = req == null)
+}
+
+/** Item tooltip: name, rarity line, level requirement, temper, stats, and the delta versus what is equipped. */
 @Composable
 fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifier = Modifier) {
   Column(modifier) {
@@ -100,13 +117,32 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
         fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
+    val req = item.requiredLevel
+    val met = hero.level >= req
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        "Req Lv $req", color = if (met) Palette.Parchment else Palette.Bad, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black,
+        maxLines = 1, softWrap = false,
+      )
+      if (!met) {
+        Spacer(Modifier.width(6.dp))
+        Text("(you are Lv ${hero.level})", color = Palette.Bad, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
+      }
+    }
+    if (item.temper > 0) {
+      Text(
+        "Tempered +${item.temper}/${Blacksmith.MAX_TEMPER} · +${item.temper * Blacksmith.TEMPER_PCT_PER_RANK}% stats", color = Palette.Ember,
+        fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
     Spacer(Modifier.height(4.dp))
-    item.implicit.lines().forEach { StatText(it.text + "  (implicit)", Palette.Parchment) }
+    val pct = item.temper * Blacksmith.TEMPER_PCT_PER_RANK
+    item.implicit.scaledPct(pct).lines().forEach { StatText(it.text + "  (implicit)", Palette.Parchment) }
     if (item.implicit.lines().isNotEmpty() && item.affixes.isNotEmpty()) {
       Box(Modifier.padding(vertical = 2.dp).fillMaxWidth().height(1.dp).background(Color(0xFF6B5A40)))
     }
     val affixColor = if (item.rarity == Rarity.SET) Color(item.rarity.color) else Color(0xFF8FB8FF)
-    item.affixes.forEach { a -> a.stats.lines().forEach { StatText(it.text, affixColor) } }
+    item.affixes.forEach { a -> a.stats.scaledPct(pct).lines().forEach { StatText(it.text, affixColor) } }
     if (item.rarity != Rarity.SET && item.rarity.affixCap > 0) {
       Text(
         "Affixes ${item.affixes.size}/${item.rarity.affixCap}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
