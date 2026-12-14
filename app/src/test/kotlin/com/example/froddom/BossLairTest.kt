@@ -95,25 +95,29 @@ class BossLairTest {
     assertTrue(g.hero.quest.grimfangSlain)
   }
 
-  @Test fun leavingThroughTheWaystoneNetworkResetsTheLair() {
+  @Test fun leavingThroughTheExitStoneGoesHomeAndResetsTheLair() {
     val g = inDen()
     val boss = g.boss
     // A half-finished fight: the boss hurt and dragged toward the corridor.
     boss.hp = 50f
     boss.pos = g.world.lair(Lair.ROOT_DEN).arenaCenter + Vec2(-5f, 0f)
-    assertTrue("the exit stone is bound to the waystones", g.nearWaystone())
-    assertTrue(g.travel(Waystone.OAKHAVEN))
+    g.walk(g.world.lair(Lair.ROOT_DEN).exit + Vec2(1f, 0f))
+    assertFalse("Session 5: the exit stone is not a waystone", g.nearWaystone())
+    assertFalse(g.travel(Waystone.OAKHAVEN))
+    assertEquals(Zone.ROOT_DEN, g.zone)
+    // Interacting with the exit stone carries the hero home to Oakhaven Watch.
+    g.interact()
     assertEquals(Zone.OAKHAVEN_WATCH, g.zone)
+    assertTrue(g.pos.dist(g.world.waystoneArrival(Waystone.OAKHAVEN)) < 0.6f)
     assertEquals(boss.maxHp, boss.hp, 0.01f)
     assertEquals(boss.home, boss.pos)
     assertEquals(Zone.ROOT_DEN, g.world.zoneAt(boss.pos))
     assertFalse(g.world.isSealed(Lair.ROOT_DEN))
-    // The exit stone's own option: back out to the portal in the thorn ring.
+    // leaveLair does the same.
     assertTrue(g.enterLair(Lair.ROOT_DEN))
     boss.hp = 10f
     assertTrue(g.leaveLair(Lair.ROOT_DEN))
-    assertEquals(Zone.BRIAR_HOLLOW, g.zone)
-    assertTrue(g.pos.dist(g.world.bossArena) < 3f)
+    assertEquals(Zone.OAKHAVEN_WATCH, g.zone)
     assertEquals(boss.maxHp, boss.hp, 0.01f)
   }
 

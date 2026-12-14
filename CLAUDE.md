@@ -10,6 +10,9 @@ tiers + implicits, Woodland Crafting Orbs, Set items, Boss Lairs, Ancient Waysto
 auto-advance, Level-Gap scaling, seeded semi-procedural zones (crates, shrines, elite camps) and two new regions:
 **The Coppermill Foundry** (Lv 13–18, boss **Foreman Ironwhisker**) and **King's Blighted Highroad** (Lv 18–24, boss
 **High Inquisitor Vane**).
+Session 5 tuned it from real-device playtesting: waystones only in town and at region entrances (none in Briar
+Hollow, lair exits go home), lethal telegraphed boss rings, a glass-cannon Warlock, trimmed early melee damage,
+45% fewer creature item drops and a PoE-style orb scarcity curve (`Session5BalanceTest`).
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -84,6 +87,11 @@ app/src/main/kotlin/com/example/froddom/
 - Combat scaling (`CombatEngine`): enemy `armour` mitigates hero hits (`mitigate`), and once a creature is 2+
   levels above the hero, `gapDamageTaken` (+15%/level, ×2.5 cap) and `gapDamageDealt` (−8%/level, ×0.4 floor)
   apply. The HUD shows "⚠ Danger: Under-leveled" from `GameEngine.dangerGap()`.
+- Boss rings (Session 5): every telegraphed boss slam / expanding nova (Blight Slam, Bone Nova, Shadow Slam, Steam
+  Vent, Slag Barrage, Radiant Nova, Judgement) hits for `CombatEngine.bossSlamHit` = `bossSlamShare(kind)`
+  (0.70–0.80) × `referenceHeroHp(bossLevel)` (the ungeared Paladin curve), not the boss's `damage` stat: about
+  65–80% of an on-level hero after armour, 2.5–5× the Session 4 hits. It one-shots an on-level Warlock; dodge it
+  with the class mobility skill (invulnerable dash/leap, or blink out of the circle). Bites and lunges are unchanged.
 - Adding content: new enemies → `EnemyType` (with `level`/`zone`) + `World.spawns` + a `draw*` (Session 4+ art goes in `ZoneArt.kt`). New affixes →
   `AffixType` (also update `StatKind`/`Stats` if it is a new stat, and keep `SaveCodec.statsFromString` in order).
   New passive nodes → `PassiveTree.nodes`/`links` (keep the web connected; `PassiveTreeTest` checks it; node ids
@@ -107,6 +115,8 @@ app/src/main/kotlin/com/example/froddom/
   Skills auto-aim at the nearest enemy in range.
 
 ## Gameplay reference
+- Base hero stats (Session 5): Paladin HP 140 +14/lvl, base damage 9; Guardian HP 165 +16/lvl, base damage 8
+  (both melee bases trimmed ~20%); Warlock HP 63 +6/lvl (−30%, glass cannon), base damage 10.
 - Teddy Guardian (default name Bearium): Button-Bash (melee + knockback) · Fluff Cyclone (3 s steerable spin) ·
   Mending Stitch (heal 25% + 30% absorb shield for 6 s) · Belly-Flop Leap (invulnerable leap, stunning landing).
 - Paladin: Sunbeam Cleave (144° melee arc) · Consecrated Slam (AoE + 1.5 s stun) · Aegis of Purr (6 s, −35% damage
@@ -129,16 +139,22 @@ app/src/main/kotlin/com/example/froddom/
   Woodland Crafting Orbs, white crafting bases at +2 iLvl, and roll Set items more often.
 - Orbs (pouch on the hero; dropped, found in chests, or bought for shards at Garrick's Orb Bench): Acorn of
   Transmutation (N→M), Bramble of Alteration (reroll M), Amber of Regal (M→R keep +1), Thistle of Chaos (reroll R),
-  Starlight Exalt (+1 affix to a Rare below 5).
+  Starlight Exalt (+1 affix to a Rare below 5). Session 5 scarcity (`CraftOrb.dropWeight`, out of 100): Transmutation
+  48, Alteration 38, Regal 9, Chaos 4, Exalt 1. Exalts are trophies: Named Rares roll a bonus one at 6% and bosses at
+  25% (`OrbCrafting.trophyExalt`). Garrick's prices: 3 / 4 / 12 / 20 / 60 shards.
+- Item drops (Session 5): a normal creature's `EnemyType.lootChance` is scaled by `LootGenerator.CREATURE_DROP_RATE`
+  (0.55, i.e. −45%). Boss drops, champion spoils, chests and breakables are unchanged.
 - Sets (green): Lord Marmalade's Sunday Best (Paladin), Burrow-Master's Nightwear (Warlock), Bearium's Patchwork
   Regalia (Guardian), 4 pieces each with 2-piece and 4-piece bonuses (`ItemSet.bonus` is added to `Equipment.stats`).
 - Boss Lairs: Grimfang's portal sits in the thorn ring (open once quest 1 is accepted), the Abbot's in the deepest
-  crypt hall (open once quest 2 is accepted). Crossing into the arena seals the gate until the boss dies; dying,
-  leaving by the exit stone, or warping away resets the boss.
-- Ancient Waystones in Oakhaven Watch (attuned from the start), Briar Hollow, the Sunken Abbey, the Coppermill
-  Foundry and the King's Highroad: walking up to one attunes it; the menu warps between attuned stones (each
-  region's stone needs that region unlocked). A lair's exit
-  stone also opens the waystone menu.
+  crypt hall (open once quest 2 is accepted). Crossing into the arena seals the gate until the boss dies; dying or
+  leaving by the exit stone resets the boss. The exit stone (`NpcKind.LAIR_EXIT`) is not a waystone: interacting
+  with it (`GameEngine.leaveLair`) sends the hero home to Oakhaven Watch, so farming a boss again means fighting
+  back through its region.
+- Ancient Waystones (Session 5): only in Oakhaven Watch (attuned from the start) and at the entrance of each major
+  region from Zone 2 on: the Sunken Abbey, the Coppermill Foundry and the King's Highroad. Briar Hollow has none
+  (walk out of town through the east gate). Walking up to one attunes it; the menu warps between attuned stones
+  (each region's stone needs that region unlocked). Old saves' `BRIAR_HOLLOW` entry is dropped on decode.
 - Passive web: 36 nodes in 4 branches (Valor / Hexcraft / Swiftness / Stuffing & Grit), 9 per quadrant, with the
   four roots ringing the centre, cross links, and a Major Keystone in each corner: Righteous Bulwark (block heals
   4% + reflects), Eldritch Overcharge (+15% spell damage, ×1.5 mana costs), Swift Scavenger (2.5× pickup radius,

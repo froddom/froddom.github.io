@@ -32,6 +32,36 @@ object CombatEngine {
     return Hit(if (crit) varied * CRIT_MULTIPLIER else varied, crit)
   }
 
+  /**
+   * Session 5: the Max HP of an "on-level" hero at [level]: the Ginger Cat Paladin's ungeared curve,
+   * the middle of the three classes (the Guardian has more, the glass-cannon Warlock far less).
+   */
+  fun referenceHeroHp(level: Int): Int =
+    HeroClass.PALADIN.baseStats.maxHp + HeroClass.PALADIN.hpPerLevel * (level.coerceAtLeast(1) - 1)
+
+  /**
+   * Session 5: the share of an on-level hero's Max HP that a boss's telegraphed slam or expanding nova
+   * lands for (before armour), so it has to be dodged out of the red circle with a mobility skill
+   * instead of face-tanked. Null for attacks that are not big telegraphed rings.
+   */
+  fun bossSlamShare(kind: AttackKind): Float? = when (kind) {
+    AttackKind.BLIGHT_SLAM -> 0.70f
+    AttackKind.BONE_NOVA -> 0.72f
+    AttackKind.SHADOW_SLAM -> 0.78f
+    AttackKind.STEAM_VENT -> 0.74f
+    AttackKind.SLAG_BARRAGE -> 0.70f
+    AttackKind.RADIANT_NOVA -> 0.72f
+    AttackKind.JUDGEMENT -> 0.80f
+    else -> null
+  }
+
+  /**
+   * Raw damage of a level-[bossLevel] boss's telegraphed [kind] ring: [bossSlamShare] of
+   * [referenceHeroHp] (roughly 2.5–5× the Session 4 hits). The engine still applies level gap, block,
+   * armour, Aegis and shields, so an over-levelled or well-geared hero can survive one.
+   */
+  fun bossSlamHit(kind: AttackKind, bossLevel: Int): Float = referenceHeroHp(bossLevel) * (bossSlamShare(kind) ?: 0f)
+
   /** PoE-style armour: big hits are mitigated less than small ones. Capped at [MAX_MITIGATION]. */
   fun mitigate(raw: Float, armour: Int): Float {
     if (raw <= 0f) return 0f

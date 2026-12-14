@@ -4,9 +4,8 @@ import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.OrbPouch
 import com.example.froddom.domain.SaveCodec
 import com.example.froddom.domain.Waystone
-import com.example.froddom.engine.GameEngine
+import com.example.froddom.engine.Lair
 import com.example.froddom.engine.NpcKind
-import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.Zone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,48 +15,58 @@ import org.junit.Test
 
 class WaystoneTest {
 
-  /** Along the Briar trail from the town gate to the Hollow's waystone (creatures parked). */
-  private fun GameEngine.toBriarWaystone() {
-    park()
-    for (p in world.trail.take(7)) walk(p)
-    walk(world.waystoneArrival(Waystone.BRIAR_HOLLOW))
-  }
-
-  @Test fun oneWaystonePerRegion() {
+  /** Session 5: the town and the entrance of each major region from the Abbey on; none in Briar Hollow. */
+  @Test fun waystonesStandOnlyInTownAndAtRegionEntrances() {
     val g = plainEngine()
     val stones = g.world.npcs.filter { it.kind == NpcKind.WAYSTONE }
-    assertEquals(5, stones.size)
+    assertEquals(4, stones.size)
     assertEquals(
       mapOf(
-        Waystone.OAKHAVEN to Zone.OAKHAVEN_WATCH, Waystone.BRIAR_HOLLOW to Zone.BRIAR_HOLLOW, Waystone.SUNKEN_ABBEY to Zone.SUNKEN_CRYPTS,
+        Waystone.OAKHAVEN to Zone.OAKHAVEN_WATCH, Waystone.SUNKEN_ABBEY to Zone.SUNKEN_CRYPTS,
         Waystone.COPPERMILL_FOUNDRY to Zone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD to Zone.KINGS_HIGHROAD,
       ),
       stones.associate { it.waystone!! to g.world.zoneAt(it.pos) },
     )
+    assertTrue("no stone in Briar Hollow", stones.none { g.world.zoneAt(it.pos) == Zone.BRIAR_HOLLOW })
+    assertTrue("no stone in any lair", stones.none { g.world.lairAt(it.pos) != null })
     Waystone.entries.forEach { assertEquals(g.world.zoneAt(g.world.waystonePos(it)), g.world.zoneAt(g.world.waystoneArrival(it))) }
+    // Each region's stone sits near where the hero arrives in it.
+    assertTrue(g.world.waystoneArrival(Waystone.SUNKEN_ABBEY).dist(g.world.cryptArrival) < 10f)
+    assertTrue(g.world.waystoneArrival(Waystone.COPPERMILL_FOUNDRY).dist(g.world.foundryArrival) < 10f)
+    assertTrue(g.world.waystoneArrival(Waystone.KINGS_HIGHROAD).dist(g.world.highroadArrival) < 10f)
   }
 
-  @Test fun oakhavenIsAttunedFromTheStartAndOthersByVisiting() {
+  @Test fun briarHollowIsAWalkOutOfTown() {
     val g = plainEngine()
-    assertEquals(setOf(Waystone.OAKHAVEN), g.hero.waystones)
-    g.toBriarWaystone()
-    assertTrue("walking up to it attunes it", Waystone.BRIAR_HOLLOW in g.hero.waystones)
-    assertTrue(g.nearWaystone())
-    assertFalse("the Abbey stone is still unknown", g.travel(Waystone.SUNKEN_ABBEY))
-    assertTrue(g.travel(Waystone.OAKHAVEN))
-    assertEquals(Zone.OAKHAVEN_WATCH, g.zone)
-    assertTrue(g.pos.dist(g.world.waystoneArrival(Waystone.OAKHAVEN)) < 0.6f)
-    // And straight back.
-    assertTrue(g.travel(Waystone.BRIAR_HOLLOW))
+    g.park()
+    for (p in g.world.trail) g.walk(p)
     assertEquals(Zone.BRIAR_HOLLOW, g.zone)
+    assertEquals("nothing to attune along the way", setOf(Waystone.OAKHAVEN), g.hero.waystones)
+    assertFalse(g.nearWaystone())
+  }
+
+  @Test fun bossLairExitStonesAreNotWaystones() {
+    val g = plainEngine(veteranHero(15))
+    g.acceptAbbeyQuest()
+    for (l in listOf(Lair.ROOT_DEN, Lair.OSSUARY_SANCTUM)) {
+      assertTrue("${l.name} portal opens", g.enterLair(l))
+      g.park()
+      g.walk(g.world.lair(l).exit + com.example.froddom.engine.Vec2(1f, 0f))
+      assertFalse("${l.name} exit stone does not open the waystone network", g.nearWaystone())
+      assertFalse(g.travel(Waystone.SUNKEN_ABBEY))
+      g.interact()
+      assertEquals("${l.name} exit returns to Oakhaven", Zone.OAKHAVEN_WATCH, g.zone)
+    }
+    assertTrue("no OpenNpc for exit stones (no waystone menu)", g.events.none { it is com.example.froddom.engine.GameEvent.OpenNpc })
   }
 
   @Test fun travelNeedsAWaystoneUnderfoot() {
-    val g = plainEngine(hero().attune(Waystone.BRIAR_HOLLOW))
+    val g = plainEngine(veteranHero().attune(Waystone.SUNKEN_ABBEY))
     assertFalse("the hero spawns by the campfire, not the waystone", g.nearWaystone())
-    assertFalse(g.travel(Waystone.BRIAR_HOLLOW))
+    assertFalse(g.travel(Waystone.SUNKEN_ABBEY))
     g.walk(g.world.waystoneArrival(Waystone.OAKHAVEN))
-    assertTrue(g.travel(Waystone.BRIAR_HOLLOW))
+    assertTrue(g.travel(Waystone.SUNKEN_ABBEY))
+    assertEquals(Zone.SUNKEN_CRYPTS, g.zone)
   }
 
   @Test fun theAbbeyStoneLiesInsideTheCrypts() {
@@ -66,7 +75,9 @@ class WaystoneTest {
     g.park()
     g.walk(g.world.waystoneArrival(Waystone.SUNKEN_ABBEY))
     assertTrue(Waystone.SUNKEN_ABBEY in g.hero.waystones)
+    assertTrue(g.events.any { it is com.example.froddom.engine.GameEvent.WaystoneAttuned })
     assertTrue(g.travel(Waystone.OAKHAVEN))
+    assertEquals(Zone.OAKHAVEN_WATCH, g.zone)
     g.walk(g.world.waystoneArrival(Waystone.OAKHAVEN))
     assertTrue("warp straight back down into the Abbey", g.travel(Waystone.SUNKEN_ABBEY))
     assertEquals(Zone.SUNKEN_CRYPTS, g.zone)
@@ -75,9 +86,9 @@ class WaystoneTest {
   }
 
   @Test fun waystonesAndOrbsAreSaved() {
-    val h = hero(level = 4).attune(Waystone.BRIAR_HOLLOW).copy(orbs = OrbPouch().add(CraftOrb.EXALT, 2).add(CraftOrb.ALTERATION, 7))
+    val h = veteranHero(level = 9).attune(Waystone.SUNKEN_ABBEY).copy(orbs = OrbPouch().add(CraftOrb.EXALT, 2).add(CraftOrb.ALTERATION, 7))
     val back = SaveCodec.decode(SaveCodec.encode(h))!!
-    assertEquals(setOf(Waystone.OAKHAVEN, Waystone.BRIAR_HOLLOW), back.waystones)
+    assertEquals(setOf(Waystone.OAKHAVEN, Waystone.SUNKEN_ABBEY), back.waystones)
     assertEquals(7, back.orbs[CraftOrb.ALTERATION])
     assertEquals(h, back)
     // A Session 2 save (no waystones/orbs keys) still knows Oakhaven's stone.
@@ -86,10 +97,11 @@ class WaystoneTest {
     assertEquals(0, old.orbs.total)
   }
 
-  @Test fun walkingPastAStoneRaisesAnEvent() {
-    val g = plainEngine()
-    g.toBriarWaystone()
-    assertTrue(g.events.any { it is com.example.froddom.engine.GameEvent.WaystoneAttuned })
-    assertTrue(g.pos.dist(Vec2(52f, 19.1f)) < 0.3f)
+  @Test fun aSession4SaveWithTheBriarStoneLoadsWithoutIt() {
+    val back = Waystone.decode("OAKHAVEN,BRIAR_HOLLOW,SUNKEN_ABBEY")
+    assertEquals(setOf(Waystone.OAKHAVEN, Waystone.SUNKEN_ABBEY), back)
+    val saved = SaveCodec.decode("v1\nname=Old\nclass=PALADIN\nlevel=7\nwaystones=OAKHAVEN,BRIAR_HOLLOW\n")!!
+    assertEquals(setOf(Waystone.OAKHAVEN), saved.waystones)
   }
+
 }

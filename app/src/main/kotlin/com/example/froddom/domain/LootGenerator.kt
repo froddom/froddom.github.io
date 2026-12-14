@@ -128,6 +128,13 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       if (second != null) append(' ').append(second.type.suffix)
     }
 
+    /**
+     * Session 5: every normal creature's item drop chance ([EnemyType.lootChance]) is scaled by this
+     * (−45%), so bags fill slower and white bases / blue drops mean something. Bosses, champion
+     * spoils, chests and breakables are unaffected.
+     */
+    const val CREATURE_DROP_RATE = 0.55f
+
     /** Item levels at which tier 2 and tier 3 bases start dropping. */
     const val TIER2_LEVEL = 6
     const val TIER3_LEVEL = 11

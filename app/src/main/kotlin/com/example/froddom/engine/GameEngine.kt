@@ -540,6 +540,7 @@ class GameEngine(
         NpcKind.CRYPT_EXIT -> teleport(world.cryptReturn)
         NpcKind.TREASURE_CHEST -> openChest(i.npc)
         NpcKind.LAIR_PORTAL -> enterLair(i.npc.lair!!)
+        NpcKind.LAIR_EXIT -> leaveLair(i.npc.lair!!)
         NpcKind.FOUNDRY_GATE -> enterFoundry()
         NpcKind.FOUNDRY_EXIT -> teleport(world.foundryReturn)
         NpcKind.HIGHROAD_GATE -> enterHighroad()
@@ -609,17 +610,19 @@ class GameEngine(
     return true
   }
 
-  /** Back out of a lair to its portal (the lair resets behind the hero). Only from beside its exit stone. */
+  /**
+   * Out of a lair through its exit stone, home to Oakhaven Watch (the lair resets behind the hero).
+   * Session 5: exit stones are not waystones, so farming a boss again means fighting back down
+   * through its region from the nearest waystone. Only from beside the exit stone.
+   */
   fun leaveLair(lair: Lair): Boolean {
     if (heroDead || world.lair(lair).exit.dist(pos) > TALK_RADIUS + 0.3f) return false
-    teleport(world.lair(lair).returnPoint)
+    teleport(world.waystoneArrival(Waystone.OAKHAVEN))
+    events += GameEvent.Toast("The exit stone carries you home to Oakhaven Watch.")
     return true
   }
 
-  /**
-   * Ancient Waystone fast travel; the hero must be standing at a waystone (or a lair's exit stone,
-   * which is bound to the waystone network). Warping out of a lair resets it.
-   */
+  /** Ancient Waystone fast travel; the hero must be standing at a waystone. */
   fun travel(to: Waystone): Boolean {
     if (heroDead) return false
     if (!nearWaystone()) {
@@ -632,7 +635,7 @@ class GameEngine(
   }
 
   fun nearWaystone(): Boolean =
-    world.npcs.any { (it.kind == NpcKind.WAYSTONE || it.kind == NpcKind.LAIR_EXIT) && it.pos.dist(pos) < TALK_RADIUS + 0.3f }
+    world.npcs.any { it.kind == NpcKind.WAYSTONE && it.pos.dist(pos) < TALK_RADIUS + 0.3f }
 
   private fun attuneNearbyWaystones() {
     for (n in world.npcs) {
@@ -1073,6 +1076,7 @@ class GameEngine(
         dropGold(lvl * 12 + random.nextInt(lvl * 8), e.pos + Vec2(0f, 0.9f))
         dropShards(lvl / 2 + random.nextInt(6), e.pos + Vec2(0.4f, -0.5f))
         repeat(3) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.4f)) }
+        if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.2f, -0.4f))
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(e.type.level), e.pos + Vec2(-1.2f, -0.4f))
         events += GameEvent.BossSlain(e.type)
       }
@@ -1081,12 +1085,13 @@ class GameEngine(
         dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.6f, 0.3f))
         dropGold(60 + random.nextInt(50), e.pos + Vec2(0f, 0.8f))
         repeat(2) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, 1.3f)) }
+        if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.1f, -0.4f))
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(BOSS_ITEM_LEVEL), e.pos + Vec2(-1.1f, -0.4f))
         events += GameEvent.BossSlain(e.type)
       }
       else -> {
         dropChampionLoot(e, mf)
-        if (random.nextFloat() < e.type.lootChance) dropItem(loot.roll(itemLevel = lootLevel(e.type, random), magicFind = mf), e.pos)
+        if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE) dropItem(loot.roll(itemLevel = lootLevel(e.type, random), magicFind = mf), e.pos)
         val deep = e.type.zone != Zone.BRIAR_HOLLOW
         if (random.nextFloat() < 0.5f) {
           val gold = if (deep) e.level + random.nextInt(e.level * 2) else 2 + random.nextInt(8)
@@ -1118,6 +1123,7 @@ class GameEngine(
       }
       MonsterRank.RARE -> {
         repeat(1 + random.nextInt(2)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, -0.5f)) }
+        if (OrbCrafting.trophyExalt(loot, boss = false)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
         dropItem(loot.rollBase(lvl + 2), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(loot.roll(itemLevel = lvl + 2, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
         if (random.nextFloat() < RARE_SET_CHANCE) dropItem(loot.rollSetItem(lvl + 2), e.pos + Vec2(0f, 0.9f))
@@ -1371,7 +1377,7 @@ class GameEngine(
       }
       AttackKind.BLIGHT_SLAM -> {
         effects += Fx(FxKind.BOSS_SLAM, e.pos, 0f, Enemy.BOSS_SLAM_RADIUS, 0.5f)
-        if (e.pos.dist(pos) <= Enemy.BOSS_SLAM_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.6f, e)
+        if (e.pos.dist(pos) <= Enemy.BOSS_SLAM_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
       }
       AttackKind.LUNGE -> {
         e.state = AiState.LUNGING
@@ -1381,7 +1387,7 @@ class GameEngine(
       }
       AttackKind.BONE_NOVA -> {
         effects += Fx(FxKind.BONE_NOVA, e.pos, 0f, Enemy.BONE_NOVA_RADIUS, 0.55f)
-        if (e.pos.dist(pos) <= Enemy.BONE_NOVA_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.2f, e)
+        if (e.pos.dist(pos) <= Enemy.BONE_NOVA_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
         for (i in 0 until Enemy.BONE_SHARDS) {
           val dir = Vec2.fromAngle(i * 2f * PI.toFloat() / Enemy.BONE_SHARDS + e.animTime)
           projectiles += Projectile(e.pos + dir * Enemy.BONE_NOVA_RADIUS, dir * BONE_SHARD_SPEED, 7f, 0.22f, dmg * 0.8f, fromHero = false, source = e)
@@ -1389,20 +1395,20 @@ class GameEngine(
       }
       AttackKind.SHADOW_SLAM -> {
         effects += Fx(FxKind.SHADOW_SLAM, e.pendingTarget, 0f, Enemy.SHADOW_SLAM_RADIUS, 0.5f)
-        if (e.pendingTarget.dist(pos) <= Enemy.SHADOW_SLAM_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.8f, e)
+        if (e.pendingTarget.dist(pos) <= Enemy.SHADOW_SLAM_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
       }
       AttackKind.STEAM_VENT -> {
         effects += Fx(FxKind.STEAM, e.pos, 0f, Enemy.STEAM_VENT_RADIUS, 0.6f)
-        if (e.pos.dist(pos) <= Enemy.STEAM_VENT_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.5f, e)
+        if (e.pos.dist(pos) <= Enemy.STEAM_VENT_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
       }
       AttackKind.SLAG_BARRAGE -> {
         effects += Fx(FxKind.BOSS_SLAM, e.pendingTarget, 0f, Enemy.SLAG_RADIUS, 0.45f)
-        if (e.pendingTarget.dist(pos) <= Enemy.SLAG_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.2f, e)
+        if (e.pendingTarget.dist(pos) <= Enemy.SLAG_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
         hazards += Hazard(HazardKind.SLAG_POOL, e.pendingTarget, Enemy.SLAG_RADIUS * 0.7f, Enemy.SLAG_POOL_SECONDS, dmg * 0.7f, e.level)
       }
       AttackKind.RADIANT_NOVA -> {
         effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, Enemy.RADIANT_NOVA_RADIUS, 0.55f)
-        if (e.pos.dist(pos) <= Enemy.RADIANT_NOVA_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.2f, e)
+        if (e.pos.dist(pos) <= Enemy.RADIANT_NOVA_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
         for (i in 0 until Enemy.BONE_SHARDS) {
           val dir = Vec2.fromAngle(i * 2f * PI.toFloat() / Enemy.BONE_SHARDS + e.animTime)
           projectiles += Projectile(e.pos + dir * Enemy.RADIANT_NOVA_RADIUS, dir * BONE_SHARD_SPEED, 7f, 0.22f, dmg * 0.8f, fromHero = false, source = e)
@@ -1410,11 +1416,14 @@ class GameEngine(
       }
       AttackKind.JUDGEMENT -> {
         effects += Fx(FxKind.JUDGEMENT, e.pendingTarget, 0f, Enemy.JUDGEMENT_RADIUS, 0.5f)
-        if (e.pendingTarget.dist(pos) <= Enemy.JUDGEMENT_RADIUS + HERO_RADIUS) hurtHero(dmg * 2.8f, e)
+        if (e.pendingTarget.dist(pos) <= Enemy.JUDGEMENT_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
       }
       null -> Unit
     }
   }
+
+  /** Session 5: a boss's telegraphed slam / nova ring lands for a share of an on-level hero's Max HP. */
+  private fun slam(e: Enemy, kind: AttackKind): Float = CombatEngine.bossSlamHit(kind, e.level)
 
   private fun separateEnemies() {
     val live = enemies.filter { it.alive }

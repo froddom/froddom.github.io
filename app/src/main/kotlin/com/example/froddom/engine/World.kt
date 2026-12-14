@@ -92,7 +92,8 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   WAYSTONE("Ancient Waystone", "Travel", 0.5f),
   TREASURE_CHEST("Treasure Chest", "Open", 0.45f),
   LAIR_PORTAL("Lair Portal", "Enter", 0.55f),
-  LAIR_EXIT("Lair Exit Stone", "Leave", 0.55f),
+  /** Session 5: no longer a waystone; it sends the hero home to Oakhaven Watch. */
+  LAIR_EXIT("Lair Exit Stone", "Return", 0.55f),
   // Session 4
   FOUNDRY_GATE("Coppermill Sluice-Gate", "Enter", 0.5f),
   FOUNDRY_EXIT("Stairs to the Abbey", "Ascend", 0.5f),
@@ -201,7 +202,6 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   // ---- Ancient Waystones ----
   private val waystonePositions = mapOf(
     Waystone.OAKHAVEN to Vec2(19.0f, 16.6f),
-    Waystone.BRIAR_HOLLOW to Vec2(52f, 17.5f),
     Waystone.SUNKEN_ABBEY to Vec2(CRYPT_X + 7.5f, 16.5f),
     Waystone.COPPERMILL_FOUNDRY to Vec2(FOUNDRY_X + 8f, 16.5f),
     Waystone.KINGS_HIGHROAD to Vec2(HIGHROAD_X + 9f, 15.8f),
@@ -644,7 +644,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     listOf(
       Recipe(
         Zone.BRIAR_HOLLOW, listOf(Area(25f, 3f, BRIAR_WIDTH - 3f, height - 3f)),
-        listOf(trail, northRoad, listOf(Vec2(56f, 20f), waystoneArrival(Waystone.BRIAR_HOLLOW)), listOf(Vec2(22f, 20f), Vec2(26f, 20f))),
+        listOf(trail, northRoad, listOf(Vec2(22f, 20f), Vec2(26f, 20f))),
         listOf(ObstacleKind.ROCK, ObstacleKind.BUSH, ObstacleKind.TREE), clusters = 5, breakables = 6, chests = 2,
         entrance = Vec2(hub.right, 20f),
       ),

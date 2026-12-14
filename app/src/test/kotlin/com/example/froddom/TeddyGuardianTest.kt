@@ -82,7 +82,7 @@ class TeddyGuardianTest {
     // Spin in place for a second, then steer south onto the second boar.
     repeat(60) { g.update(1 / 60f, Vec2.ZERO, false) }
     val afterFirstSecond = a.hp
-    assertTrue("several pulses landed on A", a.type.maxHp - afterFirstSecond > 2 * 0.6f * 11f * 1.1f)
+    assertTrue("several pulses landed on A", a.type.maxHp - afterFirstSecond > 2 * 0.6f * 8f * 1.1f)
     repeat(90) { g.update(1 / 60f, Vec2(0f, 1f), false) }
     assertTrue("the bear moved while spinning", g.pos.dist(start) > 3f)
     assertTrue("B was caught by the moving cyclone", b.hp < b.type.maxHp)

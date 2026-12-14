@@ -58,7 +58,7 @@ enum class HeroClass(
     hpPerLevel = 14,
     manaPerLevel = 4,
     armourPerLevel = 2,
-    baseDamage = 11,
+    baseDamage = 9, // Session 5: was 11 (−20% early melee punch)
     moveSpeed = 4.4f,
     skills = listOf(Skill.SUNBEAM_CLEAVE, Skill.CONSECRATED_SLAM, Skill.AEGIS_OF_PURR, Skill.PAW_STEP_DASH),
   ),
@@ -67,8 +67,9 @@ enum class HeroClass(
     title = "Warlock",
     defaultName = "Pip",
     blurb = "Fragile tunneller of the deep dark: piercing void bolts, hexes and life-draining novas.",
-    baseStats = Stats(maxHp = 90, maxMana = 120, armour = 6, spellPowerPct = 10, critChance = 5),
-    hpPerLevel = 9,
+    // Session 5 glass cannon: Max HP 90 → 63 and HP/level 9 → 6 (−30%); survives by kiting and blinking.
+    baseStats = Stats(maxHp = 63, maxMana = 120, armour = 6, spellPowerPct = 10, critChance = 5),
+    hpPerLevel = 6,
     manaPerLevel = 10,
     armourPerLevel = 1,
     baseDamage = 10,
@@ -84,7 +85,7 @@ enum class HeroClass(
     hpPerLevel = 16,
     manaPerLevel = 5,
     armourPerLevel = 2,
-    baseDamage = 10,
+    baseDamage = 8, // Session 5: was 10 (−20% early melee punch)
     moveSpeed = 4.3f,
     skills = listOf(Skill.BUTTON_BASH, Skill.FLUFF_CYCLONE, Skill.MENDING_STITCH, Skill.BELLY_FLOP_LEAP),
   );

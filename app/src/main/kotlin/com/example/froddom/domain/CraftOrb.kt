@@ -3,7 +3,10 @@ package com.example.froddom.domain
 /**
  * The five Woodland Crafting Orbs (PoE-style currency). Dropped by creatures (champions most of
  * all), found in treasure chests, or bought from Garrick for Forge Shards ([shardPrice]).
- * [dropWeight] is the relative chance of each orb when one drops. Enum names are persisted.
+ * [dropWeight] is the relative chance of each orb when one drops (out of 100). Session 5 scarcity
+ * curve: Transmutation and Alteration stay plentiful for rolling Magic bases, Regal is uncommon, Chaos
+ * scarce, and Exalt a trophy: 1 in 100 random orbs, plus a bonus roll from Rare champions and bosses
+ * ([OrbCrafting.trophyExalt]). Enum names are persisted.
  */
 enum class CraftOrb(
   val displayName: String,
@@ -13,11 +16,11 @@ enum class CraftOrb(
   val shardPrice: Int,
   val dropWeight: Int,
 ) {
-  TRANSMUTATION("Acorn of Transmutation", "🌰", 0xFFC9A26B, "Normal → Magic: adds 1–2 affixes.", 3, 34),
-  ALTERATION("Bramble of Alteration", "🌿", 0xFF6FCF7A, "Rerolls the affixes on a Magic item.", 4, 30),
-  REGAL("Amber of Regal", "🟠", 0xFFFFA634, "Magic → Rare: keeps its affixes and adds one.", 12, 16),
-  CHAOS("Thistle of Chaos", "✳", 0xFFD77BFF, "Rerolls every affix on a Rare item.", 15, 12),
-  EXALT("Starlight Exalt", "✦", 0xFFFFF3A0, "Adds one new affix to a Rare with an open slot.", 30, 8),
+  TRANSMUTATION("Acorn of Transmutation", "🌰", 0xFFC9A26B, "Normal → Magic: adds 1–2 affixes.", 3, 48),
+  ALTERATION("Bramble of Alteration", "🌿", 0xFF6FCF7A, "Rerolls the affixes on a Magic item.", 4, 38),
+  REGAL("Amber of Regal", "🟠", 0xFFFFA634, "Magic → Rare: keeps its affixes and adds one.", 12, 9),
+  CHAOS("Thistle of Chaos", "✳", 0xFFD77BFF, "Rerolls every affix on a Rare item.", 20, 4),
+  EXALT("Starlight Exalt", "✦", 0xFFFFF3A0, "Adds one new affix to a Rare with an open slot.", 60, 1),
 }
 
 /** The orb pouch: how many of each orb the hero carries. Immutable. */
@@ -107,6 +110,14 @@ object OrbCrafting {
   /** Trades [CraftOrb.shardPrice] Forge Shards for one [orb] at Garrick's; null if the hero can't afford it. */
   fun buy(hero: HeroState, orb: CraftOrb): HeroState? =
     if (hero.forgeShards < orb.shardPrice) null else hero.copy(forgeShards = hero.forgeShards - orb.shardPrice, orbs = hero.orbs.add(orb))
+
+  /** Session 5: odds of a bonus Starlight Exalt from a Named Rare champion and from a boss. */
+  const val RARE_EXALT_CHANCE = 0.06f
+  const val BOSS_EXALT_CHANCE = 0.25f
+
+  /** Rolls the trophy Exalt a Named Rare (or, with [boss], a boss) may drop on top of its orbs. */
+  fun trophyExalt(loot: LootGenerator, boss: Boolean): Boolean =
+    loot.nextFloat() < if (boss) BOSS_EXALT_CHANCE else RARE_EXALT_CHANCE
 
   /** A weighted random orb. */
   fun randomOrb(loot: LootGenerator): CraftOrb {

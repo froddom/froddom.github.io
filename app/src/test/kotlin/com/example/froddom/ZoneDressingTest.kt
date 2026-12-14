@@ -160,7 +160,7 @@ class ZoneDressingTest {
       assertReachable(
         w, w.heroSpawn,
         listOf(
-          "Briar waystone" to w.waystoneArrival(Waystone.BRIAR_HOLLOW), "Root-Den portal" to w.lair(Lair.ROOT_DEN).returnPoint,
+          "Briar far camp" to Vec2(56f, 20f), "Root-Den portal" to w.lair(Lair.ROOT_DEN).returnPoint,
           "crypt door" to w.cryptReturn,
         ) + extras(Zone.BRIAR_HOLLOW),
         "seed $seed Briar",

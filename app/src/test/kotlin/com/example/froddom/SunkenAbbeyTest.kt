@@ -72,7 +72,8 @@ class SunkenAbbeyTest {
   @Test fun abbotDropsHighLevelLootAndShards() {
     val g = GameEngine(veteran(), seed = 8)
     g.damageEnemy(g.abbot, Hit(1e6f, false), lifeOnHit = false)
-    val items = g.drops.mapNotNull { it.item }
+    // Two guaranteed drops (a Set piece may come on top).
+    val items = g.drops.mapNotNull { it.item }.filter { it.rarity != Rarity.SET }
     assertEquals(2, items.size)
     assertTrue(items.all { it.itemLevel == 15 })
     assertTrue(items.any { it.rarity >= Rarity.RARE })

@@ -532,14 +532,13 @@ private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean, pri
   }
 }
 
-/** The Ancient Waystone menu: every waystone, with Travel for attuned ones and where you stand marked. */
+/** The Ancient Waystone menu: every waystone (town + region entrances), with Travel for attuned ones and where you stand marked. */
 @Composable
 fun WaystoneDialog(vm: GameViewModel) {
   @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
   val g = vm.engine ?: return
   val hero = g.hero
-  val inLair = g.world.lairAt(g.pos)
-  val here = if (inLair != null) null else Waystone.entries.minByOrNull { g.world.waystonePos(it).dist(g.pos) }
+  val here = Waystone.entries.minByOrNull { g.world.waystonePos(it).dist(g.pos) }
   Box(
     Modifier.fillMaxSize().background(Color(0x99000000))
       .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
@@ -557,7 +556,7 @@ fun WaystoneDialog(vm: GameViewModel) {
             lineHeight = 21.sp, maxLines = 1, softWrap = false,
           )
           Text(
-            "Touch the runes and name a stone you have attuned. Leaving a lair this way resets its boss.", color = Color(0xFFB8D0D6),
+            "Oakhaven and each region's entrance hold a stone. Touch the runes to travel.", color = Color(0xFFB8D0D6),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
         }
@@ -565,28 +564,6 @@ fun WaystoneDialog(vm: GameViewModel) {
         CloseButton(vm::closeModal)
       }
       Spacer(Modifier.height(8.dp))
-      if (inLair != null) {
-        Row(
-          Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF3A2E4A))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text("↩", color = Palette.Gold, fontSize = 20.sp, maxLines = 1, softWrap = false)
-          Spacer(Modifier.width(8.dp))
-          Column(Modifier.weight(1f)) {
-            Text(
-              "Leave ${inLair.portalName}", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black,
-              fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-              "Step back out through the portal. The boss recovers if left alive.", color = Color(0xFFB8D0D6), fontSize = 10.sp,
-              lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-            )
-          }
-          Spacer(Modifier.width(8.dp))
-          ParchmentButton("Leave", vm::leaveLair, primary = true)
-        }
-      }
       Waystone.entries.forEach { w ->
         val attuned = w in hero.waystones
         val blocker = Waystone.travelBlocker(hero, w)

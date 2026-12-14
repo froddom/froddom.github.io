@@ -274,7 +274,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             NpcKind.QUARTERMASTER -> Modal.MERCHANT
             NpcKind.STASH -> Modal.STASH
             NpcKind.BLACKSMITH -> Modal.BLACKSMITH
-            NpcKind.WAYSTONE, NpcKind.LAIR_EXIT -> Modal.WAYSTONE
+            NpcKind.WAYSTONE -> Modal.WAYSTONE
             else -> null
           }
           if (modal != null) _state.update { it.copy(modal = modal) }
@@ -397,13 +397,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   fun buyOrb(orb: CraftOrb) {
     if (engine?.buyOrb(orb) == true) toast("Bought ${orb.displayName} for ◆${orb.shardPrice}", orb.color)
     else toast("Not enough Forge Shards (need ${orb.shardPrice}).")
-  }
-
-  /** From a lair's exit stone, back to the lair's portal (the lair resets). */
-  fun leaveLair() {
-    val g = engine ?: return
-    val lair = g.world.lairAt(g.pos) ?: return
-    if (g.leaveLair(lair)) _state.update { it.copy(modal = Modal.NONE) }
   }
 
   /** Warps to an attuned Ancient Waystone and closes the waystone menu. */

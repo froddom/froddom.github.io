@@ -194,7 +194,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
       NpcKind.WAYSTONE -> n.waystone!!.let { if (it in g.hero.waystones) "Waystone · ${it.displayName}" else "Ancient Waystone" }
       NpcKind.TREASURE_CHEST -> "Treasure Chest"
       NpcKind.LAIR_PORTAL -> n.lair!!.portalName + (if (npcActive(g, n)) "" else " (sealed)")
-      NpcKind.LAIR_EXIT -> "Exit Stone · Waystones"
+      NpcKind.LAIR_EXIT -> "Exit Stone · Oakhaven"
       NpcKind.FOUNDRY_GATE -> if (g.hero.foundryUnlocked) "Coppermill Foundry" else "Sluice-Gate (chained)"
       NpcKind.FOUNDRY_EXIT -> "To the Sunken Abbey"
       NpcKind.HIGHROAD_GATE -> if (g.hero.highroadUnlocked) "King's Highroad" else "Highroad Gate (barred)"
