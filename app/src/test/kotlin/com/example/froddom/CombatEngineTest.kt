@@ -8,9 +8,11 @@ import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Stats
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.CombatEngine
+import com.example.froddom.engine.ChampionOdds
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Hit
+import com.example.froddom.engine.Lair
 import com.example.froddom.engine.Vec2
 import kotlin.math.PI
 import kotlin.random.Random
@@ -21,7 +23,8 @@ import org.junit.Test
 
 class CombatEngineTest {
 
-  private fun engine(heroClass: HeroClass) = GameEngine(HeroState(HeroProfile.create("", heroClass)), seed = 42L)
+  private fun engine(heroClass: HeroClass) =
+    GameEngine(HeroState(HeroProfile.create("", heroClass)), seed = 42L, championOdds = ChampionOdds.NONE)
 
   /** Walks the hero east out of Oakhaven Watch so skills are usable. */
   private fun GameEngine.walkTo(target: Vec2) {
@@ -167,9 +170,13 @@ class CombatEngineTest {
 
   @Test fun bossTelegraphsBeforeSlamming() {
     val g = engine(HeroClass.PALADIN)
-    g.walkTo(Vec2(60f, 20f))
+    g.acceptQuest()
+    assertTrue("the Root-Den opens once the quest is accepted", g.enterLair(Lair.ROOT_DEN))
     g.parkEnemies(except = setOf(g.boss.id))
+    g.boss.stunTimer = 999f
+    g.walkTo(g.world.lair(Lair.ROOT_DEN).bossHome + Vec2(-4f, 0f))
     val boss: Enemy = g.boss
+    boss.stunTimer = 0f
     boss.state = AiState.CHASE
     boss.pos = g.pos + Vec2(2f, 0f)
     boss.specialTimer = 0f

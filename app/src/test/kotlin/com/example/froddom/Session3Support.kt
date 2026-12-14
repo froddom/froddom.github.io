@@ -1,0 +1,44 @@
+package com.example.froddom
+
+import com.example.froddom.domain.HeroClass
+import com.example.froddom.domain.HeroProfile
+import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.QuestStage
+import com.example.froddom.domain.QuestState
+import com.example.froddom.engine.ChampionOdds
+import com.example.froddom.engine.GameEngine
+import com.example.froddom.engine.Vec2
+
+/** Shared helpers for the Session 3 tests. */
+internal fun hero(heroClass: HeroClass = HeroClass.PALADIN, level: Int = 1) =
+  HeroState(HeroProfile.create("Tester", heroClass), level = level)
+
+/** A hero who has finished the Briar Hollow quest (crypt open). */
+internal fun veteranHero(level: Int = 12, heroClass: HeroClass = HeroClass.PALADIN) =
+  hero(heroClass, level).copy(quest = QuestState(QuestStage.COMPLETE, QuestState.REQUIRED_KILLS, true))
+
+/** An engine with plain (non-champion) creatures, so tests decide who is a champion. */
+internal fun plainEngine(h: HeroState = hero(), seed: Long = 7L) = GameEngine(h, seed = seed, championOdds = ChampionOdds.NONE)
+
+internal fun GameEngine.walk(target: Vec2, maxFrames: Int = 3000) {
+  repeat(maxFrames) {
+    val d = target - pos
+    if (d.length < 0.15f) return
+    update(1 / 60f, d.normalized(), attackHeld = false)
+  }
+}
+
+internal fun GameEngine.idle(frames: Int) = repeat(frames) { update(1 / 60f, Vec2.ZERO, attackHeld = false) }
+
+/** Moves every creature (except [except]) far away and stuns it, so a test controls who is in range. */
+internal fun GameEngine.park(except: Set<Int> = emptySet()) {
+  enemies.forEach { if (it.id !in except) { it.pos = Vec2(70f, 37f); it.stunTimer = 999f } }
+}
+
+/** Walks out of town to a quiet spot on the Briar trail (skills work outside the safe zone). */
+internal fun GameEngine.toTheHollow(): Vec2 {
+  park()
+  val spot = Vec2(26f, 20f)
+  walk(spot)
+  return spot
+}

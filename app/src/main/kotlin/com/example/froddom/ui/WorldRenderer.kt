@@ -25,6 +25,11 @@ import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.FloatKind
 import com.example.froddom.engine.FxKind
 import com.example.froddom.engine.GameEngine
+import com.example.froddom.engine.Hazard
+import com.example.froddom.engine.HazardKind
+import com.example.froddom.engine.Lair
+import com.example.froddom.engine.MonsterRank
+import com.example.froddom.engine.Npc
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.Obstacle
 import com.example.froddom.engine.ObstacleKind
@@ -97,7 +102,7 @@ private fun hash(x: Int, y: Int): Int {
 fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
   val u = cam.unit
   val ink = Stroke(width = u * 0.055f)
-  val inCrypt = g.zone == Zone.SUNKEN_CRYPTS
+  val inCrypt = g.zone.underground
   drawGround(g.world, cam)
   if (inCrypt) {
     drawTorches(g.world, cam, g.time)
@@ -119,6 +124,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
       drawThorn(p, u * 0.35f, a)
     }
   }
+  for (h in g.hazards) if (cam.visible(h.pos)) drawHazard(h, cam, g.time)
   for (e in g.enemies) {
     val t = e.telegraph() ?: continue
     drawTelegraph(t, cam)
@@ -126,7 +132,9 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
   for (d in g.drops) {
     if (!cam.visible(d.pos)) continue
     val c = cam.s(d.pos)
-    if (d.item == null && d.shards > 0) {
+    if (d.orb != null) {
+      drawOrbDrop(c, u, Color(d.orb.color), g.time + d.id)
+    } else if (d.item == null && d.shards > 0) {
       drawShardCrystal(c, u * 0.22f, g.time)
     } else if (d.item == null) {
       for (i in 0 until 3) drawCircle(Palette.Gold, u * 0.12f, c + Offset((i - 1) * u * 0.12f, -i * u * 0.04f))
@@ -147,7 +155,11 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
   val cryptOpen = g.hero.cryptUnlocked
   val bodies = ArrayList<Pair<Float, DrawScope.() -> Unit>>(128)
   for (o in g.world.obstacles) if (cam.visible(o.pos)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos) }
-  for (n in g.world.npcs) if (cam.visible(n.pos)) bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, questMarker, cryptOpen) }
+  for (n in g.world.npcs) {
+    if (!cam.visible(n.pos)) continue
+    val active = npcActive(g, n)
+    bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, questMarker, cryptOpen, active, n.id) }
+  }
   if (!inCrypt && cam.visible(Vec2(g.world.campfire.x, g.world.hub.top))) {
     bodies += (g.world.hub.top + 0.3f) to { drawNorthGateArch(g.world, cam, ink) }
   }
@@ -156,9 +168,13 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
   bodies.sortBy { it.first }
   bodies.forEach { it.second(this) }
 
+  // Champion name plates: gold for Named Rares, blue for Magic packs, with their modifiers.
+  for (e in g.enemies) if (e.alive && e.isChampion && cam.visible(e.pos)) drawChampionPlate(e, cam, tm)
+
   // NPC name plates
   for (n in g.world.npcs) {
     if (!cam.visible(n.pos)) continue
+    if (n.kind == NpcKind.TREASURE_CHEST && n.id in g.openedChests) continue
     val label = when (n.kind) {
       NpcKind.ELDER -> "Elder Aldous"
       NpcKind.QUARTERMASTER -> "Quartermaster"
@@ -167,8 +183,12 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
       NpcKind.BLACKSMITH -> "Blacksmith Garrick"
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
       NpcKind.CRYPT_EXIT -> "To Briar Hollow"
+      NpcKind.WAYSTONE -> n.waystone!!.let { if (it in g.hero.waystones) "Waystone · ${it.displayName}" else "Ancient Waystone" }
+      NpcKind.TREASURE_CHEST -> "Treasure Chest"
+      NpcKind.LAIR_PORTAL -> n.lair!!.portalName + (if (npcActive(g, n)) "" else " (sealed)")
+      NpcKind.LAIR_EXIT -> "Exit Stone · Waystones"
     }
-    val style = TextStyle(color = Palette.Parchment, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = MedievalFont)
+    val style = TextStyle(color = if (n.kind == NpcKind.WAYSTONE) Color(0xFF9FEFFF) else Palette.Parchment, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = MedievalFont)
     val layout = tm.measure(label, style, softWrap = false, maxLines = 1)
     val c = cam.s(n.pos)
     val lift = when (n.kind) {
@@ -176,6 +196,9 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
       NpcKind.CRYPT_ENTRANCE -> 3.6f
       NpcKind.CRYPT_EXIT -> 2.4f
       NpcKind.BLACKSMITH -> 2.0f
+      NpcKind.WAYSTONE -> 2.6f
+      NpcKind.LAIR_PORTAL, NpcKind.LAIR_EXIT -> 2.5f
+      NpcKind.TREASURE_CHEST -> 1.3f
       else -> 1.75f
     }
     val tl = Offset(c.x - layout.size.width / 2f, c.y - u * lift - layout.size.height)
@@ -241,6 +264,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
       FloatKind.INFO -> Palette.Parchment to 13
       FloatKind.SHARDS -> Color(0xFFC89BFF) to 13
       FloatKind.SHIELD -> Color(0xFF9FD8FF) to 14
+      FloatKind.ORB -> Color(0xFFFFE9A8) to 13
     }
     val style = TextStyle(color = color.copy(alpha = alpha), fontSize = size.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont)
     val layout = tm.measure(f.text, style, softWrap = false, maxLines = 1)
@@ -265,6 +289,11 @@ private fun DrawScope.drawGround(world: World, cam: Camera) {
     val p = Vec2(ix + 0.5f, iy + 0.5f)
     if (ix >= World.BRIAR_WIDTH.toInt()) {
       drawCryptTile(world, ix, iy, h, cam)
+      continue
+    }
+    if (p.dist(world.bossArena) < 1.6f) {
+      // The Root-Den portal's churned earth.
+      drawRect(Color(0xFF3A2A30), Offset(cam.sx(ix.toFloat()), cam.sy(iy.toFloat())), Size(u + 1f, u + 1f))
       continue
     }
     val color = when {
@@ -497,8 +526,23 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
   }
 }
 
-fun DrawScope.drawNpc(kind: NpcKind, c: Offset, u: Float, ink: Stroke, time: Float, questMarker: Boolean = false, cryptOpen: Boolean = true) {
+/** Is this NPC "lit": an attuned waystone, an unopened chest, an unlocked lair portal. */
+private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
+  NpcKind.WAYSTONE -> n.waystone!! in g.hero.waystones
+  NpcKind.TREASURE_CHEST -> n.id !in g.openedChests
+  NpcKind.LAIR_PORTAL -> if (n.lair == Lair.ROOT_DEN) g.hero.rootDenUnlocked else g.hero.sanctumUnlocked
+  else -> true
+}
+
+fun DrawScope.drawNpc(
+  kind: NpcKind, c: Offset, u: Float, ink: Stroke, time: Float, questMarker: Boolean = false, cryptOpen: Boolean = true,
+  active: Boolean = true, variant: Int = 0,
+) {
   when (kind) {
+    NpcKind.WAYSTONE -> drawWaystone(c, u, ink, time, active)
+    NpcKind.TREASURE_CHEST -> drawTreasureChest(c, u, ink, time, opened = !active)
+    NpcKind.LAIR_PORTAL -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = true)
+    NpcKind.LAIR_EXIT -> drawPortal(c, u, ink, time, Lair.entries[variant], true, big = false)
     NpcKind.STASH -> drawStashChest(c, u, ink, time)
     NpcKind.BLACKSMITH -> drawGarrick(c, u, ink, time)
     NpcKind.CRYPT_ENTRANCE -> drawCryptDoor(c, u, ink, time, cryptOpen)
@@ -592,6 +636,13 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke) {
   shadow(c, r * 1.1f)
   if (e.type == EnemyType.GRIMFANG) drawCircle(Color(0x449BD14A), r * (1.8f + 0.1f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.3f))
   if (e.type == EnemyType.ABBOT_HOLLOWBONE) drawCircle(Color(0x449B5ACF), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
+  if (e.isChampion) {
+    val aura = Color(e.rank.color)
+    val pulse = 1f + 0.08f * sin(e.animTime * 5f)
+    drawOval(aura.copy(alpha = 0.28f), Offset(c.x - r * 1.6f * pulse, c.y - r * 0.7f * pulse), Size(r * 3.2f * pulse, r * 1.4f * pulse))
+    drawOval(aura, Offset(c.x - r * 1.6f * pulse, c.y - r * 0.7f * pulse), Size(r * 3.2f * pulse, r * 1.4f * pulse), style = Stroke(u * 0.05f))
+    drawCircle(aura.copy(alpha = 0.16f), r * 1.7f, c + Offset(0f, -r * 0.7f))
+  }
   translate(c.x, c.y - bob) {
     scale(if (right) 1f else -1f, squash, pivot = Offset.Zero) {
       when (e.type) {
@@ -614,12 +665,12 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke) {
     }
   }
   if (e.slowTimer > 0f) drawCircle(Color(0x6640A040), r * 1.2f, c, style = Stroke(u * 0.05f))
-  if (!e.type.isBoss && e.hp < e.type.maxHp) {
-    val w = u * 0.9f
+  if (!e.type.isBoss && (e.hp < e.maxHp || e.isChampion)) {
+    val w = u * (if (e.rank == MonsterRank.RARE) 1.3f else 0.9f)
     val top = Offset(c.x - w / 2f, c.y - r * 2.4f - u * 0.1f)
     drawRect(Palette.Ink, top - Offset(2f, 2f), Size(w + 4f, u * 0.12f + 4f))
     drawRect(Color(0xFF5A1010), top, Size(w, u * 0.12f))
-    drawRect(Palette.Blood, top, Size(w * (e.hp / e.type.maxHp), u * 0.12f))
+    drawRect(if (e.isChampion) Color(e.rank.color) else Palette.Blood, top, Size(w * (e.hp / e.maxHp), u * 0.12f))
   }
 }
 
@@ -724,6 +775,13 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
           else drawTeddyGuardian(r, ink, g.time)
         }
       }
+    }
+  }
+  if (g.chilled) {
+    drawCircle(Color(0x558FDCFF), r * 1.5f, c + Offset(0f, -r))
+    for (i in 0 until 4) {
+      val a = g.time * 2f + i * 1.57f
+      drawLine(Color(0xFFCFF4FF), c + Offset(cos(a) * r * 1.3f, -r + sin(a) * r * 1.3f), c + Offset(cos(a) * r * 1.7f, -r + sin(a) * r * 1.7f), u * 0.04f)
     }
   }
   // Facing pointer, so aim is readable.
@@ -949,16 +1007,62 @@ private val WallFaceDark = Color(0xFF3A3440)
 private val Rock = Color(0xFF17141B)
 
 /** One crypt tile: flagstone floor, a brick wall face (rock with floor below it), or bare dark rock. */
+/** Floor / wall colours for each underground area: the crypt's grey flags, the Den's earth, the Sanctum's bone. */
+private class DungeonPalette(val flag1: Color, val flag2: Color, val mortar: Color, val face: Color, val faceDark: Color, val cap: Color)
+
+private val CryptPalette = DungeonPalette(Flag1, Flag2, Mortar, WallFace, WallFaceDark, Color(0xFF6A6272))
+private val DenPalette = DungeonPalette(
+  Color(0xFF5A4232), Color(0xFF634A38), Color(0xFF3E2C20), Color(0xFF4A3424), Color(0xFF34241A), Color(0xFF5E7A3A),
+)
+private val SanctumPalette = DungeonPalette(
+  Color(0xFF6E6658), Color(0xFF776F60), Color(0xFF4A4438), Color(0xFF574E5E), Color(0xFF433A4A), Color(0xFFD8D0BC),
+)
+
 private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam: Camera) {
   val u = cam.unit
   val tl = Offset(cam.sx(ix.toFloat()), cam.sy(iy.toFloat()))
   val sz = Size(u + 1f, u + 1f)
+  val zone = world.zoneAt(Vec2(ix + 0.5f, iy + 0.5f))
+  val pal = when (zone) {
+    Zone.ROOT_DEN -> DenPalette
+    Zone.OSSUARY_SANCTUM -> SanctumPalette
+    else -> CryptPalette
+  }
+  val gate = world.gateAt(ix, iy)
+  if (gate != null && world.isSealed(gate)) {
+    drawRect(pal.flag1, tl, sz)
+    if (gate == Lair.ROOT_DEN) {
+      // Knotted roots across the corridor.
+      for (k in 0 until 4) {
+        val y = tl.y + u * (0.15f + k * 0.24f)
+        drawLine(Color(0xFF4A2A1A), Offset(tl.x - u * 0.05f, y), Offset(tl.x + u * 1.05f, y + u * 0.08f * (if (k % 2 == 0) 1 else -1)), u * 0.16f, StrokeCap.Round)
+        drawThornSpike(Offset(tl.x + u * 0.5f, y), u * 0.3f, -PI.toFloat() / 2f + (k - 1.5f) * 0.5f, Color(0xFF6A3A6A))
+      }
+    } else {
+      // Bone portcullis.
+      for (k in 0 until 4) {
+        val x = tl.x + u * (0.14f + k * 0.24f)
+        drawLine(Color(0xFFEDE6D2), Offset(x, tl.y), Offset(x, tl.y + u), u * 0.1f, StrokeCap.Round)
+      }
+      drawLine(Color(0xFFCFC6AE), Offset(tl.x, tl.y + u * 0.3f), Offset(tl.x + u, tl.y + u * 0.3f), u * 0.08f)
+    }
+    drawGlow(tl + Offset(u * 0.5f, u * 0.5f), u * 0.9f, if (gate == Lair.ROOT_DEN) Color(0xFF9BD14A) else Color(0xFF9B5ACF), 0.25f)
+    return
+  }
   if (world.isCryptFloor(ix, iy)) {
-    drawRect(if ((ix + iy) % 2 == 0) Flag1 else Flag2, tl, sz)
+    drawRect(if ((ix + iy) % 2 == 0) pal.flag1 else pal.flag2, tl, sz)
     // Two flagstones per tile, offset every other row, with mortar seams.
-    drawRect(Mortar, tl, Size(u, u), style = Stroke(u * 0.04f))
+    drawRect(pal.mortar, tl, Size(u, u), style = Stroke(u * 0.04f))
     val mid = if (iy % 2 == 0) 0.5f else 0.25f
-    drawLine(Mortar, Offset(tl.x + u * mid, tl.y), Offset(tl.x + u * mid, tl.y + u), u * 0.035f)
+    drawLine(pal.mortar, Offset(tl.x + u * mid, tl.y), Offset(tl.x + u * mid, tl.y + u), u * 0.035f)
+    if (zone == Zone.OSSUARY_SANCTUM && (h ushr 4) % 9 == 0) {
+      drawCircle(Color(0xFFDCD4C0), u * 0.12f, tl + Offset(u * 0.35f, u * 0.6f)) // scattered skull
+      drawCircle(Color(0xFF3A3430), u * 0.03f, tl + Offset(u * 0.31f, u * 0.59f))
+      drawCircle(Color(0xFF3A3430), u * 0.03f, tl + Offset(u * 0.39f, u * 0.59f))
+    }
+    if (zone == Zone.ROOT_DEN && (h ushr 4) % 7 == 0) {
+      drawLine(Color(0xFF3A2416), tl + Offset(u * 0.1f, u * 0.7f), tl + Offset(u * 0.8f, u * 0.5f), u * 0.07f, StrokeCap.Round) // root
+    }
     if ((h ushr 5) % 7 == 0) {
       drawLine(Color(0xFF34303A), tl + Offset(u * 0.2f, u * 0.3f), tl + Offset(u * 0.45f, u * 0.55f), u * 0.025f)
       drawLine(Color(0xFF34303A), tl + Offset(u * 0.45f, u * 0.55f), tl + Offset(u * 0.4f, u * 0.8f), u * 0.025f)
@@ -970,14 +1074,14 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
   }
   if (!world.isSolidTile(ix, iy + 1)) {
     // Wall face looking south onto the floor: courses of bricks with a lit capstone.
-    drawRect(WallFace, tl, sz)
+    drawRect(pal.face, tl, sz)
     for (row in 0 until 3) {
       val y = tl.y + u * (0.18f + row * 0.28f)
-      drawLine(WallFaceDark, Offset(tl.x, y), Offset(tl.x + u, y), u * 0.04f)
+      drawLine(pal.faceDark, Offset(tl.x, y), Offset(tl.x + u, y), u * 0.04f)
       val off = if ((row + ix) % 2 == 0) 0.25f else 0.75f
-      drawLine(WallFaceDark, Offset(tl.x + u * off, y), Offset(tl.x + u * off, y + u * 0.28f), u * 0.035f)
+      drawLine(pal.faceDark, Offset(tl.x + u * off, y), Offset(tl.x + u * off, y + u * 0.28f), u * 0.035f)
     }
-    drawRect(Color(0xFF6A6272), tl, Size(u + 1f, u * 0.16f))
+    drawRect(pal.cap, tl, Size(u + 1f, u * 0.16f))
     drawLine(Palette.Ink, Offset(tl.x, tl.y + u), Offset(tl.x + u, tl.y + u), u * 0.05f)
   } else {
     drawRect(Rock, tl, sz)
@@ -1565,4 +1669,155 @@ private fun DrawScope.drawShardCrystal(c: Offset, s: Float, time: Float) {
   drawPath(gem, Color(0xFFB07CFF))
   drawLine(Color(0xFFE6D4FF), Offset(c.x, c.y - s * 1.6f), Offset(c.x, c.y), s * 0.1f)
   drawPath(gem, Palette.Ink, style = Stroke(s * 0.15f))
+}
+
+
+// =====================================================================================
+// Session 3: champions, hazards, orbs, waystones, chests, lair portals
+// =====================================================================================
+
+/** Name and modifiers floating over a champion: "Snotwhisker the Molten" / "Molten · Vampiric". */
+private fun DrawScope.drawChampionPlate(e: com.example.froddom.engine.Enemy, cam: Camera, tm: TextMeasurer) {
+  val u = cam.unit
+  val c = cam.s(e.pos)
+  val r = e.type.radius * u
+  val color = Color(e.rank.color)
+  val nameStyle = TextStyle(color = color, fontSize = (if (e.rank == MonsterRank.RARE) 12 else 10).sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont)
+  val name = tm.measure(e.displayName, nameStyle, softWrap = false, maxLines = 1)
+  val modsText = if (e.rank == MonsterRank.RARE) e.mods.joinToString(" · ") { it.displayName } else ""
+  val modsLayout = if (modsText.isEmpty()) null else tm.measure(modsText, TextStyle(color = Color(0xFFE8DCC0), fontSize = 9.sp, fontWeight = FontWeight.Bold), softWrap = false, maxLines = 1)
+  val barTop = c.y - r * 2.4f - u * 0.1f
+  val h = name.size.height + (modsLayout?.size?.height ?: 0)
+  val w = maxOf(name.size.width, modsLayout?.size?.width ?: 0)
+  val tl = Offset(c.x - w / 2f, barTop - h - u * 0.08f)
+  drawRoundRect(Color(0xCC120C06), tl - Offset(5f, 2f), Size(w + 10f, h + 4f), androidx.compose.ui.geometry.CornerRadius(6f, 6f))
+  drawRoundRect(color.copy(alpha = 0.7f), tl - Offset(5f, 2f), Size(w + 10f, h + 4f), androidx.compose.ui.geometry.CornerRadius(6f, 6f), style = Stroke(1.5f))
+  drawText(name, topLeft = Offset(c.x - name.size.width / 2f, tl.y))
+  if (modsLayout != null) drawText(modsLayout, topLeft = Offset(c.x - modsLayout.size.width / 2f, tl.y + name.size.height))
+}
+
+private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
+  val u = cam.unit
+  val c = cam.s(h.pos)
+  val r = h.radius * u
+  when (h.kind) {
+    HazardKind.FLAME_TRAIL -> {
+      val fade = (h.timeLeft / h.total).coerceIn(0f, 1f)
+      drawCircle(Color(0xFFFF5A1A).copy(alpha = 0.35f * fade), r, c)
+      drawFlame(c + Offset(0f, r * 0.3f), r * 1.2f * (0.5f + 0.5f * fade), time + h.pos.x)
+    }
+    HazardKind.MOLTEN_NOVA -> {
+      val p = h.progress
+      drawCircle(Color(0xFFFF6A1A).copy(alpha = 0.18f + 0.3f * p), r, c)
+      drawCircle(Color(0xFFFFB03A).copy(alpha = 0.5f), r * p, c)
+      drawCircle(Color(0xFFFF8A2A), r, c, style = Stroke(u * 0.07f))
+    }
+    HazardKind.ARCANE_ORB -> {
+      val pulse = 1f + 0.15f * sin(time * 9f)
+      drawGlow(c + Offset(0f, -u * 0.4f), r * 1.6f, Color(0xFF9C7BFF), 0.5f)
+      drawCircle(Color(0xFF9C7BFF).copy(alpha = 0.22f), r, c, style = Stroke(u * 0.04f))
+      drawCircle(Color(0xFFE6DCFF), u * 0.2f * pulse, c + Offset(0f, -u * 0.4f))
+      drawCircle(Color(0xFF6A48D8), u * 0.2f * pulse, c + Offset(0f, -u * 0.4f), style = Stroke(u * 0.05f))
+    }
+  }
+}
+
+/** A crafting orb lying on the ground: a glowing bauble in the orb's colour. */
+private fun DrawScope.drawOrbDrop(c: Offset, u: Float, color: Color, time: Float) {
+  val bob = sin(time * 3f) * u * 0.05f
+  val p = c + Offset(0f, -u * 0.2f + bob)
+  drawGlow(p, u * 0.55f, color, 0.45f)
+  drawCircle(color, u * 0.16f, p)
+  drawCircle(Palette.Ink, u * 0.16f, p, style = Stroke(u * 0.035f))
+  drawCircle(Color.White.copy(alpha = 0.75f), u * 0.05f, p + Offset(-u * 0.05f, -u * 0.06f))
+}
+
+/** An Ancient Waystone: a tall carved monolith whose runes glow cyan once attuned. */
+private fun DrawScope.drawWaystone(c: Offset, u: Float, ink: Stroke, time: Float, attuned: Boolean) {
+  shadow(c, u * 0.7f)
+  val glow = if (attuned) Color(0xFF5FE8FF) else Color(0xFF7A8A90)
+  if (attuned) drawGlow(c + Offset(0f, -u * 1.1f), u * 1.6f, glow, 0.25f + 0.08f * sin(time * 2.5f))
+  // Base slab
+  drawRect(Color(0xFF6E6A66), Offset(c.x - u * 0.6f, c.y - u * 0.25f), Size(u * 1.2f, u * 0.3f))
+  drawRect(Palette.Ink, Offset(c.x - u * 0.6f, c.y - u * 0.25f), Size(u * 1.2f, u * 0.3f), style = ink)
+  val stone = Path().apply {
+    moveTo(c.x - u * 0.38f, c.y - u * 0.2f); lineTo(c.x - u * 0.3f, c.y - u * 2.0f); lineTo(c.x, c.y - u * 2.35f)
+    lineTo(c.x + u * 0.3f, c.y - u * 2.0f); lineTo(c.x + u * 0.38f, c.y - u * 0.2f); close()
+  }
+  drawPath(stone, Color(0xFF8E8A84))
+  drawPath(Path().apply {
+    moveTo(c.x - u * 0.38f, c.y - u * 0.2f); lineTo(c.x - u * 0.3f, c.y - u * 2.0f); lineTo(c.x - u * 0.12f, c.y - u * 2.2f); lineTo(c.x - u * 0.16f, c.y - u * 0.2f); close()
+  }, Color(0xFFA6A29C))
+  drawPath(stone, Palette.Ink, style = ink)
+  // Runes
+  val runeA = if (attuned) 0.75f + 0.25f * sin(time * 3f) else 0.6f
+  for (k in 0 until 4) {
+    val y = c.y - u * (0.55f + k * 0.38f)
+    val rune = Path().apply {
+      moveTo(c.x - u * 0.1f, y); lineTo(c.x, y - u * 0.18f); lineTo(c.x + u * 0.1f, y)
+      if (k % 2 == 0) { moveTo(c.x, y - u * 0.18f); lineTo(c.x, y + u * 0.05f) }
+    }
+    drawPath(rune, glow.copy(alpha = runeA), style = Stroke(u * 0.05f, cap = StrokeCap.Round))
+  }
+  if (attuned) {
+    val a = time * 1.8f
+    drawCircle(glow, u * 0.06f, c + Offset(cos(a) * u * 0.7f, -u * 1.3f + sin(a) * u * 0.25f))
+    drawCircle(glow, u * 0.05f, c + Offset(cos(a + 3.1f) * u * 0.7f, -u * 1.0f + sin(a + 3.1f) * u * 0.25f))
+  }
+}
+
+/** A banded treasure chest; once opened its lid hangs back and it sits dark. */
+private fun DrawScope.drawTreasureChest(c: Offset, u: Float, ink: Stroke, time: Float, opened: Boolean) {
+  shadow(c, u * 0.5f)
+  val w = u * 0.9f
+  val h = u * 0.5f
+  val tl = Offset(c.x - w / 2f, c.y - h)
+  if (!opened) drawGlow(c + Offset(0f, -h), u * 0.8f, Palette.Gold, 0.25f + 0.1f * sin(time * 3.5f))
+  drawRect(Color(0xFF7A4A24), tl, Size(w, h))
+  drawRect(Color(0xFF4A4A52), Offset(tl.x + w * 0.12f, tl.y), Size(w * 0.1f, h))
+  drawRect(Color(0xFF4A4A52), Offset(tl.x + w * 0.78f, tl.y), Size(w * 0.1f, h))
+  drawRect(Palette.Ink, tl, Size(w, h), style = ink)
+  if (opened) {
+    drawRect(Color(0xFF1A100A), Offset(tl.x + u * 0.05f, tl.y - u * 0.06f), Size(w - u * 0.1f, u * 0.1f))
+    val lid = Path().apply { moveTo(tl.x, tl.y); lineTo(tl.x + u * 0.1f, tl.y - h * 0.9f); lineTo(tl.x + w - u * 0.1f, tl.y - h * 0.9f); lineTo(tl.x + w, tl.y); close() }
+    drawPath(lid, Color(0xFF5A3A1E))
+    drawPath(lid, Palette.Ink, style = ink)
+  } else {
+    val lid = Path().apply {
+      moveTo(tl.x, tl.y); lineTo(tl.x + u * 0.04f, tl.y - h * 0.6f)
+      quadraticTo(c.x, tl.y - h * 1.15f, tl.x + w - u * 0.04f, tl.y - h * 0.6f); lineTo(tl.x + w, tl.y); close()
+    }
+    drawPath(lid, Color(0xFF8E5A2C))
+    drawPath(lid, Palette.Ink, style = ink)
+    drawRect(Palette.Gold, Offset(c.x - u * 0.08f, tl.y + h * 0.1f), Size(u * 0.16f, u * 0.18f))
+    drawRect(Palette.Ink, Offset(c.x - u * 0.08f, tl.y + h * 0.1f), Size(u * 0.16f, u * 0.18f), style = Stroke(u * 0.03f))
+  }
+}
+
+/** A swirling lair portal: sickly green for Grimfang's Root-Den, violet for the Ossuary Sanctum. */
+private fun DrawScope.drawPortal(c: Offset, u: Float, ink: Stroke, time: Float, lair: Lair, open: Boolean, big: Boolean) {
+  val s = if (big) 1f else 0.8f
+  val col = if (lair == Lair.ROOT_DEN) Color(0xFF9BD14A) else Color(0xFFB07CFF)
+  val center = c + Offset(0f, -u * 1.0f * s)
+  shadow(c, u * 0.8f * s)
+  // Standing frame: roots or bone
+  val frameCol = if (lair == Lair.ROOT_DEN) Color(0xFF4A2E1C) else Color(0xFFDCD4C0)
+  drawOval(frameCol, Offset(center.x - u * 0.75f * s, center.y - u * 1.0f * s), Size(u * 1.5f * s, u * 2.0f * s))
+  drawOval(Palette.Ink, Offset(center.x - u * 0.75f * s, center.y - u * 1.0f * s), Size(u * 1.5f * s, u * 2.0f * s), style = ink)
+  val inner = if (open) col else Color(0xFF3A3A3A)
+  drawOval(Color(0xFF120A18), Offset(center.x - u * 0.58f * s, center.y - u * 0.82f * s), Size(u * 1.16f * s, u * 1.64f * s))
+  if (open) {
+    drawGlow(center, u * 1.4f * s, col, 0.3f + 0.1f * sin(time * 3f))
+    for (k in 0 until 3) {
+      val a = Math.toDegrees((time * (2.2f + k * 0.6f) + k * 2.1f).toDouble()).toFloat()
+      val rr = u * (0.5f - k * 0.13f) * s
+      drawArc(inner.copy(alpha = 0.85f - k * 0.2f), a, 220f, false, Offset(center.x - rr, center.y - rr * 1.35f), Size(rr * 2f, rr * 2.7f), style = Stroke(u * 0.08f, cap = StrokeCap.Round))
+    }
+  } else {
+    // Sealed: thorny roots or a bone ward across it.
+    for (k in 0 until 3) {
+      val y = center.y - u * 0.4f * s + k * u * 0.4f * s
+      drawLine(if (lair == Lair.ROOT_DEN) Color(0xFF6A3A6A) else Color(0xFFEDE6D2), Offset(center.x - u * 0.6f * s, y), Offset(center.x + u * 0.6f * s, y - u * 0.15f * s), u * 0.09f, StrokeCap.Round)
+    }
+  }
 }

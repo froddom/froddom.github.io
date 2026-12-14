@@ -44,13 +44,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.Blacksmith
+import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.OrbCrafting
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.Slot
+import com.example.froddom.domain.Waystone
 import com.example.froddom.domain.elderDialogue
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.ui.theme.MedievalFont
@@ -299,8 +302,10 @@ fun StashDialog(vm: GameViewModel) {
 }
 
 /**
- * Master Forge-Badger Garrick's anvil: pick any worn or bagged item, then Temper, Imbue or Reforge
- * it for gold + Forge Shards, or Salvage a bagged item into shards.
+ * Master Forge-Badger Garrick's forge, in two tabs. The Anvil: pick any worn or bagged item, then
+ * Temper, Imbue or Reforge it for gold + Forge Shards, or Salvage a bagged item into shards. The
+ * Orb Bench: slot an item and slam Woodland Crafting Orbs into it one at a time, or trade shards
+ * for orbs.
  */
 @Composable
 fun BlacksmithDialog(vm: GameViewModel) {
@@ -308,6 +313,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
   val g = vm.engine ?: return
   val hero = g.hero
   var selectedId by remember { mutableStateOf<Long?>(null) }
+  var bench by remember { mutableStateOf(false) }
   val selected = selectedId?.let { hero.findItem(it) }
   val worn = selected != null && hero.bag.none { it.id == selected.id }
   ModalFrame {
@@ -321,7 +327,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
         SectionTitle("Worn")
         Spacer(Modifier.height(3.dp))
         AdaptiveItemGrid(
-          slots = Slot.entries.size, columns = BAG_COLUMNS, itemAt = { hero.equipment[Slot.entries[it]] },
+          slots = Slot.entries.size, columns = Slot.entries.size, itemAt = { hero.equipment[Slot.entries[it]] },
           isSelected = { hero.equipment[Slot.entries[it]]?.id == selectedId },
           onPick = { selectedId = hero.equipment[Slot.entries[it]]?.id },
           slotAt = { Slot.entries[it] }, modifier = Modifier.fillMaxWidth().weight(1f),
@@ -333,7 +339,16 @@ fun BlacksmithDialog(vm: GameViewModel) {
       }
       SectionBox(Modifier.width(210.dp).fillMaxHeight()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-          if (selected == null) {
+          if (selected == null && bench) {
+            SectionTitle("The Orb Bench")
+            Text(
+              "Slot an item, then slam orbs into it one at a time. Hunt high item-level Normal bases (Tier 3 from iLvl 11): " +
+                "Transmute → Alter until it's good → Regal → Exalt. Chaos rerolls a Rare from scratch.",
+              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            OrbPouchRow(hero.orbs, 14)
+          } else if (selected == null) {
             SectionTitle("The Anvil")
             Text(
               "Pick a piece of gear. Salvage spare items for Forge Shards (◆), then spend shards and gold to make your best gear better.",
@@ -344,9 +359,20 @@ fun BlacksmithDialog(vm: GameViewModel) {
           }
         }
       }
-      SectionBox(Modifier.width(236.dp).fillMaxHeight()) {
-        SectionTitle("Forge")
-        Spacer(Modifier.height(4.dp))
+      SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          TabChip("🔨 Anvil", !bench) { bench = false }
+          TabChip("✦ Orb Bench", bench) { bench = true }
+        }
+        Spacer(Modifier.height(5.dp))
+        if (bench) {
+          Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            CraftOrb.entries.forEach { orb ->
+              OrbCard(orb, selected, hero, onUse = { if (selected != null) vm.craftOrb(selected, orb) }, onBuy = { vm.buyOrb(orb) })
+            }
+          }
+          return@SectionBox
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
           ForgeAction.entries.forEach { action ->
             ForgeActionCard(action, selected, hero) { if (selected != null) vm.forge(selected, action) }
@@ -405,6 +431,143 @@ private fun ForgeActionCard(action: ForgeAction, item: Item?, hero: HeroState, o
       )
       Spacer(Modifier.width(4.dp))
       ParchmentButton(action.displayName, onForge, primary = true, enabled = blocker == null)
+    }
+  }
+}
+
+/** One orb on the bench: icon, name and count; what it does (or why it can't); Use and Buy buttons. */
+@Composable
+private fun OrbCard(orb: CraftOrb, item: Item?, hero: HeroState, onUse: () -> Unit, onBuy: () -> Unit) {
+  val shape = RoundedCornerShape(9.dp)
+  val blocker = if (item == null) "Slot an item first." else OrbCrafting.blocker(orb, item, hero)
+  val color = Color(orb.color)
+  Column(
+    Modifier.fillMaxWidth().clip(shape).background(Color(0xFF3A2814)).border(1.5.dp, if (blocker == null) color else Color(0xFF6B5A40), shape)
+      .padding(horizontal = 7.dp, vertical = 4.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        "${orb.icon} ${orb.displayName}", color = color, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 13.sp,
+        lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+      )
+      Text("×${hero.orbs[orb]}", color = Palette.Parchment, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1, softWrap = false)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        blocker ?: orb.description, color = if (blocker == null) Palette.Parchment else Palette.ParchmentDark, fontSize = 10.sp,
+        lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+      )
+      Spacer(Modifier.width(4.dp))
+      SmallButton("Use", onUse, enabled = blocker == null, primary = true)
+      Spacer(Modifier.width(4.dp))
+      SmallButton("◆${orb.shardPrice}", onBuy, enabled = hero.forgeShards >= orb.shardPrice)
+    }
+  }
+}
+
+@Composable
+private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean, primary: Boolean = false) {
+  val shape = RoundedCornerShape(8.dp)
+  val bg = when {
+    !enabled -> Color(0xFF6E624A)
+    primary -> Palette.Ember
+    else -> Palette.ParchmentDark
+  }
+  Box(
+    Modifier.clip(shape).background(bg).border(1.5.dp, Palette.Ink, shape).clickable(enabled = enabled, onClick = onClick)
+      .padding(horizontal = 8.dp, vertical = 5.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text, color = Palette.Ink.copy(alpha = if (enabled) 1f else 0.55f), fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp,
+      maxLines = 1, softWrap = false,
+    )
+  }
+}
+
+/** The Ancient Waystone menu: every waystone, with Travel for attuned ones and where you stand marked. */
+@Composable
+fun WaystoneDialog(vm: GameViewModel) {
+  @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
+  val g = vm.engine ?: return
+  val hero = g.hero
+  val inLair = g.world.lairAt(g.pos)
+  val here = if (inLair != null) null else Waystone.entries.minByOrNull { g.world.waystonePos(it).dist(g.pos) }
+  Box(
+    Modifier.fillMaxSize().background(Color(0x99000000))
+      .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+      .windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF1E2A30))
+        .border(3.dp, Color(0xFF5FE8FF), RoundedCornerShape(16.dp)).padding(12.dp),
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text(
+            "Ancient Waystone", color = Color(0xFF9FEFFF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 19.sp,
+            lineHeight = 21.sp, maxLines = 1, softWrap = false,
+          )
+          Text(
+            "Touch the runes and name a stone you have attuned. Leaving a lair this way resets its boss.", color = Color(0xFFB8D0D6),
+            fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Spacer(Modifier.width(8.dp))
+        CloseButton(vm::closeModal)
+      }
+      Spacer(Modifier.height(8.dp))
+      if (inLair != null) {
+        Row(
+          Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF3A2E4A))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("↩", color = Palette.Gold, fontSize = 20.sp, maxLines = 1, softWrap = false)
+          Spacer(Modifier.width(8.dp))
+          Column(Modifier.weight(1f)) {
+            Text(
+              "Leave ${inLair.portalName}", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black,
+              fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              "Step back out through the portal. The boss recovers if left alive.", color = Color(0xFFB8D0D6), fontSize = 10.sp,
+              lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Spacer(Modifier.width(8.dp))
+          ParchmentButton("Leave", vm::leaveLair, primary = true)
+        }
+      }
+      Waystone.entries.forEach { w ->
+        val attuned = w in hero.waystones
+        val blocker = Waystone.travelBlocker(hero, w)
+        val isHere = w == here
+        Row(
+          Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (isHere) Color(0xFF2E4A52) else Color(0xFF26343A)).padding(horizontal = 10.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(if (attuned) "◈" else "◇", color = if (attuned) Color(0xFF5FE8FF) else Color(0xFF6A7A80), fontSize = 20.sp, maxLines = 1, softWrap = false)
+          Spacer(Modifier.width(8.dp))
+          Column(Modifier.weight(1f)) {
+            Text(
+              w.displayName, color = if (attuned) Palette.Parchment else Color(0xFF8A9AA0), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
+              fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              if (attuned) w.region else "Undiscovered: walk up to this waystone to attune it.", color = Color(0xFFB8D0D6), fontSize = 10.sp,
+              lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Spacer(Modifier.width(8.dp))
+          when {
+            isHere -> Text("You are here", color = Color(0xFF9FEFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            else -> ParchmentButton("Travel", { vm.travel(w) }, primary = true, enabled = blocker == null)
+          }
+        }
+      }
     }
   }
 }

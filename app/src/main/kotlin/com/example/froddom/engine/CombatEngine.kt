@@ -15,6 +15,8 @@ object CombatEngine {
   const val CRIT_MULTIPLIER = 1.75f
   const val MAX_MITIGATION = 0.75f
   const val MAX_CRIT = 75
+  /** Block Chance cap, in percent: a blocked hit deals no damage. */
+  const val MAX_BLOCK = 60
   const val AEGIS_DAMAGE_TAKEN = 0.65f
   const val AEGIS_REFLECT = 0.5f
 

@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.froddom.data.HeroRepository
 import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroClass
@@ -21,7 +22,9 @@ import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
+import com.example.froddom.domain.Waystone
 import com.example.froddom.engine.GameEngine
+import com.example.froddom.engine.MonsterRank
 import com.example.froddom.engine.GameEvent
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.Vec2
@@ -35,7 +38,7 @@ import kotlinx.coroutines.launch
 
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
-enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH }
+enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE }
 
 enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest") }
 
@@ -78,8 +81,12 @@ data class HudState(
   val abbeyQuest: AbbeyQuestState = AbbeyQuestState(),
   val bossName: String? = null,
   val bossHpPct: Int? = null,
+  /** The tracked foe is a Named Rare champion (gold bar) rather than a boss. */
+  val bossIsRare: Boolean = false,
+  val bossMods: String? = null,
   val dead: Boolean = false,
   val aegis: Boolean = false,
+  val chilled: Boolean = false,
 )
 
 /**
@@ -222,10 +229,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
       zone = g.zone,
       quest = h.quest,
       abbeyQuest = h.abbeyQuest,
-      bossName = boss?.type?.displayName,
-      bossHpPct = boss?.let { (it.hp * 100 / it.type.maxHp).roundToInt().coerceAtLeast(1) },
+      bossName = boss?.displayName,
+      bossHpPct = boss?.let { (it.hp * 100 / it.maxHp).roundToInt().coerceAtLeast(1) },
+      bossIsRare = boss?.rank == MonsterRank.RARE,
+      bossMods = boss?.takeIf { it.mods.isNotEmpty() }?.mods?.joinToString(" · ") { it.displayName },
       dead = g.heroDead,
       aegis = g.aegisTimer > 0f,
+      chilled = g.chilled,
     )
   }
 
@@ -244,12 +254,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             NpcKind.QUARTERMASTER -> Modal.MERCHANT
             NpcKind.STASH -> Modal.STASH
             NpcKind.BLACKSMITH -> Modal.BLACKSMITH
+            NpcKind.WAYSTONE, NpcKind.LAIR_EXIT -> Modal.WAYSTONE
             else -> null
           }
           if (modal != null) _state.update { it.copy(modal = modal) }
         }
         GameEvent.HeroDied -> toast("You have fallen... Oakhaven's fire calls you back.", 0xFFE0453A)
         is GameEvent.BossSlain -> toast("${e.type.displayName} is slain!", 0xFFFF8C1A)
+        is GameEvent.ChampionSlain -> toast("Champion slain: ${e.name}!", 0xFFFFD23A)
+        is GameEvent.WaystoneAttuned -> toast("Ancient Waystone attuned: ${e.waystone.displayName}", 0xFF7FE6FF)
       }
     }
   }
@@ -336,6 +349,39 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
     is ForgeResult.Failure -> { toast(r.reason); null }
     null -> null
+  }
+
+  /** Slams one Crafting Orb into [item] at the Orb Bench; returns the crafted item on success. */
+  fun craftOrb(item: Item, orb: CraftOrb): Item? = when (val r = engine?.craftOrb(item, orb)) {
+    is ForgeResult.Success -> {
+      toast("${orb.displayName}: ${r.item.name}", r.item.rarity.color)
+      r.item
+    }
+    is ForgeResult.Failure -> { toast(r.reason); null }
+    null -> null
+  }
+
+  fun buyOrb(orb: CraftOrb) {
+    if (engine?.buyOrb(orb) == true) toast("Bought ${orb.displayName} for ◆${orb.shardPrice}", orb.color)
+    else toast("Not enough Forge Shards (need ${orb.shardPrice}).")
+  }
+
+  /** From a lair's exit stone, back to the lair's portal (the lair resets). */
+  fun leaveLair() {
+    val g = engine ?: return
+    val lair = g.world.lairAt(g.pos) ?: return
+    if (g.leaveLair(lair)) _state.update { it.copy(modal = Modal.NONE) }
+  }
+
+  /** Warps to an attuned Ancient Waystone and closes the waystone menu. */
+  fun travel(to: Waystone) {
+    val g = engine ?: return
+    if (g.travel(to)) {
+      _state.update { it.copy(modal = Modal.NONE) }
+      saveNow()
+    } else {
+      drainEvents(g)
+    }
   }
 
   fun deposit(item: Item) {

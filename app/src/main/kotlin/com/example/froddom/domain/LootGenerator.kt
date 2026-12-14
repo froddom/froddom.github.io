@@ -3,8 +3,12 @@ package com.example.froddom.domain
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-/** A gear base: the plain item a roll starts from. */
-data class ItemBase(val name: String, val slot: Slot, val implicit: (Int) -> Stats)
+/**
+ * A gear base: the plain item a roll starts from. [tier] 1–3 bases unlock at item level
+ * [minLevel] and carry bigger implicits, so a high-iLvl Normal (white) base is worth crafting on.
+ * Base names are persisted ([Item.baseName]): never rename one.
+ */
+data class ItemBase(val name: String, val slot: Slot, val tier: Int, val minLevel: Int, val implicit: (Int) -> Stats)
 
 /**
  * Rolls random gear, Diablo-style: pick a base for a slot, pick a rarity, then roll that rarity's
@@ -20,14 +24,44 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   /** A uniformly random int in [from, until), from the injected [Random]. */
   fun nextInt(from: Int, until: Int): Int = random.nextInt(from, until)
+  fun nextFloat(): Float = random.nextFloat()
 
   fun roll(itemLevel: Int, minRarity: Rarity = Rarity.NORMAL, slot: Slot? = null, magicFind: Int = 0): Item {
     val rarity = maxOf(rollRarity(magicFind), minRarity)
-    val base = (if (slot != null) BASES.filter { it.slot == slot } else BASES).random(random)
-    return build(base, rarity, itemLevel.coerceAtLeast(1))
+    val level = itemLevel.coerceAtLeast(1)
+    val base = basesFor(level, slot).random(random)
+    return build(base, rarity, level)
   }
 
-  /** Rarity odds before magic find: 60% Normal, 28% Magic, 10% Rare, 2% Relic. */
+  /**
+   * A Normal crafting base: a white item of the best base tier [itemLevel] allows, for orb crafting.
+   * Champions drop these a couple of levels above the area.
+   */
+  fun rollBase(itemLevel: Int, slot: Slot? = null): Item {
+    val level = itemLevel.coerceAtLeast(1)
+    val eligible = basesFor(level, slot)
+    val top = eligible.maxOf { it.tier }
+    return build(eligible.filter { it.tier == top }.random(random), Rarity.NORMAL, level)
+  }
+
+  /** A green Set piece: a random piece of [set] (or of any set), its fixed affixes rolled for [itemLevel]. */
+  fun rollSetItem(itemLevel: Int, set: ItemSet? = null): Item {
+    val s = set ?: ItemSet.entries.random(random)
+    val piece = s.pieces.random(random)
+    return setItem(piece, itemLevel)
+  }
+
+  fun setItem(piece: SetPiece, itemLevel: Int): Item {
+    val level = itemLevel.coerceAtLeast(1)
+    val base = BASES.first { it.name == piece.baseName }
+    val affixes = piece.affixes.map { t ->
+      val v = (affixMid(t, level) * ItemSet.AFFIX_BOOST * (0.9f + random.nextFloat() * 0.2f)).roundToInt().coerceAtLeast(1)
+      Affix(t, v)
+    }
+    return Item(nextId++, piece.name, piece.slot, Rarity.SET, level, base.implicit(level), affixes, base.name)
+  }
+
+  /** Rarity odds before magic find: 60% Normal, 28% Magic, 10% Rare, 2% Relic. Never Set. */
   fun rollRarity(magicFind: Int = 0): Rarity {
     val r = random.nextInt(100) - magicFind
     return when {
@@ -40,18 +74,22 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   private fun build(base: ItemBase, rarity: Rarity, level: Int): Item {
     val count = random.nextInt(rarity.minAffixes, rarity.maxAffixes + 1)
-    val pool = AffixType.entries.shuffled(random)
-    val affixes = pool.take(count).map { type -> Affix(type, rollValue(type, level, rarity)) }
+    val affixes = rollAffixes(count, level, rarity)
     return Item(
       id = nextId++,
-      name = nameFor(base, rarity, affixes),
+      name = nameFor(base.name, rarity, affixes),
       slot = base.slot,
       rarity = rarity,
       itemLevel = level,
       implicit = base.implicit(level),
       affixes = affixes,
+      baseName = base.name,
     )
   }
+
+  /** [count] affixes of distinct random types, rolled for [level] and [rarity]. */
+  fun rollAffixes(count: Int, level: Int, rarity: Rarity): List<Affix> =
+    AffixType.entries.shuffled(random).take(count).map { type -> Affix(type, rollValue(type, level, rarity)) }
 
   /** One affix of [type], rolled for [level] and [rarity]. */
   fun rollAffix(type: AffixType, level: Int, rarity: Rarity): Affix = Affix(type, rollValue(type, level, rarity))
@@ -69,41 +107,101 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     return rolled.roundToInt().coerceAtLeast(1)
   }
 
-  private fun nameFor(base: ItemBase, rarity: Rarity, affixes: List<Affix>): String = when (rarity) {
-    Rarity.NORMAL -> base.name
-    Rarity.MAGIC -> buildString {
-      val first = affixes.getOrNull(0)
-      val second = affixes.getOrNull(1)
-      if (first != null) append(first.type.prefix).append(' ')
-      append(base.name)
-      if (second != null) append(' ').append(second.type.suffix)
-    }
+  private fun basesFor(level: Int, slot: Slot?): List<ItemBase> =
+    BASES.filter { it.minLevel <= level && (slot == null || it.slot == slot) }
+
+  private fun nameFor(baseName: String, rarity: Rarity, affixes: List<Affix>): String = when (rarity) {
+    Rarity.NORMAL -> baseName
+    Rarity.MAGIC -> magicName(baseName, affixes)
     Rarity.RARE -> rareName()
     Rarity.RELIC -> RELIC_NAMES.random(random)
+    Rarity.SET -> baseName
   }
 
   companion object {
-    val BASES = listOf(
-      ItemBase("Oak Cudgel", Slot.MAIN_HAND) { Stats(flatDamage = 3 + it) },
-      ItemBase("Thorn Sword", Slot.MAIN_HAND) { Stats(flatDamage = 2 + it, attackSpeedPct = 5) },
-      ItemBase("Willow Wand", Slot.MAIN_HAND) { Stats(flatDamage = 2 + it, castSpeedPct = 5) },
-      ItemBase("Acorn Buckler", Slot.OFF_HAND) { Stats(armour = 6 + 2 * it) },
-      ItemBase("Toadstool Tome", Slot.OFF_HAND) { Stats(maxMana = 10 + 3 * it) },
-      ItemBase("Quilted Gambeson", Slot.CHEST) { Stats(armour = 8 + 2 * it, maxHp = 5 + it) },
-      ItemBase("Rabbit-Hide Robe", Slot.CHEST) { Stats(maxMana = 12 + 2 * it, armour = 3 + it) },
-      ItemBase("Hobnail Boots", Slot.BOOTS) { Stats(armour = 3 + it, moveSpeedPct = 4) },
-      ItemBase("Mossy Sandals", Slot.BOOTS) { Stats(moveSpeedPct = 8) },
-      ItemBase("Copper Band", Slot.RING) { Stats(maxHp = 5 + it) },
-      ItemBase("Hazelnut Ring", Slot.RING) { Stats(maxMana = 5 + it) },
-      ItemBase("Bone Charm", Slot.AMULET) { Stats(critChance = 2) },
-      ItemBase("Acorn Locket", Slot.AMULET) { Stats(spellPowerPct = 5) },
-    )
+    /** "Keen Oak Cudgel of the Hare": first affix as prefix, second as suffix. */
+    fun magicName(baseName: String, affixes: List<Affix>): String = buildString {
+      val first = affixes.getOrNull(0)
+      val second = affixes.getOrNull(1)
+      if (first != null) append(first.type.prefix).append(' ')
+      append(baseName)
+      if (second != null) append(' ').append(second.type.suffix)
+    }
+
+    /** Item levels at which tier 2 and tier 3 bases start dropping. */
+    const val TIER2_LEVEL = 6
+    const val TIER3_LEVEL = 11
+
     /**
-     * The base an item was rolled from, recovered from its slot and implicit stats (items don't
-     * store their base). Null for items whose implicit matches no base, e.g. hand-made test items.
+     * Every base. The tier-1 bases keep their Session 1 implicits (old saves are matched on them),
+     * except that shields now also carry Block Chance.
      */
-    fun baseOf(item: Item): ItemBase? =
-      BASES.firstOrNull { it.slot == item.slot && it.implicit(item.itemLevel) == item.implicit }
+    val BASES = listOf(
+      // ---- Main hand: maces/cudgels hit hardest, swords swing fastest, wands cast fastest ----
+      ItemBase("Oak Cudgel", Slot.MAIN_HAND, 1, 1) { Stats(flatDamage = 3 + it) },
+      ItemBase("Thorn Sword", Slot.MAIN_HAND, 1, 1) { Stats(flatDamage = 2 + it, attackSpeedPct = 5) },
+      ItemBase("Willow Wand", Slot.MAIN_HAND, 1, 1) { Stats(flatDamage = 2 + it, castSpeedPct = 5) },
+      ItemBase("Ironbark Mace", Slot.MAIN_HAND, 2, TIER2_LEVEL) { Stats(flatDamage = 6 + it + it / 2) },
+      ItemBase("Briar Rapier", Slot.MAIN_HAND, 2, TIER2_LEVEL) { Stats(flatDamage = 4 + it, attackSpeedPct = 10) },
+      ItemBase("Hazel Wand", Slot.MAIN_HAND, 2, TIER2_LEVEL) { Stats(flatDamage = 3 + it, castSpeedPct = 10, spellPowerPct = 5) },
+      ItemBase("Heartwood Maul", Slot.MAIN_HAND, 3, TIER3_LEVEL) { Stats(flatDamage = 10 + 2 * it) },
+      ItemBase("Moonsteel Sabre", Slot.MAIN_HAND, 3, TIER3_LEVEL) { Stats(flatDamage = 6 + it + it / 2, attackSpeedPct = 15) },
+      ItemBase("Elderwood Wand", Slot.MAIN_HAND, 3, TIER3_LEVEL) { Stats(flatDamage = 4 + it, castSpeedPct = 15, spellPowerPct = 12) },
+      // ---- Off hand: shields block, tomes deepen the mana well ----
+      ItemBase("Acorn Buckler", Slot.OFF_HAND, 1, 1) { Stats(armour = 6 + 2 * it, blockChance = 5) },
+      ItemBase("Toadstool Tome", Slot.OFF_HAND, 1, 1) { Stats(maxMana = 10 + 3 * it) },
+      ItemBase("Oak Kite Shield", Slot.OFF_HAND, 2, TIER2_LEVEL) { Stats(armour = 10 + 3 * it, blockChance = 10) },
+      ItemBase("Mushroom Grimoire", Slot.OFF_HAND, 2, TIER2_LEVEL) { Stats(maxMana = 15 + 4 * it, spellPowerPct = 8) },
+      ItemBase("Tower of Bark", Slot.OFF_HAND, 3, TIER3_LEVEL) { Stats(armour = 16 + 4 * it, blockChance = 15) },
+      ItemBase("Starbound Codex", Slot.OFF_HAND, 3, TIER3_LEVEL) { Stats(maxMana = 20 + 5 * it, spellPowerPct = 15) },
+      // ---- Chest ----
+      ItemBase("Quilted Gambeson", Slot.CHEST, 1, 1) { Stats(armour = 8 + 2 * it, maxHp = 5 + it) },
+      ItemBase("Rabbit-Hide Robe", Slot.CHEST, 1, 1) { Stats(maxMana = 12 + 2 * it, armour = 3 + it) },
+      ItemBase("Chainmoss Hauberk", Slot.CHEST, 2, TIER2_LEVEL) { Stats(armour = 14 + 3 * it, maxHp = 10 + 2 * it) },
+      ItemBase("Owlfeather Robe", Slot.CHEST, 2, TIER2_LEVEL) { Stats(maxMana = 20 + 3 * it, armour = 5 + it, castSpeedPct = 5) },
+      ItemBase("Ironbark Plate", Slot.CHEST, 3, TIER3_LEVEL) { Stats(armour = 22 + 4 * it, maxHp = 20 + 3 * it) },
+      ItemBase("Midnight Vestments", Slot.CHEST, 3, TIER3_LEVEL) { Stats(maxMana = 30 + 4 * it, armour = 8 + it, spellPowerPct = 10) },
+      // ---- Boots: Move Speed implicits ----
+      ItemBase("Hobnail Boots", Slot.BOOTS, 1, 1) { Stats(armour = 3 + it, moveSpeedPct = 4) },
+      ItemBase("Mossy Sandals", Slot.BOOTS, 1, 1) { Stats(moveSpeedPct = 8) },
+      ItemBase("Hare-Hide Boots", Slot.BOOTS, 2, TIER2_LEVEL) { Stats(moveSpeedPct = 12, armour = 2 + it / 2) },
+      ItemBase("Bramble Greaves", Slot.BOOTS, 2, TIER2_LEVEL) { Stats(armour = 8 + 2 * it, moveSpeedPct = 6) },
+      ItemBase("Windrunner Boots", Slot.BOOTS, 3, TIER3_LEVEL) { Stats(moveSpeedPct = 16, armour = 4 + it / 2) },
+      ItemBase("Ironroot Sabatons", Slot.BOOTS, 3, TIER3_LEVEL) { Stats(armour = 14 + 3 * it, moveSpeedPct = 8) },
+      // ---- Rings ----
+      ItemBase("Copper Band", Slot.RING, 1, 1) { Stats(maxHp = 5 + it) },
+      ItemBase("Hazelnut Ring", Slot.RING, 1, 1) { Stats(maxMana = 5 + it) },
+      ItemBase("Silver Acorn Ring", Slot.RING, 2, TIER2_LEVEL) { Stats(critChance = 4, maxHp = 5 + it) },
+      ItemBase("Amber Ring", Slot.RING, 2, TIER2_LEVEL) { Stats(lifeOnHit = 2, maxMana = 5 + it) },
+      ItemBase("Moonstone Ring", Slot.RING, 3, TIER3_LEVEL) { Stats(critChance = 6, castSpeedPct = 6) },
+      ItemBase("Gold Signet", Slot.RING, 3, TIER3_LEVEL) { Stats(damagePct = 10, maxHp = 10 + it) },
+      // ---- Amulets ----
+      ItemBase("Bone Charm", Slot.AMULET, 1, 1) { Stats(critChance = 2) },
+      ItemBase("Acorn Locket", Slot.AMULET, 1, 1) { Stats(spellPowerPct = 5) },
+      ItemBase("Amber Talisman", Slot.AMULET, 2, TIER2_LEVEL) { Stats(damagePct = 8) },
+      ItemBase("Owl Pendant", Slot.AMULET, 2, TIER2_LEVEL) { Stats(spellPowerPct = 12) },
+      ItemBase("Heartwood Torc", Slot.AMULET, 3, TIER3_LEVEL) { Stats(damagePct = 15, maxHp = 15 + it) },
+      ItemBase("Starlight Pendant", Slot.AMULET, 3, TIER3_LEVEL) { Stats(spellPowerPct = 20, critChance = 3) },
+      // ---- Head (Session 3) ----
+      ItemBase("Wool Hood", Slot.HEAD, 1, 1) { Stats(maxHp = 4 + it, maxMana = 4 + it) },
+      ItemBase("Acorn Cap Helm", Slot.HEAD, 1, 1) { Stats(armour = 4 + 2 * it) },
+      ItemBase("Iron Pot Helm", Slot.HEAD, 2, TIER2_LEVEL) { Stats(armour = 8 + 3 * it, maxHp = 5 + it) },
+      ItemBase("Owl-Feather Cowl", Slot.HEAD, 2, TIER2_LEVEL) { Stats(maxMana = 10 + 2 * it, castSpeedPct = 6) },
+      ItemBase("Ironbark Helm", Slot.HEAD, 3, TIER3_LEVEL) { Stats(armour = 14 + 4 * it, maxHp = 10 + 2 * it) },
+      ItemBase("Starweave Circlet", Slot.HEAD, 3, TIER3_LEVEL) { Stats(maxMana = 20 + 3 * it, spellPowerPct = 12, critChance = 3) },
+    )
+
+    private val baseByName = BASES.associateBy { it.name }
+
+    fun base(name: String): ItemBase? = baseByName[name]
+
+    /**
+     * The base an item was rolled from: by [Item.baseName], or for pre-Session-3 items (no stored
+     * base) recovered from its slot and implicit stats, ignoring the Block Chance shields gained
+     * later. Null for items whose implicit matches no base, e.g. hand-made test items.
+     */
+    fun baseOf(item: Item): ItemBase? = baseByName[item.baseName]
+      ?: BASES.firstOrNull { it.slot == item.slot && it.implicit(item.itemLevel).copy(blockChance = 0) == item.implicit.copy(blockChance = 0) }
 
     /** The middle of an affix's roll range at [level], before spread and the Relic bonus. */
     fun affixMid(type: AffixType, level: Int): Float = type.min + type.perLevel * level

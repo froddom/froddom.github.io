@@ -109,5 +109,5 @@ object Blacksmith {
     return hero.copy(bag = hero.bag.filterNot { it.id == itemId }, forgeShards = hero.forgeShards + shards) to shards
   }
 
-  private val SALVAGE_BASE = mapOf(Rarity.NORMAL to 1, Rarity.MAGIC to 3, Rarity.RARE to 6, Rarity.RELIC to 12)
+  private val SALVAGE_BASE = mapOf(Rarity.NORMAL to 1, Rarity.MAGIC to 3, Rarity.RARE to 6, Rarity.RELIC to 12, Rarity.SET to 10)
 }

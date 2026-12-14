@@ -1,0 +1,29 @@
+package com.example.froddom.domain
+
+/**
+ * The Ancient Waystones: fast-travel stones. A stone is attuned (unlocked) the first time the hero
+ * walks up to it; Oakhaven's is attuned from the start. Using any attuned stone warps the hero to
+ * any other attuned one. Enum names are persisted in [HeroState.waystones].
+ */
+enum class Waystone(val displayName: String, val region: String) {
+  OAKHAVEN("Oakhaven Watch", "Town square, by the Elder's lanterns"),
+  BRIAR_HOLLOW("Briar Hollow", "Bramble clearing, near Grimfang's thorn ring"),
+  SUNKEN_ABBEY("Sunken Abbey Crypts", "Entrance hall, under the stairs"),
+  ;
+
+  companion object {
+    val DEFAULT: Set<Waystone> = setOf(OAKHAVEN)
+
+    fun decode(s: String?): Set<Waystone> =
+      DEFAULT + s.orEmpty().split(",").mapNotNull { id -> entries.firstOrNull { it.name == id } }
+
+    fun encode(set: Set<Waystone>): String = entries.filter { it in set }.joinToString(",") { it.name }
+
+    /** Why the hero can't warp to [to] right now, or null if they can. */
+    fun travelBlocker(hero: HeroState, to: Waystone): String? = when {
+      to !in hero.waystones -> "${to.displayName}'s waystone is not attuned yet: find it first."
+      to == SUNKEN_ABBEY && !hero.cryptUnlocked -> "The Abbey's waystone lies behind the sealed crypt door."
+      else -> null
+    }
+  }
+}

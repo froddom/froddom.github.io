@@ -12,8 +12,9 @@ package com.example.froddom.domain
  * item=<slot|bag>;id;slot;rarity;ilvl;name;implicit;affix:val,affix:val
  * ```
  *
- * Session 2 added keys to v1 without a version bump (`shards=`, `quest2=`): every key is optional
- * and defaults sensibly, so original saves load unchanged. The shared stash is its own `stash1`
+ * Session 2 added keys to v1 without a version bump (`shards=`, `quest2=`), and Session 3 added
+ * `orbs=`, `waystones=`, a 12th stat (Block Chance) and an 8th item field (the base name): every
+ * key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
@@ -32,6 +33,8 @@ object SaveCodec {
     appendLine("nextItemId=${s.nextItemId}")
     appendLine("shards=${s.forgeShards}")
     appendLine("quest2=${s.abbeyQuest.stage.name},${s.abbeyQuest.cryptKills},${s.abbeyQuest.abbotSlain}")
+    appendLine("orbs=${s.orbs.encode()}")
+    appendLine("waystones=${Waystone.encode(s.waystones)}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
   }
@@ -75,6 +78,8 @@ object SaveCodec {
       nextItemId = kv["nextItemId"]?.toLong() ?: ((worn + bag).maxOfOrNull { it.id } ?: 0L) + 1,
       forgeShards = (kv["shards"]?.toInt() ?: 0).coerceAtLeast(0),
       abbeyQuest = quest2,
+      orbs = OrbPouch.decode(kv["orbs"]),
+      waystones = Waystone.decode(kv["waystones"]),
     )
   }.getOrNull()
 
@@ -96,7 +101,7 @@ object SaveCodec {
 
   private fun item(i: Item): String = listOf(
     i.id.toString(), i.slot.name, i.rarity.name, i.itemLevel.toString(), esc(i.name),
-    statsToString(i.implicit), i.affixes.joinToString(",") { "${it.type.name}:${it.value}" },
+    statsToString(i.implicit), i.affixes.joinToString(",") { "${it.type.name}:${it.value}" }, esc(i.baseName),
   ).joinToString(";")
 
   private fun parseItem(s: String): Item? = runCatching {
@@ -111,6 +116,7 @@ object SaveCodec {
       affixes = p.getOrNull(6).orEmpty().split(",").filter { it.isNotEmpty() }.map {
         Affix(AffixType.valueOf(it.substringBefore(':')), it.substringAfter(':').toInt())
       },
+      baseName = unesc(p.getOrNull(7).orEmpty()),
     )
   }.getOrNull()
 
@@ -118,7 +124,8 @@ object SaveCodec {
 
   private fun statsFromString(s: String): Stats {
     val v = s.split(",").map { it.toInt() }
-    return Stats(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10])
+    fun at(i: Int) = v.getOrElse(i) { 0 } // Session 1–2 saves have 11 values (no Block Chance)
+    return Stats(at(0), at(1), at(2), at(3), at(4), at(5), at(6), at(7), at(8), at(9), at(10), at(11))
   }
 
   private fun esc(s: String) = s.replace("%", "%25").replace(";", "%3B").replace("\n", "%0A").replace(",", "%2C")

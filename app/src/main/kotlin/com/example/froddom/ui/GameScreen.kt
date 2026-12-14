@@ -99,7 +99,7 @@ fun GameScreen(vm: GameViewModel) {
       CenterTracker(hud, Modifier.align(Alignment.TopCenter))
       TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd))
       ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
-      Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = if (hud.bossHpPct != null) 116.dp else 78.dp))
+      Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
     }
 
     ZoneBanner(state.banner, state.bannerId, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
@@ -116,6 +116,7 @@ fun GameScreen(vm: GameViewModel) {
       Modal.MERCHANT -> MerchantDialog(vm)
       Modal.STASH -> StashDialog(vm)
       Modal.BLACKSMITH -> BlacksmithDialog(vm)
+      Modal.WAYSTONE -> WaystoneDialog(vm)
       Modal.NONE -> Unit
     }
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, onResume = vm::resume, onExit = vm::exitToTitle)
@@ -208,10 +209,16 @@ private fun CenterTracker(hud: HudState, modifier: Modifier) {
     if (boss != null) {
       Spacer(Modifier.height(4.dp))
       Text(
-        hud.bossName.orEmpty(), color = Color(0xFFFF8C1A), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
-        fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
+        hud.bossName.orEmpty(), color = if (hud.bossIsRare) Color(0xFFFFD23A) else Color(0xFFFF8C1A), fontFamily = MedievalFont,
+        fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
       )
-      StatBar(boss, 100, Color(0xFF9B3AB0), null, 8, Modifier.width(240.dp))
+      if (hud.bossMods != null) {
+        Text(
+          hud.bossMods, color = Palette.Parchment, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+          softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+      }
+      StatBar(boss, 100, if (hud.bossIsRare) Color(0xFFC89A1A) else Color(0xFF9B3AB0), null, 8, Modifier.width(240.dp))
     }
   }
 }

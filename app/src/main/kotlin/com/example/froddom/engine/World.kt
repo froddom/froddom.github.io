@@ -1,15 +1,59 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.Waystone
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-enum class Zone(val displayName: String, val safe: Boolean) {
+enum class Zone(val displayName: String, val safe: Boolean, val underground: Boolean = false) {
   OAKHAVEN_WATCH("Oakhaven Watch", true),
   BRIAR_HOLLOW("Briar Hollow", false),
-  SUNKEN_CRYPTS("Sunken Abbey Crypts", false),
+  SUNKEN_CRYPTS("Sunken Abbey Crypts", false, underground = true),
+  ROOT_DEN("Grimfang's Root-Den", false, underground = true),
+  OSSUARY_SANCTUM("The Ossuary Sanctum", false, underground = true),
+}
+
+/**
+ * The two Boss Lairs: sealed arenas each holding one boss, reached through a portal at the end of
+ * their region. [bossType] lives there and nowhere else.
+ */
+enum class Lair(val zone: Zone, val bossType: EnemyType, val portalName: String) {
+  ROOT_DEN(Zone.ROOT_DEN, EnemyType.GRIMFANG, "Grimfang's Root-Den"),
+  OSSUARY_SANCTUM(Zone.OSSUARY_SANCTUM, EnemyType.ABBOT_HOLLOWBONE, "The Ossuary Sanctum"),
+}
+
+/**
+ * A lair's geometry (tile-local x from [originX]): an antechamber with the exit portal, a short
+ * corridor whose gate tiles seal during the fight, and the boss arena east of it.
+ */
+class LairLayout(val lair: Lair, val originX: Float, val returnPoint: Vec2) {
+  val arrival = Vec2(originX + 4.5f, 20f)
+  val exit = Vec2(originX + 2f, 20f)
+  val bossHome = Vec2(originX + 20f, 20f)
+  val arenaCenter = Vec2(originX + 19.5f, 20f)
+  /** The gate: tiles x in [gateX, gateX + 1), y in [19, 21). */
+  val gateX = originX.toInt() + 10
+  val gateTop = 19
+  val gateBottom = 21
+
+  fun isGateTile(ix: Int, iy: Int) = ix == gateX && iy in gateTop until gateBottom
+
+  /** Past the corridor and into the arena (the gate can close behind the hero without touching them). */
+  fun inArena(p: Vec2) = p.x >= originX + ARENA_ENTRY && p.x < originX + LAIR_W
+
+  /** Lair-local tile rooms [left, right) × [top, bottom). */
+  val rooms: List<IntArray> = listOf(
+    intArrayOf(1, 15, 9, 25),   // antechamber
+    intArrayOf(9, 19, 12, 21),  // gate corridor
+    intArrayOf(12, 11, 27, 29), // arena
+  )
+
+  companion object {
+    const val LAIR_W = 28f
+    const val ARENA_ENTRY = 12.6f
+  }
 }
 
 enum class ObstacleKind { TREE, PINE, ROCK, BUSH, TENT, STALL, THORNS, COTTAGE, LANTERN, FORGE, PILLAR, GRAVESTONE, WELL }
@@ -31,9 +75,17 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   BLACKSMITH("Master Forge-Badger Garrick", "Forge"),
   CRYPT_ENTRANCE("Sunken Abbey", "Enter", 0.5f),
   CRYPT_EXIT("Stairs to Briar Hollow", "Ascend", 0.5f),
+  WAYSTONE("Ancient Waystone", "Travel", 0.5f),
+  TREASURE_CHEST("Treasure Chest", "Open", 0.45f),
+  LAIR_PORTAL("Lair Portal", "Enter", 0.55f),
+  LAIR_EXIT("Lair Exit Stone", "Leave", 0.55f),
 }
 
-data class Npc(val kind: NpcKind, val pos: Vec2)
+/** An interactive thing in the world. [id] tells apart several of a kind (waystone / lair ordinal, chest index). */
+data class Npc(val kind: NpcKind, val pos: Vec2, val id: Int = 0) {
+  val waystone: Waystone? get() = if (kind == NpcKind.WAYSTONE) Waystone.entries[id] else null
+  val lair: Lair? get() = if (kind == NpcKind.LAIR_PORTAL || kind == NpcKind.LAIR_EXIT) Lair.entries[id] else null
+}
 
 data class SpawnPoint(val type: EnemyType, val pos: Vec2)
 
@@ -44,7 +96,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * reached only through that door. Layout is fixed; tree scatter is seeded so it is the same every run.
  */
 class World(seed: Int = 7) {
-  val width = CRYPT_X + CRYPT_W
+  val width = SANCTUM_X + LairLayout.LAIR_W + 2f
   val height = 40f
 
   // ---- Oakhaven Watch ----
@@ -71,6 +123,38 @@ class World(seed: Int = 7) {
 
   val overworld = Area(0f, 0f, BRIAR_WIDTH, height)
   val crypts = Area(CRYPT_X, 0f, CRYPT_X + CRYPT_W, height)
+  val den = Area(DEN_X, 0f, DEN_X + LairLayout.LAIR_W, height)
+  val sanctum = Area(SANCTUM_X, 0f, SANCTUM_X + LairLayout.LAIR_W, height)
+
+  // ---- Boss Lairs ----
+  private val lairLayouts = mapOf(
+    Lair.ROOT_DEN to LairLayout(Lair.ROOT_DEN, DEN_X, Vec2(bossArena.x - 2.6f, bossArena.y)),
+    Lair.OSSUARY_SANCTUM to LairLayout(Lair.OSSUARY_SANCTUM, SANCTUM_X, Vec2(abbotHall.x - 2.6f, abbotHall.y)),
+  )
+  fun lair(l: Lair): LairLayout = lairLayouts.getValue(l)
+  fun lairAt(p: Vec2): Lair? = Lair.entries.firstOrNull { it.zone == zoneAt(p) }
+
+  private val sealed = mutableSetOf<Lair>()
+  fun isSealed(l: Lair) = l in sealed
+  /** Closes (or opens) a lair's gate. The engine seals it while the boss fight is on. */
+  fun setSealed(l: Lair, on: Boolean) { if (on) sealed += l else sealed -= l }
+  /** The lair whose gate covers tile ([ix], [iy]), if any. */
+  fun gateAt(ix: Int, iy: Int): Lair? = Lair.entries.firstOrNull { lair(it).isGateTile(ix, iy) }
+
+  // ---- Ancient Waystones & treasure chests ----
+  private val waystonePositions = mapOf(
+    Waystone.OAKHAVEN to Vec2(19.0f, 16.6f),
+    Waystone.BRIAR_HOLLOW to Vec2(52f, 17.5f),
+    Waystone.SUNKEN_ABBEY to Vec2(CRYPT_X + 7.5f, 16.5f),
+  )
+  fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
+  /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
+  fun waystoneArrival(w: Waystone): Vec2 = waystonePos(w) + Vec2(0f, 1.6f)
+
+  val chests: List<Vec2> = listOf(
+    Vec2(44f, 8.2f), Vec2(61f, 32f), // Briar Hollow
+    Vec2(CRYPT_X + 32.6f, 2.2f), Vec2(CRYPT_X + 23.9f, 37.8f), // chapel and ossuary
+  )
 
   val npcs = listOf(
     Npc(NpcKind.ELDER, Vec2(8.5f, 14.5f)),
@@ -80,7 +164,10 @@ class World(seed: Int = 7) {
     Npc(NpcKind.BLACKSMITH, Vec2(17.3f, 25.2f)),
     Npc(NpcKind.CRYPT_ENTRANCE, cryptDoor),
     Npc(NpcKind.CRYPT_EXIT, cryptStairs),
-  )
+  ) + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
+    chests.mapIndexed { i, p -> Npc(NpcKind.TREASURE_CHEST, p, i) } +
+    listOf(Npc(NpcKind.LAIR_PORTAL, bossArena, Lair.ROOT_DEN.ordinal), Npc(NpcKind.LAIR_PORTAL, abbotHall, Lair.OSSUARY_SANCTUM.ordinal)) +
+    Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) }
 
   val walls: List<Wall> = run {
     val t = 0.5f
@@ -133,14 +220,21 @@ class World(seed: Int = 7) {
     intArrayOf(40, 10, 51, 30),  // Abbot's hall
   )
 
-  private val cryptFloor: Array<BooleanArray> = Array(CRYPT_W.toInt()) { x ->
-    BooleanArray(height.toInt()) { y -> cryptRooms.any { r -> x >= r[0] && x < r[2] && y >= r[1] && y < r[3] } }
+  /** Every underground room (crypt + lairs) in absolute tile coordinates. */
+  private val dungeonRooms: List<IntArray> =
+    cryptRooms.map { intArrayOf(it[0] + CRYPT_X.toInt(), it[1], it[2] + CRYPT_X.toInt(), it[3]) } +
+      lairLayouts.values.flatMap { l -> l.rooms.map { intArrayOf(it[0] + l.originX.toInt(), it[1], it[2] + l.originX.toInt(), it[3]) } }
+
+  /** Walkable underground tiles, indexed from x = [BRIAR_WIDTH]. */
+  private val dungeonFloor: Array<BooleanArray> = Array((width - BRIAR_WIDTH).toInt()) { lx ->
+    val x = lx + BRIAR_WIDTH.toInt()
+    BooleanArray(height.toInt()) { y -> dungeonRooms.any { r -> x >= r[0] && x < r[2] && y >= r[1] && y < r[3] } }
   }
 
-  /** Wall-mounted torches: crypt wall tiles that face a floor tile to their south, spaced out. */
+  /** Wall-mounted torches: underground wall tiles that face a floor tile to their south, spaced out. */
   val torches: List<Vec2> = buildList {
-    for (lx in 0 until CRYPT_W.toInt()) for (ly in 0 until height.toInt() - 1) {
-      if (!cryptFloor[lx][ly] && cryptFloor[lx][ly + 1] && (lx + ly) % 4 == 0) add(Vec2(CRYPT_X + lx + 0.5f, ly + 0.75f))
+    for (lx in dungeonFloor.indices) for (ly in 0 until height.toInt() - 1) {
+      if (!dungeonFloor[lx][ly] && dungeonFloor[lx][ly + 1] && (lx + ly) % 4 == 0) add(Vec2(BRIAR_WIDTH + lx + 0.5f, ly + 0.75f))
     }
   }
 
@@ -166,8 +260,8 @@ class World(seed: Int = 7) {
     // Camp 6: the approach to the thorn ring
     SpawnPoint(EnemyType.BRIAR_BOAR, Vec2(57f, 25f)), SpawnPoint(EnemyType.BRIAR_TOAD, Vec2(58f, 15.5f)),
     SpawnPoint(EnemyType.BRIAR_TOAD, Vec2(56f, 16.5f)),
-    // Grimfang
-    SpawnPoint(EnemyType.GRIMFANG, Vec2(68f, 20f)),
+    // Grimfang, in his Root-Den
+    SpawnPoint(EnemyType.GRIMFANG, lair(Lair.ROOT_DEN).bossHome),
 
     // ---- Sunken Abbey Crypts ----
     SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(18f, 20f)),
@@ -181,38 +275,48 @@ class World(seed: Int = 7) {
     // Ossuary
     SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(25f, 36.5f)), SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(31.5f, 36.5f)),
     SpawnPoint(EnemyType.CANDLE_WRAITH, crypt(28.5f, 37f)),
-    // Guarding the Abbot's hall
+    // Guarding the Abbot's hall (and the portal to his Sanctum)
     SpawnPoint(EnemyType.STONE_GARGOYLE, crypt(38f, 20f)),
-    // Abbot Hollowbone
-    SpawnPoint(EnemyType.ABBOT_HOLLOWBONE, crypt(46.5f, 20f)),
+    SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(44f, 14f)), SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(47f, 26f)),
+    // Abbot Hollowbone, in the Ossuary Sanctum
+    SpawnPoint(EnemyType.ABBOT_HOLLOWBONE, lair(Lair.OSSUARY_SANCTUM).bossHome),
   )
 
   val obstacles: List<Obstacle> = buildObstacles(Random(seed))
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= SANCTUM_X -> Zone.OSSUARY_SANCTUM
+    p.x >= DEN_X -> Zone.ROOT_DEN
     p.x >= BRIAR_WIDTH -> Zone.SUNKEN_CRYPTS
     inHubYard(p) -> Zone.OAKHAVEN_WATCH
     else -> Zone.BRIAR_HOLLOW
   }
 
-  fun areaAt(p: Vec2): Area = if (p.x >= BRIAR_WIDTH) crypts else overworld
+  fun areaAt(p: Vec2): Area = when {
+    p.x >= SANCTUM_X -> sanctum
+    p.x >= DEN_X -> den
+    p.x >= BRIAR_WIDTH -> crypts
+    else -> overworld
+  }
 
   fun inHubInterior(p: Vec2) = p.x in hub.left..hub.right && p.y in hub.top..hub.bottom
 
   /** Inside the palisade, counting the gateways (the safe zone). */
   fun inHubYard(p: Vec2) = p.x in (hub.left - 0.8f)..(hub.right + 0.8f) && p.y in (hub.top - 0.8f)..(hub.bottom + 0.8f)
 
-  /** Is crypt-region tile ([ix], [iy]) solid rock? The overworld has no solid tiles. */
+  /** Is underground tile ([ix], [iy]) solid rock (or a sealed lair gate)? The overworld has no solid tiles. */
   fun isSolidTile(ix: Int, iy: Int): Boolean {
     if (iy < 0 || iy >= height.toInt() || ix < 0 || ix >= width.toInt()) return true
     if (ix < BRIAR_WIDTH.toInt()) return false
-    val lx = ix - CRYPT_X.toInt()
-    return lx < 0 || !cryptFloor[lx][iy]
+    if (sealed.isNotEmpty() && sealed.any { lair(it).isGateTile(ix, iy) }) return true
+    return !dungeonFloor[ix - BRIAR_WIDTH.toInt()][iy]
   }
 
   fun isSolidAt(p: Vec2): Boolean = isSolidTile(floor(p.x).toInt(), floor(p.y).toInt())
 
-  fun isCryptFloor(ix: Int, iy: Int): Boolean = ix >= CRYPT_X.toInt() && !isSolidTile(ix, iy)
+  /** An underground floor tile (crypt or lair), ignoring whether a gate is sealed on it. */
+  fun isCryptFloor(ix: Int, iy: Int): Boolean =
+    ix >= BRIAR_WIDTH.toInt() && ix < width.toInt() && iy in 0 until height.toInt() && dungeonFloor[ix - BRIAR_WIDTH.toInt()][iy]
 
   /** Do solid things (trunks, rocks, pillars, crypt walls) stop a projectile here? */
   fun blocksProjectile(p: Vec2): Boolean =
@@ -357,6 +461,15 @@ class World(seed: Int = 7) {
     for (p in listOf(crypt(42.5f, 12.5f), crypt(48.5f, 12.5f), crypt(42.5f, 27.5f), crypt(48.5f, 27.5f))) {
       out += Obstacle(p, 0.6f, ObstacleKind.PILLAR, 7)
     }
+    // ---- Lairs: twisted roots in the Den, bone pillars in the Sanctum (arena centres kept clear) ----
+    val denX = lair(Lair.ROOT_DEN).originX
+    for ((i, p) in listOf(Vec2(14.5f, 13.5f), Vec2(25f, 13.5f), Vec2(14.5f, 26.5f), Vec2(25f, 26.5f), Vec2(2.5f, 16.5f), Vec2(7.5f, 23.5f)).withIndex()) {
+      out += Obstacle(Vec2(denX + p.x, p.y), 0.6f, ObstacleKind.THORNS, i % 3)
+    }
+    val sanX = lair(Lair.OSSUARY_SANCTUM).originX
+    for (p in listOf(Vec2(15f, 14f), Vec2(24f, 14f), Vec2(15f, 26f), Vec2(24f, 26f))) {
+      out += Obstacle(Vec2(sanX + p.x, p.y), 0.6f, ObstacleKind.PILLAR, 9)
+    }
     // ---- Forest scatter (overworld only) ----
     var tries = 0
     while (tries++ < 2600) {
@@ -369,6 +482,7 @@ class World(seed: Int = 7) {
         if (p.dist(bossArena) < bossArenaRadius + 1.6f) continue
         if (p.dist(cryptDoor) < 4.5f) continue
         if (spawns.any { it.pos.dist(p) < 3.2f }) continue
+        if (npcs.any { it.pos.dist(p) < 2.6f }) continue
         if (rnd.nextFloat() > 0.16f) continue
       } else if (p.y < 2.5f && p.x in (cryptDoor.x - 3f)..(cryptDoor.x + 3f)) {
         continue // keep the crypt door's backdrop clear
@@ -392,5 +506,8 @@ class World(seed: Int = 7) {
     /** Where the crypt region begins, and its width (crypt-local x runs 0 until CRYPT_W). */
     const val CRYPT_X = 80f
     const val CRYPT_W = 52f
+    /** Where Grimfang's Root-Den and the Ossuary Sanctum begin (each [LairLayout.LAIR_W] wide). */
+    const val DEN_X = 136f
+    const val SANCTUM_X = 166f
   }
 }

@@ -1,11 +1,13 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.Item
 
 /**
  * Every creature. [windup] is the telegraph time before an attack lands; [attackRange] is how close
  * they want to be ([ranged] ones keep their distance and shoot from it). [level] is the creature's
- * area level: it sets the item level of what it drops. [zone] decides which quest a kill counts for.
+ * area level: it sets the item level of what it drops. [zone] is the quest region a kill counts for
+ * (the bosses keep their region's zone even though they now live in their own lairs).
  */
 enum class EnemyType(
   val displayName: String,
@@ -50,6 +52,16 @@ sealed interface Telegraph {
 class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
   var pos: Vec2 = home
   var hp: Float = type.maxHp.toFloat()
+  /** Champion status (Magic pack member or Named Rare), rolled on every (re)spawn. */
+  var rank: MonsterRank = MonsterRank.NORMAL
+    private set
+  var mods: List<MonsterMod> = emptyList()
+    private set
+  /** A Named Rare's generated title, e.g. "Snotwhisker the Molten". */
+  var title: String? = null
+    private set
+  var trailTimer = 0f
+  var orbTimer = 2f
   var state: AiState = AiState.IDLE
   var facing: Float = 0f
   var attackTimer = 0.6f
@@ -71,7 +83,25 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
   var returnTimer = 0f
 
   val alive: Boolean get() = state != AiState.DEAD
-  val enraged: Boolean get() = type.isBoss && hp < type.maxHp * 0.5f
+  val enraged: Boolean get() = type.isBoss && hp < maxHp * 0.5f
+  val maxHp: Float get() = type.maxHp * rank.hpMultiplier
+  val damage: Float get() = type.damage * rank.damageMultiplier
+  val xp: Int get() = (type.xp * rank.xpMultiplier).toInt()
+  fun has(mod: MonsterMod) = mod in mods
+  val speedMultiplier: Float get() = if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_MOVE else 1f
+  val cooldownMultiplier: Float get() = if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_COOLDOWN else 1f
+  val isChampion: Boolean get() = rank != MonsterRank.NORMAL
+  /** What the nameplate and boss bar say. */
+  val displayName: String
+    get() = title ?: if (rank == MonsterRank.MAGIC && mods.isNotEmpty()) "${mods.first().displayName} ${type.displayName}" else type.displayName
+
+  /** Makes this creature a champion of [rank] with [mods] (full health), or a plain one with [MonsterRank.NORMAL]. */
+  fun promote(rank: MonsterRank, mods: List<MonsterMod> = emptyList(), title: String? = null) {
+    this.rank = rank
+    this.mods = mods
+    this.title = title
+    hp = maxHp
+  }
 
   fun telegraph(): Telegraph? {
     if (state != AiState.WINDUP) return null
@@ -100,7 +130,7 @@ class Enemy(val id: Int, val type: EnemyType, val home: Vec2) {
   }
 
   fun reset() {
-    pos = home; hp = type.maxHp.toFloat(); state = AiState.IDLE; stunTimer = 0f; slowTimer = 0f
+    pos = home; hp = maxHp; state = AiState.IDLE; stunTimer = 0f; slowTimer = 0f; trailTimer = 0f; orbTimer = 2f
     pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f
   }
 
@@ -147,13 +177,27 @@ class Fx(val kind: FxKind, val pos: Vec2, val angle: Float, val radius: Float, v
   val progress: Float get() = (age / duration).coerceIn(0f, 1f)
 }
 
-enum class FloatKind { DAMAGE, CRIT, HURT, HEAL, XP, GOLD, INFO, SHARDS, SHIELD }
+enum class FloatKind { DAMAGE, CRIT, HURT, HEAL, XP, GOLD, INFO, SHARDS, SHIELD, ORB }
 
 class FloatingText(val text: String, var pos: Vec2, val kind: FloatKind, val duration: Float = 1.0f) {
   var age = 0f
 }
 
-/** Something lying on the ground: a gear piece, a pile of gold or a few Forge Shards. */
-class LootDrop(val id: Int, val pos: Vec2, val item: Item?, val gold: Int = 0, val shards: Int = 0) {
+/** Something lying on the ground: a gear piece, a pile of gold, a few Forge Shards or a Crafting Orb. */
+class LootDrop(val id: Int, val pos: Vec2, val item: Item?, val gold: Int = 0, val shards: Int = 0, val orb: CraftOrb? = null) {
   var age = 0f
+}
+
+enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB }
+
+/**
+ * A champion's ground hazard. A [HazardKind.FLAME_TRAIL] patch burns [damage] per second while the
+ * hero stands in it; a [HazardKind.MOLTEN_NOVA] is a telegraphed blast that lands once when its
+ * fuse runs out; an [HazardKind.ARCANE_ORB] drifts after the hero, pulsing [damage] every
+ * [Champions.ORB_PULSE] seconds.
+ */
+class Hazard(val kind: HazardKind, var pos: Vec2, val radius: Float, var timeLeft: Float, val damage: Float) {
+  val total = timeLeft
+  var tick = 0f
+  val progress: Float get() = (1f - timeLeft / total).coerceIn(0f, 1f)
 }

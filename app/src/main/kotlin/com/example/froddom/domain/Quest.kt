@@ -32,7 +32,7 @@ data class QuestState(
         "Stoat. Clear out $REQUIRED_KILLS of the Briar creatures and slay Grimfang, and Oakhaven will be in your debt."
     QuestStage.ACTIVE ->
       "Keep at it, $heroName. $briarKills of $REQUIRED_KILLS Briar creatures down" +
-        (if (grimfangSlain) ", and Grimfang is no more!" else ". Grimfang lurks in the thorn ring at the far east of the Hollow.")
+        (if (grimfangSlain) ", and Grimfang is no more!" else ". Grimfang has dug his Root-Den under the thorn ring at the far east of the Hollow: step through the portal there.")
     QuestStage.READY_TO_TURN_IN ->
       "You've done it, $heroName! The Hollow breathes easier already. Take this, with my thanks."
     QuestStage.COMPLETE ->
@@ -79,7 +79,7 @@ data class AbbeyQuestState(
         "and the Abbot himself. Mind you, it's no place for anyone under level 8."
     QuestStage.ACTIVE ->
       "$cryptKills of $REQUIRED_KILLS crypt creatures destroyed" +
-        (if (abbotSlain) ", and the Abbot's bones are dust. Well done!" else ". Hollowbone waits in the deepest hall, east of the pillared nave. Watch the ground: his bone-nova and shadow-slam glow before they strike.")
+        (if (abbotSlain) ", and the Abbot's bones are dust. Well done!" else ". Hollowbone waits in the Ossuary Sanctum, through the portal in the deepest hall east of the pillared nave. Watch the ground: his bone-nova and shadow-slam glow before they strike.")
     QuestStage.READY_TO_TURN_IN ->
       "The bells of the Sunken Abbey have fallen silent at last. Here, $heroName: gold, shards for Garrick's forge, and a Relic from our oldest vault."
     QuestStage.COMPLETE ->

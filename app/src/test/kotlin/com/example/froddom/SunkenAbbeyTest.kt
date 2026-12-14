@@ -9,10 +9,12 @@ import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.Rarity
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.AttackKind
+import com.example.froddom.engine.ChampionOdds
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Hit
+import com.example.froddom.engine.Lair
 import com.example.froddom.engine.Telegraph
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
@@ -103,10 +105,11 @@ class SunkenAbbeyTest {
     }
     assertTrue(tile(w.abbotHall) in seen)
     assertTrue(tile(w.cryptStairs) in seen)
-    w.spawns.filter { it.type.zone == Zone.SUNKEN_CRYPTS }.forEach { assertTrue("${it.type} spawns on floor", tile(it.pos) in seen) }
+    w.spawns.filter { it.type.zone == Zone.SUNKEN_CRYPTS && !it.type.isBoss }.forEach { assertTrue("${it.type} spawns on floor", tile(it.pos) in seen) }
     assertTrue("no overworld tile is reachable", seen.none { it.first < World.BRIAR_WIDTH })
     assertTrue(w.torches.size >= 10)
-    w.spawns.filter { it.type.zone == Zone.SUNKEN_CRYPTS }.forEach { assertEquals(Zone.SUNKEN_CRYPTS, w.zoneAt(it.pos)) }
+    w.spawns.filter { it.type.zone == Zone.SUNKEN_CRYPTS && !it.type.isBoss }.forEach { assertEquals(Zone.SUNKEN_CRYPTS, w.zoneAt(it.pos)) }
+    assertTrue("the Abbot lives in his own lair, unreachable on foot", tile(w.spawns.first { it.type == EnemyType.ABBOT_HOLLOWBONE }.pos) !in seen)
   }
 
   @Test fun theNorthGateRoadToTheCryptDoorIsClear() {
@@ -134,16 +137,17 @@ class SunkenAbbeyTest {
     }
   }
 
-  /** Into the crypts and east down the central corridors to the Abbot's hall (minions parked). */
+  /** Through the Ossuary Sanctum portal and east through its gate into the Abbot's arena (minions parked). */
   private fun abbotEngine(): Pair<GameEngine, Enemy> {
-    val g = GameEngine(veteran(15).copy(gold = 0), seed = 12)
-    g.enterCrypts()
+    val hero = veteran(15).copy(gold = 0, abbeyQuest = AbbeyQuestState().accept())
+    val g = GameEngine(hero, seed = 12, championOdds = ChampionOdds.NONE)
+    assertTrue(g.enterLair(Lair.OSSUARY_SANCTUM))
     val abbot = g.abbot
     g.parkEnemies(except = setOf(abbot.id))
     abbot.stunTimer = 999f
-    val hall = g.world.abbotHall + Vec2(-4f, 0f)
+    val hall = g.world.lair(Lair.OSSUARY_SANCTUM).bossHome + Vec2(-4f, 0f)
     g.walkTo(hall)
-    assertTrue("walked the crypt corridors to the Abbot's hall: ${g.pos}", g.pos.dist(hall) < 0.3f)
+    assertTrue("walked through the Sanctum gate to the Abbot: ${g.pos}", g.pos.dist(hall) < 0.3f)
     abbot.stunTimer = 0f
     abbot.state = AiState.CHASE
     abbot.specialTimer = 0f

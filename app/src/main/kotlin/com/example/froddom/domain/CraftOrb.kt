@@ -1,0 +1,117 @@
+package com.example.froddom.domain
+
+/**
+ * The five Woodland Crafting Orbs (PoE-style currency). Dropped by creatures (champions most of
+ * all), found in treasure chests, or bought from Garrick for Forge Shards ([shardPrice]).
+ * [dropWeight] is the relative chance of each orb when one drops. Enum names are persisted.
+ */
+enum class CraftOrb(
+  val displayName: String,
+  val icon: String,
+  val color: Long,
+  val description: String,
+  val shardPrice: Int,
+  val dropWeight: Int,
+) {
+  TRANSMUTATION("Acorn of Transmutation", "🌰", 0xFFC9A26B, "Normal → Magic: adds 1–2 affixes.", 3, 34),
+  ALTERATION("Bramble of Alteration", "🌿", 0xFF6FCF7A, "Rerolls the affixes on a Magic item.", 4, 30),
+  REGAL("Amber of Regal", "🟠", 0xFFFFA634, "Magic → Rare: keeps its affixes and adds one.", 12, 16),
+  CHAOS("Thistle of Chaos", "✳", 0xFFD77BFF, "Rerolls every affix on a Rare item.", 15, 12),
+  EXALT("Starlight Exalt", "✦", 0xFFFFF3A0, "Adds one new affix to a Rare with an open slot.", 30, 8),
+}
+
+/** The orb pouch: how many of each orb the hero carries. Immutable. */
+data class OrbPouch(val counts: Map<CraftOrb, Int> = emptyMap()) {
+  operator fun get(orb: CraftOrb): Int = counts[orb] ?: 0
+  val total: Int get() = counts.values.sum()
+
+  fun add(orb: CraftOrb, n: Int = 1): OrbPouch = OrbPouch(counts + (orb to (this[orb] + n).coerceAtLeast(0)))
+  fun spend(orb: CraftOrb): OrbPouch? = if (this[orb] <= 0) null else add(orb, -1)
+
+  /** "TRANSMUTATION:3,CHAOS:1" (zero counts omitted). */
+  fun encode(): String = CraftOrb.entries.filter { this[it] > 0 }.joinToString(",") { "${it.name}:${this[it]}" }
+
+  companion object {
+    fun decode(s: String?): OrbPouch = OrbPouch(
+      s.orEmpty().split(",").filter { ':' in it }.mapNotNull { part ->
+        val orb = CraftOrb.entries.firstOrNull { it.name == part.substringBefore(':') } ?: return@mapNotNull null
+        val n = part.substringAfter(':').toIntOrNull()?.coerceAtLeast(0) ?: return@mapNotNull null
+        orb to n
+      }.toMap(),
+    )
+  }
+}
+
+/**
+ * The Currency Orb Crafting Bench at Garrick's forge: pure rules for slamming an orb into an item.
+ * Randomness comes from the [LootGenerator] passed in. Set and Relic items can't be orb-crafted.
+ */
+object OrbCrafting {
+  /** Why [orb] can't be used on [item] (whatever the hero carries), or null if it can. */
+  fun restriction(orb: CraftOrb, item: Item): String? = when (orb) {
+    CraftOrb.TRANSMUTATION -> if (item.rarity != Rarity.NORMAL) "Transmutation needs a Normal (white) item." else null
+    CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) items." else null
+    CraftOrb.REGAL -> if (item.rarity != Rarity.MAGIC) "Regal only upgrades Magic (blue) items." else null
+    CraftOrb.CHAOS -> if (item.rarity != Rarity.RARE) "Chaos only rerolls Rare (yellow) items." else null
+    CraftOrb.EXALT -> when {
+      item.rarity != Rarity.RARE -> "Exalts only work on Rare (yellow) items."
+      item.affixes.size >= Rarity.RARE.affixCap -> "No open affix slots (Rare items hold ${Rarity.RARE.affixCap})."
+      else -> null
+    }
+  }
+
+  /** Full check: restriction, then whether the hero has the orb. */
+  fun blocker(orb: CraftOrb, item: Item, hero: HeroState): String? =
+    restriction(orb, item) ?: if (hero.orbs[orb] <= 0) "You have no ${orb.displayName}." else null
+
+  /** The crafted item (no checks; call [restriction] first). */
+  fun apply(orb: CraftOrb, item: Item, loot: LootGenerator): Item {
+    val base = LootGenerator.baseOf(item)?.name ?: item.baseName.ifEmpty { item.name }
+    return when (orb) {
+      CraftOrb.TRANSMUTATION -> {
+        val affixes = loot.rollAffixes(loot.nextInt(1, 3), item.itemLevel, Rarity.MAGIC)
+        item.copy(rarity = Rarity.MAGIC, affixes = affixes, name = LootGenerator.magicName(base, affixes))
+      }
+      CraftOrb.ALTERATION -> {
+        val affixes = loot.rollAffixes(loot.nextInt(1, 3), item.itemLevel, Rarity.MAGIC)
+        item.copy(affixes = affixes, name = LootGenerator.magicName(base, affixes))
+      }
+      CraftOrb.REGAL -> {
+        val type = loot.pickAffixType(item.affixes.map { it.type })
+        val extra = listOfNotNull(type?.let { loot.rollAffix(it, item.itemLevel, Rarity.RARE) })
+        item.copy(rarity = Rarity.RARE, affixes = item.affixes + extra, name = loot.rareName())
+      }
+      CraftOrb.CHAOS -> {
+        val count = loot.nextInt(Rarity.RARE.minAffixes, Rarity.RARE.maxAffixes + 1)
+        item.copy(affixes = loot.rollAffixes(count, item.itemLevel, Rarity.RARE))
+      }
+      CraftOrb.EXALT -> {
+        val type = loot.pickAffixType(item.affixes.map { it.type }) ?: return item
+        item.copy(affixes = item.affixes + loot.rollAffix(type, item.itemLevel, Rarity.RARE))
+      }
+    }
+  }
+
+  /** Uses one [orb] on the hero's item [itemId] (bagged or worn). */
+  fun craft(hero: HeroState, itemId: Long, orb: CraftOrb, loot: LootGenerator): ForgeResult {
+    val item = hero.findItem(itemId) ?: return ForgeResult.Failure("That item is gone.")
+    blocker(orb, item, hero)?.let { return ForgeResult.Failure(it) }
+    val made = apply(orb, item, loot)
+    val next = hero.replaceItem(made).copy(orbs = hero.orbs.spend(orb)!!)
+    return ForgeResult.Success(next, made)
+  }
+
+  /** Trades [CraftOrb.shardPrice] Forge Shards for one [orb] at Garrick's; null if the hero can't afford it. */
+  fun buy(hero: HeroState, orb: CraftOrb): HeroState? =
+    if (hero.forgeShards < orb.shardPrice) null else hero.copy(forgeShards = hero.forgeShards - orb.shardPrice, orbs = hero.orbs.add(orb))
+
+  /** A weighted random orb. */
+  fun randomOrb(loot: LootGenerator): CraftOrb {
+    var r = loot.nextInt(0, CraftOrb.entries.sumOf { it.dropWeight })
+    for (o in CraftOrb.entries) {
+      if (r < o.dropWeight) return o
+      r -= o.dropWeight
+    }
+    return CraftOrb.TRANSMUTATION
+  }
+}

@@ -29,7 +29,7 @@ class LootGeneratorTest {
   @Test fun allRaritiesAndSlotsAppear() {
     val gen = LootGenerator(Random(11))
     val items = List(2000) { gen.roll(itemLevel = 3) }
-    assertEquals(Rarity.entries.toSet(), items.map { it.rarity }.toSet())
+    assertEquals("Set items never come from a plain roll", Rarity.entries.toSet() - Rarity.SET, items.map { it.rarity }.toSet())
     assertEquals(Slot.entries.toSet(), items.map { it.slot }.toSet())
     val normals = items.count { it.rarity == Rarity.NORMAL }
     assertTrue("Normal is the most common rarity", normals > items.size / 3)

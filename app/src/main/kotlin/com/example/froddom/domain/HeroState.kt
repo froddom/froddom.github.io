@@ -17,9 +17,18 @@ data class HeroState(
   val nextItemId: Long = 1L,
   val forgeShards: Int = 0,
   val abbeyQuest: AbbeyQuestState = AbbeyQuestState(),
+  /** Session 3: the Woodland Crafting Orb pouch and the attuned Ancient Waystones. */
+  val orbs: OrbPouch = OrbPouch(),
+  val waystones: Set<Waystone> = Waystone.DEFAULT,
 ) {
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)
+  /** The Major Keystones the hero has allocated. */
+  val keystones: Set<Keystone> get() = PassiveTree.keystones(passives)
+  fun has(k: Keystone): Boolean = k.nodeId in passives
+
+  /** Attunes [w] (no change if already attuned). */
+  fun attune(w: Waystone): HeroState = if (w in waystones) this else copy(waystones = waystones + w)
 
   /** One point per level gained, minus the ones already spent. */
   val unspentPoints: Int get() = (level - 1) - passives.size
@@ -76,6 +85,12 @@ data class HeroState(
     val worn = equipment.items.entries.firstOrNull { it.value.id == updated.id } ?: return this
     return copy(equipment = Equipment(equipment.items + (worn.key to updated)))
   }
+
+  /** Grimfang's Root-Den opens once Elder Aldous has sent the hero after him. */
+  val rootDenUnlocked: Boolean get() = quest.stage != QuestStage.NOT_STARTED
+
+  /** The Ossuary Sanctum opens once the Abbey quest is accepted (the crypts themselves are gated by [cryptUnlocked]). */
+  val sanctumUnlocked: Boolean get() = cryptUnlocked && abbeyQuest.stage != QuestStage.NOT_STARTED
 
   /** The Sunken Abbey crypt door opens once the Briar Hollow quest's work is done. */
   val cryptUnlocked: Boolean

@@ -8,6 +8,7 @@ import com.example.froddom.domain.PassiveBranch
 import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.Skill
 import com.example.froddom.domain.SkillSlot
+import com.example.froddom.engine.ChampionOdds
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Vec2
@@ -21,7 +22,7 @@ import org.junit.Test
 
 class TeddyGuardianTest {
 
-  private fun bear() = GameEngine(HeroState(HeroProfile.create("", HeroClass.TEDDY_GUARDIAN)), seed = 9L)
+  private fun bear() = GameEngine(HeroState(HeroProfile.create("", HeroClass.TEDDY_GUARDIAN)), seed = 9L, championOdds = ChampionOdds.NONE)
 
   private fun GameEngine.walkTo(target: Vec2) {
     repeat(2000) {
@@ -131,7 +132,7 @@ class TeddyGuardianTest {
 
   @Test fun stuffingAndGritIsTheFourthBranch() {
     val stuffing = PassiveTree.nodes.filter { it.branch == PassiveBranch.STUFFING }
-    assertEquals(listOf("g1", "g2", "g3", "g4"), stuffing.map { it.id })
+    assertEquals(listOf("g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "gk"), stuffing.map { it.id })
     assertEquals("Stuffing & Grit", PassiveBranch.STUFFING.displayName)
     val h = HeroState(HeroProfile.create("", HeroClass.TEDDY_GUARDIAN), level = 4)
     assertNull("g4 needs a path", h.allocate("g4"))

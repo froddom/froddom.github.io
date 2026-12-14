@@ -27,8 +27,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.ItemSet
+import com.example.froddom.domain.LootGenerator
+import com.example.froddom.domain.OrbPouch
+import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.StatKind
 import com.example.froddom.engine.CombatEngine
@@ -88,9 +93,27 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
       "${item.rarity.displayName} ${item.slot.displayName} · iLvl ${item.itemLevel}", color = Palette.ParchmentDark, fontSize = 11.sp,
       lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
+    val base = LootGenerator.baseOf(item)
+    if (base != null) {
+      Text(
+        "Tier ${base.tier} base" + (if (item.name != base.name) " · ${base.name}" else ""), color = Palette.ParchmentDark,
+        fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
     Spacer(Modifier.height(4.dp))
-    item.implicit.lines().forEach { StatText(it.text, Palette.Parchment) }
-    item.affixes.forEach { a -> a.stats.lines().forEach { StatText(it.text, Color(0xFF8FB8FF)) } }
+    item.implicit.lines().forEach { StatText(it.text + "  (implicit)", Palette.Parchment) }
+    if (item.implicit.lines().isNotEmpty() && item.affixes.isNotEmpty()) {
+      Box(Modifier.padding(vertical = 2.dp).fillMaxWidth().height(1.dp).background(Color(0xFF6B5A40)))
+    }
+    val affixColor = if (item.rarity == Rarity.SET) Color(item.rarity.color) else Color(0xFF8FB8FF)
+    item.affixes.forEach { a -> a.stats.lines().forEach { StatText(it.text, affixColor) } }
+    if (item.rarity != Rarity.SET && item.rarity.affixCap > 0) {
+      Text(
+        "Affixes ${item.affixes.size}/${item.rarity.affixCap}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
+        maxLines = 1, softWrap = false,
+      )
+    }
+    item.set?.let { SetBlock(it, hero) }
     Spacer(Modifier.height(6.dp))
     if (equipped) {
       Text("Currently equipped", color = Palette.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -103,6 +126,50 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
       val delta = hero.deltaIfEquipped(item).lines()
       if (delta.isEmpty()) StatText("No change", Palette.ParchmentDark)
       delta.forEach { StatText(it.text, if (it.value > 0) Palette.Good else Palette.Bad) }
+    }
+  }
+}
+
+/** The Set section of a tooltip: set name, its pieces (✔ worn), and the 2- and 4-piece bonuses, lit when active. */
+@Composable
+fun SetBlock(set: ItemSet, hero: HeroState) {
+  val worn = hero.equipment.piecesOf(set)
+  val green = Color(Rarity.SET.color)
+  Spacer(Modifier.height(5.dp))
+  Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Color(0xFF14240F)).border(1.dp, green.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+      .padding(horizontal = 6.dp, vertical = 4.dp),
+  ) {
+    Text(
+      set.displayName, color = green, fontFamily = MedievalFont, fontWeight = FontWeight.Black,
+      fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
+    val wornNames = hero.equipment.items.values.map { it.name }.toSet()
+    set.pieces.forEach { p ->
+      val has = p.name in wornNames
+      Text(
+        (if (has) "✔ " else "· ") + p.name, color = if (has) green else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Spacer(Modifier.height(2.dp))
+    set.tooltipLines(worn).forEach { (text, active) ->
+      Text(
+        text, color = if (active) Palette.Good else Color(0xFF8A8270), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold,
+      )
+    }
+  }
+}
+
+/** "🌰3 🌿1 🟠0 ✳2 ✦0": the orb pouch at a glance. */
+@Composable
+fun OrbPouchRow(orbs: OrbPouch, sizeSp: Int = 12, modifier: Modifier = Modifier) {
+  Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    CraftOrb.entries.forEach { o ->
+      Text(
+        "${o.icon}${orbs[o]}", color = if (orbs[o] > 0) Color(o.color) else Palette.ParchmentDark, fontSize = sizeSp.sp,
+        fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+      )
     }
   }
 }

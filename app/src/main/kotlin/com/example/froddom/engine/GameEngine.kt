@@ -2,12 +2,15 @@ package com.example.froddom.engine
 
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.Blacksmith
+import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.Flask
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.Keystone
 import com.example.froddom.domain.LootGenerator
+import com.example.froddom.domain.OrbCrafting
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.Rarity
@@ -16,6 +19,7 @@ import com.example.froddom.domain.Skill
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Stats
+import com.example.froddom.domain.Waystone
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -28,6 +32,8 @@ sealed interface GameEvent {
   data class LootPicked(val item: Item) : GameEvent
   data object HeroDied : GameEvent
   data class BossSlain(val type: EnemyType) : GameEvent
+  data class ChampionSlain(val name: String) : GameEvent
+  data class WaystoneAttuned(val waystone: Waystone) : GameEvent
 }
 
 /** What the context button would do right now. */
@@ -52,8 +58,12 @@ class GameEngine(
   val world: World = World(),
   seed: Long = 1L,
   initialStash: SharedStash = SharedStash(),
+  /** Magic-pack / Named-Rare odds; tests that need plain creatures pass [ChampionOdds.NONE]. */
+  val championOdds: ChampionOdds = ChampionOdds.DEFAULT,
 ) {
   private val random = Random(seed)
+  /** Champion rolls draw from their own stream, so they never shift combat or loot rolls. */
+  private val championRandom = Random(seed * 31 + 7)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -104,6 +114,12 @@ class GameEngine(
   private var invulnTimer = 0f
   private var sinceHurt = 10f
   private var manaToastCooldown = 0f
+  /** Chilled by a Chilling champion: slower until this runs out. */
+  var chillTimer = 0f
+    private set
+  /** Swift Scavenger's post-kill haste. */
+  var hasteTimer = 0f
+    private set
 
   // ---- World contents ----
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) }
@@ -112,6 +128,9 @@ class GameEngine(
   val effects = mutableListOf<Fx>()
   val floats = mutableListOf<FloatingText>()
   val drops = mutableListOf<LootDrop>()
+  val hazards = mutableListOf<Hazard>()
+  /** Treasure chests (by [Npc.id]) opened since the last campfire rest. */
+  val openedChests = mutableSetOf<Int>()
   var shopStock: List<Item> = emptyList()
     private set
   var zone: Zone = world.zoneAt(pos)
@@ -128,17 +147,23 @@ class GameEngine(
 
   init {
     restockShop()
+    Champions.roll(enemies, championOdds, championRandom)
   }
 
-  /** Grimfang, the Briar Hollow's boss. */
+  /** Grimfang, the Briar Hollow's boss (in his Root-Den). */
   val boss: Enemy get() = enemies.first { it.type == EnemyType.GRIMFANG }
-  /** Abbot Hollowbone, the crypts' boss. */
+  /** Abbot Hollowbone, the crypts' boss (in the Ossuary Sanctum). */
   val abbot: Enemy get() = enemies.first { it.type == EnemyType.ABBOT_HOLLOWBONE }
+  fun bossOf(lair: Lair): Enemy = enemies.first { it.type == lair.bossType }
 
-  /** The boss whose health bar the HUD should show: engaged, alive and close by. */
-  fun engagedBoss(): Enemy? = enemies.firstOrNull {
-    it.type.isBoss && it.alive && it.hp < it.type.maxHp && it.pos.dist(pos) < 14f && world.zoneAt(it.pos) == zone
-  }
+  /** The foe whose health bar the HUD should show: a boss or Named Rare that is engaged, alive and close by. */
+  fun engagedBoss(): Enemy? = enemies.filter {
+    val sealedIn = it.type.isBoss && world.lairAt(it.pos)?.let { l -> world.isSealed(l) } == true
+    (it.type.isBoss || it.rank == MonsterRank.RARE) && it.alive && (it.hp < it.maxHp || sealedIn) && it.pos.dist(pos) < 14f &&
+      world.zoneAt(it.pos) == zone
+  }.minByOrNull { if (it.type.isBoss) 0f else it.pos.dist(pos) }
+
+  val chilled: Boolean get() = chillTimer > 0f
 
   fun cooldownFraction(slot: SkillSlot): Float = (cooldowns[slot.ordinal] / cooldownTotals[slot.ordinal]).coerceIn(0f, 1f)
 
@@ -165,6 +190,8 @@ class GameEngine(
     invulnTimer = (invulnTimer - dt).coerceAtLeast(0f)
     shieldTimer = (shieldTimer - dt).coerceAtLeast(0f)
     if (shieldTimer <= 0f) shield = 0f
+    chillTimer = (chillTimer - dt).coerceAtLeast(0f)
+    hasteTimer = (hasteTimer - dt).coerceAtLeast(0f)
     manaToastCooldown -= dt
     sinceHurt += dt
 
@@ -177,7 +204,17 @@ class GameEngine(
     separateEnemies()
     updateProjectiles(dt)
     updateHexFields(dt)
+    updateHazards(dt)
     pickUpCurrency()
+    attuneNearbyWaystones()
+    updateLairs()
+  }
+
+  /** The hero's current run speed: gear and passives, Swift Scavenger haste, and Chill. */
+  fun heroMoveSpeed(): Float {
+    val haste = if (hasteTimer > 0f) Keystone.SCAVENGER_HASTE_PCT else 0
+    val chill = if (chillTimer > 0f) MonsterMod.CHILL_SLOW else 1f
+    return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill
   }
 
   private fun moveHero(dt: Float, move: Vec2) {
@@ -197,7 +234,7 @@ class GameEngine(
     } else {
       walking = m.length > 0.1f
       if (walking) {
-        pos += m * (CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct) * dt)
+        pos += m * (heroMoveSpeed() * dt)
         facing = m.angle
       }
     }
@@ -242,14 +279,16 @@ class GameEngine(
     if (cooldowns[slot.ordinal] > 0f) return false
     if (zone.safe && slot != SkillSlot.DASH) return false
     if (slot == SkillSlot.ATTACK && cycloneTimer > 0f) return false // busy spinning
-    if (mana < skill.manaCost) {
+    val cost = manaCost(skill)
+    if (mana < cost) {
       if (manaToastCooldown <= 0f) {
         float("No mana!", pos, FloatKind.INFO)
         manaToastCooldown = 1f
       }
       return false
     }
-    mana -= skill.manaCost
+    overcharged = hero.has(Keystone.ELDRITCH_OVERCHARGE) && mana > stats.maxMana / 2f
+    mana -= cost
     val cd = when (slot) {
       SkillSlot.ATTACK -> CombatEngine.attackInterval(
         skill.cooldown, if (hero.heroClass.isCaster) stats.castSpeedPct else stats.attackSpeedPct,
@@ -268,7 +307,17 @@ class GameEngine(
     return target
   }
 
-  private fun hit(multiplier: Float): Hit = CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, multiplier, random)
+  /** A skill's mana cost after Eldritch Overcharge. */
+  fun manaCost(skill: Skill): Int =
+    if (hero.has(Keystone.ELDRITCH_OVERCHARGE)) (skill.manaCost * Keystone.OVERCHARGE_MANA_COST).roundToInt() else skill.manaCost
+
+  /** Set as each skill fires: Eldritch Overcharge's bonus applies while above half mana. */
+  private var overcharged = false
+
+  private fun hit(multiplier: Float): Hit {
+    val m = if (overcharged) multiplier * Keystone.OVERCHARGE_DAMAGE else multiplier
+    return CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random)
+  }
 
   private fun perform(skill: Skill) {
     when (skill) {
@@ -405,7 +454,8 @@ class GameEngine(
     if (heroDead) return null
     val drop = drops.filter { it.item != null && it.pos.dist(pos) < PICKUP_RADIUS }.minByOrNull { it.pos.dist(pos) }
     if (drop != null) return Interaction.PickUp(drop)
-    val npc = world.npcs.filter { it.pos.dist(pos) < TALK_RADIUS }.minByOrNull { it.pos.dist(pos) }
+    val npc = world.npcs.filter { it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) }
+      .minByOrNull { it.pos.dist(pos) }
     return npc?.let { Interaction.WithNpc(it) }
   }
 
@@ -416,6 +466,8 @@ class GameEngine(
         NpcKind.CAMPFIRE -> rest()
         NpcKind.CRYPT_ENTRANCE -> enterCrypts()
         NpcKind.CRYPT_EXIT -> teleport(world.cryptReturn)
+        NpcKind.TREASURE_CHEST -> openChest(i.npc)
+        NpcKind.LAIR_PORTAL -> enterLair(i.npc.lair!!)
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -432,13 +484,118 @@ class GameEngine(
     return true
   }
 
+  /**
+   * Through a Boss Lair portal, if the hero has been sent there: Grimfang's Root-Den once the
+   * Briar Hollow quest is accepted, the Ossuary Sanctum once the Abbey quest is.
+   */
+  fun enterLair(lair: Lair): Boolean {
+    val open = when (lair) {
+      Lair.ROOT_DEN -> hero.rootDenUnlocked
+      Lair.OSSUARY_SANCTUM -> hero.sanctumUnlocked
+    }
+    if (!open) {
+      events += GameEvent.Toast(
+        when (lair) {
+          Lair.ROOT_DEN -> "Blighted roots knot the portal shut. Speak with Elder Aldous first."
+          Lair.OSSUARY_SANCTUM -> "A bone-white ward bars the portal. Elder Aldous must send you after the Abbot first."
+        },
+      )
+      return false
+    }
+    teleport(world.lair(lair).arrival)
+    return true
+  }
+
+  /** Back out of a lair to its portal (the lair resets behind the hero). Only from beside its exit stone. */
+  fun leaveLair(lair: Lair): Boolean {
+    if (heroDead || world.lair(lair).exit.dist(pos) > TALK_RADIUS + 0.3f) return false
+    teleport(world.lair(lair).returnPoint)
+    return true
+  }
+
+  /**
+   * Ancient Waystone fast travel; the hero must be standing at a waystone (or a lair's exit stone,
+   * which is bound to the waystone network). Warping out of a lair resets it.
+   */
+  fun travel(to: Waystone): Boolean {
+    if (heroDead) return false
+    if (!nearWaystone()) {
+      events += GameEvent.Toast("Stand by an Ancient Waystone to travel.")
+      return false
+    }
+    Waystone.travelBlocker(hero, to)?.let { events += GameEvent.Toast(it); return false }
+    teleport(world.waystoneArrival(to))
+    return true
+  }
+
+  fun nearWaystone(): Boolean =
+    world.npcs.any { (it.kind == NpcKind.WAYSTONE || it.kind == NpcKind.LAIR_EXIT) && it.pos.dist(pos) < TALK_RADIUS + 0.3f }
+
+  private fun attuneNearbyWaystones() {
+    for (n in world.npcs) {
+      val w = n.waystone ?: continue
+      if (w !in hero.waystones && n.pos.dist(pos) < ATTUNE_RADIUS) {
+        setHero(hero.attune(w))
+        float("Waystone attuned!", n.pos + Vec2(0f, -1.6f), FloatKind.INFO, 1.4f)
+        events += GameEvent.WaystoneAttuned(w)
+      }
+    }
+  }
+
+  /**
+   * Seals a lair's gate while the hero is in its arena with the boss alive, and opens it again
+   * once the boss falls (or the hero dies or leaves, which also resets the lair).
+   */
+  private fun updateLairs() {
+    for (l in Lair.entries) {
+      val b = bossOf(l)
+      val layout = world.lair(l)
+      // Seal on crossing into the arena; once sealed, stay sealed while the hero is anywhere past the gate.
+      val inside = if (world.isSealed(l)) pos.x > layout.gateX + 1f else layout.inArena(pos)
+      val fight = !heroDead && zone == l.zone && inside && b.alive
+      if (fight == world.isSealed(l)) continue
+      world.setSealed(l, fight)
+      if (fight) {
+        events += GameEvent.Toast(
+          if (l == Lair.ROOT_DEN) "Thick roots snap shut behind you. There's no way out but through Grimfang!"
+          else "Bone bars slam down behind you. Face the Abbot!",
+        )
+      } else if (!b.alive) {
+        events += GameEvent.Toast("The seal crumbles away. The way back is open.")
+      }
+    }
+  }
+
+  /** The boss heals to full and goes home, and the gate opens: what leaving a lair does. */
+  fun resetLair(l: Lair) {
+    world.setSealed(l, false)
+    val b = bossOf(l)
+    if (b.alive) b.reset()
+    hazards.clear()
+  }
+
+  private fun openChest(npc: Npc) {
+    if (!openedChests.add(npc.id)) return
+    val crypt = world.zoneAt(npc.pos) == Zone.SUNKEN_CRYPTS
+    val lvl = if (crypt) 11 else 4
+    val at = npc.pos + Vec2(0f, 0.9f)
+    repeat(1 + random.nextInt(2)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-0.6f + i * 1.2f, 0.2f)) }
+    dropGold(if (crypt) 30 + random.nextInt(40) else 8 + random.nextInt(15), at + Vec2(0f, 0.5f))
+    if (random.nextFloat() < 0.5f) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
+    effects += Fx(FxKind.HEAL, npc.pos, 0f, 1.0f, 0.5f)
+    float("Treasure!", npc.pos + Vec2(0f, -1.2f), FloatKind.GOLD, 1.2f)
+  }
+
   private fun teleport(to: Vec2) {
+    val fromLair = world.lairAt(pos)
     pos = world.resolve(to, HERO_RADIUS)
+    if (fromLair != null && world.zoneAt(pos) != fromLair.zone) resetLair(fromLair)
     dashTimer = 0f
     leaping = false
     cycloneTimer = 0f
     projectiles.clear()
     hexFields.clear()
+    hazards.clear()
     effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
     val z = world.zoneAt(pos)
     if (z != zone) {
@@ -465,6 +622,9 @@ class GameEngine(
     mana = stats.maxMana.toFloat()
     setHero(hero.copy(flask = hero.flask.refill()))
     enemies.forEach { it.reset() }
+    Champions.roll(enemies, championOdds, championRandom)
+    Lair.entries.forEach { resetLair(it) }
+    openedChests.clear()
     projectiles.clear()
     hexFields.clear()
     restockShop()
@@ -534,6 +694,16 @@ class GameEngine(
     return result
   }
 
+  /** Uses one Crafting Orb on an item (bagged or worn) at Garrick's Orb Bench. */
+  fun craftOrb(item: Item, orb: CraftOrb): ForgeResult {
+    val result = OrbCrafting.craft(hero, item.id, orb, loot)
+    if (result is ForgeResult.Success) setHero(result.hero)
+    return result
+  }
+
+  /** Trades Forge Shards for one orb at Garrick's. */
+  fun buyOrb(orb: CraftOrb): Boolean = OrbCrafting.buy(hero, orb)?.let { setHero(it); true } ?: false
+
   fun deposit(item: Item): Boolean {
     val (h, s) = stash.deposit(hero, item.id) ?: return false
     stash = s
@@ -596,7 +766,20 @@ class GameEngine(
       float("Dodge", pos, FloatKind.INFO)
       return
     }
+    if (stats.blockChance > 0 && random.nextInt(100) < stats.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK)) {
+      float("Block", pos + Vec2(0f, -0.5f), FloatKind.SHIELD)
+      if (hero.has(Keystone.RIGHTEOUS_BULWARK)) {
+        healHero(stats.maxHp * Keystone.BULWARK_HEAL)
+        if (source != null && source.alive) damageEnemy(source, Hit(raw, false), lifeOnHit = false)
+      }
+      return
+    }
     var dmg = CombatEngine.mitigate(raw, stats.armour)
+    if (hero.has(Keystone.IRON_STUFFING)) dmg *= Keystone.IRON_DAMAGE_TAKEN
+    if (source != null && source.has(MonsterMod.CHILLING) && !hero.has(Keystone.IRON_STUFFING)) {
+      if (chillTimer <= 0f) float("Chilled", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
+      chillTimer = MonsterMod.CHILL_SECONDS
+    }
     if (aegisTimer > 0f) {
       dmg *= CombatEngine.AEGIS_DAMAGE_TAKEN
       if (source != null && source.alive) {
@@ -613,6 +796,9 @@ class GameEngine(
     }
     hp -= dmg
     sinceHurt = 0f
+    if (source != null && source.alive && source.has(MonsterMod.VAMPIRIC)) {
+      source.hp = (source.hp + dmg * MonsterMod.VAMPIRIC_LEECH).coerceAtMost(source.maxHp)
+    }
     float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0f, -0.5f), FloatKind.HURT)
     if (hp <= 0f) {
       hp = 0f
@@ -620,6 +806,8 @@ class GameEngine(
       projectiles.clear()
       shield = 0f
       cycloneTimer = 0f
+      chillTimer = 0f
+      hazards.clear()
       val lost = hero.gold / 10
       setHero(hero.copy(gold = hero.gold - lost))
       events += GameEvent.HeroDied
@@ -632,6 +820,7 @@ class GameEngine(
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
     enemies.forEach { if (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE) it.reset() }
+    Lair.entries.forEach { resetLair(it) }
     hexFields.clear()
     zone = world.zoneAt(pos)
     events += GameEvent.ZoneEntered(zone)
@@ -666,37 +855,50 @@ class GameEngine(
     if (e.hp <= 0f) kill(e)
   }
 
+  /** Magic find from gear-less sources: the Swift Scavenger keystone. */
+  private fun magicFind(): Int = if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_MAGIC_FIND else 0
+
   private fun kill(e: Enemy) {
     e.hp = 0f
     e.state = AiState.DEAD
     e.pendingAttack = null
     e.respawnTimer = if (e.type.isBoss) BOSS_RESPAWN else ENEMY_RESPAWN
     effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, e.type.radius * 2f, 0.5f)
-    float("+${e.type.xp} XP", e.pos + Vec2(0f, -1.2f), FloatKind.XP, 1.3f)
+    float("+${e.xp} XP", e.pos + Vec2(0f, -1.2f), FloatKind.XP, 1.3f)
+    if (e.has(MonsterMod.MOLTEN)) {
+      hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, Champions.NOVA_FUSE, e.damage * 2f)
+    }
+    if (hero.has(Keystone.SWIFT_SCAVENGER)) hasteTimer = Keystone.SCAVENGER_HASTE_SECONDS
     var next = hero.copy(flask = hero.flask.onKill(boss = e.type.isBoss))
     next = when (e.type.zone) {
       Zone.SUNKEN_CRYPTS -> next.copy(abbeyQuest = if (e.type.isBoss) next.abbeyQuest.onAbbotSlain() else next.abbeyQuest.onCryptKill())
       else -> next.copy(quest = if (e.type.isBoss) next.quest.onGrimfangSlain() else next.quest.onBriarKill())
     }
     setHero(next)
-    gainXp(e.type.xp)
+    gainXp(e.xp)
+    val mf = magicFind()
 
     when {
       e.type == EnemyType.ABBOT_HOLLOWBONE -> {
-        dropItem(loot.roll(itemLevel = e.type.level, minRarity = Rarity.RARE, magicFind = 20), e.pos + Vec2(-0.7f, 0.2f))
-        dropItem(loot.roll(itemLevel = e.type.level, minRarity = Rarity.MAGIC, magicFind = 10), e.pos + Vec2(0.7f, 0.3f))
+        dropItem(loot.roll(itemLevel = e.type.level, minRarity = Rarity.RARE, magicFind = 20 + mf), e.pos + Vec2(-0.7f, 0.2f))
+        dropItem(loot.roll(itemLevel = e.type.level, minRarity = Rarity.MAGIC, magicFind = 10 + mf), e.pos + Vec2(0.7f, 0.3f))
         dropGold(180 + random.nextInt(120), e.pos + Vec2(0f, 0.9f))
         dropShards(8 + random.nextInt(6), e.pos + Vec2(0.4f, -0.5f))
+        repeat(3) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.4f)) }
+        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(e.type.level), e.pos + Vec2(-1.2f, -0.4f))
         events += GameEvent.BossSlain(e.type)
       }
       e.type.isBoss -> {
-        dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.RARE, magicFind = 10), e.pos + Vec2(-0.6f, 0.2f))
-        dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.MAGIC), e.pos + Vec2(0.6f, 0.3f))
+        dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.RARE, magicFind = 10 + mf), e.pos + Vec2(-0.6f, 0.2f))
+        dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.6f, 0.3f))
         dropGold(60 + random.nextInt(50), e.pos + Vec2(0f, 0.8f))
+        repeat(2) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, 1.3f)) }
+        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(BOSS_ITEM_LEVEL), e.pos + Vec2(-1.1f, -0.4f))
         events += GameEvent.BossSlain(e.type)
       }
       else -> {
-        if (random.nextFloat() < e.type.lootChance) dropItem(loot.roll(itemLevel = lootLevel(e.type, random)), e.pos)
+        dropChampionLoot(e, mf)
+        if (random.nextFloat() < e.type.lootChance) dropItem(loot.roll(itemLevel = lootLevel(e.type, random), magicFind = mf), e.pos)
         if (random.nextFloat() < 0.5f) {
           val gold = if (e.type.zone == Zone.SUNKEN_CRYPTS) 10 + random.nextInt(20) else 2 + random.nextInt(8)
           dropGold(gold, e.pos + Vec2(0.4f, 0.3f))
@@ -704,8 +906,40 @@ class GameEngine(
         if (e.type.zone == Zone.SUNKEN_CRYPTS && random.nextFloat() < CRYPT_SHARD_CHANCE) {
           dropShards(1 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
         }
+        val orbChance = if (e.type.zone == Zone.SUNKEN_CRYPTS) CRYPT_ORB_CHANCE else ORB_CHANCE
+        if (!e.isChampion && random.nextFloat() < orbChance) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.3f, -0.4f))
+        if (!e.isChampion && random.nextFloat() < SET_CHANCE) dropItem(loot.rollSetItem(lootLevel(e.type, random)), e.pos + Vec2(-0.3f, -0.4f))
       }
     }
+  }
+
+  /**
+   * Champion spoils: Magic pack members often drop an orb and sometimes a crafting base a level
+   * above the area; a Named Rare always drops 1–2 orbs, a crafting base two levels up and a Magic+
+   * item, and has the best odds at a Set piece.
+   */
+  private fun dropChampionLoot(e: Enemy, mf: Int) {
+    if (!e.isChampion) return
+    val lvl = lootLevel(e.type, random)
+    when (e.rank) {
+      MonsterRank.MAGIC -> {
+        if (random.nextFloat() < MAGIC_ORB_CHANCE) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_BASE_CHANCE) dropItem(loot.rollBase(lvl + 1), e.pos + Vec2(-0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_SET_CHANCE) dropItem(loot.rollSetItem(lvl + 1), e.pos + Vec2(0f, -0.7f))
+      }
+      MonsterRank.RARE -> {
+        repeat(1 + random.nextInt(2)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, -0.5f)) }
+        dropItem(loot.rollBase(lvl + 2), e.pos + Vec2(-0.7f, 0.5f))
+        dropItem(loot.roll(itemLevel = lvl + 2, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
+        if (random.nextFloat() < RARE_SET_CHANCE) dropItem(loot.rollSetItem(lvl + 2), e.pos + Vec2(0f, 0.9f))
+        events += GameEvent.ChampionSlain(e.displayName)
+      }
+      MonsterRank.NORMAL -> Unit
+    }
+  }
+
+  private fun dropOrb(orb: CraftOrb, at: Vec2) {
+    drops += LootDrop(nextDropId++, at, null, orb = orb)
   }
 
   private fun dropItem(item: Item, at: Vec2) {
@@ -720,14 +954,22 @@ class GameEngine(
     drops += LootDrop(nextDropId++, at, null, shards = amount)
   }
 
-  /** Gold and Forge Shards are picked up just by walking over them. */
+  /** How close gold, shards and orbs must be to be picked up (Swift Scavenger widens it). */
+  fun currencyPickupRadius(): Float =
+    GOLD_PICKUP_RADIUS * (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_PICKUP else 1f)
+
+  /** Gold, Forge Shards and Crafting Orbs are picked up just by walking over them. */
   private fun pickUpCurrency() {
-    val near = drops.filter { it.item == null && it.age > 0.3f && it.pos.dist(pos) < GOLD_PICKUP_RADIUS }
+    val reach = currencyPickupRadius()
+    val near = drops.filter { it.item == null && it.age > 0.3f && it.pos.dist(pos) < reach }
     for (d in near) {
       drops.remove(d)
-      setHero(hero.copy(gold = hero.gold + d.gold, forgeShards = hero.forgeShards + d.shards))
+      var next = hero.copy(gold = hero.gold + d.gold, forgeShards = hero.forgeShards + d.shards)
+      if (d.orb != null) next = next.copy(orbs = next.orbs.add(d.orb))
+      setHero(next)
       if (d.gold > 0) float("+${d.gold} gold", d.pos, FloatKind.GOLD)
       if (d.shards > 0) float("+${d.shards} shards", d.pos + Vec2(0f, -0.4f), FloatKind.SHARDS)
+      if (d.orb != null) float("+${d.orb.displayName}", d.pos + Vec2(0f, -0.7f), FloatKind.ORB, 1.3f)
     }
   }
 
@@ -746,7 +988,10 @@ class GameEngine(
   private fun updateEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
       e.respawnTimer -= dt
-      if (e.respawnTimer <= 0f && e.home.dist(pos) > 14f) e.reset()
+      if (e.respawnTimer <= 0f && e.home.dist(pos) > 14f) {
+        e.reset()
+        Champions.roll(listOf(e), championOdds, championRandom)
+      }
       return
     }
     if (e.stunTimer > 0f) {
@@ -755,7 +1000,7 @@ class GameEngine(
     }
     val slow = if (e.slowTimer > 0f) 0.5f else 1f
     e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
-    val speed = e.type.speed * slow * (if (e.enraged) 1.2f else 1f)
+    val speed = e.type.speed * slow * (if (e.enraged) 1.2f else 1f) * e.speedMultiplier
     val toHero = pos - e.pos
     val dist = toHero.length
     val leash = if (e.type.isBoss) 11f else 13f
@@ -785,6 +1030,7 @@ class GameEngine(
         }
         e.facing = toHero.angle
         e.attackTimer -= dt
+        championPowers(e, dt, dist)
         if (e.type.isBoss) {
           e.specialTimer -= dt
           if (e.specialTimer <= 0f && dist < 9f) {
@@ -813,14 +1059,14 @@ class GameEngine(
         e.lungeLeft -= step
         if (!e.lungeHit && e.pos.dist(pos) < e.type.radius + HERO_RADIUS + 0.3f) {
           e.lungeHit = true
-          hurtHero(e.type.damage * 1.8f, e)
+          hurtHero(e.damage * 1.8f, e)
         }
         if (e.lungeLeft <= 0f) e.state = AiState.CHASE
       }
       AiState.RETURN -> {
         val d = e.home - e.pos
         e.returnTimer += dt
-        e.hp = (e.hp + e.type.maxHp * 0.4f * dt).coerceAtMost(e.type.maxHp.toFloat())
+        e.hp = (e.hp + e.maxHp * 0.4f * dt).coerceAtMost(e.maxHp)
         if (d.length < 0.4f) {
           e.state = AiState.IDLE
         } else if (e.returnTimer > RETURN_GIVE_UP) {
@@ -838,6 +1084,53 @@ class GameEngine(
     }
     // Creatures never set foot in Oakhaven Watch.
     e.pos = world.pushOutOfHub(world.resolve(e.pos, e.type.radius), e.type.radius)
+  }
+
+  /** Molten champions leave burning footprints; Arcane ones loose slow, pulsing orbs at the hero. */
+  private fun championPowers(e: Enemy, dt: Float, dist: Float) {
+    if (e.has(MonsterMod.MOLTEN)) {
+      e.trailTimer -= dt
+      if (e.trailTimer <= 0f) {
+        e.trailTimer = Champions.TRAIL_INTERVAL
+        hazards += Hazard(HazardKind.FLAME_TRAIL, e.pos, Champions.TRAIL_RADIUS, Champions.TRAIL_SECONDS, e.damage * 0.6f)
+      }
+    }
+    if (e.has(MonsterMod.ARCANE)) {
+      e.orbTimer -= dt
+      if (e.orbTimer <= 0f && dist < 9f && world.lineOfSight(e.pos, pos)) {
+        e.orbTimer = Champions.ORB_INTERVAL
+        hazards += Hazard(HazardKind.ARCANE_ORB, e.pos + (pos - e.pos).normalized() * 0.6f, Champions.ORB_RADIUS, Champions.ORB_SECONDS, e.damage * 0.6f)
+      }
+    }
+    if (hazards.size > MAX_HAZARDS) hazards.subList(0, hazards.size - MAX_HAZARDS).clear()
+  }
+
+  private fun updateHazards(dt: Float) {
+    for (h in hazards) {
+      h.timeLeft -= dt
+      when (h.kind) {
+        HazardKind.FLAME_TRAIL -> {
+          h.tick -= dt
+          if (h.tick <= 0f && !heroDead && h.pos.dist(pos) < h.radius + HERO_RADIUS) {
+            h.tick = HAZARD_TICK
+            hurtHero(h.damage * HAZARD_TICK, null)
+          }
+        }
+        HazardKind.MOLTEN_NOVA -> if (h.timeLeft <= 0f) {
+          effects += Fx(FxKind.BOSS_SLAM, h.pos, 0f, h.radius, 0.45f)
+          if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null)
+        }
+        HazardKind.ARCANE_ORB -> {
+          if (!heroDead) h.pos = h.pos + (pos - h.pos).normalized() * (Champions.ORB_SPEED * dt)
+          h.tick -= dt
+          if (h.tick <= 0f) {
+            h.tick = Champions.ORB_PULSE
+            if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null)
+          }
+        }
+      }
+    }
+    hazards.removeAll { it.timeLeft <= 0f }
   }
 
   private fun basicAttack(type: EnemyType): AttackKind = when (type) {
@@ -867,8 +1160,8 @@ class GameEngine(
     val kind = e.pendingAttack
     e.pendingAttack = null
     e.state = AiState.CHASE
-    e.attackTimer = e.type.attackCooldown * (if (e.enraged) 0.75f else 1f)
-    val dmg = e.type.damage.toFloat()
+    e.attackTimer = e.type.attackCooldown * (if (e.enraged) 0.75f else 1f) * e.cooldownMultiplier
+    val dmg = e.damage
     when (kind) {
       AttackKind.BITE, AttackKind.SLASH -> if (e.pos.dist(pos) <= e.type.attackRange + HERO_RADIUS + 0.35f) hurtHero(dmg, e)
       AttackKind.SPIT, AttackKind.WISP -> {
@@ -1017,6 +1310,18 @@ class GameEngine(
     const val BOSS_ITEM_LEVEL = 6
     const val CRYPT_SHARD_CHANCE = 0.3f
     const val MAX_FLOATS = 40
+    const val MAX_HAZARDS = 60
+    const val HAZARD_TICK = 0.5f
+    const val ATTUNE_RADIUS = 3.0f
+    // Session 3 drop odds
+    const val ORB_CHANCE = 0.04f
+    const val CRYPT_ORB_CHANCE = 0.07f
+    const val SET_CHANCE = 0.008f
+    const val MAGIC_ORB_CHANCE = 0.35f
+    const val MAGIC_BASE_CHANCE = 0.25f
+    const val MAGIC_SET_CHANCE = 0.03f
+    const val RARE_SET_CHANCE = 0.10f
+    const val BOSS_SET_CHANCE = 0.2f
 
     /**
      * Item level of a normal creature's drop: Briar creatures 2–4 (as before), crypt creatures

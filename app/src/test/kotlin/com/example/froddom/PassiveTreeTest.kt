@@ -16,14 +16,18 @@ class PassiveTreeTest {
 
   private fun hero(level: Int) = HeroState(HeroProfile.create("", HeroClass.PALADIN), level = level)
 
-  @Test fun sixteenNodesInFourBranches() {
+  @Test fun thirtySixNodesInFourBranchesWithKeystones() {
     assertEquals(4, PassiveBranch.entries.size)
-    assertEquals(16, PassiveTree.nodes.size)
+    assertEquals(36, PassiveTree.nodes.size)
     PassiveBranch.entries.forEach { b ->
-      assertEquals(4, PassiveTree.nodes.count { it.branch == b })
+      assertEquals(9, PassiveTree.nodes.count { it.branch == b })
       assertEquals("one root per branch", 1, PassiveTree.nodes.count { it.branch == b && it.root })
+      assertEquals("one keystone per branch", 1, PassiveTree.nodes.count { it.branch == b && it.keystone != null })
     }
-    assertEquals(16, PassiveTree.nodes.map { it.id }.toSet().size)
+    assertEquals(36, PassiveTree.nodes.map { it.id }.toSet().size)
+    // Every Session 1 node id survives (they are persisted in saves).
+    for (b in listOf("v", "h", "s", "g")) for (i in 1..4) assertTrue(PassiveTree.node("$b$i") != null)
+    PassiveTree.nodes.forEach { assertTrue("${it.id} lies inside the canvas", it.x in 0f..1f && it.y in 0f..1f) }
   }
 
   @Test fun webIsFullyConnected() {

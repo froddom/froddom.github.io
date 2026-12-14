@@ -16,17 +16,20 @@ data class Stats(
   val critChance: Int = 0,
   val moveSpeedPct: Int = 0,
   val lifeOnHit: Int = 0,
+  val blockChance: Int = 0,
 ) {
   operator fun plus(o: Stats) = Stats(
     maxHp + o.maxHp, maxMana + o.maxMana, armour + o.armour, flatDamage + o.flatDamage,
     damagePct + o.damagePct, spellPowerPct + o.spellPowerPct, attackSpeedPct + o.attackSpeedPct,
     castSpeedPct + o.castSpeedPct, critChance + o.critChance, moveSpeedPct + o.moveSpeedPct, lifeOnHit + o.lifeOnHit,
+    blockChance + o.blockChance,
   )
 
   operator fun minus(o: Stats) = Stats(
     maxHp - o.maxHp, maxMana - o.maxMana, armour - o.armour, flatDamage - o.flatDamage,
     damagePct - o.damagePct, spellPowerPct - o.spellPowerPct, attackSpeedPct - o.attackSpeedPct,
     castSpeedPct - o.castSpeedPct, critChance - o.critChance, moveSpeedPct - o.moveSpeedPct, lifeOnHit - o.lifeOnHit,
+    blockChance - o.blockChance,
   )
 
   /** The non-zero lines, labelled for tooltips and stat deltas, in a stable order. */
@@ -53,6 +56,8 @@ enum class StatKind(val label: String, val percent: Boolean, val of: (Stats) -> 
   CRIT("Crit Chance", true, { it.critChance }),
   MOVE_SPEED("Move Speed", true, { it.moveSpeedPct }),
   LIFE_ON_HIT("Life on Hit", false, { it.lifeOnHit }),
+  /** Session 3; appended last so saved stat strings (11 values before it) still line up. */
+  BLOCK("Block Chance", true, { it.blockChance }),
 }
 
 data class StatLine(val kind: StatKind, val value: Int) {

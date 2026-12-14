@@ -8,8 +8,46 @@ enum class PassiveBranch(val displayName: String, val color: Long) {
 }
 
 /**
+ * The four Major Keystones at the web's outer corners. Each is build-defining: a strong rule change
+ * (applied by the engine) paired with a drawback in its node's [PassiveNode.bonus].
+ */
+enum class Keystone(val nodeId: String, val displayName: String, val description: String) {
+  RIGHTEOUS_BULWARK(
+    "vk", "Righteous Bulwark",
+    "Blocking a hit heals 4% of max HP and hurls the whole blow back at the attacker.",
+  ),
+  ELDRITCH_OVERCHARGE(
+    "hk", "Eldritch Overcharge",
+    "+15% damage while above half mana, but every skill costs 50% more mana.",
+  ),
+  SWIFT_SCAVENGER(
+    "sk", "Swift Scavenger",
+    "Gold, shards and orbs fly to you from 2.5× as far, +25% item rarity, and kills grant 2 s of +20% move speed.",
+  ),
+  IRON_STUFFING(
+    "gk", "Iron Stuffing",
+    "Take 15% less damage from every hit and shrug off Chill.",
+  ),
+  ;
+
+  companion object {
+    const val BULWARK_HEAL = 0.04f
+    const val OVERCHARGE_DAMAGE = 1.15f
+    const val OVERCHARGE_MANA_COST = 1.5f
+    const val SCAVENGER_PICKUP = 2.5f
+    const val SCAVENGER_MAGIC_FIND = 25
+    const val SCAVENGER_HASTE_PCT = 20
+    const val SCAVENGER_HASTE_SECONDS = 2f
+    const val IRON_DAMAGE_TAKEN = 0.85f
+
+    fun of(nodeId: String): Keystone? = entries.firstOrNull { it.nodeId == nodeId }
+  }
+}
+
+/**
  * One node of the passive web. [x] / [y] are normalised (0..1) layout coordinates for the UI.
- * [root] nodes touch the web's centre and can always be taken first.
+ * [root] nodes touch the web's centre and can always be taken first; [keystone] nodes sit at the
+ * outer corners.
  */
 data class PassiveNode(
   val id: String,
@@ -19,52 +57,114 @@ data class PassiveNode(
   val x: Float,
   val y: Float,
   val root: Boolean = false,
+  val keystone: Keystone? = null,
 )
 
 /**
- * The 16-node, 4-branch passive skill web, one branch per quadrant around the centre. A node can be
- * allocated when the hero has a point to spend, does not already own it, and it is a root or links
- * to a node they own. Node ids are persisted in saves: never rename one.
+ * The 36-node, 4-branch passive web: nine nodes per quadrant around the centre, ending in a Major
+ * Keystone at each outer corner. A node can be allocated when the hero has a point to spend, does
+ * not already own it, and it is a root or links to a node they own. Node ids are persisted in
+ * saves: never rename one (positions are layout only and may move).
  */
 object PassiveTree {
   /** Normalised centre of the web, where the four roots meet. */
   const val CENTER_X = 0.5f
   const val CENTER_Y = 0.5f
 
-  val nodes: List<PassiveNode> = listOf(
-    // Upper-left: Valor
-    PassiveNode("v1", "Stout Heart", PassiveBranch.VALOR, Stats(maxHp = 25), 0.38f, 0.38f, root = true),
-    PassiveNode("v2", "Iron Fur", PassiveBranch.VALOR, Stats(armour = 12), 0.27f, 0.20f),
-    PassiveNode("v3", "Lionheart", PassiveBranch.VALOR, Stats(damagePct = 12), 0.14f, 0.36f),
-    PassiveNode("v4", "Sunforged", PassiveBranch.VALOR, Stats(maxHp = 40, armour = 15), 0.08f, 0.10f),
-    // Upper-right: Hexcraft
-    PassiveNode("h1", "Deep Well", PassiveBranch.HEXCRAFT, Stats(maxMana = 25), 0.62f, 0.38f, root = true),
-    PassiveNode("h2", "Hexweaver", PassiveBranch.HEXCRAFT, Stats(spellPowerPct = 15), 0.73f, 0.20f),
-    PassiveNode("h3", "Quickened Runes", PassiveBranch.HEXCRAFT, Stats(castSpeedPct = 12), 0.86f, 0.36f),
-    PassiveNode("h4", "Void Heart", PassiveBranch.HEXCRAFT, Stats(spellPowerPct = 20, maxMana = 20), 0.92f, 0.10f),
-    // Lower-left: Swiftness
-    PassiveNode("s1", "Fleet Paws", PassiveBranch.SWIFTNESS, Stats(moveSpeedPct = 8), 0.38f, 0.62f, root = true),
-    PassiveNode("s2", "Keen Eye", PassiveBranch.SWIFTNESS, Stats(critChance = 6), 0.27f, 0.80f),
-    PassiveNode("s3", "Twin Fangs", PassiveBranch.SWIFTNESS, Stats(attackSpeedPct = 12), 0.14f, 0.64f),
-    PassiveNode("s4", "Bloodthorn", PassiveBranch.SWIFTNESS, Stats(lifeOnHit = 3, critChance = 4), 0.08f, 0.90f),
-    // Lower-right: Stuffing & Grit (the Teddy Guardian's home branch, open to everyone)
-    PassiveNode("g1", "Stuffed Seams", PassiveBranch.STUFFING, Stats(maxHp = 30), 0.62f, 0.62f, root = true),
-    PassiveNode("g2", "Thick Felt", PassiveBranch.STUFFING, Stats(armour = 14, maxHp = 10), 0.73f, 0.80f),
-    PassiveNode("g3", "Button Grit", PassiveBranch.STUFFING, Stats(lifeOnHit = 2, damagePct = 6), 0.86f, 0.64f),
-    PassiveNode("g4", "Unbreakable Bear", PassiveBranch.STUFFING, Stats(maxHp = 50, armour = 10, damagePct = 8), 0.92f, 0.90f),
+  /** Upper-left-quadrant layout (distance from the centre in x and y), mirrored per branch. Index = node number − 1. */
+  private val TEMPLATE = listOf(
+    0.10f to 0.11f, // 1 root
+    0.20f to 0.28f, // 2
+    0.29f to 0.14f, // 3
+    0.31f to 0.32f, // 4
+    0.08f to 0.42f, // 5 (toward the neighbouring branch above/below)
+    0.44f to 0.10f, // 6 (toward the neighbouring branch beside)
+    0.22f to 0.45f, // 7
+    0.45f to 0.27f, // 8
+    0.44f to 0.45f, // keystone
   )
 
-  /** Undirected links: each branch is a little diamond, and roots plus cross links make it one web. */
-  val links: List<Pair<String, String>> = listOf(
-    "v1" to "v2", "v1" to "v3", "v2" to "v4", "v3" to "v4",
-    "h1" to "h2", "h1" to "h3", "h2" to "h4", "h3" to "h4",
-    "s1" to "s2", "s1" to "s3", "s2" to "s4", "s3" to "s4",
-    "g1" to "g2", "g1" to "g3", "g2" to "g4", "g3" to "g4",
+  private fun signs(b: PassiveBranch): Pair<Float, Float> = when (b) {
+    PassiveBranch.VALOR -> -1f to -1f
+    PassiveBranch.HEXCRAFT -> 1f to -1f
+    PassiveBranch.SWIFTNESS -> -1f to 1f
+    PassiveBranch.STUFFING -> 1f to 1f
+  }
+
+  private fun n(id: String, name: String, branch: PassiveBranch, slot: Int, bonus: Stats): PassiveNode {
+    val (dx, dy) = TEMPLATE[slot - 1]
+    val (sx, sy) = signs(branch)
+    return PassiveNode(
+      id, name, branch, bonus, CENTER_X + sx * dx, CENTER_Y + sy * dy, root = slot == 1, keystone = Keystone.of(id),
+    )
+  }
+
+  val nodes: List<PassiveNode> = run {
+    val v = PassiveBranch.VALOR
+    val h = PassiveBranch.HEXCRAFT
+    val s = PassiveBranch.SWIFTNESS
+    val g = PassiveBranch.STUFFING
+    listOf(
+      // Upper-left: Valor
+      n("v1", "Stout Heart", v, 1, Stats(maxHp = 25)),
+      n("v2", "Iron Fur", v, 2, Stats(armour = 12)),
+      n("v3", "Lionheart", v, 3, Stats(damagePct = 12)),
+      n("v4", "Sunforged", v, 4, Stats(maxHp = 40, armour = 15)),
+      n("v5", "Shieldwall", v, 5, Stats(blockChance = 5, armour = 10)),
+      n("v6", "Sun-Kissed Blade", v, 6, Stats(flatDamage = 4)),
+      n("v7", "Paladin's Resolve", v, 7, Stats(maxHp = 35, lifeOnHit = 1)),
+      n("v8", "Radiant Fury", v, 8, Stats(damagePct = 15)),
+      n("vk", "Righteous Bulwark", v, 9, Stats(blockChance = 12, armour = 25, attackSpeedPct = -10)),
+      // Upper-right: Hexcraft
+      n("h1", "Deep Well", h, 1, Stats(maxMana = 25)),
+      n("h2", "Hexweaver", h, 2, Stats(spellPowerPct = 15)),
+      n("h3", "Quickened Runes", h, 3, Stats(castSpeedPct = 12)),
+      n("h4", "Void Heart", h, 4, Stats(spellPowerPct = 20, maxMana = 20)),
+      n("h5", "Moonlit Study", h, 5, Stats(maxMana = 30, castSpeedPct = 5)),
+      n("h6", "Witchfire", h, 6, Stats(spellPowerPct = 12, critChance = 3)),
+      n("h7", "Runic Ward", h, 7, Stats(armour = 10, maxMana = 20)),
+      n("h8", "Hex Mastery", h, 8, Stats(spellPowerPct = 18)),
+      n("hk", "Eldritch Overcharge", h, 9, Stats(spellPowerPct = 30)),
+      // Lower-left: Swiftness
+      n("s1", "Fleet Paws", s, 1, Stats(moveSpeedPct = 8)),
+      n("s2", "Keen Eye", s, 2, Stats(critChance = 6)),
+      n("s3", "Twin Fangs", s, 3, Stats(attackSpeedPct = 12)),
+      n("s4", "Bloodthorn", s, 4, Stats(lifeOnHit = 3, critChance = 4)),
+      n("s5", "Hare's Leap", s, 5, Stats(moveSpeedPct = 6, attackSpeedPct = 4)),
+      n("s6", "Pinpoint", s, 6, Stats(critChance = 5, flatDamage = 2)),
+      n("s7", "Scavenger's Nose", s, 7, Stats(moveSpeedPct = 5, maxHp = 15)),
+      n("s8", "Flurry", s, 8, Stats(attackSpeedPct = 10, castSpeedPct = 8)),
+      n("sk", "Swift Scavenger", s, 9, Stats(moveSpeedPct = 10, maxHp = -20)),
+      // Lower-right: Stuffing & Grit (the Teddy Guardian's home branch, open to everyone)
+      n("g1", "Stuffed Seams", g, 1, Stats(maxHp = 30)),
+      n("g2", "Thick Felt", g, 2, Stats(armour = 14, maxHp = 10)),
+      n("g3", "Button Grit", g, 3, Stats(lifeOnHit = 2, damagePct = 6)),
+      n("g4", "Unbreakable Bear", g, 4, Stats(maxHp = 50, armour = 10, damagePct = 8)),
+      n("g5", "Double Stitching", g, 5, Stats(maxHp = 35)),
+      n("g6", "Button Bulwark", g, 6, Stats(armour = 18, blockChance = 3)),
+      n("g7", "Cuddle Grip", g, 7, Stats(lifeOnHit = 3)),
+      n("g8", "Overstuffed", g, 8, Stats(maxHp = 45, damagePct = 6)),
+      n("gk", "Iron Stuffing", g, 9, Stats(maxHp = 60, moveSpeedPct = -15)),
+    )
+  }
+
+  /** Undirected links: each branch is a diamond growing outward to its keystone; roots and cross links make one web. */
+  val links: List<Pair<String, String>> = buildList {
+    for (b in listOf("v", "h", "s", "g")) {
+      addAll(
+        listOf(
+          "${b}1" to "${b}2", "${b}1" to "${b}3", "${b}2" to "${b}4", "${b}3" to "${b}4",
+          "${b}2" to "${b}5", "${b}3" to "${b}6", "${b}5" to "${b}7", "${b}4" to "${b}7",
+          "${b}4" to "${b}8", "${b}6" to "${b}8", "${b}7" to "${b}k", "${b}8" to "${b}k",
+        ),
+      )
+    }
     // Roots ring the centre.
-    "v1" to "h1", "h1" to "g1", "g1" to "s1", "s1" to "v1",
-    // Cross links between neighbouring branches.
-    "v3" to "s3", "v2" to "h2", "h3" to "g3", "s2" to "g2",
-  )
+    addAll(listOf("v1" to "h1", "h1" to "g1", "g1" to "s1", "s1" to "v1"))
+    // Cross links between neighbouring branches (inner ring from Session 1, outer ring from Session 3).
+    addAll(listOf("v3" to "s3", "v2" to "h2", "h3" to "g3", "s2" to "g2"))
+    addAll(listOf("v5" to "h5", "s5" to "g5", "v6" to "s6", "h6" to "g6"))
+  }
 
   private val byId = nodes.associateBy { it.id }
 
@@ -80,4 +180,7 @@ object PassiveTree {
   }
 
   fun bonus(allocated: Set<String>): Stats = Stats.sum(allocated.mapNotNull { byId[it]?.bonus })
+
+  /** The Major Keystones among [allocated] nodes. */
+  fun keystones(allocated: Set<String>): Set<Keystone> = allocated.mapNotNull { Keystone.of(it) }.toSet()
 }
