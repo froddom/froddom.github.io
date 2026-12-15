@@ -99,7 +99,7 @@ object Champions {
    * become a Named Rare with 2–3 modifiers. Everyone else is reset to normal.
    */
   fun roll(enemies: List<Enemy>, odds: ChampionOdds, random: Random) {
-    val pending = enemies.filter { !it.type.isBoss }.toMutableList()
+    val pending = enemies.filter { !it.type.isBoss && !it.type.isWarden && !it.minion }.toMutableList()
     pending.forEach { it.promote(MonsterRank.NORMAL) }
     while (pending.isNotEmpty()) {
       val lead = pending.removeAt(0)

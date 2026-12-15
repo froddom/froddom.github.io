@@ -15,7 +15,9 @@ package com.example.froddom.domain
  * Session 2 added keys to v1 without a version bump (`shards=`, `quest2=`), and Session 3 added
  * `orbs=`, `waystones=`, a 12th stat (Block Chance) and an 8th item field (the base name). Session 4
  * added `quest3=` / `quest4=` and a 9th item field (temper rank); Session 7 added `story=` (Act intros
- * seen as a bitmask, Crown reforged, hunts completed) and `hunt=` (the running Blighted Hunt): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * seen as a bitmask, Crown reforged, hunts completed) and `hunt=` (the running Blighted Hunt). Session 8 added
+ * `keys=` (Lair Seal Keys), `side=` (side quests), `filters=` (loot filter) and a 10th item field (Forging
+ * Potential): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
@@ -40,6 +42,9 @@ object SaveCodec {
     appendLine("quest4=${s.highroadQuest.encode()}")
     appendLine("story=${s.story.encode()}")
     s.story.hunt?.let { appendLine("hunt=${it.encode()}") }
+    appendLine("keys=${SealKey.encode(s.sealKeys)}")
+    appendLine("side=${QuestBoard.encode(s.sideQuests)}")
+    appendLine("filters=${if (s.hideNormalGear) "hideNormal" else ""}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
   }
@@ -88,6 +93,9 @@ object SaveCodec {
       foundryQuest = RegionQuestState.decode(kv["quest3"]),
       highroadQuest = RegionQuestState.decode(kv["quest4"]),
       story = StoryState.decode(kv["story"], kv["hunt"]),
+      sealKeys = SealKey.decode(kv["keys"]),
+      sideQuests = QuestBoard.decode(kv["side"]),
+      hideNormalGear = kv["filters"].orEmpty().split(",").contains("hideNormal"),
     )
   }.getOrNull()
 
@@ -110,16 +118,18 @@ object SaveCodec {
   private fun item(i: Item): String = listOf(
     i.id.toString(), i.slot.name, i.rarity.name, i.itemLevel.toString(), esc(i.name),
     statsToString(i.implicit), i.affixes.joinToString(",") { "${it.type.name}:${it.value}" }, esc(i.baseName),
-    i.temper.toString(),
+    i.temper.toString(), i.forgingPotential.toString(),
   ).joinToString(";")
 
   private fun parseItem(s: String): Item? = runCatching {
     val p = s.split(";")
+    val id = p[0].toLong()
+    val itemLevel = p[3].toInt()
     Item(
-      id = p[0].toLong(),
+      id = id,
       slot = Slot.valueOf(p[1]),
       rarity = Rarity.valueOf(p[2]),
-      itemLevel = p[3].toInt(),
+      itemLevel = itemLevel,
       name = unesc(p[4]),
       implicit = statsFromString(p[5]),
       affixes = p.getOrNull(6).orEmpty().split(",").filter { it.isNotEmpty() }.map {
@@ -127,6 +137,8 @@ object SaveCodec {
       },
       baseName = unesc(p.getOrNull(7).orEmpty()),
       temper = (p.getOrNull(8)?.toIntOrNull() ?: 0).coerceIn(0, Blacksmith.MAX_TEMPER),
+      // Session 8: the 10th field; older items get their deterministic starting potential.
+      forgingPotential = p.getOrNull(9)?.toIntOrNull()?.coerceIn(0, ForgingPotential.MAX) ?: ForgingPotential.initial(id, itemLevel),
     )
   }.getOrNull()
 

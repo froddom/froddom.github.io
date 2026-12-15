@@ -55,7 +55,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     val level = itemLevel.coerceAtLeast(1)
     val base = BASES.first { it.name == piece.baseName }
     val affixes = piece.affixes.map { t ->
-      val v = (affixMid(t, level) * ItemSet.AFFIX_BOOST * (0.9f + random.nextFloat() * 0.2f)).roundToInt().coerceAtLeast(1)
+      val v = (affixMid(t, level) * AFFIX_SCALE * ItemSet.AFFIX_BOOST * (0.9f + random.nextFloat() * 0.2f)).roundToInt().coerceAtLeast(1)
       Affix(t, v)
     }
     return Item(nextId++, piece.name, piece.slot, Rarity.SET, level, base.implicit(level), affixes, base.name)
@@ -106,9 +106,9 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   fun rareName(): String = "${RARE_FIRST.random(random)} ${RARE_SECOND.random(random)}"
 
-  /** Base + per-level growth, ±25% spread, and Relics roll 50% higher. */
+  /** Base + per-level growth (Session 8: ×[AFFIX_SCALE]), ±25% spread, and Relics roll 50% higher. */
   internal fun rollValue(type: AffixType, level: Int, rarity: Rarity): Int {
-    val mid = type.min + type.perLevel * level
+    val mid = (type.min + type.perLevel * level) * AFFIX_SCALE
     val rolled = mid * (0.75f + random.nextFloat() * 0.5f) * (if (rarity == Rarity.RELIC) 1.5f else 1f)
     return rolled.roundToInt().coerceAtLeast(1)
   }
@@ -140,6 +140,13 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
      * spoils, chests and breakables are unaffected.
      */
     const val CREATURE_DROP_RATE = 0.55f
+
+    /**
+     * Session 8 itemisation pass: every affix roll (Magic, Rare, Relic and Set alike) is scaled to 62%
+     * of its Session 7 value (−38%), so three early pieces give an edge instead of trivialising the
+     * Hollow. Implicits are unchanged.
+     */
+    const val AFFIX_SCALE = 0.62f
 
     /** Session 6: base Relic odds per thousand rolls (was 2% = 20‰ before magic find). */
     const val RELIC_PER_MILLE = 6

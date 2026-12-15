@@ -59,6 +59,10 @@ enum class SpriteId(val base: String, val heightTiles: Float) {
   ELDER_ALDOUS("sprite_elder_aldous", 1.55f),
   QUARTERMASTER_BRAMWELL("sprite_quartermaster_bramwell", 1.6f),
   GARRICK("sprite_garrick", 1.65f),
+  // Session 8 town props (row 0 resting, row 1 lit): the heights are the idle silhouettes in tiles.
+  CAMPFIRE("sprite_campfire", 1.75f),
+  STASH_CHEST("sprite_stash_chest", 0.95f),
+  WAYSTONE("sprite_waystone", 2.45f),
   ;
 
   fun frameName(pose: SpritePose): String = if (pose == SpritePose.IDLE) "${base}_idle" else "${base}_action"
@@ -90,6 +94,14 @@ enum class SpriteId(val base: String, val heightTiles: Float) {
       NpcKind.ELDER -> ELDER_ALDOUS
       NpcKind.QUARTERMASTER -> QUARTERMASTER_BRAMWELL
       NpcKind.BLACKSMITH -> GARRICK
+      else -> null
+    }
+
+    /** Session 8: the hand-inked props (their two frames are states, not an animation). */
+    fun prop(k: NpcKind): SpriteId? = when (k) {
+      NpcKind.CAMPFIRE -> CAMPFIRE
+      NpcKind.STASH, NpcKind.TREASURE_CHEST -> STASH_CHEST
+      NpcKind.WAYSTONE -> WAYSTONE
       else -> null
     }
   }

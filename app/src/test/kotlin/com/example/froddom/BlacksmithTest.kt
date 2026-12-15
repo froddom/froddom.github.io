@@ -31,22 +31,23 @@ class BlacksmithTest {
   }
 
   @Test fun salvageValueScalesWithRarityAndLevel() {
-    assertEquals(1 + 1, Blacksmith.salvageValue(item(Rarity.NORMAL, 3)))
-    assertEquals(3 + 2, Blacksmith.salvageValue(item(Rarity.MAGIC, 6)))
-    assertEquals(6 + 3, Blacksmith.salvageValue(item(Rarity.RARE, 9)))
-    assertEquals(12 + 5, Blacksmith.salvageValue(item(Rarity.RELIC, 15)))
+    // Session 8: 60% of the old yields (rounded, at least 1): 2 → 1, 5 → 3, 9 → 5, 17 → 10.
+    assertEquals(1, Blacksmith.salvageValue(item(Rarity.NORMAL, 3)))
+    assertEquals(3, Blacksmith.salvageValue(item(Rarity.MAGIC, 6)))
+    assertEquals(5, Blacksmith.salvageValue(item(Rarity.RARE, 9)))
+    assertEquals(10, Blacksmith.salvageValue(item(Rarity.RELIC, 15)))
   }
 
   @Test fun salvageTurnsBaggedGearIntoShards() {
     val junk = item(Rarity.MAGIC, 6)
     val (after, shards) = Blacksmith.salvage(rich(junk), junk.id)!!
-    assertEquals(5, shards)
+    assertEquals(3, shards)
     assertTrue(after.bag.isEmpty())
-    assertEquals(505, after.forgeShards)
+    assertEquals(503, after.forgeShards)
     // Through the engine too.
     val g = GameEngine(rich(junk), seed = 3)
-    assertEquals(5, g.salvage(junk))
-    assertEquals(505, g.hero.forgeShards)
+    assertEquals(3, g.salvage(junk))
+    assertEquals(503, g.hero.forgeShards)
     assertEquals(0, g.salvage(junk))
   }
 
@@ -122,7 +123,7 @@ class BlacksmithTest {
 
   @Test fun temperedItemsSalvageForMore() {
     val magic = item(Rarity.MAGIC, 6)
-    assertEquals(Blacksmith.salvageValue(magic) + 4, Blacksmith.salvageValue(magic.copy(temper = 2)))
+    assertEquals(Blacksmith.salvageValue(magic) + 2, Blacksmith.salvageValue(magic.copy(temper = 2))) // was +4 before Session 8's cut
   }
 
   @Test fun forgingWornGearUpdatesTheHeroSheet() {

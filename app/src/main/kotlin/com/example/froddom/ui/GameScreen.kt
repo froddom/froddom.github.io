@@ -37,6 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -58,6 +61,7 @@ import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.RegionQuest
 import com.example.froddom.engine.CombatEngine
 import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
@@ -82,6 +86,9 @@ fun GameScreen(vm: GameViewModel) {
 
   val tm = rememberTextMeasurer()
   val cam = remember { Camera() }
+  // Session 8: where the top HUD panels sit (root px), so world labels never draw under them.
+  val hudRects = remember { HashMap<String, Rect>() }
+  fun Modifier.hud(key: String) = onGloballyPositioned { hudRects[key] = it.boundsInRoot() }
 
   Box(Modifier.fillMaxSize().background(Palette.Forest)) {
     // The world canvas reads vm.frameTick in the draw phase: it redraws every frame without
@@ -89,7 +96,7 @@ fun GameScreen(vm: GameViewModel) {
     Canvas(Modifier.fillMaxSize()) {
       @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
       cam.follow(engine.pos, engine.world, size, engine.time)
-      drawWorld(engine, cam, tm)
+      drawWorld(engine, cam, tm, hudRects.values)
     }
 
     // Controls & HUD live inside the cutout / gesture-safe area.
@@ -100,9 +107,9 @@ fun GameScreen(vm: GameViewModel) {
         onMove = { vm.stick = it },
         modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
       )
-      HeroPanel(hud, Modifier.align(Alignment.TopStart))
-      CenterTracker(hud, Modifier.align(Alignment.TopCenter))
-      TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd))
+      HeroPanel(hud, Modifier.align(Alignment.TopStart).hud("hero"))
+      CenterTracker(hud, Modifier.align(Alignment.TopCenter).hud("tracker"))
+      TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
       ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
       Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
@@ -195,6 +202,9 @@ fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier, flourishEvery:
 }
 
 /** The tracker line once the first two quests are done: whichever of quests 3 and 4 is in play. */
+/** Session 8: "Key ✔" once the region's Lair Seal Key is held (the Foundry's is a lever). */
+private fun keyMark(hud: HudState, k: SealKey): String = "${if (k == SealKey.WORKS) "Lever" else "Key"} ${if (k in hud.keys) "✔" else "✘"}"
+
 private fun regionLine(hud: HudState): String {
   val f = hud.foundryQuest
   val h = hud.highroadQuest
@@ -202,9 +212,9 @@ private fun regionLine(hud: HudState): String {
     f.stage == QuestStage.NOT_STARTED || (f.stage == QuestStage.COMPLETE && h.stage == QuestStage.NOT_STARTED) -> "Elder Aldous has a new task"
     f.stage == QuestStage.READY_TO_TURN_IN || h.stage == QuestStage.READY_TO_TURN_IN -> "Return to Elder Aldous!"
     f.stage == QuestStage.ACTIVE ->
-      "Foundry ${f.kills}/${RegionQuest.FOUNDRY.requiredKills} · Foreman ${if (f.bossSlain) "✔" else "✘"}"
+      "Foundry ${f.kills}/${RegionQuest.FOUNDRY.requiredKills} · ${keyMark(hud, SealKey.WORKS)} · Foreman ${if (f.bossSlain) "✔" else "✘"}"
     h.stage == QuestStage.ACTIVE ->
-      "Highroad ${h.kills}/${RegionQuest.HIGHROAD.requiredKills} · Vane ${if (h.bossSlain) "✔" else "✘"}"
+      "Highroad ${h.kills}/${RegionQuest.HIGHROAD.requiredKills} · ${keyMark(hud, SealKey.COURT)} · Vane ${if (h.bossSlain) "✔" else "✘"}"
     else -> "Froddom is safe"
   }
 }
@@ -217,11 +227,11 @@ private fun CenterTracker(hud: HudState, modifier: Modifier) {
     val line = when {
       q.stage == QuestStage.NOT_STARTED -> "Speak with Elder Aldous"
       q.stage == QuestStage.ACTIVE ->
-        "Briar ${q.briarKills}/${QuestState.REQUIRED_KILLS} · Grimfang ${if (q.grimfangSlain) "✔" else "✘"}"
+        "Briar ${q.briarKills}/${QuestState.REQUIRED_KILLS} · ${keyMark(hud, SealKey.ROOT_DEN)} · Grimfang ${if (q.grimfangSlain) "✔" else "✘"}"
       q.stage == QuestStage.READY_TO_TURN_IN || a.stage == QuestStage.READY_TO_TURN_IN -> "Return to Elder Aldous!"
       a.stage == QuestStage.NOT_STARTED -> "Elder Aldous has a new task"
       a.stage == QuestStage.ACTIVE ->
-        "Crypt ${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS} · Abbot ${if (a.abbotSlain) "✔" else "✘"}"
+        "Crypt ${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS} · ${keyMark(hud, SealKey.OSSUARY)} · Abbot ${if (a.abbotSlain) "✔" else "✘"}"
       else -> regionLine(hud)
     }
     Column(

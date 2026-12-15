@@ -95,6 +95,20 @@ object CombatEngine {
     return (1f - GAP_DAMAGE_DEALT_STEP * (gap - 1)).coerceAtLeast(GAP_DAMAGE_DEALT_MIN)
   }
 
+  /**
+   * Session 8's steeper monster curve: from Level 3 onward each creature level adds [LEVEL_HP_STEP]
+   * Max HP and [LEVEL_DAMAGE_STEP] damage on top of the creature tables, up to [LEVEL_STEPS_MAX]
+   * levels (×1.60 HP / ×1.48 damage from Level 6 on: Grimfang and everything after him). Levels 1–2
+   * (the first Thornrats) are unchanged. Boss rings keep their own Max-HP-based sizing.
+   */
+  const val LEVEL_HP_STEP = 0.15f
+  const val LEVEL_DAMAGE_STEP = 0.12f
+  const val LEVEL_STEPS_MAX = 4
+
+  private fun levelSteps(level: Int): Int = (level - 2).coerceIn(0, LEVEL_STEPS_MAX)
+  fun levelHpScale(level: Int): Float = 1f + LEVEL_HP_STEP * levelSteps(level)
+  fun levelDamageScale(level: Int): Float = 1f + LEVEL_DAMAGE_STEP * levelSteps(level)
+
   /** True when a creature of [enemyLevel] is far enough above the hero to be scaled ("Danger: Under-leveled"). */
   fun underLeveled(enemyLevel: Int, heroLevel: Int): Boolean = enemyLevel - heroLevel >= LEVEL_GAP_THRESHOLD
 

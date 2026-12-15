@@ -63,7 +63,7 @@ class ZoneDressingTest {
     for (seed in 1L..25L) {
       val w = World(layoutSeed = seed)
       for (z in ZoneDressing.ZONES) {
-        assertEquals("$seed $z chests", 2, w.chests.count { w.zoneAt(it) == z })
+        assertEquals("$seed $z chests", 3, w.chests.count { w.zoneAt(it) == z }) // Session 8: 2× maps, 3 chests
         assertEquals("$seed $z shrine", 1, w.dressing.shrines.count { w.zoneAt(it.second) == z })
         assertTrue("$seed $z crates", w.breakables.count { it.zone == z } >= 4)
         val site = w.dressing.eliteSites[z]
@@ -156,7 +156,9 @@ class ZoneDressingTest {
       val w = World(layoutSeed = seed)
       fun extras(z: Zone) = w.chests.filter { w.zoneAt(it) == z }.map { "chest" to it } +
         w.dressing.shrines.filter { w.zoneAt(it.second) == z }.map { "shrine" to it.second } +
-        listOf("elite camp" to w.dressing.eliteSites.getValue(z))
+        listOf("elite camp" to w.dressing.eliteSites.getValue(z)) +
+        // Session 8: each region's Wing Warden waits in a side wing, which must stay reachable.
+        w.spawns.filter { it.type.isWarden && w.zoneAt(it.pos) == z }.map { "${it.type.name} wing" to it.pos }
       assertReachable(
         w, w.heroSpawn,
         listOf(
@@ -207,7 +209,7 @@ class ZoneDressingTest {
     assertEquals("each rest re-rolls the layout", 5, layouts.size)
     assertEquals(5, homes.size)
     // Tests that switch champions off still get plain elite camps.
-    assertTrue(plainEngine(endgameHero()).enemies.none { it.isChampion })
+    assertTrue(plainEngine(endgameHero()).enemies.none { it.isChampion && !it.type.isWarden }) // Wardens are always Named Rares
   }
 
   @Test fun cratesBlockUntilSmashedAndSpillLoot() {

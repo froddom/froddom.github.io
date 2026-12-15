@@ -16,10 +16,15 @@ import com.example.froddom.domain.Item
 import com.example.froddom.domain.Keystone
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.OrbCrafting
+import com.example.froddom.domain.QuestBoard
+import com.example.froddom.domain.QuestRegion
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.RegionQuest
+import com.example.froddom.domain.SealKey
+import com.example.froddom.domain.SideObjective
+import com.example.froddom.domain.SideQuest
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.Skill
 import com.example.froddom.domain.SkillSlot
@@ -42,6 +47,10 @@ sealed interface GameEvent {
   data class BossSlain(val type: EnemyType) : GameEvent
   data class ChampionSlain(val name: String) : GameEvent
   data class WaystoneAttuned(val waystone: Waystone) : GameEvent
+  /** Session 8: a Wing Warden fell and dropped its Lair Seal Key. */
+  data class SealKeyClaimed(val key: SealKey) : GameEvent
+  /** Session 8: a side quest's token was vacuumed up (progress after it). */
+  data class QuestToken(val quest: SideQuest, val progress: Int) : GameEvent
 }
 
 /** What the context button would do right now. */
@@ -162,11 +171,21 @@ class GameEngine(
     private set
 
   // ---- World contents ----
-  val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
-    world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) }
-  /** Elite camp creatures come after the fixed spawns. */
+  /** Elite camp creatures come after the fixed spawns, and Grimfang's minion pool after them (Session 8). */
   private val eliteStart = world.spawns.size
-  fun isElite(e: Enemy): Boolean = e.id >= eliteStart
+  private val minionStart = eliteStart + world.eliteSlots.size
+  val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
+    world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
+    List(MINION_POOL) { i ->
+      Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome).apply {
+        minion = true
+        hp = 0f
+        state = AiState.DEAD
+      }
+    }
+  fun isElite(e: Enemy): Boolean = e.id in eliteStart until minionStart
+  /** Grimfang's summoned Thornrats that are up right now. */
+  fun liveMinions(): List<Enemy> = enemies.filter { it.minion && it.alive }
   /** Combat Shrines (by [Npc.id]) prayed at since the last zone reset. */
   val usedShrines = mutableSetOf<Int>()
   val projectiles = mutableListOf<Projectile>()
@@ -213,6 +232,8 @@ class GameEngine(
    * forced to be a Magic pack or a Named Rare's band (unless champions are switched off entirely).
    */
   private fun rollChampions(list: List<Enemy>) {
+    // Session 8: the Wing Wardens are always Named Rares, under their own names.
+    list.filter { it.type.isWarden }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
     Champions.roll(list, championOdds, championRandom)
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
@@ -293,7 +314,8 @@ class GameEngine(
     updateWards(dt)
     updateHazards(dt)
     updateSlag(dt)
-    pickUpCurrency()
+    updateBossMechanics(dt)
+    pickUpCurrency(dt)
     attuneNearbyWaystones()
     updateLairs()
   }
@@ -696,7 +718,7 @@ class GameEngine(
   /** The nearest NPC or loot within reach, if any. */
   fun interaction(): Interaction? {
     if (heroDead) return null
-    val drop = drops.filter { it.item != null && it.pos.dist(pos) < PICKUP_RADIUS }.minByOrNull { it.pos.dist(pos) }
+    val drop = drops.filter { it.item != null && it.pos.dist(pos) < PICKUP_RADIUS && lootVisible(it) }.minByOrNull { it.pos.dist(pos) }
     if (drop != null) return Interaction.PickUp(drop)
     val npc = world.npcs.filter {
       it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines)
@@ -757,8 +779,8 @@ class GameEngine(
     return true
   }
 
-  /** Is [lair]'s portal open for this hero? Each opens once its quest is accepted. */
-  fun lairOpen(lair: Lair): Boolean = when (lair) {
+  /** Has the hero been sent after [lair]'s boss (its quest accepted)? */
+  fun lairQuestOpen(lair: Lair): Boolean = when (lair) {
     Lair.ROOT_DEN -> hero.rootDenUnlocked
     Lair.OSSUARY_SANCTUM -> hero.sanctumUnlocked
     Lair.FOREMANS_WORKS -> hero.foundryUnlocked
@@ -766,10 +788,21 @@ class GameEngine(
   }
 
   /**
+   * Is [lair]'s portal open for this hero? Each opens once its quest is accepted and (Session 8) the
+   * hero holds its Lair Seal Key, taken from the region's Wing Warden.
+   */
+  fun lairOpen(lair: Lair): Boolean = lairQuestOpen(lair) && hero.hasKey(lair.sealKey)
+
+  /**
    * Through a Boss Lair portal, if the hero has been sent there: Grimfang's Root-Den once the
    * Briar Hollow quest is accepted, the Ossuary Sanctum once the Abbey quest is, and so on.
    */
   fun enterLair(lair: Lair): Boolean {
+    if (lairQuestOpen(lair) && !hero.hasKey(lair.sealKey)) {
+      val k = lair.sealKey
+      events += GameEvent.Toast("The ${lair.portalName} is bound by a seal. ${k.wardenName} keeps the ${k.displayName} in ${k.wingName}.")
+      return false
+    }
     if (!lairOpen(lair)) {
       events += GameEvent.Toast(
         when (lair) {
@@ -874,7 +907,104 @@ class GameEngine(
     world.setSealed(l, false)
     val b = bossOf(l)
     if (b.alive) b.reset()
+    if (l == Lair.ROOT_DEN) dismissMinions()
     hazards.clear()
+  }
+
+  /** Grimfang's summoned Thornrats vanish (back into the roots): lair reset, his death, a rest. */
+  private fun dismissMinions() {
+    for (m in enemies) if (m.minion && m.alive) {
+      m.hp = 0f
+      m.state = AiState.DEAD
+      m.pendingAttack = null
+    }
+  }
+
+  // =====================================================================================
+  // Session 8 boss mechanics
+  // =====================================================================================
+
+  private fun updateBossMechanics(dt: Float) {
+    if (heroDead) return
+    val grim = boss
+    if (grim.alive && world.isSealed(Lair.ROOT_DEN)) updateGrimfang(grim, dt)
+    val ab = abbot
+    if (ab.alive && world.isSealed(Lair.OSSUARY_SANCTUM)) updateAbbotRings(ab, dt)
+  }
+
+  /**
+   * Grimfang calls 2–3 Bramble Thornrats out of the roots every [SUMMON_INTERVAL] seconds of the
+   * fight, and again as he crosses 60% and 30% health, never keeping more than [MINION_CAP] up.
+   */
+  private fun updateGrimfang(g: Enemy, dt: Float) {
+    val frac = g.hp / g.maxHp
+    for (t in SUMMON_THRESHOLDS) {
+      if (frac < t / 100f && g.thresholdsCrossed.add(t)) summonThornrats(g, 3)
+    }
+    g.summonTimer += dt
+    if (g.summonTimer >= SUMMON_INTERVAL) {
+      g.summonTimer = 0f
+      summonThornrats(g, 2 + random.nextInt(2))
+    }
+  }
+
+  /** Raises up to [count] pooled Thornrats around Grimfang (within the [MINION_CAP]); returns how many came. */
+  internal fun summonThornrats(g: Enemy, count: Int): Int {
+    val room = (MINION_CAP - liveMinions().size).coerceAtLeast(0)
+    val n = minOf(count, room)
+    val free = enemies.filter { it.minion && !it.alive }.take(n)
+    free.forEachIndexed { i, m ->
+      val a = random.nextFloat() * 2f * PI.toFloat() + i * 2.1f
+      m.home = world.lair(Lair.ROOT_DEN).bossHome
+      m.reset()
+      m.pos = world.resolve(g.pos + Vec2.fromAngle(a, 1.6f), m.type.radius)
+      m.state = AiState.CHASE
+      m.attackTimer = 0.8f
+      effects += Fx(FxKind.DEATH_PUFF, m.pos, 0f, 0.7f, 0.4f)
+    }
+    if (free.isNotEmpty()) float("Thornrats burst from the roots!", g.pos + Vec2(0f, -2.2f), FloatKind.INFO, 1.4f)
+    return free.size
+  }
+
+  /** The Abbot's floor-explosion phase for his health: 1 ring above 50%, 2 below, a rapid chain below 25%. */
+  fun abbotRingPhase(e: Enemy = abbot): Int {
+    val frac = e.hp / e.maxHp
+    return when {
+      frac > 0.5f -> 1
+      frac > 0.25f -> 2
+      else -> 3
+    }
+  }
+
+  /** Abbot Hollowbone's Ossuary rings in play. */
+  fun boneRings(): List<Hazard> = hazards.filter { it.kind == HazardKind.BONE_RING }
+
+  /**
+   * Abbot Hollowbone's escalating floor explosions (Session 8). Phase 1 (above 50%): one ring under
+   * the hero every [RING_INTERVAL_1] s. Phase 2: two overlapping rings every [RING_INTERVAL_2] s.
+   * Phase 3 (below 25%): a ring every [RING_INTERVAL_3] s, so a 3rd ring starts swelling just as the
+   * 1st fades.
+   */
+  private fun updateAbbotRings(a: Enemy, dt: Float) {
+    if (a.stunTimer > 0f) return
+    a.ringTimer += dt
+    val phase = abbotRingPhase(a)
+    val interval = when (phase) {
+      1 -> RING_INTERVAL_1
+      2 -> RING_INTERVAL_2
+      else -> RING_INTERVAL_3
+    }
+    if (a.ringTimer < interval) return
+    a.ringTimer = 0f
+    val dmg = CombatEngine.bossSlamHit(AttackKind.SHADOW_SLAM, a.level) * RING_SHARE
+    val aim = pos
+    hazards += Hazard(HazardKind.BONE_RING, aim, RING_RADIUS, RING_LIFE, dmg, a.level)
+    if (phase == 2) {
+      // The second ring overlaps the first, offset so standing still in the overlap is the worst place to be.
+      val off = Vec2.fromAngle(random.nextFloat() * 2f * PI.toFloat(), RING_RADIUS * 0.75f)
+      hazards += Hazard(HazardKind.BONE_RING, world.resolve(aim + off, 0.1f), RING_RADIUS, RING_LIFE, dmg, a.level)
+    }
+    a.sinceAction = 0f
   }
 
   /** A Combat Shrine's blessing: one prayer per shrine until the next zone reset. */
@@ -905,8 +1035,9 @@ class GameEngine(
     effects += Fx(FxKind.SMASH, b.pos, 0f, 0.7f, 0.4f)
     val lvl = b.zone.levels.first + random.nextInt(b.zone.levels.last - b.zone.levels.first + 1)
     if (random.nextFloat() < BREAKABLE_GOLD_CHANCE) dropGold(1 + lvl + random.nextInt(lvl * 2 + 4), b.pos + Vec2(0.2f, 0.3f))
-    if (random.nextFloat() < BREAKABLE_ORB_CHANCE) dropOrb(OrbCrafting.randomOrb(loot), b.pos + Vec2(-0.3f, 0.2f))
+    if (random.nextFloat() < BREAKABLE_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) dropOrb(OrbCrafting.randomOrb(loot), b.pos + Vec2(-0.3f, 0.2f))
     if (random.nextFloat() < BREAKABLE_ITEM_CHANCE) dropItem(loot.roll(itemLevel = lvl, magicFind = magicFind()), b.pos)
+    if (b.zone == Zone.BRIAR_HOLLOW) advanceSide { it.objective == SideObjective.CRATES }
   }
 
   /** The Foundry's slag pools burn whoever wades through them. */
@@ -927,12 +1058,15 @@ class GameEngine(
     val z = world.zoneAt(npc.pos)
     val lvl = chestLevel(z)
     val at = npc.pos + Vec2(0f, 0.9f)
-    repeat(1 + random.nextInt(2)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-0.6f + i * 1.2f, 0.2f)) }
+    repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-0.6f + i * 1.2f, 0.2f)) }
     dropGold(if (z == Zone.BRIAR_HOLLOW) 8 + random.nextInt(15) else lvl * 3 + random.nextInt(lvl * 4), at + Vec2(0f, 0.5f))
     if (random.nextFloat() < 0.5f) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
     effects += Fx(FxKind.HEAL, npc.pos, 0f, 1.0f, 0.5f)
     float("Treasure!", npc.pos + Vec2(0f, -1.2f), FloatKind.GOLD, 1.2f)
   }
+
+  /** Tests: set the hero down at [at] (pushed clear of walls), as a warp would. */
+  internal fun placeHero(at: Vec2) = teleport(at)
 
   private fun teleport(to: Vec2) {
     val fromLair = world.lairAt(pos)
@@ -967,7 +1101,8 @@ class GameEngine(
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
     setHero(hero.copy(flask = hero.flask.refill()))
-    enemies.forEach { it.reset() }
+    enemies.forEach { if (!it.minion) it.reset() }
+    dismissMinions()
     redressZones()
     rollChampions(enemies)
     Lair.entries.forEach { resetLair(it); world.setTownPortal(it, false) }
@@ -1109,7 +1244,7 @@ class GameEngine(
 
   /** Temper / Imbue / Reforge at Garrick's anvil. */
   fun forge(item: Item, action: ForgeAction): ForgeResult {
-    val result = Blacksmith.forge(hero, item.id, action)
+    val result = Blacksmith.forge(hero, item.id, action, random)
     if (result is ForgeResult.Success) setHero(result.hero)
     return result
   }
@@ -1250,7 +1385,7 @@ class GameEngine(
     pos = world.heroSpawn
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
-    enemies.forEach { if (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE) it.reset() }
+    enemies.forEach { if (!it.minion && (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE)) it.reset() }
     Lair.entries.forEach { resetLair(it) }
     hexFields.clear()
     zone = world.zoneAt(pos)
@@ -1307,6 +1442,13 @@ class GameEngine(
       hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, Champions.NOVA_FUSE, e.damage * Champions.NOVA_DAMAGE, e.level)
     }
     if (hero.has(Keystone.SWIFT_SCAVENGER)) hasteTimer = Keystone.SCAVENGER_HASTE_SECONDS
+    if (e.minion) {
+      // Grimfang's summons: a little XP and a flask tick, but no loot and no quest credit.
+      setHero(hero.copy(flask = hero.flask.onKill()))
+      gainXp(e.xp / 2)
+      return
+    }
+    if (e.type == EnemyType.GRIMFANG) dismissMinions()
     var next = hero.copy(flask = hero.flask.onKill(boss = e.type.isBoss))
     next = when (e.type.zone) {
       Zone.SUNKEN_CRYPTS -> next.copy(abbeyQuest = if (e.type.isBoss) next.abbeyQuest.onAbbotSlain() else next.abbeyQuest.onCryptKill())
@@ -1318,9 +1460,25 @@ class GameEngine(
       else -> next.copy(quest = if (e.type.isBoss) next.quest.onGrimfangSlain() else next.quest.onBriarKill())
     }
     huntRegionOf(e.type.zone)?.let { next = Chronicle.onKill(next, it, e.type.isBoss) }
+    // Session 8: a Wing Warden drops its Lair Seal Key straight into the hero's pack.
+    val key = e.type.wardenKey
+    if (key != null && key !in next.sealKeys) {
+      next = next.copy(sealKeys = next.sealKeys + key)
+      float("${key.icon} ${key.displayName}!", e.pos + Vec2(0f, -1.8f), FloatKind.GOLD, 2f)
+      events += GameEvent.SealKeyClaimed(key)
+    }
+    next = QuestBoard.advance(next) { q ->
+      when (q.objective) {
+        SideObjective.KILLS -> e.type in killTargets(q)
+        SideObjective.CHAMPIONS -> e.isChampion
+        SideObjective.NAMED_RARES -> e.rank == MonsterRank.RARE
+        else -> false
+      }
+    }
     setHero(next)
     gainXp(e.xp)
     val mf = magicFind()
+    dropQuestTokens(e)
 
     when {
       e.type.isBoss && e.type != EnemyType.GRIMFANG -> {
@@ -1330,7 +1488,7 @@ class GameEngine(
         dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = 10 + mf), e.pos + Vec2(0.7f, 0.3f))
         dropGold(lvl * 12 + random.nextInt(lvl * 8), e.pos + Vec2(0f, 0.9f))
         dropShards(lvl / 2 + random.nextInt(6), e.pos + Vec2(0.4f, -0.5f))
-        repeat(3) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.4f)) }
+        repeat(OrbCrafting.scaledCount(loot, 3, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.4f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.2f, -0.4f))
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(e.type.level), e.pos + Vec2(-1.2f, -0.4f))
         events += GameEvent.BossSlain(e.type)
@@ -1339,7 +1497,7 @@ class GameEngine(
         dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.RARE, magicFind = 10 + mf), e.pos + Vec2(-0.6f, 0.2f))
         dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.6f, 0.3f))
         dropGold(60 + random.nextInt(50), e.pos + Vec2(0f, 0.8f))
-        repeat(2) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, 1.3f)) }
+        repeat(OrbCrafting.scaledCount(loot, 2, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, 1.3f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.1f, -0.4f))
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(BOSS_ITEM_LEVEL), e.pos + Vec2(-1.1f, -0.4f))
         events += GameEvent.BossSlain(e.type)
@@ -1355,7 +1513,7 @@ class GameEngine(
         if (deep && random.nextFloat() < CRYPT_SHARD_CHANCE) {
           dropShards(1 + e.level / 6 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
         }
-        val orbChance = if (deep) CRYPT_ORB_CHANCE else ORB_CHANCE
+        val orbChance = (if (deep) CRYPT_ORB_CHANCE else ORB_CHANCE) * OrbCrafting.ORB_DROP_SCALE
         if (!e.isChampion && random.nextFloat() < orbChance) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.3f, -0.4f))
         if (!e.isChampion && random.nextFloat() < SET_CHANCE) dropItem(loot.rollSetItem(lootLevel(e.type, random)), e.pos + Vec2(-0.3f, -0.4f))
       }
@@ -1372,12 +1530,12 @@ class GameEngine(
     val lvl = lootLevel(e.type, random)
     when (e.rank) {
       MonsterRank.MAGIC -> {
-        if (random.nextFloat() < MAGIC_ORB_CHANCE) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.5f, -0.3f))
         if (random.nextFloat() < MAGIC_BASE_CHANCE) dropItem(loot.rollBase(lvl + 1), e.pos + Vec2(-0.5f, -0.3f))
         if (random.nextFloat() < MAGIC_SET_CHANCE) dropItem(loot.rollSetItem(lvl + 1), e.pos + Vec2(0f, -0.7f))
       }
       MonsterRank.RARE -> {
-        repeat(1 + random.nextInt(2)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, -0.5f)) }
+        repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, -0.5f)) }
         if (OrbCrafting.trophyExalt(loot, boss = false)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
         dropItem(loot.rollBase(lvl + 2), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(loot.roll(itemLevel = lvl + 2, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
@@ -1399,40 +1557,108 @@ class GameEngine(
     else -> ENEMY_RESPAWN_MIN + respawnRandom.nextFloat() * (ENEMY_RESPAWN_MAX - ENEMY_RESPAWN_MIN)
   }
 
-  private fun dropOrb(orb: CraftOrb, at: Vec2) {
+  internal fun dropOrb(orb: CraftOrb, at: Vec2) {
     drops += LootDrop(nextDropId++, at, null, orb = orb)
   }
 
-  private fun dropItem(item: Item, at: Vec2) {
+  internal fun dropItem(item: Item, at: Vec2) {
     drops += LootDrop(nextDropId++, at, item)
   }
 
-  private fun dropGold(amount: Int, at: Vec2) {
+  internal fun dropGold(amount: Int, at: Vec2) {
     val gold = if (blessing == ShrineKind.FORTUNE) amount * 2 else amount
     drops += LootDrop(nextDropId++, at, null, gold = gold)
   }
 
-  private fun dropShards(amount: Int, at: Vec2) {
+  internal fun dropShards(amount: Int, at: Vec2) {
     drops += LootDrop(nextDropId++, at, null, shards = amount)
+  }
+
+  /** Session 8: a side quest's token (scout tag, censer, ember core, ledger) for the magnet to collect. */
+  private fun dropToken(q: SideQuest, at: Vec2) {
+    drops += LootDrop(nextDropId++, at, null, token = q)
+  }
+
+  /** Each running token quest whose creatures [e] belongs to may drop its token. */
+  private fun dropQuestTokens(e: Enemy) {
+    for ((q, st) in hero.sideQuests) {
+      if (q.objective != SideObjective.TOKENS || st.stage != QuestStage.ACTIVE) continue
+      if (e.type.art !in killTargets(q) && e.type !in killTargets(q)) continue
+      val pending = drops.count { it.token == q }
+      if (st.progress + pending >= q.target) continue
+      if (random.nextFloat() < tokenChance(q)) dropToken(q, e.pos + Vec2(0f, 0.6f))
+    }
+  }
+
+  /**
+   * Session 8 loot filter: with "Hide Normal Gear" on, white drops are neither drawn nor offered to the
+   * Loot button (they stay on the ground, so turning the filter off shows them again).
+   */
+  fun lootVisible(d: LootDrop): Boolean = !(hero.hideNormalGear && d.item?.rarity == Rarity.NORMAL)
+
+  fun setHideNormalGear(on: Boolean) {
+    if (hero.hideNormalGear != on) setHero(hero.copy(hideNormalGear = on))
   }
 
   /** How close gold, shards and orbs must be to be picked up (Swift Scavenger widens it). */
   fun currencyPickupRadius(): Float =
     GOLD_PICKUP_RADIUS * (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_PICKUP else 1f)
 
-  /** Gold, Forge Shards and Crafting Orbs are picked up just by walking over them. */
-  private fun pickUpCurrency() {
+  /** Session 8 Auto-Currency Magnet: how far away gold, shards, orbs and quest tokens start drifting in. */
+  fun magnetRadius(): Float = MAGNET_RADIUS * (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_PICKUP else 1f)
+
+  /**
+   * Gold, Forge Shards, Crafting Orbs and quest tokens are vacuumed up: within [magnetRadius] they fly
+   * to the hero, and within [currencyPickupRadius] they are collected, with no Loot tap.
+   */
+  private fun pickUpCurrency(dt: Float) {
     val reach = currencyPickupRadius()
-    val near = drops.filter { it.item == null && it.age > 0.3f && it.pos.dist(pos) < reach }
-    for (d in near) {
+    val magnet = magnetRadius()
+    var near: MutableList<LootDrop>? = null
+    for (d in drops) {
+      if (!d.isCurrency || d.age <= 0.3f) continue
+      val dist = d.pos.dist(pos)
+      if (dist < reach) {
+        (near ?: mutableListOf<LootDrop>().also { near = it }) += d
+      } else if (dist < magnet && !heroDead) {
+        val speed = MAGNET_SPEED * (1f + (magnet - dist) / magnet)
+        d.pos = d.pos + (pos - d.pos).normalized() * minOf(speed * dt, dist)
+      }
+    }
+    for (d in near ?: return) {
       drops.remove(d)
       var next = hero.copy(gold = hero.gold + d.gold, forgeShards = hero.forgeShards + d.shards)
       if (d.orb != null) next = next.copy(orbs = next.orbs.add(d.orb))
+      if (d.token != null) next = QuestBoard.advance(next) { it == d.token }
       setHero(next)
       if (d.gold > 0) float("+${d.gold} gold", d.pos, FloatKind.GOLD)
       if (d.shards > 0) float("+${d.shards} shards", d.pos + Vec2(0f, -0.4f), FloatKind.SHARDS)
       if (d.orb != null) float("+${d.orb.displayName}", d.pos + Vec2(0f, -0.7f), FloatKind.ORB, 1.3f)
+      if (d.token != null) {
+        val progress = QuestBoard.state(hero, d.token).progress
+        float("+${d.token.tokenName} ($progress/${d.token.target})", d.pos + Vec2(0f, -0.7f), FloatKind.ORB, 1.4f)
+        events += GameEvent.QuestToken(d.token, progress)
+      }
     }
+  }
+
+  // ---- Session 8: the side-quest board ----
+
+  fun acceptSideQuest(q: SideQuest): Boolean = QuestBoard.accept(hero, q)?.let { setHero(it); true } ?: false
+
+  /** Pays a finished side quest: gold and shards, XP and random orbs. Returns the orbs given, or null. */
+  fun turnInSideQuest(q: SideQuest): List<CraftOrb>? {
+    var next = QuestBoard.turnIn(hero, q) ?: return null
+    val orbs = List(q.rewardOrbs) { OrbCrafting.randomOrb(loot) }
+    orbs.forEach { next = next.copy(orbs = next.orbs.add(it)) }
+    setHero(next)
+    gainXp(q.rewardXp)
+    return orbs
+  }
+
+  private fun advanceSide(which: (SideQuest) -> Boolean) {
+    val next = QuestBoard.advance(hero, which = which)
+    if (next !== hero) setHero(next)
   }
 
   private fun float(text: String, at: Vec2, kind: FloatKind, duration: Float = 0.9f) {
@@ -1456,6 +1682,7 @@ class GameEngine(
 
   private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
+      if (e.minion) return // pooled summons only come back when Grimfang calls them
       e.respawnTimer -= dt
       if (e.respawnTimer <= 0f && e.home.dist(pos) > 14f) {
         e.reset()
@@ -1508,7 +1735,8 @@ class GameEngine(
         championPowers(e, dt, dist)
         if (e.type.isBoss) {
           e.specialTimer -= dt
-          if (e.specialTimer <= 0f && dist < 9f) {
+          val inReach = if (e.type == EnemyType.ABBOT_HOLLOWBONE) dist < Enemy.BONE_NOVA_RADIUS - 0.6f else dist < 9f
+          if (e.specialTimer <= 0f && inReach) {
             startWindup(e, bossSpecial(e, dist))
             e.specialTimer = if (e.enraged) 3.8f else 5.5f
             return
@@ -1597,6 +1825,11 @@ class GameEngine(
           effects += Fx(FxKind.BOSS_SLAM, h.pos, 0f, h.radius, 0.45f)
           if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
         }
+        HazardKind.BONE_RING -> if (h.tick == 0f && h.total - h.timeLeft >= RING_FUSE) {
+          h.tick = 1f // burst once; the rest of its life is the fade
+          effects += Fx(FxKind.SHADOW_SLAM, h.pos, 0f, h.radius, 0.5f)
+          if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, abbot.takeIf { it.alive }, h.level)
+        }
         HazardKind.ARCANE_ORB -> {
           if (!heroDead) h.pos = h.pos + (pos - h.pos).normalized() * (Champions.ORB_SPEED * dt)
           h.tick -= dt
@@ -1610,7 +1843,7 @@ class GameEngine(
     hazards.removeAll { it.timeLeft <= 0f }
   }
 
-  private fun basicAttack(type: EnemyType): AttackKind = when (type) {
+  private fun basicAttack(t: EnemyType): AttackKind = when (val type = t.art) {
     EnemyType.BRIAR_TOAD -> AttackKind.SPIT
     EnemyType.BRIAR_BOAR -> AttackKind.GORE
     EnemyType.ABBEY_RAT_KNIGHT -> AttackKind.SLASH
@@ -1624,7 +1857,8 @@ class GameEngine(
 
   /** Grimfang slams up close and lunges from range; the Abbot novas up close and shadow-slams from range. */
   private fun bossSpecial(e: Enemy, dist: Float): AttackKind = when (e.type) {
-    EnemyType.ABBOT_HOLLOWBONE -> if (dist < Enemy.BONE_NOVA_RADIUS - 0.6f) AttackKind.BONE_NOVA else AttackKind.SHADOW_SLAM
+    // Session 8: at range the Abbot's floor explosions are his escalating Ossuary rings (updateAbbotRings).
+    EnemyType.ABBOT_HOLLOWBONE -> AttackKind.BONE_NOVA
     EnemyType.FOREMAN_IRONWHISKER -> if (dist < Enemy.STEAM_VENT_RADIUS - 0.4f) AttackKind.STEAM_VENT else AttackKind.SLAG_BARRAGE
     EnemyType.INQUISITOR_VANE -> if (dist < Enemy.RADIANT_NOVA_RADIUS - 0.6f) AttackKind.RADIANT_NOVA else AttackKind.JUDGEMENT
     else -> if (dist < Enemy.BOSS_SLAM_RADIUS + 0.4f) AttackKind.BLIGHT_SLAM else AttackKind.LUNGE
@@ -1862,6 +2096,9 @@ class GameEngine(
     // Pickups, NPCs, respawns
     const val PICKUP_RADIUS = 1.6f
     const val GOLD_PICKUP_RADIUS = 1.1f
+    /** Session 8 Auto-Currency Magnet: currency within this many tiles drifts to the hero, this fast. */
+    const val MAGNET_RADIUS = 3.6f
+    const val MAGNET_SPEED = 7f
     const val TALK_RADIUS = 2.4f
     const val CAMPFIRE_RADIUS = 3.5f
     const val RESPAWN_DELAY = 3f
@@ -1899,6 +2136,40 @@ class GameEngine(
      * from one below the creature's level to two above (the Abbey drops iLvl 8–15, the Foundry
      * 13–20, the Highroad 18–25).
      */
+    // ---- Session 8: Grimfang's Thornrat summons and the Abbot's Ossuary rings ----
+    /** Pooled minions (and the most that can be up at once), the summon clock, and the HP thresholds (%). */
+    const val MINION_POOL = 6
+    const val MINION_CAP = 6
+    const val SUMMON_INTERVAL = 11f
+    val SUMMON_THRESHOLDS = listOf(60, 30)
+    /** An Ossuary ring swells for [RING_FUSE] s, bursts, and fades out by [RING_LIFE] s. */
+    const val RING_FUSE = 1.3f
+    const val RING_LIFE = 2.0f
+    const val RING_RADIUS = 2.3f
+    /** Each ring lands for this share of the old Shadow Slam (so two overlapping ones are lethal). */
+    const val RING_SHARE = 0.7f
+    const val RING_INTERVAL_1 = 4.5f
+    const val RING_INTERVAL_2 = 3.4f
+    /** Phase 3 chains rings so the 3rd starts swelling just as the 1st fades (0.9 s apart, 2 s lives). */
+    const val RING_INTERVAL_3 = RING_LIFE * 0.45f
+
+    /** Which creatures a side quest's kills (or tokens) come from. */
+    fun killTargets(q: SideQuest): Set<EnemyType> = when (q) {
+      SideQuest.SCOUT_TAGS -> setOf(EnemyType.BRIAR_RAT, EnemyType.BRIAR_TOAD, EnemyType.BRIAR_BOAR)
+      SideQuest.CURSED_CENSERS -> setOf(EnemyType.CANDLE_WRAITH)
+      SideQuest.GARGOYLE_GRIT -> setOf(EnemyType.STONE_GARGOYLE)
+      SideQuest.EMBER_CORES -> setOf(EnemyType.CINDER_ELEMENTAL)
+      SideQuest.BRASS_SCRAP -> setOf(EnemyType.BRASS_AUTOMATON)
+      SideQuest.TOLL_LEDGERS -> setOf(EnemyType.HEDGE_KNIGHT)
+      else -> emptySet()
+    }
+
+    /** A token quest's drop odds per matching kill. */
+    fun tokenChance(q: SideQuest): Float = when (q.region) {
+      QuestRegion.BRIAR -> 0.35f
+      else -> 0.45f
+    }
+
     /** How close the hero must come for a town NPC to wave (Session 7). */
     const val GREET_RADIUS = 2.6f
 
@@ -1922,7 +2193,11 @@ class GameEngine(
 
     fun lootLevel(type: EnemyType, random: Random): Int = when (type.zone) {
       Zone.BRIAR_HOLLOW -> ZONE_ITEM_LEVEL + random.nextInt(3)
-      else -> type.level - 1 + random.nextInt(4)
+      // Session 8: a Lv 24 Wing Warden can't roll past the game's iLvl 25 ceiling.
+      else -> (type.level - 1 + random.nextInt(4)).coerceAtMost(MAX_LOOT_LEVEL)
     }
+
+    /** The highest item level anything drops (the Hunts' and the Crown's iLvl 25). */
+    const val MAX_LOOT_LEVEL = 25
   }
 }

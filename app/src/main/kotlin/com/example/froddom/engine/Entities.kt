@@ -2,6 +2,9 @@ package com.example.froddom.engine
 
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.SealKey
+import com.example.froddom.domain.SideQuest
+import kotlin.math.roundToInt
 
 /**
  * Every creature. [windup] is the telegraph time before an attack lands; [attackRange] is how close
@@ -9,11 +12,15 @@ import com.example.froddom.domain.Item
  * area level: it sets the item level of what it drops and drives Level-Gap scaling (Session 4).
  * [zone] is the quest region a kill counts for (the bosses keep their region's zone even though they
  * live in their own lairs). [armour] mitigates the hero's hits exactly as hero armour does (Session 4).
+ *
+ * Session 8: [baseHp] / [baseDamage] are the table values; [maxHp] / [damage] add the steeper level
+ * curve ([CombatEngine.levelHpScale], [CombatEngine.levelDamageScale]). [wardenKey] marks a Wing Warden
+ * (a named side-wing mini-boss holding a Lair Seal Key), drawn with the [art] of an existing creature.
  */
 enum class EnemyType(
   val displayName: String,
-  val maxHp: Int,
-  val damage: Int,
+  val baseHp: Int,
+  val baseDamage: Int,
   val speed: Float,
   val radius: Float,
   val aggroRange: Float,
@@ -27,6 +34,9 @@ enum class EnemyType(
   val isBoss: Boolean = false,
   val ranged: Boolean = false,
   val armour: Int = 0,
+  /** Session 8: a Wing Warden carries this Lair Seal Key. */
+  val wardenKey: SealKey? = null,
+  private val artOf: EnemyType? = null,
 ) {
   BRIAR_RAT("Briar Thornrat", 34, 5, 3.4f, 0.36f, 6.5f, 0.95f, 1.1f, 0.3f, 12, 0.2f, 2, Zone.BRIAR_HOLLOW),
   BRIAR_TOAD("Briar Spittoad", 26, 7, 2.2f, 0.42f, 8.5f, 6.0f, 2.1f, 0.5f, 15, 0.25f, 3, Zone.BRIAR_HOLLOW, ranged = true),
@@ -50,6 +60,33 @@ enum class EnemyType(
   OWL_MAGUS("Cursed Owl-Magus", 450, 52, 2.6f, 0.46f, 10f, 7.0f, 2.0f, 0.5f, 350, 0.35f, 21, Zone.KINGS_HIGHROAD, ranged = true, armour = 35),
   DREAD_BADGER("Dread Badger", 1150, 66, 2.3f, 0.72f, 6f, 1.5f, 2.4f, 0.75f, 480, 0.5f, 23, Zone.KINGS_HIGHROAD, armour = 220),
   INQUISITOR_VANE("High Inquisitor Vane", 9975, 48, 2.7f, 0.85f, 10f, 1.7f, 1.3f, 0.45f, 5500, 1f, 25, Zone.KINGS_HIGHROAD, isBoss = true, armour = 160),
+
+  // ---- Session 8: Wing Wardens, one per region, always Named Rares, each holding its Lair Seal Key ----
+  THORNHIDE_WARDEN(
+    "Old Thornhide, Warden of the Fen", 160, 16, 2.4f, 0.78f, 6.5f, 1.45f, 2.1f, 0.7f, 140, 1f, 5, Zone.BRIAR_HOLLOW,
+    wardenKey = SealKey.ROOT_DEN, artOf = BRIAR_BOAR, // Briar creatures stay unarmoured
+  ),
+  GRAVEKNELL_WARDEN(
+    "Sexton Graveknell, Warden of the Cloister", 300, 26, 3.0f, 0.55f, 7.5f, 1.2f, 1.25f, 0.4f, 420, 1f, 13, Zone.SUNKEN_CRYPTS,
+    armour = 70, wardenKey = SealKey.OSSUARY, artOf = ABBEY_RAT_KNIGHT,
+  ),
+  COGSWORTH_WARDEN(
+    "Overseer Cogsworth, Warden of the Vault", 380, 32, 3.4f, 0.5f, 7.5f, 1.05f, 1.15f, 0.35f, 700, 1f, 18, Zone.COPPERMILL_FOUNDRY,
+    armour = 110, wardenKey = SealKey.WORKS, artOf = CLOCKWORK_SAPPER,
+  ),
+  BRIARMAW_WARDEN(
+    "Castellan Briarmaw, Warden of the Keep", 700, 54, 3.0f, 0.62f, 7.5f, 1.3f, 1.3f, 0.4f, 1300, 1f, 24, Zone.KINGS_HIGHROAD,
+    armour = 200, wardenKey = SealKey.COURT, artOf = HEDGE_KNIGHT,
+  ),
+  ;
+
+  /** Effective Max HP: the table value on the Session 8 level curve. */
+  val maxHp: Int get() = (baseHp * CombatEngine.levelHpScale(level)).roundToInt()
+  /** Effective damage per blow: the table value on the Session 8 level curve. */
+  val damage: Int get() = (baseDamage * CombatEngine.levelDamageScale(level)).roundToInt()
+  val isWarden: Boolean get() = wardenKey != null
+  /** Which creature's art (sprite and vector) this one wears; itself for everything but the Wardens. */
+  val art: EnemyType get() = artOf ?: this
 }
 
 enum class AttackKind {
@@ -112,6 +149,15 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
    * [GameEngine.LEASH_REGEN_DELAY].
    */
   var calmTimer = 0f
+  /**
+   * Session 8: one of Grimfang's summoned Thornrats (a fixed pool that starts dismissed): it never
+   * respawns on its own, drops no loot and counts for no quest.
+   */
+  var minion = false
+  /** Session 8 boss mechanics: Grimfang's summon clock and HP thresholds crossed; the Abbot's ring clock. */
+  var summonTimer = 0f
+  val thresholdsCrossed = mutableSetOf<Int>()
+  var ringTimer = 0f
 
   val alive: Boolean get() = state != AiState.DEAD
   /** Level for Level-Gap scaling: the creature's area level. */
@@ -173,6 +219,7 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
   fun reset() {
     pos = home; hp = maxHp; state = AiState.IDLE; stunTimer = 0f; slowTimer = 0f; trailTimer = 0f; orbTimer = 2f
     pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f; calmTimer = 0f
+    summonTimer = 0f; ringTimer = 0f; thresholdsCrossed.clear()
   }
 
   /** Session 6: stuck on the way home, it pops back to its home spot, keeping its wounds (no free full heal). */
@@ -252,12 +299,24 @@ class FloatingText(val text: String, var pos: Vec2, val kind: FloatKind, val dur
   var age = 0f
 }
 
-/** Something lying on the ground: a gear piece, a pile of gold, a few Forge Shards or a Crafting Orb. */
-class LootDrop(val id: Int, val pos: Vec2, val item: Item?, val gold: Int = 0, val shards: Int = 0, val orb: CraftOrb? = null) {
+/**
+ * Something lying on the ground: a gear piece, a pile of gold, a few Forge Shards, a Crafting Orb, or
+ * (Session 8) a side quest's [token]. Everything but gear is currency: the magnet pulls it in.
+ */
+class LootDrop(
+  val id: Int, pos: Vec2, val item: Item?, val gold: Int = 0, val shards: Int = 0, val orb: CraftOrb? = null, val token: SideQuest? = null,
+) {
+  var pos: Vec2 = pos
   var age = 0f
+  /** Gold, shards, orbs and quest tokens are vacuumed up; gear waits for the Loot button. */
+  val isCurrency: Boolean get() = item == null
 }
 
-enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL }
+/**
+ * Session 8 adds [BONE_RING]: Abbot Hollowbone's floor explosion, a ring that swells for
+ * [GameEngine.RING_FUSE] seconds, bursts, then fades out over the rest of its life.
+ */
+enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL, BONE_RING }
 
 /**
  * A champion's ground hazard. A [HazardKind.FLAME_TRAIL] patch burns [damage] per second while the

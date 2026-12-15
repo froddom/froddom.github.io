@@ -34,6 +34,7 @@ class SunkenAbbeyTest {
 
   private fun veteran(level: Int = 10) = HeroState(
     HeroProfile.create("Barnaby", HeroClass.PALADIN), level = level, quest = QuestState(QuestStage.COMPLETE, 10, true),
+    sealKeys = com.example.froddom.domain.SealKey.entries.toSet(), // the Seal Key gate is Session8Test's
   )
 
   private fun GameEngine.parkEnemies(except: Set<Int> = emptySet()) {
@@ -42,11 +43,15 @@ class SunkenAbbeyTest {
 
   @Test fun cryptCreaturesOutclassTheBriarHollow() {
     assertEquals(
-      setOf(EnemyType.ABBEY_RAT_KNIGHT, EnemyType.CANDLE_WRAITH, EnemyType.STONE_GARGOYLE, EnemyType.ABBOT_HOLLOWBONE), crypt.toSet(),
+      setOf(
+        EnemyType.ABBEY_RAT_KNIGHT, EnemyType.CANDLE_WRAITH, EnemyType.STONE_GARGOYLE, EnemyType.ABBOT_HOLLOWBONE,
+        EnemyType.GRAVEKNELL_WARDEN, // Session 8 Wing Warden
+      ),
+      crypt.toSet(),
     )
-    val briarMinions = briar.filter { !it.isBoss }
+    val briarMinions = briar.filter { !it.isBoss && !it.isWarden }
     crypt.forEach { assertTrue("${it.name} is in the Lv 8–15 band", it.level in 8..15) }
-    crypt.filter { !it.isBoss }.forEach { t ->
+    crypt.filter { !it.isBoss && !it.isWarden }.forEach { t ->
       assertTrue("${t.name} hp", t.maxHp > briarMinions.maxOf { it.maxHp })
       assertTrue("${t.name} damage", t.damage > briarMinions.maxOf { it.damage })
       assertTrue("${t.name} xp", t.xp > briarMinions.maxOf { it.xp })
@@ -169,28 +174,26 @@ class SunkenAbbeyTest {
     assertTrue("standing in the nova hurts", g.hp < hp)
   }
 
-  @Test fun abbotShadowSlamsFromRangeAndCanBeSidestepped() {
+  /** Session 8: at range the Abbot no longer Shadow Slams; his Ossuary rings swell under the hero instead. */
+  @Test fun abbotsOssuaryRingsCanBeSidestepped() {
     val (g, abbot) = abbotEngine()
-    abbot.pos = g.pos + Vec2(6.5f, 0f)
+    abbot.pos = g.pos + Vec2(9f, 0f)
+    abbot.ringTimer = GameEngine.RING_INTERVAL_1
     val marked = g.pos
     g.update(1 / 60f, Vec2.ZERO, false)
-    assertEquals(AttackKind.SHADOW_SLAM, abbot.pendingAttack)
-    val t = abbot.telegraph() as Telegraph.Circle
-    assertTrue("the slam is marked under the hero's feet", t.center.dist(marked) < 0.1f)
-    assertEquals(Enemy.SHADOW_SLAM_RADIUS, t.radius, 0.001f)
-    // Walk out of the marked circle before it lands.
+    assertTrue("no Shadow Slam from range any more", abbot.pendingAttack != AttackKind.SHADOW_SLAM)
+    val ring = g.boneRings().single()
+    assertTrue("the ring is marked under the hero's feet", ring.pos.dist(marked) < 0.1f)
+    // Walk out of the swelling ring before it bursts.
     val hp = g.hp
-    repeat(72) { g.update(1 / 60f, Vec2(-1f, 0f), false) }
-    assertTrue(g.pos.dist(marked) > Enemy.SHADOW_SLAM_RADIUS + GameEngine.HERO_RADIUS)
-    assertTrue("the slam has landed", abbot.pendingAttack != AttackKind.SHADOW_SLAM)
+    repeat(78) { g.update(1 / 60f, Vec2(-1f, 0f), false) }
+    assertTrue(g.pos.dist(marked) > GameEngine.RING_RADIUS + GameEngine.HERO_RADIUS)
     assertEquals("sidestepped", hp, g.hp, 0.001f)
 
-    // Standing still under a second slam does hurt.
-    abbot.pos = g.pos + Vec2(6.5f, 0f)
-    abbot.specialTimer = 0f
-    g.update(1 / 60f, Vec2.ZERO, false)
-    assertEquals(AttackKind.SHADOW_SLAM, abbot.pendingAttack)
-    repeat(70) { g.update(1 / 60f, Vec2.ZERO, false) }
+    // Standing still under the next ring does hurt.
+    abbot.pos = g.pos + Vec2(9f, 0f)
+    abbot.ringTimer = GameEngine.RING_INTERVAL_1
+    repeat(90) { g.update(1 / 60f, Vec2.ZERO, false) }
     assertTrue(g.hp < hp)
   }
 

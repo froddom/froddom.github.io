@@ -35,8 +35,9 @@ class Session5BalanceTest {
 
   @Test fun bossRingsHitAtLeast2point2TimesHarderThanBefore() {
     for ((boss, kind, old) in rings) {
+      // Against the bosses' Session 4 damage stat (Session 8's level scaling only grows `damage`).
       val now = CombatEngine.bossSlamHit(kind, boss.level)
-      assertTrue("$kind: $now vs ${boss.damage * old}", now >= boss.damage * old * 2.2f)
+      assertTrue("$kind: $now vs ${boss.baseDamage * old}", now >= boss.baseDamage * old * 2.2f)
     }
   }
 

@@ -29,7 +29,7 @@ class ChampionMonsterTest {
   @Test fun magicPacksShareOneModifierPerCamp() {
     val es = enemies()
     Champions.roll(es, ChampionOdds(magicPack = 1f, rare = 0f), Random(4))
-    val minions = es.filter { !it.type.isBoss }
+    val minions = es.filter { !it.type.isBoss && !it.type.isWarden } // Wardens are always Named Rares
     assertTrue(minions.all { it.rank == MonsterRank.MAGIC && it.mods.size == 1 })
     // The three thornrats of camp 1 are one pack: one shared modifier.
     val camp1 = minions.take(3)

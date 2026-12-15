@@ -441,10 +441,11 @@ class Session6Test {
   }
 
   @Test fun bossesBarelyChange() {
-    assertEquals(5880, EnemyType.FOREMAN_IRONWHISKER.maxHp) // 5600 × 1.05
-    assertEquals(9975, EnemyType.INQUISITOR_VANE.maxHp) // 9500 × 1.05
-    assertEquals(700, EnemyType.GRIMFANG.maxHp)
-    assertEquals(3600, EnemyType.ABBOT_HOLLOWBONE.maxHp)
+    // Session 6 base HP; Session 8's level scaling (×1.6 from Lv 6) multiplies it into maxHp.
+    assertEquals(5880, EnemyType.FOREMAN_IRONWHISKER.baseHp) // 5600 × 1.05
+    assertEquals(9975, EnemyType.INQUISITOR_VANE.baseHp) // 9500 × 1.05
+    assertEquals(700, EnemyType.GRIMFANG.baseHp)
+    assertEquals(3600, EnemyType.ABBOT_HOLLOWBONE.baseHp)
     // The telegraphed rings keep their Session 5 shares.
     assertEquals(0.70f, CombatEngine.bossSlamShare(AttackKind.BLIGHT_SLAM)!!, 0f)
     assertEquals(0.80f, CombatEngine.bossSlamShare(AttackKind.JUDGEMENT)!!, 0f)

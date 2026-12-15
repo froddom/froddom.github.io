@@ -58,6 +58,9 @@ class Sprite:
   # Idle feet x as a fraction of the (already mirrored) idle crop width, when a prop that reaches the
   # ground (a censer, a staff) would pull the automatic estimate off the body.
   feet_x: float | None = None
+  # A fire whose halo was painted as an orange-to-magenta fade: re-tint the magenta-tinted halo pixels
+  # (which the key keeps as opaque pink) into a translucent orange glow.
+  warm_glow: bool = False
 
 
 # Columns left -> right. Row 0 = idle, row 1 = action.
@@ -88,6 +91,12 @@ SHEETS: dict[str, list[Sprite]] = {
     Sprite("sprite_stone_gargoyle"),
     Sprite("sprite_rat_sapper", flip=True),
     Sprite("sprite_cinder_elemental"),
+  ],
+  # Session 8 town props: row 0 = resting state, row 1 = lit state (fire roaring, chest open, runes awake).
+  "town_props_sheet": [
+    Sprite("sprite_campfire", feet_x=0.5, warm_glow=True),
+    Sprite("sprite_stash_chest", feet_x=0.5),
+    Sprite("sprite_waystone", feet_x=0.5),
   ],
 }
 POSES = ("idle", "action")
@@ -174,6 +183,26 @@ def key_out(img: Image.Image) -> Image.Image:
   res = Image.new("RGBA", (w, h))
   res.putdata(out)
   return res
+
+
+def warm_glow(img: Image.Image) -> Image.Image:
+  """Turns magenta-tinted halo pixels (blue clearly above green, warm red) into translucent orange glow."""
+  out = img.copy()
+  px = out.load()
+  for y in range(out.height):
+    for x in range(out.width):
+      r, g, b, a = px[x, y]
+      # Halo pixels: warm red with blue at or above green (salmon fringe, pink core). Flames proper
+      # have blue well below green and are left alone.
+      if a == 0 or r < 150 or g > 190 or b < g - 4:
+        continue
+      tint = min(1.0, max(0.25, (b - g + 30) / 140))  # how much of the pixel is the magenta page
+      na = round(a * (1 - 0.7 * tint))
+      if na < 12:
+        px[x, y] = (0, 0, 0, 0)
+        continue
+      px[x, y] = (255, min(255, max(g, 120) + 40), max(30, g - 30), na)
+  return out
 
 
 def components(alpha: bytes, w: int, h: int) -> list[list[int]]:
@@ -272,6 +301,8 @@ def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list
       feet = [i % w for i in body if i // w >= by1 - band]
       ax = sum(feet) / len(feet) - x0
       ay = by1 - y0 + 0.5
+      if sprite.warm_glow:
+        crop = warm_glow(crop)
       if sprite.flip:
         crop = crop.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         ax = crop.width - ax

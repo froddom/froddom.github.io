@@ -30,10 +30,15 @@ class WaystoneTest {
     assertTrue("no stone in Briar Hollow", stones.none { g.world.zoneAt(it.pos) == Zone.BRIAR_HOLLOW })
     assertTrue("no stone in any lair", stones.none { g.world.lairAt(it.pos) != null })
     Waystone.entries.forEach { assertEquals(g.world.zoneAt(g.world.waystonePos(it)), g.world.zoneAt(g.world.waystoneArrival(it))) }
-    // Each region's stone sits near where the hero arrives in it.
-    assertTrue(g.world.waystoneArrival(Waystone.SUNKEN_ABBEY).dist(g.world.cryptArrival) < 10f)
-    assertTrue(g.world.waystoneArrival(Waystone.COPPERMILL_FOUNDRY).dist(g.world.foundryArrival) < 10f)
-    assertTrue(g.world.waystoneArrival(Waystone.KINGS_HIGHROAD).dist(g.world.highroadArrival) < 10f)
+    // Session 8: each region's stone stands deep in the map, by the boss threshold, far from the entrance.
+    for ((w, arrival, l) in listOf(
+      Triple(Waystone.SUNKEN_ABBEY, g.world.cryptArrival, Lair.OSSUARY_SANCTUM),
+      Triple(Waystone.COPPERMILL_FOUNDRY, g.world.foundryArrival, Lair.FOREMANS_WORKS),
+      Triple(Waystone.KINGS_HIGHROAD, g.world.highroadArrival, Lair.INQUISITORS_COURT),
+    )) {
+      assertTrue("$w is deep", g.world.waystonePos(w).dist(arrival) > 30f)
+      assertTrue("$w is by the lair door", g.world.waystonePos(w).dist(g.world.lairPortal(l)) < 11f)
+    }
   }
 
   @Test fun briarHollowIsAWalkOutOfTown() {
@@ -74,7 +79,8 @@ class WaystoneTest {
     val g = plainEngine(veteranHero())
     assertTrue(g.enterCrypts())
     g.park()
-    g.walk(g.world.waystoneArrival(Waystone.SUNKEN_ABBEY))
+    assertFalse("not attuned at the crypt stairs any more", Waystone.SUNKEN_ABBEY in g.hero.waystones)
+    g.hopNear(g.world.waystoneArrival(Waystone.SUNKEN_ABBEY))
     assertTrue(Waystone.SUNKEN_ABBEY in g.hero.waystones)
     assertTrue(g.events.any { it is com.example.froddom.engine.GameEvent.WaystoneAttuned })
     assertTrue(g.travel(Waystone.OAKHAVEN))

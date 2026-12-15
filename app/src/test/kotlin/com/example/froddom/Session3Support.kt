@@ -3,6 +3,7 @@ package com.example.froddom
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
 import com.example.froddom.engine.ChampionOdds
@@ -10,8 +11,12 @@ import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Vec2
 
 /** Shared helpers for the Session 3 tests. */
-internal fun hero(heroClass: HeroClass = HeroClass.PALADIN, level: Int = 1) =
-  HeroState(HeroProfile.create("Tester", heroClass), level = level)
+/**
+ * A test hero. Pre-Session-8 tests exercise the lairs themselves, so by default the hero already holds
+ * every Lair Seal Key; `Session8Test` passes `keys = false` to test the Wing Warden gate.
+ */
+internal fun hero(heroClass: HeroClass = HeroClass.PALADIN, level: Int = 1, keys: Boolean = true) =
+  HeroState(HeroProfile.create("Tester", heroClass), level = level, sealKeys = if (keys) SealKey.entries.toSet() else emptySet())
 
 /** A hero who has finished the Briar Hollow quest (crypt open). */
 internal fun veteranHero(level: Int = 12, heroClass: HeroClass = HeroClass.PALADIN) =
@@ -19,6 +24,15 @@ internal fun veteranHero(level: Int = 12, heroClass: HeroClass = HeroClass.PALAD
 
 /** An engine with plain (non-champion) creatures, so tests decide who is a champion. */
 internal fun plainEngine(h: HeroState = hero(), seed: Long = 7L) = GameEngine(h, seed = seed, championOdds = ChampionOdds.NONE)
+
+/**
+ * Session 8 regions are multi-wing, so a straight-line walk no longer reaches a deep landmark: set the
+ * hero down a short step from [target] (same zone) and walk the last stretch.
+ */
+internal fun GameEngine.hopNear(target: Vec2) {
+  placeHero(target + Vec2(1.4f, 0.4f))
+  walk(target)
+}
 
 internal fun GameEngine.walk(target: Vec2, maxFrames: Int = 3000) {
   repeat(maxFrames) {

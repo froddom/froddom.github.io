@@ -1,5 +1,6 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.Waystone
 import kotlin.math.PI
 import kotlin.math.abs
@@ -32,6 +33,15 @@ enum class Lair(val zone: Zone, val bossType: EnemyType, val portalName: String)
   OSSUARY_SANCTUM(Zone.OSSUARY_SANCTUM, EnemyType.ABBOT_HOLLOWBONE, "The Ossuary Sanctum"),
   FOREMANS_WORKS(Zone.FOREMANS_WORKS, EnemyType.FOREMAN_IRONWHISKER, "Ironwhisker's Works"),
   INQUISITORS_COURT(Zone.INQUISITORS_COURT, EnemyType.INQUISITOR_VANE, "The Inquisitor's Court"),
+  ;
+
+  /** Session 8: the Lair Seal Key its portal needs (held by the region's Wing Warden). */
+  val sealKey: SealKey get() = when (this) {
+    ROOT_DEN -> SealKey.ROOT_DEN
+    OSSUARY_SANCTUM -> SealKey.OSSUARY
+    FOREMANS_WORKS -> SealKey.WORKS
+    INQUISITORS_COURT -> SealKey.COURT
+  }
 }
 
 /**
@@ -136,7 +146,8 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val width = COURT_X + LairLayout.LAIR_W + 2f
-  val height = 40f
+  /** Session 8: doubled from 40 so every region has a southern wing (the lairs and old halls keep their spots). */
+  val height = WORLD_H
 
   // ---- Oakhaven Watch ----
   val hub = Wall(2f, 10f, 22f, 30f)
@@ -147,6 +158,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val campfire = Vec2(13f, 20f)
   val heroSpawn = Vec2(15.5f, 20.5f)
   val forge = Vec2(19.7f, 26.4f)
+  /** Session 8: Garrick stands a little north-east of his old spot, toward the plaza, clear of the HUD. */
+  val garrick = Vec2(18.1f, 23.7f)
 
   // ---- Briar Hollow ----
   val bossArena = Vec2(67f, 20f)
@@ -154,6 +167,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val cryptDoor = Vec2(64f, 6.2f)
   /** Where you stand after climbing out of the crypts. */
   val cryptReturn = Vec2(64f, 7.9f)
+  /** Session 8: Old Thornhide's hollow at the bottom of the Bogwater Fen, the Briar's southern wing. */
+  val wardenHollow = Vec2(56f, 68f)
+  /** The Fen is walled off from the upper Hollow by a thorn hedge, crossed only where the fen trail runs. */
+  val fenHedgeY = 42f
+  val fenGap = 35.6f..40.4f
 
   // ---- Sunken Abbey Crypts (crypt-local tile coordinates are offset by CRYPT_X) ----
   val cryptArrival = Vec2(CRYPT_X + 4.5f, 20f)
@@ -220,9 +238,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   // ---- Ancient Waystones ----
   private val waystonePositions = mapOf(
     Waystone.OAKHAVEN to Vec2(19.0f, 16.6f),
-    Waystone.SUNKEN_ABBEY to Vec2(CRYPT_X + 7.5f, 16.5f),
-    Waystone.COPPERMILL_FOUNDRY to Vec2(FOUNDRY_X + 8f, 16.5f),
-    Waystone.KINGS_HIGHROAD to Vec2(HIGHROAD_X + 9f, 15.8f),
+    // Session 8: deep in each region, in the forward hall before its Boss Lair.
+    Waystone.SUNKEN_ABBEY to Vec2(CRYPT_X + 45.5f, 26f),
+    Waystone.COPPERMILL_FOUNDRY to Vec2(FOUNDRY_X + 46.5f, 27.5f),
+    Waystone.KINGS_HIGHROAD to Vec2(HIGHROAD_X + 48.5f, 17.8f),
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
@@ -234,7 +253,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.QUARTERMASTER, Vec2(8.5f, 25.3f)),
     Npc(NpcKind.CAMPFIRE, campfire),
     Npc(NpcKind.STASH, Vec2(16.4f, 15.0f)),
-    Npc(NpcKind.BLACKSMITH, Vec2(17.3f, 25.2f)),
+    Npc(NpcKind.BLACKSMITH, garrick),
     Npc(NpcKind.CRYPT_ENTRANCE, cryptDoor),
     Npc(NpcKind.CRYPT_EXIT, cryptStairs),
     Npc(NpcKind.FOUNDRY_GATE, foundryGate),
@@ -263,6 +282,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Vec2(50f, 23f), Vec2(56f, 20f), Vec2(61f, 20f), Vec2(67f, 20f),
   )
 
+  /** Session 8: the fen trail, from the boar wallow south through the hedge gap to Thornhide's hollow. */
+  val fenTrail: List<Vec2> = listOf(
+    Vec2(43f, 20f), Vec2(40.5f, 28f), Vec2(38f, 36f), Vec2(38f, 44f), Vec2(44f, 52f), Vec2(51f, 60f), Vec2(55f, 66f),
+  )
+
   /** The old Watch road from the North Gate to the crypt door. */
   val northRoad: List<Vec2> = listOf(
     Vec2(12f, 10f), Vec2(12f, 6.5f), Vec2(19f, 4.8f), Vec2(29f, 5.6f), Vec2(39f, 4.6f),
@@ -274,7 +298,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     listOf(Vec2(22f, 20f), Vec2(13f, 20f), Vec2(12f, 18f), Vec2(12f, 10f)),
     listOf(Vec2(13f, 20f), Vec2(10f, 17f), Vec2(8.5f, 15.6f)),
     listOf(Vec2(13f, 20f), Vec2(11.5f, 23.5f), Vec2(8.5f, 24.2f)),
-    listOf(Vec2(14f, 20.5f), Vec2(16.5f, 23.8f), Vec2(17.3f, 24.3f)),
+    listOf(Vec2(14f, 20.5f), Vec2(16.4f, 22.6f), Vec2(17.6f, 23.4f)),
     listOf(Vec2(13.5f, 19.5f), Vec2(16.4f, 16.0f)),
   )
 
@@ -294,6 +318,13 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     intArrayOf(23, 34, 34, 39),  // ossuary
     intArrayOf(35, 18, 40, 22),  // east corridor
     intArrayOf(40, 10, 51, 30),  // Abbot's hall
+    // ---- Session 8: the southern wing, down the stair under the ossuary ----
+    intArrayOf(27, 39, 30, 44),  // ossuary stair
+    intArrayOf(10, 44, 46, 58),  // catacomb galleries
+    intArrayOf(2, 47, 10, 55),   // bone chapel (west side chamber)
+    intArrayOf(27, 58, 30, 62),  // cloister passage
+    intArrayOf(14, 62, 44, 76),  // the drowned cloister
+    intArrayOf(44, 64, 51, 72),  // Graveknell's reliquary (east side chamber)
   )
 
   /** The Coppermill Foundry, foundry-local. */
@@ -307,6 +338,13 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     intArrayOf(18, 34, 32, 39),  // boiler room
     intArrayOf(33, 17, 38, 23),  // east culvert
     intArrayOf(38, 9, 53, 31),   // the Foreman's gallery
+    // ---- Session 8: the southern wing, under the boiler room ----
+    intArrayOf(23, 39, 27, 44),  // lower flue
+    intArrayOf(8, 44, 44, 58),   // the gearworks
+    intArrayOf(44, 47, 54, 55),  // the Overseer's vault (east side chamber)
+    intArrayOf(23, 58, 27, 62),  // cistern passage
+    intArrayOf(12, 62, 40, 76),  // cooling cisterns
+    intArrayOf(40, 66, 48, 74),  // pump room (east side chamber)
   )
 
   /** King's Blighted Highroad, highroad-local: hedge-walled causeway, ruined village, court approach. */
@@ -316,6 +354,12 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     intArrayOf(30, 5, 45, 35),   // ruined village
     intArrayOf(45, 16, 52, 24),  // east causeway
     intArrayOf(52, 9, 63, 31),   // the Court approach
+    // ---- Session 8: the southern wing, down the lane from the ruined village ----
+    intArrayOf(36, 35, 40, 42),  // south lane
+    intArrayOf(18, 42, 56, 58),  // the gibbet fields
+    intArrayOf(4, 45, 18, 56),   // blighted orchard (west side chamber)
+    intArrayOf(38, 58, 42, 62),  // keep gate
+    intArrayOf(26, 62, 54, 77),  // the hedge-maze keep
   )
 
   private fun offset(rooms: List<IntArray>, x: Float) = rooms.map { intArrayOf(it[0] + x.toInt(), it[1], it[2] + x.toInt(), it[3]) }
@@ -382,7 +426,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     SpawnPoint(EnemyType.CANDLE_WRAITH, crypt(28.5f, 37f)),
     // Guarding the Abbot's hall (and the portal to his Sanctum)
     SpawnPoint(EnemyType.STONE_GARGOYLE, crypt(38f, 20f)),
-    SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(44f, 14f)), SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(47f, 26f)),
+    SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(44f, 14f)), SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(49f, 13.5f)),
     // Abbot Hollowbone, in the Ossuary Sanctum
     SpawnPoint(EnemyType.ABBOT_HOLLOWBONE, lair(Lair.OSSUARY_SANCTUM).bossHome),
 
@@ -400,8 +444,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(25f, 37f)),
     // The Foreman's gallery
     SpawnPoint(EnemyType.BRASS_AUTOMATON, fnd(35.5f, 20f)),
-    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(42f, 14f)), SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(49f, 25.5f)),
-    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(43f, 26f)),
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(42f, 14f)), SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(49.5f, 12.5f)),
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(45.5f, 12.5f)),
     // Foreman Ironwhisker, in his Works
     SpawnPoint(EnemyType.FOREMAN_IRONWHISKER, lair(Lair.FOREMANS_WORKS).bossHome),
 
@@ -414,12 +458,56 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     SpawnPoint(EnemyType.OWL_MAGUS, hr(40f, 30.5f)), SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(38f, 26f)),
     SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(41.5f, 20f)), SpawnPoint(EnemyType.OWL_MAGUS, hr(32f, 20f)),
     // East causeway and the Court approach
-    SpawnPoint(EnemyType.DREAD_BADGER, hr(48.5f, 20f)),
+    SpawnPoint(EnemyType.DREAD_BADGER, hr(54.5f, 20f)),
     SpawnPoint(EnemyType.OWL_MAGUS, hr(55f, 13f)), SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(56f, 27f)),
     SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(61f, 14f)), SpawnPoint(EnemyType.OWL_MAGUS, hr(61f, 27f)),
     SpawnPoint(EnemyType.DREAD_BADGER, hr(60.5f, 20.5f)),
     // High Inquisitor Vane, in his Court
     SpawnPoint(EnemyType.INQUISITOR_VANE, lair(Lair.INQUISITORS_COURT).bossHome),
+
+    // ==== Session 8: the southern wings (appended, so every older spawn keeps its index) ====
+    // ---- Briar Hollow: the Bogwater Fen ----
+    SpawnPoint(EnemyType.BRIAR_RAT, Vec2(33f, 48f)), SpawnPoint(EnemyType.BRIAR_RAT, Vec2(34.5f, 46.8f)),
+    SpawnPoint(EnemyType.BRIAR_TOAD, Vec2(32.5f, 50f)),
+    SpawnPoint(EnemyType.BRIAR_BOAR, Vec2(47f, 46.5f)), SpawnPoint(EnemyType.BRIAR_RAT, Vec2(48.8f, 48f)),
+    SpawnPoint(EnemyType.BRIAR_TOAD, Vec2(27f, 58f)), SpawnPoint(EnemyType.BRIAR_TOAD, Vec2(29f, 59.6f)),
+    SpawnPoint(EnemyType.BRIAR_RAT, Vec2(28.5f, 56.4f)),
+    SpawnPoint(EnemyType.BRIAR_BOAR, Vec2(43.5f, 61f)), SpawnPoint(EnemyType.BRIAR_RAT, Vec2(41.5f, 62.6f)),
+    SpawnPoint(EnemyType.BRIAR_TOAD, Vec2(45.5f, 63f)),
+    SpawnPoint(EnemyType.BRIAR_RAT, Vec2(63f, 52f)), SpawnPoint(EnemyType.BRIAR_RAT, Vec2(64.6f, 53.2f)),
+    SpawnPoint(EnemyType.BRIAR_BOAR, Vec2(63.5f, 50.2f)),
+    SpawnPoint(EnemyType.BRIAR_TOAD, Vec2(20f, 70f)), SpawnPoint(EnemyType.BRIAR_RAT, Vec2(22f, 71.2f)),
+    SpawnPoint(EnemyType.BRIAR_RAT, Vec2(66f, 70f)), SpawnPoint(EnemyType.BRIAR_TOAD, Vec2(68f, 72f)),
+    // ---- Sunken Abbey: catacomb galleries, bone chapel, drowned cloister ----
+    SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(18f, 50f)), SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(20f, 52f)),
+    SpawnPoint(EnemyType.CANDLE_WRAITH, crypt(31f, 47f)), SpawnPoint(EnemyType.CANDLE_WRAITH, crypt(34f, 55f)),
+    SpawnPoint(EnemyType.STONE_GARGOYLE, crypt(39f, 51f)), SpawnPoint(EnemyType.CANDLE_WRAITH, crypt(24f, 55.5f)),
+    SpawnPoint(EnemyType.CANDLE_WRAITH, crypt(5f, 49f)), SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(7.5f, 52f)),
+    SpawnPoint(EnemyType.STONE_GARGOYLE, crypt(4f, 53f)),
+    SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(19f, 66f)), SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(21f, 70f)),
+    SpawnPoint(EnemyType.CANDLE_WRAITH, crypt(32f, 65f)), SpawnPoint(EnemyType.CANDLE_WRAITH, crypt(36f, 72f)),
+    SpawnPoint(EnemyType.STONE_GARGOYLE, crypt(28f, 73f)), SpawnPoint(EnemyType.ABBEY_RAT_KNIGHT, crypt(40f, 67f)),
+    // ---- The Coppermill Foundry: gearworks, Overseer's vault, cooling cisterns, pump room ----
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(14f, 48f)), SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(16f, 50f)),
+    SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(26f, 46.5f)), SpawnPoint(EnemyType.BRASS_AUTOMATON, fnd(31f, 52f)),
+    SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(38f, 55f)), SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(21f, 55f)),
+    SpawnPoint(EnemyType.BRASS_AUTOMATON, fnd(48f, 49f)),
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(17f, 66f)), SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(20f, 72f)),
+    SpawnPoint(EnemyType.CINDER_ELEMENTAL, fnd(33f, 65f)), SpawnPoint(EnemyType.BRASS_AUTOMATON, fnd(30f, 72f)),
+    SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(44f, 70f)), SpawnPoint(EnemyType.CLOCKWORK_SAPPER, fnd(45.5f, 72f)),
+    // ---- King's Highroad: gibbet fields, blighted orchard, hedge-maze keep ----
+    SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(25f, 47f)), SpawnPoint(EnemyType.OWL_MAGUS, hr(28f, 52f)),
+    SpawnPoint(EnemyType.DREAD_BADGER, hr(40f, 49f)), SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(48f, 46f)),
+    SpawnPoint(EnemyType.OWL_MAGUS, hr(51f, 54f)), SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(35f, 55f)),
+    SpawnPoint(EnemyType.OWL_MAGUS, hr(8f, 48f)), SpawnPoint(EnemyType.DREAD_BADGER, hr(12f, 53f)),
+    SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(31f, 66f)), SpawnPoint(EnemyType.OWL_MAGUS, hr(30f, 73f)),
+    SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(38f, 70f)), SpawnPoint(EnemyType.DREAD_BADGER, hr(43f, 74f)),
+    SpawnPoint(EnemyType.OWL_MAGUS, hr(51f, 65f)),
+    // ---- The four Wing Wardens, each holding its region's Lair Seal Key ----
+    SpawnPoint(EnemyType.THORNHIDE_WARDEN, wardenHollow),
+    SpawnPoint(EnemyType.GRAVEKNELL_WARDEN, crypt(48f, 68f)),
+    SpawnPoint(EnemyType.COGSWORTH_WARDEN, fnd(50.5f, 51f)),
+    SpawnPoint(EnemyType.BRIARMAW_WARDEN, hr(48f, 70f)),
   )
 
   /**
@@ -661,42 +749,45 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private fun recipes(): List<Recipe> =
     listOf(
       Recipe(
-        Zone.BRIAR_HOLLOW, listOf(Area(25f, 3f, BRIAR_WIDTH - 3f, height - 3f)),
-        listOf(trail, northRoad, listOf(Vec2(22f, 20f), Vec2(26f, 20f))),
-        listOf(ObstacleKind.ROCK, ObstacleKind.BUSH, ObstacleKind.TREE), clusters = 5, breakables = 6, chests = 2,
+        Zone.BRIAR_HOLLOW, listOf(Area(25f, 3f, BRIAR_WIDTH - 3f, height - 3f), Area(4f, 34f, 25f, height - 3f)),
+        listOf(trail, northRoad, fenTrail, listOf(Vec2(22f, 20f), Vec2(26f, 20f))),
+        listOf(ObstacleKind.ROCK, ObstacleKind.BUSH, ObstacleKind.TREE), clusters = 9, breakables = 11, chests = 3,
         entrance = Vec2(hub.right, 20f),
       ),
       Recipe(
-        Zone.SUNKEN_CRYPTS, interiors(cryptRooms, CRYPT_X, listOf(0, 2, 4, 6, 8)),
+        Zone.SUNKEN_CRYPTS, interiors(cryptRooms, CRYPT_X, listOf(0, 2, 4, 6, 8, 10, 11, 13, 14)),
         listOf(
           listOf(cryptArrival, crypt(16f, 20f), crypt(28f, 20f), crypt(37.5f, 20f), abbotHall),
-          listOf(cryptArrival, waystoneArrival(Waystone.SUNKEN_ABBEY)),
+          listOf(abbotHall, waystoneArrival(Waystone.SUNKEN_ABBEY)),
           listOf(crypt(28f, 20f), crypt(28.5f, 6f), crypt(28.5f, 3f)),
-          listOf(crypt(28f, 20f), crypt(28.5f, 33f), crypt(28.5f, 36.5f)),
+          listOf(crypt(28f, 20f), crypt(28.5f, 33f), crypt(28.5f, 36.5f), crypt(28.5f, 51f), crypt(28.5f, 68f), crypt(48f, 68f)),
+          listOf(crypt(28.5f, 51f), crypt(5f, 51f)),
           listOf(abbotHall, foundryReturn),
         ),
-        listOf(ObstacleKind.RUBBLE, ObstacleKind.GRAVESTONE), clusters = 4, breakables = 7, chests = 2, entrance = cryptArrival,
+        listOf(ObstacleKind.RUBBLE, ObstacleKind.GRAVESTONE), clusters = 7, breakables = 11, chests = 3, entrance = cryptArrival,
       ),
       Recipe(
-        Zone.COPPERMILL_FOUNDRY, interiors(foundryRooms, FOUNDRY_X, listOf(0, 2, 4, 6, 8)),
+        Zone.COPPERMILL_FOUNDRY, interiors(foundryRooms, FOUNDRY_X, listOf(0, 2, 4, 6, 8, 10, 11, 13, 14)),
         listOf(
           listOf(foundryArrival, fnd(14.5f, 20f), fnd(25f, 20f), fnd(35.5f, 20f), foundryPortal),
-          listOf(foundryArrival, waystoneArrival(Waystone.COPPERMILL_FOUNDRY)),
+          listOf(foundryPortal, waystoneArrival(Waystone.COPPERMILL_FOUNDRY)),
           listOf(fnd(25f, 20f), fnd(25f, 6.5f), fnd(25f, 3f)),
-          listOf(fnd(25f, 20f), fnd(25f, 33f), fnd(25f, 36.5f)),
+          listOf(fnd(25f, 20f), fnd(25f, 33f), fnd(25f, 36.5f), fnd(25f, 51f), fnd(25f, 68f), fnd(44f, 70f)),
+          listOf(fnd(25f, 51f), fnd(50.5f, 51f)),
           listOf(foundryPortal, highroadReturn),
         ),
-        listOf(ObstacleKind.COG_HEAP, ObstacleKind.RUBBLE), clusters = 4, breakables = 7, chests = 2, slagPools = 6, entrance = foundryArrival,
+        listOf(ObstacleKind.COG_HEAP, ObstacleKind.RUBBLE), clusters = 7, breakables = 11, chests = 3, slagPools = 10, entrance = foundryArrival,
       ),
       Recipe(
-        Zone.KINGS_HIGHROAD, interiors(highroadRooms, HIGHROAD_X, listOf(0, 1, 2, 3, 4)),
+        Zone.KINGS_HIGHROAD, interiors(highroadRooms, HIGHROAD_X, listOf(0, 1, 2, 3, 4, 6, 7, 9)),
         listOf(
           listOf(highroadArrival, hr(22f, 20f), hr(37f, 20f), hr(48f, 20f), highroadPortal),
-          listOf(highroadArrival, waystoneArrival(Waystone.KINGS_HIGHROAD)),
+          listOf(hr(48f, 20f), waystoneArrival(Waystone.KINGS_HIGHROAD)),
           listOf(hr(37f, 20f), hr(37f, 8f)),
-          listOf(hr(37f, 20f), hr(37f, 32f)),
+          listOf(hr(37f, 20f), hr(37f, 32f), hr(38f, 38f), hr(38f, 50f), hr(40f, 60f), hr(40f, 68f), hr(48f, 70f)),
+          listOf(hr(38f, 50f), hr(10f, 50f)),
         ),
-        listOf(ObstacleKind.HEDGE, ObstacleKind.BROKEN_COLUMN, ObstacleKind.RUBBLE), clusters = 5, breakables = 6, chests = 2,
+        listOf(ObstacleKind.HEDGE, ObstacleKind.BROKEN_COLUMN, ObstacleKind.RUBBLE), clusters = 8, breakables = 10, chests = 3,
         entrance = highroadArrival,
       ),
     )
@@ -843,6 +934,27 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       out += Obstacle(p, 0.5f, ObstacleKind.BROKEN_COLUMN, i % 3)
     }
     for (p in listOf(hr(35f, 14f), hr(40f, 26.5f), hr(44f, 14.5f))) out += Obstacle(p, 0.6f, ObstacleKind.HEDGE, 1)
+    // ---- Session 8 wings ----
+    // The Bogwater Fen's thorn hedge, open only where the fen trail crosses it, and Thornhide's hollow.
+    var hx = 1.5f
+    while (hx < BRIAR_WIDTH - 1.5f) {
+      if (hx !in fenGap) out += Obstacle(Vec2(hx, fenHedgeY + (if ((hx * 3).toInt() % 2 == 0) 0.25f else -0.25f)), 0.72f, ObstacleKind.THORNS, (hx * 7).toInt() % 3)
+      hx += 1.25f
+    }
+    for (i in 0 until 14) {
+      val a = i / 14f * 2f * PI.toFloat()
+      if (abs(a - 3.75f) < 0.55f) continue // open to the north-west, where the fen trail arrives
+      out += Obstacle(wardenHollow + Vec2.fromAngle(a, 5.2f), 0.6f, ObstacleKind.THORNS, i % 3)
+    }
+    for (p in listOf(crypt(16f, 47.5f), crypt(16f, 54.5f), crypt(40.5f, 47.5f), crypt(40.5f, 54.5f), crypt(20f, 65f), crypt(38f, 65f), crypt(20f, 73f), crypt(38f, 73f))) {
+      out += Obstacle(p, 0.55f, ObstacleKind.PILLAR, (p.x + p.y).toInt())
+    }
+    for (p in listOf(fnd(11.5f, 46.8f), fnd(40.5f, 46.8f), fnd(11.5f, 55.2f))) out += Obstacle(p, 0.9f, ObstacleKind.FURNACE)
+    for (p in listOf(fnd(18f, 64.5f), fnd(34f, 64.5f), fnd(18f, 73.5f), fnd(34f, 73.5f))) out += Obstacle(p, 0.55f, ObstacleKind.BRASS_PILLAR)
+    for ((i, p) in listOf(hr(22f, 44.5f), hr(52f, 44.5f), hr(22f, 55.5f), hr(52f, 55.5f), hr(29f, 64.5f), hr(51f, 75f)).withIndex()) {
+      out += Obstacle(p, 0.5f, ObstacleKind.BROKEN_COLUMN, i % 3)
+    }
+    for (p in listOf(hr(7f, 46.5f), hr(15f, 46.5f), hr(7f, 54.5f), hr(15f, 54.5f), hr(34f, 63.5f), hr(45f, 63.5f))) out += Obstacle(p, 0.6f, ObstacleKind.HEDGE, 1)
     // ---- Lairs: twisted roots in the Den, bone pillars in the Sanctum, furnaces in the Works, ruins in the Court ----
     val denX = lair(Lair.ROOT_DEN).originX
     for ((i, p) in listOf(Vec2(14.5f, 13.5f), Vec2(25f, 13.5f), Vec2(14.5f, 26.5f), Vec2(25f, 26.5f), Vec2(2.5f, 16.5f), Vec2(7.5f, 23.5f)).withIndex()) {
@@ -857,13 +969,14 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     for ((i, p) in corners.withIndex()) out += Obstacle(Vec2(courtX + p.x, p.y), 0.55f, ObstacleKind.BROKEN_COLUMN, i % 3)
     // ---- Forest scatter (overworld only) ----
     var tries = 0
-    while (tries++ < 2600) {
+    while (tries++ < 5200) {
       val p = Vec2(rnd.nextFloat() * BRIAR_WIDTH, rnd.nextFloat() * height)
       val edge = p.x < 1.5f || p.y < 2.5f || p.y > height - 2.5f || p.x > BRIAR_WIDTH - 2.5f
       val inHubYard = p.x in (hub.left - 1.5f)..(hub.right + 2.5f) && p.y in (hub.top - 1.5f)..(hub.bottom + 1.5f)
       if (inHubYard) continue
       if (!edge) {
-        if (distToPath(p, trail) < 2.6f || distToPath(p, northRoad) < 2.2f) continue
+        if (distToPath(p, trail) < 2.6f || distToPath(p, northRoad) < 2.2f || distToPath(p, fenTrail) < 2.4f) continue
+        if (p.dist(wardenHollow) < 6.4f || abs(p.y - fenHedgeY) < 1.6f) continue
         if (p.dist(bossArena) < bossArenaRadius + 1.6f) continue
         if (p.dist(cryptDoor) < 4.5f) continue
         if (spawns.any { it.pos.dist(p) < 3.2f }) continue
@@ -901,6 +1014,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val HIGHROAD_W = 64f
     const val WORKS_X = 324f
     const val COURT_X = 354f
+    /** Session 8: world height, doubled from 40 for the southern wings. */
+    const val WORLD_H = 80f
 
     private val ELITE_OFFSETS = listOf(Vec2(0f, 0f), Vec2(1.3f, 0.9f), Vec2(-1.3f, 0.9f))
   }

@@ -25,12 +25,18 @@ data class HeroState(
   val highroadQuest: RegionQuestState = RegionQuestState(),
   /** Session 7: "The Crown of the Hollow King": Act intros seen, the reforged Crown, Blighted Hunts. */
   val story: StoryState = StoryState(),
+  /** Session 8: Lair Seal Keys claimed from Wing Wardens, the side-quest log, and the "Hide Normal Gear" loot filter. */
+  val sealKeys: Set<SealKey> = emptySet(),
+  val sideQuests: Map<SideQuest, SideQuestState> = emptyMap(),
+  val hideNormalGear: Boolean = false,
 ) {
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)
   /** The Major Keystones the hero has allocated. */
   val keystones: Set<Keystone> get() = PassiveTree.keystones(passives)
   fun has(k: Keystone): Boolean = k.nodeId in passives
+
+  fun hasKey(k: SealKey): Boolean = k.held(this)
 
   /** Attunes [w] (no change if already attuned). */
   fun attune(w: Waystone): HeroState = if (w in waystones) this else copy(waystones = waystones + w)

@@ -32,18 +32,18 @@ class NewRegionsTest {
 
   @Test fun theNewRegionsHaveTheirCreaturesAndLevelBands() {
     assertEquals(
-      setOf(EnemyType.CLOCKWORK_SAPPER, EnemyType.CINDER_ELEMENTAL, EnemyType.BRASS_AUTOMATON, EnemyType.FOREMAN_IRONWHISKER),
+      setOf(EnemyType.CLOCKWORK_SAPPER, EnemyType.CINDER_ELEMENTAL, EnemyType.BRASS_AUTOMATON, EnemyType.FOREMAN_IRONWHISKER, EnemyType.COGSWORTH_WARDEN),
       creatures(Zone.COPPERMILL_FOUNDRY).toSet(),
     )
     assertEquals(
-      setOf(EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS, EnemyType.DREAD_BADGER, EnemyType.INQUISITOR_VANE),
+      setOf(EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS, EnemyType.DREAD_BADGER, EnemyType.INQUISITOR_VANE, EnemyType.BRIARMAW_WARDEN),
       creatures(Zone.KINGS_HIGHROAD).toSet(),
     )
     creatures(Zone.COPPERMILL_FOUNDRY).filter { !it.isBoss }.forEach { assertTrue("${it.name} Lv 13–18", it.level in 13..18) }
     creatures(Zone.KINGS_HIGHROAD).filter { !it.isBoss }.forEach { assertTrue("${it.name} Lv 18–24", it.level in 18..24) }
     assertTrue(EnemyType.FOREMAN_IRONWHISKER.isBoss && EnemyType.INQUISITOR_VANE.isBoss)
     // Each region outclasses the one before it.
-    val tiers = listOf(Zone.SUNKEN_CRYPTS, Zone.COPPERMILL_FOUNDRY, Zone.KINGS_HIGHROAD).map { z -> creatures(z).filter { !it.isBoss } }
+    val tiers = listOf(Zone.SUNKEN_CRYPTS, Zone.COPPERMILL_FOUNDRY, Zone.KINGS_HIGHROAD).map { z -> creatures(z).filter { !it.isBoss && !it.isWarden } }
     tiers.zipWithNext().forEach { (lo, hi) ->
       assertTrue(hi.minOf { it.maxHp } > lo.minOf { it.maxHp })
       assertTrue(hi.minOf { it.damage } > lo.minOf { it.damage } && hi.maxOf { it.damage } > lo.maxOf { it.damage })
@@ -162,7 +162,7 @@ class NewRegionsTest {
     g.acceptRegionQuest(RegionQuest.FOUNDRY)
     assertTrue(g.enterFoundry())
     g.park()
-    g.walk(g.world.waystoneArrival(Waystone.COPPERMILL_FOUNDRY))
+    g.hopNear(g.world.waystoneArrival(Waystone.COPPERMILL_FOUNDRY))
     assertTrue("attuned by walking up", Waystone.COPPERMILL_FOUNDRY in g.hero.waystones)
     assertTrue(g.travel(Waystone.OAKHAVEN))
     assertEquals(Zone.OAKHAVEN_WATCH, g.zone)
@@ -177,7 +177,7 @@ class NewRegionsTest {
     assertTrue(h.acceptRegionQuest(RegionQuest.HIGHROAD))
     assertTrue(h.enterHighroad())
     h.park()
-    h.walk(h.world.waystoneArrival(Waystone.KINGS_HIGHROAD))
+    h.hopNear(h.world.waystoneArrival(Waystone.KINGS_HIGHROAD))
     assertTrue(Waystone.KINGS_HIGHROAD in h.hero.waystones)
     assertNull(Waystone.travelBlocker(h.hero, Waystone.KINGS_HIGHROAD))
   }

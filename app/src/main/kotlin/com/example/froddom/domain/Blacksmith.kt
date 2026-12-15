@@ -1,5 +1,8 @@
 package com.example.froddom.domain
 
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
 /**
  * What Master Forge-Badger Garrick's anvil can do to a piece of gear. Session 4 retired Imbue and
  * Reforge (gold-for-rerolls shortcuts): affixes are now crafted only with Woodland Crafting Orbs at
@@ -15,7 +18,8 @@ enum class ForgeAction(val displayName: String, val icon: String, val descriptio
 data class ForgeCost(val gold: Int, val shards: Int)
 
 sealed interface ForgeResult {
-  data class Success(val hero: HeroState, val item: Item) : ForgeResult
+  /** [spent] is the Forging Potential the craft cost (Session 8); [critical] marks a free Critical Craft. */
+  data class Success(val hero: HeroState, val item: Item, val spent: Int = 0, val critical: Boolean = false) : ForgeResult
   data class Failure(val reason: String) : ForgeResult
 }
 
@@ -31,8 +35,15 @@ object Blacksmith {
   /** Stat growth per temper rank, in percent (+18% at the cap). */
   const val TEMPER_PCT_PER_RANK = 6
 
-  /** Forge Shards from salvaging: a rarity base plus 1 per 3 item levels, plus 2 per temper rank. */
-  fun salvageValue(item: Item): Int = SALVAGE_BASE.getValue(item.rarity) + item.itemLevel / 3 + 2 * item.temper
+  /**
+   * Forge Shards from salvaging: a rarity base plus 1 per 3 item levels, plus 2 per temper rank, then
+   * Session 8's scarcity cut (×[SALVAGE_SCALE], −40%), never below 1.
+   */
+  fun salvageValue(item: Item): Int =
+    ((SALVAGE_BASE.getValue(item.rarity) + item.itemLevel / 3 + 2 * item.temper) * SALVAGE_SCALE).roundToInt().coerceAtLeast(1)
+
+  /** Session 8: salvage yields are 60% of what they were. */
+  const val SALVAGE_SCALE = 0.6f
 
   /** Each rank costs more than the last: the base price × (rank being bought). */
   fun cost(action: ForgeAction, item: Item): ForgeCost {
@@ -45,7 +56,11 @@ object Blacksmith {
 
   /** Why [action] can't be done to [item] regardless of money, or null if it can. */
   fun restriction(action: ForgeAction, item: Item): String? = when (action) {
-    ForgeAction.TEMPER -> if (item.temper >= MAX_TEMPER) "Fully tempered (+$MAX_TEMPER/$MAX_TEMPER): the metal can take no more." else null
+    ForgeAction.TEMPER -> when {
+      item.temper >= MAX_TEMPER -> "Fully tempered (+$MAX_TEMPER/$MAX_TEMPER): the metal can take no more."
+      ForgingPotential.locked(item) -> ForgingPotential.LOCKED
+      else -> null
+    }
   }
 
   /** Full check: restriction, then gold, then shards. Null when the hero can go ahead. */
@@ -62,16 +77,23 @@ object Blacksmith {
   /** One more temper rank (no checks; see [restriction]). Item level, affixes and requirement are unchanged. */
   fun temper(item: Item): Item = item.copy(temper = (item.temper + 1).coerceAtMost(MAX_TEMPER))
 
-  /** Applies [action] to the hero's item [itemId] (bag or worn), charging gold and shards. */
-  fun forge(hero: HeroState, itemId: Long, action: ForgeAction): ForgeResult {
+  /**
+   * Applies [action] to the hero's item [itemId] (bag or worn), charging gold and shards and spending
+   * 3–9 of its Forging Potential (nothing on a 10% Critical Craft; Session 8).
+   */
+  fun forge(hero: HeroState, itemId: Long, action: ForgeAction, random: Random = Random.Default): ForgeResult {
     val item = hero.findItem(itemId) ?: return ForgeResult.Failure("That item is gone.")
     blocker(action, item, hero)?.let { return ForgeResult.Failure(it) }
     val c = cost(action, item)
-    val made = when (action) {
-      ForgeAction.TEMPER -> temper(item)
-    }
+    val spend = ForgingPotential.roll(random)
+    val made = ForgingPotential.pay(
+      when (action) {
+        ForgeAction.TEMPER -> temper(item)
+      },
+      spend,
+    )
     val next = hero.replaceItem(made).copy(gold = hero.gold - c.gold, forgeShards = hero.forgeShards - c.shards)
-    return ForgeResult.Success(next, made)
+    return ForgeResult.Success(next, made, spend.cost, spend.critical)
   }
 
   /** Breaks a bagged item down into Forge Shards. Returns the new state and shards gained. */

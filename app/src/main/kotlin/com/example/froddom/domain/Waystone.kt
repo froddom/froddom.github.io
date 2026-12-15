@@ -9,12 +9,15 @@ package com.example.froddom.domain
  * Sunken Abbey on. Briar Hollow has none (it is a walk out of town), and Boss Lair exit stones are no
  * longer bound to the network: they send the hero home to Oakhaven. An old save's `BRIAR_HOLLOW`
  * entry is dropped on decode.
+ *
+ * Session 8: each region's stone moved deep into its map, beside the forward hall before the Boss Lair,
+ * so reaching and attuning it is an accomplishment (the enum names, and attunements, are unchanged).
  */
 enum class Waystone(val displayName: String, val region: String) {
   OAKHAVEN("Oakhaven Watch", "Town square, by the Elder's lanterns"),
-  SUNKEN_ABBEY("Sunken Abbey Crypts", "Entrance hall, under the stairs"),
-  COPPERMILL_FOUNDRY("The Coppermill Foundry", "Sluice yard, beside the slag channel"),
-  KINGS_HIGHROAD("King's Blighted Highroad", "Broken toll-gate at the causeway's foot"),
+  SUNKEN_ABBEY("Sunken Abbey Crypts", "The Abbot's hall, by the Ossuary Sanctum"),
+  COPPERMILL_FOUNDRY("The Coppermill Foundry", "The Foreman's gallery, by the Works"),
+  KINGS_HIGHROAD("King's Blighted Highroad", "East causeway, before the Court approach"),
   ;
 
   companion object {

@@ -59,6 +59,7 @@ data class Affix(val type: AffixType, val value: Int) {
  * [baseName] names its [ItemBase] (Session 3; empty for older saves, which fall back to matching
  * the implicit, see [LootGenerator.baseOf]). [temper] is Garrick's Temper rank (Session 4, 0..
  * [Blacksmith.MAX_TEMPER]): each rank grows every stat on the item by [Blacksmith.TEMPER_PCT_PER_RANK]%.
+ * [forgingPotential] (Session 8) is the crafting budget orbs and Tempering spend.
  */
 data class Item(
   val id: Long,
@@ -70,6 +71,8 @@ data class Item(
   val affixes: List<Affix>,
   val baseName: String = "",
   val temper: Int = 0,
+  /** Session 8: what is left of the item's crafting budget (see [ForgingPotential]); 0 = locked. */
+  val forgingPotential: Int = ForgingPotential.initial(id, itemLevel),
 ) {
   /** The item's own stats before Tempering. */
   val rawStats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })

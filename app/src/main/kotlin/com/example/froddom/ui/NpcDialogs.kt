@@ -54,6 +54,8 @@ import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.OrbCrafting
+import com.example.froddom.domain.QuestBoard
+import com.example.froddom.domain.QuestGiver
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.RegionQuest
@@ -91,6 +93,8 @@ fun ElderDialog(vm: GameViewModel) {
   val g = vm.engine ?: return
   val hero = g.hero
   val q = hero.quest
+  // Session 8: the Elder's side errands share his dialog with the story.
+  var board by remember { mutableStateOf(false) }
   Box(
     Modifier.fillMaxSize().background(Color(0x99000000))
       .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
@@ -118,13 +122,18 @@ fun ElderDialog(vm: GameViewModel) {
           )
         }
         Spacer(Modifier.height(4.dp))
-        Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
-          Text(elderDialogue(hero), color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp, fontFamily = MedievalFont)
+        if (board) {
+          QuestBoardList(vm, hero, QuestGiver.ELDER, light = true, modifier = Modifier.heightIn(max = 190.dp))
+        } else {
+          Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
+            Text(elderDialogue(hero), color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp, fontFamily = MedievalFont)
+          }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           val a = hero.abbeyQuest
-          when {
+          ParchmentButton(if (board) "◂ Story" else boardLabel(hero, QuestGiver.ELDER, "Errands"), { board = !board })
+          if (!board) when {
             q.stage == QuestStage.NOT_STARTED ->
               ParchmentButton("Accept: ${QuestState.TITLE}", { vm.acceptQuest(); vm.closeModal() }, primary = true)
             q.stage == QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in quest", { vm.turnInQuest(); vm.closeModal() }, primary = true)
@@ -172,6 +181,7 @@ fun MerchantDialog(vm: GameViewModel) {
   val g = vm.engine ?: return
   val hero = g.hero
   var pick by remember { mutableStateOf<ShopPick?>(null) }
+  var board by remember { mutableStateOf(false) }
   ModalFrame {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       NpcPortrait(NpcKind.QUARTERMASTER, Modifier.size(40.dp))
@@ -186,11 +196,21 @@ fun MerchantDialog(vm: GameViewModel) {
           lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
       }
+      ParchmentButton(if (board) "◂ Wares" else boardLabel(hero, QuestGiver.QUARTERMASTER, "Bounties"), { board = !board })
+      Spacer(Modifier.width(10.dp))
       Text("● ${hero.gold}", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1, softWrap = false)
       Spacer(Modifier.width(10.dp))
       CloseButton(vm::closeModal)
     }
     Spacer(Modifier.height(6.dp))
+    if (board) {
+      SectionBox(Modifier.fillMaxWidth().weight(1f)) {
+        SectionTitle("Watch Bounty Board")
+        Spacer(Modifier.height(4.dp))
+        QuestBoardList(vm, hero, QuestGiver.QUARTERMASTER, light = false)
+      }
+      return@ModalFrame
+    }
     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
         SectionTitle("For Sale")
@@ -371,6 +391,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
   var selectedId by remember { mutableStateOf<Long?>(null) }
   var bench by remember { mutableStateOf(false) }
   var crownTab by remember { mutableStateOf(false) }
+  var jobsTab by remember { mutableStateOf(false) }
   val selected = selectedId?.let { hero.findItem(it) }
   val worn = selected != null && hero.bag.none { it.id == selected.id }
   ModalFrame {
@@ -428,11 +449,22 @@ fun BlacksmithDialog(vm: GameViewModel) {
       }
       SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          TabChip("🔨 Anvil", !bench && !crownTab) { bench = false; crownTab = false }
-          TabChip("✦ Orbs", bench && !crownTab) { bench = true; crownTab = false }
-          TabChip("👑", crownTab) { crownTab = true }
+          TabChip("🔨 Anvil", !bench && !crownTab && !jobsTab) { bench = false; crownTab = false; jobsTab = false }
+          TabChip("✦ Orbs", bench && !crownTab && !jobsTab) { bench = true; crownTab = false; jobsTab = false }
+          TabChip("👑", crownTab) { crownTab = true; jobsTab = false }
+          // Session 8: Garrick's side jobs (gargoyle grit, ember cores, brass scrap).
+          TabChip(if (QuestBoard.needsAttention(hero, QuestGiver.BLACKSMITH)) "📜!" else "📜", jobsTab) { jobsTab = true; crownTab = false }
         }
         Spacer(Modifier.height(5.dp))
+        if (jobsTab) {
+          QuestBoardList(vm, hero, QuestGiver.BLACKSMITH, light = false, modifier = Modifier.weight(1f))
+          return@SectionBox
+        }
+        // Session 8: every orb slam and Temper spends the item's Forging Potential.
+        if (selected != null) {
+          ForgingPotentialMeter(selected)
+          Spacer(Modifier.height(4.dp))
+        }
         if (crownTab) {
           CrownForge(hero, onReforge = vm::reforgeCrown)
           return@SectionBox

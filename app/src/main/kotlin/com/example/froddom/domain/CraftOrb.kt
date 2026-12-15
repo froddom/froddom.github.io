@@ -52,7 +52,9 @@ data class OrbPouch(val counts: Map<CraftOrb, Int> = emptyMap()) {
  */
 object OrbCrafting {
   /** Why [orb] can't be used on [item] (whatever the hero carries), or null if it can. */
-  fun restriction(orb: CraftOrb, item: Item): String? = if (item.rarity.handcrafted) HANDCRAFTED else when (orb) {
+  fun restriction(orb: CraftOrb, item: Item): String? = if (item.rarity.handcrafted) HANDCRAFTED
+  else if (ForgingPotential.locked(item)) ForgingPotential.LOCKED
+  else when (orb) {
     CraftOrb.TRANSMUTATION -> if (item.rarity != Rarity.NORMAL) "Transmutation needs a Normal (white) item." else null
     CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) items." else null
     CraftOrb.REGAL -> if (item.rarity != Rarity.MAGIC) "Regal only upgrades Magic (blue) items." else null
@@ -98,13 +100,17 @@ object OrbCrafting {
     }
   }
 
-  /** Uses one [orb] on the hero's item [itemId] (bagged or worn). */
+  /**
+   * Uses one [orb] on the hero's item [itemId] (bagged or worn). Session 8: every slam spends 3–9 of
+   * the item's Forging Potential (a 10% Critical Craft is free); at 0 the item is locked.
+   */
   fun craft(hero: HeroState, itemId: Long, orb: CraftOrb, loot: LootGenerator): ForgeResult {
     val item = hero.findItem(itemId) ?: return ForgeResult.Failure("That item is gone.")
     blocker(orb, item, hero)?.let { return ForgeResult.Failure(it) }
-    val made = apply(orb, item, loot)
+    val spend = ForgingPotential.roll(loot::nextFloat, loot::nextInt)
+    val made = ForgingPotential.pay(apply(orb, item, loot), spend)
     val next = hero.replaceItem(made).copy(orbs = hero.orbs.spend(orb)!!)
-    return ForgeResult.Success(next, made)
+    return ForgeResult.Success(next, made, spend.cost, spend.critical)
   }
 
   /** Trades [CraftOrb.shardPrice] Forge Shards for one [orb] at Garrick's; null if the hero can't afford it. */
@@ -118,6 +124,17 @@ object OrbCrafting {
   /** Rolls the trophy Exalt a Named Rare (or, with [boss], a boss) may drop on top of its orbs. */
   fun trophyExalt(loot: LootGenerator, boss: Boolean): Boolean =
     loot.nextFloat() < if (boss) BOSS_EXALT_CHANCE else RARE_EXALT_CHANCE
+
+  /**
+   * Session 8 scarcity: every random orb source (creature, champion, chest, crate, boss) drops orbs at
+   * 65% of its Session 7 rate (−35%). Chance-based drops multiply by this; fixed counts thin out
+   * through [scaledCount].
+   */
+  const val ORB_DROP_SCALE = 0.65f
+
+  /** How many of [count] orbs actually drop: each survives with [ORB_DROP_SCALE] odds, at least [atLeast]. */
+  fun scaledCount(loot: LootGenerator, count: Int, atLeast: Int = 0): Int =
+    maxOf(atLeast, (0 until count).count { loot.nextFloat() < ORB_DROP_SCALE })
 
   /** A weighted random orb. */
   fun randomOrb(loot: LootGenerator): CraftOrb {

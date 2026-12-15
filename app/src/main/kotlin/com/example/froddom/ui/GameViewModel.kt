@@ -19,6 +19,7 @@ import com.example.froddom.domain.Item
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.RegionQuest
+import com.example.froddom.domain.SideQuest
 import com.example.froddom.domain.RegionQuestState
 import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.SharedStash
@@ -97,6 +98,8 @@ data class HudState(
   val warded: Boolean = false,
   val chilled: Boolean = false,
   /** Session 4: quests 3 & 4, Level-Gap danger, and a shrine blessing with its seconds left. */
+  /** Session 8: the Lair Seal Keys the hero holds (for the tracker's key marks). */
+  val keys: Set<com.example.froddom.domain.SealKey> = emptySet(),
   val foundryQuest: RegionQuestState = RegionQuestState(),
   val highroadQuest: RegionQuestState = RegionQuestState(),
   val dangerGap: Int = 0,
@@ -229,6 +232,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val h = g.hero
     val boss = g.engagedBoss()
     hud = HudState(
+      keys = com.example.froddom.domain.SealKey.entries.filter { h.hasKey(it) }.toSet(),
       name = h.profile.name,
       heroClass = h.heroClass,
       level = h.level,
@@ -293,6 +297,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         is GameEvent.BossSlain -> toast("${e.type.displayName} is slain!", 0xFFFF8C1A)
         is GameEvent.ChampionSlain -> toast("Champion slain: ${e.name}!", 0xFFFFD23A)
         is GameEvent.WaystoneAttuned -> toast("Ancient Waystone attuned: ${e.waystone.displayName}", 0xFF7FE6FF)
+        is GameEvent.SealKeyClaimed -> toast("${e.key.icon} ${e.key.displayName} claimed: the lair door yields!", 0xFFFFD23A)
+        is GameEvent.QuestToken -> if (e.progress >= e.quest.target) toast("${e.quest.title}: all ${e.quest.target} found. Return to ${e.quest.giver.displayName}.", 0xFF8FD16A)
       }
     }
   }
@@ -408,6 +414,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   fun forge(item: Item, action: ForgeAction): Item? = when (val r = engine?.forge(item, action)) {
     is ForgeResult.Success -> {
       toast("${action.displayName}: ${r.item.name} is now +${r.item.temper}/${com.example.froddom.domain.Blacksmith.MAX_TEMPER}", r.item.rarity.color)
+      potentialToast(r)
       r.item
     }
     is ForgeResult.Failure -> { toast(r.reason); null }
@@ -418,6 +425,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   fun craftOrb(item: Item, orb: CraftOrb): Item? = when (val r = engine?.craftOrb(item, orb)) {
     is ForgeResult.Success -> {
       toast("${orb.displayName}: ${r.item.name}", r.item.rarity.color)
+      potentialToast(r)
       r.item
     }
     is ForgeResult.Failure -> { toast(r.reason); null }
@@ -455,6 +463,38 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   // ---------------------------------------------------------------- helpers
+
+  /** Session 8: what a craft cost in Forging Potential (a Critical Craft costs nothing). */
+  private fun potentialToast(r: ForgeResult.Success) {
+    val fp = r.item.forgingPotential
+    when {
+      r.critical -> toast("✦ Critical Craft! No Forging Potential spent ($fp left)", 0xFF7FE6FF)
+      fp == 0 -> toast("Forging Potential spent (−${r.spent}): the item is now locked against crafting", 0xFFFF8C1A)
+      else -> toast("Forging Potential −${r.spent} ($fp left)", 0xFFB8C8D8)
+    }
+  }
+
+  // ---- Session 8: side quests and the loot filter ----
+
+  fun acceptSideQuest(q: SideQuest) {
+    if (engine?.acceptSideQuest(q) == true) toast("Quest accepted: ${q.title}", 0xFFFFC53D)
+  }
+
+  fun turnInSideQuest(q: SideQuest) {
+    val orbs = engine?.turnInSideQuest(q) ?: return
+    val parts = listOfNotNull(
+      q.rewardGold.takeIf { it > 0 }?.let { "+$it gold" },
+      q.rewardShards.takeIf { it > 0 }?.let { "+$it shards" },
+      "+${q.rewardXp} XP",
+    )
+    toast("${q.title} complete! ${parts.joinToString(", ")}", 0xFFFFC53D)
+    if (orbs.isNotEmpty()) toast("Reward: ${orbs.joinToString(", ") { it.displayName }}", 0xFF7FE6FF)
+  }
+
+  fun setHideNormalGear(on: Boolean) {
+    engine?.setHideNormalGear(on)
+    toast(if (on) "Loot filter: Normal (white) gear hidden" else "Loot filter off: all gear shown")
+  }
 
   private fun toast(text: String, color: Long = 0xFFF3E3BC) {
     val t = Toast(text, color, ++toastId)

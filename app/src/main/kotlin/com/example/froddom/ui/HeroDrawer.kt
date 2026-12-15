@@ -58,6 +58,9 @@ import com.example.froddom.domain.Item
 import com.example.froddom.domain.PassiveNode
 import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.QuestStage
+import com.example.froddom.domain.QuestBoard
+import com.example.froddom.domain.SideQuest
+import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.RegionQuest
 import com.example.froddom.domain.Slot
@@ -111,6 +114,21 @@ fun TabChip(text: String, selected: Boolean, onClick: () -> Unit) {
       text, color = if (selected) Palette.Ink else Palette.Parchment, fontWeight = FontWeight.Black, fontFamily = MedievalFont,
       fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
     )
+  }
+}
+
+/** A small on/off pill (a checkbox glyph and a label), for settings such as the loot filter. */
+@Composable
+fun FilterChip(text: String, on: Boolean, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(8.dp)
+  Row(
+    Modifier.clip(shape).background(if (on) Color(0xFF3A5A2A) else Palette.Leather).border(1.5.dp, if (on) Palette.Good else Palette.Ink, shape)
+      .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 3.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(if (on) "☑" else "☐", color = if (on) Palette.Good else Palette.Parchment, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
+    Spacer(Modifier.width(4.dp))
+    Text(text, color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
   }
 }
 
@@ -196,7 +214,11 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
       )
     }
     SectionBox(Modifier.weight(1f).fillMaxHeight()) {
-      SectionTitle("Bag")
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SectionTitle("Bag") }
+        // Session 8 loot filter: white drops stay on the ground unseen (and off the Loot button).
+        FilterChip("Hide Normal Gear", hero.hideNormalGear) { vm.setHideNormalGear(!hero.hideNormalGear) }
+      }
       Spacer(Modifier.height(4.dp))
       BagGrid(hero.bag, (pick as? Pick.Bagged)?.id, { pick = Pick.Bagged(it.id) }, Modifier.fillMaxSize())
     }
@@ -396,17 +418,22 @@ private fun QuestTab(hero: HeroState) {
     stage == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Elder Aldous!"
     else -> done
   }
+  /** Session 8: each Boss Lair door needs its Seal Key, held by a Wing Warden in a side wing. */
+  fun keyLine(k: SealKey) = "Claim the ${k.displayName} from ${k.wardenName}" to hero.hasKey(k)
   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     SectionBox(Modifier.weight(1f).fillMaxHeight()) {
       Column(Modifier.verticalScroll(rememberScrollState())) {
+        SectionTitle("Main Quests · The Crown of the Hollow King")
+        Spacer(Modifier.height(4.dp))
         QuestBlock(
           "I. ${QuestState.TITLE}", "Area level 2–6 · Briar Hollow", status(null, q.stage, "Complete. Oakhaven is grateful."),
           listOf(
             "Defeat Briar creatures (${q.briarKills}/${QuestState.REQUIRED_KILLS})" to (q.briarKills >= QuestState.REQUIRED_KILLS),
+            keyLine(SealKey.ROOT_DEN),
             "Slay Grimfang the Blighted Stoat" to q.grimfangSlain,
           ),
           "Reward: ${QuestState.REWARD_GOLD} gold, ${QuestState.REWARD_XP} XP and a Rare amulet.",
-          "East through the town gate; Grimfang waits through the portal in the thorn ring. Red ground means a big attack: dash out!",
+          "East gate, then south down the fen trail to Old Thornhide's hollow. Grimfang calls Thornrats: kill them fast.",
         )
         Spacer(Modifier.height(10.dp))
         QuestBlock(
@@ -414,31 +441,54 @@ private fun QuestTab(hero: HeroState) {
           status(if (q.stage != QuestStage.COMPLETE) QuestState.TITLE else null, a.stage, "Complete. The Abbey's bells are silent."),
           listOf(
             "Destroy crypt creatures (${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS})" to (a.cryptKills >= AbbeyQuestState.REQUIRED_KILLS),
+            keyLine(SealKey.OSSUARY),
             "Defeat Abbot Hollowbone" to a.abbotSlain,
           ),
           "Reward: ${AbbeyQuestState.REWARD_GOLD} gold, ${AbbeyQuestState.REWARD_SHARDS} shards, ${AbbeyQuestState.REWARD_XP} XP and a Relic.",
-          "North Gate → Watch road → crypt door. The Abbot waits in the Ossuary Sanctum, through the portal in the deepest hall.",
+          "The Sexton haunts the Drowned Cloister down the south stair. The Abbot's floor rings multiply as he weakens.",
         )
-      }
-    }
-    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
-      Column(Modifier.verticalScroll(rememberScrollState())) {
         RegionQuest.entries.forEachIndexed { i, rq ->
           val st = hero.regionQuest(rq)
           val prev = if (rq == RegionQuest.FOUNDRY) AbbeyQuestState.TITLE else RegionQuest.FOUNDRY.title
-          if (i > 0) Spacer(Modifier.height(10.dp))
+          Spacer(Modifier.height(10.dp))
           QuestBlock(
             "${if (i == 0) "III" else "IV"}. ${rq.title}", "Area level ${rq.areaLevels.first}–${rq.areaLevels.last} · ${rq.regionName}",
             status(if (hero.regionQuestOffered(rq)) null else prev, st.stage, "Complete. ${rq.regionName} is free."),
             listOf(
               "Destroy ${rq.creatureNoun} (${st.kills}/${rq.requiredKills})" to (st.kills >= rq.requiredKills),
+              keyLine(if (rq == RegionQuest.FOUNDRY) SealKey.WORKS else SealKey.COURT),
               "Defeat ${rq.bossName}" to st.bossSlain,
             ),
             "Reward: ${rq.rewardGold} gold, ${rq.rewardShards} shards, ${rq.rewardXp} XP and an iLvl ${rq.rewardItemLevel} Relic.",
-            if (rq == RegionQuest.FOUNDRY) "Through the sluice-gate in the Abbot's hall. Slag pools burn; the Foreman lobs molten slag at your feet."
-            else "Through the gate at the far end of the Foundry. Vane's Judgement marks your feet: keep moving.",
+            if (rq == RegionQuest.FOUNDRY) "Through the sluice-gate in the Abbot's hall. Cogsworth guards the Overseer's Vault, south-east past the gearworks."
+            else "Through the gate at the far end of the Foundry. Briarmaw holds the Hedge-Maze Keep at the road's southern end.",
           )
         }
+      }
+    }
+    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+      val active = SideQuest.entries.count { QuestBoard.state(hero, it).stage.let { s -> s == QuestStage.ACTIVE || s == QuestStage.READY_TO_TURN_IN } }
+      val done = SideQuest.entries.count { QuestBoard.state(hero, it).stage == QuestStage.COMPLETE }
+      SectionTitle("Side Quests · $active active · $done/${SideQuest.entries.size} done")
+      Spacer(Modifier.height(4.dp))
+      // Running quests first, then offers, then locked ones and the finished.
+      val order = SideQuest.entries.sortedBy { sq ->
+        val st = QuestBoard.state(hero, sq).stage
+        when {
+          st == QuestStage.READY_TO_TURN_IN -> 0
+          st == QuestStage.ACTIVE -> 1
+          st == QuestStage.NOT_STARTED && sq.available(hero) -> 2
+          st == QuestStage.NOT_STARTED -> 3
+          else -> 4
+        }
+      }
+      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        order.forEach { sq -> SideQuestCard(hero, sq) }
+        Text(
+          "Side quests come from Elder Aldous (Errands), Quartermaster Bramwell (Bounties) and Garrick (📜 tab). " +
+            "Tokens drop only while their quest runs, and the currency magnet collects them.",
+          color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp,
+        )
       }
     }
   }

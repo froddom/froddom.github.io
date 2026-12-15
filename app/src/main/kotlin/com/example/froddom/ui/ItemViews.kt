@@ -32,6 +32,7 @@ import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.ForgingPotential
 import com.example.froddom.domain.ItemSet
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.OrbPouch
@@ -136,6 +137,8 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
         fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
+    // Session 8: Forging Potential, the item's crafting budget.
+    ForgingPotentialMeter(item, Modifier.padding(top = 2.dp))
     Spacer(Modifier.height(4.dp))
     val pct = item.temper * Blacksmith.TEMPER_PCT_PER_RANK
     item.implicit.scaledPct(pct).lines().forEach { StatText(it.text + "  (implicit)", Palette.Parchment) }
@@ -163,6 +166,37 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
       val delta = hero.deltaIfEquipped(item).lines()
       if (delta.isEmpty()) StatText("No change", Palette.ParchmentDark)
       delta.forEach { StatText(it.text, if (it.value > 0) Palette.Good else Palette.Bad) }
+    }
+  }
+}
+
+/**
+ * Session 8 Forging Potential: a slim bar of the item's remaining crafting budget (out of the
+ * [ForgingPotential.MAX] any item can roll). Each orb or Temper spends 3–9; at 0 the item is locked
+ * against crafting but still wearable.
+ */
+@Composable
+fun ForgingPotentialMeter(item: Item, modifier: Modifier = Modifier) {
+  val fp = item.forgingPotential
+  val locked = ForgingPotential.locked(item)
+  val col = when {
+    locked -> Palette.Bad
+    fp <= ForgingPotential.COST_MAX -> Palette.Ember
+    else -> Color(0xFF7FD6FF)
+  }
+  Column(modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        if (locked) "⚒ Forging Potential 0 · Locked" else "⚒ Forging Potential $fp", color = col, fontSize = 11.sp, lineHeight = 13.sp,
+        fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+      )
+      Text(
+        if (locked) "wearable" else "−${ForgingPotential.COST_MIN}–${ForgingPotential.COST_MAX}/craft",
+        color = Palette.ParchmentDark, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, softWrap = false,
+      )
+    }
+    Box(Modifier.padding(top = 2.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF2A2018))) {
+      Box(Modifier.fillMaxWidth(fp / ForgingPotential.MAX.toFloat()).height(5.dp).background(col))
     }
   }
 }

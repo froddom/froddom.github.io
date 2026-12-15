@@ -1,6 +1,8 @@
 package com.example.froddom.ui
 
+import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -137,6 +139,29 @@ fun TitleScreen(
         color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
+    // Session 8: a clean way out of the game from the Character Select header (saves are already on disk here).
+    val activity = LocalContext.current as? Activity
+    TitleExitButton(
+      onExit = { activity?.finish() },
+      modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 10.dp, end = 16.dp),
+    )
+  }
+}
+
+/** The title header's Exit button: a small dark-wood plaque with a door glyph. */
+@Composable
+private fun TitleExitButton(onExit: () -> Unit, modifier: Modifier = Modifier) {
+  Row(
+    modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xCC2A1A0E)).border(2.dp, Palette.Gold.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+      .clickable(onClick = onExit).padding(horizontal = 12.dp, vertical = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text("🚪", fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
+    Spacer(Modifier.width(6.dp))
+    Text(
+      "Exit", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Bold,
+      fontSize = 14.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false,
+    )
   }
 }
 

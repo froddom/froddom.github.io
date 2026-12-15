@@ -25,7 +25,7 @@ import org.junit.Test
 class CombatEngineTest {
 
   private fun engine(heroClass: HeroClass) =
-    GameEngine(HeroState(HeroProfile.create("", heroClass)), seed = 42L, championOdds = ChampionOdds.NONE)
+    GameEngine(HeroState(HeroProfile.create("", heroClass), sealKeys = com.example.froddom.domain.SealKey.entries.toSet()), seed = 42L, championOdds = ChampionOdds.NONE)
 
   /** Walks the hero east out of Oakhaven Watch so skills are usable. */
   private fun GameEngine.walkTo(target: Vec2) {
