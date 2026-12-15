@@ -20,6 +20,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.HeroClass
+import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.QuestBadge
+import com.example.froddom.domain.QuestBadges
+import com.example.froddom.domain.QuestGiver
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.Enemy
@@ -177,15 +181,9 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
   }
 
   // Y-sorted bodies
-  val q1 = g.hero.quest.stage
-  val q2 = g.hero.abbeyQuest.stage
-  val q3 = g.hero.foundryQuest.stage
-  val q4 = g.hero.highroadQuest.stage
-  fun waiting(st: QuestStage) = st == QuestStage.NOT_STARTED || st == QuestStage.READY_TO_TURN_IN
-  val hunt = g.hero.story.hunt
-  val questMarker = waiting(q1) || (q1 == QuestStage.COMPLETE && waiting(q2)) ||
-    (q2 == QuestStage.COMPLETE && waiting(q3)) || (q3 == QuestStage.COMPLETE && waiting(q4)) ||
-    (Chronicle.huntsUnlocked(g.hero) && (hunt == null || hunt.complete))
+  // Session 12: every quest-giver wears a gold "?" (something to hand in) or "!" (something on offer),
+  // covering their side quests as well as the Elder's main chain and Blighted Hunts.
+  val badges = townBadges(g.hero)
   val cryptOpen = g.hero.cryptUnlocked
   val bodies = ArrayList<Pair<Float, DrawScope.() -> Unit>>(128)
   for (o in g.world.obstacles) if (cam.visible(o.pos)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos) }
@@ -198,7 +196,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
     // Town folk turn to face the hero when they are near.
     val faceRight = if (g.pos.dist(n.pos) < 7f) g.pos.x >= n.pos.x else true
     val near = !g.heroDead && g.pos.dist(n.pos) < PROP_NEAR
-    bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, questMarker, cryptOpen, active, variant, greet, faceRight, near) }
+    bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, cryptOpen, active, variant, greet, faceRight, near) }
   }
   if (!inCrypt && cam.visible(Vec2(g.world.campfire.x, g.world.hub.top))) {
     bodies += (g.world.hub.top + 0.3f) to { drawNorthGateArch(g.world, cam, ink) }
@@ -260,12 +258,19 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
     // Kept fully on screen, so a portal by a lair's edge (where the camera clamps) still shows its whole name.
     val plateX = (c.x - layout.size.width / 2f).coerceIn(10f, (size.width - layout.size.width - 10f).coerceAtLeast(10f))
     val tl = Offset(plateX, c.y - u * lift - layout.size.height)
-    if (underHud(tl.x - 6f, tl.y - 2f, layout.size.width + 12f, layout.size.height + 4f, hudRects)) continue
-    drawRoundRect(
-      Color(0xAA1A1208), tl - Offset(6f, 2f), Size(layout.size.width + 12f, layout.size.height + 4f),
-      androidx.compose.ui.geometry.CornerRadius(8f, 8f),
-    )
-    drawText(layout, topLeft = tl)
+    val plateShown = !underHud(tl.x - 6f, tl.y - 2f, layout.size.width + 12f, layout.size.height + 4f, hudRects)
+    if (plateShown) {
+      drawRoundRect(
+        Color(0xAA1A1208), tl - Offset(6f, 2f), Size(layout.size.width + 12f, layout.size.height + 4f),
+        androidx.compose.ui.geometry.CornerRadius(8f, 8f),
+      )
+      drawText(layout, topLeft = tl)
+    }
+    // Session 12: the quest badge floats just above the giver's name plate, so the plate never hides it.
+    // A plate skipped under a HUD panel leaves the badge in its place, if the badge itself is clear of the HUD.
+    val badge = badges[n.kind] ?: continue
+    val at = Offset(c.x, if (plateShown) tl.y - 2f - u * 0.3f else tl.y + layout.size.height - u * 0.2f)
+    if (plateShown || !underHud(at.x - u * 0.2f, at.y - u * 0.5f, u * 0.4f, u * 0.75f, hudRects)) drawQuestBadge(badge, at, u, g.time)
   }
 
   // Projectiles & effects
@@ -623,7 +628,7 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
 }
 
 fun DrawScope.drawNpc(
-  kind: NpcKind, c: Offset, u: Float, ink: Stroke, time: Float, questMarker: Boolean = false, cryptOpen: Boolean = true,
+  kind: NpcKind, c: Offset, u: Float, ink: Stroke, time: Float, cryptOpen: Boolean = true,
   active: Boolean = true, variant: Int = 0, greet: Float = 99f, faceRight: Boolean = true, near: Boolean = false,
 ) {
   // Session 8: the hand-inked props, whose two frames are states (fire banked / roaring, chest shut /
@@ -636,7 +641,6 @@ fun DrawScope.drawNpc(
     shadow(c, u * 0.45f)
     val f = SpriteAnimation.frame(SpriteMotion(time, moving = false, facingRight = faceRight, sinceAction = greet, phase = sprite.ordinal * 0.37f))
     drawSprite(sprite, f, c, u)
-    if (questMarker && kind == NpcKind.ELDER) drawQuestMarker(c + Offset(0f, -u * (sprite.heightTiles + 0.25f) + sin(time * 3f) * u * 0.08f), u)
     return
   }
   when (kind) {
@@ -690,7 +694,6 @@ fun DrawScope.drawNpc(
       // spectacles
       drawCircle(Palette.Gold, u * 0.07f, head + Offset(-u * 0.13f, -u * 0.02f), style = Stroke(u * 0.025f))
       drawCircle(Palette.Gold, u * 0.07f, head + Offset(u * 0.13f, -u * 0.02f), style = Stroke(u * 0.025f))
-      if (questMarker) drawQuestMarker(head + Offset(0f, -u * 0.75f + sin(time * 3f) * u * 0.08f), u)
     }
     NpcKind.QUARTERMASTER -> {
       shadow(c, u * 0.45f)
@@ -718,6 +721,35 @@ internal fun DrawScope.drawThornSpike(center: Offset, len: Float, a: Float, colo
   val path = Path().apply { moveTo(base.x + side.x, base.y + side.y); lineTo(tip.x, tip.y); lineTo(base.x - side.x, base.y - side.y); close() }
   drawPath(path, color)
   drawPath(path, Palette.Ink, style = Stroke(len * 0.05f))
+}
+
+/** Session 12: which quest badge each town quest-giver wears ("?" beats "!"). */
+fun townBadges(hero: HeroState): Map<NpcKind, QuestBadge> = buildMap {
+  QuestBadges.of(hero, QuestGiver.ELDER)?.let { put(NpcKind.ELDER, it) }
+  QuestBadges.of(hero, QuestGiver.QUARTERMASTER)?.let { put(NpcKind.QUARTERMASTER, it) }
+  QuestBadges.of(hero, QuestGiver.BLACKSMITH)?.let { put(NpcKind.BLACKSMITH, it) }
+}
+
+/** A bobbing gold "!" or "?" whose bottom sits at [c]. */
+private fun DrawScope.drawQuestBadge(badge: QuestBadge, c: Offset, u: Float, time: Float) {
+  val at = c + Offset(0f, sin(time * 3f) * u * 0.08f)
+  when (badge) {
+    QuestBadge.AVAILABLE -> drawQuestMarker(at, u)
+    QuestBadge.TURN_IN -> drawTurnInMarker(at, u)
+  }
+}
+
+/** The gold "?": an inked hook over a dot, the same size as the "!" marker. */
+private fun DrawScope.drawTurnInMarker(c: Offset, u: Float) {
+  val hook = Path().apply {
+    moveTo(c.x - u * 0.13f, c.y - u * 0.25f)
+    cubicTo(c.x - u * 0.13f, c.y - u * 0.44f, c.x + u * 0.15f, c.y - u * 0.44f, c.x + u * 0.14f, c.y - u * 0.26f)
+    cubicTo(c.x + u * 0.13f, c.y - u * 0.13f, c.x, c.y - u * 0.13f, c.x, c.y - u * 0.01f)
+  }
+  drawPath(hook, Palette.Ink, style = Stroke(u * 0.15f, cap = StrokeCap.Round))
+  drawPath(hook, Palette.Gold, style = Stroke(u * 0.09f, cap = StrokeCap.Round))
+  drawCircle(Palette.Gold, u * 0.07f, c + Offset(0f, u * 0.13f))
+  drawCircle(Palette.Ink, u * 0.07f, c + Offset(0f, u * 0.13f), style = Stroke(u * 0.03f))
 }
 
 private fun DrawScope.drawQuestMarker(c: Offset, u: Float) {

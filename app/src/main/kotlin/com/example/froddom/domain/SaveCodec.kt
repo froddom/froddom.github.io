@@ -44,6 +44,7 @@ object SaveCodec {
     s.story.hunt?.let { appendLine("hunt=${it.encode()}") }
     appendLine("keys=${SealKey.encode(s.sealKeys)}")
     appendLine("side=${QuestBoard.encode(s.sideQuests)}")
+    appendLine("tally=${s.ledger.encode()}")
     appendLine("filters=${if (s.hideNormalGear) "hideNormal" else ""}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
@@ -95,6 +96,7 @@ object SaveCodec {
       story = StoryState.decode(kv["story"], kv["hunt"]),
       sealKeys = SealKey.decode(kv["keys"]),
       sideQuests = QuestBoard.decode(kv["side"]),
+      ledger = QuestLedger.decode(kv["tally"]),
       hideNormalGear = kv["filters"].orEmpty().split(",").contains("hideNormal"),
     )
   }.getOrNull()

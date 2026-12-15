@@ -37,6 +37,9 @@ Session 11 (`Session11Test`) gave Foreman Ironwhisker his signature **Collapsing
 3 safe gaps), smoothed the Act-to-Act levels (`domain/ActPacing`: Abbey Lv 7, Foundry 11, Highroad 15), added Garrick's
 onboarding quest **First Strike on the Anvil**, fixed Garrick's squeezed forge tabs, champion health bars and the Hero
 Sheet header, and moved the sprites to lossless WebP (release APK 7.5 → 5.5 MB).
+Session 12 (`Session12Test`) added retroactive quest credit (a lifetime `QuestLedger` of kills, crates, crafts and quest
+tokens seeds every main and side quest when it is accepted), gold **`?` / `!` badges** over Aldous, Bramwell and Garrick
+for all their main and side quests, and lowered the Act II–IV Quest Relics to iLvl 10 / 14 / 18.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -72,7 +75,8 @@ app/src/main/kotlin/com/example/froddom/
             RegionQuest/RegionQuestState (quests 3–4), BagSelection (sell/salvage auto-advance),
             Story (StoryAct, CrownShard, StoryState, BlightedHunt/HuntRegion, Chronicle queries + lore),
             ForgingPotential (budget/spend/lock), Expedition (SealKey, SideQuest/SideQuestState, QuestGiver, QuestBoard),
-            ActPacing (Session 11: each Act's creature-level band)
+            ActPacing (Session 11: each Act's creature-level band),
+            QuestLedger (Session 12: lifetime tallies + main-quest accept helpers, QuestBadge/QuestBadges)
   engine/   pure Kotlin real-time simulation: Vec2, World (map, collisions, zones, lairs, NPCs, spawns),
             Entities (enemies, projectiles, hex fields, hazards, FX, floating text, loot drops), Champions
             (MonsterRank/MonsterMod, pack + rare rolls, rare names), CombatEngine (pure maths),
@@ -105,7 +109,7 @@ app/src/main/kotlin/com/example/froddom/
   state from a composable; go through the ViewModel.
 - Persistence: `SaveCodec` (versioned `v1` line format; Session 2 keys `shards=`/`quest2=` and Session 3 keys
   `orbs=`/`waystones=` plus the item line's 8th field (base name) and 12th stat (block), and Session 7's `story=`/`hunt=`,
-  are additive and default when missing; Session 8 adds `keys=`/`side=`/`filters=` and the item line's 10th field,
+  are additive and default when missing (Session 12 adds `tally=`, the `QuestLedger`); Session 8 adds `keys=`/`side=`/`filters=` and the item line's 10th field,
   Forging Potential, which falls back to `ForgingPotential.initial(id, iLvl)`) → one DataStore string per slot (`hero_slot_1..6`; Session 6 added 4–6 with
   slots 1–3 keeping their keys, so no migration is needed), plus a `stash1` document under `shared_stash`.
   The pre-slot save under `hero_save_v1` is copied into the first empty slot exactly once (`slots_migrated` flag,
@@ -256,17 +260,17 @@ app/src/main/kotlin/com/example/froddom/
 - Quest "Clear the Briar Hollow": accept from Elder Aldous, kill 10 Briar creatures + Grimfang, then turn in for
   150 gold, 260 XP (Session 10; was 400) and a Rare amulet. Quest 2 "Cleanse the Sunken Abbey": kill 12 crypt creatures (Rat-Knight,
   Candle-Wraith, Stone Gargoyle) + Abbot Hollowbone (telegraphed Bone Nova up close; Session 8 Ossuary rings at range), for 300 gold,
-  30 shards, 780 XP and a guaranteed iLvl 15 Relic (unchanged by Session 11's lower levels: Req Lv 14). Resting at the campfire heals, refills the flask, respawns the Hollow and
+  30 shards, 780 XP and a guaranteed iLvl 10 Relic (Session 12; was 15: Req Lv 9, wearable once the Lv 13 Abbot falls). Resting at the campfire heals, refills the flask, respawns the Hollow and
   restocks the Quartermaster. Death respawns you at camp and costs 10% gold.
 - Abbey creatures are Lv 7–13 (Session 11; Rat-Knight 7, Wraith 9, Gargoyle/Graveknell 11, Abbot 13) and armoured
   (table values: Rat-Knight 250 HP, Gargoyle 500 HP/90 armour, Abbot 3600 HP).
 - Quest 3 "Stoke Out the Coppermill" (offered once quest 2 is complete; opens the sluice-gate): kill 14 Foundry
   creatures (Clockwork Rat-Sapper, Furnace Cinder-Elemental (ranged), Brass Automaton (dormant until disturbed))
   + Foreman Ironwhisker in the Foreman's Works (the Session 11 Scrap-Vortex on its own clock, Slag Barrage leaving burning pools),
-  for 550 gold, 45 shards, 2600 XP and an iLvl 20 Relic. Foundry slag pools burn while stood in.
+  for 550 gold, 45 shards, 2600 XP and an iLvl 14 Relic (Session 12; was 20). Foundry slag pools burn while stood in.
 - Quest 4 "Reclaim the King's Highroad": kill 16 Highroad creatures (Blighted Hedge-Knight, Cursed Owl-Magus
   (ranged), Dread Badger) + High Inquisitor Vane in the Inquisitor's Court (Radiant Nova, Judgement pillar of light
-  at range), for 900 gold, 70 shards, 5850 XP and an iLvl 25 Relic. Region quests live in `RegionQuest` and save
+  at range), for 900 gold, 70 shards, 5850 XP and an iLvl 18 Relic (Session 12; was 25). Region quests live in `RegionQuest` and save
   as `quest3=`/`quest4=`; item temper is the item line's 9th field.
 
 ## Session 8: itemisation, boss upgrades, Seal Keys, quests (`Session8Test`)
@@ -296,7 +300,7 @@ app/src/main/kotlin/com/example/froddom/
   their doors. Pre-Session-8 tests' `hero()` helper carries every key (`keys = false` to test the gate).
 - **Quest board** (`domain/Expedition.kt`): 9 `SideQuest`s from `QuestGiver` ELDER (Errands button in his dialog),
   QUARTERMASTER (Bounties button) and BLACKSMITH (📜 tab): token quests (Scout Tags, Cursed Censers, Ember Cores,
-  Toll Ledgers drop only while running, from `GameEngine.killTargets`), crate smashing, kill counts, champion and
+  Toll Ledgers drop while running or, since Session 12, while on offer, from `GameEngine.killTargets` / `SideQuest.creatures`), crate smashing, kill counts, champion and
   Named Rare bounties. Offered once their region is open. `QuestBoard.turnIn` pays gold/shards; the engine pays XP
   and orbs. The drawer's Quest tab lists the 4 main quests (with their Seal Key objective) and every side quest.
 - **Auto-currency magnet**: gold, shards, orbs and quest tokens within `magnetRadius` (3.6 tiles, Swift Scavenger
@@ -354,7 +358,7 @@ app/src/main/kotlin/com/example/froddom/
 - **Act pacing** (`domain/ActPacing`): bands Act I 2–6, II 7–13, III 11–16, IV 15–21 (first = weakest creature, last = boss).
   `Zone.levels`, the creature table, `RegionQuest.areaLevels` and the Quest tab's area levels read them, so a Lv 5 Act I
   finisher meets the Abbey at exactly +2 (×1.15 taken / ×0.92 dealt). Lower creature levels also lower their scaled HP /
-  damage, their drops' iLvl and boss-ring damage (all level-driven); quest Relic iLvls (15/20/25) are unchanged.
+  damage, their drops' iLvl and boss-ring damage (all level-driven); Session 12 then lowered the quest Relics to 10/14/18.
 - **First Strike on the Anvil** (`SideQuest.FIRST_STRIKE`, `SideObjective.CRAFT`, Garrick, region ANYWHERE so it is on offer
   from the first visit): accepting hands over `starterShards` 8 + `starterOrb` Acorn of Transmutation (`QuestBoard.accept`);
   any successful Temper or orb craft (`QuestBoard.crafted`, called from `GameEngine.forge`/`craftOrb`) completes it; turn-in
@@ -365,6 +369,26 @@ app/src/main/kotlin/com/example/froddom/
   after all bodies (a packmate's sprite drawn later used to hide them); champion plates sit above the bar at the sprite's
   real height (they used to sit at 2.4 × radius, over a tall sprite's bar). The drawer's right card gets a fresh scroll state
   per pick (`key(selected?.id)`), and the Hero Sheet header row is top-aligned, so "Hero Sheet" never starts clipped.
+
+## Session 12: retroactive quest credit, quest badges, Relic levels (`Session12Test`)
+- **`QuestLedger`** (`domain/QuestLedger.kt`, `HeroState.ledger`, saved as `tally=`; old saves and corrupt entries decode to
+  zero): lifetime tallies counted whether or not a quest runs: non-boss region kills and boss kills per `HuntRegion`, kills
+  per creature (`EnemyType.name`), champion and Named Rare kills, crates per region, forge crafts (`QuestBoard.crafted`) and
+  quest tokens picked up. Grimfang's summons are never tallied. `GameEngine.kill` / `breakOpen` / `pickUpCurrency` feed it.
+- **Accepting seeds progress**: `HeroState.acceptBriarQuest` / `acceptAbbeyQuest` / `acceptRegionQuest(q)` (used by the engine)
+  pass the region's kills and boss kill into `QuestState.accept(kills, bossSlain)` etc.; `QuestBoard.accept` gives side quests
+  `QuestLedger.creditFor(q)`. Both are capped at the target and settle at once, so a hero who cleared the Hollow before
+  meeting Aldous gets 10/10 on accept (Grimfang's lair is still gated by quest 1, so he is fought after). The pure
+  state classes keep the old rule (no credit without a ledger). Offered side-quest cards show "Already done: …".
+- **Tokens before accepting**: a token quest on offer (`NOT_STARTED` and `available`) also drops its token, rolled on its own
+  `tokenRandom` stream (`seed * 71 + 13`) so loot/AI streams are unchanged; the pickup goes to the ledger (no toast,
+  `GameEvent.QuestToken.accepted = false`). `KILLS`/`TOKENS` creature lists moved to `SideQuest.creatures` (names).
+- **Town badges** (`QuestBadges.of(hero, giver)`, `WorldRenderer.townBadges`): gold **`?`** if any of a giver's main or side
+  quests (or, for the Elder, a finished Blighted Hunt) waits to be handed in, else **`!`** if one is on offer (the Elder's next
+  main quest, an unstarted Hunt, any `available` side quest), else none. Drawn in the name-plate pass just above the plate;
+  if the plate is skipped under a HUD panel the badge still draws in its place when its own rect is clear.
+- **Quest Relics**: `AbbeyQuestState.REWARD_ITEM_LEVEL` 10, `RegionQuest.FOUNDRY/HIGHROAD.rewardItemLevel` 14 / 18 (Req Lv 9 /
+  13 / 17, each below its Act's boss level).
 
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest

@@ -465,12 +465,18 @@ class Session8Test {
     assertNull("not ready yet", g.turnInSideQuest(SideQuest.CHAMPION_BOUNTY))
   }
 
-  @Test fun questTokensOnlyDropWhileTheirQuestRuns() {
-    val g = plainEngine(hero(level = 5))
+  /** Session 12: tokens also drop while their quest is merely on offer; never once it is handed in. */
+  @Test fun questTokensNeverDropOnceTheirQuestIsDone() {
+    val done = hero(level = 5).let { it.copy(sideQuests = mapOf(SideQuest.SCOUT_TAGS to SideQuestState(QuestStage.COMPLETE, 5))) }
+    val g = plainEngine(done)
     g.toTheHollow()
     g.enemies.filter { it.type.zone == Zone.BRIAR_HOLLOW && !it.type.isBoss && !it.minion }.forEach { g.damageEnemy(it, Hit(1e6f, false), lifeOnHit = false) }
     assertTrue(g.drops.none { it.token != null })
-    assertTrue(g.hero.sideQuests.isEmpty())
+    val fresh = plainEngine(hero(level = 5))
+    fresh.toTheHollow()
+    fresh.enemies.filter { it.type.zone == Zone.BRIAR_HOLLOW && !it.type.isBoss && !it.minion }.forEach { fresh.damageEnemy(it, Hit(1e6f, false), lifeOnHit = false) }
+    assertTrue("only the Hollow's offered token quest drops", fresh.drops.mapNotNull { it.token }.all { it == SideQuest.SCOUT_TAGS })
+    assertTrue(fresh.hero.sideQuests.isEmpty())
   }
 
   @Test fun gargoyleGritCountsOnlyGargoyles() {

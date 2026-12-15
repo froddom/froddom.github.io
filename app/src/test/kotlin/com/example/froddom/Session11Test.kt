@@ -251,7 +251,8 @@ class Session11Test {
     assertEquals(QuestStage.READY_TO_TURN_IN, QuestBoard.state(g.hero, SideQuest.FIRST_STRIKE).stage)
   }
 
-  @Test fun craftingBeforeAcceptingCountsForNothingAndProgressSaves() {
+  /** Session 12 changed this rule: a craft made before accepting is tallied and completes the quest on accept. */
+  @Test fun craftingBeforeAcceptingCountsOnAcceptAndProgressSaves() {
     val base = hero()
     val white = plainWhite(base)
     val g = plainEngine(base.copy(bag = listOf(white), nextItemId = white.id + 1, orbs = base.orbs.add(CraftOrb.TRANSMUTATION)))
@@ -259,7 +260,8 @@ class Session11Test {
     assertEquals(QuestStage.NOT_STARTED, QuestBoard.state(g.hero, SideQuest.FIRST_STRIKE).stage)
     assertTrue(g.acceptSideQuest(SideQuest.FIRST_STRIKE))
     val back = SaveCodec.decode(SaveCodec.encode(g.hero))!!
-    assertEquals(QuestStage.ACTIVE, QuestBoard.state(back, SideQuest.FIRST_STRIKE).stage)
+    assertEquals(QuestStage.READY_TO_TURN_IN, QuestBoard.state(back, SideQuest.FIRST_STRIKE).stage)
+    assertEquals(1, back.ledger.crafts)
   }
 
   // ===================================================================== 4. Champion health bars

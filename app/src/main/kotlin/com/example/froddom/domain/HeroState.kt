@@ -29,6 +29,8 @@ data class HeroState(
   val sealKeys: Set<SealKey> = emptySet(),
   val sideQuests: Map<SideQuest, SideQuestState> = emptyMap(),
   val hideNormalGear: Boolean = false,
+  /** Session 12: lifetime kill / crate / craft / token tallies that seed quests on acceptance. */
+  val ledger: QuestLedger = QuestLedger(),
 ) {
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)

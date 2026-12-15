@@ -299,7 +299,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         is GameEvent.ChampionSlain -> toast("Champion slain: ${e.name}!", 0xFFFFD23A)
         is GameEvent.WaystoneAttuned -> toast("Ancient Waystone attuned: ${e.waystone.displayName}", 0xFF7FE6FF)
         is GameEvent.SealKeyClaimed -> toast("${e.key.icon} ${e.key.displayName} claimed: the lair door yields!", 0xFFFFD23A)
-        is GameEvent.QuestToken -> if (e.progress >= e.quest.target) toast("${e.quest.title}: all ${e.quest.target} found. Return to ${e.quest.giver.displayName}.", 0xFF8FD16A)
+        is GameEvent.QuestToken -> if (e.accepted && e.progress >= e.quest.target) toast("${e.quest.title}: all ${e.quest.target} found. Return to ${e.quest.giver.displayName}.", 0xFF8FD16A)
       }
     }
   }

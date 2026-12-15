@@ -72,6 +72,11 @@ enum class SideQuest(
   /** Session 11: handed over the moment the quest is accepted (a starter kit), not on turn-in. */
   val starterShards: Int = 0,
   val starterOrb: CraftOrb? = null,
+  /**
+   * Session 12: the creatures (`EnemyType` names) a [SideObjective.KILLS] quest counts, or a
+   * [SideObjective.TOKENS] quest's token drops from. The engine maps them back to its creature table.
+   */
+  val creatures: List<String> = emptyList(),
 ) {
   /**
    * Session 11 onboarding: Garrick's first job, on offer from the moment a hero reaches Oakhaven Watch.
@@ -92,6 +97,7 @@ enum class SideQuest(
     "Recover Watch scout tags (%d/5)",
     "Five of my scouts went into the Hollow and only their mules came back. Their tin tags will be on whatever ate them. Bring the tags home.",
     tokenName = "Scout Tag", rewardGold = 90, rewardXp = 170, rewardOrbs = 1,
+    creatures = listOf("BRIAR_RAT", "BRIAR_TOAD", "BRIAR_BOAR"),
   ),
   SUPPLY_CRATES(
     "Stolen Supply Crates", QuestGiver.QUARTERMASTER, QuestRegion.BRIAR, SideObjective.CRATES, 8,
@@ -110,12 +116,14 @@ enum class SideQuest(
     "Take cursed censers from Candle-Wraiths (%d/4)",
     "The Candle-Wraiths swing censers that burn the Hollow King's incense. Snuff four of them and bring the brass to me before the smoke spreads.",
     tokenName = "Cursed Censer", rewardGold = 220, rewardShards = 12, rewardXp = 650, rewardOrbs = 1,
+    creatures = listOf("CANDLE_WRAITH"),
   ),
   GARGOYLE_GRIT(
     "Gargoyle Grit", QuestGiver.BLACKSMITH, QuestRegion.ABBEY, SideObjective.KILLS, 4,
     "Shatter Stone Gargoyles in the Abbey (%d/4)",
     "Gargoyle grit makes the finest whetstone there is. Knock four of the ugly things to gravel for me.",
     rewardShards = 16, rewardXp = 585, rewardOrbs = 1,
+    creatures = listOf("STONE_GARGOYLE"),
   ),
   NAMED_ONES(
     "The Named Ones", QuestGiver.ELDER, QuestRegion.ANYWHERE, SideObjective.NAMED_RARES, 2,
@@ -128,18 +136,21 @@ enum class SideQuest(
     "Harvest ember cores from Cinder-Elementals (%d/6)",
     "A Cinder-Elemental's heart burns hotter than any coal I own. Six ember cores and my forge will run for a year.",
     tokenName = "Ember Core", rewardShards = 28, rewardXp = 1170, rewardOrbs = 2,
+    creatures = listOf("CINDER_ELEMENTAL"),
   ),
   BRASS_SCRAP(
     "Brass for the Bellows", QuestGiver.BLACKSMITH, QuestRegion.FOUNDRY, SideObjective.KILLS, 5,
     "Scrap Brass Automatons in the Foundry (%d/5)",
     "Those brass brutes are walking ingots. Bring five down and I'll pay you in shards.",
     rewardShards = 24, rewardXp = 1040, rewardOrbs = 1,
+    creatures = listOf("BRASS_AUTOMATON"),
   ),
   TOLL_LEDGERS(
     "The Toll-Gate Ledgers", QuestGiver.QUARTERMASTER, QuestRegion.HIGHROAD, SideObjective.TOKENS, 5,
     "Recover toll ledgers from Hedge-Knights (%d/5)",
     "The hedge-knights tax every cart on the King's road and write it all down. Fetch their ledgers and I'll make Vane's coffers pay us back.",
     tokenName = "Toll Ledger", rewardGold = 520, rewardXp = 2080, rewardOrbs = 2,
+    creatures = listOf("HEDGE_KNIGHT"),
   ),
   ;
 
@@ -160,7 +171,9 @@ enum class SideQuest(
 
 /** Progress on one side quest. Counts only move while [QuestStage.ACTIVE]. */
 data class SideQuestState(val stage: QuestStage = QuestStage.NOT_STARTED, val progress: Int = 0) {
-  fun accept(q: SideQuest): SideQuestState = if (stage == QuestStage.NOT_STARTED) copy(stage = QuestStage.ACTIVE).settle(q) else this
+  /** Session 12: [credit] is what the hero already did before accepting (from [QuestLedger.creditFor]). */
+  fun accept(q: SideQuest, credit: Int = 0): SideQuestState =
+    if (stage == QuestStage.NOT_STARTED) copy(stage = QuestStage.ACTIVE, progress = maxOf(progress, credit).coerceIn(0, q.target)).settle(q) else this
   fun advance(q: SideQuest, by: Int = 1): SideQuestState =
     if (stage == QuestStage.ACTIVE) copy(progress = (progress + by).coerceAtMost(q.target)).settle(q) else this
   fun turnIn(): SideQuestState = if (stage == QuestStage.READY_TO_TURN_IN) copy(stage = QuestStage.COMPLETE) else this
@@ -174,14 +187,15 @@ object QuestBoard {
   fun accept(hero: HeroState, q: SideQuest): HeroState? {
     if (!q.available(hero) || state(hero, q).stage != QuestStage.NOT_STARTED) return null
     return hero.copy(
-      sideQuests = hero.sideQuests + (q to state(hero, q).accept(q)),
+      sideQuests = hero.sideQuests + (q to state(hero, q).accept(q, hero.ledger.creditFor(q))),
       forgeShards = hero.forgeShards + q.starterShards,
       orbs = q.starterOrb?.let { hero.orbs.add(it) } ?: hero.orbs,
     )
   }
 
   /** Session 11: a Temper or orb craft just succeeded on [hero]; every running [SideObjective.CRAFT] quest moves on. */
-  fun crafted(hero: HeroState): HeroState = advance(hero) { it.objective == SideObjective.CRAFT }
+  fun crafted(hero: HeroState): HeroState =
+    advance(hero.copy(ledger = hero.ledger.onCraft())) { it.objective == SideObjective.CRAFT }
 
   /** Every active quest matching [which] moves on by [by]. */
   fun advance(hero: HeroState, by: Int = 1, which: (SideQuest) -> Boolean): HeroState {
@@ -204,7 +218,7 @@ object QuestBoard {
   /** Quests a [giver] has for the hero right now: on offer, running or ready to hand in. */
   fun board(hero: HeroState, giver: QuestGiver): List<SideQuest> = SideQuest.of(giver).filter { it.available(hero) }
 
-  /** Does [giver] have something new to offer or to take back (drives the "!" marker)? */
+  /** Does [giver] have a side quest to offer or to take back (Garrick's Quests-tab "!")? See [QuestBadges] for the world badge. */
   fun needsAttention(hero: HeroState, giver: QuestGiver): Boolean = board(hero, giver).any {
     val st = state(hero, it).stage
     st == QuestStage.NOT_STARTED || st == QuestStage.READY_TO_TURN_IN

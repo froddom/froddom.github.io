@@ -151,7 +151,7 @@ class NewRegionsTest {
     g.damageEnemy(g.inquisitor, Hit(1e7f, false), false)
     assertEquals(QuestStage.READY_TO_TURN_IN, g.hero.highroadQuest.stage)
     val relic = g.turnInRegionQuest(RegionQuest.HIGHROAD)!!
-    assertEquals(25, relic.itemLevel)
+    assertEquals("Session 12: iLvl 18 (was 25)", 18, relic.itemLevel)
     assertEquals(QuestStage.COMPLETE, g.hero.highroadQuest.stage)
     // Session 7: with all four Acts done the Elder sends the hero to Garrick to reforge the Crown.
     assertTrue(elderDialogue(g.hero).contains("Garrick's forge"))

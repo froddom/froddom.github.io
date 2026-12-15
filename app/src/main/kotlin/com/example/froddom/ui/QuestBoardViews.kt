@@ -94,6 +94,14 @@ fun SideQuestCard(
     if (showPitch && open && st.stage == QuestStage.NOT_STARTED) {
       Text("\"${q.pitch}\"", color = text, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = MedievalFont)
     }
+    // Session 12: work done before accepting counts the moment the quest is taken.
+    val head = if (open && st.stage == QuestStage.NOT_STARTED) minOf(hero.ledger.creditFor(q), q.target) else 0
+    if (head > 0) {
+      Text(
+        if (head >= q.target) "Already done: accept to finish at once" else "Already done: ${q.progressText(head)}",
+        color = Palette.Good, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
     if (open && st.stage == QuestStage.NOT_STARTED && (q.starterShards > 0 || q.starterOrb != null)) {
       Text(
         "On accept: " + listOfNotNull(q.starterShards.takeIf { it > 0 }?.let { "◆$it shards" }, q.starterOrb?.let { "${it.icon} ${it.displayName}" }).joinToString(" + "),

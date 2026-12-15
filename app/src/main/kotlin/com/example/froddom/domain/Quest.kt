@@ -13,7 +13,10 @@ data class QuestState(
 ) {
   val objectivesMet: Boolean get() = briarKills >= REQUIRED_KILLS && grimfangSlain
 
-  fun accept(): QuestState = if (stage == QuestStage.NOT_STARTED) copy(stage = QuestStage.ACTIVE).settle() else this
+  /** Session 12: [kills] / [bossSlain] are the hero's work before accepting ([QuestLedger]); they count at once. */
+  fun accept(kills: Int = 0, bossSlain: Boolean = false): QuestState = if (stage == QuestStage.NOT_STARTED) {
+    copy(stage = QuestStage.ACTIVE, briarKills = maxOf(briarKills, kills).coerceIn(0, REQUIRED_KILLS), grimfangSlain = grimfangSlain || bossSlain).settle()
+  } else this
 
   fun onBriarKill(): QuestState =
     if (stage == QuestStage.ACTIVE) copy(briarKills = (briarKills + 1).coerceAtMost(REQUIRED_KILLS)).settle() else this
@@ -60,7 +63,9 @@ data class AbbeyQuestState(
 ) {
   val objectivesMet: Boolean get() = cryptKills >= REQUIRED_KILLS && abbotSlain
 
-  fun accept(): AbbeyQuestState = if (stage == QuestStage.NOT_STARTED) copy(stage = QuestStage.ACTIVE).settle() else this
+  fun accept(kills: Int = 0, bossSlain: Boolean = false): AbbeyQuestState = if (stage == QuestStage.NOT_STARTED) {
+    copy(stage = QuestStage.ACTIVE, cryptKills = maxOf(cryptKills, kills).coerceIn(0, REQUIRED_KILLS), abbotSlain = abbotSlain || bossSlain).settle()
+  } else this
 
   fun onCryptKill(): AbbeyQuestState =
     if (stage == QuestStage.ACTIVE) copy(cryptKills = (cryptKills + 1).coerceAtMost(REQUIRED_KILLS)).settle() else this
@@ -93,14 +98,16 @@ data class AbbeyQuestState(
     const val REWARD_GOLD = 300
     const val REWARD_SHARDS = 30
     const val REWARD_XP = 780
-    const val REWARD_ITEM_LEVEL = 15
+    /** Session 12: was 15; iLvl 10 is Req Lv 9, wearable right after the Abbot (Lv 13) falls. */
+    const val REWARD_ITEM_LEVEL = 10
   }
 }
 
 /**
  * Session 4's two high-level regional quests from Elder Aldous, chained after the Abbey: each asks for
  * [requiredKills] creatures of its region and its Boss Lair's master. [minLevel] is the level the Elder
- * recommends. Enum names are not persisted (each quest has its own save key).
+ * recommends. Enum names are not persisted (each quest has its own save key). Session 12 lowered the Relic
+ * rewards' [rewardItemLevel] (20 / 25 → 14 / 18, Req Lv 13 / 17) to sit inside each Act's level band.
  */
 enum class RegionQuest(
   val title: String,
@@ -116,11 +123,11 @@ enum class RegionQuest(
 ) {
   FOUNDRY(
     "Stoke Out the Coppermill", "The Coppermill Foundry", ActPacing.ACT_III, 14, "foundry constructs", "Foreman Ironwhisker",
-    rewardGold = 550, rewardShards = 45, rewardXp = 2600, rewardItemLevel = 20,
+    rewardGold = 550, rewardShards = 45, rewardXp = 2600, rewardItemLevel = 14,
   ),
   HIGHROAD(
     "Reclaim the King's Highroad", "King's Blighted Highroad", ActPacing.ACT_IV, 16, "highroad horrors", "High Inquisitor Vane",
-    rewardGold = 900, rewardShards = 70, rewardXp = 5850, rewardItemLevel = 25,
+    rewardGold = 900, rewardShards = 70, rewardXp = 5850, rewardItemLevel = 18,
   ),
   ;
 
@@ -158,7 +165,9 @@ data class RegionQuestState(
 ) {
   fun objectivesMet(q: RegionQuest): Boolean = kills >= q.requiredKills && bossSlain
 
-  fun accept(q: RegionQuest): RegionQuestState = if (stage == QuestStage.NOT_STARTED) copy(stage = QuestStage.ACTIVE).settle(q) else this
+  fun accept(q: RegionQuest, kills: Int = 0, bossSlain: Boolean = false): RegionQuestState = if (stage == QuestStage.NOT_STARTED) {
+    copy(stage = QuestStage.ACTIVE, kills = maxOf(this.kills, kills).coerceIn(0, q.requiredKills), bossSlain = this.bossSlain || bossSlain).settle(q)
+  } else this
 
   fun onKill(q: RegionQuest): RegionQuestState =
     if (stage == QuestStage.ACTIVE) copy(kills = (kills + 1).coerceAtMost(q.requiredKills)).settle(q) else this

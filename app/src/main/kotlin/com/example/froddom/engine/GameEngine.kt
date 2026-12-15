@@ -17,6 +17,9 @@ import com.example.froddom.domain.Keystone
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.OrbCrafting
 import com.example.froddom.domain.QuestBoard
+import com.example.froddom.domain.acceptAbbeyQuest
+import com.example.froddom.domain.acceptBriarQuest
+import com.example.froddom.domain.acceptRegionQuest
 import com.example.froddom.domain.QuestRegion
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
@@ -50,7 +53,8 @@ sealed interface GameEvent {
   /** Session 8: a Wing Warden fell and dropped its Lair Seal Key. */
   data class SealKeyClaimed(val key: SealKey) : GameEvent
   /** Session 8: a side quest's token was vacuumed up (progress after it). */
-  data class QuestToken(val quest: SideQuest, val progress: Int) : GameEvent
+  /** [accepted] is false for a token picked up before its quest was taken (Session 12: it still counts later). */
+  data class QuestToken(val quest: SideQuest, val progress: Int, val accepted: Boolean = true) : GameEvent
 }
 
 /** What the context button would do right now. */
@@ -85,6 +89,8 @@ class GameEngine(
   private val layoutRandom = Random(seed * 131 + 17)
   /** Session 6: respawn timers draw from their own stream too, so they never shift loot rolls. */
   private val respawnRandom = Random(seed * 53 + 29)
+  /** Session 12: quest tokens for quests not yet accepted roll here, so the loot/AI streams are unchanged. */
+  private val tokenRandom = Random(seed * 71 + 13)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -1091,6 +1097,8 @@ class GameEngine(
     if (random.nextFloat() < BREAKABLE_GOLD_CHANCE) dropGold(1 + lvl + random.nextInt(lvl * 2 + 4), b.pos + Vec2(0.2f, 0.3f))
     if (random.nextFloat() < BREAKABLE_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) dropOrb(OrbCrafting.randomOrb(loot), b.pos + Vec2(-0.3f, 0.2f))
     if (random.nextFloat() < BREAKABLE_ITEM_CHANCE) dropItem(loot.roll(itemLevel = lvl, magicFind = magicFind()), b.pos)
+    // Session 12: every smashed crate is tallied, so the crate quest counts ones broken before it was taken.
+    setHero(hero.copy(ledger = hero.ledger.onCrate(huntRegionOf(b.zone))))
     if (b.zone == Zone.BRIAR_HOLLOW) advanceSide { it.objective == SideObjective.CRATES }
   }
 
@@ -1228,7 +1236,8 @@ class GameEngine(
 
   // ---- Menu actions (called from the drawers) ----
 
-  fun acceptQuest() = setHero(hero.copy(quest = hero.quest.accept()))
+  /** Session 12: main quests start from the hero's lifetime tallies ([QuestLedger]), so early clears count. */
+  fun acceptQuest() = setHero(hero.acceptBriarQuest())
 
   fun turnInQuest(): Item? {
     if (hero.quest.stage != QuestStage.READY_TO_TURN_IN) return null
@@ -1243,7 +1252,7 @@ class GameEngine(
   /** Quest #2 is only offered once the Briar Hollow quest is turned in. */
   fun acceptAbbeyQuest(): Boolean {
     if (hero.quest.stage != QuestStage.COMPLETE || hero.abbeyQuest.stage != QuestStage.NOT_STARTED) return false
-    setHero(hero.copy(abbeyQuest = hero.abbeyQuest.accept()))
+    setHero(hero.acceptAbbeyQuest())
     return true
   }
 
@@ -1264,7 +1273,7 @@ class GameEngine(
   /** Quests 3 and 4: offered by the Elder in turn once the previous quest is turned in. */
   fun acceptRegionQuest(q: RegionQuest): Boolean {
     if (!hero.regionQuestOffered(q) || hero.regionQuest(q).stage != QuestStage.NOT_STARTED) return false
-    setHero(hero.withRegionQuest(q, hero.regionQuest(q).accept(q)))
+    setHero(hero.acceptRegionQuest(q))
     return true
   }
 
@@ -1564,7 +1573,11 @@ class GameEngine(
       return
     }
     if (e.type == EnemyType.GRIMFANG) dismissMinions()
-    var next = hero.copy(flask = hero.flask.onKill(boss = e.type.isBoss))
+    var next = hero.copy(
+      flask = hero.flask.onKill(boss = e.type.isBoss),
+      // Session 12: lifetime tallies, kept whether or not a quest is running.
+      ledger = hero.ledger.onKill(huntRegionOf(e.type.zone), e.type.name, e.type.isBoss, e.isChampion, e.rank == MonsterRank.RARE),
+    )
     next = when (e.type.zone) {
       Zone.SUNKEN_CRYPTS -> next.copy(abbeyQuest = if (e.type.isBoss) next.abbeyQuest.onAbbotSlain() else next.abbeyQuest.onCryptKill())
       Zone.COPPERMILL_FOUNDRY, Zone.KINGS_HIGHROAD -> {
@@ -1697,7 +1710,11 @@ class GameEngine(
     drops += LootDrop(nextDropId++, at, null, token = q)
   }
 
-  /** Each running token quest whose creatures [e] belongs to may drop its token. */
+  /**
+   * Each running token quest whose creatures [e] belongs to may drop its token. Session 12: so may a token
+   * quest on offer but not yet taken (rolled on [tokenRandom]); those tokens are tallied in the hero's
+   * [com.example.froddom.domain.QuestLedger] and count the moment the quest is accepted.
+   */
   private fun dropQuestTokens(e: Enemy) {
     for ((q, st) in hero.sideQuests) {
       if (q.objective != SideObjective.TOKENS || st.stage != QuestStage.ACTIVE) continue
@@ -1705,6 +1722,13 @@ class GameEngine(
       val pending = drops.count { it.token == q }
       if (st.progress + pending >= q.target) continue
       if (random.nextFloat() < tokenChance(q)) dropToken(q, e.pos + Vec2(0f, 0.6f))
+    }
+    for (q in SideQuest.entries) {
+      if (q.objective != SideObjective.TOKENS || QuestBoard.state(hero, q).stage != QuestStage.NOT_STARTED || !q.available(hero)) continue
+      if (e.type.art !in killTargets(q) && e.type !in killTargets(q)) continue
+      val pending = drops.count { it.token == q }
+      if (hero.ledger.tokens(q) + pending >= q.target) continue
+      if (tokenRandom.nextFloat() < tokenChance(q)) dropToken(q, e.pos + Vec2(0f, 0.6f))
     }
   }
 
@@ -1747,15 +1771,17 @@ class GameEngine(
       drops.remove(d)
       var next = hero.copy(gold = hero.gold + d.gold, forgeShards = hero.forgeShards + d.shards)
       if (d.orb != null) next = next.copy(orbs = next.orbs.add(d.orb))
-      if (d.token != null) next = QuestBoard.advance(next) { it == d.token }
+      if (d.token != null) next = QuestBoard.advance(next.copy(ledger = next.ledger.onToken(d.token))) { it == d.token }
       setHero(next)
       if (d.gold > 0) float("+${d.gold} gold", d.pos, FloatKind.GOLD)
       if (d.shards > 0) float("+${d.shards} shards", d.pos + Vec2(0f, -0.4f), FloatKind.SHARDS)
       if (d.orb != null) float("+${d.orb.displayName}", d.pos + Vec2(0f, -0.7f), FloatKind.ORB, 1.3f)
       if (d.token != null) {
-        val progress = QuestBoard.state(hero, d.token).progress
+        val st = QuestBoard.state(hero, d.token)
+        val active = st.stage == QuestStage.ACTIVE || st.stage == QuestStage.READY_TO_TURN_IN
+        val progress = if (active) st.progress else minOf(hero.ledger.tokens(d.token), d.token.target)
         float("+${d.token.tokenName} ($progress/${d.token.target})", d.pos + Vec2(0f, -0.7f), FloatKind.ORB, 1.4f)
-        events += GameEvent.QuestToken(d.token, progress)
+        events += GameEvent.QuestToken(d.token, progress, accepted = active)
       }
     }
   }
@@ -2290,15 +2316,11 @@ class GameEngine(
     const val RING_INTERVAL_3 = RING_LIFE * 0.45f
 
     /** Which creatures a side quest's kills (or tokens) come from. */
-    fun killTargets(q: SideQuest): Set<EnemyType> = when (q) {
-      SideQuest.SCOUT_TAGS -> setOf(EnemyType.BRIAR_RAT, EnemyType.BRIAR_TOAD, EnemyType.BRIAR_BOAR)
-      SideQuest.CURSED_CENSERS -> setOf(EnemyType.CANDLE_WRAITH)
-      SideQuest.GARGOYLE_GRIT -> setOf(EnemyType.STONE_GARGOYLE)
-      SideQuest.EMBER_CORES -> setOf(EnemyType.CINDER_ELEMENTAL)
-      SideQuest.BRASS_SCRAP -> setOf(EnemyType.BRASS_AUTOMATON)
-      SideQuest.TOLL_LEDGERS -> setOf(EnemyType.HEDGE_KNIGHT)
-      else -> emptySet()
-    }
+    fun killTargets(q: SideQuest): Set<EnemyType> = KILL_TARGETS.getValue(q)
+
+    /** Session 12: the creature lists live on [SideQuest.creatures] (by name) so the domain ledger can credit them. */
+    private val KILL_TARGETS: Map<SideQuest, Set<EnemyType>> =
+      SideQuest.entries.associateWith { q -> q.creatures.map { EnemyType.valueOf(it) }.toSet() }
 
     /** A token quest's drop odds per matching kill. */
     fun tokenChance(q: SideQuest): Float = when (q.region) {
