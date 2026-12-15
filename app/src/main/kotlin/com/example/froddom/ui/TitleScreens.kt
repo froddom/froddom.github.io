@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -101,23 +103,30 @@ fun TitleScreen(
 ) {
   // Which slot is asking "Delete for good?"; a second tap on the red button confirms.
   var confirmDelete by remember { mutableStateOf<Int?>(null) }
-  Box(Modifier.fillMaxSize()) {
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Session 9: compact phones (~360 dp tall landscape, e.g. 720×1280 @ xhdpi) get a smaller header.
+    val compact = maxHeight < 400.dp
     ForestBackdrop()
     Column(
-      Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp),
+      Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
     ) {
-      OutlinedTitle("FRODDOM", 38)
+      OutlinedTitle("FRODDOM", if (compact) 30 else 38)
       Text(
         "Tales of the Briar Hollow", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Bold,
         fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
       )
-      Spacer(Modifier.height(8.dp))
+      Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
       // Session 6: six save slots in a 2 × 3 grid (two rows of three), sized for a ~411 dp tall landscape phone.
-      Column(Modifier.widthIn(max = 900.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      // Session 9: the grid only takes the height left after the header and footer, and each card shrinks
+      // from 132 dp toward [SLOT_MIN_HEIGHT], so the stash footer never falls off a short screen.
+      Column(
+        Modifier.widthIn(max = 900.dp).fillMaxWidth().weight(1f, fill = false),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+      ) {
         slots.chunked(SLOTS_PER_ROW).forEachIndexed { row, rowSlots ->
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             rowSlots.forEachIndexed { col, hero ->
               val i = row * SLOTS_PER_ROW + col
               SlotCard(
@@ -166,6 +175,7 @@ private fun TitleExitButton(onExit: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 private const val SLOTS_PER_ROW = 3
+private val SLOT_MIN_HEIGHT = 112.dp
 
 /** One compact save-slot card: portrait + four one-line facts on top, the buttons underneath. */
 @Composable
@@ -181,7 +191,7 @@ private fun SlotCard(
 ) {
   val shape = RoundedCornerShape(12.dp)
   Column(
-    modifier.height(132.dp).clip(shape).background(if (hero != null) Color(0xE65A3A1E) else Color(0xB32A1C10))
+    modifier.heightIn(min = SLOT_MIN_HEIGHT, max = 132.dp).fillMaxHeight().clip(shape).background(if (hero != null) Color(0xE65A3A1E) else Color(0xB32A1C10))
       .border(if (hero != null) 3.dp else 2.dp, if (hero != null) Palette.Gold else Palette.Ink, shape).padding(horizontal = 8.dp, vertical = 6.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {

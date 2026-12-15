@@ -1096,6 +1096,62 @@ class GameEngine(
     events += GameEvent.LootPicked(item)
   }
 
+  // =====================================================================================
+  // Session 9: persistent regions + Reset Region
+  // =====================================================================================
+
+  /** The region the hero is in (a lair counts as its region), or null in Oakhaven Watch. */
+  fun heroRegion(): HuntRegion? = huntRegionOf(zone)
+
+  private fun regionOfHome(e: Enemy): HuntRegion? = huntRegionOf(world.zoneAt(e.home))
+
+  /** Can [region] be reset from a waystone? Only once the hero can get there. */
+  fun regionUnlocked(region: HuntRegion): Boolean = when (region) {
+    HuntRegion.BRIAR_HOLLOW -> true
+    HuntRegion.SUNKEN_ABBEY -> hero.cryptUnlocked
+    HuntRegion.COPPERMILL -> hero.foundryUnlocked
+    HuntRegion.HIGHROAD -> hero.highroadUnlocked
+  }
+
+  /**
+   * Waystone "Reset Region": every creature, champion pack, Wing Warden and boss of [region] comes back
+   * (champions re-rolled), its wild zone gets a fresh seeded layout (crates, chests, shrine, slag, elite
+   * camp site), its lairs reset with their Golden Town Portals closed, and unclaimed loot on its floor is
+   * lost. Other regions are untouched. The hero must stand at a waystone.
+   */
+  fun resetRegion(region: HuntRegion): Boolean {
+    if (heroDead) return false
+    if (!nearWaystone()) {
+      events += GameEvent.Toast("Stand by an Ancient Waystone to reset a region.")
+      return false
+    }
+    if (!regionUnlocked(region)) {
+      events += GameEvent.Toast("${region.regionName} is still sealed to you.")
+      return false
+    }
+    val inRegion = { p: Vec2 -> huntRegionOf(world.zoneAt(p)) == region }
+    val wild = ZoneDressing.ZONES.first { huntRegionOf(it) == region }
+    if (region == HuntRegion.BRIAR_HOLLOW) dismissMinions()
+    val remap = world.redressZone(wild, layoutRandom.nextLong())
+    val chests = openedChests.mapNotNull { remap.chestIds[it] }
+    openedChests.clear(); openedChests += chests
+    val shrines = usedShrines.mapNotNull { remap.shrineIds[it] }
+    usedShrines.clear(); usedShrines += shrines
+    val back = enemies.filter { !it.minion && inRegion(it.home) }
+    for (e in back) {
+      if (isElite(e)) e.home = world.eliteHome(world.eliteSlots[e.id - eliteStart])
+      e.reset()
+    }
+    rollChampions(back)
+    Lair.entries.filter { huntRegionOf(it.zone) == region }.forEach { resetLair(it); world.setTownPortal(it, false) }
+    drops.removeAll { inRegion(it.pos) }
+    hazards.removeAll { inRegion(it.pos) }
+    if (inRegion(pos)) pos = world.resolve(pos, HERO_RADIUS)
+    effects += Fx(FxKind.BLINK, pos, facing, 1.4f, 0.5f)
+    events += GameEvent.Toast("The waystone hums: ${region.regionName} stirs anew. Fresh paths, and every foe returns.")
+    return true
+  }
+
   /** Campfire rest: full heal, flask refill, the wilds repopulate and the Quartermaster restocks. */
   fun rest() {
     hp = stats.maxHp.toFloat()
@@ -1683,6 +1739,9 @@ class GameEngine(
   private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
       if (e.minion) return // pooled summons only come back when Grimfang calls them
+      // Session 9: a region's clock only runs while the hero is in it, so a town trip (to sell, salvage or
+      // stash) doesn't repopulate it. Only [resetRegion], a campfire rest or a death brings everyone back.
+      if (regionOfHome(e) != heroRegion()) return
       e.respawnTimer -= dt
       if (e.respawnTimer <= 0f && e.home.dist(pos) > 14f) {
         e.reset()

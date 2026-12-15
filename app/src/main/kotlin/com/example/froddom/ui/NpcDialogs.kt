@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -62,6 +63,7 @@ import com.example.froddom.domain.RegionQuest
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Waystone
+import com.example.froddom.domain.HuntRegion
 import com.example.froddom.domain.elderDialogue
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.ui.theme.MedievalFont
@@ -400,7 +402,11 @@ fun BlacksmithDialog(vm: GameViewModel) {
       hero, vm::closeModal,
     )
     Spacer(Modifier.height(6.dp))
-    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Session 9: compact phones (< 700 dp of dialog) slim the detail and bench panels so the 6-wide bag and
+    // the 7 worn slots keep every column, and the bench tabs fall back to their icons.
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+    val compact = maxWidth < 700.dp
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       SectionBox(Modifier.weight(1f).fillMaxHeight()) {
         SectionTitle("Worn")
         Spacer(Modifier.height(3.dp))
@@ -415,7 +421,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
         Spacer(Modifier.height(3.dp))
         BagGrid(hero.bag, selectedId, { selectedId = it.id }, Modifier.fillMaxWidth().weight(4f))
       }
-      SectionBox(Modifier.width(210.dp).fillMaxHeight()) {
+      SectionBox(Modifier.width(if (compact) 172.dp else 210.dp).fillMaxHeight()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
           if (selected == null && crownTab) {
             SectionTitle("Sun-Seed Fire")
@@ -447,10 +453,10 @@ fun BlacksmithDialog(vm: GameViewModel) {
           }
         }
       }
-      SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
+      SectionBox(Modifier.width(if (compact) 214.dp else 250.dp).fillMaxHeight()) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          TabChip("🔨 Anvil", !bench && !crownTab && !jobsTab) { bench = false; crownTab = false; jobsTab = false }
-          TabChip("✦ Orbs", bench && !crownTab && !jobsTab) { bench = true; crownTab = false; jobsTab = false }
+          TabChip(if (compact) "🔨" else "🔨 Anvil", !bench && !crownTab && !jobsTab) { bench = false; crownTab = false; jobsTab = false }
+          TabChip(if (compact) "✦" else "✦ Orbs", bench && !crownTab && !jobsTab) { bench = true; crownTab = false; jobsTab = false }
           TabChip("👑", crownTab) { crownTab = true; jobsTab = false }
           // Session 8: Garrick's side jobs (gargoyle grit, ember cores, brass scrap).
           TabChip(if (QuestBoard.needsAttention(hero, QuestGiver.BLACKSMITH)) "📜!" else "📜", jobsTab) { jobsTab = true; crownTab = false }
@@ -498,6 +504,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
           ParchmentButton(if (worn) "Unequip to salvage" else "Salvage", {}, Modifier.fillMaxWidth(), enabled = false)
         }
       }
+    }
     }
   }
 }
@@ -636,7 +643,7 @@ fun WaystoneDialog(vm: GameViewModel) {
             lineHeight = 21.sp, maxLines = 1, softWrap = false,
           )
           Text(
-            "Oakhaven and each region's entrance hold a stone. Touch the runes to travel.", color = Color(0xFFB8D0D6),
+            "Oakhaven and the depths of each region hold a stone. Touch the runes to travel.", color = Color(0xFFB8D0D6),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
         }
@@ -644,13 +651,15 @@ fun WaystoneDialog(vm: GameViewModel) {
         CloseButton(vm::closeModal)
       }
       Spacer(Modifier.height(8.dp))
+      // Session 9: scrolls on short phones (4 stones + the Reset Region strip).
+      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
       Waystone.entries.forEach { w ->
         val attuned = w in hero.waystones
         val blocker = Waystone.travelBlocker(hero, w)
         val isHere = w == here
         Row(
-          Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (isHere) Color(0xFF2E4A52) else Color(0xFF26343A)).padding(horizontal = 10.dp, vertical = 6.dp),
+          Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (isHere) Color(0xFF2E4A52) else Color(0xFF26343A)).padding(horizontal = 10.dp, vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(if (attuned) "◈" else "◇", color = if (attuned) Color(0xFF5FE8FF) else Color(0xFF6A7A80), fontSize = 20.sp, maxLines = 1, softWrap = false)
@@ -672,9 +681,49 @@ fun WaystoneDialog(vm: GameViewModel) {
           }
         }
       }
+      Spacer(Modifier.height(6.dp))
+      ResetRegionStrip(vm, g)
+      }
     }
   }
 }
+
+/**
+ * Session 9: regions keep their state across town trips; this strip lets the hero deliberately re-roll
+ * one (fresh layout, every pack and boss back). The first tap arms a region, the second confirms.
+ */
+@Composable
+private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.GameEngine) {
+  var armed by remember { mutableStateOf<HuntRegion?>(null) }
+  Text(
+    "Reset Region", color = Color(0xFF9FEFFF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 14.sp,
+    lineHeight = 16.sp, maxLines = 1, softWrap = false,
+  )
+  Text(
+    "Cleared regions stay cleared. Reset one for a fresh layout and every foe back (loot left there is lost).",
+    color = Color(0xFFB8D0D6), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+  )
+  Spacer(Modifier.height(4.dp))
+  Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    HuntRegion.entries.forEach { r ->
+      val label = if (armed == r) "Confirm?" else "↻ " + REGION_SHORT.getValue(r)
+      ParchmentButton(
+        label,
+        {
+          if (armed == r) { armed = null; vm.resetRegion(r) } else armed = r
+        },
+        Modifier.weight(1f), primary = armed == r, enabled = g.regionUnlocked(r),
+      )
+    }
+  }
+}
+
+private val REGION_SHORT = mapOf(
+  HuntRegion.BRIAR_HOLLOW to "Briar",
+  HuntRegion.SUNKEN_ABBEY to "Abbey",
+  HuntRegion.COPPERMILL to "Foundry",
+  HuntRegion.HIGHROAD to "Highroad",
+)
 
 /**
  * Session 7: Garrick's Sun-Seed fire. Shows the three Cursed Crown Shards and, once all are held,

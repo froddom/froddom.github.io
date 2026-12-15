@@ -130,7 +130,13 @@ class Session6Test {
     assertTrue(won.takeTownPortal(Lair.ROOT_DEN))
     won.boss.respawnTimer = 0.01f
     won.idle(2)
-    assertTrue("Grimfang is back", won.boss.alive)
+    // Session 9: a region's respawn clock is frozen while the hero is in town.
+    assertFalse("Grimfang stays slain during a town trip", won.boss.alive)
+    assertTrue(won.world.townPortalOpen(Lair.ROOT_DEN))
+    won.park()
+    won.walk(Vec2(26f, 20f))
+    won.idle(2)
+    assertTrue("Grimfang is back once the hero is in Briar Hollow again", won.boss.alive)
     assertFalse(won.world.townPortalOpen(Lair.ROOT_DEN))
   }
 

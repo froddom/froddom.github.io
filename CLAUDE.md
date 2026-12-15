@@ -27,6 +27,8 @@ salvage and 35% fewer orbs, **Grimfang's Thornrat summons** and **the Abbot's 1�
 large with southern side wings, **Lair Seal Keys** held by **Wing Warden** mini-bosses, waystones moved deep beside each
 boss door, a 13-quest board (9 side quests from Aldous, Bramwell and Garrick), an auto-currency magnet, a
 **Hide Normal Gear** loot filter and an Exit button on the title screen.
+Session 9 (`Session9Test`) made regions persist across town trips (a region's respawn clock only runs while the hero
+is in it), added the waystone's **Reset Region**, compact-phone layouts (640 × 360 dp) and a signed, R8-shrunk release APK.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -37,6 +39,14 @@ Package / applicationId: `com.example.froddom`.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest`
 - Compile only while iterating: `./gradlew compileDebugKotlin`
 - Debug APK: `./gradlew assembleDebug`
+- Signed release APK (R8 + resource shrinking, ~7.5 MB vs ~20 MB debug): `./gradlew assembleRelease` →
+  `app/build/outputs/apk/release/app-release.apk`. Signing reads `keystore/keystore.properties` (storeFile / storePassword /
+  keyAlias / keyPassword) next to `keystore/froddom-release.jks`; **both are git-ignored and exist only on this machine**
+  (back them up: losing the key means testers must uninstall to take a new build). Without the properties file the
+  release still assembles, unsigned. `app/proguard-rules.pro` keeps every `com.example.froddom` enum's names
+  (saves persist enum names) and the DataStore protobuf fields. The release key differs from the debug key, so switching
+  an install between them needs `adb uninstall` (which wipes saves: back up `froddom_hero.preferences_pb` with
+  `run-as` from the debug build first; release builds aren't debuggable).
 - Install & launch on the emulator (prefer this over `installDebug`):
   `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk && adb shell am start -n com.example.froddom/.MainActivity`
 - Fresh save for testing: `adb shell pm clear com.example.froddom`
@@ -165,7 +175,9 @@ app/src/main/kotlin/com/example/froddom/
   within the tether turns them back to fight) and only regenerate 8% Max HP/s once `Enemy.calmTimer` passes 2.5 s
   (reset by any hit). Stuck for 6 s on the way home, they `snapHome` keeping their wounds.
 - Respawns (Session 6, `GameEngine.respawnDelay`, own `Random` stream): normal creatures 90–120 s, champions
-  180–210 s, bosses 180 s; a creature only respawns when the hero is 14+ tiles from its home.
+  180–210 s, bosses 180 s; a creature only respawns when the hero is 14+ tiles from its home. Session 9: the timer only
+  counts down while the hero is in the creature's region (`GameEngine.heroRegion()`, lairs count as their region), so
+  a town trip never repopulates anything.
 - Floor hazards (Session 6, ~2×): Molten death nova 4× the champion's damage, flame trails and Arcane orb pulses
   1.2× (`Champions.NOVA_DAMAGE`/`TRAIL_DAMAGE`/`ORB_DAMAGE`), Foundry slag pools 72/s. Boss rings are unchanged; the
   Foreman (5880 HP) and Vane (9975 HP) got a 5% HP bump.
@@ -278,6 +290,24 @@ app/src/main/kotlin/com/example/froddom/
   lanterns and streets are re-inked. World name plates skip any rect under the top HUD panels (`hudRects`).
   Garrick moved to (18.1, 23.7). The title header's Exit button finishes the Activity.
 
+## Session 9: persistent regions, Reset Region, compact phones, release build (`Session9Test`)
+- **Persistent regions**: regions are the four `HuntRegion`s (wild zone + its lair, via `GameEngine.huntRegionOf`). Dead
+  creatures, slain bosses (and their open Golden Town Portals), opened chests, used shrines, broken crates and floor loot
+  all stay as they are while the hero is in town or another region. Only Reset Region, a campfire rest (everything) or a
+  death (all dead creatures) bring foes back.
+- **Reset Region** (`GameEngine.resetRegion`, the waystone menu's bottom strip: tap a region, then "Confirm?"; needs a
+  waystone underfoot and the region unlocked, `regionUnlocked`): that region's creatures, Wing Warden and boss reset
+  (champions re-rolled), its lairs reset with their portals closed, its loot on the floor is cleared, and
+  `World.redressZone` re-rolls only that zone's dressing. Chest / shrine ids are list indices, so `redressZone` returns
+  old → new id maps for the kept zones and the engine remaps `openedChests` / `usedShrines`; crates keep `broken`.
+  The menu closes on success so the toast shows.
+- **Compact phones** (checked on `emulator-5554` with `wm size 720x1280 && wm density 320`, i.e. 640 × 360 dp; always
+  `wm size reset && wm density reset` after): the title grid takes only the height left by header/footer (cards 112–132 dp,
+  smaller title under 400 dp tall); under 720 dp wide the HUD top bar becomes a Row (hero panel · tracker in the gap ·
+  buttons; shorter danger chip); under 700 dp the Hero & Bag drawer and Garrick's dialog slim their side panels and the
+  forge tabs fall back to icons, so all 6 bag columns and 7 worn slots fit. `AdaptiveItemGrid`'s tile floor is 16 dp
+  (24 dp used to push columns off-screen). The waystone menu scrolls.
+
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest
   region is an Act (`StoryAct` I–IV: Shadows in the Briar / Whispers Beneath the Nave / Smoke Over the Coppermill /
@@ -325,4 +355,5 @@ app/src/main/kotlin/com/example/froddom/
 
 ## Git discipline
 - Work on `main`. Commit after each milestone passes `./gradlew testDebugUnitTest` and `./gradlew assembleDebug`.
-- Never commit `local.properties`, build outputs, keystores (`*.jks`, `*.keystore`) or signing secrets.
+- Never commit `local.properties`, build outputs, keystores (`*.jks`, `*.keystore`) or signing secrets
+  (`keystore/` and `keystore.properties` are git-ignored).

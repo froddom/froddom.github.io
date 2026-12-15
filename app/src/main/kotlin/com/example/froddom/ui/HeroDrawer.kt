@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -189,15 +190,20 @@ private sealed interface Pick {
 @Composable
 private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
   var pick by remember { mutableStateOf<Pick?>(null) }
+  // Session 9: on a compact phone (drawer < 700 dp wide) the side panels slim down so the 6 × 4 bag keeps
+  // every column on screen (fixed 196 + 250 dp panels left it ~136 dp, below six 24 dp tiles).
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+  val compact = maxWidth < 700.dp
+  val tile = if (compact) 42.dp else 52.dp
   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    SectionBox(Modifier.width(196.dp).fillMaxHeight()) {
+    SectionBox(Modifier.width(if (compact) 178.dp else 196.dp).fillMaxHeight()) {
       SectionTitle("Equipped")
       Spacer(Modifier.height(4.dp))
       Slot.entries.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           row.forEach { slot ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp)) {
-              ItemTile(hero.equipment[slot], slot, pick == Pick.Worn(slot), 52.dp, { pick = Pick.Worn(slot) })
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (compact) tile + 8.dp else tile + 4.dp)) {
+              ItemTile(hero.equipment[slot], slot, pick == Pick.Worn(slot), tile, { pick = Pick.Worn(slot) })
               Text(
                 slot.displayName, color = Palette.ParchmentDark, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Clip,
@@ -217,12 +223,12 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { SectionTitle("Bag") }
         // Session 8 loot filter: white drops stay on the ground unseen (and off the Loot button).
-        FilterChip("Hide Normal Gear", hero.hideNormalGear) { vm.setHideNormalGear(!hero.hideNormalGear) }
+        FilterChip(if (compact) "Hide Normals" else "Hide Normal Gear", hero.hideNormalGear) { vm.setHideNormalGear(!hero.hideNormalGear) }
       }
       Spacer(Modifier.height(4.dp))
       BagGrid(hero.bag, (pick as? Pick.Bagged)?.id, { pick = Pick.Bagged(it.id) }, Modifier.fillMaxSize())
     }
-    SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
+    SectionBox(Modifier.width(if (compact) 214.dp else 250.dp).fillMaxHeight()) {
       val selected: Item? = when (val p = pick) {
         is Pick.Worn -> hero.equipment[p.slot]
         is Pick.Bagged -> hero.bag.firstOrNull { it.id == p.id }
@@ -254,6 +260,7 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
         }
       }
     }
+  }
   }
 }
 

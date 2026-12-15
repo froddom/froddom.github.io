@@ -21,3 +21,7 @@ local.properties
 # Python / OS noise
 __pycache__/
 .DS_Store
+
+# Release signing (Session 9): the keystore and its passwords stay on this machine
+keystore/
+keystore.properties

@@ -1,6 +1,17 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
+}
+
+/**
+ * Release signing (Session 9): `keystore/keystore.properties` (git-ignored, next to the git-ignored
+ * `froddom-release.jks`) holds storeFile / storePassword / keyAlias / keyPassword. Without it, release
+ * builds still assemble, just unsigned.
+ */
+val releaseKeys = rootProject.file("keystore/keystore.properties").takeIf { it.isFile }?.let { f ->
+  Properties().apply { f.inputStream().use { load(it) } }
 }
 
 android {
@@ -13,9 +24,22 @@ android {
     versionCode = 1
     versionName = "0.1.0"
   }
+  signingConfigs {
+    if (releaseKeys != null) {
+      create("release") {
+        storeFile = rootProject.file(releaseKeys.getProperty("storeFile"))
+        storePassword = releaseKeys.getProperty("storePassword")
+        keyAlias = releaseKeys.getProperty("keyAlias")
+        keyPassword = releaseKeys.getProperty("keyPassword")
+      }
+    }
+  }
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (releaseKeys != null) signingConfig = signingConfigs.getByName("release")
     }
   }
   compileOptions {

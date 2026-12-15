@@ -545,6 +545,44 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs()
   }
 
+  /**
+   * Session 9 "Reset Region": re-rolls only [zone]'s dressing from [layoutSeed] and keeps every other
+   * zone's (including which of its crates are broken). Chest and shrine ids are list indices, so the
+   * result maps each kept chest / shrine's old id to its new one, for the engine's opened / used sets.
+   */
+  fun redressZone(zone: Zone, layoutSeed: Long): RedressResult {
+    require(zone in ZoneDressing.ZONES) { "$zone is not a dressed zone" }
+    val old = dressing
+    val fresh = generateDressing(layoutSeed, only = zone)
+    fun kept(p: Vec2) = zoneAt(p) != zone
+    val chestIds = mutableMapOf<Int, Int>()
+    val chests = mutableListOf<Vec2>()
+    old.chests.forEachIndexed { i, p -> if (kept(p)) { chestIds[i] = chests.size; chests += p } }
+    chests += fresh.chests
+    val shrineIds = mutableMapOf<Int, Int>()
+    val shrines = mutableListOf<Pair<ShrineKind, Vec2>>()
+    old.shrines.forEachIndexed { i, s -> if (kept(s.second)) { shrineIds[i] = shrines.size; shrines += s } }
+    shrines += fresh.shrines
+    val breakables = (old.breakables.filter { it.zone != zone } + fresh.breakables).mapIndexed { i, b ->
+      Breakable(i, b.pos, b.kind, b.zone).also { it.broken = b.broken }
+    }
+    dressing = ZoneDressing(
+      layoutSeed,
+      old.obstacles.filter { kept(it.pos) } + fresh.obstacles,
+      breakables,
+      chests,
+      shrines,
+      old.slagPools.filter { kept(it.pos) } + fresh.slagPools,
+      old.eliteSites + fresh.eliteSites,
+    )
+    obstacles = fixedObstacles + dressing.obstacles
+    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs()
+    return RedressResult(chestIds, shrineIds)
+  }
+
+  /** Old → new ids of the chests and shrines a [redressZone] kept. */
+  class RedressResult(val chestIds: Map<Int, Int>, val shrineIds: Map<Int, Int>)
+
   /** Where an elite camp creature lives under the current dressing. */
   fun eliteHome(slot: EliteSlot): Vec2 = resolve(dressing.eliteSites.getValue(slot.zone) + slot.offset, slot.type.radius)
 
@@ -792,7 +830,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       ),
     )
 
-  private fun generateDressing(layoutSeed: Long): ZoneDressing {
+  private fun generateDressing(layoutSeed: Long, only: Zone? = null): ZoneDressing {
     val rnd = Random(layoutSeed * 7919L + 104729L)
     val arrivals = Waystone.entries.map { waystoneArrival(it) } + Lair.entries.map { lairPortal(it) }
     val obstacles = mutableListOf<Obstacle>()
@@ -806,6 +844,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     val landmarks = fixedNpcs.map { it.pos } + Waystone.entries.map { waystoneArrival(it) }
 
     for (r in recipes()) {
+      if (only != null && r.zone != only) continue
       fun sample(): Vec2 {
         val a = r.areas[rnd.nextInt(r.areas.size)]
         return Vec2(a.left + rnd.nextFloat() * (a.right - a.left), a.top + rnd.nextFloat() * (a.bottom - a.top))

@@ -271,7 +271,8 @@ fun AdaptiveItemGrid(
   BoxWithConstraints(modifier) {
     val byWidth = (maxWidth - gap * (columns - 1)) / columns
     val byHeight = (maxHeight - gap * (rows - 1)) / rows
-    val tile = minOf(byWidth, byHeight, maxTile).coerceAtLeast(24.dp)
+    // Session 9: a low floor, so a narrow panel shrinks the tiles instead of pushing the last columns off-screen.
+    val tile = minOf(byWidth, byHeight, maxTile).coerceAtLeast(16.dp)
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
       for (r in 0 until rows) {
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {

@@ -101,15 +101,28 @@ fun GameScreen(vm: GameViewModel) {
 
     // Controls & HUD live inside the cutout / gesture-safe area.
     val safe = WindowInsets.safeDrawing.union(WindowInsets.systemGestures)
-    Box(Modifier.fillMaxSize().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 4.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 4.dp)) {
       val hud = vm.hud
+      // Session 9: on a narrow landscape phone (< 720 dp, e.g. 640 × 360 dp) the top bar becomes a Row, so the
+      // tracker gets exactly the gap between the hero panel and the buttons instead of overlapping them.
+      val compact = maxWidth < COMPACT_HUD_WIDTH
       FloatingThumbstick(
         onMove = { vm.stick = it },
         modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
       )
-      HeroPanel(hud, Modifier.align(Alignment.TopStart).hud("hero"))
-      CenterTracker(hud, Modifier.align(Alignment.TopCenter).hud("tracker"))
-      TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
+      if (compact) {
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+          HeroPanel(hud, Modifier.hud("hero"), compact = true)
+          Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.TopCenter) {
+            CenterTracker(hud, Modifier.hud("tracker"), compact = true)
+          }
+          TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.hud("buttons"))
+        }
+      } else {
+        HeroPanel(hud, Modifier.align(Alignment.TopStart).hud("hero"))
+        CenterTracker(hud, Modifier.align(Alignment.TopCenter).hud("tracker"))
+        TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
+      }
       ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
       Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
@@ -137,14 +150,14 @@ fun GameScreen(vm: GameViewModel) {
 }
 
 @Composable
-private fun HeroPanel(hud: HudState, modifier: Modifier) {
+private fun HeroPanel(hud: HudState, modifier: Modifier, compact: Boolean = false) {
   Row(
     modifier.clip(RoundedCornerShape(12.dp)).background(Palette.HudBg).border(2.dp, Palette.Ink, RoundedCornerShape(12.dp)).padding(6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Portrait(hud.heroClass, Modifier.size(50.dp))
     Spacer(Modifier.width(6.dp))
-    Column(Modifier.width(150.dp)) {
+    Column(Modifier.width(if (compact) 124.dp else 150.dp)) {
       Text(
         hud.name, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
         lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
@@ -220,7 +233,7 @@ private fun regionLine(hud: HudState): String {
 }
 
 @Composable
-private fun CenterTracker(hud: HudState, modifier: Modifier) {
+private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = false) {
   Column(modifier.widthIn(max = 300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val q = hud.quest
     val a = hud.abbeyQuest
@@ -240,7 +253,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier) {
     ) {
       Text(
         hud.zone.displayName, color = if (hud.zone.safe) Palette.Good else Color(0xFFE07A5F), fontFamily = MedievalFont,
-        fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
+        fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       Text(line, color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
@@ -249,8 +262,8 @@ private fun CenterTracker(hud: HudState, modifier: Modifier) {
       Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD) {
           Text(
-            "⚠ Danger: Under-leveled (+${hud.dangerGap})", color = Color(0xFFFFB4A8), fontSize = 10.sp, lineHeight = 12.sp,
-            fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+            if (compact) "⚠ Under-leveled +${hud.dangerGap}" else "⚠ Danger: Under-leveled (+${hud.dangerGap})", color = Color(0xFFFFB4A8),
+            fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xB0581A14)).padding(horizontal = 7.dp, vertical = 2.dp),
           )
         }
@@ -268,7 +281,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier) {
       Spacer(Modifier.height(4.dp))
       Text(
         hud.bossName.orEmpty(), color = if (hud.bossIsRare) Color(0xFFFFD23A) else Color(0xFFFF8C1A), fontFamily = MedievalFont,
-        fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
+        fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       if (hud.bossMods != null) {
         Text(
@@ -276,10 +289,13 @@ private fun CenterTracker(hud: HudState, modifier: Modifier) {
           softWrap = false, overflow = TextOverflow.Ellipsis,
         )
       }
-      StatBar(boss, 100, if (hud.bossIsRare) Color(0xFFC89A1A) else Color(0xFF9B3AB0), null, 8, Modifier.width(240.dp))
+      StatBar(boss, 100, if (hud.bossIsRare) Color(0xFFC89A1A) else Color(0xFF9B3AB0), null, 8, Modifier.widthIn(max = 240.dp))
     }
   }
 }
+
+/** Below this HUD width the top bar switches to its compact Row layout (Session 9). */
+private val COMPACT_HUD_WIDTH = 720.dp
 
 @Composable
 private fun TopRightButtons(hud: HudState, onBag: () -> Unit, onPause: () -> Unit, modifier: Modifier) {
