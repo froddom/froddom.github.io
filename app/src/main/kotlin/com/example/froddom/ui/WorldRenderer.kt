@@ -41,6 +41,7 @@ import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.ObstacleKind
 import com.example.froddom.engine.ProjectileKind
+import com.example.froddom.engine.ScrapVortex
 import com.example.froddom.engine.Telegraph
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
@@ -149,7 +150,8 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
     }
   }
   for (p in g.world.slagPools) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
-  for (h in g.hazards) if (cam.visible(h.pos)) drawHazard(h, cam, g.time)
+  // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out, so it is drawn whenever it exists.
+  for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || cam.visible(h.pos)) drawHazard(h, cam, g.time)
   for (e in g.enemies) {
     val t = e.telegraph() ?: continue
     drawTelegraph(t, cam)
@@ -206,6 +208,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
   bodies.sortBy { it.first }
   bodies.forEach { it.second(this) }
 
+  for (e in g.enemies) if (e.showsHealthBar && cam.visible(e.pos)) drawEnemyHealthBar(e, cam)
   // Champion name plates: gold for Named Rares, blue for Magic packs, with their modifiers.
   // Session 8: world-space labels sit under the HUD layer, so any that would overlap a HUD panel are skipped.
   for (e in g.enemies) if (e.alive && e.isChampion && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
@@ -806,13 +809,40 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke, hunted: Bool
     }
   }
   if (e.slowTimer > 0f) drawCircle(Color(0x6640A040), r * 1.2f, c, style = Stroke(u * 0.05f))
-  if (!e.type.isBoss && (e.hp < e.maxHp || e.isChampion)) {
-    val w = u * (if (e.rank == MonsterRank.RARE) 1.3f else 0.9f)
-    val bar = Offset(c.x - w / 2f, c.y - maxOf(top, r * 2.4f) - u * 0.1f)
-    drawRect(Palette.Ink, bar - Offset(2f, 2f), Size(w + 4f, u * 0.12f + 4f))
-    drawRect(Color(0xFF5A1010), bar, Size(w, u * 0.12f))
-    drawRect(if (e.isChampion) Color(e.rank.color) else Palette.Blood, bar, Size(w * (e.hp / e.maxHp), u * 0.12f))
+}
+
+/** Session 11: the creature's size multiplier and the screen height (px) of its drawn top above its feet. */
+private fun enemyTop(e: Enemy, u: Float): Float {
+  val sprite = SpriteId.of(e.type.art)
+  val sizeMul = when {
+    e.type.isWarden -> 1.35f
+    e.minion -> 0.85f
+    e.rank == MonsterRank.RARE -> 1.18f
+    e.rank == MonsterRank.MAGIC -> 1.08f
+    else -> 1f
   }
+  val r = e.type.radius * u
+  val top = if (sprite != null && SpriteBank.has(sprite)) u * sprite.heightTiles * sizeMul else r * 2.3f
+  return maxOf(top, r * 2.4f)
+}
+
+/** Screen y of the top edge of [e]'s overhead health bar. */
+private fun healthBarY(e: Enemy, cam: Camera): Float = cam.s(e.pos).y - enemyTop(e, cam.unit) - cam.unit * 0.1f
+
+/**
+ * Session 11: overhead health bars are drawn in their own pass after every body, so a packmate's sprite
+ * or a wall drawn later in the y-sort can't hide them, and the champion name plate sits above the bar
+ * (it used to be placed from the creature's radius, over the top of a tall sprite's bar).
+ */
+private fun DrawScope.drawEnemyHealthBar(e: Enemy, cam: Camera) {
+  val u = cam.unit
+  val c = cam.s(e.pos)
+  val w = u * (if (e.rank == MonsterRank.RARE || e.type.isWarden) 1.3f else if (e.isChampion) 1.1f else 0.9f)
+  val h = u * (if (e.isChampion) 0.15f else 0.12f)
+  val bar = Offset(c.x - w / 2f, healthBarY(e, cam))
+  drawRect(Palette.Ink, bar - Offset(2f, 2f), Size(w + 4f, h + 4f))
+  drawRect(Color(0xFF5A1010), bar, Size(w, h))
+  drawRect(if (e.isChampion) Color(e.rank.color) else Palette.Blood, bar, Size(w * (e.hp / e.maxHp).coerceIn(0f, 1f), h))
 }
 
 private fun DrawScope.drawRat(r: Float, ink: Stroke, t: Float) {
@@ -2038,7 +2068,7 @@ private fun DrawScope.drawChampionPlate(e: com.example.froddom.engine.Enemy, cam
   val name = tm.measure(e.displayName, nameStyle, softWrap = false, maxLines = 1)
   val modsText = if (e.rank == MonsterRank.RARE) e.mods.joinToString(" · ") { it.displayName } else ""
   val modsLayout = if (modsText.isEmpty()) null else tm.measure(modsText, TextStyle(color = Color(0xFFE8DCC0), fontSize = 9.sp, fontWeight = FontWeight.Bold), softWrap = false, maxLines = 1)
-  val barTop = c.y - r * 2.4f - u * 0.1f
+  val barTop = healthBarY(e, cam) - 2f
   val h = name.size.height + (modsLayout?.size?.height ?: 0)
   val w = maxOf(name.size.width, modsLayout?.size?.width ?: 0)
   val tl = Offset(c.x - w / 2f, barTop - h - u * 0.08f)
@@ -2054,6 +2084,7 @@ private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
   val c = cam.s(h.pos)
   val r = h.radius * u
   when (h.kind) {
+    HazardKind.SCRAP_RING -> drawScrapVortex(h, cam, time)
     HazardKind.BONE_RING -> {
       // Session 8 Ossuary ring: a violet circle swells for the fuse, bursts white-hot, then fades.
       val age = h.total - h.timeLeft
@@ -2098,6 +2129,68 @@ private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
       drawCircle(Color(0xFF6A48D8), u * 0.2f * pulse, c + Offset(0f, -u * 0.4f), style = Stroke(u * 0.05f))
     }
   }
+}
+
+/**
+ * Session 11: Foreman Ironwhisker's Collapsing Scrap-Vortex. Three solid arcs of glowing slag and
+ * clockwork teeth (a crisp orange-red telegraph), and between them the three safe gaps, each marked by
+ * a pale-teal wedge running from the ring to the Foreman with bright chevrons at its mouth. During the
+ * fuse the ring flickers dashed at full size; then it contracts, solid, onto the Foreman.
+ */
+private fun DrawScope.drawScrapVortex(h: Hazard, cam: Camera, time: Float) {
+  val u = cam.unit
+  val c = cam.s(h.pos)
+  val age = h.age
+  val r = ScrapVortex.radiusAt(age) * u
+  val band = ScrapVortex.BAND * u
+  val live = ScrapVortex.live(age)
+  val fuseP = (age / ScrapVortex.FUSE).coerceIn(0f, 1f)
+  val struck = h.tick > 0f
+  val gapDeg = Math.toDegrees(ScrapVortex.GAP_WIDTH.toDouble()).toFloat()
+  val segDeg = 360f / ScrapVortex.GAP_COUNT - gapDeg
+  val tl = Offset(c.x - r, c.y - r)
+  val sz = Size(2f * r, 2f * r)
+  // Safe lanes: faint teal wedges from the ring's mouth to the centre.
+  for (g in ScrapVortex.gapCentres(h.angle)) {
+    val startDeg = Math.toDegrees(g.toDouble()).toFloat() - gapDeg / 2f
+    drawArc(Color(0xFF7FF5E0).copy(alpha = if (live) 0.16f else 0.10f + 0.08f * fuseP), startDeg, gapDeg, useCenter = true, topLeft = tl, size = sz)
+    drawArc(Color(0xFFB8FFF2).copy(alpha = 0.55f), startDeg, gapDeg, useCenter = false, topLeft = tl, size = sz, style = Stroke(u * 0.05f))
+    // Chevrons at the gap mouth, pointing inward.
+    val mouth = c + Offset(cos(g), sin(g)) * r
+    val inward = Offset(-cos(g), -sin(g))
+    val side = Offset(-sin(g), cos(g))
+    for (k in 0 until 2) {
+      val tip = mouth + inward * (u * (0.35f + 0.35f * k + 0.12f * sin(time * 8f)))
+      val a1 = tip - inward * (u * 0.28f) + side * (u * 0.26f)
+      val a2 = tip - inward * (u * 0.28f) - side * (u * 0.26f)
+      drawLine(Color(0xFFE8FFFA), a1, tip, u * 0.07f, cap = StrokeCap.Round)
+      drawLine(Color(0xFFE8FFFA), a2, tip, u * 0.07f, cap = StrokeCap.Round)
+    }
+  }
+  // The solid segments.
+  for (g in ScrapVortex.gapCentres(h.angle)) {
+    val startDeg = Math.toDegrees(g.toDouble()).toFloat() + gapDeg / 2f
+    if (!live) {
+      val flick = 0.45f + 0.35f * fuseP + 0.2f * sin(time * 18f)
+      drawArc(Color(0xFFFF5A1A).copy(alpha = flick.coerceIn(0f, 1f)), startDeg, segDeg, useCenter = false, topLeft = tl, size = sz,
+        style = Stroke(band * (0.35f + 0.65f * fuseP), pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.5f, u * 0.25f), time * u * 3f)))
+      continue
+    }
+    val alpha = if (struck) 0.75f else 1f
+    drawArc(Color(0xFF2A1810).copy(alpha = 0.85f * alpha), startDeg, segDeg, useCenter = false, topLeft = tl, size = sz, style = Stroke(band * 1.25f, cap = StrokeCap.Butt))
+    drawArc(Color(0xFFFF5A1A).copy(alpha = alpha), startDeg, segDeg, useCenter = false, topLeft = tl, size = sz, style = Stroke(band, cap = StrokeCap.Butt))
+    drawArc(Color(0xFFFFD06A).copy(alpha = alpha), startDeg, segDeg, useCenter = false, topLeft = tl, size = sz, style = Stroke(band * 0.28f, cap = StrokeCap.Butt))
+    // Clockwork teeth riding the ring.
+    val teeth = maxOf(3, (r * Math.toRadians(segDeg.toDouble()).toFloat() / (u * 0.9f)).toInt())
+    for (i in 0 until teeth) {
+      val a = Math.toRadians((startDeg + segDeg * (i + 0.5f) / teeth).toDouble()).toFloat()
+      val p = c + Offset(cos(a), sin(a)) * r
+      drawCircle(Color(0xFFC9963A), band * 0.42f, p)
+      drawCircle(Color(0xFF3A2620), band * 0.42f, p, style = Stroke(u * 0.035f))
+      drawCircle(Color(0xFF3A2620), band * 0.12f, p)
+    }
+  }
+  if (live) drawCircle(Color(0xFFFF8A2A).copy(alpha = 0.10f), r, c)
 }
 
 /** How near (tiles) the hero must be for a prop to show its "lit" frame: the fire roars, the stash opens. */

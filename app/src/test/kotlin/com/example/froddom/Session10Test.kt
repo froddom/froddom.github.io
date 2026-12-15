@@ -77,14 +77,14 @@ class Session10Test {
   @Test fun questXpIsAboutAThirdLower() {
     val old = listOf(400, 1200, 4000, 9000, 260, 180, 400, 1000, 900, 1400, 1800, 1600, 3200)
     val now = listOf(QuestState.REWARD_XP, AbbeyQuestState.REWARD_XP) + RegionQuest.entries.map { it.rewardXp } +
-      SideQuest.entries.map { it.rewardXp }
+      SideQuest.entries.filter { it != SideQuest.FIRST_STRIKE }.map { it.rewardXp } // Session 11's tutorial has no old value
     old.zip(now).forEach { (o, n) -> assertTrue("$o → $n", n.toFloat() / o in 0.63f..0.67f) }
   }
 
   @Test fun actOneCreaturesGiveLessXpLaterOnesDoNot() {
     assertEquals(0.65f, CombatEngine.xpScale(2), 0f)
-    assertEquals(0.65f, CombatEngine.xpScale(7), 0f)
-    assertEquals(1f, CombatEngine.xpScale(9), 0f)
+    assertEquals(0.65f, CombatEngine.xpScale(6), 0f)
+    assertEquals(1f, CombatEngine.xpScale(7), 0f) // Session 11: the Abbey's Lv 7 Rat-Knights are Act II, untrimmed
     val g = plainEngine(hero())
     val rat = g.enemies.first { it.type == EnemyType.BRIAR_RAT }
     val knight = g.enemies.first { it.type == EnemyType.ABBEY_RAT_KNIGHT }
@@ -160,10 +160,11 @@ class Session10Test {
     assertEquals(0.32f, CombatEngine.gapDamageDealt(10, 5), 1e-4f) // was ×0.68
     assertEquals(CombatEngine.GAP_DAMAGE_TAKEN_MAX, CombatEngine.gapDamageTaken(20, 5), 0f)
     assertEquals(CombatEngine.GAP_DAMAGE_DEALT_MIN, CombatEngine.gapDamageDealt(20, 5), 0f)
-    // In the engine: a Lv 5 hero standing among Lv 9 Rat-Knights hits for about half.
+    // In the engine: Session 11 lowered the Abbey to Lv 7, so a Lv 5 hero fresh from Act I meets its Rat-Knights
+    // right at the +2 sweet spot (was Lv 9: ×0.52).
     val g = plainEngine(veteranHero(level = 5))
     val knight = g.enemies.first { it.type == EnemyType.ABBEY_RAT_KNIGHT }
-    assertEquals(0.52f, CombatEngine.gapDamageDealt(knight.level, g.hero.level), 1e-4f)
-    assertFalse(CombatEngine.underLeveled(knight.level, 8))
+    assertEquals(0.92f, CombatEngine.gapDamageDealt(knight.level, g.hero.level), 1e-4f)
+    assertFalse(CombatEngine.underLeveled(knight.level, 6))
   }
 }

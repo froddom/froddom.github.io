@@ -950,6 +950,40 @@ class GameEngine(
     if (grim.alive && world.isSealed(Lair.ROOT_DEN)) updateGrimfang(grim, dt)
     val ab = abbot
     if (ab.alive && world.isSealed(Lair.OSSUARY_SANCTUM)) updateAbbotRings(ab, dt)
+    val fm = foreman
+    if (fm.alive && world.isSealed(Lair.FOREMANS_WORKS)) updateForemanVortex(fm, dt)
+  }
+
+  /** Foreman Ironwhisker's Scrap-Vortex rings in play. */
+  fun scrapRings(): List<Hazard> = hazards.filter { it.kind == HazardKind.SCRAP_RING }
+
+  /**
+   * Session 11: Foreman Ironwhisker's signature Collapsing Scrap-Vortex ([ScrapVortex]). The first comes
+   * [ScrapVortex.FIRST_DELAY] s into the sealed fight, then one every [ScrapVortex.INTERVAL] s
+   * ([ScrapVortex.INTERVAL_ENRAGED] below half health), never two at once.
+   */
+  private fun updateForemanVortex(f: Enemy, dt: Float) {
+    if (f.stunTimer > 0f) return
+    f.ringTimer += dt
+    val wait = when {
+      f.vortexCasts == 0 -> ScrapVortex.FIRST_DELAY
+      f.enraged -> ScrapVortex.INTERVAL_ENRAGED
+      else -> ScrapVortex.INTERVAL
+    }
+    if (f.ringTimer < wait || hazards.any { it.kind == HazardKind.SCRAP_RING }) return
+    castScrapVortex(f)
+  }
+
+  /** Raises a Scrap-Vortex around [f] with its 3 gaps at a random rotation. Internal so tests can aim it. */
+  internal fun castScrapVortex(f: Enemy, rotation: Float = random.nextFloat() * 2f * PI.toFloat()): Hazard {
+    f.ringTimer = 0f
+    f.vortexCasts++
+    f.sinceAction = 0f
+    val dmg = CombatEngine.bossSlamHit(AttackKind.SCRAP_VORTEX, f.level)
+    val ring = Hazard(HazardKind.SCRAP_RING, f.pos, ScrapVortex.START_RADIUS, ScrapVortex.LIFE, dmg, f.level, rotation)
+    hazards += ring
+    float("Scrap-Vortex! Find a gap!", f.pos + Vec2(0f, -2.4f), FloatKind.INFO, 1.6f)
+    return ring
   }
 
   /**
@@ -1321,14 +1355,14 @@ class GameEngine(
   /** Temper / Imbue / Reforge at Garrick's anvil. */
   fun forge(item: Item, action: ForgeAction): ForgeResult {
     val result = Blacksmith.forge(hero, item.id, action, random)
-    if (result is ForgeResult.Success) setHero(result.hero)
+    if (result is ForgeResult.Success) setHero(QuestBoard.crafted(result.hero))
     return result
   }
 
   /** Uses one Crafting Orb on an item (bagged or worn) at Garrick's Orb Bench. */
   fun craftOrb(item: Item, orb: CraftOrb): ForgeResult {
     val result = OrbCrafting.craft(hero, item.id, orb, loot)
-    if (result is ForgeResult.Success) setHero(result.hero)
+    if (result is ForgeResult.Success) setHero(QuestBoard.crafted(result.hero))
     return result
   }
 
@@ -1917,6 +1951,14 @@ class GameEngine(
           effects += Fx(FxKind.SHADOW_SLAM, h.pos, 0f, h.radius, 0.5f)
           if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, abbot.takeIf { it.alive }, h.level)
         }
+        HazardKind.SCRAP_RING -> if (h.tick == 0f && !heroDead) {
+          // Swept over this frame (gaps are safe), it strikes once; a dash's invulnerability dodges it.
+          if (ScrapVortex.sweeps(h.pos, h.angle, h.age - dt, h.age, pos, HERO_RADIUS)) {
+            h.tick = 1f
+            effects += Fx(FxKind.BOSS_SLAM, pos, 0f, 0.9f, 0.4f)
+            hurtHero(h.damage, foreman.takeIf { it.alive }, h.level)
+          }
+        }
         HazardKind.ARCANE_ORB -> {
           if (!heroDead) h.pos = h.pos + (pos - h.pos).normalized() * (Champions.ORB_SPEED * dt)
           h.tick -= dt
@@ -1946,7 +1988,8 @@ class GameEngine(
   private fun bossSpecial(e: Enemy, dist: Float): AttackKind = when (e.type) {
     // Session 8: at range the Abbot's floor explosions are his escalating Ossuary rings (updateAbbotRings).
     EnemyType.ABBOT_HOLLOWBONE -> AttackKind.BONE_NOVA
-    EnemyType.FOREMAN_IRONWHISKER -> if (dist < Enemy.STEAM_VENT_RADIUS - 0.4f) AttackKind.STEAM_VENT else AttackKind.SLAG_BARRAGE
+    // Session 11: his up-close Steam Vent nova gave way to the Scrap-Vortex (updateForemanVortex); he lobs slag at any range.
+    EnemyType.FOREMAN_IRONWHISKER -> AttackKind.SLAG_BARRAGE
     EnemyType.INQUISITOR_VANE -> if (dist < Enemy.RADIANT_NOVA_RADIUS - 0.6f) AttackKind.RADIANT_NOVA else AttackKind.JUDGEMENT
     else -> if (dist < Enemy.BOSS_SLAM_RADIUS + 0.4f) AttackKind.BLIGHT_SLAM else AttackKind.LUNGE
   }
@@ -2021,6 +2064,7 @@ class GameEngine(
         effects += Fx(FxKind.JUDGEMENT, e.pendingTarget, 0f, Enemy.JUDGEMENT_RADIUS, 0.5f)
         if (e.pendingTarget.dist(pos) <= Enemy.JUDGEMENT_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
       }
+      AttackKind.SCRAP_VORTEX -> castScrapVortex(e) // cast on its own clock, never wound up, but complete
       null -> Unit
     }
   }

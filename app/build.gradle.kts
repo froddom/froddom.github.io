@@ -38,6 +38,8 @@ android {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
+      // Session 11: crunch the remaining PNGs (launcher mipmaps); sprites are already lossless WebP.
+      isCrunchPngs = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       if (releaseKeys != null) signingConfig = signingConfigs.getByName("release")
     }

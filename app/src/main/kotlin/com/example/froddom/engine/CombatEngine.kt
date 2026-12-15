@@ -47,6 +47,7 @@ object CombatEngine {
     AttackKind.BONE_NOVA -> 0.72f
     AttackKind.SHADOW_SLAM -> 0.78f
     AttackKind.STEAM_VENT -> 0.74f
+    AttackKind.SCRAP_VORTEX -> 0.76f
     AttackKind.SLAG_BARRAGE -> 0.70f
     AttackKind.RADIANT_NOVA -> 0.72f
     AttackKind.JUDGEMENT -> 0.80f
@@ -106,7 +107,7 @@ object CombatEngine {
    * Max HP and [LEVEL_DAMAGE_STEP] damage on top of the creature tables, for [LEVEL_STEPS_MAX] levels
    * (×1.60 HP / ×1.48 damage at Level 6, Grimfang). Session 10 keeps the curve climbing across all four
    * Acts instead of capping there: every level past 6 adds a gentler [LATE_HP_STEP] / [LATE_DAMAGE_STEP]
-   * (Abbot Lv 15 ×1.96 / ×1.75, Vane Lv 24 ×2.32 / ×2.02). Levels 1–2 (the first Thornrats) are
+   * (Session 11 levels: Abbot Lv 13 ×1.88 / ×1.69, Vane Lv 21 ×2.20 / ×1.93). Levels 1–2 (the first Thornrats) are
    * unchanged. Boss rings keep their own Max-HP-based sizing.
    */
   const val LEVEL_HP_STEP = 0.15f
@@ -125,7 +126,7 @@ object CombatEngine {
    * Hollow, its Warden, Grimfang and his Thornrats) give ×[EARLY_CREATURE_XP], the same −35% as the quest
    * rewards, so Act I ends around Level 5 on the +20% early curve. Later creatures are unchanged.
    */
-  const val EARLY_XP_CREATURE_LEVEL = 7
+  const val EARLY_XP_CREATURE_LEVEL = 6 // Session 11: the Abbey now opens at Lv 7, so only Act I is trimmed
   const val EARLY_CREATURE_XP = 0.65f
 
   /** Multiplier on the XP a creature of [enemyLevel] is worth. */

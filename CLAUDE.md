@@ -3,12 +3,12 @@
 Top-down Diablo 2 / Path of Exile-style ARPG set in the medieval woodland realm of **Froddom**. The player
 creates a named hero (**Ginger Cat Paladin**, **Mole Warlock** or **Teddy Bear Guardian**) in one of six save
 slots, takes Elder Badger Aldous's quests in the **Oakhaven Watch** hub town, fights through the **Briar Hollow**
-wilds to slay **Grimfang the Blighted Stoat** in his Root-Den, then descends into the **Sunken Abbey Crypts** (Lv 8–15)
+wilds to slay **Grimfang the Blighted Stoat** in his Root-Den, then descends into the **Sunken Abbey Crypts** (Session 11: Lv 7–13)
 to put down **Abbot Hollowbone** in the Ossuary Sanctum. Session 3 added Magic packs / Named Rare champions, base
 tiers + implicits, Woodland Crafting Orbs, Set items, Boss Lairs, Ancient Waystones and a 36-node passive web with
 4 Keystones. Session 4 added item level requirements, a capped Temper (+3), Relic/Set orb protection, sell/salvage
 auto-advance, Level-Gap scaling, seeded semi-procedural zones (crates, shrines, elite camps) and two new regions:
-**The Coppermill Foundry** (Lv 13–18, boss **Foreman Ironwhisker**) and **King's Blighted Highroad** (Lv 18–24, boss
+**The Coppermill Foundry** (now Lv 11–16, boss **Foreman Ironwhisker**) and **King's Blighted Highroad** (now Lv 15–21, boss
 **High Inquisitor Vane**).
 Session 5 tuned it from real-device playtesting: waystones only in town and at region entrances (none in Briar
 Hollow, lair exits go home), lethal telegraphed boss rings, a glass-cannon Warlock, trimmed early melee damage,
@@ -33,6 +33,10 @@ Session 10 (`Session10Test`) tuned Acts I–II from playtesting: no automatic re
 a trimmed Paladin, a slower Act I (+20% XP on Lv 1–7, −35% quest and Act I creature XP: Act II starts around Lv 5),
 −30% low/mid flat damage & HP rolls, −25% creature item drops, ~35% weaker regular passive nodes, a monster curve that
 keeps climbing past Lv 6, a steeper under-leveled penalty and three drawer/passive-web layout fixes.
+Session 11 (`Session11Test`) gave Foreman Ironwhisker his signature **Collapsing Scrap-Vortex** (a contracting ring with
+3 safe gaps), smoothed the Act-to-Act levels (`domain/ActPacing`: Abbey Lv 7, Foundry 11, Highroad 15), added Garrick's
+onboarding quest **First Strike on the Anvil**, fixed Garrick's squeezed forge tabs, champion health bars and the Hero
+Sheet header, and moved the sprites to lossless WebP (release APK 7.5 → 5.5 MB).
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -43,7 +47,7 @@ Package / applicationId: `com.example.froddom`.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest`
 - Compile only while iterating: `./gradlew compileDebugKotlin`
 - Debug APK: `./gradlew assembleDebug`
-- Signed release APK (R8 + resource shrinking, ~7.5 MB vs ~20 MB debug): `./gradlew assembleRelease` →
+- Signed release APK (R8 + resource shrinking + `isCrunchPngs`, ~5.5 MB vs ~19 MB debug; ~3.3 MB of it is the lossless WebP sprites, ~2.5 MB dex): `./gradlew assembleRelease` →
   `app/build/outputs/apk/release/app-release.apk`. Signing reads `keystore/keystore.properties` (storeFile / storePassword /
   keyAlias / keyPassword) next to `keystore/froddom-release.jks`; **both are git-ignored and exist only on this machine**
   (back them up: losing the key means testers must uninstall to take a new build). Without the properties file the
@@ -67,13 +71,15 @@ app/src/main/kotlin/com/example/froddom/
             HeroState, SaveCodec, SaveSlots (keys + legacy migration), SharedStash, Blacksmith (salvage/temper maths),
             RegionQuest/RegionQuestState (quests 3–4), BagSelection (sell/salvage auto-advance),
             Story (StoryAct, CrownShard, StoryState, BlightedHunt/HuntRegion, Chronicle queries + lore),
-            ForgingPotential (budget/spend/lock), Expedition (SealKey, SideQuest/SideQuestState, QuestGiver, QuestBoard)
+            ForgingPotential (budget/spend/lock), Expedition (SealKey, SideQuest/SideQuestState, QuestGiver, QuestBoard),
+            ActPacing (Session 11: each Act's creature-level band)
   engine/   pure Kotlin real-time simulation: Vec2, World (map, collisions, zones, lairs, NPCs, spawns),
             Entities (enemies, projectiles, hex fields, hazards, FX, floating text, loot drops), Champions
             (MonsterRank/MonsterMod, pack + rare rolls, rare names), CombatEngine (pure maths),
             ZoneDressing (seeded crates/barrels, chests, Combat Shrines + Blessing, slag pools, elite sites),
             GameEngine (frame update, skills, AI, champion powers, lairs, waystones, loot, quest hooks, events),
-            SpriteAnimation (2-frame pose selection + squash/stretch maths, pure and unit-tested)
+            SpriteAnimation (2-frame pose selection + squash/stretch maths, pure and unit-tested),
+            ScrapVortex (Session 11: the Foreman's contracting 3-gap ring geometry)
   data/     HeroRepository: Preferences DataStore "froddom_hero": hero_slot_1..6 + shared_stash (SaveSnapshot)
   ui/       Jetpack Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer,
             ZoneArt (Session 4 creatures, dressing, region gates, Foundry/Highroad obstacles), HeroDrawer (gear/bag, passive web, quest), NpcDialogs (Elder, Quartermaster, Stash, Blacksmith with
@@ -131,8 +137,8 @@ app/src/main/kotlin/com/example/froddom/
   levels above the hero, `gapDamageTaken` (+15%/level past the first) and `gapDamageDealt` (−8%/level) apply;
   Session 10 adds another +12% / −12% per level from +3 (`DEEP_GAP_*`; +5 = ×1.96 taken / ×0.32 dealt; caps ×3.0 /
   ×0.2). The HUD shows "⚠ Danger: Under-leveled (+N)" from `GameEngine.dangerGap()`.
-- Boss rings (Session 5): every telegraphed boss slam / expanding nova (Blight Slam, Bone Nova, Shadow Slam, Steam
-  Vent, Slag Barrage, Radiant Nova, Judgement) hits for `CombatEngine.bossSlamHit` = `bossSlamShare(kind)`
+- Boss rings (Session 5): every telegraphed boss slam / expanding nova (Blight Slam, Bone Nova, Shadow Slam, Scrap-Vortex
+  (Session 11, replacing the Foreman's Steam Vent), Slag Barrage, Radiant Nova, Judgement) hits for `CombatEngine.bossSlamHit` = `bossSlamShare(kind)`
   (0.70–0.80) × `referenceHeroHp(bossLevel)` (the ungeared Paladin curve), not the boss's `damage` stat: about
   65–80% of an on-level hero after armour, 2.5–5× the Session 4 hits. It one-shots an on-level Warlock; dodge it
   with the class mobility skill (invulnerable dash/leap, or blink out of the circle). Bites and lunges are unchanged.
@@ -250,12 +256,13 @@ app/src/main/kotlin/com/example/froddom/
 - Quest "Clear the Briar Hollow": accept from Elder Aldous, kill 10 Briar creatures + Grimfang, then turn in for
   150 gold, 260 XP (Session 10; was 400) and a Rare amulet. Quest 2 "Cleanse the Sunken Abbey": kill 12 crypt creatures (Rat-Knight,
   Candle-Wraith, Stone Gargoyle) + Abbot Hollowbone (telegraphed Bone Nova up close; Session 8 Ossuary rings at range), for 300 gold,
-  30 shards, 780 XP and a guaranteed iLvl 15 Relic. Resting at the campfire heals, refills the flask, respawns the Hollow and
+  30 shards, 780 XP and a guaranteed iLvl 15 Relic (unchanged by Session 11's lower levels: Req Lv 14). Resting at the campfire heals, refills the flask, respawns the Hollow and
   restocks the Quartermaster. Death respawns you at camp and costs 10% gold.
-- Abbey creatures are Lv 9–15 and armoured (Rat-Knight 250 HP, Gargoyle 500 HP/90 armour, Abbot 3600 HP).
+- Abbey creatures are Lv 7–13 (Session 11; Rat-Knight 7, Wraith 9, Gargoyle/Graveknell 11, Abbot 13) and armoured
+  (table values: Rat-Knight 250 HP, Gargoyle 500 HP/90 armour, Abbot 3600 HP).
 - Quest 3 "Stoke Out the Coppermill" (offered once quest 2 is complete; opens the sluice-gate): kill 14 Foundry
   creatures (Clockwork Rat-Sapper, Furnace Cinder-Elemental (ranged), Brass Automaton (dormant until disturbed))
-  + Foreman Ironwhisker in the Foreman's Works (Steam Vent up close, Slag Barrage leaving burning pools at range),
+  + Foreman Ironwhisker in the Foreman's Works (the Session 11 Scrap-Vortex on its own clock, Slag Barrage leaving burning pools),
   for 550 gold, 45 shards, 2600 XP and an iLvl 20 Relic. Foundry slag pools burn while stood in.
 - Quest 4 "Reclaim the King's Highroad": kill 16 Highroad creatures (Blighted Hedge-Knight, Cursed Owl-Magus
   (ranged), Dread Badger) + High Inquisitor Vane in the Inquisitor's Court (Radiant Nova, Judgement pillar of light
@@ -270,7 +277,7 @@ app/src/main/kotlin/com/example/froddom/
   wearable. Tooltips and Garrick's bench show a `ForgingPotentialMeter`; the ViewModel toasts the spend.
 - Affix rolls × `LootGenerator.AFFIX_SCALE` 0.62 (Set affixes too). Monster curve (`CombatEngine.levelHpScale` /
   `levelDamageScale`): +15% HP and +12% damage per level from Lv 3 for 4 steps (×1.6 / ×1.48 at Lv 6); Session 10
-  lifts the cap: +4% HP / +3% damage per level after Lv 6 (Abbot Lv 15 ×1.96 / ×1.75, Vane Lv 24 ×2.32 / ×2.02).
+  lifts the cap: +4% HP / +3% damage per level after Lv 6 (Session 11 levels: Abbot Lv 13 ×1.88 / ×1.69, Vane Lv 21 ×2.20 / ×1.93).
   `EnemyType.baseHp`/`baseDamage` are the table values; `maxHp`/`damage` are scaled. Boss rings still use
   `bossSlamHit` (reference hero HP), so they did not grow. Orb drops × `OrbCrafting.ORB_DROP_SCALE` 0.65 (chances,
   and `scaledCount` for counts, keeping guaranteed orbs ≥ 1).
@@ -324,7 +331,7 @@ app/src/main/kotlin/com/example/froddom/
 ## Session 10: balance, respawns & UI polish (`Session10Test`)
 - **No mid-clear respawns**: see Respawns above (`AUTO_RESPAWN`). `Session6Test`/`Session9Test` assert the infinite timers.
 - **XP pacing**: `Progression.xpToNext` is ×1.2 on Levels 1–7 (`EARLY_XP_BUMP`); main and side quest XP is ×0.65 (Briar
-  260, Abbey 780, Foundry 2600, Highroad 5850; side quests 115–2080); creatures of Lv ≤ 7 give ×0.65 XP
+  260, Abbey 780, Foundry 2600, Highroad 5850; side quests 115–2080); creatures of Lv ≤ 6 (Act I; Session 11 moved it from 7 when the Abbey dropped to Lv 7) give ×0.65 XP
   (`CombatEngine.xpScale`, used by `GameEngine.killXp`, which also feeds the "+N XP" float). The quest/curve changes alone
   left a full Act I at Lv 6, so the Act I creature trim is what lands it at Lv 5 (`aFullActOneEndsAroundLevelFive`).
   Blighted Hunt XP is unchanged.
@@ -334,6 +341,30 @@ app/src/main/kotlin/com/example/froddom/
   header subtitle is two texts: "Level N Class · " ellipsizes, the "● gold · ◆ shards" purse never does ("Lv" when
   compact). The Hero Sheet's Act heading wraps to 2 lines. Passive-web keystone names hang outward (above the top
   corners, below the bottom ones, aligned toward their side) inside the canvas's `WEB_PAD_Y` 40 dp vertical margin.
+
+## Session 11: Scrap-Vortex, Act pacing, onboarding, UI fixes, WebP (`Session11Test`)
+- **Collapsing Scrap-Vortex** (`engine/ScrapVortex`, `HazardKind.SCRAP_RING`, `AttackKind.SCRAP_VORTEX`): in the sealed
+  Works, `GameEngine.updateForemanVortex` casts one `FIRST_DELAY` 5 s into the fight, then every 8.5 s (6.5 s enraged),
+  never two at once. A ring of radius 12 centred on where the Foreman stood holds for a 0.8 s fuse (dashed, harmless), then
+  contracts to 0.9 over 2.4 s (faster than a hero walks). 3 safe gaps (0.75 rad each, evenly spaced, random rotation in
+  `Hazard.angle`); `ScrapVortex.sweeps` checks the band swept each frame (no tunnelling) and the hero is hit once
+  (`Hazard.tick`) for `bossSlamHit` × 0.76 unless their centre is in a gap's wedge or they are mid-dash. The Steam Vent nova is
+  retired (the enum value stays); the Foreman lobs Slag Barrage at any range. `castScrapVortex(f, rotation)` is internal for tests.
+  `WorldRenderer.drawScrapVortex`: orange-red slag arcs with brass cog teeth, pale-teal safe wedges with chevrons at each gap.
+- **Act pacing** (`domain/ActPacing`): bands Act I 2–6, II 7–13, III 11–16, IV 15–21 (first = weakest creature, last = boss).
+  `Zone.levels`, the creature table, `RegionQuest.areaLevels` and the Quest tab's area levels read them, so a Lv 5 Act I
+  finisher meets the Abbey at exactly +2 (×1.15 taken / ×0.92 dealt). Lower creature levels also lower their scaled HP /
+  damage, their drops' iLvl and boss-ring damage (all level-driven); quest Relic iLvls (15/20/25) are unchanged.
+- **First Strike on the Anvil** (`SideQuest.FIRST_STRIKE`, `SideObjective.CRAFT`, Garrick, region ANYWHERE so it is on offer
+  from the first visit): accepting hands over `starterShards` 8 + `starterOrb` Acorn of Transmutation (`QuestBoard.accept`);
+  any successful Temper or orb craft (`QuestBoard.crafted`, called from `GameEngine.forge`/`craftOrb`) completes it; turn-in
+  pays 60 gold, 70 XP and 1 orb. Garrick's dialog opens on the Quests tab while it is offered or ready.
+- **UI**: Garrick's tabs are a 2 × 2 grid of equal labelled pills (`ForgeTabs`/`ForgeTab`: 🔨 Anvil · ✦ Orbs · 👑 Crown ·
+  📜 Quests, "!" on new jobs; `TabChip` takes a `modifier`). Overhead health bars follow `Enemy.showsHealthBar` (every living
+  Magic / Named Rare champion and Warden even at full HP, wounded commoners, never bosses) and are drawn in their own pass
+  after all bodies (a packmate's sprite drawn later used to hide them); champion plates sit above the bar at the sprite's
+  real height (they used to sit at 2.4 × radius, over a tall sprite's bar). The drawer's right card gets a fresh scroll state
+  per pick (`key(selected?.id)`), and the Hero Sheet header row is top-aligned, so "Hero Sheet" never starts clipped.
 
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest
@@ -362,7 +393,8 @@ app/src/main/kotlin/com/example/froddom/
   character. `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only; numpy isn't installed in the sandbox)
   keys out the magenta (un-mixing anti-aliased edges and magenta-tinted glows from the key colour), groups blobs
   into the grid, mirrors left-facing art so everything faces right, writes
-  `app/src/main/res/drawable-nodpi/sprite_<name>_{idle,action}.png`, **verifies** each frame (bbox padding,
+  `app/src/main/res/drawable-nodpi/sprite_<name>_{idle,action}.webp` (Session 11: lossless WebP, round-trip checked
+  pixel-identical; a stale `.png` twin is deleted, since both would map to one resource id), **verifies** each frame (bbox padding,
   transparent border, no magenta fringe, sane anchor) and regenerates `ui/SpriteManifest.kt`. Feet anchors: idle =
   bottom of the body blob, x from its lowest rows; action x is registered to the idle silhouette (head/torso
   weighted) so the body doesn't jump when the pose snaps. To add a character: add a column entry in `SHEETS`, run

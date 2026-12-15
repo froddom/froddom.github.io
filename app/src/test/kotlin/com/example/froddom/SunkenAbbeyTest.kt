@@ -50,7 +50,7 @@ class SunkenAbbeyTest {
       crypt.toSet(),
     )
     val briarMinions = briar.filter { !it.isBoss && !it.isWarden }
-    crypt.forEach { assertTrue("${it.name} is in the Lv 8–15 band", it.level in 8..15) }
+    crypt.forEach { assertTrue("${it.name} is in the Lv 7–13 band (Session 11)", it.level in 7..13) }
     crypt.filter { !it.isBoss && !it.isWarden }.forEach { t ->
       assertTrue("${t.name} hp", t.maxHp > briarMinions.maxOf { it.maxHp })
       assertTrue("${t.name} damage", t.damage > briarMinions.maxOf { it.damage })
@@ -59,17 +59,17 @@ class SunkenAbbeyTest {
     }
     val abbot = EnemyType.ABBOT_HOLLOWBONE
     assertTrue(abbot.isBoss)
-    assertEquals(15, abbot.level)
+    assertEquals(13, abbot.level) // Session 11 ActPacing (was 15)
     assertTrue(abbot.maxHp >= 3 * EnemyType.GRIMFANG.maxHp)
     assertTrue(crypt.all { it == abbot || it.maxHp < abbot.maxHp && it.xp < abbot.xp })
     assertTrue("wraiths shoot from range", EnemyType.CANDLE_WRAITH.ranged)
   }
 
-  @Test fun cryptLootRollsItemLevelsEightToFifteen() {
+  @Test fun cryptLootRollsItemLevelsSixToThirteen() {
     val rnd = Random(5)
     crypt.filter { !it.isBoss }.forEach { t ->
       val levels = List(500) { GameEngine.lootLevel(t, rnd) }.toSet()
-      assertTrue("${t.name}: $levels", levels.all { it in 8..15 })
+      assertTrue("${t.name}: $levels", levels.all { it in 6..13 })
     }
     briar.filter { !it.isBoss }.forEach { t -> assertTrue(List(200) { GameEngine.lootLevel(t, rnd) }.all { it in 2..4 }) }
   }
@@ -80,7 +80,7 @@ class SunkenAbbeyTest {
     // Two guaranteed drops (a Set piece may come on top).
     val items = g.drops.mapNotNull { it.item }.filter { it.rarity != Rarity.SET }
     assertEquals(2, items.size)
-    assertTrue(items.all { it.itemLevel == 15 })
+    assertTrue(items.all { it.itemLevel == EnemyType.ABBOT_HOLLOWBONE.level })
     assertTrue(items.any { it.rarity >= Rarity.RARE })
     assertTrue(g.drops.any { it.shards > 0 })
   }

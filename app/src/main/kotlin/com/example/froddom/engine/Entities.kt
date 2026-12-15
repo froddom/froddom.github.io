@@ -43,23 +43,23 @@ enum class EnemyType(
   BRIAR_BOAR("Briar Bristleboar", 100, 15, 2.1f, 0.62f, 5.5f, 1.35f, 2.4f, 0.75f, 32, 0.45f, 4, Zone.BRIAR_HOLLOW),
   GRIMFANG("Grimfang the Blighted Stoat", 700, 11, 2.7f, 0.8f, 9f, 1.5f, 1.3f, 0.4f, 200, 1f, 6, Zone.BRIAR_HOLLOW, isBoss = true),
 
-  // Session 4 rebalance: the Abbey (Lv 9–13, Abbot 15) hits harder, soaks more and wears armour.
-  ABBEY_RAT_KNIGHT("Abbey Rat-Knight", 250, 22, 3.1f, 0.45f, 7f, 1.1f, 1.25f, 0.4f, 70, 0.3f, 9, Zone.SUNKEN_CRYPTS, armour = 40),
-  CANDLE_WRAITH("Candle-Wraith", 170, 25, 2.5f, 0.42f, 9f, 6.5f, 2.0f, 0.55f, 80, 0.3f, 11, Zone.SUNKEN_CRYPTS, ranged = true, armour = 12),
-  STONE_GARGOYLE("Stone Gargoyle", 500, 40, 1.9f, 0.65f, 5f, 1.5f, 2.6f, 0.8f, 130, 0.5f, 13, Zone.SUNKEN_CRYPTS, armour = 90),
-  ABBOT_HOLLOWBONE("Abbot Hollowbone", 3600, 27, 2.5f, 0.85f, 10f, 1.6f, 1.4f, 0.45f, 1100, 1f, 15, Zone.SUNKEN_CRYPTS, isBoss = true, armour = 60),
+  // Session 4 rebalance: the Abbey hits harder, soaks more and wears armour. Session 11 (ActPacing): Lv 7–11, Abbot 13.
+  ABBEY_RAT_KNIGHT("Abbey Rat-Knight", 250, 22, 3.1f, 0.45f, 7f, 1.1f, 1.25f, 0.4f, 70, 0.3f, 7, Zone.SUNKEN_CRYPTS, armour = 40),
+  CANDLE_WRAITH("Candle-Wraith", 170, 25, 2.5f, 0.42f, 9f, 6.5f, 2.0f, 0.55f, 80, 0.3f, 9, Zone.SUNKEN_CRYPTS, ranged = true, armour = 12),
+  STONE_GARGOYLE("Stone Gargoyle", 500, 40, 1.9f, 0.65f, 5f, 1.5f, 2.6f, 0.8f, 130, 0.5f, 11, Zone.SUNKEN_CRYPTS, armour = 90),
+  ABBOT_HOLLOWBONE("Abbot Hollowbone", 3600, 27, 2.5f, 0.85f, 10f, 1.6f, 1.4f, 0.45f, 1100, 1f, 13, Zone.SUNKEN_CRYPTS, isBoss = true, armour = 60),
 
-  // ---- Zone 3: The Coppermill Foundry (Lv 13–18) ----
-  CLOCKWORK_SAPPER("Clockwork Rat-Sapper", 320, 28, 3.7f, 0.4f, 7.5f, 1.0f, 1.15f, 0.35f, 160, 0.3f, 14, Zone.COPPERMILL_FOUNDRY, armour = 70),
-  CINDER_ELEMENTAL("Furnace Cinder-Elemental", 260, 34, 2.4f, 0.46f, 9.5f, 6.8f, 2.0f, 0.5f, 180, 0.3f, 16, Zone.COPPERMILL_FOUNDRY, ranged = true, armour = 25),
-  BRASS_AUTOMATON("Brass Automaton", 760, 50, 1.8f, 0.7f, 5.5f, 1.6f, 2.6f, 0.8f, 280, 0.5f, 18, Zone.COPPERMILL_FOUNDRY, armour = 170),
-  FOREMAN_IRONWHISKER("Foreman Ironwhisker", 5880, 36, 2.6f, 0.9f, 10f, 1.6f, 1.3f, 0.45f, 2600, 1f, 19, Zone.COPPERMILL_FOUNDRY, isBoss = true, armour = 120),
+  // ---- Zone 3: The Coppermill Foundry (Session 11: Lv 11–15, Foreman 16) ----
+  CLOCKWORK_SAPPER("Clockwork Rat-Sapper", 320, 28, 3.7f, 0.4f, 7.5f, 1.0f, 1.15f, 0.35f, 160, 0.3f, 11, Zone.COPPERMILL_FOUNDRY, armour = 70),
+  CINDER_ELEMENTAL("Furnace Cinder-Elemental", 260, 34, 2.4f, 0.46f, 9.5f, 6.8f, 2.0f, 0.5f, 180, 0.3f, 13, Zone.COPPERMILL_FOUNDRY, ranged = true, armour = 25),
+  BRASS_AUTOMATON("Brass Automaton", 760, 50, 1.8f, 0.7f, 5.5f, 1.6f, 2.6f, 0.8f, 280, 0.5f, 15, Zone.COPPERMILL_FOUNDRY, armour = 170),
+  FOREMAN_IRONWHISKER("Foreman Ironwhisker", 5880, 36, 2.6f, 0.9f, 10f, 1.6f, 1.3f, 0.45f, 2600, 1f, 16, Zone.COPPERMILL_FOUNDRY, isBoss = true, armour = 120),
 
-  // ---- Zone 4: King's Blighted Highroad (Lv 18–24) ----
-  HEDGE_KNIGHT("Blighted Hedge-Knight", 640, 46, 3.0f, 0.5f, 7.5f, 1.2f, 1.3f, 0.4f, 320, 0.3f, 19, Zone.KINGS_HIGHROAD, armour = 150),
-  OWL_MAGUS("Cursed Owl-Magus", 450, 52, 2.6f, 0.46f, 10f, 7.0f, 2.0f, 0.5f, 350, 0.35f, 21, Zone.KINGS_HIGHROAD, ranged = true, armour = 35),
-  DREAD_BADGER("Dread Badger", 1150, 66, 2.3f, 0.72f, 6f, 1.5f, 2.4f, 0.75f, 480, 0.5f, 23, Zone.KINGS_HIGHROAD, armour = 220),
-  INQUISITOR_VANE("High Inquisitor Vane", 9975, 48, 2.7f, 0.85f, 10f, 1.7f, 1.3f, 0.45f, 5500, 1f, 25, Zone.KINGS_HIGHROAD, isBoss = true, armour = 160),
+  // ---- Zone 4: King's Blighted Highroad (Session 11: Lv 15–20, Vane 21) ----
+  HEDGE_KNIGHT("Blighted Hedge-Knight", 640, 46, 3.0f, 0.5f, 7.5f, 1.2f, 1.3f, 0.4f, 320, 0.3f, 15, Zone.KINGS_HIGHROAD, armour = 150),
+  OWL_MAGUS("Cursed Owl-Magus", 450, 52, 2.6f, 0.46f, 10f, 7.0f, 2.0f, 0.5f, 350, 0.35f, 17, Zone.KINGS_HIGHROAD, ranged = true, armour = 35),
+  DREAD_BADGER("Dread Badger", 1150, 66, 2.3f, 0.72f, 6f, 1.5f, 2.4f, 0.75f, 480, 0.5f, 19, Zone.KINGS_HIGHROAD, armour = 220),
+  INQUISITOR_VANE("High Inquisitor Vane", 9975, 48, 2.7f, 0.85f, 10f, 1.7f, 1.3f, 0.45f, 5500, 1f, 21, Zone.KINGS_HIGHROAD, isBoss = true, armour = 160),
 
   // ---- Session 8: Wing Wardens, one per region, always Named Rares, each holding its Lair Seal Key ----
   THORNHIDE_WARDEN(
@@ -67,15 +67,15 @@ enum class EnemyType(
     wardenKey = SealKey.ROOT_DEN, artOf = BRIAR_BOAR, // Briar creatures stay unarmoured
   ),
   GRAVEKNELL_WARDEN(
-    "Sexton Graveknell, Warden of the Cloister", 300, 26, 3.0f, 0.55f, 7.5f, 1.2f, 1.25f, 0.4f, 420, 1f, 13, Zone.SUNKEN_CRYPTS,
+    "Sexton Graveknell, Warden of the Cloister", 300, 26, 3.0f, 0.55f, 7.5f, 1.2f, 1.25f, 0.4f, 420, 1f, 11, Zone.SUNKEN_CRYPTS,
     armour = 70, wardenKey = SealKey.OSSUARY, artOf = ABBEY_RAT_KNIGHT,
   ),
   COGSWORTH_WARDEN(
-    "Overseer Cogsworth, Warden of the Vault", 380, 32, 3.4f, 0.5f, 7.5f, 1.05f, 1.15f, 0.35f, 700, 1f, 18, Zone.COPPERMILL_FOUNDRY,
+    "Overseer Cogsworth, Warden of the Vault", 380, 32, 3.4f, 0.5f, 7.5f, 1.05f, 1.15f, 0.35f, 700, 1f, 15, Zone.COPPERMILL_FOUNDRY,
     armour = 110, wardenKey = SealKey.WORKS, artOf = CLOCKWORK_SAPPER,
   ),
   BRIARMAW_WARDEN(
-    "Castellan Briarmaw, Warden of the Keep", 700, 54, 3.0f, 0.62f, 7.5f, 1.3f, 1.3f, 0.4f, 1300, 1f, 24, Zone.KINGS_HIGHROAD,
+    "Castellan Briarmaw, Warden of the Keep", 700, 54, 3.0f, 0.62f, 7.5f, 1.3f, 1.3f, 0.4f, 1300, 1f, 20, Zone.KINGS_HIGHROAD,
     armour = 200, wardenKey = SealKey.COURT, artOf = HEDGE_KNIGHT,
   ),
   ;
@@ -93,6 +93,8 @@ enum class AttackKind {
   BITE, SPIT, GORE, BLIGHT_SLAM, LUNGE, SLASH, WISP, STONE_SWIPE, BONE_NOVA, SHADOW_SLAM,
   // Session 4 bosses: Ironwhisker vents steam up close and lobs slag from range; Vane novas and calls Judgement.
   STEAM_VENT, SLAG_BARRAGE, RADIANT_NOVA, JUDGEMENT,
+  // Session 11: Ironwhisker's Collapsing Scrap-Vortex (ScrapVortex) replaces his Steam Vent nova.
+  SCRAP_VORTEX,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -158,6 +160,8 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
   var summonTimer = 0f
   val thresholdsCrossed = mutableSetOf<Int>()
   var ringTimer = 0f
+  /** Session 11: Scrap-Vortex casts this fight (the first comes sooner). */
+  var vortexCasts = 0
 
   val alive: Boolean get() = state != AiState.DEAD
   /** Level for Level-Gap scaling: the creature's area level. */
@@ -170,6 +174,12 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
   val speedMultiplier: Float get() = if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_MOVE else 1f
   val cooldownMultiplier: Float get() = if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_COOLDOWN else 1f
   val isChampion: Boolean get() = rank != MonsterRank.NORMAL
+  /**
+   * Session 11: does this creature wear an overhead health bar? Every living Magic and Named Rare champion
+   * (and Wing Warden) always does, even at full health; a plain creature once wounded. Bosses use the
+   * HUD's boss bar instead.
+   */
+  val showsHealthBar: Boolean get() = alive && !type.isBoss && (isChampion || hp < maxHp)
   /** What the nameplate and boss bar say. */
   val displayName: String
     get() = title ?: if (rank == MonsterRank.MAGIC && mods.isNotEmpty()) "${mods.first().displayName} ${type.displayName}" else type.displayName
@@ -219,7 +229,7 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
   fun reset() {
     pos = home; hp = maxHp; state = AiState.IDLE; stunTimer = 0f; slowTimer = 0f; trailTimer = 0f; orbTimer = 2f
     pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f; calmTimer = 0f
-    summonTimer = 0f; ringTimer = 0f; thresholdsCrossed.clear()
+    summonTimer = 0f; ringTimer = 0f; vortexCasts = 0; thresholdsCrossed.clear()
   }
 
   /** Session 6: stuck on the way home, it pops back to its home spot, keeping its wounds (no free full heal). */
@@ -314,9 +324,11 @@ class LootDrop(
 
 /**
  * Session 8 adds [BONE_RING]: Abbot Hollowbone's floor explosion, a ring that swells for
- * [GameEngine.RING_FUSE] seconds, bursts, then fades out over the rest of its life.
+ * [GameEngine.RING_FUSE] seconds, bursts, then fades out over the rest of its life. Session 11 adds
+ * [SCRAP_RING]: Foreman Ironwhisker's Collapsing Scrap-Vortex ([ScrapVortex]), centred where he cast
+ * it, its first safe gap at [Hazard.angle]; [Hazard.tick] flags that it has already struck.
  */
-enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL, BONE_RING }
+enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL, BONE_RING, SCRAP_RING }
 
 /**
  * A champion's ground hazard. A [HazardKind.FLAME_TRAIL] patch burns [damage] per second while the
@@ -325,7 +337,8 @@ enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL, BONE_RI
  * [Champions.ORB_PULSE] seconds; a [HazardKind.SLAG_POOL] (Foreman Ironwhisker's barrage) burns like a
  * flame trail. [level] is the caster's level, for Level-Gap scaling.
  */
-class Hazard(val kind: HazardKind, var pos: Vec2, val radius: Float, var timeLeft: Float, val damage: Float, val level: Int = 0) {
+class Hazard(val kind: HazardKind, var pos: Vec2, val radius: Float, var timeLeft: Float, val damage: Float, val level: Int = 0, val angle: Float = 0f) {
+  val age: Float get() = total - timeLeft
   val total = timeLeft
   var tick = 0f
   val progress: Float get() = (1f - timeLeft / total).coerceIn(0f, 1f)

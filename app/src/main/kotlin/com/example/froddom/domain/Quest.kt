@@ -115,11 +115,11 @@ enum class RegionQuest(
   val rewardItemLevel: Int,
 ) {
   FOUNDRY(
-    "Stoke Out the Coppermill", "The Coppermill Foundry", 13..18, 14, "foundry constructs", "Foreman Ironwhisker",
+    "Stoke Out the Coppermill", "The Coppermill Foundry", ActPacing.ACT_III, 14, "foundry constructs", "Foreman Ironwhisker",
     rewardGold = 550, rewardShards = 45, rewardXp = 2600, rewardItemLevel = 20,
   ),
   HIGHROAD(
-    "Reclaim the King's Highroad", "King's Blighted Highroad", 18..24, 16, "highroad horrors", "High Inquisitor Vane",
+    "Reclaim the King's Highroad", "King's Blighted Highroad", ActPacing.ACT_IV, 16, "highroad horrors", "High Inquisitor Vane",
     rewardGold = 900, rewardShards = 70, rewardXp = 5850, rewardItemLevel = 25,
   ),
   ;

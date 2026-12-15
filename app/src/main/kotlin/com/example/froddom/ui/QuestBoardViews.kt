@@ -94,6 +94,12 @@ fun SideQuestCard(
     if (showPitch && open && st.stage == QuestStage.NOT_STARTED) {
       Text("\"${q.pitch}\"", color = text, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = MedievalFont)
     }
+    if (open && st.stage == QuestStage.NOT_STARTED && (q.starterShards > 0 || q.starterOrb != null)) {
+      Text(
+        "On accept: " + listOfNotNull(q.starterShards.takeIf { it > 0 }?.let { "◆$it shards" }, q.starterOrb?.let { "${it.icon} ${it.displayName}" }).joinToString(" + "),
+        color = Color(0xFF7FE6FF), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
     val done = st.stage == QuestStage.READY_TO_TURN_IN || st.stage == QuestStage.COMPLETE
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(if (done) "✔" else "○", color = if (done) Palette.Good else dim, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)

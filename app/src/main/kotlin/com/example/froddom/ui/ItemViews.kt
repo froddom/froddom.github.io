@@ -340,7 +340,8 @@ fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
   }
   Column(modifier) {
     // Session 7: the hero's hand-inked portrait, breathing with a flourish now and then.
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // Session 11: top-aligned, so a 2-line Act heading grows the block downward and never lifts "Hero Sheet" off the top.
+    Row(verticalAlignment = Alignment.Top) {
       SpriteFigure(
         SpriteId.of(hero.heroClass), Modifier.size(64.dp, 78.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x443B5A2E)),
         feetY = 0.97f, bodyFraction = 0.9f, flourishEvery = 3.5f, flourishSecs = 0.6f,

@@ -39,8 +39,8 @@ class NewRegionsTest {
       setOf(EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS, EnemyType.DREAD_BADGER, EnemyType.INQUISITOR_VANE, EnemyType.BRIARMAW_WARDEN),
       creatures(Zone.KINGS_HIGHROAD).toSet(),
     )
-    creatures(Zone.COPPERMILL_FOUNDRY).filter { !it.isBoss }.forEach { assertTrue("${it.name} Lv 13–18", it.level in 13..18) }
-    creatures(Zone.KINGS_HIGHROAD).filter { !it.isBoss }.forEach { assertTrue("${it.name} Lv 18–24", it.level in 18..24) }
+    creatures(Zone.COPPERMILL_FOUNDRY).filter { !it.isBoss }.forEach { assertTrue("${it.name} Lv 11–15", it.level in 11..15) }
+    creatures(Zone.KINGS_HIGHROAD).filter { !it.isBoss }.forEach { assertTrue("${it.name} Lv 15–20", it.level in 15..20) }
     assertTrue(EnemyType.FOREMAN_IRONWHISKER.isBoss && EnemyType.INQUISITOR_VANE.isBoss)
     // Each region outclasses the one before it.
     val tiers = listOf(Zone.SUNKEN_CRYPTS, Zone.COPPERMILL_FOUNDRY, Zone.KINGS_HIGHROAD).map { z -> creatures(z).filter { !it.isBoss && !it.isWarden } }
@@ -223,15 +223,13 @@ class NewRegionsTest {
     return g to boss
   }
 
-  @Test fun ironwhiskerVentsSteamUpCloseAndLobsSlagFromRange() {
+  /** Session 11: the Steam Vent nova is gone (the Scrap-Vortex replaced it, see Session11Test); slag flies at any range. */
+  @Test fun ironwhiskerLobsSlagAtAnyRange() {
     val (g, foreman) = bossFight(Lair.FOREMANS_WORKS)
     foreman.pos = g.pos + Vec2(2f, 0f)
     g.update(1 / 60f, Vec2.ZERO, false)
-    assertEquals(AttackKind.STEAM_VENT, foreman.pendingAttack)
-    assertEquals(Enemy.STEAM_VENT_RADIUS, (foreman.telegraph() as Telegraph.Circle).radius, 1e-3f)
-    val hp = g.hp
-    repeat(90) { g.update(1 / 60f, Vec2.ZERO, false) }
-    assertTrue("the steam scalds", g.hp < hp)
+    assertEquals(AttackKind.SLAG_BARRAGE, foreman.pendingAttack)
+    foreman.pendingAttack = null
 
     foreman.pos = g.pos + Vec2(6.5f, 0f)
     foreman.specialTimer = 0f
@@ -268,10 +266,10 @@ class NewRegionsTest {
   @Test fun deeperRegionsDropDeeperLoot() {
     val rnd = Random(9)
     creatures(Zone.COPPERMILL_FOUNDRY).filter { !it.isBoss }.forEach { t ->
-      assertTrue(List(300) { GameEngine.lootLevel(t, rnd) }.all { it in 13..20 })
+      assertTrue(List(300) { GameEngine.lootLevel(t, rnd) }.all { it in 10..17 })
     }
     creatures(Zone.KINGS_HIGHROAD).filter { !it.isBoss }.forEach { t ->
-      assertTrue(List(300) { GameEngine.lootLevel(t, rnd) }.all { it in 18..25 })
+      assertTrue(List(300) { GameEngine.lootLevel(t, rnd) }.all { it in 14..22 })
     }
   }
 }

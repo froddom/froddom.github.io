@@ -58,6 +58,7 @@ import com.example.froddom.domain.OrbCrafting
 import com.example.froddom.domain.QuestBoard
 import com.example.froddom.domain.QuestGiver
 import com.example.froddom.domain.QuestStage
+import com.example.froddom.domain.SideQuest
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.RegionQuest
 import com.example.froddom.domain.SharedStash
@@ -379,6 +380,33 @@ fun StashDialog(vm: GameViewModel) {
   }
 }
 
+/** Session 11: Garrick's four forge tabs. */
+enum class ForgeTab(val icon: String, val label: String) {
+  ANVIL("🔨", "Anvil"),
+  ORBS("✦", "Orbs"),
+  CROWN("👑", "Crown"),
+  QUESTS("📜", "Quests"),
+}
+
+/**
+ * Session 11: Garrick's tabs as a balanced 2 × 2 grid of equal pills, each with its icon and label, so
+ * none is squeezed into an unlabelled sliver (one row of four left "👑" and "📜" a few dp wide on phones).
+ * [jobsAlert] adds a "!" to Quests while Garrick has a job to offer or take back.
+ */
+@Composable
+fun ForgeTabs(tab: ForgeTab, jobsAlert: Boolean, onPick: (ForgeTab) -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    ForgeTab.entries.chunked(2).forEach { pair ->
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        pair.forEach { t ->
+          val label = "${t.icon} ${t.label}" + if (t == ForgeTab.QUESTS && jobsAlert) " !" else ""
+          TabChip(label, tab == t, horizontalPadding = 4.dp, fontSize = 12.sp, modifier = Modifier.weight(1f)) { onPick(t) }
+        }
+      }
+    }
+  }
+}
+
 /**
  * Master Forge-Badger Garrick's forge, in two tabs. The Anvil: pick any worn or bagged item, then
  * Temper, Imbue or Reforge it for gold + Forge Shards, or Salvage a bagged item into shards. The
@@ -391,9 +419,14 @@ fun BlacksmithDialog(vm: GameViewModel) {
   val g = vm.engine ?: return
   val hero = g.hero
   var selectedId by remember { mutableStateOf<Long?>(null) }
-  var bench by remember { mutableStateOf(false) }
-  var crownTab by remember { mutableStateOf(false) }
-  var jobsTab by remember { mutableStateOf(false) }
+  // Session 11: one tab state; a new hero's first visit opens on Garrick's job board (First Strike on the Anvil).
+  var tab by remember {
+    val first = QuestBoard.state(hero, SideQuest.FIRST_STRIKE).stage
+    mutableStateOf(if (first == QuestStage.NOT_STARTED || first == QuestStage.READY_TO_TURN_IN) ForgeTab.QUESTS else ForgeTab.ANVIL)
+  }
+  val bench = tab == ForgeTab.ORBS
+  val crownTab = tab == ForgeTab.CROWN
+  val jobsTab = tab == ForgeTab.QUESTS
   val selected = selectedId?.let { hero.findItem(it) }
   val worn = selected != null && hero.bag.none { it.id == selected.id }
   ModalFrame {
@@ -454,13 +487,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
         }
       }
       SectionBox(Modifier.width(if (compact) 214.dp else 250.dp).fillMaxHeight()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          TabChip(if (compact) "🔨" else "🔨 Anvil", !bench && !crownTab && !jobsTab) { bench = false; crownTab = false; jobsTab = false }
-          TabChip(if (compact) "✦" else "✦ Orbs", bench && !crownTab && !jobsTab) { bench = true; crownTab = false; jobsTab = false }
-          TabChip("👑", crownTab) { crownTab = true; jobsTab = false }
-          // Session 8: Garrick's side jobs (gargoyle grit, ember cores, brass scrap).
-          TabChip(if (QuestBoard.needsAttention(hero, QuestGiver.BLACKSMITH)) "📜!" else "📜", jobsTab) { jobsTab = true; crownTab = false }
-        }
+        ForgeTabs(tab, jobsAlert = QuestBoard.needsAttention(hero, QuestGiver.BLACKSMITH)) { tab = it }
         Spacer(Modifier.height(5.dp))
         if (jobsTab) {
           QuestBoardList(vm, hero, QuestGiver.BLACKSMITH, light = false, modifier = Modifier.weight(1f))

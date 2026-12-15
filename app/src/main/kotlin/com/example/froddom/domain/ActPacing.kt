@@ -1,0 +1,35 @@
+package com.example.froddom.domain
+
+/**
+ * Session 11 Act-to-Act level pacing. A full Act I ends around Level [ACT_ONE_END_LEVEL] (Session 10),
+ * so each later Act now opens [SWEET_SPOT_GAP] levels above where the hero should be when it begins: a
+ * challenge (Level-Gap scaling just switches on) without a grind. Before Session 11 the Abbey opened at
+ * Lv 9, the Foundry at 13 and the Highroad at 18, a four-level wall after Act I.
+ *
+ * Every band's first level is its weakest creature; its last is the region's boss. The Zones, the
+ * creature table, the region quests and the zone-entry danger toast all read these.
+ */
+object ActPacing {
+  const val ACT_ONE_END_LEVEL = 5
+  /** How far above the arriving hero an Act's first creatures sit: the "-2 levels" sweet spot. */
+  const val SWEET_SPOT_GAP = 2
+
+  val ACT_I: IntRange = 2..6
+  val ACT_II: IntRange = 7..13
+  val ACT_III: IntRange = 11..16
+  val ACT_IV: IntRange = 15..21
+
+  /** The creature-level band of [act]'s region. */
+  fun band(act: StoryAct): IntRange = when (act) {
+    StoryAct.I -> ACT_I
+    StoryAct.II -> ACT_II
+    StoryAct.III -> ACT_III
+    StoryAct.IV -> ACT_IV
+  }
+
+  /** The level an Act's region recommends on arrival (its weakest creature's level). */
+  fun startLevel(act: StoryAct): Int = band(act).first
+
+  /** The level of [act]'s boss (the band's top). */
+  fun bossLevel(act: StoryAct): Int = band(act).last
+}

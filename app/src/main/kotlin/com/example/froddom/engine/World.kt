@@ -1,6 +1,8 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.ActPacing
 import com.example.froddom.domain.SealKey
+import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.Waystone
 import kotlin.math.PI
 import kotlin.math.abs
@@ -14,14 +16,14 @@ import kotlin.random.Random
  */
 enum class Zone(val displayName: String, val safe: Boolean, val underground: Boolean = false, val levels: IntRange = 1..1) {
   OAKHAVEN_WATCH("Oakhaven Watch", true),
-  BRIAR_HOLLOW("Briar Hollow", false, levels = 2..6),
-  SUNKEN_CRYPTS("Sunken Abbey Crypts", false, underground = true, levels = 9..15),
-  ROOT_DEN("Grimfang's Root-Den", false, underground = true, levels = 6..6),
-  OSSUARY_SANCTUM("The Ossuary Sanctum", false, underground = true, levels = 15..15),
-  COPPERMILL_FOUNDRY("The Coppermill Foundry", false, underground = true, levels = 13..18),
-  KINGS_HIGHROAD("King's Blighted Highroad", false, levels = 18..24),
-  FOREMANS_WORKS("Ironwhisker's Works", false, underground = true, levels = 19..19),
-  INQUISITORS_COURT("The Inquisitor's Court", false, levels = 25..25),
+  BRIAR_HOLLOW("Briar Hollow", false, levels = ActPacing.ACT_I),
+  SUNKEN_CRYPTS("Sunken Abbey Crypts", false, underground = true, levels = ActPacing.ACT_II),
+  ROOT_DEN("Grimfang's Root-Den", false, underground = true, levels = ActPacing.bossLevel(StoryAct.I)..ActPacing.bossLevel(StoryAct.I)),
+  OSSUARY_SANCTUM("The Ossuary Sanctum", false, underground = true, levels = ActPacing.bossLevel(StoryAct.II)..ActPacing.bossLevel(StoryAct.II)),
+  COPPERMILL_FOUNDRY("The Coppermill Foundry", false, underground = true, levels = ActPacing.ACT_III),
+  KINGS_HIGHROAD("King's Blighted Highroad", false, levels = ActPacing.ACT_IV),
+  FOREMANS_WORKS("Ironwhisker's Works", false, underground = true, levels = ActPacing.bossLevel(StoryAct.III)..ActPacing.bossLevel(StoryAct.III)),
+  INQUISITORS_COURT("The Inquisitor's Court", false, levels = ActPacing.bossLevel(StoryAct.IV)..ActPacing.bossLevel(StoryAct.IV)),
 }
 
 /**

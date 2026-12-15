@@ -25,7 +25,7 @@ class Session5BalanceTest {
     Triple(EnemyType.GRIMFANG, AttackKind.BLIGHT_SLAM, 2.6f),
     Triple(EnemyType.ABBOT_HOLLOWBONE, AttackKind.BONE_NOVA, 2.2f),
     Triple(EnemyType.ABBOT_HOLLOWBONE, AttackKind.SHADOW_SLAM, 2.8f),
-    Triple(EnemyType.FOREMAN_IRONWHISKER, AttackKind.STEAM_VENT, 2.5f),
+    Triple(EnemyType.FOREMAN_IRONWHISKER, AttackKind.SCRAP_VORTEX, 2.5f), // Session 11: replaced the Steam Vent
     Triple(EnemyType.FOREMAN_IRONWHISKER, AttackKind.SLAG_BARRAGE, 2.2f),
     Triple(EnemyType.INQUISITOR_VANE, AttackKind.RADIANT_NOVA, 2.2f),
     Triple(EnemyType.INQUISITOR_VANE, AttackKind.JUDGEMENT, 2.8f),

@@ -34,8 +34,11 @@ enum class QuestGiver(val displayName: String) {
   BLACKSMITH("Forge-Badger Garrick"),
 }
 
-/** What a side quest counts. The engine decides which creatures drop a [TOKENS] quest's token. */
-enum class SideObjective { TOKENS, KILLS, CHAMPIONS, NAMED_RARES, CRATES }
+/**
+ * What a side quest counts. The engine decides which creatures drop a [TOKENS] quest's token.
+ * Session 11: [CRAFT] counts successful Tempers and orb crafts at Garrick's forge.
+ */
+enum class SideObjective { TOKENS, KILLS, CHAMPIONS, NAMED_RARES, CRATES, CRAFT }
 
 /** Where a side quest sends the hero; it is offered once that region is open. */
 enum class QuestRegion(val displayName: String) {
@@ -66,7 +69,24 @@ enum class SideQuest(
   val rewardShards: Int = 0,
   val rewardXp: Int = 0,
   val rewardOrbs: Int = 0,
+  /** Session 11: handed over the moment the quest is accepted (a starter kit), not on turn-in. */
+  val starterShards: Int = 0,
+  val starterOrb: CraftOrb? = null,
 ) {
+  /**
+   * Session 11 onboarding: Garrick's first job, on offer from the moment a hero reaches Oakhaven Watch.
+   * Accepting hands over a starter kit (Forge Shards and an Acorn of Transmutation); one Temper or orb
+   * craft on any item completes it.
+   */
+  FIRST_STRIKE(
+    "First Strike on the Anvil", QuestGiver.BLACKSMITH, QuestRegion.ANYWHERE, SideObjective.CRAFT, 1,
+    "Temper an item or slam an orb into one at Garrick's forge (%d/1)",
+    "New blood, eh? Every blade in the Hollow is only as good as the smith behind it. Take these shards and an " +
+      "Acorn of Transmutation: slam the acorn into a plain white piece on the Orb Bench, or Temper something you wear " +
+      "on the Anvil. Strike once and come back to me.",
+    rewardGold = 60, rewardXp = 70, rewardOrbs = 1,
+    starterShards = 8, starterOrb = CraftOrb.TRANSMUTATION,
+  ),
   SCOUT_TAGS(
     "Lost Scout Tags", QuestGiver.QUARTERMASTER, QuestRegion.BRIAR, SideObjective.TOKENS, 5,
     "Recover Watch scout tags (%d/5)",
@@ -153,8 +173,15 @@ object QuestBoard {
 
   fun accept(hero: HeroState, q: SideQuest): HeroState? {
     if (!q.available(hero) || state(hero, q).stage != QuestStage.NOT_STARTED) return null
-    return hero.copy(sideQuests = hero.sideQuests + (q to state(hero, q).accept(q)))
+    return hero.copy(
+      sideQuests = hero.sideQuests + (q to state(hero, q).accept(q)),
+      forgeShards = hero.forgeShards + q.starterShards,
+      orbs = q.starterOrb?.let { hero.orbs.add(it) } ?: hero.orbs,
+    )
   }
+
+  /** Session 11: a Temper or orb craft just succeeded on [hero]; every running [SideObjective.CRAFT] quest moves on. */
+  fun crafted(hero: HeroState): HeroState = advance(hero) { it.objective == SideObjective.CRAFT }
 
   /** Every active quest matching [which] moves on by [by]. */
   fun advance(hero: HeroState, by: Int = 1, which: (SideQuest) -> Boolean): HeroState {

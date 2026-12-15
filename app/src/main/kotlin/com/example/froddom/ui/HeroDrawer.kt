@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.ActPacing
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.BagSelection
 import com.example.froddom.domain.Chronicle
@@ -107,11 +109,14 @@ fun SectionTitle(text: String) {
 }
 
 @Composable
-fun TabChip(text: String, selected: Boolean, horizontalPadding: Dp = 12.dp, fontSize: TextUnit = 13.sp, onClick: () -> Unit) {
+fun TabChip(
+  text: String, selected: Boolean, horizontalPadding: Dp = 12.dp, fontSize: TextUnit = 13.sp, modifier: Modifier = Modifier, onClick: () -> Unit,
+) {
   val shape = RoundedCornerShape(10.dp)
   Box(
-    Modifier.clip(shape).background(if (selected) Palette.Ember else Palette.Leather).border(2.dp, Palette.Ink, shape)
+    modifier.clip(shape).background(if (selected) Palette.Ember else Palette.Leather).border(2.dp, Palette.Ink, shape)
       .clickable(onClick = onClick).padding(horizontal = horizontalPadding, vertical = 7.dp),
+    contentAlignment = Alignment.Center,
   ) {
     Text(
       text, color = if (selected) Palette.Ink else Palette.Parchment, fontWeight = FontWeight.Black, fontFamily = MedievalFont,
@@ -245,7 +250,10 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
         is Pick.Bagged -> hero.bag.firstOrNull { it.id == p.id }
         null -> null
       }
-      Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+      // Session 11: a fresh scroll state per pick, so the Hero Sheet always opens at its top (its "Hero Sheet"
+      // heading never starts clipped after an item's longer detail had been scrolled).
+      val sheetScroll = key(selected?.id) { rememberScrollState() }
+      Column(Modifier.weight(1f).verticalScroll(sheetScroll)) {
         if (selected == null) HeroSheet(hero) else ItemDetail(selected, hero, equipped = pick is Pick.Worn)
       }
       if (selected != null) {
@@ -462,7 +470,7 @@ private fun QuestTab(hero: HeroState) {
         SectionTitle("Main Quests · The Crown of the Hollow King")
         Spacer(Modifier.height(4.dp))
         QuestBlock(
-          "I. ${QuestState.TITLE}", "Area level 2–6 · Briar Hollow", status(null, q.stage, "Complete. Oakhaven is grateful."),
+          "I. ${QuestState.TITLE}", "Area level ${ActPacing.ACT_I.first}–${ActPacing.ACT_I.last} · Briar Hollow", status(null, q.stage, "Complete. Oakhaven is grateful."),
           listOf(
             "Defeat Briar creatures (${q.briarKills}/${QuestState.REQUIRED_KILLS})" to (q.briarKills >= QuestState.REQUIRED_KILLS),
             keyLine(SealKey.ROOT_DEN),
@@ -473,7 +481,7 @@ private fun QuestTab(hero: HeroState) {
         )
         Spacer(Modifier.height(10.dp))
         QuestBlock(
-          "II. ${AbbeyQuestState.TITLE}", "Area level 9–15 · Sunken Abbey Crypts",
+          "II. ${AbbeyQuestState.TITLE}", "Area level ${ActPacing.ACT_II.first}–${ActPacing.ACT_II.last} · Sunken Abbey Crypts",
           status(if (q.stage != QuestStage.COMPLETE) QuestState.TITLE else null, a.stage, "Complete. The Abbey's bells are silent."),
           listOf(
             "Destroy crypt creatures (${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS})" to (a.cryptKills >= AbbeyQuestState.REQUIRED_KILLS),

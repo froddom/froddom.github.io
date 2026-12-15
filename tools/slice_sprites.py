@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Slice Froddom's hand-inked 2-frame sprite sheets into transparent drawable-nodpi PNGs.
+"""Slice Froddom's hand-inked 2-frame sprite sheets into transparent drawable-nodpi lossless WebPs.
 
 Every sheet in raw_sprites/ is a 2-row grid on a flat #FF00FF magenta page: the top row holds each
 character's idle pose, the row below its action pose (swing, cast, slam or greeting), one column per
@@ -17,8 +17,11 @@ character. Deterministic and Pillow-only (numpy is not needed). Pipeline per she
    matched to names in reading order; every smaller blob (sparks, smoke puffs, dust) joins the nearest
    body in the same row. Specks under MIN_SATELLITE_PX are dropped.
 5. Each frame is cropped with PAD px of air, optionally mirrored so every sprite faces right (+x; the
-   renderer flips by facing), and saved as RGBA PNG. Its feet anchor (bottom of the body blob, x at the
-   centroid of the body's lowest rows) is recorded so idle and action frames line up in game.
+   renderer flips by facing), and saved as lossless RGBA WebP (Session 11: ~38% smaller than the old
+   optimised PNGs, pixel-identical; Android has decoded lossless/alpha WebP since API 18). Stale
+   <name>.png duplicates are deleted, since two files with one name would clash as one resource id.
+   Its feet anchor (bottom of the body blob, x at the centroid of the body's lowest rows) is recorded
+   so idle and action frames line up in game.
 6. Verification: every frame must be non-empty, sized sensibly, padded on all sides, fully
    transparent at the crop border, and carry no magenta fringe (opaque pixels that still read as key).
 7. Writes app/src/main/kotlin/com/example/froddom/ui/SpriteManifest.kt (sizes + anchors + R ids).
@@ -49,11 +52,31 @@ MIN_ALPHA = 0.06  # below this an un-mixed pixel is dropped
 MIN_SATELLITE_PX = 14
 PAD = 4
 FOOT_BAND = 0.07  # lowest fraction of the body used to find the feet's x
+EXT = "webp"  # Session 11: lossless WebP drawables (was png)
+
+
+def visible(img: Image.Image) -> Image.Image:
+  """[img] with the colour of fully transparent pixels zeroed (the encoder may discard it; nothing draws it)."""
+  img = img.convert("RGBA")
+  out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+  out.paste(img, (0, 0), img.getchannel("A").point(lambda v: 255 if v else 0))
+  return out
+
+
+def save_frame(img: Image.Image, name: str) -> None:
+  """Writes a frame as a lossless WebP, checks it decodes pixel-identical, and drops any old PNG twin."""
+  path = OUT / f"{name}.{EXT}"
+  img.save(path, "WEBP", lossless=True, quality=100, method=6)
+  if ImageChops.difference(visible(Image.open(path)), visible(img)).getbbox() is not None:
+    raise SystemExit(f"{path.name}: lossless WebP round-trip changed pixels")
+  stale = OUT / f"{name}.png"
+  if stale.exists():
+    stale.unlink()
 
 
 @dataclass(frozen=True)
 class Sprite:
-  name: str  # base name; frames are <name>_idle.png and <name>_action.png
+  name: str  # base name; frames are <name>_idle.webp and <name>_action.webp
   flip: bool = False  # mirror so the sprite faces right
   # Idle feet x as a fraction of the (already mirrored) idle crop width, when a prop that reaches the
   # ground (a censer, a staff) would pull the automatic estimate off the body.
@@ -309,7 +332,7 @@ def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list
       if pose == "idle" and sprite.feet_x is not None:
         ax = crop.width * sprite.feet_x
       name = f"{sprite.name}_{pose}"
-      crop.save(OUT / f"{name}.png", optimize=True)
+      save_frame(crop, name)
       frames.append(Frame(name, crop.width, crop.height, round(ax, 1), round(ay, 1), by1 - by0 + 1))
   return frames
 
@@ -325,7 +348,7 @@ def register(idle: Frame, action: Frame) -> tuple[float, float]:
   put while arms, weapons and effects swing), so the body doesn't jump when the pose snaps.
   """
   def mask(f: Frame) -> Image.Image:
-    a = Image.open(OUT / f"{f.name}.png").getchannel("A")
+    a = Image.open(OUT / f"{f.name}.{EXT}").getchannel("A")
     a = a.resize((max(1, a.width // REG_SCALE), max(1, a.height // REG_SCALE)), Image.Resampling.BOX)
     # Upper body counts double: legs and swinging props move the most between poses.
     w, h = a.size
@@ -359,8 +382,8 @@ def register(idle: Frame, action: Frame) -> tuple[float, float]:
 
 
 def verify(frame: Frame) -> list[str]:
-  """Bounding-box and magenta-fringe checks on a written PNG."""
-  img = Image.open(OUT / f"{frame.name}.png")
+  """Bounding-box and magenta-fringe checks on a written frame."""
+  img = Image.open(OUT / f"{frame.name}.{EXT}").convert("RGBA")
   problems = []
   if img.mode != "RGBA":
     problems.append(f"mode {img.mode}")
@@ -419,7 +442,7 @@ def write_preview(frames: list[Frame], preview: Path) -> None:
   for n, pair in enumerate(pairs):
     ox, oy = (n % 4) * cell_w * 2, (n // 4) * cell_h
     for j, f in enumerate(pair):
-      img = Image.open(OUT / f"{f.name}.png")
+      img = Image.open(OUT / f"{f.name}.{EXT}")
       bx, by = ox + j * cell_w + cell_w // 2, oy + cell_h - 20
       sheet.alpha_composite(img, (round(bx - f.anchor_x), round(by - f.anchor_y)))
       draw.line([(bx - 30, by), (bx + 30, by)], fill=(255, 220, 0, 255), width=2)
@@ -433,7 +456,7 @@ def write_preview(frames: list[Frame], preview: Path) -> None:
   for n, pair in enumerate(pairs):
     ox, oy = (n % 4) * cell_w * 2, (n // 4) * cell_h
     for j, f in enumerate(pair):
-      img = Image.open(OUT / f"{f.name}.png")
+      img = Image.open(OUT / f"{f.name}.{EXT}")
       bx, by = ox + j * cell_w + cell_w // 2, oy + cell_h - 20
       black.alpha_composite(img, (round(bx - f.anchor_x), round(by - f.anchor_y)))
   black.save(preview / "sprites_preview_dark.png")

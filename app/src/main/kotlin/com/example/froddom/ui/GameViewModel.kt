@@ -485,7 +485,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   // ---- Session 8: side quests and the loot filter ----
 
   fun acceptSideQuest(q: SideQuest) {
-    if (engine?.acceptSideQuest(q) == true) toast("Quest accepted: ${q.title}", 0xFFFFC53D)
+    if (engine?.acceptSideQuest(q) != true) return
+    toast("Quest accepted: ${q.title}", 0xFFFFC53D)
+    // Session 11: a starter kit (Garrick's First Strike on the Anvil).
+    val kit = listOfNotNull(q.starterShards.takeIf { it > 0 }?.let { "◆$it Forge Shards" }, q.starterOrb?.displayName)
+    if (kit.isNotEmpty()) toast("Received: ${kit.joinToString(" + ")}", 0xFF7FE6FF)
   }
 
   fun turnInSideQuest(q: SideQuest) {

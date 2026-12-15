@@ -38,7 +38,7 @@ class LevelGapTest {
     val crypt = EnemyType.entries.filter { it.zone == Zone.SUNKEN_CRYPTS && !it.isBoss }
     crypt.forEach {
       assertTrue("${it.name} wears armour", it.armour > 0)
-      assertTrue("${it.name} is Lv 9–14", it.level in 9..14)
+      assertTrue("${it.name} is in the Act II band", it.level in com.example.froddom.domain.ActPacing.ACT_II.first until com.example.froddom.domain.ActPacing.ACT_II.last)
     }
     // Session 3 values: Rat-Knight 175/16, Wraith 120/18, Gargoyle 340/30, Abbot 2600/20.
     assertTrue(EnemyType.ABBEY_RAT_KNIGHT.maxHp > 175 && EnemyType.ABBEY_RAT_KNIGHT.damage > 16)
@@ -62,17 +62,18 @@ class LevelGapTest {
   }
 
   @Test fun underLeveledHeroesDealLessAndTakeMore() {
-    val gargoyle = EnemyType.STONE_GARGOYLE // Lv 13
-    val low = plainEngine(veteranHero(level = 8))
-    val even = plainEngine(veteranHero(level = 13))
+    val gargoyle = EnemyType.STONE_GARGOYLE // Lv 11 (Session 11; was 13)
+    val lvl = gargoyle.level
+    val low = plainEngine(veteranHero(level = lvl - 5))
+    val even = plainEngine(veteranHero(level = lvl))
     val a = low.enemies.first { it.type == gargoyle }
     val b = even.enemies.first { it.type == gargoyle }
     low.damageEnemy(a, Hit(100f, false), false)
     even.damageEnemy(b, Hit(100f, false), false)
     val dealtLow = a.maxHp - a.hp
     val dealtEven = b.maxHp - b.hp
-    assertEquals(CombatEngine.mitigate(100f * CombatEngine.gapDamageDealt(13, 8), gargoyle.armour), dealtLow, 1e-3f)
-    assertTrue("a Lv 8 hero chips less off a Lv 13 gargoyle", dealtLow < dealtEven)
+    assertEquals(CombatEngine.mitigate(100f * CombatEngine.gapDamageDealt(lvl, lvl - 5), gargoyle.armour), dealtLow, 1e-3f)
+    assertTrue("a hero 5 levels under chips less off the gargoyle", dealtLow < dealtEven)
 
     // Same raw hit from the same creature: the under-levelled hero loses more (armour aside).
     fun taken(level: Int): Float {
@@ -83,14 +84,15 @@ class LevelGapTest {
       g.hurtHero(10f, e)
       return before - g.hp
     }
-    assertTrue(taken(9) > taken(13) * 1.3f)
+    assertTrue(taken(lvl - 4) > taken(lvl) * 1.3f)
   }
 
   @Test fun theHudFlagsDangerNearHighLevelCreatures() {
-    val g = plainEngine(veteranHero(level = 6))
+    // Session 11: the Abbey opens at Lv 7, so its floor alone warns a Lv 4 hero (3 under).
+    val g = plainEngine(veteranHero(level = 4))
     assertEquals("safe in town", 0, g.dangerGap())
     assertTrue(g.enterCrypts())
-    assertTrue("the Abbey's floor level alone is a warning at Lv 6", g.underLeveled)
+    assertTrue("the Abbey's floor level alone is a warning at Lv 4", g.underLeveled)
     assertTrue(g.dangerGap() >= 3)
 
     val vet = plainEngine(veteranHero(level = 15))
