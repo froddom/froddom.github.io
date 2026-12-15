@@ -120,10 +120,12 @@ class Session5BalanceTest {
   // ---------------------------------------------------------------- loot
 
   @Test fun normalCreaturesDrop45PercentFewerItems() {
-    assertEquals(0.55f, LootGenerator.CREATURE_DROP_RATE, 0.001f)
+    // Session 10 trimmed it another 25% (0.55 → 0.41): 59% fewer than before Session 5.
+    assertEquals(0.41f, LootGenerator.CREATURE_DROP_RATE, 0.001f)
     val g = plainEngine(hero(level = 3), seed = 11L)
     g.park()
-    val rats = g.enemies.filter { it.type.zone == Zone.BRIAR_HOLLOW && !it.type.isBoss }
+    // Normal creatures only: the Wing Warden (Session 8) is a Named Rare with guaranteed champion spoils.
+    val rats = g.enemies.filter { it.type.zone == Zone.BRIAR_HOLLOW && !it.type.isBoss && it.type.wardenKey == null }
     var kills = 0
     repeat(60) {
       for (e in rats) {
@@ -134,7 +136,7 @@ class Session5BalanceTest {
     }
     val items = g.drops.count { it.item != null }
     val oldExpected = rats.sumOf { it.type.lootChance.toDouble() } * 60
-    val newExpected = oldExpected * 0.55
+    val newExpected = oldExpected * LootGenerator.CREATURE_DROP_RATE
     assertTrue("$items items from $kills kills (old ≈ ${oldExpected.toInt()}, new ≈ ${newExpected.toInt()})",
       items > newExpected * 0.8 && items < newExpected * 1.25 && items < oldExpected * 0.7)
   }

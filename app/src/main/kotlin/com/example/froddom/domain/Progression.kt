@@ -4,8 +4,15 @@ package com.example.froddom.domain
 object Progression {
   const val MAX_LEVEL = 25
 
-  /** XP needed to go from [level] to level + 1. */
-  fun xpToNext(level: Int): Int = 40 * level + 20 * level * level
+  /** Session 10: Levels 1–7 need this much more XP, so Act I ends around Level 4–5 instead of 7–8. */
+  const val EARLY_XP_BUMP = 1.2f
+  const val EARLY_XP_LEVELS = 7
+
+  /** XP needed to go from [level] to level + 1 (+20% on Levels 1–7 since Session 10). */
+  fun xpToNext(level: Int): Int {
+    val base = 40 * level + 20 * level * level
+    return if (level <= EARLY_XP_LEVELS) (base * EARLY_XP_BUMP).toInt() else base
+  }
 
   /** The hero's full stat sheet: class base + per-level growth + gear + passives. */
   fun stats(heroClass: HeroClass, level: Int, equipment: Equipment, passives: Set<String>): Stats {

@@ -46,6 +46,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.AbbeyQuestState
@@ -105,15 +107,15 @@ fun SectionTitle(text: String) {
 }
 
 @Composable
-fun TabChip(text: String, selected: Boolean, onClick: () -> Unit) {
+fun TabChip(text: String, selected: Boolean, horizontalPadding: Dp = 12.dp, fontSize: TextUnit = 13.sp, onClick: () -> Unit) {
   val shape = RoundedCornerShape(10.dp)
   Box(
     Modifier.clip(shape).background(if (selected) Palette.Ember else Palette.Leather).border(2.dp, Palette.Ink, shape)
-      .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+      .clickable(onClick = onClick).padding(horizontal = horizontalPadding, vertical = 7.dp),
   ) {
     Text(
       text, color = if (selected) Palette.Ink else Palette.Parchment, fontWeight = FontWeight.Black, fontFamily = MedievalFont,
-      fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
+      fontSize = fontSize, lineHeight = 15.sp, maxLines = 1, softWrap = false,
     )
   }
 }
@@ -148,6 +150,10 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
   val g = vm.engine ?: return
   val hero = g.hero
   ModalFrame {
+    // Session 10: slimmer tab chips (8 dp padding, 4 dp gaps; 5 dp / 12 sp on a compact phone) leave the
+    // subtitle room, and the gold/shard purse is its own never-ellipsized text: only the class name can clip.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val compact = maxWidth < 760.dp
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Portrait(hero.heroClass, Modifier.size(40.dp))
       Spacer(Modifier.width(8.dp))
@@ -156,19 +162,24 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
           hero.profile.name, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
           lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
-        Text(
-          "Level ${hero.level} ${hero.heroClass.displayName} · ● ${hero.gold} · ◆ ${hero.forgeShards}", color = Palette.Gold,
-          fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(
+            "${if (compact) "Lv" else "Level"} ${hero.level} ${hero.heroClass.displayName} · ", color = Palette.Gold,
+            fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+          )
+          Text("● ${hero.gold} · ◆ ${hero.forgeShards}", color = Palette.Gold, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
+        }
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
         DrawerTab.entries.forEach { t ->
           val label = if (t == DrawerTab.PASSIVES && hero.unspentPoints > 0) "${t.label} (${hero.unspentPoints})" else t.label
-          TabChip(label, t == tab) { vm.setDrawerTab(t) }
+          TabChip(label, t == tab, horizontalPadding = if (compact) 5.dp else 8.dp, fontSize = if (compact) 12.sp else 13.sp) { vm.setDrawerTab(t) }
         }
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(2.dp))
         CloseButton(vm::closeModal)
       }
+    }
     }
     Spacer(Modifier.height(6.dp))
     Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -265,6 +276,9 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
 }
 
 /** Two-letter stat glyph shown inside a passive node. */
+/** Vertical margin (dp) of the passive web canvas: room for the keystone names above / below the corner diamonds. */
+private const val WEB_PAD_Y = 40
+
 private fun nodeGlyph(n: PassiveNode): String = when (n.bonus.lines().firstOrNull()?.kind) {
   StatKind.MAX_HP -> "HP"
   StatKind.MAX_MANA -> "MP"
@@ -291,15 +305,17 @@ private fun PassiveTab(vm: GameViewModel, hero: HeroState) {
         Modifier.fillMaxSize().pointerInput(Unit) {
           detectTapGestures { tap ->
             val pad = 24.dp.toPx()
-            fun at(n: PassiveNode) = Offset(pad + n.x * (size.width - 2 * pad), pad + n.y * (size.height - 2 * pad))
+            val padY = WEB_PAD_Y.dp.toPx()
+            fun at(n: PassiveNode) = Offset(pad + n.x * (size.width - 2 * pad), padY + n.y * (size.height - 2 * padY))
             val hit = PassiveTree.nodes.minByOrNull { (at(it) - tap).getDistance() }
             if (hit != null && (at(hit) - tap).getDistance() < 30.dp.toPx()) selectedId = hit.id
           }
         },
       ) {
         val pad = 24.dp.toPx()
-        fun at(n: PassiveNode) = Offset(pad + n.x * (size.width - 2 * pad), pad + n.y * (size.height - 2 * pad))
-        val centre = Offset(pad + PassiveTree.CENTER_X * (size.width - 2 * pad), pad + PassiveTree.CENTER_Y * (size.height - 2 * pad))
+        val padY = WEB_PAD_Y.dp.toPx()
+        fun at(n: PassiveNode) = Offset(pad + n.x * (size.width - 2 * pad), padY + n.y * (size.height - 2 * padY))
+        val centre = Offset(pad + PassiveTree.CENTER_X * (size.width - 2 * pad), padY + PassiveTree.CENTER_Y * (size.height - 2 * padY))
         PassiveTree.nodes.filter { it.root }.forEach { drawLine(Color(0xFF8A7A5A), centre, at(it), 3.dp.toPx()) }
         PassiveTree.links.forEach { (a, b) ->
           val na = PassiveTree.node(a)!!
@@ -347,8 +363,21 @@ private fun PassiveTab(vm: GameViewModel, hero: HeroState) {
             val layout = tm.measure(n.name, style, softWrap = false, maxLines = 1)
             val r = (if (n.keystone != null) 19 else 12).dp.toPx()
             val above = n.y < PassiveTree.CENTER_Y
-            val ty = if (above) p.y + r + 1.dp.toPx() else p.y - r - 1.dp.toPx() - layout.size.height
-            val tx = (p.x - layout.size.width / 2f).coerceIn(0f, size.width - layout.size.width)
+            // Session 10: keystone names hang outward, toward their corner (above the top keystones, below the
+            // bottom ones, and off to the side), in the margin [WEB_PAD_Y] leaves for them, so a long name like
+            // Righteous Bulwark never runs into a neighbouring node such as Sunforged's HP on a compact phone.
+            val ty = when {
+              n.keystone != null && above -> p.y - r - 1.dp.toPx() - layout.size.height
+              n.keystone != null -> p.y + r + 1.dp.toPx()
+              above -> p.y + r + 1.dp.toPx()
+              else -> p.y - r - 1.dp.toPx() - layout.size.height
+            }
+            val left = n.x < PassiveTree.CENTER_X
+            val tx = when {
+              n.keystone == null -> p.x - layout.size.width / 2f
+              left -> p.x + r * 0.6f - layout.size.width
+              else -> p.x - r * 0.6f
+            }.coerceIn(0f, size.width - layout.size.width)
             val tl = Offset(tx, ty.coerceIn(0f, size.height - layout.size.height))
             drawRoundRect(
               Color(0xE02A1C10), tl - Offset(3.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(layout.size.width + 6.dp.toPx(), layout.size.height.toFloat()),

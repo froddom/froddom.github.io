@@ -95,7 +95,7 @@ class Session9Test {
     assertFalse("other regions keep their dead", briar.alive)
   }
 
-  @Test fun respawnTimersStillRunWhileTheHeroIsInTheRegion() {
+  @Test fun creaturesNoLongerTimeBackInEvenInTheRegion() {
     val g = abbeyEngine()
     g.walk(g.world.waystoneArrival(Waystone.OAKHAVEN))
     g.warp(Waystone.SUNKEN_ABBEY)
@@ -103,8 +103,9 @@ class Session9Test {
     slain.forEach { g.slay(it) }
     g.park()
     g.enemies.filter { it.alive }.forEach { it.stunTimer = 999f }
-    g.idle(60 * 130) // past the 90–120 s Session 6 respawn window, hero far from their homes
-    assertTrue("Session 6 in-region respawns are unchanged", slain.all { it.alive })
+    g.idle(60 * 130) // past the old 90–120 s Session 6 respawn window, hero far from their homes
+    // Session 10: no automatic mid-clear respawns; only Reset Region, a rest or a death brings them back.
+    assertTrue("cleared wings stay cleared", slain.none { it.alive })
   }
 
   @Test fun resetRegionNeedsAWaystoneAndAnOpenRegion() {

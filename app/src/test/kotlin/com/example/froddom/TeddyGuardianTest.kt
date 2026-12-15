@@ -137,8 +137,8 @@ class TeddyGuardianTest {
     val h = HeroState(HeroProfile.create("", HeroClass.TEDDY_GUARDIAN), level = 4)
     assertNull("g4 needs a path", h.allocate("g4"))
     val after = h.allocate("g1")!!.allocate("g2")!!.allocate("g4")!!
-    assertEquals(h.stats.maxHp + 30 + 10 + 50, after.stats.maxHp)
-    assertEquals(h.stats.armour + 14 + 10, after.stats.armour)
+    assertEquals(h.stats.maxHp + 20 + 7 + 33, after.stats.maxHp) // Session 10 values
+    assertEquals(h.stats.armour + 9 + 7, after.stats.armour)
     assertEquals(0, after.unspentPoints)
     assertTrue("linked to neighbouring branches", PassiveTree.neighbours("g1").containsAll(listOf("h1", "s1")))
   }

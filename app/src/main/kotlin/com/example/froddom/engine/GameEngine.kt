@@ -1503,6 +1503,9 @@ class GameEngine(
     if (e.hp <= 0f) kill(e)
   }
 
+  /** XP for slaying [e]: its rank-scaled XP, trimmed for Act I creatures (Session 10, [CombatEngine.xpScale]). */
+  fun killXp(e: Enemy): Int = (e.xp * CombatEngine.xpScale(e.level)).roundToInt().coerceAtLeast(1)
+
   /** Magic find from gear-less sources: the Swift Scavenger keystone. */
   private fun magicFind(): Int =
     (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_MAGIC_FIND else 0) + blessed(ShrineKind.FORTUNE, Blessing.FORTUNE_MAGIC_FIND)
@@ -1514,7 +1517,8 @@ class GameEngine(
     e.respawnTimer = respawnDelay(e)
     if (e.type.isBoss) Lair.entries.firstOrNull { it.bossType == e.type }?.let { world.setTownPortal(it, true) }
     effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, e.type.radius * 2f, 0.5f)
-    float("+${e.xp} XP", e.pos + Vec2(0f, -1.2f), FloatKind.XP, 1.3f)
+    val xp = killXp(e)
+    float("+$xp XP", e.pos + Vec2(0f, -1.2f), FloatKind.XP, 1.3f)
     if (e.has(MonsterMod.MOLTEN)) {
       hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, Champions.NOVA_FUSE, e.damage * Champions.NOVA_DAMAGE, e.level)
     }
@@ -1522,7 +1526,7 @@ class GameEngine(
     if (e.minion) {
       // Grimfang's summons: a little XP and a flask tick, but no loot and no quest credit.
       setHero(hero.copy(flask = hero.flask.onKill()))
-      gainXp(e.xp / 2)
+      gainXp(xp / 2)
       return
     }
     if (e.type == EnemyType.GRIMFANG) dismissMinions()
@@ -1553,7 +1557,7 @@ class GameEngine(
       }
     }
     setHero(next)
-    gainXp(e.xp)
+    gainXp(xp)
     val mf = magicFind()
     dropQuestTokens(e)
 
@@ -1624,12 +1628,15 @@ class GameEngine(
   }
 
   /**
-   * Session 6 respawn timers: a normal creature stays dead [ENEMY_RESPAWN_MIN]–[ENEMY_RESPAWN_MAX] s and a
-   * champion [CHAMPION_RESPAWN_MIN]–[CHAMPION_RESPAWN_MAX] s (was 60 s for both), so cleared rooms
-   * stay cleared while exploring and looting. Bosses keep [BOSS_RESPAWN].
+   * Respawn timers. Session 10: with [AUTO_RESPAWN] off (the default) normal creatures, champions and
+   * Wing Wardens never come back on their own ([Float.POSITIVE_INFINITY]): a cleared wing stays cleared
+   * until the waystone's Reset Region, a campfire rest or a death. Bosses keep [BOSS_RESPAWN]. With it
+   * on, the Session 6 windows apply: [ENEMY_RESPAWN_MIN]–[ENEMY_RESPAWN_MAX] s for a normal creature,
+   * [CHAMPION_RESPAWN_MIN]–[CHAMPION_RESPAWN_MAX] s for a champion.
    */
   fun respawnDelay(e: Enemy): Float = when {
     e.type.isBoss -> BOSS_RESPAWN
+    !AUTO_RESPAWN -> Float.POSITIVE_INFINITY
     e.isChampion -> CHAMPION_RESPAWN_MIN + respawnRandom.nextFloat() * (CHAMPION_RESPAWN_MAX - CHAMPION_RESPAWN_MIN)
     else -> ENEMY_RESPAWN_MIN + respawnRandom.nextFloat() * (ENEMY_RESPAWN_MAX - ENEMY_RESPAWN_MIN)
   }
@@ -2092,21 +2099,23 @@ class GameEngine(
     const val SLASH_FINISHER = 1.25f
     /** Seconds without a swing before the Sunbeam Slash combo starts over. */
     const val COMBO_WINDOW = 1.1f
-    const val CRESCENT_DAMAGE = 1.0f
+    /** Session 10: −25% (was 1.0). */
+    const val CRESCENT_DAMAGE = 0.75f
     const val CRESCENT_SPEED = 12f
     const val CRESCENT_RANGE = 7f
     const val CRESCENT_RADIUS = 0.6f
     const val LANCE_LENGTH = 9f
     const val LANCE_WIDTH = 1.0f
-    const val LANCE_DAMAGE = 2.0f
+    /** Session 10: −18% (was 2.0). */
+    const val LANCE_DAMAGE = 1.64f
     const val WARD_RADIUS = 3.0f
     const val WARD_DURATION = 6f
     const val WARD_TICK = 0.5f
     const val WARD_PULSE_DAMAGE = 0.45f
-    /** Max HP healed per Ward pulse while standing in it (2.4% a second, ~14% over the whole Ward). */
-    const val WARD_HEAL = 0.012f
-    /** A creature that strikes the Paladin on the Ward takes a hit of this multiplier back. */
-    const val WARD_RETALIATION = 0.8f
+    /** Max HP healed per Ward pulse while standing in it (Session 10: 1.8% a second, ~11% over the whole Ward; was 0.012). */
+    const val WARD_HEAL = 0.009f
+    /** A creature that strikes the Paladin on the Ward takes a hit of this multiplier back (Session 10: −25%, was 0.8). */
+    const val WARD_RETALIATION = 0.6f
     const val DASH_DISTANCE = 4.5f
     const val DASH_SPEED = 22f
     const val BOLT_SPEED = 14f
@@ -2183,6 +2192,8 @@ class GameEngine(
     const val TALK_RADIUS = 2.4f
     const val CAMPFIRE_RADIUS = 3.5f
     const val RESPAWN_DELAY = 3f
+    /** Session 10: off, so only bosses respawn on a timer (see [respawnDelay]). */
+    const val AUTO_RESPAWN = false
     const val ENEMY_RESPAWN_MIN = 90f
     const val ENEMY_RESPAWN_MAX = 120f
     const val CHAMPION_RESPAWN_MIN = 180f

@@ -67,7 +67,7 @@ class PassiveTreeTest {
   @Test fun allocatedNodesModifyHeroStats() {
     val h = hero(3)
     val after = h.allocate("v1")!!.allocate("v2")!!
-    assertEquals(h.stats.maxHp + 25, after.stats.maxHp)
-    assertEquals(h.stats.armour + 12, after.stats.armour)
+    assertEquals(h.stats.maxHp + 16, after.stats.maxHp) // Session 10 values (were +25 / +12)
+    assertEquals(h.stats.armour + 8, after.stats.armour)
   }
 }

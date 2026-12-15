@@ -23,8 +23,11 @@ class LevelGapTest {
     assertTrue(CombatEngine.underLeveled(12, 10))
     assertEquals(1.15f, CombatEngine.gapDamageTaken(12, 10), 1e-4f)
     assertEquals(0.92f, CombatEngine.gapDamageDealt(12, 10), 1e-4f)
-    assertEquals(1.6f, CombatEngine.gapDamageTaken(15, 10), 1e-4f)
-    assertEquals(0.68f, CombatEngine.gapDamageDealt(15, 10), 1e-4f)
+    // Session 10: from +3 each level adds another 12% both ways (+5: ×1.96 taken, ×0.32 dealt; was ×1.6 / ×0.68).
+    assertEquals(1.42f, CombatEngine.gapDamageTaken(13, 10), 1e-4f)
+    assertEquals(0.72f, CombatEngine.gapDamageDealt(13, 10), 1e-4f)
+    assertEquals(1.96f, CombatEngine.gapDamageTaken(15, 10), 1e-4f)
+    assertEquals(0.32f, CombatEngine.gapDamageDealt(15, 10), 1e-4f)
     // Each extra level hurts more, until the caps.
     (2..30).map { CombatEngine.gapDamageTaken(it, 0) }.zipWithNext().forEach { (a, b) -> assertTrue(b >= a) }
     assertEquals(CombatEngine.GAP_DAMAGE_TAKEN_MAX, CombatEngine.gapDamageTaken(40, 1), 0f)

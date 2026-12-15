@@ -144,7 +144,8 @@ class Session8Test {
     assertEquals(0.62f, LootGenerator.AFFIX_SCALE, 0f)
     val gen = LootGenerator(Random(11))
     for (type in AffixType.entries) for (level in listOf(5, 15, 25)) {
-      val oldMid = type.min + type.perLevel * level
+      // Session 10's extra flat damage / Max HP cut is tested in Session10Test; factor it out here.
+      val oldMid = (type.min + type.perLevel * level) * LootGenerator.coreAffixScale(type, level)
       val avg = List(400) { gen.rollValue(type, level, Rarity.MAGIC) }.average().toFloat()
       val ratio = avg / oldMid
       // 35–40% smaller (whole-number rounding blurs the tiny lines a little).
@@ -159,9 +160,9 @@ class Session8Test {
     assertEquals(1.12f, CombatEngine.levelDamageScale(3), 1e-4f)
     assertEquals(1.30f, CombatEngine.levelHpScale(4), 1e-4f)
     assertEquals(1.24f, CombatEngine.levelDamageScale(4), 1e-4f)
-    // Four steps (Lv 6+) is the ceiling: ×1.6 HP, ×1.48 damage.
-    assertEquals(1.6f, CombatEngine.levelHpScale(25), 1e-4f)
-    assertEquals(1.48f, CombatEngine.levelDamageScale(25), 1e-4f)
+    // Four steady steps to Lv 6: ×1.6 HP, ×1.48 damage (Session 10 keeps climbing after that; see Session10Test).
+    assertEquals(1.6f, CombatEngine.levelHpScale(6), 1e-4f)
+    assertEquals(1.48f, CombatEngine.levelDamageScale(6), 1e-4f)
     for (t in EnemyType.entries) {
       assertEquals(t.name, (t.baseHp * CombatEngine.levelHpScale(t.level)).roundToInt(), t.maxHp)
       if (t.level <= 2) assertEquals(t.baseHp, t.maxHp) else assertTrue(t.name, t.maxHp > t.baseHp)

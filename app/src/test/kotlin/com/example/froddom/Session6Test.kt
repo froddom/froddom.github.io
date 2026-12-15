@@ -411,9 +411,10 @@ class Session6Test {
     val g = plainEngine(hero())
     val rats = g.enemies.filter { it.type == EnemyType.BRIAR_RAT }.take(6)
     rats.take(3).forEach { g.damageEnemy(it, Hit(1e6f, false), lifeOnHit = false) }
-    for (r in rats.take(3)) assertTrue(r.respawnTimer in GameEngine.ENEMY_RESPAWN_MIN..GameEngine.ENEMY_RESPAWN_MAX)
     rats.drop(3).forEach { it.promote(MonsterRank.MAGIC, listOf(MonsterMod.EXTRA_FAST)); g.damageEnemy(it, Hit(1e6f, false), lifeOnHit = false) }
-    for (r in rats.drop(3)) assertTrue(r.respawnTimer in GameEngine.CHAMPION_RESPAWN_MIN..GameEngine.CHAMPION_RESPAWN_MAX)
+    // Session 10: auto-respawn is off, so neither normal creatures nor champions ever time back in.
+    assertFalse(GameEngine.AUTO_RESPAWN)
+    for (r in rats) assertEquals(Float.POSITIVE_INFINITY, r.respawnTimer, 0f)
     assertTrue(GameEngine.ENEMY_RESPAWN_MIN >= 90f && GameEngine.CHAMPION_RESPAWN_MIN >= 180f)
     g.idle(85 * 60)
     assertTrue("still cleared after 85 s", rats.none { it.alive })

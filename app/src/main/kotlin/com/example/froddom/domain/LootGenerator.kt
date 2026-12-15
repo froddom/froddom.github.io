@@ -55,7 +55,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     val level = itemLevel.coerceAtLeast(1)
     val base = BASES.first { it.name == piece.baseName }
     val affixes = piece.affixes.map { t ->
-      val v = (affixMid(t, level) * AFFIX_SCALE * ItemSet.AFFIX_BOOST * (0.9f + random.nextFloat() * 0.2f)).roundToInt().coerceAtLeast(1)
+      val v = (affixMid(t, level) * AFFIX_SCALE * coreAffixScale(t, level) * ItemSet.AFFIX_BOOST * (0.9f + random.nextFloat() * 0.2f)).roundToInt().coerceAtLeast(1)
       Affix(t, v)
     }
     return Item(nextId++, piece.name, piece.slot, Rarity.SET, level, base.implicit(level), affixes, base.name)
@@ -108,7 +108,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   /** Base + per-level growth (Session 8: ×[AFFIX_SCALE]), ±25% spread, and Relics roll 50% higher. */
   internal fun rollValue(type: AffixType, level: Int, rarity: Rarity): Int {
-    val mid = (type.min + type.perLevel * level) * AFFIX_SCALE
+    val mid = (type.min + type.perLevel * level) * AFFIX_SCALE * coreAffixScale(type, level)
     val rolled = mid * (0.75f + random.nextFloat() * 0.5f) * (if (rarity == Rarity.RELIC) 1.5f else 1f)
     return rolled.roundToInt().coerceAtLeast(1)
   }
@@ -137,9 +137,9 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     /**
      * Session 5: every normal creature's item drop chance ([EnemyType.lootChance]) is scaled by this
      * (−45%), so bags fill slower and white bases / blue drops mean something. Bosses, champion
-     * spoils, chests and breakables are unaffected.
+     * spoils, chests and breakables are unaffected. Session 10 trims it another 25% (0.55 → 0.41).
      */
-    const val CREATURE_DROP_RATE = 0.55f
+    const val CREATURE_DROP_RATE = 0.41f
 
     /**
      * Session 8 itemisation pass: every affix roll (Magic, Rare, Relic and Set alike) is scaled to 62%
@@ -147,6 +147,22 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
      * Hollow. Implicits are unchanged.
      */
     const val AFFIX_SCALE = 0.62f
+
+    /**
+     * Session 10: flat +Damage and +Max HP rolls are cut a further 30% up to iLvl [CORE_TAPER_FROM]
+     * (three iLvl 4–8 pieces used to take a 13-damage hit to ~47), then the cut fades linearly back to
+     * none by iLvl [CORE_TAPER_TO], so late Act gear still keeps pace with the monster curve.
+     */
+    const val CORE_AFFIX_CUT = 0.30f
+    const val CORE_TAPER_FROM = 12
+    const val CORE_TAPER_TO = 24
+
+    /** The Session 10 multiplier on [type]'s rolls at [level] (1 for every affix but flat damage and Max HP). */
+    fun coreAffixScale(type: AffixType, level: Int): Float {
+      if (type != AffixType.FLAT_DAMAGE && type != AffixType.MAX_HP) return 1f
+      val t = ((level - CORE_TAPER_FROM).toFloat() / (CORE_TAPER_TO - CORE_TAPER_FROM)).coerceIn(0f, 1f)
+      return 1f - CORE_AFFIX_CUT * (1f - t)
+    }
 
     /** Session 6: base Relic odds per thousand rolls (was 2% = 20‰ before magic find). */
     const val RELIC_PER_MILLE = 6

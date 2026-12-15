@@ -29,6 +29,10 @@ boss door, a 13-quest board (9 side quests from Aldous, Bramwell and Garrick), a
 **Hide Normal Gear** loot filter and an Exit button on the title screen.
 Session 9 (`Session9Test`) made regions persist across town trips (a region's respawn clock only runs while the hero
 is in it), added the waystone's **Reset Region**, compact-phone layouts (640 × 360 dp) and a signed, R8-shrunk release APK.
+Session 10 (`Session10Test`) tuned Acts I–II from playtesting: no automatic respawns (only Reset Region, a rest or a death),
+a trimmed Paladin, a slower Act I (+20% XP on Lv 1–7, −35% quest and Act I creature XP: Act II starts around Lv 5),
+−30% low/mid flat damage & HP rolls, −25% creature item drops, ~35% weaker regular passive nodes, a monster curve that
+keeps climbing past Lv 6, a steeper under-leveled penalty and three drawer/passive-web layout fixes.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -124,8 +128,9 @@ app/src/main/kotlin/com/example/froddom/
   `championOdds = ChampionOdds.NONE` to `GameEngine` in tests that need plain creatures. Bosses are never champions.
   Elite camps are always champions (45% a Rare leader + Magic escort), unless the odds are `NONE`.
 - Combat scaling (`CombatEngine`): enemy `armour` mitigates hero hits (`mitigate`), and once a creature is 2+
-  levels above the hero, `gapDamageTaken` (+15%/level, ×2.5 cap) and `gapDamageDealt` (−8%/level, ×0.4 floor)
-  apply. The HUD shows "⚠ Danger: Under-leveled" from `GameEngine.dangerGap()`.
+  levels above the hero, `gapDamageTaken` (+15%/level past the first) and `gapDamageDealt` (−8%/level) apply;
+  Session 10 adds another +12% / −12% per level from +3 (`DEEP_GAP_*`; +5 = ×1.96 taken / ×0.32 dealt; caps ×3.0 /
+  ×0.2). The HUD shows "⚠ Danger: Under-leveled (+N)" from `GameEngine.dangerGap()`.
 - Boss rings (Session 5): every telegraphed boss slam / expanding nova (Blight Slam, Bone Nova, Shadow Slam, Steam
   Vent, Slag Barrage, Radiant Nova, Judgement) hits for `CombatEngine.bossSlamHit` = `bossSlamShare(kind)`
   (0.70–0.80) × `referenceHeroHp(bossLevel)` (the ungeared Paladin curve), not the boss's `damage` stat: about
@@ -165,12 +170,12 @@ app/src/main/kotlin/com/example/froddom/
   pulse ×(0.7 + 0.9 × spent/100). Stuffing Roar (free, 12 s cd): drags foes within 5.5 tiles (in sight, not bosses)
   against the bear and staggers them 0.5 s, 40% Max HP Patchwork Absorb Shield and Thorns (75% of each raw hit back)
   for 6 s, +10 Rage +4 per foe. Belly-Flop Leap (invulnerable leap, stunning landing). The HUD shows an orange Rage bar.
-- Paladin (Session 6 agile holy duelist): Sunbeam Slash (0.42 s, 126° arc, a 3-hit combo ×0.85/×0.85/×1.25 that
-  resets after 1.1 s idle; the 3rd strike also fires a piercing golden crescent wave, `ProjectileKind.CRESCENT`,
-  ×1.0, 7 tiles) · Judgment Lance (18 mana, 4 s: instant 9-tile piercing beam ×2.0, stops at walls, `lanceEnd`) ·
-  Sanctuary Ward (28 mana, 12 s: 6 s consecrated ring of radius 3 (`SanctuaryWard`) pulsing ×0.45 holy damage every
-  0.5 s, healing 1.2% Max HP per pulse while the cat stands in it, and striking back ×0.8 at whoever hits the cat
-  there) · Paw-Step Dash (invulnerable dash).
+- Paladin (Session 6 agile holy duelist, Session 10 trims): Sunbeam Slash (0.42 s, 126° arc, a 3-hit combo
+  ×0.85/×0.85/×1.25 that resets after 1.1 s idle; the 3rd strike also fires a piercing golden crescent wave,
+  `ProjectileKind.CRESCENT`, ×0.75, 7 tiles) · Judgment Lance (18 mana, 4 s: instant 9-tile piercing beam ×1.64, stops
+  at walls, `lanceEnd`) · Sanctuary Ward (28 mana, 12 s: 6 s consecrated ring of radius 3 (`SanctuaryWard`) pulsing
+  ×0.45 holy damage every 0.5 s, healing 0.9% Max HP per pulse while the cat stands in it, and striking back ×0.6 at
+  whoever hits the cat there) · Paw-Step Dash (invulnerable dash).
 - Warlock: Void Bolt (piercing projectile) · Bramble Hex (22 mana; ground rune: 50% slow + DoT) · Soul Siphon (36 mana;
   nova, heals 35% of damage dealt) · Burrow Blink (teleport). Session 6 mana: base 78 +7/lvl (was 120 +10), regen
   `manaRegenPerSecond` = class multiplier (Warlock 0.6) × (2.5 + 2% Max Mana), so Max Mana gear also speeds regen.
@@ -180,10 +185,10 @@ app/src/main/kotlin/com/example/froddom/
 - Leashing (Session 6): tether 13 × 1.4 = 18.2 tiles (bosses 15.4). Returning creatures take full damage (a hit
   within the tether turns them back to fight) and only regenerate 8% Max HP/s once `Enemy.calmTimer` passes 2.5 s
   (reset by any hit). Stuck for 6 s on the way home, they `snapHome` keeping their wounds.
-- Respawns (Session 6, `GameEngine.respawnDelay`, own `Random` stream): normal creatures 90–120 s, champions
-  180–210 s, bosses 180 s; a creature only respawns when the hero is 14+ tiles from its home. Session 9: the timer only
-  counts down while the hero is in the creature's region (`GameEngine.heroRegion()`, lairs count as their region), so
-  a town trip never repopulates anything.
+- Respawns (`GameEngine.respawnDelay`): **Session 10 turned automatic respawns off** (`GameEngine.AUTO_RESPAWN = false`):
+  normal creatures, champions and Wing Wardens get an infinite timer, so cleared wings stay cleared until Reset Region,
+  a campfire rest or a death. Bosses keep 180 s (only while the hero is 14+ tiles from home and in the boss's region,
+  `GameEngine.heroRegion()`). Flipping the flag restores the Session 6 windows (90–120 s / 180–210 s, own `Random` stream).
 - Floor hazards (Session 6, ~2×): Molten death nova 4× the champion's damage, flame trails and Arcane orb pulses
   1.2× (`Champions.NOVA_DAMAGE`/`TRAIL_DAMAGE`/`ORB_DAMAGE`), Foundry slag pools 72/s. Boss rings are unchanged; the
   Foreman (5880 HP) and Vane (9975 HP) got a 5% HP bump.
@@ -210,8 +215,8 @@ app/src/main/kotlin/com/example/froddom/
   Starlight Exalt (+1 affix to a Rare below 5). Session 5 scarcity (`CraftOrb.dropWeight`, out of 100): Transmutation
   48, Alteration 38, Regal 9, Chaos 4, Exalt 1. Exalts are trophies: Named Rares roll a bonus one at 6% and bosses at
   25% (`OrbCrafting.trophyExalt`). Garrick's prices: 3 / 4 / 12 / 20 / 60 shards.
-- Item drops (Session 5): a normal creature's `EnemyType.lootChance` is scaled by `LootGenerator.CREATURE_DROP_RATE`
-  (0.55, i.e. −45%). Boss drops, champion spoils, chests and breakables are unchanged.
+- Item drops (Session 5, Session 10): a normal creature's `EnemyType.lootChance` is scaled by `LootGenerator.CREATURE_DROP_RATE`
+  (0.41: −45% in Session 5, another −25% in Session 10). Boss drops, champion spoils, chests and breakables are unchanged.
 - Sets (green): Lord Marmalade's Sunday Best (Paladin), Burrow-Master's Nightwear (Warlock), Bearium's Patchwork
   Regalia (Guardian), 4 pieces each with 2-piece and 4-piece bonuses (`ItemSet.bonus` is added to `Equipment.stats`).
 - Boss Lairs: Grimfang's portal sits in the thorn ring (open once quest 1 is accepted), the Abbot's in the deepest
@@ -228,7 +233,8 @@ app/src/main/kotlin/com/example/froddom/
   (walk out of town through the east gate). Walking up to one attunes it; the menu warps between attuned stones
   (each region's stone needs that region unlocked). Old saves' `BRIAR_HOLLOW` entry is dropped on decode.
 - Passive web: 36 nodes in 4 branches (Valor / Hexcraft / Swiftness / Stuffing & Grit), 9 per quadrant, with the
-  four roots ringing the centre, cross links, and a Major Keystone in each corner: Righteous Bulwark (block heals
+  four roots ringing the centre, cross links, and a Major Keystone in each corner (Session 10: regular nodes ~35%
+  weaker, e.g. Radiant Fury +9% damage; keystones unchanged): Righteous Bulwark (block heals
   4% + reflects), Eldritch Overcharge (+15% spell damage, ×1.5 mana costs), Swift Scavenger (2.5× pickup radius,
   +25% magic find, haste on kill), Iron Stuffing (−15% damage taken, chill immune, slower). 1 point per level,
   max level 25.
@@ -242,18 +248,18 @@ app/src/main/kotlin/com/example/froddom/
   (`OrbCrafting.HANDCRAFTED`), so Tempering is their only upgrade.
 - Flask: 3 charges, +45% max HP per sip, 1 charge back per 3 kills (a full refill from the boss or campfire).
 - Quest "Clear the Briar Hollow": accept from Elder Aldous, kill 10 Briar creatures + Grimfang, then turn in for
-  150 gold, 400 XP and a Rare amulet. Quest 2 "Cleanse the Sunken Abbey": kill 12 crypt creatures (Rat-Knight,
+  150 gold, 260 XP (Session 10; was 400) and a Rare amulet. Quest 2 "Cleanse the Sunken Abbey": kill 12 crypt creatures (Rat-Knight,
   Candle-Wraith, Stone Gargoyle) + Abbot Hollowbone (telegraphed Bone Nova up close; Session 8 Ossuary rings at range), for 300 gold,
-  30 shards, 1200 XP and a guaranteed iLvl 15 Relic. Resting at the campfire heals, refills the flask, respawns the Hollow and
+  30 shards, 780 XP and a guaranteed iLvl 15 Relic. Resting at the campfire heals, refills the flask, respawns the Hollow and
   restocks the Quartermaster. Death respawns you at camp and costs 10% gold.
 - Abbey creatures are Lv 9–15 and armoured (Rat-Knight 250 HP, Gargoyle 500 HP/90 armour, Abbot 3600 HP).
 - Quest 3 "Stoke Out the Coppermill" (offered once quest 2 is complete; opens the sluice-gate): kill 14 Foundry
   creatures (Clockwork Rat-Sapper, Furnace Cinder-Elemental (ranged), Brass Automaton (dormant until disturbed))
   + Foreman Ironwhisker in the Foreman's Works (Steam Vent up close, Slag Barrage leaving burning pools at range),
-  for 550 gold, 45 shards, 4000 XP and an iLvl 20 Relic. Foundry slag pools burn while stood in.
+  for 550 gold, 45 shards, 2600 XP and an iLvl 20 Relic. Foundry slag pools burn while stood in.
 - Quest 4 "Reclaim the King's Highroad": kill 16 Highroad creatures (Blighted Hedge-Knight, Cursed Owl-Magus
   (ranged), Dread Badger) + High Inquisitor Vane in the Inquisitor's Court (Radiant Nova, Judgement pillar of light
-  at range), for 900 gold, 70 shards, 9000 XP and an iLvl 25 Relic. Region quests live in `RegionQuest` and save
+  at range), for 900 gold, 70 shards, 5850 XP and an iLvl 25 Relic. Region quests live in `RegionQuest` and save
   as `quest3=`/`quest4=`; item temper is the item line's 9th field.
 
 ## Session 8: itemisation, boss upgrades, Seal Keys, quests (`Session8Test`)
@@ -263,7 +269,8 @@ app/src/main/kotlin/com/example/froddom/
   At 0 the item is locked against every orb and the Temper (`ForgingPotential.LOCKED`, no orb is spent) but stays
   wearable. Tooltips and Garrick's bench show a `ForgingPotentialMeter`; the ViewModel toasts the spend.
 - Affix rolls × `LootGenerator.AFFIX_SCALE` 0.62 (Set affixes too). Monster curve (`CombatEngine.levelHpScale` /
-  `levelDamageScale`): +15% HP and +12% damage per level from Lv 3, capped at 4 steps (×1.6 / ×1.48 from Lv 6).
+  `levelDamageScale`): +15% HP and +12% damage per level from Lv 3 for 4 steps (×1.6 / ×1.48 at Lv 6); Session 10
+  lifts the cap: +4% HP / +3% damage per level after Lv 6 (Abbot Lv 15 ×1.96 / ×1.75, Vane Lv 24 ×2.32 / ×2.02).
   `EnemyType.baseHp`/`baseDamage` are the table values; `maxHp`/`damage` are scaled. Boss rings still use
   `bossSlamHit` (reference hero HP), so they did not grow. Orb drops × `OrbCrafting.ORB_DROP_SCALE` 0.65 (chances,
   and `scaledCount` for counts, keeping guaranteed orbs ≥ 1).
@@ -313,6 +320,20 @@ app/src/main/kotlin/com/example/froddom/
   buttons; shorter danger chip); under 700 dp the Hero & Bag drawer and Garrick's dialog slim their side panels and the
   forge tabs fall back to icons, so all 6 bag columns and 7 worn slots fit. `AdaptiveItemGrid`'s tile floor is 16 dp
   (24 dp used to push columns off-screen). The waystone menu scrolls.
+
+## Session 10: balance, respawns & UI polish (`Session10Test`)
+- **No mid-clear respawns**: see Respawns above (`AUTO_RESPAWN`). `Session6Test`/`Session9Test` assert the infinite timers.
+- **XP pacing**: `Progression.xpToNext` is ×1.2 on Levels 1–7 (`EARLY_XP_BUMP`); main and side quest XP is ×0.65 (Briar
+  260, Abbey 780, Foundry 2600, Highroad 5850; side quests 115–2080); creatures of Lv ≤ 7 give ×0.65 XP
+  (`CombatEngine.xpScale`, used by `GameEngine.killXp`, which also feeds the "+N XP" float). The quest/curve changes alone
+  left a full Act I at Lv 6, so the Act I creature trim is what lands it at Lv 5 (`aFullActOneEndsAroundLevelFive`).
+  Blighted Hunt XP is unchanged.
+- **Flat damage / HP affixes**: `LootGenerator.coreAffixScale` cuts `FLAT_DAMAGE` and `MAX_HP` rolls (and Set lines) by 30%
+  up to iLvl 12, fading back to ×1 by iLvl 24, on top of `AFFIX_SCALE`.
+- **UI**: the drawer's tab chips take `horizontalPadding`/`fontSize` (8 dp, or 5 dp / 12 sp under 760 dp), and the
+  header subtitle is two texts: "Level N Class · " ellipsizes, the "● gold · ◆ shards" purse never does ("Lv" when
+  compact). The Hero Sheet's Act heading wraps to 2 lines. Passive-web keystone names hang outward (above the top
+  corners, below the bottom ones, aligned toward their side) inside the canvas's `WEB_PAD_Y` 40 dp vertical margin.
 
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest

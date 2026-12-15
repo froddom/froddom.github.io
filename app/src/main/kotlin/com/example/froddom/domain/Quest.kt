@@ -44,7 +44,7 @@ data class QuestState(
     const val REQUIRED_KILLS = 10
     const val TITLE = "Clear the Briar Hollow"
     const val REWARD_GOLD = 150
-    const val REWARD_XP = 400
+    const val REWARD_XP = 260
   }
 }
 
@@ -92,7 +92,7 @@ data class AbbeyQuestState(
     const val TITLE = "Cleanse the Sunken Abbey"
     const val REWARD_GOLD = 300
     const val REWARD_SHARDS = 30
-    const val REWARD_XP = 1200
+    const val REWARD_XP = 780
     const val REWARD_ITEM_LEVEL = 15
   }
 }
@@ -116,11 +116,11 @@ enum class RegionQuest(
 ) {
   FOUNDRY(
     "Stoke Out the Coppermill", "The Coppermill Foundry", 13..18, 14, "foundry constructs", "Foreman Ironwhisker",
-    rewardGold = 550, rewardShards = 45, rewardXp = 4000, rewardItemLevel = 20,
+    rewardGold = 550, rewardShards = 45, rewardXp = 2600, rewardItemLevel = 20,
   ),
   HIGHROAD(
     "Reclaim the King's Highroad", "King's Blighted Highroad", 18..24, 16, "highroad horrors", "High Inquisitor Vane",
-    rewardGold = 900, rewardShards = 70, rewardXp = 9000, rewardItemLevel = 25,
+    rewardGold = 900, rewardShards = 70, rewardXp = 5850, rewardItemLevel = 25,
   ),
   ;
 
