@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -50,14 +51,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.NameGenerator
-import com.example.froddom.domain.QuestStage
-import com.example.froddom.domain.QuestState
-import com.example.froddom.domain.RegionQuest
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
@@ -177,7 +175,7 @@ private fun SlotCard(
       return@Column
     }
     Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-      Portrait(hero.heroClass, Modifier.size(46.dp))
+      Portrait(hero.heroClass, Modifier.size(50.dp), flourishEvery = 5f, phase = slot * 1.3f)
       Spacer(Modifier.width(6.dp))
       Column(Modifier.weight(1f)) {
         Text(
@@ -213,17 +211,12 @@ private fun SlotCard(
 }
 
 private fun slotQuestLine(hero: HeroState): String {
-  val q1 = hero.quest
-  val q2 = hero.abbeyQuest
+  // Session 7: the slot shows where the hero stands in "The Crown of the Hollow King".
+  Chronicle.currentAct(hero)?.let { return it.heading }
   return when {
-    q1.stage != QuestStage.COMPLETE -> "Quest: ${QuestState.TITLE}"
-    q2.stage == QuestStage.NOT_STARTED -> "Briar Hollow cleared ✔"
-    q2.stage != QuestStage.COMPLETE -> "Quest: ${AbbeyQuestState.TITLE}"
-    hero.highroadQuest.stage == QuestStage.COMPLETE -> "All four quests complete ✔"
-    hero.highroadQuest.stage != QuestStage.NOT_STARTED -> "Quest: ${RegionQuest.HIGHROAD.title}"
-    hero.foundryQuest.stage == QuestStage.COMPLETE -> "Coppermill stoked out ✔"
-    hero.foundryQuest.stage != QuestStage.NOT_STARTED -> "Quest: ${RegionQuest.FOUNDRY.title}"
-    else -> "Sunken Abbey cleansed ✔"
+    hero.story.hunt != null -> "Blighted Hunt · Tier ${hero.story.hunt.tier}"
+    hero.story.crownReforged -> "Endgame · ${hero.story.huntsCompleted} Blighted Hunts"
+    else -> "Epilogue · Reforge the Sun-Seed Crown"
   }
 }
 
@@ -317,7 +310,19 @@ private fun ClassCard(c: HeroClass, selected: Boolean, modifier: Modifier, onCli
       .clickable(onClick = onClick).padding(8.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Portrait(c, Modifier.size(64.dp))
+    // Session 7: the full hand-inked hero; the chosen one shows off its action pose.
+    SpriteFigure(
+      SpriteId.of(c), Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x553B5A2E)),
+      feetY = 0.97f, bodyFraction = 0.9f, phase = c.ordinal * 0.7f, flourishEvery = if (selected) 2.2f else 0f, flourishSecs = 0.7f,
+    ) {
+      val r = size.height * 0.27f
+      drawContext.transform.translate(size.width / 2f, size.height * 0.97f)
+      when (c) {
+        HeroClass.PALADIN -> drawCatPaladin(r, Stroke(r * 0.12f))
+        HeroClass.WARLOCK -> drawMoleWarlock(r, Stroke(r * 0.12f), 0f)
+        HeroClass.TEDDY_GUARDIAN -> drawTeddyGuardian(r, Stroke(r * 0.12f), 0f)
+      }
+    }
     Spacer(Modifier.height(4.dp))
     Text(
       c.displayName, color = if (selected) Palette.Gold else Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black,

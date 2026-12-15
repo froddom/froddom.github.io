@@ -35,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -47,6 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.BagSelection
+import com.example.froddom.domain.Chronicle
+import com.example.froddom.domain.CrownShard
+import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
@@ -152,6 +157,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
         DrawerTab.GEAR -> GearTab(vm, hero, canSell = g.zone == Zone.OAKHAVEN_WATCH)
         DrawerTab.PASSIVES -> PassiveTab(vm, hero)
         DrawerTab.QUEST -> QuestTab(hero)
+        DrawerTab.CHRONICLE -> ChronicleTab(hero)
       }
     }
   }
@@ -457,5 +463,121 @@ private fun Objective(text: String, done: Boolean) {
     Text(if (done) "✔" else "○", color = if (done) Palette.Good else Palette.ParchmentDark, fontSize = 16.sp, fontWeight = FontWeight.Black)
     Spacer(Modifier.width(8.dp))
     Text(text, color = if (done) Palette.Good else Palette.Parchment, fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+// =====================================================================================
+// Session 7: the Chronicle / Lore tab
+// =====================================================================================
+
+/** A Cursed Crown Shard: a golden crystal once claimed, an empty ink outline until then. */
+@Composable
+fun ShardIcon(held: Boolean, modifier: Modifier = Modifier) {
+  Canvas(modifier) {
+    val w = size.width
+    val h = size.height
+    val path = Path().apply {
+      moveTo(w * 0.5f, h * 0.04f); lineTo(w * 0.86f, h * 0.38f); lineTo(w * 0.62f, h * 0.96f)
+      lineTo(w * 0.38f, h * 0.96f); lineTo(w * 0.14f, h * 0.38f); close()
+    }
+    if (held) {
+      drawCircle(Palette.Gold.copy(alpha = 0.25f), w * 0.55f, Offset(w / 2f, h / 2f))
+      drawPath(path, Brush.verticalGradient(listOf(Color(0xFFFFF3B0), Palette.Gold, Color(0xFFB8741A))))
+      drawLine(Color(0xFFFFFBE0), Offset(w * 0.5f, h * 0.08f), Offset(w * 0.42f, h * 0.9f), w * 0.04f)
+    } else {
+      drawPath(path, Color(0xFF2A1C10))
+    }
+    drawPath(path, if (held) Palette.Ink else Color(0xFF6B5A40), style = Stroke(w * 0.06f))
+  }
+}
+
+@Composable
+private fun ChronicleTab(hero: HeroState) {
+  val current = Chronicle.currentAct(hero)
+  val shards = Chronicle.shards(hero)
+  Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    SectionBox(Modifier.width(306.dp).fillMaxHeight()) {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        SectionTitle("The Crown of the Hollow King")
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+          CrownShard.entries.forEach { s ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(80.dp)) {
+              ShardIcon(s in shards, Modifier.size(34.dp, 40.dp))
+              Text(
+                s.displayName.removeSuffix(" Crown Shard"), color = if (s in shards) Palette.Gold else Palette.ParchmentDark, fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+              )
+              Text(
+                if (s in shards) "Claimed" else s.keeper, color = Palette.ParchmentDark, fontSize = 9.sp, lineHeight = 11.sp,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+          when {
+            hero.story.crownReforged -> "✦ The Sun-Seed Crown is whole again."
+            Chronicle.canReforge(hero) -> "All three shards! Bring them to Garrick's forge."
+            else -> "Crown Shards: ${shards.size} / ${CrownShard.entries.size}"
+          },
+          color = if (hero.story.crownReforged || Chronicle.canReforge(hero)) Palette.Gold else Palette.Parchment, fontSize = 12.sp,
+          fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+        Objective("First Waystone Key & Vane's orders", Chronicle.waystoneKeyFound(hero))
+        Spacer(Modifier.height(6.dp))
+        StoryAct.entries.forEach { act ->
+          val done = Chronicle.actComplete(hero, act)
+          val now = act == current
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+              if (done) "✔" else if (now) "➤" else "○", color = if (done) Palette.Good else if (now) Palette.Gold else Palette.ParchmentDark,
+              fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(20.dp), maxLines = 1, softWrap = false,
+            )
+            Column {
+              Text(
+                "${act.numeral.removePrefix("Act ")}. ${act.title}", color = if (now) Palette.Gold else if (done) Palette.Good else Palette.Parchment, fontFamily = MedievalFont,
+                fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                "${act.regionName} · ${act.bossName}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+          Spacer(Modifier.height(3.dp))
+        }
+        if (Chronicle.huntsUnlocked(hero)) {
+          Spacer(Modifier.height(4.dp))
+          SectionTitle("Blighted Hunts")
+          val hunt = hero.story.hunt
+          Text(
+            if (hunt == null) "${hero.story.huntsCompleted} completed · see Elder Aldous for the next."
+            else "Tier ${hunt.tier}: ${hunt.region.regionName} (${hunt.kills}/${hunt.requiredKills}${if (hunt.bossSlain) ", boss ✔" else ""})",
+            color = Color(0xFFC9A0FF), fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        SectionTitle("Chronicle of ${hero.profile.name}")
+        Spacer(Modifier.height(4.dp))
+        Chronicle.entries(hero).forEach { entry ->
+          Text(
+            (entry.act?.let { "${it.numeral} · " } ?: "") + (if (entry.unlocked) entry.title else "Sealed chapter"),
+            color = if (entry.unlocked) Palette.Gold else Palette.ParchmentDark, fontFamily = MedievalFont, fontWeight = FontWeight.Bold,
+            fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            if (entry.unlocked) entry.text else "The page is blotted with old ink. Press on to read it.",
+            color = if (entry.unlocked) Palette.Parchment else Color(0xFF7A6A52), fontSize = 12.sp, lineHeight = 15.sp,
+            fontStyle = if (entry.unlocked) FontStyle.Normal else FontStyle.Italic,
+          )
+          Spacer(Modifier.height(7.dp))
+        }
+      }
+    }
   }
 }

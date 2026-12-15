@@ -153,7 +153,8 @@ class NewRegionsTest {
     val relic = g.turnInRegionQuest(RegionQuest.HIGHROAD)!!
     assertEquals(25, relic.itemLevel)
     assertEquals(QuestStage.COMPLETE, g.hero.highroadQuest.stage)
-    assertTrue(elderDialogue(g.hero).contains("Highroad is open"))
+    // Session 7: with all four Acts done the Elder sends the hero to Garrick to reforge the Crown.
+    assertTrue(elderDialogue(g.hero).contains("Garrick's forge"))
   }
 
   @Test fun bothRegionsJoinTheWaystoneNetwork() {

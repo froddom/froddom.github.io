@@ -43,7 +43,7 @@ enum class Screen { LOADING, TITLE, CREATION, GAME }
 
 enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE }
 
-enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest") }
+enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest"), CHRONICLE("Chronicle") }
 
 data class Toast(val text: String, val color: Long = 0xFFF3E3BC, val id: Long)
 
@@ -62,6 +62,8 @@ data class AppState(
   val toasts: List<Toast> = emptyList(),
   val banner: String? = null,
   val bannerId: Long = 0,
+  /** Session 7 Act Intro Banners: the atmospheric line under the Act title (null for plain zone banners). */
+  val bannerSub: String? = null,
 )
 
 /** Everything the HUD overlay shows; rebuilt every frame but only recomposes when it changes. */
@@ -135,6 +137,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   private var toastId = 0L
 
   init {
+    viewModelScope.launch { SpriteBank.load(app) }
     viewModelScope.launch {
       val snap = repo.load() // migrates a single-hero save into Slot 1 on first run
       _state.update { it.copy(screen = Screen.TITLE, slots = snap.slots, stash = snap.stash) }
@@ -270,6 +273,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             toast("Danger: ${e.zone.displayName} is Lv ${e.zone.levels.first}+. You are Lv ${g.hero.level}.", 0xFFE0453A)
           }
         }
+        is GameEvent.ActIntro -> showBanner(e.act.heading, e.act.intro)
         is GameEvent.Toast -> toast(e.text)
         is GameEvent.LootPicked -> toast("Picked up ${e.item.name}", e.item.rarity.color)
         is GameEvent.OpenNpc -> {
@@ -375,6 +379,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 
+  // ---------------------------------------------------------------- Session 7 story
+
+  fun reforgeCrown() {
+    val crown = engine?.reforgeCrown() ?: return
+    toast("The Sun-Seed Crown is whole again!", 0xFFFFC53D)
+    toast("Reward: ${crown.name}", crown.rarity.color)
+    toast("Elder Aldous has Blighted Hunts for you.", 0xFFB98CFF)
+  }
+
+  fun acceptHunt() {
+    val hunt = engine?.acceptHunt() ?: return
+    toast("Blighted Hunt (tier ${hunt.tier}): ${hunt.region.regionName}", 0xFFB98CFF)
+  }
+
+  fun turnInHunt() {
+    val (hunt, reward) = engine?.turnInHunt() ?: return
+    toast("Hunt complete! +${hunt.rewardGold} gold, +${hunt.rewardShards} shards, +${hunt.rewardXp} XP, ${hunt.rewardOrbs} orbs", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
   fun salvage(item: Item) {
     val shards = engine?.salvage(item) ?: 0
     if (shards > 0) toast("Salvaged ${item.name}: +$shards Forge Shards", 0xFFC89BFF)
@@ -449,7 +473,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
   }
 
-  private fun showBanner(text: String) = _state.update { it.copy(banner = text, bannerId = it.bannerId + 1) }
+  private fun showBanner(text: String, sub: String? = null) =
+    _state.update { it.copy(banner = text, bannerSub = sub, bannerId = it.bannerId + 1) }
 
   fun saveNow() {
     val g = engine ?: return

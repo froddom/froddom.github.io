@@ -34,7 +34,8 @@ data class QuestState(
       "Keep at it, $heroName. $briarKills of $REQUIRED_KILLS Briar creatures down" +
         (if (grimfangSlain) ", and Grimfang is no more!" else ". Grimfang has dug his Root-Den under the thorn ring at the far east of the Hollow: step through the portal there.")
     QuestStage.READY_TO_TURN_IN ->
-      "You've done it, $heroName! The Hollow breathes easier already. Take this, with my thanks."
+      "You've done it, $heroName! And what's this you took from the stoat? The First Waystone Key, and orders sealed " +
+        "in violet wax... signed by High Inquisitor Vane. Gods of the oak. The Sun-Seed Crown didn't fail: he broke it. Take this, with my thanks."
     QuestStage.COMPLETE ->
       "Oakhaven sings of $heroName now. Rest by the fire whenever the woods grow dark again."
   }
@@ -73,15 +74,15 @@ data class AbbeyQuestState(
 
   fun elderDialogue(heroName: String): String = when (stage) {
     QuestStage.NOT_STARTED ->
-      "The Hollow is quiet, $heroName, but something older stirs. North-east, past the Watch road, the " +
-        "Sunken Abbey has woken: rat-knights in rusted mail, wraiths of candle-smoke, and stone gargoyles " +
+      "Vane's orders speak of three Cursed Shards of the Sun-Seed Crown, hidden where the Hollow King's servants keep watch. " +
+        "The first lies in the Sunken Abbey, north-east past the Watch road; your Waystone Key breaks its thorn-seal. The Abbey has woken: rat-knights in rusted mail, wraiths of candle-smoke, and stone gargoyles " +
         "that should never move. Their master is Abbot Hollowbone. Put down $REQUIRED_KILLS of his crypt-kin " +
         "and the Abbot himself. Mind you, it's no place for anyone under level 8."
     QuestStage.ACTIVE ->
       "$cryptKills of $REQUIRED_KILLS crypt creatures destroyed" +
         (if (abbotSlain) ", and the Abbot's bones are dust. Well done!" else ". Hollowbone waits in the Ossuary Sanctum, through the portal in the deepest hall east of the pillared nave. Watch the ground: his bone-nova and shadow-slam glow before they strike.")
     QuestStage.READY_TO_TURN_IN ->
-      "The bells of the Sunken Abbey have fallen silent at last. Here, $heroName: gold, shards for Garrick's forge, and a Relic from our oldest vault."
+      "The bells of the Sunken Abbey have fallen silent, and you carry the First Crown Shard. Keep it close, $heroName. Here: gold, shards for Garrick's forge, and a Relic from our oldest vault."
     QuestStage.COMPLETE ->
       "Two shadows lifted from Froddom, $heroName. The Watch will remember."
   }
@@ -129,18 +130,19 @@ enum class RegionQuest(
         "The Abbey's bells are quiet, $heroName, but listen: hammering, under the hall where the Abbot fell. " +
           "The old Coppermill Foundry has fired its furnaces again. Clockwork rat-sappers, living cinders and " +
           "brass automatons, all driven by Foreman Ironwhisker. Break $requiredKills of his $creatureNoun and the " +
-          "Foreman himself. The sluice-gate is in the Abbot's hall. It's no place for anyone under level ${areaLevels.first}."
+          "Foreman himself, wreck the war-engines he builds for Vane, and take the Second Crown Shard that feeds his furnace. The sluice-gate is in the Abbot's hall. It's no place for anyone under level ${areaLevels.first}."
       HIGHROAD ->
         "Past the Foundry's far gallery runs the King's Highroad, the old royal causeway, and it has turned. " +
           "Blighted hedge-knights hold the toll-gates, owl-magi curse the milestones, and dread badgers dig " +
-          "under the road. High Inquisitor Vane rules them from his Court. Put down $requiredKills $creatureNoun and Vane. " +
+          "under the road. High Inquisitor Vane rules them from his Court, and he holds the Final Crown Shard. Put down $requiredKills $creatureNoun and Vane. " +
           "Only heroes of level ${areaLevels.first} and up should try."
     }
     QuestStage.ACTIVE ->
       "${state.kills} of $requiredKills $creatureNoun destroyed" +
         (if (state.bossSlain) ", and $bossName is beaten! Come back when the count is done." else ". $bossName waits behind the Boss Lair portal at the far end of $regionName.")
     QuestStage.READY_TO_TURN_IN ->
-      "$regionName is ours again, $heroName. Gold, shards for Garrick, and a Relic fit for a legend: take them."
+      "$regionName is ours again, $heroName, and the ${if (this == FOUNDRY) "Second" else "Final"} Crown Shard with it. " +
+        "Gold, shards for Garrick, and a Relic fit for a legend: take them."
     QuestStage.COMPLETE -> when (this) {
       FOUNDRY -> "The Coppermill is cold and quiet. Froddom owes you, $heroName."
       HIGHROAD -> "The King's Highroad is open again, $heroName. Every road in Froddom will carry your name."
@@ -184,7 +186,8 @@ fun elderDialogue(hero: HeroState): String {
     hero.quest.stage != QuestStage.COMPLETE -> hero.quest.elderDialogue(name)
     hero.abbeyQuest.stage != QuestStage.COMPLETE -> hero.abbeyQuest.elderDialogue(name)
     hero.foundryQuest.stage != QuestStage.COMPLETE -> RegionQuest.FOUNDRY.dialogue(hero.foundryQuest, name)
-    else -> RegionQuest.HIGHROAD.dialogue(hero.highroadQuest, name)
+    hero.highroadQuest.stage != QuestStage.COMPLETE -> RegionQuest.HIGHROAD.dialogue(hero.highroadQuest, name)
+    else -> Chronicle.epilogueDialogue(hero)
   }
 }
 

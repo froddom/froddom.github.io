@@ -14,7 +14,8 @@ package com.example.froddom.domain
  *
  * Session 2 added keys to v1 without a version bump (`shards=`, `quest2=`), and Session 3 added
  * `orbs=`, `waystones=`, a 12th stat (Block Chance) and an 8th item field (the base name). Session 4
- * added `quest3=` / `quest4=` and a 9th item field (temper rank): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * added `quest3=` / `quest4=` and a 9th item field (temper rank); Session 7 added `story=` (Act intros
+ * seen as a bitmask, Crown reforged, hunts completed) and `hunt=` (the running Blighted Hunt): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
@@ -37,6 +38,8 @@ object SaveCodec {
     appendLine("waystones=${Waystone.encode(s.waystones)}")
     appendLine("quest3=${s.foundryQuest.encode()}")
     appendLine("quest4=${s.highroadQuest.encode()}")
+    appendLine("story=${s.story.encode()}")
+    s.story.hunt?.let { appendLine("hunt=${it.encode()}") }
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
   }
@@ -84,6 +87,7 @@ object SaveCodec {
       waystones = Waystone.decode(kv["waystones"]),
       foundryQuest = RegionQuestState.decode(kv["quest3"]),
       highroadQuest = RegionQuestState.decode(kv["quest4"]),
+      story = StoryState.decode(kv["story"], kv["hunt"]),
     )
   }.getOrNull()
 

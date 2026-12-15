@@ -23,6 +23,8 @@ data class HeroState(
   /** Session 4: quests 3 (the Coppermill Foundry) and 4 (King's Blighted Highroad). */
   val foundryQuest: RegionQuestState = RegionQuestState(),
   val highroadQuest: RegionQuestState = RegionQuestState(),
+  /** Session 7: "The Crown of the Hollow King": Act intros seen, the reforged Crown, Blighted Hunts. */
+  val story: StoryState = StoryState(),
 ) {
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)

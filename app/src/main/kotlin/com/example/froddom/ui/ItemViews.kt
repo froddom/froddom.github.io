@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.HeroState
@@ -303,8 +304,26 @@ fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
     add("Physical Reduction:" to "$reduction%")
   }
   Column(modifier) {
-    Text("Hero Sheet", color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, maxLines = 1, softWrap = false)
-    Spacer(Modifier.height(2.dp))
+    // Session 7: the hero's hand-inked portrait, breathing with a flourish now and then.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      SpriteFigure(
+        SpriteId.of(hero.heroClass), Modifier.size(64.dp, 78.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x443B5A2E)),
+        feetY = 0.97f, bodyFraction = 0.9f, flourishEvery = 3.5f, flourishSecs = 0.6f,
+      )
+      Spacer(Modifier.width(8.dp))
+      Column {
+        Text("Hero Sheet", color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, maxLines = 1, softWrap = false)
+        Text(
+          "Lv ${hero.level} ${hero.heroClass.displayName}", color = Palette.Parchment, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+          maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          Chronicle.currentAct(hero)?.heading ?: "The Crown remade", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
+          maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+    Spacer(Modifier.height(4.dp))
     rows.forEach { (k, v) ->
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(k, color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)

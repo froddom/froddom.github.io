@@ -101,6 +101,10 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
   var lungeDir: Vec2 = Vec2.ZERO
   var lungeHit = false
   var animTime = 0f
+  /** Session 7 sprites: seconds since its last attack landed (the action frame holds 0.22 s). */
+  var sinceAction = 99f
+  /** Session 7 sprites: did it move last frame (drives the 2-frame walk)? */
+  var moving = false
   var returnTimer = 0f
   /**
    * Session 6 leash regen: seconds since this creature disengaged (went home) or was last hit. It only

@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.BagSelection
+import com.example.froddom.domain.Chronicle
+import com.example.froddom.domain.CrownShard
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.ForgeAction
@@ -63,11 +67,22 @@ import com.example.froddom.ui.theme.Palette
 
 @Composable
 private fun NpcPortrait(kind: NpcKind, modifier: Modifier) {
-  Canvas(modifier.clip(CircleShape).background(Color(0xFF3B5A2E)).border(3.dp, Palette.Gold, CircleShape)) {
+  val framed = modifier.clip(CircleShape).background(Color(0xFF3B5A2E)).border(3.dp, Palette.Gold, CircleShape)
+  val vector: DrawScope.() -> Unit = {
     val u = size.minDimension * 0.6f
     val feetY = if (kind == NpcKind.ELDER) size.height * 0.5f + u * 0.75f else size.height * 0.5f + u * 0.55f
     drawNpc(kind, Offset(size.width / 2f, feetY), u, Stroke(u * 0.05f), 0f)
   }
+  val sprite = SpriteId.of(kind)
+  if (sprite == null) {
+    Canvas(framed, onDraw = vector)
+    return
+  }
+  // Session 7: the hand-inked NPC, greeting (its action frame) every few seconds while the dialog is open.
+  SpriteFigure(
+    sprite, framed, feetY = 1.38f, bodyFraction = 1.3f, feetX = if (kind == NpcKind.ELDER) 0.56f else 0.5f, flourishEvery = 3.2f,
+    flourishSecs = 0.8f, fallback = vector,
+  )
 }
 
 @Composable
@@ -90,10 +105,18 @@ fun ElderDialog(vm: GameViewModel) {
       NpcPortrait(NpcKind.ELDER, Modifier.size(92.dp))
       Spacer(Modifier.width(12.dp))
       Column(Modifier.weight(1f)) {
-        Text(
-          "Elder Badger Aldous", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp, color = Palette.Leather,
-          maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.Bottom) {
+          Text(
+            "Elder Badger Aldous", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp, color = Palette.Leather,
+            maxLines = 1, softWrap = false,
+          )
+          Spacer(Modifier.width(10.dp))
+          // Session 7: which Act of "The Crown of the Hollow King" the hero is in.
+          Text(
+            Chronicle.elderHeading(hero), fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Palette.Ember,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+          )
+        }
         Spacer(Modifier.height(4.dp))
         Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
           Text(elderDialogue(hero), color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp, fontFamily = MedievalFont)
@@ -109,6 +132,17 @@ fun ElderDialog(vm: GameViewModel) {
               ParchmentButton("Accept: ${AbbeyQuestState.TITLE}", { vm.acceptAbbeyQuest(); vm.closeModal() }, primary = true)
             a.stage == QuestStage.READY_TO_TURN_IN ->
               ParchmentButton("Turn in: ${AbbeyQuestState.TITLE}", { vm.turnInAbbeyQuest(); vm.closeModal() }, primary = true)
+            hero.highroadQuest.stage == QuestStage.COMPLETE -> {
+              // Session 7 endgame: Blighted Hunts once Garrick has reforged the Sun-Seed Crown.
+              val hunt = hero.story.hunt
+              when {
+                !Chronicle.huntsUnlocked(hero) -> Unit
+                hunt == null -> ParchmentButton(
+                  "Begin Blighted Hunt · Tier ${hero.story.huntsCompleted + 1}", { vm.acceptHunt(); vm.closeModal() }, primary = true,
+                )
+                hunt.complete -> ParchmentButton("Claim the hunt's bounty", { vm.turnInHunt(); vm.closeModal() }, primary = true)
+              }
+            }
             else -> RegionQuest.entries.firstOrNull { rq ->
               val st = hero.regionQuest(rq).stage
               st == QuestStage.READY_TO_TURN_IN || (st == QuestStage.NOT_STARTED && hero.regionQuestOffered(rq))
@@ -336,6 +370,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
   val hero = g.hero
   var selectedId by remember { mutableStateOf<Long?>(null) }
   var bench by remember { mutableStateOf(false) }
+  var crownTab by remember { mutableStateOf(false) }
   val selected = selectedId?.let { hero.findItem(it) }
   val worn = selected != null && hero.bag.none { it.id == selected.id }
   ModalFrame {
@@ -361,7 +396,15 @@ fun BlacksmithDialog(vm: GameViewModel) {
       }
       SectionBox(Modifier.width(210.dp).fillMaxHeight()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-          if (selected == null && bench) {
+          if (selected == null && crownTab) {
+            SectionTitle("Sun-Seed Fire")
+            Text(
+              "The Sun-Seed Crown kept the Hollow King asleep until Vane split it into three Cursed Shards. Claim them from " +
+                "Abbot Hollowbone, Foreman Ironwhisker and Vane himself, and Garrick's forge can weld them back into the Crown " +
+                "(an iLvl ${Chronicle.CROWN_ITEM_LEVEL} Relic helm). A whole Crown opens Elder Aldous's Blighted Hunts.",
+              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
+            )
+          } else if (selected == null && bench) {
             SectionTitle("The Orb Bench")
             Text(
               "Slot an item, then slam orbs into it one at a time. Hunt high item-level Normal bases (Tier 3 from iLvl 11): " +
@@ -385,10 +428,15 @@ fun BlacksmithDialog(vm: GameViewModel) {
       }
       SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          TabChip("🔨 Anvil", !bench) { bench = false }
-          TabChip("✦ Orb Bench", bench) { bench = true }
+          TabChip("🔨 Anvil", !bench && !crownTab) { bench = false; crownTab = false }
+          TabChip("✦ Orbs", bench && !crownTab) { bench = true; crownTab = false }
+          TabChip("👑", crownTab) { crownTab = true }
         }
         Spacer(Modifier.height(5.dp))
+        if (crownTab) {
+          CrownForge(hero, onReforge = vm::reforgeCrown)
+          return@SectionBox
+        }
         if (bench) {
           Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CraftOrb.entries.forEach { orb ->
@@ -594,4 +642,34 @@ fun WaystoneDialog(vm: GameViewModel) {
       }
     }
   }
+}
+
+/**
+ * Session 7: Garrick's Sun-Seed fire. Shows the three Cursed Crown Shards and, once all are held,
+ * reforges the Sun-Seed Crown (a Relic helm) and opens the Blighted Hunts.
+ */
+@Composable
+private fun ColumnScope.CrownForge(hero: HeroState, onReforge: () -> Unit) {
+  val shards = Chronicle.shards(hero)
+  Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+    SectionTitle("The Sun-Seed Crown")
+    Spacer(Modifier.height(4.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+      CrownShard.entries.forEach { s -> ShardIcon(s in shards, Modifier.size(40.dp, 46.dp)) }
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(
+      when {
+        hero.story.crownReforged -> "\"She sings on your brow, doesn't she? Now go burn the blight out, hunt by hunt.\""
+        Chronicle.canReforge(hero) -> "\"All three shards... Stand back. Only Sun-Seed fire welds a curse this deep.\""
+        else -> "\"Vane split the Crown three ways. Bring me every shard (${shards.size}/${CrownShard.entries.size}) and I'll make it whole.\""
+      },
+      color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
+    )
+  }
+  Spacer(Modifier.height(5.dp))
+  ParchmentButton(
+    if (hero.story.crownReforged) "Crown reforged ✦" else "Reforge the Crown", onReforge, Modifier.fillMaxWidth(),
+    primary = true, enabled = Chronicle.canReforge(hero),
+  )
 }

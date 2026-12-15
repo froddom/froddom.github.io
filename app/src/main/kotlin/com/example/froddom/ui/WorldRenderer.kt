@@ -17,6 +17,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.engine.AiState
@@ -33,6 +34,9 @@ import com.example.froddom.engine.Npc
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.Obstacle
 import com.example.froddom.engine.ShrineKind
+import com.example.froddom.engine.SpriteAnimation
+import com.example.froddom.engine.SpriteMotion
+import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.ObstacleKind
 import com.example.froddom.engine.ProjectileKind
 import com.example.froddom.engine.Telegraph
@@ -172,22 +176,27 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer) {
   val q3 = g.hero.foundryQuest.stage
   val q4 = g.hero.highroadQuest.stage
   fun waiting(st: QuestStage) = st == QuestStage.NOT_STARTED || st == QuestStage.READY_TO_TURN_IN
+  val hunt = g.hero.story.hunt
   val questMarker = waiting(q1) || (q1 == QuestStage.COMPLETE && waiting(q2)) ||
-    (q2 == QuestStage.COMPLETE && waiting(q3)) || (q3 == QuestStage.COMPLETE && waiting(q4))
+    (q2 == QuestStage.COMPLETE && waiting(q3)) || (q3 == QuestStage.COMPLETE && waiting(q4)) ||
+    (Chronicle.huntsUnlocked(g.hero) && (hunt == null || hunt.complete))
   val cryptOpen = g.hero.cryptUnlocked
   val bodies = ArrayList<Pair<Float, DrawScope.() -> Unit>>(128)
   for (o in g.world.obstacles) if (cam.visible(o.pos)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos) }
   for (b in g.world.breakables) if (!b.broken && cam.visible(b.pos)) bodies += b.pos.y to { drawBreakable(b, cam.s(b.pos), u, ink) }
-  for (n in g.world.npcs) {
+  for ((idx, n) in g.world.npcs.withIndex()) {
     if (!cam.visible(n.pos)) continue
     val active = npcActive(g, n)
     val variant = if (n.kind == NpcKind.SHRINE) n.variant else n.id
-    bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, questMarker, cryptOpen, active, variant) }
+    val greet = g.npcGreet[idx] ?: 99f
+    // Town folk turn to face the hero when they are near.
+    val faceRight = if (g.pos.dist(n.pos) < 7f) g.pos.x >= n.pos.x else true
+    bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, questMarker, cryptOpen, active, variant, greet, faceRight) }
   }
   if (!inCrypt && cam.visible(Vec2(g.world.campfire.x, g.world.hub.top))) {
     bodies += (g.world.hub.top + 0.3f) to { drawNorthGateArch(g.world, cam, ink) }
   }
-  for (e in g.enemies) if (e.alive && cam.visible(e.pos)) bodies += e.pos.y to { drawEnemy(e, cam, ink) }
+  for (e in g.enemies) if (e.alive && cam.visible(e.pos)) bodies += e.pos.y to { drawEnemy(e, cam, ink, g.isHunted(e)) }
   if (!g.heroDead) bodies += g.pos.y to { drawHero(g, cam, ink) }
   bodies.sortBy { it.first }
   bodies.forEach { it.second(this) }
@@ -612,8 +621,17 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
 
 fun DrawScope.drawNpc(
   kind: NpcKind, c: Offset, u: Float, ink: Stroke, time: Float, questMarker: Boolean = false, cryptOpen: Boolean = true,
-  active: Boolean = true, variant: Int = 0,
+  active: Boolean = true, variant: Int = 0, greet: Float = 99f, faceRight: Boolean = true,
 ) {
+  // Session 7: the hand-inked town folk (Garrick keeps his vector anvil, see drawGarrick).
+  val sprite = SpriteId.of(kind)
+  if (sprite != null && kind != NpcKind.BLACKSMITH && SpriteBank.has(sprite)) {
+    shadow(c, u * 0.45f)
+    val f = SpriteAnimation.frame(SpriteMotion(time, moving = false, facingRight = faceRight, sinceAction = greet, phase = sprite.ordinal * 0.37f))
+    drawSprite(sprite, f, c, u)
+    if (questMarker && kind == NpcKind.ELDER) drawQuestMarker(c + Offset(0f, -u * (sprite.heightTiles + 0.25f) + sin(time * 3f) * u * 0.08f), u)
+    return
+  }
   when (kind) {
     NpcKind.WAYSTONE -> drawWaystone(c, u, ink, time, active)
     NpcKind.TREASURE_CHEST -> drawTreasureChest(c, u, ink, time, opened = !active)
@@ -621,7 +639,7 @@ fun DrawScope.drawNpc(
     NpcKind.LAIR_EXIT -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = false)
     NpcKind.TOWN_PORTAL -> drawTownPortal(c, u, ink, time)
     NpcKind.STASH -> drawStashChest(c, u, ink, time)
-    NpcKind.BLACKSMITH -> drawGarrick(c, u, ink, time)
+    NpcKind.BLACKSMITH -> drawGarrick(c, u, ink, time, greet)
     NpcKind.CRYPT_ENTRANCE -> drawCryptDoor(c, u, ink, time, cryptOpen)
     NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT -> drawCryptStairs(c, u, ink, time)
     NpcKind.FOUNDRY_GATE -> drawRegionGate(c, u, ink, time, foundry = true, open = active)
@@ -705,7 +723,7 @@ private fun DrawScope.drawQuestMarker(c: Offset, u: Float) {
   drawCircle(Palette.Ink, u * 0.07f, c + Offset(0f, u * 0.13f), style = Stroke(u * 0.03f))
 }
 
-private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke) {
+private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke, hunted: Boolean = false) {
   val u = cam.unit
   val c = cam.s(e.pos)
   val r = e.type.radius * u
@@ -714,6 +732,8 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke) {
   val bob = if (moving) abs(sin(e.animTime * 12f)) * u * 0.06f else 0f
   val squash = if (e.state == AiState.WINDUP) 1f - 0.12f * sin(e.animTime * 30f) else 1f
   shadow(c, r * 1.1f)
+  // Session 7 Blighted Hunt: the hunted region's creatures seep violet blight.
+  if (hunted) drawOval(Color(0x559B3ACF), Offset(c.x - r * 1.5f, c.y - r * 0.6f), Size(r * 3f, r * 1.2f))
   if (e.type == EnemyType.GRIMFANG) drawCircle(Color(0x449BD14A), r * (1.8f + 0.1f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.3f))
   if (e.type == EnemyType.ABBOT_HOLLOWBONE) drawCircle(Color(0x449B5ACF), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   if (e.type == EnemyType.FOREMAN_IRONWHISKER) drawCircle(Color(0x44FF8A2A), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
@@ -725,7 +745,18 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke) {
     drawOval(aura, Offset(c.x - r * 1.6f * pulse, c.y - r * 0.7f * pulse), Size(r * 3.2f * pulse, r * 1.4f * pulse), style = Stroke(u * 0.05f))
     drawCircle(aura.copy(alpha = 0.16f), r * 1.7f, c + Offset(0f, -r * 0.7f))
   }
-  translate(c.x, c.y - bob) {
+  val sprite = SpriteId.of(e.type)
+  // Dormant gargoyles hold still as statues: no breathing until something wakes them.
+  val dormant = e.type == EnemyType.STONE_GARGOYLE && e.state == AiState.IDLE
+  val motion = SpriteMotion(
+    time = if (dormant) 0f else e.animTime, moving = e.moving, facingRight = right, sinceAction = e.sinceAction,
+    telegraphing = e.state == AiState.WINDUP, hitFlash = e.hitFlash, phase = (e.id % 7) * 0.23f,
+  )
+  val sizeMul = when (e.rank) { MonsterRank.RARE -> 1.18f; MonsterRank.MAGIC -> 1.08f; else -> 1f }
+  val flashColor = if (e.type.isBoss || e.isChampion) Palette.Gold else Color.White
+  if (sprite != null && drawSprite(sprite, SpriteAnimation.frame(motion), c, u, sizeMul, flashColor)) {
+    // drawn as a sprite
+  } else translate(c.x, c.y - bob) {
     scale(if (right) 1f else -1f, squash, pivot = Offset.Zero) {
       when (e.type) {
         EnemyType.BRIAR_RAT -> drawRat(r, ink, e.animTime)
@@ -747,20 +778,21 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke) {
       }
     }
   }
-  if (e.hitFlash > 0f) drawCircle(Color.White.copy(alpha = 0.5f), r * 1.1f, c + Offset(0f, -r * 0.5f))
+  if (e.hitFlash > 0f && (sprite == null || !SpriteBank.has(sprite))) drawCircle(Color.White.copy(alpha = 0.5f), r * 1.1f, c + Offset(0f, -r * 0.5f))
+  val top = if (sprite != null && SpriteBank.has(sprite)) u * sprite.heightTiles * sizeMul else r * 2.3f
   if (e.stunTimer > 0f) {
     for (i in 0 until 3) {
       val a = e.animTime * 5f + i * 2.1f
-      drawCircle(Palette.Gold, u * 0.07f, c + Offset(cos(a) * r * 0.8f, -r * 2.0f + sin(a) * r * 0.25f))
+      drawCircle(Palette.Gold, u * 0.07f, c + Offset(cos(a) * r * 0.8f, -top + sin(a) * r * 0.25f))
     }
   }
   if (e.slowTimer > 0f) drawCircle(Color(0x6640A040), r * 1.2f, c, style = Stroke(u * 0.05f))
   if (!e.type.isBoss && (e.hp < e.maxHp || e.isChampion)) {
     val w = u * (if (e.rank == MonsterRank.RARE) 1.3f else 0.9f)
-    val top = Offset(c.x - w / 2f, c.y - r * 2.4f - u * 0.1f)
-    drawRect(Palette.Ink, top - Offset(2f, 2f), Size(w + 4f, u * 0.12f + 4f))
-    drawRect(Color(0xFF5A1010), top, Size(w, u * 0.12f))
-    drawRect(if (e.isChampion) Color(e.rank.color) else Palette.Blood, top, Size(w * (e.hp / e.maxHp), u * 0.12f))
+    val bar = Offset(c.x - w / 2f, c.y - maxOf(top, r * 2.4f) - u * 0.1f)
+    drawRect(Palette.Ink, bar - Offset(2f, 2f), Size(w + 4f, u * 0.12f + 4f))
+    drawRect(Color(0xFF5A1010), bar, Size(w, u * 0.12f))
+    drawRect(if (e.isChampion) Color(e.rank.color) else Palette.Blood, bar, Size(w * (e.hp / e.maxHp), u * 0.12f))
   }
 }
 
@@ -833,7 +865,7 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
   val leap = g.leapProgress
   val bob = when {
     leap != null -> sin(leap * PI.toFloat()) * u * 1.3f
-    g.walking -> abs(sin(g.time * 13f)) * u * 0.07f
+    g.walking && !SpriteBank.has(SpriteId.of(g.hero.heroClass)) -> abs(sin(g.time * 13f)) * u * 0.07f
     else -> 0f
   }
   shadow(c, r * (if (leap != null) 0.9f else 1.2f))
@@ -864,7 +896,17 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
       drawLine(Color(0xFFE8752A), tc + dir * (r * 1.9f), tc + dir * (r * 2.6f), u * 0.06f, StrokeCap.Round)
     }
   }
-  translate(c.x, c.y - bob) {
+  val spinning = g.cycloneTimer > 0f
+  val motion = SpriteMotion(
+    time = g.time, moving = g.walking && leap == null,
+    // Fluff Cyclone: the bear whirls, flipping side to side 12 times a second in his swing pose.
+    facingRight = if (spinning) floor(g.time * 12f).toInt() % 2 == 0 else right,
+    sinceAction = if (spinning || leap != null) 0.06f else g.sinceAction, hitFlash = g.hurtFlash,
+  )
+  val heroFlash = if (g.hero.heroClass == HeroClass.PALADIN) Palette.Gold else Color.White
+  if (drawSprite(SpriteId.of(g.hero.heroClass), SpriteAnimation.frame(motion), c + Offset(0f, -bob), u, flashColor = heroFlash)) {
+    // drawn as a sprite
+  } else translate(c.x, c.y - bob) {
     scale(if (right) 1f else -1f, 1f, pivot = Offset.Zero) {
       when (g.hero.heroClass) {
         HeroClass.PALADIN -> drawCatPaladin(r, ink)
@@ -1601,7 +1643,7 @@ private fun DrawScope.drawStashChest(c: Offset, u: Float, ink: Stroke, time: Flo
 }
 
 /** Master Forge-Badger Garrick: a burly badger in a leather apron, hammering at his anvil. */
-private fun DrawScope.drawGarrick(c: Offset, u: Float, ink: Stroke, time: Float) {
+private fun DrawScope.drawGarrick(c: Offset, u: Float, ink: Stroke, time: Float, greet: Float = 99f) {
   // Anvil on his left
   val a = c + Offset(-u * 0.95f, 0f)
   shadow(a, u * 0.45f)
@@ -1623,6 +1665,14 @@ private fun DrawScope.drawGarrick(c: Offset, u: Float, ink: Stroke, time: Float)
       val d = u * (0.2f + cycle * 2.5f)
       drawCircle(Color(0xFFFFD34A).copy(alpha = 1f - cycle / 0.15f), u * 0.04f, Offset(a.x, a.y - u * 0.8f) + Offset(cos(ang), sin(ang)) * d)
     }
+  }
+  if (SpriteBank.has(SpriteId.GARRICK)) {
+    // Session 7 sprite: the hammer comes down on the anvil once per 1.2 s cycle (action frame through the strike).
+    shadow(c, u * 0.5f)
+    val striking = cycle > 0.82f || cycle < 0.08f
+    val f = SpriteAnimation.frame(SpriteMotion(time, moving = false, facingRight = true, sinceAction = if (striking) 0.08f else greet))
+    drawSprite(SpriteId.GARRICK, if (striking) f.copy(pose = SpritePose.ACTION) else f, c, u)
+    return
   }
   shadow(c, u * 0.5f)
   val body = c + Offset(0f, -u * 0.5f)

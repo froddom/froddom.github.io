@@ -45,6 +45,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,7 +108,7 @@ fun GameScreen(vm: GameViewModel) {
       Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
     }
 
-    ZoneBanner(state.banner, state.bannerId, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
+    ZoneBanner(state.banner, state.bannerSub, state.bannerId, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
 
     if (vm.hud.dead) {
       Box(Modifier.fillMaxSize().background(Color(0x99300000)), contentAlignment = Alignment.Center) {
@@ -174,8 +177,12 @@ fun StatBar(value: Int, max: Int, color: Color, label: String?, heightDp: Int, m
 }
 
 @Composable
-fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier) {
-  Canvas(modifier.clip(CircleShape).background(Color(0xFF3B5A2E)).border(2.dp, Palette.Gold, CircleShape)) {
+fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier, flourishEvery: Float = 0f, phase: Float = 0f, forceAction: Boolean = false) {
+  // Session 7: the hand-inked sprite, framed head-and-shoulders and breathing; vector art until it loads.
+  SpriteFigure(
+    SpriteId.of(heroClass), modifier.clip(CircleShape).background(Color(0xFF3B5A2E)).border(2.dp, Palette.Gold, CircleShape),
+    feetY = 1.5f, bodyFraction = 1.42f, feetX = 0.47f, phase = phase, flourishEvery = flourishEvery, forceAction = forceAction,
+  ) {
     val r = size.minDimension * 0.22f
     val ink = Stroke(r * 0.12f)
     drawContext.transform.translate(size.width / 2f - r * 0.15f, size.height * 0.5f + r * 2.1f)
@@ -358,17 +365,33 @@ private fun Toasts(toasts: List<Toast>, modifier: Modifier) {
 }
 
 @Composable
-private fun ZoneBanner(text: String?, id: Long, modifier: Modifier) {
+private fun ZoneBanner(text: String?, sub: String?, id: Long, modifier: Modifier) {
   val alpha = remember { Animatable(0f) }
   LaunchedEffect(id) {
     if (text == null) return@LaunchedEffect
     alpha.snapTo(0f)
-    alpha.animateTo(1f, tween(400))
-    delay(1600)
-    alpha.animateTo(0f, tween(700))
+    alpha.animateTo(1f, tween(if (sub != null) 700 else 400))
+    delay(if (sub != null) 3400 else 1600)
+    alpha.animateTo(0f, tween(if (sub != null) 1100 else 700))
   }
-  if (text != null && alpha.value > 0f) {
+  if (text == null || alpha.value <= 0f) return
+  if (sub == null) {
     OutlinedTitle(text, 28, modifier, alpha.value)
+    return
+  }
+  // Session 7 Act Intro Banner: a dark ribbon with the Act title and one atmospheric line.
+  Column(
+    modifier.fillMaxWidth(0.78f).graphicsLayer { this.alpha = alpha.value }
+      .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xCC120A06), Color(0xCC120A06), Color.Transparent)))
+      .padding(vertical = 8.dp, horizontal = 24.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    OutlinedTitle(text, 26)
+    Spacer(Modifier.height(2.dp))
+    Text(
+      sub, color = Palette.Parchment, fontFamily = MedievalFont, fontStyle = FontStyle.Italic, fontSize = 14.sp, lineHeight = 17.sp,
+      textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 

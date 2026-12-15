@@ -168,7 +168,7 @@ class Session6Test {
     listOf(Vec2(1.2f, 0f), Vec2(1.1f, 0.35f), Vec2(1.1f, -0.35f), Vec2(1.6f, 0.1f)).forEachIndexed { i, o -> place(rats[i], spot + o) }
     assertTrue(g.useSkill(SkillSlot.ATTACK))
     assertTrue("all four struck", rats.all { it.hp < it.maxHp })
-    assertEquals(GameEngine.RAGE_PER_SMASH_HIT * GameEngine.RAGE_SMASH_TARGETS, g.rage, 0.01f)
+    assertEquals("Session 7: 3 counted foes give 8 + 5 + 5", GameEngine.smashRage(4), g.rage, 0.01f)
     // Being struck builds more: a flat amount plus a share of the hit's size.
     val before = g.rage
     g.hurtHero(40f, null)
@@ -186,7 +186,7 @@ class Session6Test {
     val g = plainEngine(hero(HeroClass.TEDDY_GUARDIAN, 5))
     val spot = g.toTheHollow()
     val boars = g.enemies.filter { it.type == EnemyType.BRIAR_BOAR }.take(3)
-    repeat(5) {
+    repeat(6) { // Session 7 pacing: 18 Rage per 3-foe swing, so a full bar takes 6 swings (was 5)
       boars.forEachIndexed { i, b -> place(b, spot + Vec2(1.3f, (i - 1) * 0.7f)); b.hp = b.maxHp }
       g.useSkill(SkillSlot.ATTACK)
       g.idle(45)

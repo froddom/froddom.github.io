@@ -1,6 +1,10 @@
 package com.example.froddom.engine
 
 import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.BlightedHunt
+import com.example.froddom.domain.Chronicle
+import com.example.froddom.domain.HuntRegion
+import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.Flask
@@ -29,6 +33,8 @@ import kotlin.random.Random
 sealed interface GameEvent {
   data class LevelUp(val level: Int) : GameEvent
   data class ZoneEntered(val zone: Zone) : GameEvent
+  /** Session 7: the first time the hero walks into the region of the Act in play. */
+  data class ActIntro(val act: StoryAct) : GameEvent
   data class Toast(val text: String) : GameEvent
   data class OpenNpc(val kind: NpcKind) : GameEvent
   data class LootPicked(val item: Item) : GameEvent
@@ -121,6 +127,15 @@ class GameEngine(
     private set
   var walking = false
     private set
+  /** Session 7 sprites: seconds since the hero's last skill (the action frame holds for 0.22 s). */
+  var sinceAction = 99f
+    private set
+  /** Session 7 sprites: hit-flash timer, set whenever a blow lands on the hero. */
+  var hurtFlash = 0f
+    private set
+  /** Session 7: seconds since each town NPC (by index in [World.npcs]) last greeted the hero. */
+  val npcGreet = HashMap<Int, Float>()
+  private val npcInRange = HashSet<Int>()
   var time = 0f
     private set
   val heroDead: Boolean get() = deadTimer > 0f
@@ -261,6 +276,9 @@ class GameEngine(
     manaToastCooldown -= dt
     sinceHurt += dt
     sinceCombat += dt
+    sinceAction += dt
+    hurtFlash = (hurtFlash - dt).coerceAtLeast(0f)
+    greetNpcs(dt)
 
     moveHero(dt, move)
     regen(dt)
@@ -329,16 +347,24 @@ class GameEngine(
     }
     pos = world.resolve(pos, HERO_RADIUS)
     val z = world.zoneAt(pos)
-    if (z != zone) {
-      zone = z
-      events += GameEvent.ZoneEntered(z)
-    }
+    if (z != zone) enterZone(z)
   }
 
   /**
    * Session 6 solid bodies: pushes a hero circle at [p] back out of every live creature (twice, so a
    * ring of them corners the hero). Dashes, leaps and blinks skip this: they are the way out.
    */
+  private fun enterZone(z: Zone) {
+    zone = z
+    events += GameEvent.ZoneEntered(z)
+    actOf(z)?.let { act ->
+      if (Chronicle.shouldIntro(hero, act)) {
+        setHero(Chronicle.markIntro(hero, act))
+        events += GameEvent.ActIntro(act)
+      }
+    }
+  }
+
   private fun blockedByEnemies(p: Vec2): Vec2 {
     var q = p
     repeat(2) {
@@ -415,6 +441,7 @@ class GameEngine(
     }
     cooldowns[slot.ordinal] = cd
     cooldownTotals[slot.ordinal] = cd
+    sinceAction = 0f
     perform(skill)
     return true
   }
@@ -493,7 +520,7 @@ class GameEngine(
             if (e.alive && !e.type.isBoss) e.pos = world.resolve(e.pos + (e.pos - pos).normalized() * SMASH_KNOCKBACK, e.type.radius)
           }
         }
-        gainRage(RAGE_PER_SMASH_HIT * minOf(struck, RAGE_SMASH_TARGETS))
+        gainRage(smashRage(struck))
       }
       Skill.FLUFF_CYCLONE -> {
         // Spends every point of Rage: 30 Rage spins at ×0.97 a pulse, a full 100 at ×1.6.
@@ -920,10 +947,7 @@ class GameEngine(
     hazards.clear()
     effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
     val z = world.zoneAt(pos)
-    if (z != zone) {
-      zone = z
-      events += GameEvent.ZoneEntered(z)
-    }
+    if (z != zone) enterZone(z)
   }
 
   private fun pickUp(drop: LootDrop) {
@@ -1010,6 +1034,57 @@ class GameEngine(
     setHero(next)
     gainXp(q.rewardXp)
     return reward
+  }
+
+  // ---- Session 7: "The Crown of the Hollow King" ----
+
+  /** Garrick welds the three Cursed Shards into the Sun-Seed Crown: a Relic helm, and the Blighted Hunts open. */
+  fun reforgeCrown(): Item? {
+    var next = Chronicle.reforge(hero) ?: return null
+    val crown = loot.roll(itemLevel = Chronicle.CROWN_ITEM_LEVEL, minRarity = Rarity.RELIC, slot = Slot.HEAD).copy(name = Chronicle.CROWN_NAME)
+    next = next.addToBag(crown) ?: next.also { dropItem(crown, pos) }
+    setHero(next)
+    effects += Fx(FxKind.HEAL, pos, 0f, 1.5f, 0.8f)
+    return crown
+  }
+
+  fun acceptHunt(): BlightedHunt? = Chronicle.acceptHunt(hero)?.let { setHero(it); it.story.hunt }
+
+  /** Pays out a finished Blighted Hunt: gold and shards (via [Chronicle.turnInHunt]), XP, orbs and a Rare or Relic. */
+  fun turnInHunt(): Pair<BlightedHunt, Item>? {
+    val hunt = hero.story.hunt?.takeIf { it.complete } ?: return null
+    var next = Chronicle.turnInHunt(hero) ?: return null
+    repeat(hunt.rewardOrbs) { next = next.copy(orbs = next.orbs.add(OrbCrafting.randomOrb(loot))) }
+    val reward = loot.roll(itemLevel = hunt.lootItemLevel, minRarity = if (hunt.rewardRelic) Rarity.RELIC else Rarity.RARE)
+    next = next.addToBag(reward) ?: next.also { dropItem(reward, pos) }
+    setHero(next)
+    gainXp(hunt.rewardXp)
+    return hunt to reward
+  }
+
+  /** The running hunt's blight on [source]'s blows: ×1 unless it lives in the hunted region. */
+  private fun blightOf(source: Enemy?): Float {
+    val hunt = hero.story.hunt ?: return 1f
+    return if (source != null && huntRegionOf(source.type.zone) == hunt.region) hunt.damageTakenMultiplier else 1f
+  }
+
+  private fun huntItemLevel(e: Enemy): Int {
+    val hunt = hero.story.hunt ?: return 0
+    return if (huntRegionOf(e.type.zone) == hunt.region) hunt.lootItemLevel else 0
+  }
+
+  /** Is [e] one of the creatures the running Blighted Hunt wants (the renderer tints them)? */
+  fun isHunted(e: Enemy): Boolean = hero.story.hunt?.region?.let { it == huntRegionOf(e.type.zone) } == true
+
+  /** Town NPCs wave when the hero walks up to them (once per approach). */
+  private fun greetNpcs(dt: Float) {
+    world.npcs.forEachIndexed { i, n ->
+      if (n.kind != NpcKind.ELDER && n.kind != NpcKind.QUARTERMASTER && n.kind != NpcKind.BLACKSMITH) return@forEachIndexed
+      npcGreet[i] = (npcGreet[i] ?: 99f) + dt
+      val near = n.pos.dist(pos) < GREET_RADIUS
+      if (near && npcInRange.add(i)) npcGreet[i] = 0f
+      if (!near) npcInRange.remove(i)
+    }
   }
 
   fun equip(item: Item): Boolean = hero.equip(item)?.let { setHero(it); true } ?: false
@@ -1111,12 +1186,13 @@ class GameEngine(
    */
   fun hurtHero(rawHit: Float, source: Enemy?, level: Int = source?.level ?: 0) {
     if (heroDead) return
-    val raw = rawHit * CombatEngine.gapDamageTaken(level, hero.level)
+    val raw = rawHit * CombatEngine.gapDamageTaken(level, hero.level) * blightOf(source)
     if (invulnTimer > 0f) {
       float("Dodge", pos, FloatKind.INFO)
       return
     }
     sinceCombat = 0f
+    hurtFlash = SpriteAnimation.FLASH_TIME
     gainRage(RAGE_ON_HURT + (RAGE_HURT_SCALE * raw / stats.maxHp.coerceAtLeast(1)).coerceAtMost(RAGE_HURT_CAP))
     if (stats.blockChance > 0 && random.nextInt(100) < stats.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK)) {
       float("Block", pos + Vec2(0f, -0.5f), FloatKind.SHIELD)
@@ -1241,6 +1317,7 @@ class GameEngine(
       }
       else -> next.copy(quest = if (e.type.isBoss) next.quest.onGrimfangSlain() else next.quest.onBriarKill())
     }
+    huntRegionOf(e.type.zone)?.let { next = Chronicle.onKill(next, it, e.type.isBoss) }
     setHero(next)
     gainXp(e.xp)
     val mf = magicFind()
@@ -1269,7 +1346,7 @@ class GameEngine(
       }
       else -> {
         dropChampionLoot(e, mf)
-        if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE) dropItem(loot.roll(itemLevel = lootLevel(e.type, random), magicFind = mf), e.pos)
+        if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE) dropItem(loot.roll(itemLevel = maxOf(lootLevel(e.type, random), huntItemLevel(e)), magicFind = mf), e.pos)
         val deep = e.type.zone != Zone.BRIAR_HOLLOW
         if (random.nextFloat() < 0.5f) {
           val gold = if (deep) e.level + random.nextInt(e.level * 2) else 2 + random.nextInt(8)
@@ -1371,6 +1448,13 @@ class GameEngine(
   private fun heroTargetable(): Boolean = !heroDead && !zone.safe
 
   private fun updateEnemy(e: Enemy, dt: Float) {
+    e.sinceAction += dt
+    val before = e.pos
+    stepEnemy(e, dt)
+    e.moving = e.alive && e.pos.dist(before) > 0.02f * dt
+  }
+
+  private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
       e.respawnTimer -= dt
       if (e.respawnTimer <= 0f && e.home.dist(pos) > 14f) {
@@ -1557,6 +1641,7 @@ class GameEngine(
   private fun resolveAttack(e: Enemy) {
     val kind = e.pendingAttack
     e.pendingAttack = null
+    e.sinceAction = 0f
     e.state = AiState.CHASE
     e.attackTimer = e.type.attackCooldown * (if (e.enraged) 0.75f else 1f) * e.cooldownMultiplier
     val dmg = e.damage
@@ -1722,9 +1807,20 @@ class GameEngine(
     const val SMASH_RADIUS = 1.9f
     val SMASH_ARC = (PI * 0.62).toFloat()
     const val SMASH_KNOCKBACK = 0.6f
+    /** Session 7: Rage for the first foe a Paw-Smash connects with... */
     const val RAGE_PER_SMASH_HIT = 8f
+    /** ...and for each extra foe in the cleave (was another 8): a 3-foe swing gives 18, not 24. */
+    const val RAGE_PER_EXTRA_FOE = 5f
     /** Only this many creatures per Paw-Smash build Rage (up to 24 a swing). */
     const val RAGE_SMASH_TARGETS = 3
+
+    /**
+     * Rage from one Heavy Paw-Smash that struck [struck] foes (Session 7 pacing): 8 for the first, +5
+     * per extra foe, counting at most [RAGE_SMASH_TARGETS]. Big packs fill the bar 25% slower than in
+     * Session 6, so a 30–70 Rage Cyclone is a real choice against saving up for a full 100.
+     */
+    fun smashRage(struck: Int): Float =
+      if (struck <= 0) 0f else RAGE_PER_SMASH_HIT + RAGE_PER_EXTRA_FOE * (minOf(struck, RAGE_SMASH_TARGETS) - 1)
     /** Rage per blow that connects (blocked or shielded too), plus a share of the hit's size. */
     const val RAGE_ON_HURT = 6f
     const val RAGE_HURT_SCALE = 50f
@@ -1803,6 +1899,27 @@ class GameEngine(
      * from one below the creature's level to two above (the Abbey drops iLvl 8–15, the Foundry
      * 13–20, the Highroad 18–25).
      */
+    /** How close the hero must come for a town NPC to wave (Session 7). */
+    const val GREET_RADIUS = 2.6f
+
+    /** The Act each region (and its Boss Lair) belongs to. */
+    fun actOf(z: Zone): StoryAct? = when (z) {
+      Zone.BRIAR_HOLLOW, Zone.ROOT_DEN -> StoryAct.I
+      Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM -> StoryAct.II
+      Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS -> StoryAct.III
+      Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT -> StoryAct.IV
+      Zone.OAKHAVEN_WATCH -> null
+    }
+
+    /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
+    fun huntRegionOf(z: Zone): HuntRegion? = when (actOf(z)) {
+      StoryAct.I -> HuntRegion.BRIAR_HOLLOW
+      StoryAct.II -> HuntRegion.SUNKEN_ABBEY
+      StoryAct.III -> HuntRegion.COPPERMILL
+      StoryAct.IV -> HuntRegion.HIGHROAD
+      null -> null
+    }
+
     fun lootLevel(type: EnemyType, random: Random): Int = when (type.zone) {
       Zone.BRIAR_HOLLOW -> ZONE_ITEM_LEVEL + random.nextInt(3)
       else -> type.level - 1 + random.nextInt(4)
