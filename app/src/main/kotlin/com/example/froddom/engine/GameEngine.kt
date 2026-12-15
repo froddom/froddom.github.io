@@ -196,6 +196,26 @@ class GameEngine(
   val floats = mutableListOf<FloatingText>()
   val drops = mutableListOf<LootDrop>()
   val hazards = mutableListOf<Hazard>()
+
+  // Frame-loop snapshots. A loop that can run gameplay callbacks (hurtHero, damageEnemy -> kill) walks a
+  // copy of its list taken when the loop starts: a kill may append a Molten death nova, a lethal hit
+  // clears projectiles/hazards/wards, and mutating a list mid-iteration throws ConcurrentModificationException.
+  // New entities spawned during the loop are picked up next frame. The buffers are reused, so no per-frame garbage.
+  private val hazardPass = ArrayList<Hazard>()
+  private val projectilePass = ArrayList<Projectile>()
+  private val hexPass = ArrayList<HexField>()
+  private val wardPass = ArrayList<SanctuaryWard>()
+
+  /** Runs [action] over a snapshot of [list] held in [buffer] (see [hazardPass]). */
+  private inline fun <T> forEachSnapshot(list: List<T>, buffer: ArrayList<T>, action: (T) -> Unit) {
+    buffer.clear()
+    buffer.addAll(list)
+    try {
+      for (x in buffer) action(x)
+    } finally {
+      buffer.clear()
+    }
+  }
   /** Treasure chests (by [Npc.id]) opened since the last campfire rest. */
   val openedChests = mutableSetOf<Int>()
   var shopStock: List<Item> = emptyList()
@@ -673,10 +693,10 @@ class GameEngine(
 
   /** Sanctuary Ward: pulses holy damage at creatures inside and lightly heals the hero standing in it. */
   private fun updateWards(dt: Float) {
-    for (w in wards) {
+    forEachSnapshot(wards, wardPass) { w ->
       w.timeLeft -= dt
       w.tickTimer -= dt
-      if (w.tickTimer > 0f) continue
+      if (w.tickTimer > 0f) return@forEachSnapshot
       w.tickTimer = WARD_TICK
       effects += Fx(FxKind.WARD_PULSE, w.pos, 0f, w.radius, WARD_TICK)
       for (e in liveEnemies()) if (w.contains(e.pos, e.type.radius)) damageEnemy(e, Hit(w.tickDamage, false), lifeOnHit = false)
@@ -1422,6 +1442,7 @@ class GameEngine(
     if (hp <= 0f) {
       hp = 0f
       deadTimer = RESPAWN_DELAY
+      projectiles.forEach { it.dead = true } // a projectile loop may be mid-pass (see forEachSnapshot)
       projectiles.clear()
       shield = 0f
       cycloneTimer = 0f
@@ -1870,7 +1891,7 @@ class GameEngine(
   }
 
   private fun updateHazards(dt: Float) {
-    for (h in hazards) {
+    forEachSnapshot(hazards, hazardPass) { h ->
       h.timeLeft -= dt
       when (h.kind) {
         HazardKind.FLAME_TRAIL, HazardKind.SLAG_POOL -> {
@@ -2023,7 +2044,8 @@ class GameEngine(
   }
 
   private fun updateProjectiles(dt: Float) {
-    for (p in projectiles) {
+    forEachSnapshot(projectiles, projectilePass) { p ->
+      if (p.dead) return@forEachSnapshot // cleared mid-loop (the hero fell)
       val step = p.vel * dt
       p.pos += step
       p.range -= step.length
@@ -2032,7 +2054,7 @@ class GameEngine(
       if (p.fromHero) {
         for (b in world.breakables) if (!b.broken && b.pos.dist(p.pos) <= Breakable.RADIUS + p.radius) breakOpen(b)
         for (e in enemies) {
-          if (!e.alive || e.id in p.hitIds) continue
+          if (!e.alive || e.id in p.hitIds || p.dead) continue
           if (e.pos.dist(p.pos) <= e.type.radius + p.radius) {
             p.hitIds += e.id
             damageEnemy(e, Hit(p.damage, p.crit), lifeOnHit = true)
@@ -2047,7 +2069,7 @@ class GameEngine(
   }
 
   private fun updateHexFields(dt: Float) {
-    for (h in hexFields) {
+    forEachSnapshot(hexFields, hexPass) { h ->
       h.timeLeft -= dt
       h.tickTimer -= dt
       val tick = h.tickTimer <= 0f

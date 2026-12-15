@@ -80,6 +80,12 @@ app/src/main/kotlin/com/example/froddom/
 ```
 - **`domain/` and `engine/` have zero Android or Compose imports.** Everything there is unit-testable on the JVM.
   Randomness is always an injected `kotlin.random.Random` (seeded in tests).
+- **Frame loops never iterate a live entity list** when the body can run gameplay callbacks: `hurtHero` (a lethal hit
+  clears projectiles/hazards/wards; Thorns / Bulwark / Ward retaliation call `damageEnemy`) and `kill` (a Molten
+  champion appends a death nova) mutate those lists. `updateHazards` / `updateProjectiles` / `updateHexFields` /
+  `updateWards` walk a frame-start copy via `GameEngine.forEachSnapshot` (reused buffers); entities added mid-pass run
+  next frame, and a hero death marks projectiles `dead` first. Prune with `removeAll` after the loop.
+  `HazardCrashTest` guards it (it threw `ConcurrentModificationException` before).
 - `HeroState` is immutable persistent progress; `GameEngine` owns per-session state (positions, HP, cooldowns,
   enemies) and exposes `hero`, `events` (drained by the ViewModel) and action methods (`useSkill`, `interact`, ...).
 - **State-driven rendering:** `GameViewModel.onFrame` (driven by `withFrameNanos`, main thread) steps the engine,
