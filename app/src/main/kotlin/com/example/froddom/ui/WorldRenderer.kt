@@ -185,6 +185,8 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       val beam = (1f - (d.age / 1.2f).coerceAtMost(1f)) * 0.6f + 0.25f
       drawRect(col.copy(alpha = beam * 0.5f), Offset(c.x - u * 0.08f, c.y - u * 1.6f), Size(u * 0.16f, u * 1.6f))
       drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
+      // Session 14 Loot Filter: the hero's preferred class base wears a pulsing gold star over its beam.
+      if (g.lootHighlighted(d)) drawClassBaseStar(c + Offset(0f, -u * 1.85f), u * 0.26f, g.time + d.id)
     }
   }
 
@@ -2578,4 +2580,20 @@ private fun DrawScope.drawTownPortal(c: Offset, u: Float, ink: Stroke, time: Flo
     lineTo(center.x + u * 0.35f, center.y - u * 1.0f)
   }
   drawPath(roof, Palette.Gold, style = Stroke(u * 0.09f, cap = StrokeCap.Round))
+}
+
+/** Session 14: the Loot Filter's class-base marker, a gold five-point star with a soft pulsing halo. */
+private fun DrawScope.drawClassBaseStar(c: Offset, r: Float, t: Float) {
+  val pulse = 0.75f + 0.25f * kotlin.math.sin(t * 4f)
+  drawCircle(Color(0x66FFC53D), r * 1.9f * pulse, c)
+  val path = Path()
+  for (i in 0 until 10) {
+    val rad = if (i % 2 == 0) r else r * 0.45f
+    val ang = -kotlin.math.PI.toFloat() / 2f + i * kotlin.math.PI.toFloat() / 5f
+    val p = Offset(c.x + rad * kotlin.math.cos(ang), c.y + rad * kotlin.math.sin(ang))
+    if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+  }
+  path.close()
+  drawPath(path, Palette.Gold)
+  drawPath(path, Palette.Ink, style = Stroke(r * 0.16f))
 }

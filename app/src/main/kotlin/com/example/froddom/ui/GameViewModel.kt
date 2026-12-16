@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.froddom.data.HeroRepository
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CraftOrb
+import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroClass
@@ -43,7 +44,8 @@ import kotlinx.coroutines.launch
 
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
-enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT }
+/** Session 14: [LOOT_FILTER] is the Loot Filter pane (from the HUD's 🔍 button or the Bag's filter chip). */
+enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER }
 
 enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest"), CHRONICLE("Chronicle") }
 
@@ -61,6 +63,8 @@ data class AppState(
   val drawerTab: DrawerTab = DrawerTab.GEAR,
   val paused: Boolean = false,
   val exitArmed: Boolean = false,
+  /** Session 14: the Loot Filter pane was opened from the Bag, so closing it reopens the drawer. */
+  val filterFromDrawer: Boolean = false,
   val toasts: List<Toast> = emptyList(),
   val banner: String? = null,
   val bannerId: Long = 0,
@@ -85,6 +89,8 @@ data class HudState(
   val shards: Int = 0,
   val flaskCharges: Int = 3,
   val unspentPoints: Int = 0,
+  /** Session 14: whether the Loot Filter hides anything (the HUD's 🔍 button shows "On"). */
+  val lootFilterOn: Boolean = false,
   val interactLabel: String? = null,
   val zone: Zone = Zone.OAKHAVEN_WATCH,
   val quest: QuestState = QuestState(),
@@ -262,6 +268,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
       shards = h.forgeShards,
       flaskCharges = h.flask.charges,
       unspentPoints = h.unspentPoints,
+      lootFilterOn = h.lootFilter.active,
       interactLabel = g.interaction()?.label,
       zone = g.zone,
       quest = h.quest,
@@ -341,7 +348,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   fun setDrawerTab(tab: DrawerTab) = _state.update { it.copy(drawerTab = tab) }
-  fun closeModal() = _state.update { it.copy(modal = Modal.NONE) }
+  fun closeModal() = _state.update {
+    // Session 14: the Loot Filter pane opened from the Bag goes back to the drawer.
+    if (it.modal == Modal.LOOT_FILTER && it.filterFromDrawer) it.copy(modal = Modal.DRAWER, filterFromDrawer = false)
+    else it.copy(modal = Modal.NONE, filterFromDrawer = false)
+  }
+
+  /** Session 14: opens the Loot Filter pane; [fromDrawer] returns to the Hero & Bag drawer when it closes. */
+  fun openLootFilter(fromDrawer: Boolean = false) {
+    stick = Vec2.ZERO
+    attackHeld = false
+    _state.update { it.copy(modal = Modal.LOOT_FILTER, filterFromDrawer = fromDrawer) }
+  }
 
   fun pause() {
     stick = Vec2.ZERO
@@ -553,9 +571,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     if (orbs.isNotEmpty()) toast("Reward: ${orbs.joinToString(", ") { it.displayName }}", 0xFF7FE6FF)
   }
 
-  fun setHideNormalGear(on: Boolean) {
-    engine?.setHideNormalGear(on)
-    toast(if (on) "Loot filter: Normal (white) gear hidden" else "Loot filter off: all gear shown")
+  /** Session 14: applies a Loot Filter change (saved with the hero; the pane re-reads it via [heroVersion]). */
+  fun setLootFilter(filter: LootFilter) {
+    engine?.setLootFilter(filter)
   }
 
   private fun toast(text: String, color: Long = 0xFFF3E3BC) {

@@ -238,8 +238,8 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
     SectionBox(Modifier.weight(1f).fillMaxHeight()) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { SectionTitle("Bag") }
-        // Session 8 loot filter: white drops stay on the ground unseen (and off the Loot button).
-        FilterChip(if (compact) "Hide Normals" else "Hide Normal Gear", hero.hideNormalGear) { vm.setHideNormalGear(!hero.hideNormalGear) }
+        // Session 14: the Loot Filter pane (replaces Session 8's "Hide Normal Gear" toggle).
+        FilterChip(if (compact) "Filter" else "🔍 Loot Filter", hero.lootFilter.active) { vm.openLootFilter(fromDrawer = true) }
       }
       Spacer(Modifier.height(4.dp))
       BagGrid(hero.bag, (pick as? Pick.Bagged)?.id, { pick = Pick.Bagged(it.id) }, Modifier.fillMaxSize())
@@ -303,6 +303,10 @@ private fun nodeGlyph(n: PassiveNode): String = when (n.bonus.lines().firstOrNul
   StatKind.DAMAGE_REDUCTION -> "DR"
   StatKind.COOLDOWN_REDUCTION -> "CD"
   StatKind.FIND -> "GF"
+  StatKind.HOLY_DAMAGE -> "HD"
+  StatKind.SHADOW_DAMAGE -> "SD"
+  StatKind.HEAVY_HIT -> "HH"
+  StatKind.EVASION -> "EV"
   null -> ""
 }
 

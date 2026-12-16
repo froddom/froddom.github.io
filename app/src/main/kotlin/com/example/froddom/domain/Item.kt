@@ -61,7 +61,15 @@ enum class AffixType(
   TREASURE_FIND(8, 1.2f, { Stats(findPct = it) }, "Gilded", "of the Hoard", unique = true),
   ;
 
+  /**
+   * Session 14: tooltips group affixes PoE-style into Prefixes (raw power: damage, life, mana, armour, leech, the
+   * parody damage / reduction lines) and Suffixes (speed, crit, cooldown, find). Display only: rolls are unchanged.
+   */
+  val isPrefix: Boolean get() = this in PREFIXES
+
   companion object {
+    private val PREFIXES = setOf(FLAT_DAMAGE, MAX_HP, MAX_MANA, ARMOUR, LIFE_ON_HIT, SKILL_DAMAGE, DAMAGE_REDUCTION)
+
     /** Every affix a random roll, Regal or Exalt can pick: the nine pre-Session-13 ones, in their old order. */
     val ROLLABLE: List<AffixType> = entries.filter { !it.unique }
   }

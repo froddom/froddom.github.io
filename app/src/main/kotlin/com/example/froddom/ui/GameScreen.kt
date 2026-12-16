@@ -117,12 +117,12 @@ fun GameScreen(vm: GameViewModel) {
           Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.TopCenter) {
             CenterTracker(hud, Modifier.hud("tracker"), compact = true)
           }
-          TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.hud("buttons"))
+          TopRightButtons(hud, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = true)
         }
       } else {
         HeroPanel(hud, Modifier.align(Alignment.TopStart).hud("hero"))
         CenterTracker(hud, Modifier.align(Alignment.TopCenter).hud("tracker"))
-        TopRightButtons(hud, onBag = { vm.openDrawer() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
+        TopRightButtons(hud, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
       }
       ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
@@ -145,6 +145,7 @@ fun GameScreen(vm: GameViewModel) {
       Modal.BLACKSMITH -> BlacksmithDialog(vm)
       Modal.WAYSTONE -> WaystoneDialog(vm)
       Modal.RIFT -> RiftDialog(vm)
+      Modal.LOOT_FILTER -> LootFilterDialog(vm)
       Modal.NONE -> Unit
     }
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, onResume = vm::resume, onExit = vm::exitToTitle)
@@ -339,15 +340,33 @@ private const val TRACKER_ALPHA = 0.65f
 private val COMPACT_HUD_WIDTH = 720.dp
 
 @Composable
-private fun TopRightButtons(hud: HudState, onBag: () -> Unit, onPause: () -> Unit, modifier: Modifier) {
-  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun TopRightButtons(
+  hud: HudState, onBag: () -> Unit, onFilter: () -> Unit, onPause: () -> Unit, modifier: Modifier, compact: Boolean = false,
+) {
+  val purse = @Composable {
     Box(
-      Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 8.dp, vertical = 6.dp),
+      Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 8.dp, vertical = if (compact) 3.dp else 6.dp),
     ) {
-      PurseText(hud.gold, hud.shards, 14)
+      PurseText(hud.gold, hud.shards, if (compact) 12 else 14)
     }
+  }
+  val buttons = @Composable {
+    // Session 14: the Loot Filter pane, badged "On" while it hides anything.
+    HudIconButton("🔍", if (hud.lootFilterOn) "On" else null, onFilter)
     HudIconButton("🎒", if (hud.unspentPoints > 0) "+${hud.unspentPoints}" else null, onBag)
     HudIconButton("⏸", null, onPause)
+  }
+  if (compact) {
+    // Session 14: on compact phones the purse sits above the three buttons, so the tracker keeps its width.
+    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { buttons() }
+      purse()
+    }
+  } else {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      purse()
+      buttons()
+    }
   }
 }
 

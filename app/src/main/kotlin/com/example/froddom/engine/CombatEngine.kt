@@ -10,6 +10,17 @@ import kotlin.random.Random
 
 data class Hit(val amount: Float, val crit: Boolean)
 
+/**
+ * Session 14: which class-base damage stat a hero hit draws on: the Paladin's holy skills, the Warlock's shadow spells,
+ * the Guardian's cleaves and heavy hits. [PLAIN] (e.g. the Sunbeam Slash strikes) takes none.
+ */
+enum class DamageTag(val bonusPct: (Stats) -> Int) {
+  PLAIN({ 0 }),
+  HOLY({ it.holyDamagePct }),
+  SHADOW({ it.shadowDamagePct }),
+  HEAVY({ it.heavyHitPct }),
+}
+
 /** Pure combat maths, shared by the hero and the creatures. No state; safe to unit test. */
 object CombatEngine {
   const val CRIT_MULTIPLIER = 1.75f
@@ -19,11 +30,11 @@ object CombatEngine {
   const val MAX_BLOCK = 60
 
   /**
-   * One hero hit: (class base + flat damage) × (1 + damage% [+ spell power% for casters]) × [skillMultiplier],
+   * One hero hit: (class base + flat damage) × (1 + damage% [+ spell power% for casters] [+ the [tag]'s class-base %]) × [skillMultiplier],
    * ±10% variance, then a crit roll.
    */
-  fun heroHit(stats: Stats, heroClass: HeroClass, baseDamage: Int, skillMultiplier: Float, random: Random): Hit {
-    val pct = stats.damagePct + if (heroClass.isCaster) stats.spellPowerPct else 0
+  fun heroHit(stats: Stats, heroClass: HeroClass, baseDamage: Int, skillMultiplier: Float, random: Random, tag: DamageTag = DamageTag.PLAIN): Hit {
+    val pct = stats.damagePct + (if (heroClass.isCaster) stats.spellPowerPct else 0) + tag.bonusPct(stats)
     val base = (baseDamage + stats.flatDamage) * (1f + pct / 100f) * skillMultiplier
     val varied = base * (0.9f + random.nextFloat() * 0.2f)
     val crit = random.nextInt(100) < stats.critChance.coerceIn(0, MAX_CRIT)

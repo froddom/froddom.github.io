@@ -117,9 +117,18 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
     val base = LootGenerator.baseOf(item)
     if (base != null) {
       Text(
-        "Tier ${base.tier} base" + (if (item.name != base.name) " · ${base.name}" else ""), color = Palette.ParchmentDark,
-        fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        (if (base.signature) "Signature base" else "Tier ${base.tier} base") + (if (item.name != base.name) " · ${base.name}" else ""),
+        color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
+      // Session 14: class-flavored bases name their flavor; the hero's own preferred ones get the gold star.
+      if (base.signature) {
+        val mine = hero.heroClass in base.classes
+        Text(
+          if (mine && base.flavor == hero.heroClass.title) "★ ${hero.heroClass.title} base"
+          else (if (mine) "★ ${hero.heroClass.title} base · ${base.flavor}" else "${base.flavor} flavor"), color = if (mine) Palette.Gold else Color(0xFFCDB98A),
+          fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
     val req = item.requiredLevel
     val met = hero.level >= req
@@ -143,17 +152,28 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
     ForgingPotentialMeter(item, Modifier.padding(top = 2.dp))
     Spacer(Modifier.height(4.dp))
     val pct = item.temper * Blacksmith.TEMPER_PCT_PER_RANK
-    item.implicit.scaledPct(pct).lines().forEach { StatText(it.text + "  (implicit)", Palette.Parchment) }
-    if (item.implicit.lines().isNotEmpty() && item.affixes.isNotEmpty()) {
-      Box(Modifier.padding(vertical = 2.dp).fillMaxWidth().height(1.dp).background(Color(0xFF6B5A40)))
+    // Session 14: a dedicated Implicit block (the base's native stats, kept through every orb and Temper), then the
+    // affixes grouped into Prefixes and Suffixes.
+    val implicitLines = item.implicit.scaledPct(pct).lines()
+    if (implicitLines.isNotEmpty()) {
+      TooltipHeading("Implicit")
+      implicitLines.forEach { StatText(it.text, Color(0xFFF5D98B)) }
+    }
+    if (implicitLines.isNotEmpty() && item.affixes.isNotEmpty()) {
+      Box(Modifier.padding(vertical = 3.dp).fillMaxWidth().height(1.dp).background(Color(0xFF6B5A40)))
     }
     val affixColor = if (item.rarity == Rarity.SET) Color(item.rarity.color) else Color(0xFF8FB8FF)
     // Session 13: every affix shows the [min–max] its tier can roll (what a Moonstone of Refinement rerolls within).
-    item.affixes.forEach { a ->
-      val range = LootGenerator.itemAffixRange(item, a.type)
-      a.stats.scaledPct(pct).lines().forEach {
-        val unit = if (it.text.contains('%')) "%" else ""
-        StatText("${it.text}  [${range.first}–${range.last}$unit]", affixColor)
+    val (prefixes, suffixes) = item.affixes.partition { it.type.isPrefix }
+    for ((heading, group) in listOf("Prefixes" to prefixes, "Suffixes" to suffixes)) {
+      if (group.isEmpty()) continue
+      TooltipHeading(heading)
+      group.forEach { a ->
+        val range = LootGenerator.itemAffixRange(item, a.type)
+        a.stats.scaledPct(pct).lines().forEach {
+          val unit = if (it.text.contains('%')) "%" else ""
+          StatText("${it.text}  [${range.first}–${range.last}$unit]", affixColor)
+        }
       }
     }
     ParodyRelic.of(item)?.let { pr ->
@@ -258,6 +278,15 @@ fun OrbPouchRow(orbs: OrbPouch, sizeSp: Int = 12, modifier: Modifier = Modifier)
       )
     }
   }
+}
+
+/** Session 14: a small caps label over a tooltip block (Implicit / Prefixes / Suffixes). */
+@Composable
+private fun TooltipHeading(text: String) {
+  Text(
+    text.uppercase(), color = Color(0xFFA8977A), fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+    maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp),
+  )
 }
 
 @Composable

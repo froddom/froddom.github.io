@@ -9,7 +9,9 @@ import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.ForgingPotential
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.LootGenerator
+import com.example.froddom.domain.MinRarity
 import com.example.froddom.domain.OrbCrafting
 import com.example.froddom.domain.OrbPouch
 import com.example.froddom.domain.QuestBoard
@@ -126,18 +128,18 @@ class Session8Test {
       bag = listOf(item),
       sealKeys = setOf(SealKey.ROOT_DEN, SealKey.WORKS),
       sideQuests = mapOf(SideQuest.SCOUT_TAGS to SideQuestState(QuestStage.ACTIVE, 3), SideQuest.CHAMPION_BOUNTY to SideQuestState(QuestStage.COMPLETE, 3)),
-      hideNormalGear = true,
+      lootFilter = LootFilter(minRarity = MinRarity.MAGIC),
     )
     val back = SaveCodec.decode(SaveCodec.encode(hero))!!
     assertEquals(7, back.bag.single().forgingPotential)
     assertEquals(setOf(SealKey.ROOT_DEN, SealKey.WORKS), back.sealKeys)
     assertEquals(hero.sideQuests, back.sideQuests)
-    assertTrue(back.hideNormalGear)
+    assertEquals(MinRarity.MAGIC, back.lootFilter.minRarity)
     // A Session 7 save (no keys=/side=/filters=, 9-field items) decodes to the defaults.
     val old = SaveCodec.encode(hero(level = 3, keys = false).copy(bag = listOf(item)))
       .lines().filterNot { it.startsWith("keys=") || it.startsWith("side=") || it.startsWith("filters=") }.joinToString("\n")
     val legacy = SaveCodec.decode(old)!!
-    assertTrue(legacy.sealKeys.isEmpty() && legacy.sideQuests.isEmpty() && !legacy.hideNormalGear)
+    assertTrue(legacy.sealKeys.isEmpty() && legacy.sideQuests.isEmpty() && !legacy.lootFilter.active)
   }
 
   // ================================================================== Affixes and monster scaling
@@ -521,15 +523,15 @@ class Session8Test {
     g.dropItem(white, g.pos + Vec2(0.5f, 0f))
     g.idle(20)
     assertTrue((g.interaction() as Interaction.PickUp).drop.item == white)
-    g.setHideNormalGear(true)
-    assertTrue(g.hero.hideNormalGear)
+    g.setLootFilter(LootFilter(minRarity = MinRarity.MAGIC)) // Session 14: the pane's Magic+ replaces "Hide Normal Gear"
+    assertTrue(g.hero.lootFilter.active)
     assertNull("hidden whites are not offered", g.interaction())
     assertFalse(g.lootVisible(g.drops.single()))
     val blue = generateSequence { gen.roll(3, minRarity = Rarity.MAGIC) }.first { it.rarity == Rarity.MAGIC }
     g.dropItem(blue, g.pos + Vec2(0.3f, 0f))
     g.idle(20)
     assertEquals("Magic and better still show", blue, (g.interaction() as Interaction.PickUp).drop.item)
-    g.setHideNormalGear(false)
+    g.setLootFilter(LootFilter())
     assertTrue("turning it off shows the white again", g.lootVisible(g.drops.first { it.item == white }))
   }
 }

@@ -23,13 +23,23 @@ data class Stats(
   val damageReductionPct: Int = 0,
   val cooldownReductionPct: Int = 0,
   val findPct: Int = 0,
+  /**
+   * Session 14 (class-flavored base implicits): % more damage on the Paladin's holy skills (Judgment Lance, Sanctuary
+   * Ward, the crescent wave), on the Warlock's shadow spells (every Warlock skill hit) and on the Guardian's cleaves and
+   * heavy hits (Paw-Smash, Fluff Cyclone, the Belly-Flop); and Evasion, a % chance to slip a blow entirely (capped).
+   */
+  val holyDamagePct: Int = 0,
+  val shadowDamagePct: Int = 0,
+  val heavyHitPct: Int = 0,
+  val evasionPct: Int = 0,
 ) {
   operator fun plus(o: Stats) = Stats(
     maxHp + o.maxHp, maxMana + o.maxMana, armour + o.armour, flatDamage + o.flatDamage,
     damagePct + o.damagePct, spellPowerPct + o.spellPowerPct, attackSpeedPct + o.attackSpeedPct,
     castSpeedPct + o.castSpeedPct, critChance + o.critChance, moveSpeedPct + o.moveSpeedPct, lifeOnHit + o.lifeOnHit,
     blockChance + o.blockChance, damageReductionPct + o.damageReductionPct, cooldownReductionPct + o.cooldownReductionPct,
-    findPct + o.findPct,
+    findPct + o.findPct, holyDamagePct + o.holyDamagePct, shadowDamagePct + o.shadowDamagePct, heavyHitPct + o.heavyHitPct,
+    evasionPct + o.evasionPct,
   )
 
   operator fun minus(o: Stats) = Stats(
@@ -37,13 +47,15 @@ data class Stats(
     damagePct - o.damagePct, spellPowerPct - o.spellPowerPct, attackSpeedPct - o.attackSpeedPct,
     castSpeedPct - o.castSpeedPct, critChance - o.critChance, moveSpeedPct - o.moveSpeedPct, lifeOnHit - o.lifeOnHit,
     blockChance - o.blockChance, damageReductionPct - o.damageReductionPct, cooldownReductionPct - o.cooldownReductionPct,
-    findPct - o.findPct,
+    findPct - o.findPct, holyDamagePct - o.holyDamagePct, shadowDamagePct - o.shadowDamagePct, heavyHitPct - o.heavyHitPct,
+    evasionPct - o.evasionPct,
   )
 
   /** Applies [f] to every stat value. */
   fun map(f: (Int) -> Int): Stats = Stats(
     f(maxHp), f(maxMana), f(armour), f(flatDamage), f(damagePct), f(spellPowerPct), f(attackSpeedPct), f(castSpeedPct),
     f(critChance), f(moveSpeedPct), f(lifeOnHit), f(blockChance), f(damageReductionPct), f(cooldownReductionPct), f(findPct),
+    f(holyDamagePct), f(shadowDamagePct), f(heavyHitPct), f(evasionPct),
   )
 
   /** Every value grown by [pct] percent, rounded (Session 4 Tempering). */
@@ -79,6 +91,11 @@ enum class StatKind(val label: String, val percent: Boolean, val of: (Stats) -> 
   DAMAGE_REDUCTION("Damage Reduction", true, { it.damageReductionPct }),
   COOLDOWN_REDUCTION("Cooldown Reduction", true, { it.cooldownReductionPct }),
   FIND("Gold & Shard Find", true, { it.findPct }),
+  /** Session 14; appended after FIND (older saved stat strings read the missing values as 0). */
+  HOLY_DAMAGE("Holy Damage", true, { it.holyDamagePct }),
+  SHADOW_DAMAGE("Shadow Damage", true, { it.shadowDamagePct }),
+  HEAVY_HIT("Cleave & Heavy Hit Damage", true, { it.heavyHitPct }),
+  EVASION("Evasion", true, { it.evasionPct }),
 }
 
 data class StatLine(val kind: StatKind, val value: Int) {

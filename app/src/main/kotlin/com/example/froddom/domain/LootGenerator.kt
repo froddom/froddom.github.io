@@ -8,7 +8,20 @@ import kotlin.random.Random
  * [minLevel] and carry bigger implicits, so a high-iLvl Normal (white) base is worth crafting on.
  * Base names are persisted ([Item.baseName]): never rename one.
  */
-data class ItemBase(val name: String, val slot: Slot, val tier: Int, val minLevel: Int, val implicit: (Int) -> Stats)
+data class ItemBase(
+  val name: String,
+  val slot: Slot,
+  val tier: Int,
+  val minLevel: Int,
+  /** Session 14: the base's native class-flavor line, e.g. "Paladin" or "Rogue skirmisher" (empty for plain bases). */
+  val flavor: String = "",
+  /** Session 14: the classes whose preferred base this is ([ClassBases]); empty for plain bases. */
+  val classes: Set<HeroClass> = emptySet(),
+  val implicit: (Int) -> Stats,
+) {
+  /** Session 14: a class-flavored signature base (Sun-Scepter, Bramble-Staff, ..., Shadow Hood). */
+  val signature: Boolean get() = flavor.isNotEmpty()
+}
 
 /**
  * Rolls random gear, Diablo-style: pick a base for a slot, pick a rarity, then roll that rarity's
@@ -55,8 +68,10 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   fun rollBase(itemLevel: Int, slot: Slot? = null): Item {
     val level = itemLevel.coerceAtLeast(1)
     val eligible = basesFor(level, slot)
-    val top = eligible.maxOf { it.tier }
-    return build(eligible.filter { it.tier == top }.random(random), Rarity.NORMAL, level)
+    // Session 14: the class-flavored signature bases scale with item level instead of tiers, so they stay
+    // in the crafting-base pool beside the best plain tier.
+    val top = eligible.filter { !it.signature }.maxOfOrNull { it.tier } ?: eligible.maxOf { it.tier }
+    return build(eligible.filter { it.tier == top || it.signature }.random(random), Rarity.NORMAL, level)
   }
 
   /** A green Set piece: a random piece of [set] (or of any set), its fixed affixes rolled for [itemLevel]. */
@@ -255,7 +270,33 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       ItemBase("Owl-Feather Cowl", Slot.HEAD, 2, TIER2_LEVEL) { Stats(maxMana = 10 + 2 * it, castSpeedPct = 6) },
       ItemBase("Ironbark Helm", Slot.HEAD, 3, TIER3_LEVEL) { Stats(armour = 14 + 4 * it, maxHp = 10 + 2 * it) },
       ItemBase("Starweave Circlet", Slot.HEAD, 3, TIER3_LEVEL) { Stats(maxMana = 20 + 3 * it, spellPowerPct = 12, critChance = 3) },
+      // ---- Session 14: class-flavored signature bases (appended: older indices unchanged). Tier 2 for the level
+      // requirement (Lv 4+), dropping from iLvl [SIGNATURE_LEVEL]; their native implicits grow with item level. ----
+      ItemBase("Sun-Scepter", Slot.MAIN_HAND, 2, SIGNATURE_LEVEL, "Paladin", setOf(HeroClass.PALADIN)) {
+        Stats(flatDamage = 4 + it + it / 3, damagePct = 4 + it / 4, holyDamagePct = 10 + it / 2)
+      },
+      ItemBase("Bramble-Staff", Slot.MAIN_HAND, 2, SIGNATURE_LEVEL, "Warlock", setOf(HeroClass.WARLOCK)) {
+        Stats(flatDamage = 3 + it + it / 4, spellPowerPct = 5 + it / 3, shadowDamagePct = 10 + it / 2)
+      },
+      ItemBase("Oak-Maul", Slot.MAIN_HAND, 2, SIGNATURE_LEVEL, "Bear Guardian", setOf(HeroClass.TEDDY_GUARDIAN)) {
+        Stats(flatDamage = 6 + it + it / 2, heavyHitPct = 12 + it / 2)
+      },
+      ItemBase("Fang-Dirk", Slot.MAIN_HAND, 2, SIGNATURE_LEVEL, "Rogue skirmisher", setOf(HeroClass.PALADIN)) {
+        Stats(flatDamage = 2 + it + it / 4, attackSpeedPct = 8 + it / 4, critChance = 3 + it / 6)
+      },
+      ItemBase("Full Visor", Slot.HEAD, 2, SIGNATURE_LEVEL, "Vanguard", setOf(HeroClass.PALADIN, HeroClass.TEDDY_GUARDIAN)) {
+        Stats(armour = 12 + 4 * it + it / 2)
+      },
+      ItemBase("Runed Circlet", Slot.HEAD, 2, SIGNATURE_LEVEL, "Runesmith", setOf(HeroClass.PALADIN, HeroClass.WARLOCK)) {
+        Stats(maxHp = 8 + 2 * it, cooldownReductionPct = 3 + it / 6)
+      },
+      ItemBase("Shadow Hood", Slot.HEAD, 2, SIGNATURE_LEVEL, "Skulker", setOf(HeroClass.WARLOCK)) {
+        Stats(moveSpeedPct = 4 + it / 8, evasionPct = 4 + it / 5)
+      },
     )
+
+    /** Session 14: the item level the class-flavored signature bases start dropping at. */
+    const val SIGNATURE_LEVEL = 4
 
     private val baseByName = BASES.associateBy { it.name }
 

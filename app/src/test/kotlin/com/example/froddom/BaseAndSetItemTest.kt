@@ -38,11 +38,12 @@ class BaseAndSetItemTest {
     assertTrue(low.all { LootGenerator.baseOf(it)!!.tier == 1 })
     val high = List(400) { gen.roll(itemLevel = 14) }
     assertEquals(setOf(1, 2, 3), high.map { LootGenerator.baseOf(it)!!.tier }.toSet())
-    // A crafting base is always the best tier its level allows, and white.
+    // A crafting base is always the best tier its level allows (or, Session 14, a level-scaling signature base), and white.
     repeat(50) {
       val b = gen.rollBase(13)
       assertEquals(Rarity.NORMAL, b.rarity)
-      assertEquals(3, LootGenerator.baseOf(b)!!.tier)
+      val base = LootGenerator.baseOf(b)!!
+      assertTrue(base.tier == 3 || base.signature)
       assertTrue(b.affixes.isEmpty())
     }
     assertEquals(2, LootGenerator.baseOf(gen.rollBase(7))!!.tier)

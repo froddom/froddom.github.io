@@ -21,6 +21,7 @@ import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.Keystone
+import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.OrbCrafting
 import com.example.froddom.domain.QuestBoard
@@ -537,10 +538,11 @@ class GameEngine(
   /** Set as each skill fires: Eldritch Overcharge's bonus applies while above half mana. */
   private var overcharged = false
 
-  private fun hit(multiplier: Float): Hit {
+  /** Session 14: [tag] adds the matching class-base damage stat ([DamageTag.bonusPct]). */
+  private fun hit(multiplier: Float, tag: DamageTag = DamageTag.PLAIN): Hit {
     var m = if (overcharged) multiplier * Keystone.OVERCHARGE_DAMAGE else multiplier
     if (blessing == ShrineKind.SMITING) m *= 1f + Blessing.SMITING_PCT / 100f
-    return CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random)
+    return CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random, tag)
   }
 
   private fun perform(skill: Skill) {
@@ -549,14 +551,14 @@ class GameEngine(
       Skill.JUDGMENT_LANCE -> judgmentLance()
       Skill.SANCTUARY_WARD -> {
         wards.clear()
-        wards += SanctuaryWard(pos, WARD_RADIUS, WARD_DURATION, hit(WARD_PULSE_DAMAGE).amount)
+        wards += SanctuaryWard(pos, WARD_RADIUS, WARD_DURATION, hit(WARD_PULSE_DAMAGE, DamageTag.HOLY).amount)
         effects += Fx(FxKind.WARD_PULSE, pos, 0f, WARD_RADIUS, 0.5f)
         float("Sanctuary!", pos, FloatKind.INFO)
       }
       Skill.PAW_STEP_DASH -> startDash(DASH_DISTANCE, DASH_SPEED, leap = false)
       Skill.VOID_BOLT -> {
         aimAt(BOLT_RANGE)
-        val h = hit(1f)
+        val h = hit(1f, DamageTag.SHADOW)
         projectiles += Projectile(
           pos + Vec2.fromAngle(facing, 0.5f), Vec2.fromAngle(facing, BOLT_SPEED), BOLT_RANGE, 0.3f,
           h.amount, fromHero = true, crit = h.crit,
@@ -565,7 +567,7 @@ class GameEngine(
       Skill.BRAMBLE_HEX -> {
         val target = aimAt(HEX_CAST_RANGE)
         val at = target?.pos ?: (pos + Vec2.fromAngle(facing, 3.5f))
-        hexFields += HexField(at, HEX_RADIUS, HEX_DURATION, hit(0.4f).amount)
+        hexFields += HexField(at, HEX_RADIUS, HEX_DURATION, hit(0.4f, DamageTag.SHADOW).amount)
       }
       Skill.SOUL_SIPHON -> {
         effects += Fx(FxKind.NOVA, pos, 0f, SIPHON_RADIUS, 0.5f)
@@ -573,7 +575,7 @@ class GameEngine(
         var drained = 0f
         for (e in liveEnemies()) {
           if (e.pos.dist(pos) <= SIPHON_RADIUS + e.type.radius) {
-            val h = hit(1.3f)
+            val h = hit(1.3f, DamageTag.SHADOW)
             drained += minOf(h.amount, e.hp)
             damageEnemy(e, h, lifeOnHit = true)
           }
@@ -593,7 +595,7 @@ class GameEngine(
         var struck = 0
         for (e in liveEnemies()) {
           if (CombatEngine.inArc(pos, facing, e.pos, SMASH_RADIUS, SMASH_ARC, e.type.radius)) {
-            damageEnemy(e, hit(1.15f), lifeOnHit = true)
+            damageEnemy(e, hit(1.15f, DamageTag.HEAVY), lifeOnHit = true)
             struck++
             if (e.alive && !e.type.isBoss) e.pos = world.resolve(e.pos + (e.pos - pos).normalized() * SMASH_KNOCKBACK, e.type.radius)
           }
@@ -631,7 +633,7 @@ class GameEngine(
     smash(pos, FLOP_RADIUS)
     for (e in liveEnemies()) {
       if (e.pos.dist(pos) <= FLOP_RADIUS + e.type.radius) {
-        damageEnemy(e, hit(1.3f), lifeOnHit = true)
+        damageEnemy(e, hit(1.3f, DamageTag.HEAVY), lifeOnHit = true)
         if (e.alive) stun(e, if (e.type.isBoss) 0.3f else FLOP_STUN)
       }
     }
@@ -655,7 +657,7 @@ class GameEngine(
       }
     }
     if (finisher) {
-      val h = hit(CRESCENT_DAMAGE)
+      val h = hit(CRESCENT_DAMAGE, DamageTag.HOLY)
       projectiles += Projectile(
         pos + Vec2.fromAngle(facing, 0.6f), Vec2.fromAngle(facing, CRESCENT_SPEED), CRESCENT_RANGE, CRESCENT_RADIUS,
         h.amount, fromHero = true, crit = h.crit, kind = ProjectileKind.CRESCENT,
@@ -686,7 +688,7 @@ class GameEngine(
       if (!b.broken && CombatEngine.distToSegment(b.pos, pos, end) <= LANCE_WIDTH / 2f + Breakable.RADIUS) breakOpen(b)
     }
     for (e in liveEnemies()) {
-      if (CombatEngine.distToSegment(e.pos, pos, end) <= LANCE_WIDTH / 2f + e.type.radius) damageEnemy(e, hit(LANCE_DAMAGE), lifeOnHit = true)
+      if (CombatEngine.distToSegment(e.pos, pos, end) <= LANCE_WIDTH / 2f + e.type.radius) damageEnemy(e, hit(LANCE_DAMAGE, DamageTag.HOLY), lifeOnHit = true)
     }
   }
 
@@ -751,7 +753,7 @@ class GameEngine(
     effects += Fx(FxKind.CYCLONE, pos, time * 12f, CYCLONE_RADIUS, CYCLONE_TICK)
     smash(pos, CYCLONE_RADIUS)
     for (e in liveEnemies()) {
-      if (e.pos.dist(pos) <= CYCLONE_RADIUS + e.type.radius) damageEnemy(e, hit(cyclonePower), lifeOnHit = true)
+      if (e.pos.dist(pos) <= CYCLONE_RADIUS + e.type.radius) damageEnemy(e, hit(cyclonePower, DamageTag.HEAVY), lifeOnHit = true)
     }
   }
 
@@ -1912,6 +1914,12 @@ class GameEngine(
       float("Dodge", pos, FloatKind.INFO)
       return
     }
+    // Session 14: Evasion (Shadow Hood) slips a creature's blow entirely (never a boss's or a floor hazard's, so the
+    // telegraphed rings still demand a dodge); rolled only when the hero has any, so the random stream is unchanged.
+    if (stats.evasionPct > 0 && source != null && !source.type.isBoss && random.nextInt(100) < stats.evasionPct.coerceAtMost(MAX_EVASION)) {
+      float("Evade", pos + Vec2(0f, -0.5f), FloatKind.INFO)
+      return
+    }
     sinceCombat = 0f
     hurtFlash = SpriteAnimation.FLASH_TIME
     gainRage(RAGE_ON_HURT + (RAGE_HURT_SCALE * raw / stats.maxHp.coerceAtLeast(1)).coerceAtMost(RAGE_HURT_CAP))
@@ -1932,7 +1940,7 @@ class GameEngine(
       chillTimer = MonsterMod.CHILL_SECONDS
     }
     if (source != null && source.alive && inWard()) {
-      damageEnemy(source, hit(WARD_RETALIATION), lifeOnHit = false)
+      damageEnemy(source, hit(WARD_RETALIATION, DamageTag.HOLY), lifeOnHit = false)
     }
     if (source != null && source.alive && thornsTimer > 0f) {
       damageEnemy(source, Hit(raw * THORNS_REFLECT, false), lifeOnHit = false)
@@ -2220,13 +2228,17 @@ class GameEngine(
   }
 
   /**
-   * Session 8 loot filter: with "Hide Normal Gear" on, white drops are neither drawn nor offered to the
-   * Loot button (they stay on the ground, so turning the filter off shows them again).
+   * Session 14 Loot Filter (was Session 8's "Hide Normal Gear"): gear the hero's [LootFilter] rejects is neither
+   * drawn nor offered to the Loot button (it stays on the ground, so loosening the filter shows it again). Gold,
+   * shards, orbs and quest tokens are never filtered, nor are Set and Relic items.
    */
-  fun lootVisible(d: LootDrop): Boolean = !(hero.hideNormalGear && d.item?.rarity == Rarity.NORMAL)
+  fun lootVisible(d: LootDrop): Boolean = d.item?.let { hero.lootFilter.shows(it, hero.heroClass) } ?: true
 
-  fun setHideNormalGear(on: Boolean) {
-    if (hero.hideNormalGear != on) setHero(hero.copy(hideNormalGear = on))
+  /** Whether [d] gets the Loot Filter's gold class-base star. */
+  fun lootHighlighted(d: LootDrop): Boolean = d.item?.let { hero.lootFilter.highlights(it, hero.heroClass) } == true
+
+  fun setLootFilter(filter: LootFilter) {
+    if (hero.lootFilter != filter) setHero(hero.copy(lootFilter = filter))
   }
 
   /** How close gold, shards and orbs must be to be picked up (Swift Scavenger widens it). */
@@ -2853,6 +2865,8 @@ class GameEngine(
     /** Caps on the parody Relics' Cooldown Reduction and Damage Reduction. */
     const val MAX_COOLDOWN_REDUCTION = 40
     const val MAX_DAMAGE_REDUCTION = 50
+    /** Session 14: Evasion cap, in percent (Shadow Hood implicits). */
+    const val MAX_EVASION = 30
     /** The Rift creature pool, pack points, champion odds and the share of all points that summons the Guardian. */
     const val RIFT_POOL = 64
     const val RIFT_NORMAL_POINTS = 1

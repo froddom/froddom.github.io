@@ -25,15 +25,16 @@ data class HeroState(
   val highroadQuest: RegionQuestState = RegionQuestState(),
   /** Session 7: "The Crown of the Hollow King": Act intros seen, the reforged Crown, Blighted Hunts. */
   val story: StoryState = StoryState(),
-  /** Session 8: Lair Seal Keys claimed from Wing Wardens, the side-quest log, and the "Hide Normal Gear" loot filter. */
+  /** Session 8: Lair Seal Keys claimed from Wing Wardens and the side-quest log. */
   val sealKeys: Set<SealKey> = emptySet(),
   val sideQuests: Map<SideQuest, SideQuestState> = emptyMap(),
-  val hideNormalGear: Boolean = false,
   /** Session 12: lifetime kill / crate / craft / token tallies that seed quests on acceptance. */
   val ledger: QuestLedger = QuestLedger(),
   /** Session 13: the Abbey Causeway bridge quest, and the Shattered Crown Rift record. */
   val causewayQuest: CausewayQuestState = CausewayQuestState(),
   val rift: RiftState = RiftState(),
+  /** Session 14: the Loot Filter pane's settings (replaces Session 8's "Hide Normal Gear"). */
+  val lootFilter: LootFilter = LootFilter(),
 ) {
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)
