@@ -207,7 +207,7 @@ object Chronicle {
   /** Elder Aldous's framing line for the dialog header. */
   fun elderHeading(h: HeroState): String = currentAct(h)?.heading ?: when {
     canReforge(h) -> "Epilogue — The Crown Remade"
-    huntsUnlocked(h) -> "Endgame — The Blighted Hunts"
+    huntsUnlocked(h) -> "Endgame — The Shattered Crown Rifts"
     else -> "Epilogue — The Crown Remade"
   }
 
@@ -220,9 +220,9 @@ object Chronicle {
         "Vane is fallen and all three Cursed Shards are in your pack, $name. I can feel the Hollow King turning in his sleep. " +
           "Take them to Garrick's forge: only Sun-Seed fire can weld them back into the Crown."
       hunt == null ->
-        "The Sun-Seed Crown shines over Oakhaven, but the Hollow King's blight still seeps up through the roots. " +
-          "Will you hunt it? This time it festers in ${BlightedHunt.next(h.story.huntsCompleted).region.regionName}: cull what has turned " +
-          "and put its master down again. Each hunt runs deeper."
+        "The Sun-Seed Crown shines over Oakhaven, but where Vane broke it the world cracked too. Shattered Crown Rifts open " +
+          "at the Rift Stone by the well, each one a new maze. No more plodding hunts through old haunts, $name: step through, " +
+          "fill the Rift with the blighted dead until its Guardian comes for you, and break it. You may open up to Rift Tier ${Rifts.maxTier(h)}."
       hunt.complete ->
         "The blight recoils from ${hunt.region.regionName}. Your bounty, $name, and my thanks."
       else ->
@@ -288,7 +288,7 @@ object Chronicle {
       ),
       ChronicleEntry(
         null, "The Crown Remade",
-        "At Garrick's forge the three shards ran together in Sun-Seed fire. The Crown shines again, but the blight Vane loosed still festers. The Blighted Hunts begin.",
+        "At Garrick's forge the three shards ran together in Sun-Seed fire. The Crown shines again, but the cracks Vane tore in the world still bleed. The Shattered Crown Rifts open.",
         h.story.crownReforged,
       ),
     )

@@ -209,7 +209,7 @@ class ZoneDressingTest {
     assertEquals("each rest re-rolls the layout", 5, layouts.size)
     assertEquals(5, homes.size)
     // Tests that switch champions off still get plain elite camps.
-    assertTrue(plainEngine(endgameHero()).enemies.none { it.isChampion && !it.type.isWarden }) // Wardens are always Named Rares
+    assertTrue(plainEngine(endgameHero()).enemies.none { it.isChampion && !it.type.alwaysNamed }) // Wardens (and Session 13 Gatekeeper Vesper) are always Named Rares
   }
 
   @Test fun cratesBlockUntilSmashedAndSpillLoot() {

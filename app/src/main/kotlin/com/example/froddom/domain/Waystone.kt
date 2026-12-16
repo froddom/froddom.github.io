@@ -18,6 +18,8 @@ enum class Waystone(val displayName: String, val region: String) {
   SUNKEN_ABBEY("Sunken Abbey Crypts", "The Abbot's hall, by the Ossuary Sanctum"),
   COPPERMILL_FOUNDRY("The Coppermill Foundry", "The Foreman's gallery, by the Works"),
   KINGS_HIGHROAD("King's Blighted Highroad", "East causeway, before the Court approach"),
+  /** Session 13: the Abbey Causeway's stone, keyed to the First Waystone Key (attuned once Grimfang falls). */
+  ABBEY_CAUSEWAY("The Abbey Causeway", "The pilgrims' landing, west end of the Causeway"),
   ;
 
   companion object {
@@ -28,9 +30,13 @@ enum class Waystone(val displayName: String, val region: String) {
 
     fun encode(set: Set<Waystone>): String = entries.filter { it in set }.joinToString(",") { it.name }
 
+    /** Is [w] attuned for [hero]? The Causeway's stone answers the First Waystone Key without a visit (Session 13). */
+    fun attuned(hero: HeroState, w: Waystone): Boolean = w in hero.waystones || (w == ABBEY_CAUSEWAY && hero.causewayUnlocked)
+
     /** Why the hero can't warp to [to] right now, or null if they can. */
     fun travelBlocker(hero: HeroState, to: Waystone): String? = when {
-      to !in hero.waystones -> "${to.displayName}'s waystone is not attuned yet: find it first."
+      to == ABBEY_CAUSEWAY && !hero.causewayUnlocked -> "The Causeway's waystone answers only the First Waystone Key: slay Grimfang."
+      !attuned(hero, to) -> "${to.displayName}'s waystone is not attuned yet: find it first."
       to == SUNKEN_ABBEY && !hero.cryptUnlocked -> "The Abbey's waystone lies behind the sealed crypt door."
       to == COPPERMILL_FOUNDRY && !hero.foundryUnlocked -> "The Foundry's waystone hums behind a locked sluice-gate."
       to == KINGS_HIGHROAD && !hero.highroadUnlocked -> "The Highroad's waystone lies past a barred gate."

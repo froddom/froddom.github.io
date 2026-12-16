@@ -1,6 +1,13 @@
 package com.example.froddom.engine
 
 import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.CausewayQuestState
+import com.example.froddom.domain.ParodyRelic
+import com.example.froddom.domain.RiftBiome
+import com.example.froddom.domain.RiftModifier
+import com.example.froddom.domain.RiftPlan
+import com.example.froddom.domain.Rifts
+import com.example.froddom.domain.acceptCausewayQuest
 import com.example.froddom.domain.BlightedHunt
 import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.HuntRegion
@@ -35,6 +42,7 @@ import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Stats
 import com.example.froddom.domain.Waystone
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -55,6 +63,8 @@ sealed interface GameEvent {
   /** Session 8: a side quest's token was vacuumed up (progress after it). */
   /** [accepted] is false for a token picked up before its quest was taken (Session 12: it still counts later). */
   data class QuestToken(val quest: SideQuest, val progress: Int, val accepted: Boolean = true) : GameEvent
+  /** Session 13: a big ribbon banner (a Rift opening, its Guardian, its closing). */
+  data class Banner(val title: String, val sub: String?) : GameEvent
 }
 
 /** What the context button would do right now. */
@@ -91,6 +101,10 @@ class GameEngine(
   private val respawnRandom = Random(seed * 53 + 29)
   /** Session 12: quest tokens for quests not yet accepted roll here, so the loot/AI streams are unchanged. */
   private val tokenRandom = Random(seed * 71 + 13)
+  /** Session 13: Grimfang's charge clock and Vane's Shadow-Steps / clones roll here (combat and loot streams unchanged). */
+  private val bossRandom = Random(seed * 97 + 41)
+  /** Session 13: Shattered Crown Rift plans, layouts, packs and Rift loot roll here. */
+  private val riftRandom = Random(seed * 89 + 3)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -107,7 +121,7 @@ class GameEngine(
   var facing: Float = 0f
     private set
   var hp: Float = stats.maxHp.toFloat()
-    private set
+    internal set
   var mana: Float = stats.maxMana.toFloat()
     private set
   var dashTimer = 0f
@@ -177,21 +191,35 @@ class GameEngine(
     private set
 
   // ---- World contents ----
-  /** Elite camp creatures come after the fixed spawns, and Grimfang's minion pool after them (Session 8). */
+  /**
+   * Elite camp creatures come after the fixed spawns, and Grimfang's minion pool after them (Session 8).
+   * Session 13 appends Vane's Shadow Clone pool, the Shattered Crown Rift pool and the Rift Guardian.
+   */
   private val eliteStart = world.spawns.size
   private val minionStart = eliteStart + world.eliteSlots.size
+  private val cloneStart = minionStart + MINION_POOL
+  private val riftStart = cloneStart + VANE_CLONE_POOL
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
-    List(MINION_POOL) { i ->
-      Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome).apply {
-        minion = true
-        hp = 0f
-        state = AiState.DEAD
+    List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
+    List(VANE_CLONE_POOL) { i ->
+      dormant(Enemy(cloneStart + i, EnemyType.VANE_SHADOW, world.lair(Lair.INQUISITORS_COURT).bossHome)).apply { minion = true }
+    } +
+    List(RIFT_POOL + 1) { i ->
+      dormant(Enemy(riftStart + i, EnemyType.RIFT_SHADE, world.riftBox.let { Vec2(it.left + 4f, 40f) })).apply {
+        rift = true
+        riftGuardian = i == RIFT_POOL
       }
     }
+  private fun dormant(e: Enemy): Enemy = e.apply { hp = 0f; state = AiState.DEAD }
   fun isElite(e: Enemy): Boolean = e.id in eliteStart until minionStart
   /** Grimfang's summoned Thornrats that are up right now. */
-  fun liveMinions(): List<Enemy> = enemies.filter { it.minion && it.alive }
+  fun liveMinions(): List<Enemy> = enemies.filter { it.minion && it.alive && it.type == EnemyType.BRIAR_RAT }
+  /** Session 13: High Inquisitor Vane's Shadow Clones that are up right now. */
+  fun liveClones(): List<Enemy> = enemies.filter { it.minion && it.alive && it.type == EnemyType.VANE_SHADOW }
+  /** Session 13: the Rift creature pool (Guardian last). */
+  private val riftPool: List<Enemy> get() = enemies.subList(riftStart, riftStart + RIFT_POOL)
+  val riftGuardian: Enemy get() = enemies[riftStart + RIFT_POOL]
   /** Combat Shrines (by [Npc.id]) prayed at since the last zone reset. */
   val usedShrines = mutableSetOf<Int>()
   val projectiles = mutableListOf<Projectile>()
@@ -258,9 +286,9 @@ class GameEngine(
    * forced to be a Magic pack or a Named Rare's band (unless champions are switched off entirely).
    */
   private fun rollChampions(list: List<Enemy>) {
-    // Session 8: the Wing Wardens are always Named Rares, under their own names.
-    list.filter { it.type.isWarden }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
-    Champions.roll(list, championOdds, championRandom)
+    // Session 8: the Wing Wardens are always Named Rares, under their own names (Session 13: and Gatekeeper Vesper).
+    list.filter { it.type.alwaysNamed && !it.rift }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
+    Champions.roll(list.filter { !it.rift && !it.type.alwaysNamed }, championOdds, championRandom)
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -281,7 +309,7 @@ class GameEngine(
 
   /** The foe whose health bar the HUD should show: a boss or Named Rare that is engaged, alive and close by. */
   fun engagedBoss(): Enemy? = enemies.filter {
-    val sealedIn = it.type.isBoss && world.lairAt(it.pos)?.let { l -> world.isSealed(l) } == true
+    val sealedIn = (it.type.isBoss && world.lairAt(it.pos)?.let { l -> world.isSealed(l) } == true) || it.riftGuardian
     (it.type.isBoss || it.rank == MonsterRank.RARE) && it.alive && (it.hp < it.maxHp || sealedIn) && it.pos.dist(pos) < 14f &&
       world.zoneAt(it.pos) == zone
   }.minByOrNull { if (it.type.isBoss) 0f else it.pos.dist(pos) }
@@ -344,6 +372,7 @@ class GameEngine(
     pickUpCurrency(dt)
     attuneNearbyWaystones()
     updateLairs()
+    updateRift()
   }
 
   /** The hero's current run speed: gear and passives, Swift Scavenger haste, and Chill. */
@@ -362,7 +391,7 @@ class GameEngine(
    */
   fun dangerGap(): Int {
     if (zone.safe || heroDead) return 0
-    var gap = zone.levels.first - hero.level
+    var gap = (riftRun?.plan?.monsterLevel?.takeIf { zone == Zone.SHATTERED_RIFT } ?: zone.levels.first) - hero.level
     for (e in enemies) {
       if (e.alive && e.pos.dist(pos) < DANGER_RADIUS && world.zoneAt(e.pos) == zone) gap = maxOf(gap, e.level - hero.level)
     }
@@ -417,7 +446,7 @@ class GameEngine(
     var q = p
     repeat(2) {
       for (e in enemies) {
-        if (!e.alive) continue
+        if (!e.alive || e.veiled) continue
         val min = e.type.radius + HERO_RADIUS
         val d = q - e.pos
         if (d.x > min || d.x < -min || d.y > min || d.y < -min) continue
@@ -485,7 +514,8 @@ class GameEngine(
       SkillSlot.ATTACK -> CombatEngine.attackInterval(
         skill.cooldown, (if (hero.heroClass.isCaster) stats.castSpeedPct else stats.attackSpeedPct) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT),
       )
-      else -> skill.cooldown
+      // Session 13: Cooldown Reduction (Harlequin's Nightcap) shortens the skills, never the basic attack.
+      else -> skill.cooldown * (1f - stats.cooldownReductionPct.coerceIn(0, MAX_COOLDOWN_REDUCTION) / 100f)
     }
     cooldowns[slot.ordinal] = cd
     cooldownTotals[slot.ordinal] = cd
@@ -769,6 +799,18 @@ class GameEngine(
         NpcKind.HIGHROAD_GATE -> enterHighroad()
         NpcKind.HIGHROAD_EXIT -> teleport(world.highroadReturn)
         NpcKind.SHRINE -> pray(i.npc)
+        NpcKind.CAUSEWAY_EXIT -> {
+          teleport(world.waystoneArrival(Waystone.OAKHAVEN))
+          events += GameEvent.Toast("The pilgrims' road carries you home to Oakhaven Watch.")
+        }
+        NpcKind.ABBEY_POSTERN -> enterPostern()
+        NpcKind.RIFT_STONE -> if (Rifts.unlocked(hero)) {
+          if (riftPlan == null) planRift(Rifts.maxTier(hero))
+          events += GameEvent.OpenNpc(NpcKind.RIFT_STONE)
+        } else {
+          events += GameEvent.Toast("The Rift Stone is cold and dark. Reforge the Sun-Seed Crown at Garrick's forge to wake it.")
+        }
+        NpcKind.RIFT_EXIT -> leaveRift(i.npc.id == 1)
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -803,6 +845,24 @@ class GameEngine(
     }
     teleport(world.highroadArrival)
     return true
+  }
+
+  /**
+   * Session 13: the Abbey Causeway's postern into the Sunken Abbey: open once the crypts are (the Briar quest's
+   * work done) and Gatekeeper Vesper is not standing in it (slain now, or the bridge quest already won).
+   */
+  fun enterPostern(): Boolean {
+    val vesper = enemies.first { it.type == EnemyType.GATEKEEPER_VESPER }
+    val cleared = !vesper.alive || hero.causewayQuest.stage == QuestStage.READY_TO_TURN_IN || hero.causewayQuest.stage == QuestStage.COMPLETE
+    when {
+      !hero.cryptUnlocked -> events += GameEvent.Toast("The postern's thorn-seal holds. Finish Elder Aldous's work in the Briar Hollow first.")
+      !cleared -> events += GameEvent.Toast("Gatekeeper Vesper bars the postern. Put the Gatekeeper down first.")
+      else -> {
+        teleport(world.cryptArrival)
+        return true
+      }
+    }
+    return false
   }
 
   /** Has the hero been sent after [lair]'s boss (its quest accepted)? */
@@ -933,13 +993,17 @@ class GameEngine(
     world.setSealed(l, false)
     val b = bossOf(l)
     if (b.alive) b.reset()
-    if (l == Lair.ROOT_DEN) dismissMinions()
+    if (l == Lair.ROOT_DEN) dismissMinions(EnemyType.BRIAR_RAT)
+    if (l == Lair.INQUISITORS_COURT) dismissMinions(EnemyType.VANE_SHADOW)
     hazards.clear()
   }
 
-  /** Grimfang's summoned Thornrats vanish (back into the roots): lair reset, his death, a rest. */
-  private fun dismissMinions() {
-    for (m in enemies) if (m.minion && m.alive) {
+  /**
+   * Grimfang's summoned Thornrats vanish (back into the roots): lair reset, his death, a rest. Session 13: so do
+   * Vane's Shadow Clones (court reset, his death, a rest, a collapsed Rift); [type] picks one pool (null = both).
+   */
+  private fun dismissMinions(type: EnemyType? = null) {
+    for (m in enemies) if (m.minion && m.alive && (type == null || m.type == type)) {
       m.hp = 0f
       m.state = AiState.DEAD
       m.pendingAttack = null
@@ -958,6 +1022,18 @@ class GameEngine(
     if (ab.alive && world.isSealed(Lair.OSSUARY_SANCTUM)) updateAbbotRings(ab, dt)
     val fm = foreman
     if (fm.alive && world.isSealed(Lair.FOREMANS_WORKS)) updateForemanVortex(fm, dt)
+    val vane = inquisitor
+    if (vane.alive && world.isSealed(Lair.INQUISITORS_COURT)) updateVane(vane, dt)
+    // Session 13: a Rift Guardian fights with its boss's signature mechanic (Grimfang's charge, the Abbot's
+    // rings, the Foreman's vortex, Vane's Shadow-Steps and clones).
+    val rg = riftGuardian
+    if (rg.alive && zone == Zone.SHATTERED_RIFT) when (rg.type) {
+      EnemyType.GRIMFANG -> updateGrimfangCharge(rg, dt)
+      EnemyType.ABBOT_HOLLOWBONE -> updateAbbotRings(rg, dt)
+      EnemyType.FOREMAN_IRONWHISKER -> updateForemanVortex(rg, dt)
+      EnemyType.INQUISITOR_VANE -> updateVane(rg, dt)
+      else -> Unit
+    }
   }
 
   /** Foreman Ironwhisker's Scrap-Vortex rings in play. */
@@ -997,6 +1073,7 @@ class GameEngine(
    * fight, and again as he crosses 60% and 30% health, never keeping more than [MINION_CAP] up.
    */
   private fun updateGrimfang(g: Enemy, dt: Float) {
+    updateGrimfangCharge(g, dt)
     val frac = g.hp / g.maxHp
     for (t in SUMMON_THRESHOLDS) {
       if (frac < t / 100f && g.thresholdsCrossed.add(t)) summonThornrats(g, 3)
@@ -1008,11 +1085,105 @@ class GameEngine(
     }
   }
 
+  /**
+   * Session 13: Grimfang's line charge. Throughout the fight, every [CHARGE_MIN]–[CHARGE_MAX] s (re-rolled
+   * each time), he stops whatever he was chasing, digs in for a 0.65 s ground-lane telegraph and charges
+   * [Enemy.CHARGE_LENGTH] tiles straight through where the hero stood: at range or toe to toe, so a hero in
+   * melee (Bearium) has to step out of the lane just like a Warlock at range. Walls cut the lane short.
+   */
+  private fun updateGrimfangCharge(g: Enemy, dt: Float) {
+    if (g.chargeTimer.isNaN()) g.chargeTimer = nextChargeDelay()
+    if (g.stunTimer > 0f) return
+    // The clock runs through his bites and slams; the charge goes off as soon as he is free to start one.
+    g.chargeTimer -= dt
+    if (g.chargeTimer > 0f || g.state != AiState.CHASE) return
+    g.chargeTimer = nextChargeDelay()
+    startCharge(g)
+  }
+
+  /** The next gap between Grimfang's charges: uniform in [CHARGE_MIN, CHARGE_MAX). */
+  internal fun nextChargeDelay(): Float = CHARGE_MIN + bossRandom.nextFloat() * (CHARGE_MAX - CHARGE_MIN)
+
+  /** Winds up a charge at the hero's spot (internal so tests can start one); its lane ends at the first wall. */
+  internal fun startCharge(g: Enemy) {
+    val dir = (pos - g.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(g.facing) else it }
+    g.pendingAttack = AttackKind.CHARGE
+    g.pendingTarget = world.travel(g.pos, dir, Enemy.CHARGE_LENGTH, g.type.radius)
+    g.facing = dir.angle
+    g.state = AiState.WINDUP
+    g.windupTimer = g.windupTotal()
+    float("Grimfang lowers his head!", g.pos + Vec2(0f, -2.2f), FloatKind.INFO, 1.0f)
+  }
+
+  /**
+   * Session 13: High Inquisitor Vane's Shadow-Step and Shadow Clones. Every [STEP_MIN]–[STEP_MAX] s he vanishes
+   * in violet smoke and, after a [STEP_VEIL] s arrival telegraph, reappears elsewhere in his arena (or Rift); as he
+   * crosses 65% and 35% health, two translucent Shadow Clones step out of him and pelt the hero with weaker shadow bolts.
+   */
+  private fun updateVane(v: Enemy, dt: Float) {
+    val frac = v.hp / v.maxHp
+    for (t in CLONE_THRESHOLDS) {
+      if (frac < t / 100f && v.thresholdsCrossed.add(t)) summonClones(v, CLONES_PER_THRESHOLD)
+    }
+    if (v.stepTimer.isNaN()) v.stepTimer = nextStepDelay()
+    if (v.veiled || v.stunTimer > 0f) return
+    v.stepTimer -= dt
+    if (v.stepTimer > 0f || v.state != AiState.CHASE) return
+    v.stepTimer = nextStepDelay()
+    shadowStep(v)
+  }
+
+  internal fun nextStepDelay(): Float = STEP_MIN + bossRandom.nextFloat() * (STEP_MAX - STEP_MIN)
+
+  /** Vane vanishes and marks where he will reappear (internal so tests can force one). Returns the destination. */
+  internal fun shadowStep(v: Enemy): Vec2 {
+    val dest = stepDestination(v)
+    effects += Fx(FxKind.SHADOW_STEP, v.pos, 0f, 1.4f, 0.6f)
+    v.veilTarget = dest
+    v.veilTimer = STEP_VEIL
+    v.pendingAttack = null
+    v.sinceAction = 0f
+    return dest
+  }
+
+  /** A spot 4–9 tiles from the hero on open floor in Vane's arena (or his Rift), not where he stands. */
+  private fun stepDestination(v: Enemy): Vec2 {
+    val lair = world.lair(Lair.INQUISITORS_COURT)
+    repeat(40) {
+      val p = if (v.riftGuardian) {
+        val room = riftRun?.layout?.chambers?.let { it[bossRandom.nextInt(it.size)] } ?: return@repeat
+        Vec2(room[0] + 1.5f + bossRandom.nextFloat() * (room[2] - room[0] - 3f), room[1] + 1.5f + bossRandom.nextFloat() * (room[3] - room[1] - 3f))
+      } else {
+        Vec2(lair.originX + 14f + bossRandom.nextFloat() * 11f, 13f + bossRandom.nextFloat() * 14f)
+      }
+      val d = p.dist(pos)
+      if (d in 4f..9.5f && p.dist(v.pos) > 3f && !world.isSolidAt(p)) return world.resolve(p, v.type.radius)
+    }
+    return world.resolve(pos + (v.pos - pos).normalized() * 6f, v.type.radius)
+  }
+
+  /** Raises up to [count] Shadow Clones beside Vane (internal so tests can call it). Returns how many came. */
+  internal fun summonClones(v: Enemy, count: Int): Int {
+    val free = enemies.filter { it.minion && !it.alive && it.type == EnemyType.VANE_SHADOW }.take(count)
+    free.forEachIndexed { i, c ->
+      c.home = v.pos
+      c.reset()
+      c.riftLevel = if (v.riftGuardian) v.level else 0
+      c.pos = world.resolve(v.pos + Vec2.fromAngle(bossRandom.nextFloat() * 2f * PI.toFloat() + i * PI.toFloat(), 2.2f), c.type.radius)
+      c.hp = c.maxHp
+      c.state = AiState.CHASE
+      c.attackTimer = 1.0f + i * 0.6f
+      effects += Fx(FxKind.SHADOW_STEP, c.pos, 0f, 1.2f, 0.6f)
+    }
+    if (free.isNotEmpty()) float("Shadow Clones step out of Vane!", v.pos + Vec2(0f, -2.4f), FloatKind.INFO, 1.6f)
+    return free.size
+  }
+
   /** Raises up to [count] pooled Thornrats around Grimfang (within the [MINION_CAP]); returns how many came. */
   internal fun summonThornrats(g: Enemy, count: Int): Int {
     val room = (MINION_CAP - liveMinions().size).coerceAtLeast(0)
     val n = minOf(count, room)
-    val free = enemies.filter { it.minion && !it.alive }.take(n)
+    val free = enemies.filter { it.minion && !it.alive && it.type == EnemyType.BRIAR_RAT }.take(n)
     free.forEachIndexed { i, m ->
       val a = random.nextFloat() * 2f * PI.toFloat() + i * 2.1f
       m.home = world.lair(Lair.ROOT_DEN).bossHome
@@ -1132,7 +1303,9 @@ class GameEngine(
 
   private fun teleport(to: Vec2) {
     val fromLair = world.lairAt(pos)
+    val fromRift = zone == Zone.SHATTERED_RIFT && world.zoneAt(to) != Zone.SHATTERED_RIFT
     pos = world.resolve(to, HERO_RADIUS)
+    if (fromRift && riftRun != null) collapseRift(null)
     if (fromLair != null && world.zoneAt(pos) != fromLair.zone) resetLair(fromLair)
     dashTimer = 0f
     leaping = false
@@ -1156,6 +1329,282 @@ class GameEngine(
     drops.remove(drop)
     setHero(next)
     events += GameEvent.LootPicked(item)
+  }
+
+  // =====================================================================================
+  // Session 13: the Shattered Crown Rifts
+  // =====================================================================================
+
+  /** The Rift being run: its plan and layout, the progress toward its Guardian, and how that fight went. */
+  class RiftRun(val plan: RiftPlan, val layout: RiftLayout, val goal: Int) {
+    var points = 0
+    var guardianSpawned = false
+    var guardianSlain = false
+    /** 0..100 toward the Guardian. */
+    val progressPct: Int get() = (points * 100 / goal.coerceAtLeast(1)).coerceIn(0, 100)
+  }
+
+  /** The open Rift (null when none is). */
+  var riftRun: RiftRun? = null
+    private set
+  /** The Rift the Rift Stone is offering next (rolled when its menu opens or the tier changes). */
+  var riftPlan: RiftPlan? = null
+    private set
+
+  /** Rolls a fresh offer at [tier] (clamped to the tiers the hero has opened). */
+  fun planRift(tier: Int): RiftPlan = Rifts.roll(tier.coerceIn(1, Rifts.maxTier(hero)), riftRandom).also { riftPlan = it }
+
+  fun nearRiftStone(): Boolean = world.riftStone.dist(pos) < TALK_RADIUS + 0.3f
+
+  /**
+   * Opens the offered Rift (optionally Empowered for [Rifts.EMPOWER_COST] shards: one more modifier, better Relic
+   * and orb drops) and steps the hero into it. Needs the reforged Crown, an opened tier and the Rift Stone underfoot.
+   */
+  fun openRift(empower: Boolean = false): Boolean {
+    if (heroDead || riftRun != null) return false
+    if (!nearRiftStone()) {
+      events += GameEvent.Toast("Stand by the Rift Stone in Oakhaven Watch to open a Rift.")
+      return false
+    }
+    val offer = riftPlan ?: planRift(Rifts.maxTier(hero))
+    Rifts.blocker(hero, offer.tier, empower)?.let { events += GameEvent.Toast(it); return false }
+    var plan = offer
+    if (empower) {
+      plan = Rifts.empower(plan, riftRandom)
+      setHero(hero.copy(forgeShards = hero.forgeShards - Rifts.EMPOWER_COST))
+    }
+    val layout = RiftGen.generate(plan.seed, World.RIFT_X.toInt())
+    world.buildRift(layout.rooms, plan.biome)
+    val goal = spawnRiftPacks(plan, layout)
+    riftRun = RiftRun(plan, layout, goal)
+    riftPlan = null
+    world.setRiftExits(layout.entrance + Vec2(-1.8f, 0f), null)
+    teleport(layout.entrance + Vec2(0.6f, 0f))
+    effects += Fx(FxKind.RIFT_BURST, pos, 0f, 2.4f, 0.9f)
+    events += GameEvent.Banner(
+      "Rift Tier ${plan.tier} · ${plan.biome.displayName}",
+      (if (plan.empowered) "Empowered · " else "") + plan.modifiers.joinToString(" · ") { it.label },
+    )
+    return true
+  }
+
+  /** The creatures a Rift of [biome] is filled with, and its Guardian. */
+  private fun riftCreatures(biome: RiftBiome): List<EnemyType> = when (biome) {
+    RiftBiome.THORNWILD -> listOf(EnemyType.FEN_LURKER, EnemyType.BOG_SPITTER, EnemyType.RUIN_TUSKER, EnemyType.BRIAR_RAT)
+    RiftBiome.BONECRYPT -> listOf(EnemyType.ABBEY_RAT_KNIGHT, EnemyType.CANDLE_WRAITH, EnemyType.STONE_GARGOYLE)
+    RiftBiome.COGFORGE -> listOf(EnemyType.CLOCKWORK_SAPPER, EnemyType.CINDER_ELEMENTAL, EnemyType.BRASS_AUTOMATON)
+    RiftBiome.BLIGHTROAD -> listOf(EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS, EnemyType.DREAD_BADGER)
+  }
+
+  fun guardianType(biome: RiftBiome): EnemyType = when (biome) {
+    RiftBiome.THORNWILD -> EnemyType.GRIMFANG
+    RiftBiome.BONECRYPT -> EnemyType.ABBOT_HOLLOWBONE
+    RiftBiome.COGFORGE -> EnemyType.FOREMAN_IRONWHISKER
+    RiftBiome.BLIGHTROAD -> EnemyType.INQUISITOR_VANE
+  }
+
+  /**
+   * Fills every chamber but the first with a pack (3–5 creatures, +35% with Pack Size), some of them Magic packs
+   * or led by a Named Rare (with one more modifier under Extra Champion Modifiers). Each biome's table HP and
+   * damage are normalised to the Highroad's, then put on the Rift level's curve. Returns the progress goal:
+   * [RIFT_GOAL_SHARE] of everything spawned, so a Rift never needs a full clear.
+   */
+  private fun spawnRiftPacks(plan: RiftPlan, layout: RiftLayout): Int {
+    val pool = riftPool
+    pool.forEach { it.promote(MonsterRank.NORMAL); dormant(it) }
+    val types = riftCreatures(plan.biome)
+    val hpMul = RIFT_REF_HP / types.map { it.baseHp }.average().toFloat() * (if (plan.has(RiftModifier.MONSTER_LIFE)) RiftModifier.LIFE_MULT else 1f)
+    val dmgMul = RIFT_REF_DAMAGE / types.map { it.baseDamage }.average().toFloat() *
+      (if (plan.has(RiftModifier.MONSTER_DAMAGE)) RiftModifier.DAMAGE_MULT else 1f)
+    val speed = if (plan.has(RiftModifier.MONSTER_SPEED)) RiftModifier.SPEED_MULT else 1f
+    val extraMod = if (plan.has(RiftModifier.CHAMPION_MODS)) 1 else 0
+    var next = 0
+    var total = 0
+    for (room in layout.packRooms) {
+      val base = 3 + riftRandom.nextInt(3)
+      val size = if (plan.has(RiftModifier.PACK_SIZE)) (base * (100 + RiftModifier.PACK_SIZE_PCT) / 100f).roundToInt() else base
+      val roll = riftRandom.nextFloat()
+      val rare = roll < RIFT_RARE_PACK
+      val magic = !rare && roll < RIFT_RARE_PACK + RIFT_MAGIC_PACK
+      val packMods = Champions.rollMods(championRandom, 1 + extraMod)
+      val c = layout.center(room)
+      for (i in 0 until size) {
+        if (next >= pool.size) break
+        val e = pool[next++]
+        e.type = types[riftRandom.nextInt(types.size)]
+        val off = if (i == 0) Vec2.ZERO else Vec2.fromAngle(riftRandom.nextFloat() * 2f * PI.toFloat(), 1.2f + riftRandom.nextFloat() * 1.6f)
+        val spot = c + Vec2(off.x.coerceIn(-(room[2] - room[0]) / 2f + 1f, (room[2] - room[0]) / 2f - 1f), off.y.coerceIn(-(room[3] - room[1]) / 2f + 1f, (room[3] - room[1]) / 2f - 1f))
+        e.home = world.resolve(spot, e.type.radius)
+        e.riftLevel = plan.monsterLevel
+        e.riftHpMul = hpMul
+        e.riftDamageMul = dmgMul
+        e.riftSpeedMul = speed
+        e.reset()
+        when {
+          rare && i == 0 -> {
+            val mods = Champions.rollMods(championRandom, 2 + championRandom.nextInt(2) + extraMod)
+            e.promote(MonsterRank.RARE, mods, Champions.rareName(championRandom, mods))
+            e.riftPoints = RIFT_RARE_POINTS
+          }
+          rare || magic -> {
+            e.promote(MonsterRank.MAGIC, packMods)
+            e.riftPoints = RIFT_MAGIC_POINTS
+          }
+          else -> {
+            e.promote(MonsterRank.NORMAL)
+            e.riftPoints = RIFT_NORMAL_POINTS
+          }
+        }
+        total += e.riftPoints
+      }
+    }
+    return ceil(total * RIFT_GOAL_SHARE).toInt().coerceAtLeast(1)
+  }
+
+  /** Raises the Guardian beside the hero once the Rift's progress is full. */
+  private fun updateRift() {
+    val r = riftRun ?: return
+    if (!r.guardianSpawned && r.points >= r.goal && zone == Zone.SHATTERED_RIFT && !heroDead) spawnGuardian(r)
+  }
+
+  /**
+   * The Rift Guardian: [guardianType]'s boss, empowered to the Rift's level ([RIFT_GUARDIAN_HP] / [RIFT_GUARDIAN_DAMAGE]
+   * table values, +[RIFT_GUARDIAN_TIER_HP] HP per tier above 1), stepping out of the air about 4.5 tiles from the hero.
+   */
+  private fun spawnGuardian(r: RiftRun) {
+    r.guardianSpawned = true
+    val g = riftGuardian
+    g.type = guardianType(r.plan.biome)
+    g.riftLevel = r.plan.monsterLevel
+    val life = if (r.plan.has(RiftModifier.MONSTER_LIFE)) RiftModifier.LIFE_MULT else 1f
+    g.riftHpMul = RIFT_GUARDIAN_HP / g.type.baseHp * (1f + RIFT_GUARDIAN_TIER_HP * (r.plan.tier - 1)) * life
+    g.riftDamageMul = RIFT_GUARDIAN_DAMAGE / g.type.baseDamage * (if (r.plan.has(RiftModifier.MONSTER_DAMAGE)) RiftModifier.DAMAGE_MULT else 1f)
+    g.riftSpeedMul = if (r.plan.has(RiftModifier.MONSTER_SPEED)) RiftModifier.SPEED_MULT else 1f
+    var spot = pos
+    for (i in 0 until 16) {
+      val p = pos + Vec2.fromAngle(facing + i * (2f * PI.toFloat() / 16f), 4.5f)
+      if (!world.isSolidAt(p) && world.lineOfSight(pos, p)) { spot = p; break }
+    }
+    g.home = world.resolve(spot, g.type.radius)
+    g.reset()
+    g.promote(MonsterRank.NORMAL, emptyList(), "Rift Guardian · ${g.type.displayName.substringBefore(" the ")}")
+    g.state = AiState.CHASE
+    g.specialTimer = 2.5f
+    effects += Fx(FxKind.RIFT_BURST, g.pos, 0f, 2.8f, 0.9f)
+    float("The Rift Guardian emerges!", g.pos + Vec2(0f, -2.6f), FloatKind.INFO, 1.8f)
+    events += GameEvent.Banner("The Rift Guardian emerges", "${g.type.displayName} · Rift Tier ${r.plan.tier}")
+  }
+
+  /** A Rift creature falls: progress, XP, loot at the Rift's item level, and (the Guardian) the Rift's prize. */
+  private fun killRiftCreature(e: Enemy, xp: Int) {
+    setHero(hero.copy(flask = hero.flask.onKill(boss = e.riftGuardian)))
+    gainXp(xp)
+    val r = riftRun ?: return
+    val mf = magicFind()
+    val ilvl = r.plan.itemLevel
+    if (e.riftGuardian) {
+      r.guardianSlain = true
+      dismissMinions(EnemyType.VANE_SHADOW)
+      dropGuardianLoot(e, r, mf)
+      setHero(Rifts.complete(hero, r.plan.tier))
+      world.setRiftExits(r.layout.entrance + Vec2(-1.8f, 0f), world.resolve(e.pos + Vec2(0f, 1.4f), 0.6f))
+      events += GameEvent.BossSlain(e.type)
+      events += GameEvent.Banner("Rift Tier ${r.plan.tier} closed!", "Rift Tier ${Rifts.maxTier(hero)} is open · a portal home shimmers")
+      return
+    }
+    r.points += e.riftPoints
+    val itemLvl = (ilvl - 1 + random.nextInt(3)).coerceIn(Rifts.itemLevel(1), Rifts.MAX_ITEM_LEVEL)
+    when (e.rank) {
+      MonsterRank.RARE -> {
+        repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { riftOrb(r, e.pos + Vec2(-0.5f + it, -0.5f)) }
+        if (OrbCrafting.trophyExalt(loot, boss = false)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
+        dropItem(loot.rollBase(itemLvl + 1), e.pos + Vec2(-0.7f, 0.5f))
+        dropItem(loot.roll(itemLevel = itemLvl + 1, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
+        events += GameEvent.ChampionSlain(e.displayName)
+      }
+      MonsterRank.MAGIC -> {
+        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) riftOrb(r, e.pos + Vec2(0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_BASE_CHANCE) dropItem(loot.rollBase(itemLvl), e.pos + Vec2(-0.5f, -0.3f))
+      }
+      MonsterRank.NORMAL -> {
+        if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * RIFT_DROP_BONUS) {
+          dropItem(loot.roll(itemLevel = itemLvl, magicFind = mf), e.pos)
+        }
+        if (random.nextFloat() < RIFT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) riftOrb(r, e.pos + Vec2(0.3f, -0.4f))
+      }
+    }
+    if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
+    if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(1 + e.level / 6 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
+  }
+
+  /** A Rift orb: a plain weighted orb, or in an Empowered Rift half the time one of the boosted endgame orbs. */
+  private fun riftOrb(r: RiftRun, at: Vec2) {
+    dropOrb(if (r.plan.empowered && random.nextBoolean()) OrbCrafting.boostedOrb(loot) else OrbCrafting.randomOrb(loot), at)
+  }
+
+  /**
+   * The Guardian's hoard: a Rare+ and a Magic+ at the Rift's item level (iLvl 20 at Tier 1, +1 per tier), boosted
+   * odds at a Relic and at a parody Relic, boosted endgame orbs (Moonstone, Chaos, Exalt), gold and shards.
+   * Empowered Rifts raise every one of those odds.
+   */
+  private fun dropGuardianLoot(e: Enemy, r: RiftRun, mf: Int) {
+    val ilvl = r.plan.itemLevel
+    val emp = r.plan.empowered
+    val at = e.pos
+    dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(-0.8f, 0.2f))
+    dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0.8f, 0.3f))
+    if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
+    if (random.nextFloat() < guardianParodyChance(r.plan)) {
+      dropItem(loot.parodyRelic(ParodyRelic.entries[random.nextInt(ParodyRelic.entries.size)], ilvl), at + Vec2(-1.2f, -0.6f))
+    }
+    if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(ilvl), at + Vec2(1.2f, -0.6f))
+    val orbs = (2 + r.plan.tier / 3).coerceAtMost(6) + (if (emp) 1 else 0)
+    repeat(orbs) { dropOrb(OrbCrafting.boostedOrb(loot), at + Vec2(-1.5f + it * 0.6f, 1.4f)) }
+    if (random.nextFloat() < GUARDIAN_MOONSTONE + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.MOONSTONE, at + Vec2(1.5f, 1.0f))
+    if (random.nextFloat() < GUARDIAN_CHAOS + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.CHAOS, at + Vec2(1.8f, 0.2f))
+    if (random.nextFloat() < GUARDIAN_EXALT + (if (emp) EMPOWER_ORB_BONUS / 2f else 0f)) dropOrb(CraftOrb.EXALT, at + Vec2(-1.8f, 0.2f))
+    dropGold(e.level * 14 + random.nextInt(e.level * 8), at + Vec2(0f, 1.0f))
+    dropShards(6 + r.plan.tier * 2 + random.nextInt(6), at + Vec2(0.5f, -0.4f))
+  }
+
+  /**
+   * The Rift's portals: the entrance one abandons an unfinished Rift (its floor loot is lost); after the Guardian
+   * falls, either portal takes the hero home to Oakhaven Watch and the Rift seals.
+   */
+  fun leaveRift(victoryPortal: Boolean): Boolean {
+    val r = riftRun ?: return false
+    if (heroDead) return false
+    val home = world.waystoneArrival(Waystone.OAKHAVEN)
+    val done = r.guardianSlain
+    teleport(home) // collapses the Rift (see teleport)
+    events += GameEvent.Toast(
+      if (done || victoryPortal) "The portal carries you home. Behind you the Rift folds shut, its shard-light spent."
+      else "You step back out. Unfinished, the Rift collapses behind you (anything left on its floor is lost).",
+    )
+    return true
+  }
+
+  /** Tears the open Rift down: its creatures, floor loot, hazards and portals vanish and the box is rock again. */
+  private fun collapseRift(message: String?) {
+    riftRun = null
+    for (e in enemies) if (e.rift) {
+      e.type = EnemyType.RIFT_SHADE
+      e.promote(MonsterRank.NORMAL)
+      dormant(e)
+    }
+    dismissMinions(EnemyType.VANE_SHADOW)
+    val box = world.riftBox
+    drops.removeAll { it.pos.x >= box.left }
+    hazards.removeAll { it.pos.x >= box.left }
+    projectiles.removeAll { it.pos.x >= box.left }
+    world.buildRift(emptyList(), null)
+    world.setRiftExits(null, null)
+    if (message != null) events += GameEvent.Toast(message)
+  }
+
+  /** Tests: the Rift's progress points, as if that many creatures had fallen. */
+  internal fun addRiftProgress(points: Int) {
+    riftRun?.let { it.points += points }
   }
 
   // =====================================================================================
@@ -1219,10 +1668,10 @@ class GameEngine(
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
     setHero(hero.copy(flask = hero.flask.refill()))
-    enemies.forEach { if (!it.minion) it.reset() }
+    enemies.forEach { if (!it.minion && !it.rift) it.reset() }
     dismissMinions()
     redressZones()
-    rollChampions(enemies)
+    rollChampions(enemies.filter { !it.rift && !it.minion })
     Lair.entries.forEach { resetLair(it); world.setTownPortal(it, false) }
     openedChests.clear()
     usedShrines.clear()
@@ -1246,6 +1695,24 @@ class GameEngine(
     next = next.addToBag(reward) ?: next.also { dropItem(reward, pos) }
     setHero(next)
     gainXp(QuestState.REWARD_XP)
+    return reward
+  }
+
+  /** Session 13: "Breach the Causeway" is offered once the Briar Hollow quest is turned in. */
+  fun acceptCausewayQuest(): Boolean {
+    if (!hero.causewayOffered || hero.causewayQuest.stage != QuestStage.NOT_STARTED) return false
+    setHero(hero.acceptCausewayQuest())
+    return true
+  }
+
+  /** Pays out the bridge quest: gold, XP and a Rare at iLvl [CausewayQuestState.REWARD_ITEM_LEVEL]. */
+  fun turnInCausewayQuest(): Item? {
+    if (hero.causewayQuest.stage != QuestStage.READY_TO_TURN_IN) return null
+    val reward = loot.roll(itemLevel = CausewayQuestState.REWARD_ITEM_LEVEL, minRarity = Rarity.RARE)
+    var next = hero.copy(causewayQuest = hero.causewayQuest.turnIn(), gold = hero.gold + CausewayQuestState.REWARD_GOLD)
+    next = next.addToBag(reward) ?: next.also { dropItem(reward, pos) }
+    setHero(next)
+    gainXp(CausewayQuestState.REWARD_XP)
     return reward
   }
 
@@ -1295,7 +1762,7 @@ class GameEngine(
   /** Garrick welds the three Cursed Shards into the Sun-Seed Crown: a Relic helm, and the Blighted Hunts open. */
   fun reforgeCrown(): Item? {
     var next = Chronicle.reforge(hero) ?: return null
-    val crown = loot.roll(itemLevel = Chronicle.CROWN_ITEM_LEVEL, minRarity = Rarity.RELIC, slot = Slot.HEAD).copy(name = Chronicle.CROWN_NAME)
+    val crown = loot.roll(itemLevel = Chronicle.CROWN_ITEM_LEVEL, minRarity = Rarity.RELIC, slot = Slot.HEAD, parodies = false).copy(name = Chronicle.CROWN_NAME)
     next = next.addToBag(crown) ?: next.also { dropItem(crown, pos) }
     setHero(next)
     effects += Fx(FxKind.HEAL, pos, 0f, 1.5f, 0.8f)
@@ -1319,16 +1786,16 @@ class GameEngine(
   /** The running hunt's blight on [source]'s blows: ×1 unless it lives in the hunted region. */
   private fun blightOf(source: Enemy?): Float {
     val hunt = hero.story.hunt ?: return 1f
-    return if (source != null && huntRegionOf(source.type.zone) == hunt.region) hunt.damageTakenMultiplier else 1f
+    return if (source != null && !source.rift && huntRegionOf(source.type.zone) == hunt.region) hunt.damageTakenMultiplier else 1f
   }
 
   private fun huntItemLevel(e: Enemy): Int {
     val hunt = hero.story.hunt ?: return 0
-    return if (huntRegionOf(e.type.zone) == hunt.region) hunt.lootItemLevel else 0
+    return if (!e.rift && huntRegionOf(e.type.zone) == hunt.region) hunt.lootItemLevel else 0
   }
 
   /** Is [e] one of the creatures the running Blighted Hunt wants (the renderer tints them)? */
-  fun isHunted(e: Enemy): Boolean = hero.story.hunt?.region?.let { it == huntRegionOf(e.type.zone) } == true
+  fun isHunted(e: Enemy): Boolean = !e.rift && hero.story.hunt?.region?.let { it == huntRegionOf(e.type.zone) } == true
 
   /** Town NPCs wave when the hero walks up to them (once per approach). */
   private fun greetNpcs(dt: Float) {
@@ -1458,6 +1925,8 @@ class GameEngine(
     }
     var dmg = CombatEngine.mitigate(raw, stats.armour)
     if (hero.has(Keystone.IRON_STUFFING)) dmg *= Keystone.IRON_DAMAGE_TAKEN
+    // Session 13: Damage Reduction (Harlequin's Nightcap, String of Whiskers), capped.
+    if (stats.damageReductionPct > 0) dmg *= 1f - stats.damageReductionPct.coerceAtMost(MAX_DAMAGE_REDUCTION) / 100f
     if (source != null && source.has(MonsterMod.CHILLING) && !hero.has(Keystone.IRON_STUFFING)) {
       if (chillTimer <= 0f) float("Chilled", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
       chillTimer = MonsterMod.CHILL_SECONDS
@@ -1502,10 +1971,11 @@ class GameEngine(
 
   private fun respawnHero() {
     deadTimer = 0f
+    if (riftRun != null) collapseRift("The Rift collapses behind you as Oakhaven's fire calls you back.")
     pos = world.heroSpawn
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
-    enemies.forEach { if (!it.minion && (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE)) it.reset() }
+    enemies.forEach { if (!it.minion && !it.rift && (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE)) it.reset() }
     Lair.entries.forEach { resetLair(it) }
     hexFields.clear()
     zone = world.zoneAt(pos)
@@ -1519,7 +1989,7 @@ class GameEngine(
   private fun liveEnemies() = enemies.filter { it.alive }
 
   fun nearestEnemy(range: Float): Enemy? =
-    enemies.filter { it.alive && it.pos.dist(pos) <= range + it.type.radius && world.lineOfSight(pos, it.pos) }
+    enemies.filter { it.alive && !it.veiled && it.pos.dist(pos) <= range + it.type.radius && world.lineOfSight(pos, it.pos) }
       .minByOrNull { it.pos.dist(pos) }
 
   private fun stun(e: Enemy, seconds: Float) {
@@ -1532,7 +2002,7 @@ class GameEngine(
 
   /** The hero's [hit] on [e], after Level-Gap scaling and the creature's armour. */
   fun damageEnemy(e: Enemy, hit: Hit, lifeOnHit: Boolean) {
-    if (!e.alive) return
+    if (!e.alive || e.veiled) return
     val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour)
     e.hp -= amount
     e.hitFlash = 0.12f
@@ -1551,14 +2021,19 @@ class GameEngine(
 
   /** Magic find from gear-less sources: the Swift Scavenger keystone. */
   private fun magicFind(): Int =
-    (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_MAGIC_FIND else 0) + blessed(ShrineKind.FORTUNE, Blessing.FORTUNE_MAGIC_FIND)
+    (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_MAGIC_FIND else 0) + blessed(ShrineKind.FORTUNE, Blessing.FORTUNE_MAGIC_FIND) +
+      // Session 13: a Rift's "+50% Loot & Relic Rarity" (and an Empower) while inside it.
+      (riftRun?.takeIf { zone == Zone.SHATTERED_RIFT }?.let { r ->
+        (if (r.plan.has(RiftModifier.LOOT_RARITY)) RiftModifier.LOOT_MAGIC_FIND else 0) + (if (r.plan.empowered) EMPOWER_MAGIC_FIND else 0)
+      } ?: 0)
 
   private fun kill(e: Enemy) {
     e.hp = 0f
     e.state = AiState.DEAD
     e.pendingAttack = null
     e.respawnTimer = respawnDelay(e)
-    if (e.type.isBoss) Lair.entries.firstOrNull { it.bossType == e.type }?.let { world.setTownPortal(it, true) }
+    if (e.type == EnemyType.INQUISITOR_VANE) dismissMinions(EnemyType.VANE_SHADOW)
+    if (e.type.isBoss && !e.rift) Lair.entries.firstOrNull { it.bossType == e.type }?.let { world.setTownPortal(it, true) }
     effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, e.type.radius * 2f, 0.5f)
     val xp = killXp(e)
     float("+$xp XP", e.pos + Vec2(0f, -1.2f), FloatKind.XP, 1.3f)
@@ -1566,13 +2041,17 @@ class GameEngine(
       hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, Champions.NOVA_FUSE, e.damage * Champions.NOVA_DAMAGE, e.level)
     }
     if (hero.has(Keystone.SWIFT_SCAVENGER)) hasteTimer = Keystone.SCAVENGER_HASTE_SECONDS
+    if (e.rift) {
+      killRiftCreature(e, xp)
+      return
+    }
     if (e.minion) {
       // Grimfang's summons: a little XP and a flask tick, but no loot and no quest credit.
       setHero(hero.copy(flask = hero.flask.onKill()))
       gainXp(xp / 2)
       return
     }
-    if (e.type == EnemyType.GRIMFANG) dismissMinions()
+    if (e.type == EnemyType.GRIMFANG) dismissMinions(EnemyType.BRIAR_RAT)
     var next = hero.copy(
       flask = hero.flask.onKill(boss = e.type.isBoss),
       // Session 12: lifetime tallies, kept whether or not a quest is running.
@@ -1580,6 +2059,10 @@ class GameEngine(
     )
     next = when (e.type.zone) {
       Zone.SUNKEN_CRYPTS -> next.copy(abbeyQuest = if (e.type.isBoss) next.abbeyQuest.onAbbotSlain() else next.abbeyQuest.onCryptKill())
+      // Session 13: the Abbey Causeway counts for its bridge quest (Gatekeeper Vesper is its "boss").
+      Zone.ABBEY_CAUSEWAY -> next.copy(
+        causewayQuest = if (e.type == EnemyType.GATEKEEPER_VESPER) next.causewayQuest.onGatekeeperSlain() else next.causewayQuest.onKill(),
+      )
       Zone.COPPERMILL_FOUNDRY, Zone.KINGS_HIGHROAD -> {
         val q = if (e.type.zone == Zone.COPPERMILL_FOUNDRY) RegionQuest.FOUNDRY else RegionQuest.HIGHROAD
         val st = next.regionQuest(q)
@@ -1697,13 +2180,17 @@ class GameEngine(
   }
 
   internal fun dropGold(amount: Int, at: Vec2) {
-    val gold = if (blessing == ShrineKind.FORTUNE) amount * 2 else amount
+    val gold = findScaled(if (blessing == ShrineKind.FORTUNE) amount * 2 else amount)
     drops += LootDrop(nextDropId++, at, null, gold = gold)
   }
 
   internal fun dropShards(amount: Int, at: Vec2) {
-    drops += LootDrop(nextDropId++, at, null, shards = amount)
+    drops += LootDrop(nextDropId++, at, null, shards = findScaled(amount))
   }
+
+  /** Session 13: Gold & Shard Find (the Stone of Gordon) grows every gold and shard drop. */
+  private fun findScaled(amount: Int): Int =
+    if (stats.findPct <= 0) amount else (amount * (1f + stats.findPct / 100f)).roundToInt().coerceAtLeast(amount)
 
   /** Session 8: a side quest's token (scout tag, censer, ember core, ledger) for the magnet to collect. */
   private fun dropToken(q: SideQuest, at: Vec2) {
@@ -1826,7 +2313,7 @@ class GameEngine(
 
   private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
-      if (e.minion) return // pooled summons only come back when Grimfang calls them
+      if (e.minion || e.rift) return // pooled summons only come back when called; Rift creatures die with their Rift
       // Session 9: a region's clock only runs while the hero is in it, so a town trip (to sell, salvage or
       // stash) doesn't repopulate it. Only [resetRegion], a campfire rest or a death brings everyone back.
       if (regionOfHome(e) != heroRegion()) return
@@ -1834,6 +2321,19 @@ class GameEngine(
       if (e.respawnTimer <= 0f && e.home.dist(pos) > 14f) {
         e.reset()
         rollChampions(listOf(e))
+      }
+      return
+    }
+    if (e.veilTimer > 0f) {
+      // Session 13: Vane between the two ends of a Shadow-Step: gone, then back with a burst of violet smoke.
+      e.veilTimer -= dt
+      if (e.veilTimer <= 0f) {
+        e.veilTimer = 0f
+        e.pos = e.veilTarget
+        e.state = AiState.CHASE
+        e.attackTimer = maxOf(e.attackTimer, 0.5f)
+        e.sinceAction = 0f
+        effects += Fx(FxKind.SHADOW_STEP, e.pos, 0f, 1.6f, 0.6f)
       }
       return
     }
@@ -1882,7 +2382,12 @@ class GameEngine(
         championPowers(e, dt, dist)
         if (e.type.isBoss) {
           e.specialTimer -= dt
-          val inReach = if (e.type == EnemyType.ABBOT_HOLLOWBONE) dist < Enemy.BONE_NOVA_RADIUS - 0.6f else dist < 9f
+          val inReach = when (e.type) {
+            EnemyType.ABBOT_HOLLOWBONE -> dist < Enemy.BONE_NOVA_RADIUS - 0.6f
+            // Session 13: his old long-range lunge became the recurring line charge (updateGrimfangCharge).
+            EnemyType.GRIMFANG -> dist < Enemy.BOSS_SLAM_RADIUS + 0.4f
+            else -> dist < 9f
+          }
           if (e.specialTimer <= 0f && inReach) {
             startWindup(e, bossSpecial(e, dist))
             e.specialTimer = if (e.enraged) 3.8f else 5.5f
@@ -1909,8 +2414,11 @@ class GameEngine(
         e.lungeLeft -= step
         if (!e.lungeHit && e.pos.dist(pos) < e.type.radius + HERO_RADIUS + 0.3f) {
           e.lungeHit = true
-          hurtHero(e.damage * 1.8f, e)
+          hurtHero(e.damage * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else 1.8f), e)
         }
+        // The charge stops at the first wall rather than grinding along it.
+        if (world.isSolidAt(e.pos + e.lungeDir * (e.type.radius + 0.2f))) e.lungeLeft = 0f
+        if (e.lungeLeft <= 0f) e.pendingAttack = null
         if (e.lungeLeft <= 0f) e.state = AiState.CHASE
       }
       AiState.RETURN -> {
@@ -1998,7 +2506,7 @@ class GameEngine(
     hazards.removeAll { it.timeLeft <= 0f }
   }
 
-  private fun basicAttack(t: EnemyType): AttackKind = when (val type = t.art) {
+  private fun basicAttack(t: EnemyType): AttackKind = if (t == EnemyType.VANE_SHADOW) AttackKind.WISP else when (val type = t.art) {
     EnemyType.BRIAR_TOAD -> AttackKind.SPIT
     EnemyType.BRIAR_BOAR -> AttackKind.GORE
     EnemyType.ABBEY_RAT_KNIGHT -> AttackKind.SLASH
@@ -2040,7 +2548,11 @@ class GameEngine(
       AttackKind.SPIT, AttackKind.WISP -> {
         val dir = (pos - e.pos).normalized()
         val speed = if (kind == AttackKind.WISP) WISP_SPEED else SPIT_SPEED
-        projectiles += Projectile(e.pos + dir * 0.5f, dir * speed, 9f, 0.25f, dmg, fromHero = false, source = e)
+        val shadow = e.type == EnemyType.VANE_SHADOW
+        projectiles += Projectile(
+          e.pos + dir * 0.5f, dir * speed, 9f, 0.25f, dmg, fromHero = false, source = e,
+          kind = if (shadow) ProjectileKind.SHADOW else ProjectileKind.NORMAL,
+        )
       }
       AttackKind.GORE -> if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.BOAR_GORE_RADIUS, 2.2f, HERO_RADIUS)) hurtHero(dmg, e)
       AttackKind.STONE_SWIPE -> {
@@ -2091,6 +2603,16 @@ class GameEngine(
         if (e.pendingTarget.dist(pos) <= Enemy.JUDGEMENT_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
       }
       AttackKind.SCRAP_VORTEX -> castScrapVortex(e) // cast on its own clock, never wound up, but complete
+      AttackKind.CHARGE -> {
+        // Session 13: Grimfang barrels down the telegraphed lane to its (wall-clipped) end.
+        e.state = AiState.LUNGING
+        e.pendingAttack = AttackKind.CHARGE
+        val lane = e.pendingTarget - e.pos
+        e.lungeDir = lane.normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
+        e.lungeLeft = lane.length
+        e.lungeHit = false
+        effects += Fx(FxKind.DASH, e.pos, e.lungeDir.angle, 1.2f, 0.35f)
+      }
       null -> Unit
     }
   }
@@ -2099,7 +2621,7 @@ class GameEngine(
   private fun slam(e: Enemy, kind: AttackKind): Float = CombatEngine.bossSlamHit(kind, e.level)
 
   private fun separateEnemies() {
-    val live = enemies.filter { it.alive }
+    val live = enemies.filter { it.alive && !it.veiled }
     for (i in live.indices) for (j in i + 1 until live.size) {
       val a = live[i]
       val b = live[j]
@@ -2315,6 +2837,52 @@ class GameEngine(
     /** Phase 3 chains rings so the 3rd starts swelling just as the 1st fades (0.9 s apart, 2 s lives). */
     const val RING_INTERVAL_3 = RING_LIFE * 0.45f
 
+    // ---- Session 13 ----
+    /** Grimfang's line charge: a fresh gap of [CHARGE_MIN]–[CHARGE_MAX] s each time, landing for damage × [CHARGE_HIT]. */
+    const val CHARGE_MIN = 4.5f
+    const val CHARGE_MAX = 8.5f
+    const val CHARGE_HIT = 2.4f
+    /** Vane's Shadow-Step every [STEP_MIN]–[STEP_MAX] s, with a [STEP_VEIL] s arrival telegraph. */
+    const val STEP_MIN = 7f
+    const val STEP_MAX = 10f
+    const val STEP_VEIL = 0.5f
+    /** Vane's Shadow Clones: two at each of these HP thresholds (%), from a pool of [VANE_CLONE_POOL]. */
+    val CLONE_THRESHOLDS = listOf(65, 35)
+    const val CLONES_PER_THRESHOLD = 2
+    const val VANE_CLONE_POOL = 4
+    /** Caps on the parody Relics' Cooldown Reduction and Damage Reduction. */
+    const val MAX_COOLDOWN_REDUCTION = 40
+    const val MAX_DAMAGE_REDUCTION = 50
+    /** The Rift creature pool, pack points, champion odds and the share of all points that summons the Guardian. */
+    const val RIFT_POOL = 64
+    const val RIFT_NORMAL_POINTS = 1
+    const val RIFT_MAGIC_POINTS = 3
+    const val RIFT_RARE_POINTS = 8
+    const val RIFT_MAGIC_PACK = 0.22f
+    const val RIFT_RARE_PACK = 0.10f
+    const val RIFT_GOAL_SHARE = 0.7f
+    /** Every biome's creatures are normalised to the Highroad's table HP / damage before the Rift-level curve. */
+    const val RIFT_REF_HP = 750f
+    const val RIFT_REF_DAMAGE = 55f
+    const val RIFT_DROP_BONUS = 1.5f
+    const val RIFT_ORB_CHANCE = 0.08f
+    const val RIFT_GUARDIAN_HP = 5200f
+    const val RIFT_GUARDIAN_DAMAGE = 46f
+    const val RIFT_GUARDIAN_TIER_HP = 0.08f
+    /** Extra magic find inside an Empowered Rift. */
+    const val EMPOWER_MAGIC_FIND = 30
+    /** The Guardian's bonus endgame-orb odds, and how much an Empower adds to each. */
+    const val GUARDIAN_MOONSTONE = 0.5f
+    const val GUARDIAN_CHAOS = 0.4f
+    const val GUARDIAN_EXALT = 0.2f
+    const val EMPOWER_ORB_BONUS = 0.25f
+
+    /** Odds of a bonus Relic from a Rift Guardian: 14% at Tier 1, +2% per tier, ≤ 40%, +15% Empowered. */
+    fun guardianRelicChance(plan: RiftPlan): Float = (0.12f + 0.02f * plan.tier).coerceAtMost(0.4f) + (if (plan.empowered) 0.15f else 0f)
+
+    /** Odds of a parody Relic from a Rift Guardian: 17% at Tier 1, +2% per tier, ≤ 45%, +10% Empowered (vs ~1‰ in the wild). */
+    fun guardianParodyChance(plan: RiftPlan): Float = (0.15f + 0.02f * plan.tier).coerceAtMost(0.45f) + (if (plan.empowered) 0.1f else 0f)
+
     /** Which creatures a side quest's kills (or tokens) come from. */
     fun killTargets(q: SideQuest): Set<EnemyType> = KILL_TARGETS.getValue(q)
 
@@ -2333,11 +2901,12 @@ class GameEngine(
 
     /** The Act each region (and its Boss Lair) belongs to. */
     fun actOf(z: Zone): StoryAct? = when (z) {
-      Zone.BRIAR_HOLLOW, Zone.ROOT_DEN -> StoryAct.I
+      // Session 13: the Causeway is Act I's epilogue (it resets and persists with Briar Hollow).
+      Zone.BRIAR_HOLLOW, Zone.ROOT_DEN, Zone.ABBEY_CAUSEWAY -> StoryAct.I
       Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM -> StoryAct.II
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT -> StoryAct.IV
-      Zone.OAKHAVEN_WATCH -> null
+      Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */

@@ -19,25 +19,31 @@ data class Stats(
   val moveSpeedPct: Int = 0,
   val lifeOnHit: Int = 0,
   val blockChance: Int = 0,
+  /** Session 13 (parody Relics): % less damage taken, % shorter skill cooldowns, % more gold and Forge Shards. */
+  val damageReductionPct: Int = 0,
+  val cooldownReductionPct: Int = 0,
+  val findPct: Int = 0,
 ) {
   operator fun plus(o: Stats) = Stats(
     maxHp + o.maxHp, maxMana + o.maxMana, armour + o.armour, flatDamage + o.flatDamage,
     damagePct + o.damagePct, spellPowerPct + o.spellPowerPct, attackSpeedPct + o.attackSpeedPct,
     castSpeedPct + o.castSpeedPct, critChance + o.critChance, moveSpeedPct + o.moveSpeedPct, lifeOnHit + o.lifeOnHit,
-    blockChance + o.blockChance,
+    blockChance + o.blockChance, damageReductionPct + o.damageReductionPct, cooldownReductionPct + o.cooldownReductionPct,
+    findPct + o.findPct,
   )
 
   operator fun minus(o: Stats) = Stats(
     maxHp - o.maxHp, maxMana - o.maxMana, armour - o.armour, flatDamage - o.flatDamage,
     damagePct - o.damagePct, spellPowerPct - o.spellPowerPct, attackSpeedPct - o.attackSpeedPct,
     castSpeedPct - o.castSpeedPct, critChance - o.critChance, moveSpeedPct - o.moveSpeedPct, lifeOnHit - o.lifeOnHit,
-    blockChance - o.blockChance,
+    blockChance - o.blockChance, damageReductionPct - o.damageReductionPct, cooldownReductionPct - o.cooldownReductionPct,
+    findPct - o.findPct,
   )
 
   /** Applies [f] to every stat value. */
   fun map(f: (Int) -> Int): Stats = Stats(
     f(maxHp), f(maxMana), f(armour), f(flatDamage), f(damagePct), f(spellPowerPct), f(attackSpeedPct), f(castSpeedPct),
-    f(critChance), f(moveSpeedPct), f(lifeOnHit), f(blockChance),
+    f(critChance), f(moveSpeedPct), f(lifeOnHit), f(blockChance), f(damageReductionPct), f(cooldownReductionPct), f(findPct),
   )
 
   /** Every value grown by [pct] percent, rounded (Session 4 Tempering). */
@@ -69,6 +75,10 @@ enum class StatKind(val label: String, val percent: Boolean, val of: (Stats) -> 
   LIFE_ON_HIT("Life on Hit", false, { it.lifeOnHit }),
   /** Session 3; appended last so saved stat strings (11 values before it) still line up. */
   BLOCK("Block Chance", true, { it.blockChance }),
+  /** Session 13; appended after BLOCK so older saved stat strings still line up (missing values read as 0). */
+  DAMAGE_REDUCTION("Damage Reduction", true, { it.damageReductionPct }),
+  COOLDOWN_REDUCTION("Cooldown Reduction", true, { it.cooldownReductionPct }),
+  FIND("Gold & Shard Find", true, { it.findPct }),
 }
 
 data class StatLine(val kind: StatKind, val value: Int) {

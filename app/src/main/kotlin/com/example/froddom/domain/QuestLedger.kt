@@ -134,16 +134,13 @@ object QuestBadges {
   private fun mainStages(hero: HeroState, giver: QuestGiver): List<QuestStage> {
     if (giver != QuestGiver.ELDER) return emptyList()
     val out = mutableListOf(hero.quest.stage)
+    // Session 13: the Causeway bridge counts while it is the next step (or once taken).
+    val cw = hero.causewayQuest.stage
+    if (hero.causewayOffered && (cw != QuestStage.NOT_STARTED || hero.abbeyQuest.stage == QuestStage.NOT_STARTED)) out += cw
     if (hero.quest.stage == QuestStage.COMPLETE) out += hero.abbeyQuest.stage
     for (q in RegionQuest.entries) if (hero.regionQuestOffered(q)) out += hero.regionQuest(q).stage
-    if (Chronicle.huntsUnlocked(hero)) {
-      val hunt = hero.story.hunt
-      out += when {
-        hunt == null -> QuestStage.NOT_STARTED
-        hunt.complete -> QuestStage.READY_TO_TURN_IN
-        else -> QuestStage.ACTIVE
-      }
-    }
+    // Session 13: the Shattered Crown Rifts replace new hunts, so only an old save's running hunt still counts.
+    hero.story.hunt?.let { out += if (it.complete) QuestStage.READY_TO_TURN_IN else QuestStage.ACTIVE }
     return out
   }
 }
@@ -158,6 +155,13 @@ val RegionQuest.hunt: HuntRegion
 /** Session 12 main-quest acceptance: each quest starts from the hero's [QuestLedger] tallies for its region. */
 fun HeroState.acceptBriarQuest(): HeroState = copy(
   quest = quest.accept(ledger.kills(HuntRegion.BRIAR_HOLLOW), ledger.bossSlain(HuntRegion.BRIAR_HOLLOW)),
+)
+
+/** Session 13: the Causeway's kills and Gatekeeper, counted by creature, seed the bridge quest. */
+fun HeroState.acceptCausewayQuest(): HeroState = copy(
+  causewayQuest = causewayQuest.accept(
+    CausewayQuestState.CREATURES.sumOf { ledger.kills(it) }, ledger.kills(CausewayQuestState.GATEKEEPER) > 0,
+  ),
 )
 
 fun HeroState.acceptAbbeyQuest(): HeroState = copy(

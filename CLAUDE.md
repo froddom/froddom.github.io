@@ -40,6 +40,10 @@ Sheet header, and moved the sprites to lossless WebP (release APK 7.5 → 5.5 MB
 Session 12 (`Session12Test`) added retroactive quest credit (a lifetime `QuestLedger` of kills, crates, crafts and quest
 tokens seeds every main and side quest when it is accepted), gold **`?` / `!` badges** over Aldous, Bramwell and Garrick
 for all their main and side quests, and lowered the Act II–IV Quest Relics to iLvl 10 / 14 / 18.
+Session 13 (`Session13Test`) added **The Abbey Causeway** (Lv 5–6 bridge region, mini-boss **Gatekeeper Vesper**, Aldous's
+**Breach the Causeway**), Grimfang's recurring line charge, Vane's Shadow-Step and Shadow Clones, the **Shattered Crown Rifts**
+endgame (replacing new Blighted Hunts), four **parody Relics**, iLvl-scaled Forging Potential, the **Moonstone of Refinement**,
+`[min–max]` affix ranges, +5 Tempering on iLvl 15+ gear and a slimmer see-through zone tracker.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -76,14 +80,16 @@ app/src/main/kotlin/com/example/froddom/
             Story (StoryAct, CrownShard, StoryState, BlightedHunt/HuntRegion, Chronicle queries + lore),
             ForgingPotential (budget/spend/lock), Expedition (SealKey, SideQuest/SideQuestState, QuestGiver, QuestBoard),
             ActPacing (Session 11: each Act's creature-level band),
-            QuestLedger (Session 12: lifetime tallies + main-quest accept helpers, QuestBadge/QuestBadges)
+            QuestLedger (Session 12: lifetime tallies + main-quest accept helpers, QuestBadge/QuestBadges),
+            Rift (Session 13: RiftBiome/RiftModifier/RiftPlan/RiftState + Rifts rules), ParodyRelic (Session 13)
   engine/   pure Kotlin real-time simulation: Vec2, World (map, collisions, zones, lairs, NPCs, spawns),
             Entities (enemies, projectiles, hex fields, hazards, FX, floating text, loot drops), Champions
             (MonsterRank/MonsterMod, pack + rare rolls, rare names), CombatEngine (pure maths),
             ZoneDressing (seeded crates/barrels, chests, Combat Shrines + Blessing, slag pools, elite sites),
             GameEngine (frame update, skills, AI, champion powers, lairs, waystones, loot, quest hooks, events),
             SpriteAnimation (2-frame pose selection + squash/stretch maths, pure and unit-tested),
-            ScrapVortex (Session 11: the Foreman's contracting 3-gap ring geometry)
+            ScrapVortex (Session 11: the Foreman's contracting 3-gap ring geometry),
+            RiftGen (Session 13: seeded Rift room-grid layouts)
   data/     HeroRepository: Preferences DataStore "froddom_hero": hero_slot_1..6 + shared_stash (SaveSnapshot)
   ui/       Jetpack Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer,
             ZoneArt (Session 4 creatures, dressing, region gates, Foundry/Highroad obstacles), HeroDrawer (gear/bag, passive web, quest), NpcDialogs (Elder, Quartermaster, Stash, Blacksmith with
@@ -253,6 +259,7 @@ app/src/main/kotlin/com/example/froddom/
   barrels break under any attack (gold, sometimes an orb or item). Combat Shrines (Haste +30% speed, Smiting +40%
   damage, Fortune +60% magic find and double gold) bless for 30 s, once per rest.
 - Blacksmith Garrick: Salvage bag items → Forge Shards (Session 8: × `Blacksmith.SALVAGE_SCALE` 0.6, at least 1); Temper is the only anvil action: up to +3 ranks
+  (Session 13: +5 on iLvl 15+ gear, `Blacksmith.maxTemper(item)`; `MAX_TEMPER` is now 5)
   (`Item.temper`), each +6% to every stat line (`Item.stats` = `rawStats.scaledPct`), item level unchanged, cost
   growing per rank (`Blacksmith.cost`). Affixes only come from orbs. Relic and Set items refuse every orb
   (`OrbCrafting.HANDCRAFTED`), so Tempering is their only upgrade.
@@ -390,6 +397,74 @@ app/src/main/kotlin/com/example/froddom/
 - **Quest Relics**: `AbbeyQuestState.REWARD_ITEM_LEVEL` 10, `RegionQuest.FOUNDRY/HIGHROAD.rewardItemLevel` 14 / 18 (Req Lv 9 /
   13 / 17, each below its Act's boss level).
 
+## Session 13: Causeway, boss mechanics, Rifts, parody Relics, crafting (`Session13Test`)
+- **Top-centre tracker** (`GameScreen.CenterTracker`): one slim row (zone · quest line, 11/10 sp) in a pill drawn at
+  `TRACKER_ALPHA` 0.65 via `graphicsLayer`, so the hero and foes north of centre stay visible. Inside a Rift it shows
+  "Rift T<n> · <biome> · <modifier tags>" and a 150 dp violet progress bar with its % (gold at 100%) from `HudState.rift` (`RiftHud`).
+- **The Abbey Causeway** (`Zone.ABBEY_CAUSEWAY`, levels `ActPacing.CAUSEWAY` 5..6, outdoor, Act I for story/hunt/reset purposes):
+  its own tile region at `World.CAUSEWAY_X` 386 (56 wide; `causewayRooms`: landing, west bridge, drowned chapel ruins, north
+  mire, fen stair, sunken fen, east bridge, gatehouse yard). Drawn by `WorldRenderer.drawCausewayTile` (mossy flagstones; every
+  non-floor tile is fen water with reeds and lily pads). Creatures (appended to `World.spawns`, older indices unchanged): Fen
+  Lurker (rat art), Bog Spitter (toad art, ranged), Ruin Tusker (boar art) and **Gatekeeper Vesper** (`EnemyType.miniBoss`,
+  Rat-Knight art; `alwaysNamed` = Warden or mini-boss, so always a Named Rare even with `ChampionOdds.NONE`) at the postern.
+  Reached by `Waystone.ABBEY_CAUSEWAY` (appended): `Waystone.attuned(hero, w)` treats it as attuned once Grimfang is slain
+  (`HeroState.causewayUnlocked` = `Chronicle.waystoneKeyFound`), so Oakhaven's stone warps there straight away. NPCs:
+  `CAUSEWAY_EXIT` (road home to Oakhaven) and `ABBEY_POSTERN` (`GameEngine.enterPostern` → crypt arrival; needs `cryptUnlocked` and
+  Vesper dead or the bridge quest ready/complete). The Briar crypt door still works.
+- **Breach the Causeway** (`CausewayQuestState`, `HeroState.causewayQuest`, saved as `causeway=`): offered by Aldous once quest 1
+  is turned in (`causewayOffered`), before the Abbey quest (the Abbey is offered once it is taken or done; `elderDialogue` and the
+  Elder buttons follow that order). 10 Causeway kills + Vesper; retroactive via `HeroState.acceptCausewayQuest()` (ledger kills by
+  creature name); reward 120 gold, 420 XP, a Rare at iLvl 7. Counts in the Elder's badge and the drawer's Quest tab ("I½").
+- **Grimfang's charge** (`AttackKind.CHARGE`, `GameEngine.updateGrimfangCharge`): `Enemy.chargeTimer` rolls 4.5–8.5 s on the
+  boss's own `bossRandom` stream (`seed * 97 + 41`), keeps counting through his bites and slams, and fires as soon as he is back
+  in CHASE, at any distance (his old long-range lunge is gone; `inReach` for his slam is now melee only). 0.65 s wind-up
+  (`Enemy.CHARGE_WINDUP`, never enrage-shortened) with a `Telegraph.Line(charge = true)` lane (chevrons) clipped at walls by
+  `world.travel`, then he runs it (`Enemy.CHARGE_LENGTH` 12) hitting once for damage × `CHARGE_HIT` 2.4. `startCharge` /
+  `nextChargeDelay` are internal for tests.
+- **Vane** (`GameEngine.updateVane`, also used by a Vane Rift Guardian): Shadow-Step every 7–10 s (`STEP_MIN/MAX`): violet
+  `FxKind.SHADOW_STEP` smoke, `Enemy.veilTimer` 0.5 s (`STEP_VEIL`) during which he is untargetable, harmless, skipped by
+  separation and drawn only as a violet ring closing on `Enemy.veilTarget` (4–9.5 tiles from the hero in his arena), then he
+  reappears in smoke. At 65% and 35% HP (`CLONE_THRESHOLDS`) two **Shadow Clones** (`EnemyType.VANE_SHADOW`, a `VANE_CLONE_POOL`
+  of 4 minions after Grimfang's Thornrats; 700 HP / 30 damage table values, ranged `ProjectileKind.SHADOW` bolts) step out and
+  stay until slain; court reset, his death, rests and a collapsed Rift dismiss them (`dismissMinions(type)`). Drawn at sprite
+  alpha 0.5 with a violet glow. `liveMinions()` now filters Thornrats, `liveClones()` the clones.
+- **Shattered Crown Rifts** (`domain/Rift.kt`, `engine/RiftGen.kt`, `GameEngine` "Session 13" block): unlocked by the reforged
+  Crown (`Rifts.unlocked`). The **Rift Stone** (`NpcKind.RIFT_STONE` at `World.riftStone` (13.4, 25.2) in Oakhaven) opens
+  `Modal.RIFT` (`NpcDialogs.RiftDialog`: tier −/+ from 1 to `Rifts.maxTier` = max(`RiftState.highestTier`, hunts done + 1), the
+  rolled biome + 2–3 `RiftModifier`s, Reroll, Open, Empower ◆10 & Open). Plans and layouts roll on `riftRandom` (`seed * 89 + 3`).
+  `openRift` carves a `RiftGen` layout (5 × 5 grid of 12-tile cells, 9–13 chambers, 3-wide L corridors, random walk so all
+  connected) into the 64-tile Rift box at `World.RIFT_X` 446 (`World.buildRift`, `riftBiome` picks the violet-capped palettes),
+  fills every chamber but the first from a fixed pool of `RIFT_POOL` 64 enemies (`Enemy.rift`; `Enemy.type` is now a var; idle
+  slots are `EnemyType.RIFT_SHADE` in `Zone.SHATTERED_RIFT`): 3–5 per pack (+35% Pack Size), 22% Magic packs, 10% led by a Named
+  Rare (+1 mod under Extra Champion Modifiers). Creatures use `Enemy.riftLevel` = 19 + tier (level, HP, damage and XP all key
+  off it; biome table HP/damage are normalised to `RIFT_REF_HP` 750 / `RIFT_REF_DAMAGE` 55; Life/Damage/Speed modifiers ×1.4 /
+  ×1.3 / ×1.25). Kills add 1 / 3 / 8 progress points; the goal is 70% of all points. At 100% the **Rift Guardian** (the last pool
+  slot, the biome's boss type, `RIFT_GUARDIAN_HP` 5200 table HP +8%/tier) appears ~4.5 tiles from the hero with that boss's
+  mechanic (charge / Ossuary rings / Scrap-Vortex / Shadow-Step + clones) and the HUD boss bar. Its death: Rare+ and Magic+ at
+  `Rifts.itemLevel` (20 + tier − 1, ≤ 40), a bonus Relic (`guardianRelicChance`), a parody Relic (`guardianParodyChance`, 17% at
+  T1 +2%/tier), boosted endgame orbs (`OrbCrafting.boostedOrb`, + Moonstone / Chaos / Exalt rolls; more when Empowered), gold
+  and shards, `Rifts.complete` (tier + 1) and a victory `RIFT_EXIT` portal (id 1) home. The entrance `RIFT_EXIT` (id 0) abandons
+  it. Leaving (`leaveRift`/any teleport out) or dying collapses the Rift (`collapseRift`: pool back to dormant shades, floor loot
+  and hazards cleared). Rift creatures never respawn, give no quest/ledger/hunt credit and are excluded from rests and region resets.
+  Saved as `rift=<highestTier>,<completed>`. The Elder no longer offers new Blighted Hunts (a running `hunt=` still finishes and
+  pays; `QuestBadges` counts only a running hunt), his endgame lines point to the Rift Stone, and the title card shows the Rift Tier.
+- **Parody Relics** (`domain/ParodyRelic.kt`): The Stone of Gordon (ring: skill damage, crit, Gold & Shard Find, mana), Harlequin's
+  Nightcap (helm: damage reduction, Max HP, cooldown reduction, mana), Wind-Up Burrito (off-hand: attack/cast speed, flat damage),
+  String of Whiskers (amulet: life on hit, damage reduction, armour), with flavor text in the tooltip. Any Relic roll at iLvl ≥ 8
+  is one 1 time in `POOL_ODDS` 6 (`LootGenerator.roll(parodies = true)`; the Sun-Seed Crown passes `false`); their values are
+  ×1.25 Relic rolls. Their unique lines are `AffixType.unique` (`SKILL_DAMAGE`, `DAMAGE_REDUCTION`, `COOLDOWN_REDUCTION`,
+  `TREASURE_FIND`), never rolled on other gear (`AffixType.ROLLABLE`). New stats (`Stats.damageReductionPct` (capped 50% in
+  `hurtHero`), `cooldownReductionPct` (capped 40%, skills only), `findPct` (gold and shard drops)) are appended to the stat line
+  (`statsFromString` reads 15 values, old saves default 0).
+- **Forging Potential** (`ForgingPotential.rangeFor`): 25–38 at iLvl 1–10, 40–58 at 11–19, 60–85 at 20+ (`MIN` 25, `MAX` 85).
+  `Weight.LIGHT` (Transmutation, Alteration): 1–3, 20% Critical Craft; `Weight.HEAVY` (Regal, Exalt, Chaos, Moonstone, Temper):
+  3–6, 10% critical (`weightOf(orb)`). Items already saved keep their stored budget.
+- **Moonstone of Refinement** (`CraftOrb.MOONSTONE`, appended; drop weight 3, ◆30 at Garrick): rerolls every affix value within
+  `LootGenerator.itemAffixRange(item, type)` and keeps the affixes; works on Magic / Rare / Set / Relic (the one orb handcrafted items
+  accept), not Normal. `affixRange(type, level, rarity)` is the band `rollValue` draws from (Sets ×1.2 ±10%, Relics ×1.5 ±25%), and
+  the tooltip / Garrick's bench print it beside each affix: `+14% Attack Speed [8–15%]`. Rift Guardians and Empowered Rifts drop
+  Moonstones, Thistles of Chaos and Starlight Exalts far more often (`OrbCrafting.boostedOrb`).
+
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest
   region is an Act (`StoryAct` I–IV: Shadows in the Briar / Whispers Beneath the Nave / Smoke Over the Coppermill /
@@ -404,7 +479,7 @@ app/src/main/kotlin/com/example/froddom/
   (`Chronicle.elderHeading`); after Act IV `Chronicle.epilogueDialogue` takes over. The drawer's **Chronicle** tab
   shows the three shards, Act progress, hunt status and the lore chapters (`Chronicle.entries`, sealed until reached).
 - Garrick's 👑 tab reforges the Crown once all three shards are held (`GameEngine.reforgeCrown`): an iLvl 25 Relic
-  helm named "The Sun-Seed Crown", and `crownReforged` unlocks the Blighted Hunts.
+  helm named "The Sun-Seed Crown", and `crownReforged` unlocks the Blighted Hunts (Session 13: the Shattered Crown Rifts instead).
 - Blighted Hunts (endgame, from the Elder, one at a time): `BlightedHunt.next(huntsCompleted)` rotates Briar →
   Abbey → Foundry → Highroad with tier = hunts done + 1. Cull 10 + 2×min(tier, 5) creatures of that region and slay
   its boss (`GameEngine.huntRegionOf(e.type.zone)`). While it runs that region's creatures hit ×(1 + 0.12 × tier)

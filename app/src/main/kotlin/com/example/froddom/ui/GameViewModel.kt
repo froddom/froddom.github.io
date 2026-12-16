@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
-enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE }
+enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT }
 
 enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest"), CHRONICLE("Chronicle") }
 
@@ -106,6 +106,20 @@ data class HudState(
   val dangerGap: Int = 0,
   val blessing: ShrineKind? = null,
   val blessingSecs: Int = 0,
+  /** Session 13: the Bridge quest, and the open Rift (tier, biome, modifier tags, 0–100 progress, Guardian up / slain). */
+  val causewayQuest: com.example.froddom.domain.CausewayQuestState = com.example.froddom.domain.CausewayQuestState(),
+  val rift: RiftHud? = null,
+)
+
+/** Session 13: what the top-centre tracker shows inside a Shattered Crown Rift. */
+data class RiftHud(
+  val tier: Int,
+  val biome: String,
+  val mods: String,
+  val empowered: Boolean,
+  val progressPct: Int,
+  val guardianUp: Boolean,
+  val guardianSlain: Boolean,
 )
 
 /**
@@ -264,6 +278,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
       dangerGap = g.dangerGap(),
       blessing = g.blessing,
       blessingSecs = kotlin.math.ceil(g.blessingTimer).toInt(),
+      causewayQuest = h.causewayQuest,
+      rift = g.riftRun?.let { r ->
+        RiftHud(
+          r.plan.tier, r.plan.biome.displayName, r.plan.modifiers.joinToString(" · ") { it.short }, r.plan.empowered,
+          r.progressPct, r.guardianSpawned && !r.guardianSlain, r.guardianSlain,
+        )
+      },
     )
   }
 
@@ -279,6 +300,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
           }
         }
         is GameEvent.ActIntro -> showBanner(e.act.heading, e.act.intro)
+        is GameEvent.Banner -> showBanner(e.title, e.sub)
         is GameEvent.Toast -> toast(e.text)
         is GameEvent.LootPicked -> toast("Picked up ${e.item.name}", e.item.rarity.color)
         is GameEvent.OpenNpc -> {
@@ -290,6 +312,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             NpcKind.STASH -> Modal.STASH
             NpcKind.BLACKSMITH -> Modal.BLACKSMITH
             NpcKind.WAYSTONE -> Modal.WAYSTONE
+            NpcKind.RIFT_STONE -> Modal.RIFT
             else -> null
           }
           if (modal != null) _state.update { it.copy(modal = modal) }
@@ -392,7 +415,34 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val crown = engine?.reforgeCrown() ?: return
     toast("The Sun-Seed Crown is whole again!", 0xFFFFC53D)
     toast("Reward: ${crown.name}", crown.rarity.color)
-    toast("Elder Aldous has Blighted Hunts for you.", 0xFFB98CFF)
+    toast("The Rift Stone by the well wakes: Shattered Crown Rifts are open.", 0xFFB98CFF)
+  }
+
+  // ---- Session 13: the Abbey Causeway bridge quest and the Shattered Crown Rifts ----
+  fun acceptCausewayQuest() {
+    if (engine?.acceptCausewayQuest() == true) toast("Quest accepted: ${com.example.froddom.domain.CausewayQuestState.TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInCausewayQuest() {
+    val reward = engine?.turnInCausewayQuest() ?: return
+    val q = com.example.froddom.domain.CausewayQuestState
+    toast("Quest complete! +${q.REWARD_GOLD} gold, +${q.REWARD_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  /** Re-rolls the Rift Stone's offer at [tier]. */
+  fun planRift(tier: Int) {
+    engine?.planRift(tier)
+    heroVersion++
+  }
+
+  fun openRift(empower: Boolean) {
+    val g = engine ?: return
+    if (g.openRift(empower)) {
+      _state.update { it.copy(modal = Modal.NONE) }
+      saveNow()
+    }
+    drainEvents(g)
   }
 
   fun acceptHunt() {
@@ -414,7 +464,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   /** Runs a forge action; returns the reworked item on success (toasting the reason otherwise). */
   fun forge(item: Item, action: ForgeAction): Item? = when (val r = engine?.forge(item, action)) {
     is ForgeResult.Success -> {
-      toast("${action.displayName}: ${r.item.name} is now +${r.item.temper}/${com.example.froddom.domain.Blacksmith.MAX_TEMPER}", r.item.rarity.color)
+      toast("${action.displayName}: ${r.item.name} is now +${r.item.temper}/${com.example.froddom.domain.Blacksmith.maxTemper(r.item)}", r.item.rarity.color)
       potentialToast(r)
       r.item
     }

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.CausewayQuestState
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.RegionQuest
@@ -143,6 +144,7 @@ fun GameScreen(vm: GameViewModel) {
       Modal.STASH -> StashDialog(vm)
       Modal.BLACKSMITH -> BlacksmithDialog(vm)
       Modal.WAYSTONE -> WaystoneDialog(vm)
+      Modal.RIFT -> RiftDialog(vm)
       Modal.NONE -> Unit
     }
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, onResume = vm::resume, onExit = vm::exitToTitle)
@@ -237,25 +239,61 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
   Column(modifier.widthIn(max = 300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val q = hud.quest
     val a = hud.abbeyQuest
+    val cw = hud.causewayQuest
     val line = when {
       q.stage == QuestStage.NOT_STARTED -> "Speak with Elder Aldous"
       q.stage == QuestStage.ACTIVE ->
         "Briar ${q.briarKills}/${QuestState.REQUIRED_KILLS} · ${keyMark(hud, SealKey.ROOT_DEN)} · Grimfang ${if (q.grimfangSlain) "✔" else "✘"}"
-      q.stage == QuestStage.READY_TO_TURN_IN || a.stage == QuestStage.READY_TO_TURN_IN -> "Return to Elder Aldous!"
+      q.stage == QuestStage.READY_TO_TURN_IN || a.stage == QuestStage.READY_TO_TURN_IN || cw.stage == QuestStage.READY_TO_TURN_IN ->
+        "Return to Elder Aldous!"
+      // Session 13: the Causeway bridge quest, while it runs.
+      cw.stage == QuestStage.ACTIVE && a.stage == QuestStage.NOT_STARTED ->
+        "Causeway ${cw.kills}/${CausewayQuestState.REQUIRED_KILLS} · Vesper ${if (cw.gatekeeperSlain) "✔" else "✘"}"
       a.stage == QuestStage.NOT_STARTED -> "Elder Aldous has a new task"
       a.stage == QuestStage.ACTIVE ->
         "Crypt ${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS} · ${keyMark(hud, SealKey.OSSUARY)} · Abbot ${if (a.abbotSlain) "✔" else "✘"}"
       else -> regionLine(hud)
     }
+    // Session 13: one slim, see-through pill (≈ 65% opaque) so the hero and anything just north of the
+    // camera centre stay visible through it. Inside a Rift it shows the tier, modifiers and progress instead.
+    val rift = hud.rift
     Column(
-      Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 10.dp, vertical = 3.dp),
+      Modifier.graphicsLayer { alpha = TRACKER_ALPHA }.clip(RoundedCornerShape(8.dp)).background(Palette.HudBg)
+        .padding(horizontal = 8.dp, vertical = 1.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Text(
-        hud.zone.displayName, color = if (hud.zone.safe) Palette.Good else Color(0xFFE07A5F), fontFamily = MedievalFont,
-        fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-      )
-      Text(line, color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      val title = if (rift != null) "Rift T${rift.tier} · ${rift.biome}" else hud.zone.displayName
+      val sub = when {
+        rift == null -> line
+        rift.guardianSlain -> "Rift closed · take the portal home"
+        rift.guardianUp -> "Slay the Rift Guardian!"
+        else -> (if (rift.empowered) "✦ " else "") + rift.mods
+      }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          title, color = if (rift != null) Color(0xFFD9A8FF) else if (hud.zone.safe) Palette.Good else Color(0xFFE07A5F),
+          fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false,
+          overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+          "  ·  $sub", color = Palette.Parchment, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+          overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+        )
+      }
+      if (rift != null) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
+          Box(Modifier.width(150.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF2A1A36))) {
+            Box(
+              Modifier.fillMaxHeight().fillMaxWidth(rift.progressPct / 100f).clip(RoundedCornerShape(3.dp))
+                .background(if (rift.progressPct >= 100) Palette.Gold else Color(0xFFB45CFF)),
+            )
+          }
+          Text(
+            " ${rift.progressPct}%", color = Color(0xFFE6C8FF), fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Black,
+            maxLines = 1, softWrap = false,
+          )
+        }
+      }
     }
     if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) {
       Spacer(Modifier.height(3.dp))
@@ -293,6 +331,9 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
     }
   }
 }
+
+/** Session 13: the zone tracker's opacity, so it never fully hides what is north of the camera centre. */
+private const val TRACKER_ALPHA = 0.65f
 
 /** Below this HUD width the top bar switches to its compact Row layout (Session 9). */
 private val COMPACT_HUD_WIDTH = 720.dp

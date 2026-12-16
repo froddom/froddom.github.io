@@ -250,7 +250,7 @@ private fun slotQuestLine(hero: HeroState): String {
   Chronicle.currentAct(hero)?.let { return it.heading }
   return when {
     hero.story.hunt != null -> "Blighted Hunt · Tier ${hero.story.hunt.tier}"
-    hero.story.crownReforged -> "Endgame · ${hero.story.huntsCompleted} Blighted Hunts"
+    hero.story.crownReforged -> "Endgame · Rift Tier ${com.example.froddom.domain.Rifts.maxTier(hero)}"
     else -> "Epilogue · Reforge the Sun-Seed Crown"
   }
 }

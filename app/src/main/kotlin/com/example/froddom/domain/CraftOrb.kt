@@ -21,6 +21,11 @@ enum class CraftOrb(
   REGAL("Amber of Regal", "🟠", 0xFFFFA634, "Magic → Rare: keeps its affixes and adds one.", 12, 9),
   CHAOS("Thistle of Chaos", "✳", 0xFFD77BFF, "Rerolls every affix on a Rare item.", 20, 4),
   EXALT("Starlight Exalt", "✦", 0xFFFFF3A0, "Adds one new affix to a Rare with an open slot.", 60, 1),
+  /**
+   * Session 13: keeps every affix type and rerolls each value within its [min–max] range at the item's
+   * level. Works on Magic, Rare, Set and Relic items (the only orb a handcrafted piece accepts).
+   */
+  MOONSTONE("Moonstone of Refinement", "☾", 0xFFBFD8FF, "Rerolls every affix value within its [min–max] range; keeps the affixes.", 30, 3),
 }
 
 /** The orb pouch: how many of each orb the hero carries. Immutable. */
@@ -52,9 +57,14 @@ data class OrbPouch(val counts: Map<CraftOrb, Int> = emptyMap()) {
  */
 object OrbCrafting {
   /** Why [orb] can't be used on [item] (whatever the hero carries), or null if it can. */
-  fun restriction(orb: CraftOrb, item: Item): String? = if (item.rarity.handcrafted) HANDCRAFTED
+  fun restriction(orb: CraftOrb, item: Item): String? = if (item.rarity.handcrafted && orb != CraftOrb.MOONSTONE) HANDCRAFTED
   else if (ForgingPotential.locked(item)) ForgingPotential.LOCKED
   else when (orb) {
+    CraftOrb.MOONSTONE -> when {
+      item.rarity == Rarity.NORMAL -> "Moonstone refines Magic, Rare, Set and Relic items."
+      item.affixes.isEmpty() -> "Nothing to refine: this item has no affixes."
+      else -> null
+    }
     CraftOrb.TRANSMUTATION -> if (item.rarity != Rarity.NORMAL) "Transmutation needs a Normal (white) item." else null
     CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) items." else null
     CraftOrb.REGAL -> if (item.rarity != Rarity.MAGIC) "Regal only upgrades Magic (blue) items." else null
@@ -66,7 +76,7 @@ object OrbCrafting {
     }
   }
 
-  const val HANDCRAFTED = "Relic and Set items keep their handcrafted affixes: only Tempering can improve them."
+  const val HANDCRAFTED = "Relic and Set items keep their handcrafted affixes: only a Moonstone or Tempering can improve them."
 
   /** Full check: restriction, then whether the hero has the orb. */
   fun blocker(orb: CraftOrb, item: Item, hero: HeroState): String? =
@@ -97,17 +107,23 @@ object OrbCrafting {
         val type = loot.pickAffixType(item.affixes.map { it.type }) ?: return item
         item.copy(affixes = item.affixes + loot.rollAffix(type, item.itemLevel, Rarity.RARE))
       }
+      CraftOrb.MOONSTONE -> refine(item, loot)
     }
   }
 
+  /** Session 13 Moonstone of Refinement: same affix types, each value rerolled within its [LootGenerator.affixRange]. */
+  fun refine(item: Item, loot: LootGenerator): Item =
+    item.copy(affixes = item.affixes.map { a -> Affix(a.type, loot.rerollValue(item, a.type)) })
+
   /**
-   * Uses one [orb] on the hero's item [itemId] (bagged or worn). Session 8: every slam spends 3–9 of
-   * the item's Forging Potential (a 10% Critical Craft is free); at 0 the item is locked.
+   * Uses one [orb] on the hero's item [itemId] (bagged or worn). Session 8: every slam spends some of the
+   * item's Forging Potential; Session 13: 1–3 for the light rerolls (20% Critical Craft), 3–6 for the heavy
+   * orbs (10%), see [ForgingPotential.weightOf]. At 0 the item is locked.
    */
   fun craft(hero: HeroState, itemId: Long, orb: CraftOrb, loot: LootGenerator): ForgeResult {
     val item = hero.findItem(itemId) ?: return ForgeResult.Failure("That item is gone.")
     blocker(orb, item, hero)?.let { return ForgeResult.Failure(it) }
-    val spend = ForgingPotential.roll(loot::nextFloat, loot::nextInt)
+    val spend = ForgingPotential.roll(loot::nextFloat, loot::nextInt, ForgingPotential.weightOf(orb))
     val made = ForgingPotential.pay(apply(orb, item, loot), spend)
     val next = hero.replaceItem(made).copy(orbs = hero.orbs.spend(orb)!!)
     return ForgeResult.Success(next, made, spend.cost, spend.critical)
@@ -135,6 +151,24 @@ object OrbCrafting {
   /** How many of [count] orbs actually drop: each survives with [ORB_DROP_SCALE] odds, at least [atLeast]. */
   fun scaledCount(loot: LootGenerator, count: Int, atLeast: Int = 0): Int =
     maxOf(atLeast, (0 until count).count { loot.nextFloat() < ORB_DROP_SCALE })
+
+  /**
+   * Session 13: a Rift Guardian's (or an Empowered Rift's) orb, weighted toward the endgame orbs: Moonstone
+   * 30, Chaos 22, Exalt 8, Regal 15, Alteration 15, Transmutation 10.
+   */
+  fun boostedOrb(loot: LootGenerator): CraftOrb {
+    var r = loot.nextInt(0, BOOSTED_WEIGHTS.values.sum())
+    for ((o, w) in BOOSTED_WEIGHTS) {
+      if (r < w) return o
+      r -= w
+    }
+    return CraftOrb.MOONSTONE
+  }
+
+  val BOOSTED_WEIGHTS: Map<CraftOrb, Int> = linkedMapOf(
+    CraftOrb.MOONSTONE to 30, CraftOrb.CHAOS to 22, CraftOrb.EXALT to 8,
+    CraftOrb.REGAL to 15, CraftOrb.ALTERATION to 15, CraftOrb.TRANSMUTATION to 10,
+  )
 
   /** A weighted random orb. */
   fun randomOrb(loot: LootGenerator): CraftOrb {

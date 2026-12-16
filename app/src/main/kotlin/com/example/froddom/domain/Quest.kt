@@ -104,6 +104,66 @@ data class AbbeyQuestState(
 }
 
 /**
+ * Session 13 bridge quest, "Breach the Causeway": offered by Elder Aldous once the Briar Hollow quest is turned
+ * in. The Abbey Causeway (Lv 5–6) is reached through Oakhaven's waystone with the First Waystone Key: slay
+ * [REQUIRED_KILLS] of its creatures and Gatekeeper Vesper at the Abbey postern, for gold, XP and a Rare upgrade
+ * that carry a Lv 5 hero into the Sunken Abbey (Lv 7). Saved as `causeway=`.
+ */
+data class CausewayQuestState(
+  val stage: QuestStage = QuestStage.NOT_STARTED,
+  val kills: Int = 0,
+  val gatekeeperSlain: Boolean = false,
+) {
+  val objectivesMet: Boolean get() = kills >= REQUIRED_KILLS && gatekeeperSlain
+
+  fun accept(kills: Int = 0, bossSlain: Boolean = false): CausewayQuestState = if (stage == QuestStage.NOT_STARTED) {
+    copy(stage = QuestStage.ACTIVE, kills = maxOf(this.kills, kills).coerceIn(0, REQUIRED_KILLS), gatekeeperSlain = gatekeeperSlain || bossSlain).settle()
+  } else this
+
+  fun onKill(): CausewayQuestState =
+    if (stage == QuestStage.ACTIVE) copy(kills = (kills + 1).coerceAtMost(REQUIRED_KILLS)).settle() else this
+
+  fun onGatekeeperSlain(): CausewayQuestState = if (stage == QuestStage.ACTIVE) copy(gatekeeperSlain = true).settle() else this
+
+  fun turnIn(): CausewayQuestState = if (stage == QuestStage.READY_TO_TURN_IN) copy(stage = QuestStage.COMPLETE) else this
+
+  private fun settle(): CausewayQuestState =
+    if (stage == QuestStage.ACTIVE && objectivesMet) copy(stage = QuestStage.READY_TO_TURN_IN) else this
+
+  fun encode(): String = "${stage.name},$kills,$gatekeeperSlain"
+
+  fun elderDialogue(heroName: String): String = when (stage) {
+    QuestStage.NOT_STARTED ->
+      "That Waystone Key you took from Grimfang, $heroName: it hums toward the old Abbey Causeway, the pilgrims' road across " +
+        "the fen to the Abbey's postern gate. Our waystone can carry you there now. The ruins have filled with fen-lurkers, " +
+        "bog-spitters and tuskers, and Gatekeeper Vesper holds the postern for Vane. Put down $REQUIRED_KILLS of the fen-kin and the " +
+        "Gatekeeper. You'll come back a level stronger, and better armed for the crypts (Lv ${ActPacing.CAUSEWAY.first}–${ActPacing.CAUSEWAY.last})."
+    QuestStage.ACTIVE ->
+      "$kills of $REQUIRED_KILLS Causeway creatures down" +
+        (if (gatekeeperSlain) ", and Vesper's lantern is out. Finish the count." else ". Gatekeeper Vesper waits at the postern, at the Causeway's far east end.")
+    QuestStage.READY_TO_TURN_IN ->
+      "The postern stands open, $heroName, and the road to the Sunken Abbey with it. Take this, and go carefully: the crypts are worse."
+    QuestStage.COMPLETE -> "The Causeway is ours. The pilgrims' lanterns burn again."
+  }
+
+  companion object {
+    const val REQUIRED_KILLS = 10
+    const val TITLE = "Breach the Causeway"
+    const val REWARD_GOLD = 120
+    const val REWARD_XP = 420
+    /** A Rare at iLvl 7: the gear step between Act I and the Abbey. */
+    const val REWARD_ITEM_LEVEL = 7
+    /** The Causeway's creatures (by `EnemyType` name), for retroactive credit from the [QuestLedger]. */
+    val CREATURES = listOf("FEN_LURKER", "BOG_SPITTER", "RUIN_TUSKER")
+    const val GATEKEEPER = "GATEKEEPER_VESPER"
+
+    fun decode(s: String?): CausewayQuestState = s?.split(",")?.let {
+      runCatching { CausewayQuestState(QuestStage.valueOf(it[0]), it[1].toInt().coerceAtLeast(0), it[2].toBoolean()) }.getOrNull()
+    } ?: CausewayQuestState()
+  }
+}
+
+/**
  * Session 4's two high-level regional quests from Elder Aldous, chained after the Abbey: each asks for
  * [requiredKills] creatures of its region and its Boss Lair's master. [minLevel] is the level the Elder
  * recommends. Enum names are not persisted (each quest has its own save key). Session 12 lowered the Relic
@@ -193,6 +253,10 @@ fun elderDialogue(hero: HeroState): String {
   val name = hero.profile.name
   return when {
     hero.quest.stage != QuestStage.COMPLETE -> hero.quest.elderDialogue(name)
+    // Session 13: the Causeway bridge comes first, unless the hero already went on into the Abbey.
+    hero.causewayOffered && hero.causewayQuest.stage != QuestStage.COMPLETE &&
+      (hero.abbeyQuest.stage == QuestStage.NOT_STARTED || hero.causewayQuest.stage == QuestStage.READY_TO_TURN_IN) ->
+      hero.causewayQuest.elderDialogue(name)
     hero.abbeyQuest.stage != QuestStage.COMPLETE -> hero.abbeyQuest.elderDialogue(name)
     hero.foundryQuest.stage != QuestStage.COMPLETE -> RegionQuest.FOUNDRY.dialogue(hero.foundryQuest, name)
     hero.highroadQuest.stage != QuestStage.COMPLETE -> RegionQuest.HIGHROAD.dialogue(hero.highroadQuest, name)

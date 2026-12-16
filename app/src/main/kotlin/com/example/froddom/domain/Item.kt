@@ -37,8 +37,14 @@ enum class Rarity(
   val handcrafted: Boolean get() = this == RELIC || this == SET
 }
 
-/** A rollable stat modifier; values scale with item level ([min] + [perLevel] × level, rolled). */
-enum class AffixType(val min: Int, val perLevel: Float, val toStats: (Int) -> Stats, val prefix: String, val suffix: String) {
+/**
+ * A rollable stat modifier; values scale with item level ([min] + [perLevel] × level, rolled).
+ * Session 13: [unique] affixes only appear on the parody Relics ([ParodyRelic]); random rolls, Regal and
+ * Exalt never pick them (see [ROLLABLE]), so seeded loot streams are unchanged.
+ */
+enum class AffixType(
+  val min: Int, val perLevel: Float, val toStats: (Int) -> Stats, val prefix: String, val suffix: String, val unique: Boolean = false,
+) {
   FLAT_DAMAGE(2, 1.0f, { Stats(flatDamage = it) }, "Keen", "of Thorns"),
   ATTACK_SPEED(4, 0.6f, { Stats(attackSpeedPct = it) }, "Swift", "of the Hare"),
   CAST_SPEED(4, 0.6f, { Stats(castSpeedPct = it) }, "Murmuring", "of Whispers"),
@@ -48,6 +54,17 @@ enum class AffixType(val min: Int, val perLevel: Float, val toStats: (Int) -> St
   CRIT_CHANCE(2, 0.4f, { Stats(critChance = it) }, "Sharp", "of the Hawk"),
   MOVE_SPEED(3, 0.5f, { Stats(moveSpeedPct = it) }, "Fleet", "of the Fox"),
   LIFE_ON_HIT(1, 0.35f, { Stats(lifeOnHit = it) }, "Leeching", "of the Tick"),
+  // ---- Session 13: parody-Relic lines (never rolled at random) ----
+  SKILL_DAMAGE(3, 0.35f, { Stats(damagePct = it) }, "Gordon's", "of Gordon", unique = true),
+  DAMAGE_REDUCTION(2, 0.25f, { Stats(damageReductionPct = it) }, "Harlequin's", "of the Jester", unique = true),
+  COOLDOWN_REDUCTION(3, 0.3f, { Stats(cooldownReductionPct = it) }, "Wound-Up", "of the Spring", unique = true),
+  TREASURE_FIND(8, 1.2f, { Stats(findPct = it) }, "Gilded", "of the Hoard", unique = true),
+  ;
+
+  companion object {
+    /** Every affix a random roll, Regal or Exalt can pick: the nine pre-Session-13 ones, in their old order. */
+    val ROLLABLE: List<AffixType> = entries.filter { !it.unique }
+  }
 }
 
 data class Affix(val type: AffixType, val value: Int) {

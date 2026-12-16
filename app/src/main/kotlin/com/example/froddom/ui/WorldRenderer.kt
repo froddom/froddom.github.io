@@ -157,6 +157,14 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
   // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out, so it is drawn whenever it exists.
   for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || cam.visible(h.pos)) drawHazard(h, cam, g.time)
   for (e in g.enemies) {
+    if (e.veiled) {
+      // Session 13: Vane's 0.5 s Shadow-Step arrival: a violet ring closing on the spot he will step out of.
+      val c = cam.s(e.veilTarget)
+      val p = 1f - e.veilTimer / GameEngine.STEP_VEIL
+      drawCircle(Color(0x559B3ACF), u * 1.4f, c)
+      drawCircle(Color(0xFFC77DFF), u * (2.4f - 1.2f * p), c, style = Stroke(u * 0.09f))
+      continue
+    }
     val t = e.telegraph() ?: continue
     drawTelegraph(t, cam)
   }
@@ -201,15 +209,15 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
   if (!inCrypt && cam.visible(Vec2(g.world.campfire.x, g.world.hub.top))) {
     bodies += (g.world.hub.top + 0.3f) to { drawNorthGateArch(g.world, cam, ink) }
   }
-  for (e in g.enemies) if (e.alive && cam.visible(e.pos)) bodies += e.pos.y to { drawEnemy(e, cam, ink, g.isHunted(e)) }
+  for (e in g.enemies) if (e.alive && !e.veiled && cam.visible(e.pos)) bodies += e.pos.y to { drawEnemy(e, cam, ink, g.isHunted(e)) }
   if (!g.heroDead) bodies += g.pos.y to { drawHero(g, cam, ink) }
   bodies.sortBy { it.first }
   bodies.forEach { it.second(this) }
 
-  for (e in g.enemies) if (e.showsHealthBar && cam.visible(e.pos)) drawEnemyHealthBar(e, cam)
+  for (e in g.enemies) if (e.showsHealthBar && !e.veiled && cam.visible(e.pos)) drawEnemyHealthBar(e, cam)
   // Champion name plates: gold for Named Rares, blue for Magic packs, with their modifiers.
   // Session 8: world-space labels sit under the HUD layer, so any that would overlap a HUD panel are skipped.
-  for (e in g.enemies) if (e.alive && e.isChampion && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
+  for (e in g.enemies) if (e.alive && !e.veiled && e.isChampion && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
 
   // NPC name plates
   for (n in g.world.npcs) {
@@ -224,7 +232,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       NpcKind.BLACKSMITH -> "Blacksmith Garrick"
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
       NpcKind.CRYPT_EXIT -> "To Briar Hollow"
-      NpcKind.WAYSTONE -> n.waystone!!.let { if (it in g.hero.waystones) "Waystone · ${it.displayName}" else "Ancient Waystone" }
+      NpcKind.WAYSTONE -> n.waystone!!.let { if (com.example.froddom.domain.Waystone.attuned(g.hero, it)) "Waystone · ${it.displayName}" else "Ancient Waystone" }
       NpcKind.TREASURE_CHEST -> "Treasure Chest"
       NpcKind.LAIR_PORTAL -> n.lair!!.portalName + (if (npcActive(g, n)) "" else " (sealed)")
       NpcKind.LAIR_EXIT -> "Return Portal · " + n.lair!!.bossType.zone.displayName + (if (npcActive(g, n)) "" else " (dark)")
@@ -234,6 +242,10 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       NpcKind.HIGHROAD_GATE -> if (g.hero.highroadUnlocked) "King's Highroad" else "Highroad Gate (barred)"
       NpcKind.HIGHROAD_EXIT -> "To the Foundry"
       NpcKind.SHRINE -> n.shrine!!.displayName
+      NpcKind.CAUSEWAY_EXIT -> "Road to Oakhaven Watch"
+      NpcKind.ABBEY_POSTERN -> if (npcActive(g, n)) "Abbey Postern · Sunken Abbey" else "Abbey Postern (barred)"
+      NpcKind.RIFT_STONE -> if (npcActive(g, n)) "Rift Stone · Shattered Crown Rifts" else "Rift Stone (dormant)"
+      NpcKind.RIFT_EXIT -> if (n.id == 1) "Portal · Oakhaven Watch" else "Rift Portal · Leave"
     }
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
@@ -302,6 +314,12 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
         drawCircle(Color(0xFFEDE6D2), p.radius * u * 0.45f, c - Offset(p.radius * u * 1.4f, 0f))
       }
       drawCircle(Color(0x669B5ACF), p.radius * u * 1.6f, c)
+    } else if (p.kind == ProjectileKind.SHADOW) {
+      // Session 13: a Shadow Clone's bolt: a small violet ember with a smoky tail.
+      val tail = c - Offset(p.vel.x, p.vel.y) * (u * 0.03f)
+      drawLine(Color(0x889B3ACF), tail, c, u * 0.22f, StrokeCap.Round)
+      drawGlow(c, p.radius * u * 2.2f, Color(0xFFB45CFF), 0.45f)
+      drawCircle(Color(0xFFE6C8FF), p.radius * u * 0.6f, c)
     } else if (p.kind == ProjectileKind.CRESCENT) {
       // The Paladin's golden crescent wave: a bright sickle of light, convex side forward.
       val deg = Math.toDegrees(p.vel.angle.toDouble()).toFloat()
@@ -514,6 +532,22 @@ private fun DrawScope.drawTelegraph(t: Telegraph, cam: Camera) {
       val b = cam.s(t.to)
       drawLine(fill, a, b, t.width * u, StrokeCap.Round)
       drawLine(Color(0xFFFF3020).copy(alpha = 0.5f), a, a + (b - a) * t.progress, t.width * u * 0.6f, StrokeCap.Round)
+      if (t.charge) {
+        // Session 13: Grimfang's charge lane: hard edges and chevrons pointing the way he will run.
+        val dir = (b - a).let { v -> val l = v.getDistance(); if (l < 1f) Offset(1f, 0f) else v / l }
+        val n = Offset(-dir.y, dir.x) * (t.width * u / 2f)
+        drawLine(edge, a + n, b + n, u * 0.06f)
+        drawLine(edge, a - n, b - n, u * 0.06f)
+        val len = (b - a).getDistance()
+        var d = u * 1.2f
+        while (d < len) {
+          val m = a + dir * d
+          val back = m - dir * (u * 0.4f)
+          drawLine(Color(0xFFFFE0A0).copy(alpha = 0.7f), back + n * 0.6f, m, u * 0.08f, StrokeCap.Round)
+          drawLine(Color(0xFFFFE0A0).copy(alpha = 0.7f), back - n * 0.6f, m, u * 0.08f, StrokeCap.Round)
+          d += u * 1.4f
+        }
+      }
     }
     is Telegraph.Arc -> {
       val c = cam.s(t.center)
@@ -617,13 +651,16 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
 
 /** Is this NPC "lit": an attuned waystone, an unopened chest, an unlocked lair portal. */
 private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
-  NpcKind.WAYSTONE -> n.waystone!! in g.hero.waystones
   NpcKind.TREASURE_CHEST -> n.id !in g.openedChests
   NpcKind.LAIR_PORTAL -> g.lairOpen(n.lair!!)
   NpcKind.FOUNDRY_GATE -> g.hero.foundryUnlocked
   NpcKind.HIGHROAD_GATE -> g.hero.highroadUnlocked
   NpcKind.SHRINE -> n.id !in g.usedShrines
   NpcKind.LAIR_EXIT -> !g.world.isSealed(n.lair!!)
+  NpcKind.WAYSTONE -> com.example.froddom.domain.Waystone.attuned(g.hero, n.waystone!!)
+  NpcKind.ABBEY_POSTERN -> g.hero.cryptUnlocked && (g.enemies.none { it.type == EnemyType.GATEKEEPER_VESPER && it.alive } ||
+    g.hero.causewayQuest.stage.ordinal >= com.example.froddom.domain.QuestStage.READY_TO_TURN_IN.ordinal)
+  NpcKind.RIFT_STONE -> com.example.froddom.domain.Rifts.unlocked(g.hero)
   else -> true
 }
 
@@ -652,7 +689,10 @@ fun DrawScope.drawNpc(
     NpcKind.STASH -> drawStashChest(c, u, ink, time)
     NpcKind.BLACKSMITH -> drawGarrick(c, u, ink, time, greet)
     NpcKind.CRYPT_ENTRANCE -> drawCryptDoor(c, u, ink, time, cryptOpen)
-    NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT -> drawCryptStairs(c, u, ink, time)
+    NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT -> drawCryptStairs(c, u, ink, time)
+    NpcKind.ABBEY_POSTERN -> drawCryptDoor(c, u, ink, time, active)
+    NpcKind.RIFT_STONE -> drawRiftStone(c, u, ink, time, active)
+    NpcKind.RIFT_EXIT -> if (variant == 1) drawTownPortal(c, u, ink, time) else drawRiftPortal(c, u, ink, time)
     NpcKind.FOUNDRY_GATE -> drawRegionGate(c, u, ink, time, foundry = true, open = active)
     NpcKind.HIGHROAD_GATE -> drawRegionGate(c, u, ink, time, foundry = false, open = active)
     NpcKind.SHRINE -> drawShrine(c, u, ink, time, ShrineKind.entries[variant], active)
@@ -779,7 +819,11 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke, hunted: Bool
   if (e.type == EnemyType.INQUISITOR_VANE) drawCircle(Color(0x44FFE08A), r * (2.0f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.8f))
   // Session 8: a Wing Warden carries its Lair Seal Key, glinting over a dark crimson aura.
   if (e.type.isWarden) drawCircle(Color(0x44C0303A), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
-  if (e.minion) drawOval(Color(0x449BD14A), Offset(c.x - r * 1.2f, c.y - r * 0.45f), Size(r * 2.4f, r * 0.9f))
+  val clone = e.type == EnemyType.VANE_SHADOW
+  if (e.minion && !clone) drawOval(Color(0x449BD14A), Offset(c.x - r * 1.2f, c.y - r * 0.45f), Size(r * 2.4f, r * 0.9f))
+  // Session 13: Vane's Shadow Clones: a translucent violet double wreathed in smoke.
+  if (clone) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.4f, Color(0xFF9B3ACF), 0.55f)
+  if (e.riftGuardian) drawCircle(Color(0x55C77DFF), r * (2.2f + 0.15f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.6f))
   if (e.isChampion) {
     val aura = Color(e.rank.color)
     val pulse = 1f + 0.08f * sin(e.animTime * 5f)
@@ -794,16 +838,10 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke, hunted: Bool
     time = if (dormant) 0f else e.animTime, moving = e.moving, facingRight = right, sinceAction = e.sinceAction,
     telegraphing = e.state == AiState.WINDUP, hitFlash = e.hitFlash, phase = (e.id % 7) * 0.23f,
   )
-  val sizeMul = when {
-    e.type.isWarden -> 1.35f
-    e.minion -> 0.85f
-    e.rank == MonsterRank.RARE -> 1.18f
-    e.rank == MonsterRank.MAGIC -> 1.08f
-    else -> 1f
-  }
-  val flashColor = if (e.type.isBoss || e.isChampion) Palette.Gold else Color.White
-  if (sprite != null && drawSprite(sprite, SpriteAnimation.frame(motion), c, u, sizeMul, flashColor)) {
-    // drawn as a sprite
+  val sizeMul = enemySizeMul(e)
+  val flashColor = if (e.type.isBoss || e.isChampion) Palette.Gold else if (clone) Color(0xFFC77DFF) else Color.White
+  if (sprite != null && drawSprite(sprite, SpriteAnimation.frame(motion), c, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f)) {
+    if (clone) drawOval(Color(0x449B3ACF), Offset(c.x - r * 1.1f, c.y - u * sprite.heightTiles * sizeMul), Size(r * 2.2f, u * sprite.heightTiles * sizeMul))
   } else translate(c.x, c.y - bob) {
     scale(if (right) 1f else -1f, squash, pivot = Offset.Zero) {
       when (e.type.art) {
@@ -844,15 +882,19 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke, hunted: Bool
 }
 
 /** Session 11: the creature's size multiplier and the screen height (px) of its drawn top above its feet. */
+private fun enemySizeMul(e: Enemy): Float = when {
+  e.riftGuardian -> 1.25f
+  e.type.alwaysNamed -> 1.35f
+  e.type == EnemyType.VANE_SHADOW -> 0.9f
+  e.minion -> 0.85f
+  e.rank == MonsterRank.RARE -> 1.18f
+  e.rank == MonsterRank.MAGIC -> 1.08f
+  else -> 1f
+}
+
 private fun enemyTop(e: Enemy, u: Float): Float {
   val sprite = SpriteId.of(e.type.art)
-  val sizeMul = when {
-    e.type.isWarden -> 1.35f
-    e.minion -> 0.85f
-    e.rank == MonsterRank.RARE -> 1.18f
-    e.rank == MonsterRank.MAGIC -> 1.08f
-    else -> 1f
-  }
+  val sizeMul = enemySizeMul(e)
   val r = e.type.radius * u
   val top = if (sprite != null && SpriteBank.has(sprite)) u * sprite.heightTiles * sizeMul else r * 2.3f
   return maxOf(top, r * 2.4f)
@@ -1092,6 +1134,22 @@ private fun DrawScope.drawItemGlyph(slot: Int, c: Offset, s: Float, col: Color) 
 private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p: Float, u: Float) {
   val fade = 1f - p
   when (kind) {
+    FxKind.SHADOW_STEP -> {
+      // Session 13: Vane's violet smoke: a puff of soot-violet blobs swelling and thinning out.
+      for (i in 0 until 7) {
+        val a = i / 7f * 2f * PI.toFloat() + p * 1.5f
+        val d = r * (0.3f + 0.7f * p)
+        drawCircle(Color(0xFF5A2A7A).copy(alpha = 0.55f * fade), r * (0.35f + 0.25f * p), c + Offset(cos(a) * d, sin(a) * d * 0.6f - r * 0.4f))
+      }
+      drawCircle(Color(0xFFC77DFF).copy(alpha = 0.5f * fade), r * (0.4f + 0.8f * p), c + Offset(0f, -r * 0.4f), style = Stroke(u * 0.08f))
+    }
+    FxKind.RIFT_BURST -> {
+      drawGlow(c, r * (0.6f + p), Color(0xFFB45CFF), 0.6f * fade)
+      for (i in 0 until 8) {
+        val a = i / 8f * 2f * PI.toFloat() + 0.3f
+        drawLine(Color(0xFFFFE6A0).copy(alpha = fade), c + Offset(cos(a), sin(a)) * (r * 0.3f * p), c + Offset(cos(a), sin(a)) * (r * (0.5f + 0.7f * p)), u * 0.07f, StrokeCap.Round)
+      }
+    }
     FxKind.CLEAVE -> {
       val start = Math.toDegrees(angle.toDouble()).toFloat() - 72f
       drawArc(Palette.Gold.copy(alpha = 0.55f * fade), start, 144f * (0.4f + 0.6f * p), true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
@@ -1285,6 +1343,81 @@ private val FoundryPalette = DungeonPalette(
 private val HighroadPalette = DungeonPalette(
   Color(0xFF8E8A7E), Color(0xFF969284), Color(0xFF5E5A50), Color(0xFF2E4A26), Color(0xFF1E3318), Color(0xFF4A6A3A),
 )
+// Session 13: the Shattered Crown Rift biomes (a violet-capped, shard-cracked twin of each region's stone).
+private val RiftThornPalette = DungeonPalette(
+  Color(0xFF4A3E34), Color(0xFF52463A), Color(0xFF2E2620), Color(0xFF3A2A40), Color(0xFF24182A), Color(0xFF9B5ACF),
+)
+private val RiftBonePalette = DungeonPalette(
+  Color(0xFF5A5468), Color(0xFF625C70), Color(0xFF3A3448), Color(0xFF3E3050), Color(0xFF281E36), Color(0xFFC7B8E8),
+)
+private val RiftCogPalette = DungeonPalette(
+  Color(0xFF574448), Color(0xFF5F4C50), Color(0xFF34262A), Color(0xFF5A2E40), Color(0xFF3A1A2A), Color(0xFFE0A04A),
+)
+private val RiftBlightPalette = DungeonPalette(
+  Color(0xFF6A6474), Color(0xFF726C7C), Color(0xFF44404E), Color(0xFF2E2A44), Color(0xFF1C1A2E), Color(0xFFB45CFF),
+)
+private val RiftVoidPalette = DungeonPalette(
+  Color(0xFF221A2E), Color(0xFF261E32), Color(0xFF16101E), Color(0xFF1A1224), Color(0xFF100A18), Color(0xFF3A2A4A),
+)
+
+/**
+ * Session 13: the Abbey Causeway: mossy pilgrim flagstones over a dark fen. Every tile off the causeway is
+ * murky water with reeds and lily pads (not brick), so the bridges read as bridges.
+ */
+private fun DrawScope.drawCausewayTile(world: World, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float) {
+  if (world.isCryptFloor(ix, iy)) {
+    drawRect(if ((ix + iy) % 2 == 0) Color(0xFF8A8670) else Color(0xFF928D76), tl, sz)
+    drawRect(Color(0xFF5E5A48), tl, Size(u, u), style = Stroke(u * 0.04f))
+    if ((h ushr 4) % 5 == 0) drawCircle(Color(0xFF5E7A3A), u * 0.16f, tl + Offset(u * 0.3f, u * 0.7f)) // moss
+    if ((h ushr 7) % 9 == 0) drawLine(Color(0xFF4A6A2A), tl + Offset(u * 0.6f, u * 0.9f), tl + Offset(u * 0.7f, u * 0.4f), u * 0.05f) // weed
+    // A drowned edge where the stone meets the water.
+    if (world.isSolidTile(ix, iy + 1)) drawRect(Color(0x66203020), Offset(tl.x, tl.y + u * 0.8f), Size(u + 1f, u * 0.2f))
+    if (world.isSolidTile(ix, iy - 1)) drawRect(Color(0x55000000), tl, Size(u + 1f, u * 0.2f))
+    return
+  }
+  drawRect(if ((h ushr 2) % 3 == 0) Color(0xFF233A30) else Color(0xFF1E342A), tl, sz)
+  if ((h ushr 5) % 7 == 0) drawOval(Color(0xFF3E6A34), tl + Offset(u * 0.2f, u * 0.4f), Size(u * 0.4f, u * 0.25f)) // lily pad
+  if ((h ushr 8) % 6 == 0) {
+    for (k in 0 until 3) drawLine(Color(0xFF5A7A3A), tl + Offset(u * (0.5f + k * 0.12f), u * 0.95f), tl + Offset(u * (0.45f + k * 0.15f), u * 0.35f), u * 0.04f) // reeds
+  }
+  if ((h ushr 11) % 13 == 0) drawLine(Color(0x334A8A7A), tl + Offset(u * 0.1f, u * 0.5f), tl + Offset(u * 0.6f, u * 0.5f), u * 0.04f) // ripple
+}
+
+/** Session 13: Oakhaven's Rift Stone: a cracked obelisk; once the Crown is reforged, shard-light pours from it. */
+private fun DrawScope.drawRiftStone(c: Offset, u: Float, ink: Stroke, time: Float, awake: Boolean) {
+  shadow(c, u * 0.55f)
+  if (awake) drawGlow(c + Offset(0f, -u * 0.9f), u * (1.6f + 0.15f * sin(time * 3f)), Color(0xFFB45CFF), 0.45f)
+  val body = Path().apply {
+    moveTo(c.x - u * 0.45f, c.y); lineTo(c.x - u * 0.32f, c.y - u * 1.6f); lineTo(c.x, c.y - u * 2.0f)
+    lineTo(c.x + u * 0.32f, c.y - u * 1.6f); lineTo(c.x + u * 0.45f, c.y); close()
+  }
+  drawPath(body, Color(0xFF4A4458))
+  drawPath(body, Palette.Ink, style = ink)
+  val crack = if (awake) Color(0xFFE6C8FF) else Color(0xFF2A2434)
+  drawLine(crack, c + Offset(-u * 0.05f, -u * 1.85f), c + Offset(u * 0.1f, -u * 1.2f), u * 0.07f)
+  drawLine(crack, c + Offset(u * 0.1f, -u * 1.2f), c + Offset(-u * 0.12f, -u * 0.7f), u * 0.07f)
+  drawLine(crack, c + Offset(-u * 0.12f, -u * 0.7f), c + Offset(u * 0.05f, -u * 0.15f), u * 0.07f)
+  if (awake) {
+    for (i in 0 until 3) {
+      val a = time * 1.4f + i * 2.1f
+      drawCircle(Color(0xFFFFE6A0), u * 0.07f, c + Offset(cos(a) * u * 0.75f, -u * 1.1f + sin(a) * u * 0.3f))
+    }
+  }
+}
+
+/** Session 13: a Rift's way out: a violet swirl ringed with shard-gold. */
+private fun DrawScope.drawRiftPortal(c: Offset, u: Float, ink: Stroke, time: Float) {
+  val center = c + Offset(0f, -u * 0.9f)
+  drawGlow(center, u * 1.5f, Color(0xFFB45CFF), 0.5f)
+  drawOval(Color(0xFF2A1040), Offset(center.x - u * 0.6f, center.y - u * 0.9f), Size(u * 1.2f, u * 1.8f))
+  for (k in 0 until 3) {
+    val start = time * 160f + k * 120f
+    drawArc(Color(0xFFC77DFF), start, 80f, false, Offset(center.x - u * (0.5f - k * 0.12f), center.y - u * (0.75f - k * 0.18f)),
+      Size(u * (1.0f - k * 0.24f), u * (1.5f - k * 0.36f)), style = Stroke(u * 0.07f, cap = StrokeCap.Round))
+  }
+  drawOval(Palette.Gold, Offset(center.x - u * 0.6f, center.y - u * 0.9f), Size(u * 1.2f, u * 1.8f), style = Stroke(u * 0.08f))
+}
+
 private val SanctumPalette = DungeonPalette(
   Color(0xFF6E6658), Color(0xFF776F60), Color(0xFF4A4438), Color(0xFF574E5E), Color(0xFF433A4A), Color(0xFFD8D0BC),
 )
@@ -1295,7 +1428,18 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
   val sz = Size(u + 1f, u + 1f)
   val zone = world.zoneAt(Vec2(ix + 0.5f, iy + 0.5f))
   val gate = world.gateAt(ix, iy)
+  if (zone == Zone.ABBEY_CAUSEWAY) {
+    drawCausewayTile(world, ix, iy, h, tl, sz, u)
+    return
+  }
   val pal = when (zone) {
+    Zone.SHATTERED_RIFT -> when (world.riftBiome) {
+      com.example.froddom.domain.RiftBiome.THORNWILD -> RiftThornPalette
+      com.example.froddom.domain.RiftBiome.BONECRYPT -> RiftBonePalette
+      com.example.froddom.domain.RiftBiome.COGFORGE -> RiftCogPalette
+      com.example.froddom.domain.RiftBiome.BLIGHTROAD -> RiftBlightPalette
+      null -> RiftVoidPalette
+    }
     Zone.ROOT_DEN -> DenPalette
     Zone.OSSUARY_SANCTUM -> SanctumPalette
     Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS -> FoundryPalette
@@ -1355,6 +1499,11 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
       drawLine(Color(0xFF34303A), tl + Offset(u * 0.45f, u * 0.55f), tl + Offset(u * 0.4f, u * 0.8f), u * 0.025f)
     }
     if ((h ushr 9) % 11 == 0) drawCircle(Color(0xFF4F6A3E), u * 0.1f, tl + Offset(u * 0.7f, u * 0.25f)) // moss
+    if (zone == Zone.SHATTERED_RIFT && (h ushr 3) % 6 == 0) {
+      // Session 13: shard-light leaking through the Rift's cracked floor.
+      drawLine(Color(0xAAC77DFF), tl + Offset(u * 0.15f, u * 0.2f), tl + Offset(u * 0.55f, u * 0.5f), u * 0.05f)
+      drawLine(Color(0xAAFFE6A0), tl + Offset(u * 0.55f, u * 0.5f), tl + Offset(u * 0.8f, u * 0.85f), u * 0.04f)
+    }
     // Shade the floor just under a wall.
     if (world.isSolidTile(ix, iy - 1)) drawRect(Color(0x55000000), tl, Size(u + 1f, u * 0.3f))
     return

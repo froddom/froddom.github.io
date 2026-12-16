@@ -11,7 +11,8 @@ import kotlin.random.Random
 enum class ForgeAction(val displayName: String, val icon: String, val description: String) {
   TEMPER(
     "Temper", "🔨",
-    "+1 temper rank: +${Blacksmith.TEMPER_PCT_PER_RANK}% to every stat on the item (max +${Blacksmith.MAX_TEMPER}).",
+    "+1 temper rank: +${Blacksmith.TEMPER_PCT_PER_RANK}% to every stat on the item " +
+      "(max +${Blacksmith.BASE_TEMPER_CAP}, +${Blacksmith.MAX_TEMPER} from iLvl ${Blacksmith.HIGH_TEMPER_LEVEL}).",
   ),
 }
 
@@ -30,8 +31,14 @@ sealed interface ForgeResult {
  * tempered, Relic and Set pieces included. Pure.
  */
 object Blacksmith {
-  /** The most temper ranks an item can hold. */
-  const val MAX_TEMPER = 3
+  /** The most temper ranks any item can hold (Session 13: 5, on iLvl [HIGH_TEMPER_LEVEL]+ gear; see [maxTemper]). */
+  const val MAX_TEMPER = 5
+  /** The cap below iLvl [HIGH_TEMPER_LEVEL] (the Session 4 cap). */
+  const val BASE_TEMPER_CAP = 3
+  const val HIGH_TEMPER_LEVEL = 15
+
+  /** How many temper ranks [item] can take: +5 from iLvl 15, else +3. */
+  fun maxTemper(item: Item): Int = if (item.itemLevel >= HIGH_TEMPER_LEVEL) MAX_TEMPER else BASE_TEMPER_CAP
   /** Stat growth per temper rank, in percent (+18% at the cap). */
   const val TEMPER_PCT_PER_RANK = 6
 
@@ -57,7 +64,8 @@ object Blacksmith {
   /** Why [action] can't be done to [item] regardless of money, or null if it can. */
   fun restriction(action: ForgeAction, item: Item): String? = when (action) {
     ForgeAction.TEMPER -> when {
-      item.temper >= MAX_TEMPER -> "Fully tempered (+$MAX_TEMPER/$MAX_TEMPER): the metal can take no more."
+      item.temper >= maxTemper(item) -> "Fully tempered (+${maxTemper(item)}/${maxTemper(item)}): the metal can take no more." +
+        (if (maxTemper(item) < MAX_TEMPER) " (iLvl $HIGH_TEMPER_LEVEL+ gear takes +$MAX_TEMPER.)" else "")
       ForgingPotential.locked(item) -> ForgingPotential.LOCKED
       else -> null
     }
@@ -75,17 +83,17 @@ object Blacksmith {
   }
 
   /** One more temper rank (no checks; see [restriction]). Item level, affixes and requirement are unchanged. */
-  fun temper(item: Item): Item = item.copy(temper = (item.temper + 1).coerceAtMost(MAX_TEMPER))
+  fun temper(item: Item): Item = item.copy(temper = (item.temper + 1).coerceAtMost(maxTemper(item)))
 
   /**
    * Applies [action] to the hero's item [itemId] (bag or worn), charging gold and shards and spending
-   * 3–9 of its Forging Potential (nothing on a 10% Critical Craft; Session 8).
+   * 3–6 of its Forging Potential (Session 13's heavy craft weight; nothing on a 10% Critical Craft).
    */
   fun forge(hero: HeroState, itemId: Long, action: ForgeAction, random: Random = Random.Default): ForgeResult {
     val item = hero.findItem(itemId) ?: return ForgeResult.Failure("That item is gone.")
     blocker(action, item, hero)?.let { return ForgeResult.Failure(it) }
     val c = cost(action, item)
-    val spend = ForgingPotential.roll(random)
+    val spend = ForgingPotential.roll(random, ForgingPotential.Weight.HEAVY)
     val made = ForgingPotential.pay(
       when (action) {
         ForgeAction.TEMPER -> temper(item)

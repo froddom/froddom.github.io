@@ -31,6 +31,9 @@ data class HeroState(
   val hideNormalGear: Boolean = false,
   /** Session 12: lifetime kill / crate / craft / token tallies that seed quests on acceptance. */
   val ledger: QuestLedger = QuestLedger(),
+  /** Session 13: the Abbey Causeway bridge quest, and the Shattered Crown Rift record. */
+  val causewayQuest: CausewayQuestState = CausewayQuestState(),
+  val rift: RiftState = RiftState(),
 ) {
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)
@@ -114,6 +117,12 @@ data class HeroState(
 
   /** The Ossuary Sanctum opens once the Abbey quest is accepted (the crypts themselves are gated by [cryptUnlocked]). */
   val sanctumUnlocked: Boolean get() = cryptUnlocked && abbeyQuest.stage != QuestStage.NOT_STARTED
+
+  /** Session 13: the Abbey Causeway opens with the First Waystone Key (Grimfang slain). */
+  val causewayUnlocked: Boolean get() = Chronicle.waystoneKeyFound(this)
+
+  /** "Breach the Causeway" is offered once the Briar Hollow quest is turned in. */
+  val causewayOffered: Boolean get() = quest.stage == QuestStage.COMPLETE
 
   /** The Sunken Abbey crypt door opens once the Briar Hollow quest's work is done. */
   val cryptUnlocked: Boolean

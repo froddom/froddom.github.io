@@ -35,6 +35,8 @@ import com.example.froddom.domain.Item
 import com.example.froddom.domain.ForgingPotential
 import com.example.froddom.domain.ItemSet
 import com.example.froddom.domain.LootGenerator
+import com.example.froddom.domain.ParodyRelic
+import androidx.compose.ui.text.font.FontStyle
 import com.example.froddom.domain.OrbPouch
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.Slot
@@ -133,7 +135,7 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
     }
     if (item.temper > 0) {
       Text(
-        "Tempered +${item.temper}/${Blacksmith.MAX_TEMPER} · +${item.temper * Blacksmith.TEMPER_PCT_PER_RANK}% stats", color = Palette.Ember,
+        "Tempered +${item.temper}/${Blacksmith.maxTemper(item)} · +${item.temper * Blacksmith.TEMPER_PCT_PER_RANK}% stats", color = Palette.Ember,
         fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
@@ -146,7 +148,20 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
       Box(Modifier.padding(vertical = 2.dp).fillMaxWidth().height(1.dp).background(Color(0xFF6B5A40)))
     }
     val affixColor = if (item.rarity == Rarity.SET) Color(item.rarity.color) else Color(0xFF8FB8FF)
-    item.affixes.forEach { a -> a.stats.scaledPct(pct).lines().forEach { StatText(it.text, affixColor) } }
+    // Session 13: every affix shows the [min–max] its tier can roll (what a Moonstone of Refinement rerolls within).
+    item.affixes.forEach { a ->
+      val range = LootGenerator.itemAffixRange(item, a.type)
+      a.stats.scaledPct(pct).lines().forEach {
+        val unit = if (it.text.contains('%')) "%" else ""
+        StatText("${it.text}  [${range.first}–${range.last}$unit]", affixColor)
+      }
+    }
+    ParodyRelic.of(item)?.let { pr ->
+      Text(
+        pr.flavor.trim('"').let { "“$it”" }, color = Color(0xFFE8C9A0), fontSize = 10.sp, lineHeight = 12.sp, fontStyle = FontStyle.Italic,
+        modifier = Modifier.padding(top = 2.dp),
+      )
+    }
     if (item.rarity != Rarity.SET && item.rarity.affixCap > 0) {
       Text(
         "Affixes ${item.affixes.size}/${item.rarity.affixCap}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
@@ -172,8 +187,8 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
 
 /**
  * Session 8 Forging Potential: a slim bar of the item's remaining crafting budget (out of the
- * [ForgingPotential.MAX] any item can roll). Each orb or Temper spends 3–9; at 0 the item is locked
- * against crafting but still wearable.
+ * [ForgingPotential.MAX] any item can roll). Session 13: Transmutation / Alteration spend 1–3, every other orb,
+ * the Moonstone and the Temper 3–6; at 0 the item is locked against crafting but still wearable.
  */
 @Composable
 fun ForgingPotentialMeter(item: Item, modifier: Modifier = Modifier) {
@@ -196,7 +211,7 @@ fun ForgingPotentialMeter(item: Item, modifier: Modifier = Modifier) {
       )
     }
     Box(Modifier.padding(top = 2.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF2A2018))) {
-      Box(Modifier.fillMaxWidth(fp / ForgingPotential.MAX.toFloat()).height(5.dp).background(col))
+      Box(Modifier.fillMaxWidth((fp / ForgingPotential.MAX.toFloat()).coerceIn(0f, 1f)).height(5.dp).background(col))
     }
   }
 }

@@ -17,7 +17,8 @@ package com.example.froddom.domain
  * added `quest3=` / `quest4=` and a 9th item field (temper rank); Session 7 added `story=` (Act intros
  * seen as a bitmask, Crown reforged, hunts completed) and `hunt=` (the running Blighted Hunt). Session 8 added
  * `keys=` (Lair Seal Keys), `side=` (side quests), `filters=` (loot filter) and a 10th item field (Forging
- * Potential): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * Potential); Session 12 `tally=`; Session 13 `causeway=` (the bridge quest), `rift=` (highest Rift Tier, Rifts
+ * closed) and three more stat values (Damage Reduction, Cooldown Reduction, Find): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
@@ -45,6 +46,8 @@ object SaveCodec {
     appendLine("keys=${SealKey.encode(s.sealKeys)}")
     appendLine("side=${QuestBoard.encode(s.sideQuests)}")
     appendLine("tally=${s.ledger.encode()}")
+    appendLine("causeway=${s.causewayQuest.encode()}")
+    appendLine("rift=${s.rift.encode()}")
     appendLine("filters=${if (s.hideNormalGear) "hideNormal" else ""}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
@@ -97,6 +100,8 @@ object SaveCodec {
       sealKeys = SealKey.decode(kv["keys"]),
       sideQuests = QuestBoard.decode(kv["side"]),
       ledger = QuestLedger.decode(kv["tally"]),
+      causewayQuest = CausewayQuestState.decode(kv["causeway"]),
+      rift = RiftState.decode(kv["rift"]),
       hideNormalGear = kv["filters"].orEmpty().split(",").contains("hideNormal"),
     )
   }.getOrNull()
@@ -148,8 +153,8 @@ object SaveCodec {
 
   private fun statsFromString(s: String): Stats {
     val v = s.split(",").map { it.toInt() }
-    fun at(i: Int) = v.getOrElse(i) { 0 } // Session 1–2 saves have 11 values (no Block Chance)
-    return Stats(at(0), at(1), at(2), at(3), at(4), at(5), at(6), at(7), at(8), at(9), at(10), at(11))
+    fun at(i: Int) = v.getOrElse(i) { 0 } // Session 1–2 saves have 11 values (no Block Chance); pre-Session 13 saves 12
+    return Stats(at(0), at(1), at(2), at(3), at(4), at(5), at(6), at(7), at(8), at(9), at(10), at(11), at(12), at(13), at(14))
   }
 
   private fun esc(s: String) = s.replace("%", "%25").replace(";", "%3B").replace("\n", "%0A").replace(",", "%2C")

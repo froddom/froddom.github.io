@@ -15,6 +15,11 @@ object ActPacing {
   const val SWEET_SPOT_GAP = 2
 
   val ACT_I: IntRange = 2..6
+  /**
+   * Session 13: the Abbey Causeway, the Lv 5–6 bridge from Act I to the Sunken Abbey (Lv 7), opened by the
+   * First Waystone Key that Grimfang carried. Its creatures are Lv 5, Gatekeeper Vesper Lv 6.
+   */
+  val CAUSEWAY: IntRange = 5..6
   val ACT_II: IntRange = 7..13
   val ACT_III: IntRange = 11..16
   val ACT_IV: IntRange = 15..21

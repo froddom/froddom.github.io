@@ -65,13 +65,15 @@ class Session8Test {
     assertEquals(one.forgingPotential, one.copy(temper = 1).forgingPotential)
   }
 
-  @Test fun eachCraftSpendsThreeToNineOrNothingOnACriticalCraft() {
+  // Session 13: heavy crafts (Regal, Exalt, Chaos, Moonstone, Temper) now spend 3–6 (Session8 spent 3–9); see Session13Test
+  // for the light Transmutation / Alteration crafts.
+  @Test fun eachHeavyCraftSpendsThreeToSixOrNothingOnACriticalCraft() {
     val rnd = Random(3)
     val spends = List(4000) { ForgingPotential.roll(rnd) }
     val crits = spends.filter { it.critical }
     assertTrue("critical crafts cost nothing", crits.all { it.cost == 0 })
-    assertTrue("normal crafts spend 3–9", spends.filter { !it.critical }.all { it.cost in ForgingPotential.COST_MIN..ForgingPotential.COST_MAX })
-    assertTrue("every cost from 3 to 9 shows up", spends.filter { !it.critical }.map { it.cost }.toSet() == (3..9).toSet())
+    assertTrue("normal crafts spend 3–6", spends.filter { !it.critical }.all { it.cost in ForgingPotential.COST_MIN..ForgingPotential.COST_MAX })
+    assertTrue("every cost from 3 to 6 shows up", spends.filter { !it.critical }.map { it.cost }.toSet() == (3..6).toSet())
     val rate = crits.size / 4000f
     assertTrue("about 10% Critical Crafts: $rate", rate in 0.08f..0.12f)
   }
@@ -84,10 +86,10 @@ class Session8Test {
     var fp = magic.forgingPotential
     var crafts = 0
     var lockedReason: String? = null
-    while (crafts < 40) {
+    while (crafts < 80) {
       when (val r = OrbCrafting.craft(hero, magic.id, CraftOrb.ALTERATION, loot)) {
         is ForgeResult.Success -> {
-          if (r.critical) assertEquals(0, r.spent) else assertTrue(r.spent in 3..9)
+          if (r.critical) assertEquals(0, r.spent) else assertTrue(r.spent in 1..3) // Session 13: Alteration is a light craft
           assertEquals("FP drops by exactly what was spent", (fp - r.spent).coerceAtLeast(0), r.item.forgingPotential)
           fp = r.item.forgingPotential
           hero = r.hero
@@ -98,7 +100,7 @@ class Session8Test {
     }
     assertEquals("crafting stops only at 0 FP", ForgingPotential.LOCKED, lockedReason)
     assertEquals(0, fp)
-    assertTrue("a 20–38 budget buys roughly 3–12 crafts: $crafts", crafts in 3..14)
+    assertTrue("a 25–38 budget buys roughly 10–40 light crafts: $crafts", crafts in 8..40)
     val spent = hero.findItem(magic.id)!!
     assertTrue(ForgingPotential.locked(spent))
     assertEquals("no orb is used up on a locked item", 99 - crafts, hero.orbs[CraftOrb.ALTERATION])

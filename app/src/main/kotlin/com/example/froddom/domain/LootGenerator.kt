@@ -26,11 +26,26 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   fun nextInt(from: Int, until: Int): Int = random.nextInt(from, until)
   fun nextFloat(): Float = random.nextFloat()
 
-  fun roll(itemLevel: Int, minRarity: Rarity = Rarity.NORMAL, slot: Slot? = null, magicFind: Int = 0): Item {
+  /**
+   * One random drop. Session 13: about one Relic in [ParodyRelic.POOL_ODDS] at iLvl [ParodyRelic.MIN_ITEM_LEVEL]+
+   * is one of the parody Relics instead (unless [parodies] is off, e.g. for the reforged Crown).
+   */
+  fun roll(itemLevel: Int, minRarity: Rarity = Rarity.NORMAL, slot: Slot? = null, magicFind: Int = 0, parodies: Boolean = true): Item {
     val rarity = maxOf(rollRarity(magicFind), minRarity)
     val level = itemLevel.coerceAtLeast(1)
+    if (parodies && rarity == Rarity.RELIC && level >= ParodyRelic.MIN_ITEM_LEVEL && random.nextInt(ParodyRelic.POOL_ODDS) == 0) {
+      ParodyRelic.forSlot(slot).takeIf { it.isNotEmpty() }?.let { return parodyRelic(it.random(random), level) }
+    }
     val base = basesFor(level, slot).random(random)
     return build(base, rarity, level)
+  }
+
+  /** Session 13: one of the parody Relics at [itemLevel]: its fixed lines rolled in the Relic range, boosted. */
+  fun parodyRelic(relic: ParodyRelic, itemLevel: Int): Item {
+    val level = itemLevel.coerceAtLeast(1)
+    val base = BASES.first { it.name == relic.baseName }
+    val affixes = relic.affixes.map { t -> Affix(t, ParodyRelic.boosted(rollValue(t, level, Rarity.RELIC))) }
+    return Item(nextId++, relic.displayName, relic.slot, Rarity.RELIC, level, base.implicit(level), affixes, base.name)
   }
 
   /**
@@ -95,14 +110,14 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   /** [count] affixes of distinct random types, rolled for [level] and [rarity]. */
   fun rollAffixes(count: Int, level: Int, rarity: Rarity): List<Affix> =
-    AffixType.entries.shuffled(random).take(count).map { type -> Affix(type, rollValue(type, level, rarity)) }
+    AffixType.ROLLABLE.shuffled(random).take(count).map { type -> Affix(type, rollValue(type, level, rarity)) }
 
   /** One affix of [type], rolled for [level] and [rarity]. */
   fun rollAffix(type: AffixType, level: Int, rarity: Rarity): Affix = Affix(type, rollValue(type, level, rarity))
 
   /** Picks a random affix type not already in [exclude]; null if every type is taken. */
   fun pickAffixType(exclude: Collection<AffixType>): AffixType? =
-    AffixType.entries.filter { it !in exclude }.takeIf { it.isNotEmpty() }?.random(random)
+    AffixType.ROLLABLE.filter { it !in exclude }.takeIf { it.isNotEmpty() }?.random(random)
 
   fun rareName(): String = "${RARE_FIRST.random(random)} ${RARE_SECOND.random(random)}"
 
@@ -111,6 +126,12 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     val mid = (type.min + type.perLevel * level) * AFFIX_SCALE * coreAffixScale(type, level)
     val rolled = mid * (0.75f + random.nextFloat() * 0.5f) * (if (rarity == Rarity.RELIC) 1.5f else 1f)
     return rolled.roundToInt().coerceAtLeast(1)
+  }
+
+  /** Session 13 Moonstone: a fresh value for [item]'s [type] line, uniformly within its [itemAffixRange]. */
+  fun rerollValue(item: Item, type: AffixType): Int {
+    val r = itemAffixRange(item, type)
+    return random.nextInt(r.first, r.last + 1)
   }
 
   private fun basesFor(level: Int, slot: Slot?): List<ItemBase> =
@@ -250,6 +271,28 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
     /** The middle of an affix's roll range at [level], before spread and the Relic bonus. */
     fun affixMid(type: AffixType, level: Int): Float = type.min + type.perLevel * level
+
+    /**
+     * Session 13: the [min–max] a fresh roll of [type] can land in at item [level] for [rarity] (Garrick's forge
+     * shows it beside each affix, and the Moonstone of Refinement rerolls within it). Magic and Rare: ±25%
+     * around the scaled mid; Relic: the same, ×1.5; Set: ±10% around the Set-boosted mid.
+     */
+    fun affixRange(type: AffixType, level: Int, rarity: Rarity): IntRange {
+      val mid = affixMid(type, level) * AFFIX_SCALE * coreAffixScale(type, level)
+      val (lo, hi) = when (rarity) {
+        Rarity.SET -> mid * ItemSet.AFFIX_BOOST * 0.9f to mid * ItemSet.AFFIX_BOOST * 1.1f
+        Rarity.RELIC -> mid * 0.75f * 1.5f to mid * 1.25f * 1.5f
+        else -> mid * 0.75f to mid * 1.25f
+      }
+      val min = lo.roundToInt().coerceAtLeast(1)
+      return min..hi.roundToInt().coerceAtLeast(min)
+    }
+
+    /** The [affixRange] of [item]'s [type] line: the parody Relics' lines are boosted ([ParodyRelic.BOOST]). */
+    fun itemAffixRange(item: Item, type: AffixType): IntRange {
+      val r = affixRange(type, item.itemLevel, item.rarity)
+      return if (ParodyRelic.of(item) != null) ParodyRelic.boosted(r.first)..ParodyRelic.boosted(r.last) else r
+    }
 
     private val RARE_FIRST = listOf("Briar", "Gloom", "Mossy", "Hollow", "Blight", "Dusk", "Bramble", "Ember", "Rook", "Thistle")
     private val RARE_SECOND = listOf("Bite", "Ward", "Fang", "Whisper", "Grip", "Hymn", "Mantle", "Spur", "Coil", "Song")

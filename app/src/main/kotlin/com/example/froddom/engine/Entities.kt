@@ -37,6 +37,8 @@ enum class EnemyType(
   /** Session 8: a Wing Warden carries this Lair Seal Key. */
   val wardenKey: SealKey? = null,
   private val artOf: EnemyType? = null,
+  /** Session 13: a named mini-boss (Gatekeeper Vesper): always a Named Rare, like the Wardens, but holds no key. */
+  val miniBoss: Boolean = false,
 ) {
   BRIAR_RAT("Briar Thornrat", 34, 5, 3.4f, 0.36f, 6.5f, 0.95f, 1.1f, 0.3f, 12, 0.2f, 2, Zone.BRIAR_HOLLOW),
   BRIAR_TOAD("Briar Spittoad", 26, 7, 2.2f, 0.42f, 8.5f, 6.0f, 2.1f, 0.5f, 15, 0.25f, 3, Zone.BRIAR_HOLLOW, ranged = true),
@@ -78,6 +80,26 @@ enum class EnemyType(
     "Castellan Briarmaw, Warden of the Keep", 700, 54, 3.0f, 0.62f, 7.5f, 1.3f, 1.3f, 0.4f, 1300, 1f, 20, Zone.KINGS_HIGHROAD,
     armour = 200, wardenKey = SealKey.COURT, artOf = HEDGE_KNIGHT,
   ),
+
+  // ---- Session 13: the Abbey Causeway (Lv 5–6), the bridge from Act I to the Sunken Abbey ----
+  FEN_LURKER("Fen Lurker", 72, 10, 3.5f, 0.38f, 6.5f, 0.95f, 1.1f, 0.3f, 40, 0.22f, 5, Zone.ABBEY_CAUSEWAY, artOf = BRIAR_RAT),
+  BOG_SPITTER("Bog Spitter", 56, 13, 2.3f, 0.44f, 8.5f, 6.0f, 2.0f, 0.5f, 44, 0.25f, 5, Zone.ABBEY_CAUSEWAY, ranged = true, artOf = BRIAR_TOAD),
+  RUIN_TUSKER("Ruin Tusker", 190, 21, 2.2f, 0.64f, 5.5f, 1.35f, 2.3f, 0.75f, 78, 0.45f, 6, Zone.ABBEY_CAUSEWAY, armour = 10, artOf = BRIAR_BOAR),
+  /** The Causeway's mini-boss: always a Named Rare (under its own name), guarding the Abbey postern. */
+  GATEKEEPER_VESPER(
+    "Gatekeeper Vesper", 250, 16, 2.9f, 0.6f, 8f, 1.2f, 1.2f, 0.45f, 150, 1f, 6, Zone.ABBEY_CAUSEWAY,
+    armour = 20, artOf = ABBEY_RAT_KNIGHT, miniBoss = true,
+  ),
+  /**
+   * Session 13: one of High Inquisitor Vane's translucent violet Shadow Clones (summoned at 65% and 35% HP):
+   * a fraction of his health, keeps its distance and casts weaker shadow bolts. A summon (no loot or quest credit).
+   */
+  VANE_SHADOW("Shadow of Vane", 700, 30, 2.6f, 0.8f, 14f, 7.0f, 2.2f, 0.5f, 300, 0f, 19, Zone.KINGS_HIGHROAD, ranged = true, armour = 60, artOf = INQUISITOR_VANE),
+  /**
+   * Session 13: the form an idle Shattered Crown Rift pool slot holds between Rifts (it is never alive as one):
+   * each Rift re-forms the pool into its biome's creatures, and a collapsed Rift turns them back into this.
+   */
+  RIFT_SHADE("Rift Shade", 300, 30, 3f, 0.5f, 8f, 1.2f, 1.4f, 0.5f, 0, 0f, 20, Zone.SHATTERED_RIFT, artOf = CANDLE_WRAITH),
   ;
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
@@ -85,6 +107,8 @@ enum class EnemyType(
   /** Effective damage per blow: the table value on the Session 8 level curve. */
   val damage: Int get() = (baseDamage * CombatEngine.levelDamageScale(level)).roundToInt()
   val isWarden: Boolean get() = wardenKey != null
+  /** Always rolled as a Named Rare under its own name: the Wing Wardens and the Session 13 mini-bosses. */
+  val alwaysNamed: Boolean get() = isWarden || miniBoss
   /** Which creature's art (sprite and vector) this one wears; itself for everything but the Wardens. */
   val art: EnemyType get() = artOf ?: this
 }
@@ -95,6 +119,8 @@ enum class AttackKind {
   STEAM_VENT, SLAG_BARRAGE, RADIANT_NOVA, JUDGEMENT,
   // Session 11: Ironwhisker's Collapsing Scrap-Vortex (ScrapVortex) replaces his Steam Vent nova.
   SCRAP_VORTEX,
+  // Session 13: Grimfang's recurring straight-line charge across the arena (a 0.65 s ground-lane telegraph).
+  CHARGE,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -103,11 +129,14 @@ enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
 sealed interface Telegraph {
   val progress: Float
   data class Circle(val center: Vec2, val radius: Float, override val progress: Float) : Telegraph
-  data class Line(val from: Vec2, val to: Vec2, val width: Float, override val progress: Float) : Telegraph
+  /** [charge] marks Grimfang's Session 13 line charge (drawn as a chevron lane). */
+  data class Line(val from: Vec2, val to: Vec2, val width: Float, override val progress: Float, val charge: Boolean = false) : Telegraph
   data class Arc(val center: Vec2, val facing: Float, val radius: Float, val arc: Float, override val progress: Float) : Telegraph
 }
 
-class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
+class Enemy(val id: Int, type: EnemyType, home: Vec2) {
+  /** What it is. Session 13: a var, so the pooled Shattered Crown Rift creatures can take any form per Rift. */
+  var type: EnemyType = type
   /** Where it lives. Elite camps (Session 4) move their homes when the zones are re-dressed. */
   var home: Vec2 = home
   var pos: Vec2 = home
@@ -162,16 +191,43 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
   var ringTimer = 0f
   /** Session 11: Scrap-Vortex casts this fight (the first comes sooner). */
   var vortexCasts = 0
+  /** Session 13: seconds to Grimfang's next line charge (NaN until the fight's first clock is rolled). */
+  var chargeTimer = Float.NaN
+  /** Session 13: seconds to Vane's next Shadow-Step (NaN until rolled), and his 0.5 s veil between the two spots. */
+  var stepTimer = Float.NaN
+  var veilTimer = 0f
+  var veilTarget: Vec2 = Vec2.ZERO
+
+  // ---- Session 13: Shattered Crown Rift creatures (a fixed pool, re-formed for every Rift) ----
+  /** One of the Rift pool: never respawns, never counts for quests, collapses with its Rift. */
+  var rift = false
+  /** The Rift Guardian (spawned at 100% progress). */
+  var riftGuardian = false
+  /** The creature's level inside a Rift (0 = its table level), and its Rift scaling on table HP / damage / speed. */
+  var riftLevel = 0
+  var riftHpMul = 1f
+  var riftDamageMul = 1f
+  var riftSpeedMul = 1f
+  /** Progress the Rift gains when this one dies. */
+  var riftPoints = 0
 
   val alive: Boolean get() = state != AiState.DEAD
-  /** Level for Level-Gap scaling: the creature's area level. */
-  val level: Int get() = type.level
+  /** Level for Level-Gap scaling: the creature's area level (Session 13: its Rift level inside a Rift). */
+  val level: Int get() = if (riftLevel > 0) riftLevel else type.level
   val enraged: Boolean get() = type.isBoss && hp < maxHp * 0.5f
-  val maxHp: Float get() = type.maxHp * rank.hpMultiplier
-  val damage: Float get() = type.damage * rank.damageMultiplier
-  val xp: Int get() = (type.xp * rank.xpMultiplier).toInt()
+  val maxHp: Float
+    get() = (if (riftLevel > 0) type.baseHp * CombatEngine.levelHpScale(riftLevel) * riftHpMul else type.maxHp.toFloat()) * rank.hpMultiplier
+  val damage: Float
+    get() = (if (riftLevel > 0) type.baseDamage * CombatEngine.levelDamageScale(riftLevel) * riftDamageMul else type.damage.toFloat()) *
+      rank.damageMultiplier
+  /** Rift creatures give [RIFT_XP_PER_LEVEL] × their Rift level (a Guardian ×[RIFT_GUARDIAN_XP]) instead of their table XP. */
+  val xp: Int
+    get() = ((if (riftLevel > 0) RIFT_XP_PER_LEVEL * riftLevel * (if (riftGuardian) RIFT_GUARDIAN_XP else 1f) else type.xp.toFloat()) *
+      rank.xpMultiplier).toInt()
   fun has(mod: MonsterMod) = mod in mods
-  val speedMultiplier: Float get() = if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_MOVE else 1f
+  /** Vane mid-Shadow-Step: gone from the world for [veilTimer] seconds (untargetable, harmless). */
+  val veiled: Boolean get() = veilTimer > 0f
+  val speedMultiplier: Float get() = (if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_MOVE else 1f) * riftSpeedMul
   val cooldownMultiplier: Float get() = if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_COOLDOWN else 1f
   val isChampion: Boolean get() = rank != MonsterRank.NORMAL
   /**
@@ -199,6 +255,8 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
     return when (pendingAttack) {
       AttackKind.BLIGHT_SLAM -> Telegraph.Circle(pos, BOSS_SLAM_RADIUS, p)
       AttackKind.LUNGE -> Telegraph.Line(pos, pos + (pendingTarget - pos).normalized() * BOSS_LUNGE_LENGTH, 1.5f, p)
+      // Session 13: the charge's lane is already clipped at the walls (pendingTarget is its far end).
+      AttackKind.CHARGE -> Telegraph.Line(pos, pendingTarget, CHARGE_WIDTH, p, charge = true)
       AttackKind.GORE -> Telegraph.Arc(pos, facing, BOAR_GORE_RADIUS, 2.2f, p)
       AttackKind.STONE_SWIPE -> Telegraph.Arc(pos, facing, GARGOYLE_SWIPE_RADIUS, GARGOYLE_SWIPE_ARC, p)
       AttackKind.BONE_NOVA -> Telegraph.Circle(pos, BONE_NOVA_RADIUS, p)
@@ -221,6 +279,8 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
       AttackKind.SLAG_BARRAGE -> 1.0f
       AttackKind.RADIANT_NOVA -> 1.3f
       AttackKind.JUDGEMENT -> 1.0f
+      // Session 13: always a full 0.65 s, enraged or not, so the charge stays readable.
+      AttackKind.CHARGE -> return CHARGE_WINDUP
       else -> type.windup
     }
     return if (enraged) base * 0.75f else base
@@ -230,6 +290,7 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
     pos = home; hp = maxHp; state = AiState.IDLE; stunTimer = 0f; slowTimer = 0f; trailTimer = 0f; orbTimer = 2f
     pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f; calmTimer = 0f
     summonTimer = 0f; ringTimer = 0f; vortexCasts = 0; thresholdsCrossed.clear()
+    chargeTimer = Float.NaN; stepTimer = Float.NaN; veilTimer = 0f
   }
 
   /** Session 6: stuck on the way home, it pops back to its home spot, keeping its wounds (no free full heal). */
@@ -253,11 +314,17 @@ class Enemy(val id: Int, val type: EnemyType, home: Vec2) {
     const val SLAG_POOL_SECONDS = 4.5f
     const val RADIANT_NOVA_RADIUS = 4.0f
     const val JUDGEMENT_RADIUS = 2.5f
+    /** Session 13: Grimfang's line charge: telegraph, lane width, how far he runs and how fast. */
+    const val CHARGE_WINDUP = 0.65f
+    const val CHARGE_WIDTH = 1.7f
+    const val CHARGE_LENGTH = 12f
+    const val RIFT_XP_PER_LEVEL = 16f
+    const val RIFT_GUARDIAN_XP = 14f
   }
 }
 
 /** What a projectile looks like (Session 6: the Paladin's golden crescent wave). */
-enum class ProjectileKind { NORMAL, CRESCENT }
+enum class ProjectileKind { NORMAL, CRESCENT, SHADOW }
 
 class Projectile(
   var pos: Vec2,
@@ -295,6 +362,8 @@ enum class FxKind {
   STEAM, JUDGEMENT, SHRINE, SMASH,
   // Session 6: Judgment Lance's beam ([Fx.radius] = its length), Sanctuary Ward's pulse, Stuffing Roar.
   LANCE, WARD_PULSE, ROAR,
+  // Session 13: Vane's violet Shadow-Step smoke (departure and arrival), and a Rift opening / Guardian arrival burst.
+  SHADOW_STEP, RIFT_BURST,
 }
 
 /** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */

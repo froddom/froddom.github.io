@@ -300,6 +300,9 @@ private fun nodeGlyph(n: PassiveNode): String = when (n.bonus.lines().firstOrNul
   StatKind.MOVE_SPEED -> "MS"
   StatKind.LIFE_ON_HIT -> "LH"
   StatKind.BLOCK -> "BL"
+  StatKind.DAMAGE_REDUCTION -> "DR"
+  StatKind.COOLDOWN_REDUCTION -> "CD"
+  StatKind.FIND -> "GF"
   null -> ""
 }
 
@@ -478,6 +481,21 @@ private fun QuestTab(hero: HeroState) {
           ),
           "Reward: ${QuestState.REWARD_GOLD} gold, ${QuestState.REWARD_XP} XP and a Rare amulet.",
           "East gate, then south down the fen trail to Old Thornhide's hollow. Grimfang calls Thornrats: kill them fast.",
+        )
+        Spacer(Modifier.height(10.dp))
+        // Session 13: the bridge quest between Act I and the Sunken Abbey.
+        val cw = hero.causewayQuest
+        QuestBlock(
+          "I½. ${com.example.froddom.domain.CausewayQuestState.TITLE}",
+          "Area level ${ActPacing.CAUSEWAY.first}–${ActPacing.CAUSEWAY.last} · The Abbey Causeway",
+          status(if (q.stage != QuestStage.COMPLETE) QuestState.TITLE else null, cw.stage, "Complete. The postern stands open."),
+          listOf(
+            "Defeat Causeway creatures (${cw.kills}/${com.example.froddom.domain.CausewayQuestState.REQUIRED_KILLS})" to
+              (cw.kills >= com.example.froddom.domain.CausewayQuestState.REQUIRED_KILLS),
+            "Slay Gatekeeper Vesper at the Abbey postern" to cw.gatekeeperSlain,
+          ),
+          "Reward: ${com.example.froddom.domain.CausewayQuestState.REWARD_GOLD} gold, ${com.example.froddom.domain.CausewayQuestState.REWARD_XP} XP and a Rare.",
+          "Oakhaven's waystone carries you to the Causeway once Grimfang falls. The postern leads into the crypts.",
         )
         Spacer(Modifier.height(10.dp))
         QuestBlock(

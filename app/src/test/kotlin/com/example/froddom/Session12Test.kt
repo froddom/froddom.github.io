@@ -191,7 +191,9 @@ class Session12Test {
     )
     assertNull(QuestBadges.of(endgame, QuestGiver.ELDER))
     val crowned = endgame.copy(story = StoryState(crownReforged = true))
-    assertEquals(QuestBadge.AVAILABLE, QuestBadges.of(crowned, QuestGiver.ELDER))
+    // Session 13: new Blighted Hunts gave way to the Rift Stone's Rifts, so the Elder has nothing new to offer...
+    assertNull(QuestBadges.of(crowned, QuestGiver.ELDER))
+    // ...but an old save's running hunt still shows, and its bounty is still his to pay.
     val hunted = crowned.copy(story = crowned.story.copy(hunt = BlightedHunt.next(0).copy(kills = 99, bossSlain = true)))
     assertEquals(QuestBadge.TURN_IN, QuestBadges.of(hunted, QuestGiver.ELDER))
     // The Abbey quest on offer after quest 1 is handed in.

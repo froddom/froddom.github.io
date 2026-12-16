@@ -1,6 +1,7 @@
 package com.example.froddom.engine
 
 import com.example.froddom.domain.ActPacing
+import com.example.froddom.domain.RiftBiome
 import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.Waystone
@@ -24,6 +25,10 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   KINGS_HIGHROAD("King's Blighted Highroad", false, levels = ActPacing.ACT_IV),
   FOREMANS_WORKS("Ironwhisker's Works", false, underground = true, levels = ActPacing.bossLevel(StoryAct.III)..ActPacing.bossLevel(StoryAct.III)),
   INQUISITORS_COURT("The Inquisitor's Court", false, levels = ActPacing.bossLevel(StoryAct.IV)..ActPacing.bossLevel(StoryAct.IV)),
+  /** Session 13: the Lv 5–6 bridge between Act I and the Sunken Abbey, reached by waystone once Grimfang falls. */
+  ABBEY_CAUSEWAY("The Abbey Causeway", false, levels = ActPacing.CAUSEWAY),
+  /** Session 13: a procedural Shattered Crown Rift (its real level comes from the Rift Tier). */
+  SHATTERED_RIFT("Shattered Crown Rift", false, levels = 20..20),
 }
 
 /**
@@ -120,6 +125,15 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   SHRINE("Combat Shrine", "Pray", 0.45f),
   /** Session 6: the Golden Town Portal that opens in a boss arena on victory; straight home to Oakhaven Watch. */
   TOWN_PORTAL("Town Portal", "To Town", 0.55f),
+  // ---- Session 13 ----
+  /** The Abbey Causeway's west landing: the pilgrims' road home to Oakhaven Watch. */
+  CAUSEWAY_EXIT("Road to Oakhaven", "Return", 0.5f),
+  /** The Causeway's far end: the Abbey postern, into the Sunken Abbey Crypts (once Gatekeeper Vesper falls). */
+  ABBEY_POSTERN("Abbey Postern", "Enter", 0.5f),
+  /** Oakhaven's Rift Stone: opens Shattered Crown Rifts once the Sun-Seed Crown is reforged. */
+  RIFT_STONE("Rift Stone", "Rifts", 0.55f),
+  /** A Rift's way out: [Npc.id] 0 is the entrance portal (abandons the Rift), 1 the Guardian's victory portal. */
+  RIFT_EXIT("Rift Portal", "Leave", 0.55f),
 }
 
 /**
@@ -147,7 +161,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * seeded by [layoutSeed] and re-rolled by [redress] on every zone reset.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
-  val width = COURT_X + LairLayout.LAIR_W + 2f
+  val width = RIFT_X + RIFT_W + 2f
   /** Session 8: doubled from 40 so every region has a southern wing (the lairs and old halls keep their spots). */
   val height = WORLD_H
 
@@ -195,7 +209,18 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val highroadExit = Vec2(HIGHROAD_X + 2.0f, 20f)
   val highroadPortal = Vec2(HIGHROAD_X + 58.5f, 20f)
 
+  // ---- Session 13: the Abbey Causeway (local x offset CAUSEWAY_X) ----
+  val causewayArrival = Vec2(CAUSEWAY_X + 4.5f, 20f)
+  val causewayExit = Vec2(CAUSEWAY_X + 2.0f, 20f)
+  val postern = Vec2(CAUSEWAY_X + 53.6f, 20f)
+  val vesperHome = Vec2(CAUSEWAY_X + 50.5f, 20f)
+
+  // ---- Session 13: Oakhaven's Rift Stone, and the Rift box (rebuilt for every Rift) ----
+  val riftStone = Vec2(13.4f, 25.2f)
+  val riftBox = Area(RIFT_X, 0f, RIFT_X + RIFT_W, height)
+
   val overworld = Area(0f, 0f, BRIAR_WIDTH, height)
+  val causeway = Area(CAUSEWAY_X, 0f, CAUSEWAY_X + CAUSEWAY_W, height)
   val crypts = Area(CRYPT_X, 0f, CRYPT_X + CRYPT_W, height)
   val den = Area(DEN_X, 0f, DEN_X + LairLayout.LAIR_W, height)
   val sanctum = Area(SANCTUM_X, 0f, SANCTUM_X + LairLayout.LAIR_W, height)
@@ -230,7 +255,39 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun townPortalOpen(l: Lair) = l in townPortals
   fun setTownPortal(l: Lair, open: Boolean) {
     val changed = if (open) townPortals.add(l) else townPortals.remove(l)
-    if (changed) npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs()
+    if (changed) rebuildNpcs()
+  }
+
+  /** Fixed NPCs, the dressing's chests and shrines, open Town Portals and the Rift's portals. */
+  private fun rebuildNpcs() {
+    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs() + riftExits
+  }
+
+  // ---- Session 13: the Shattered Crown Rift box ----
+  /** The current Rift's rooms and corridors (absolute tile rects), empty when no Rift is open. */
+  var riftRooms: List<IntArray> = emptyList()
+    private set
+  /** The open Rift's biome, for the renderer (null when none is open). */
+  var riftBiome: RiftBiome? = null
+    private set
+  private var riftExits: List<Npc> = emptyList()
+
+  /** Carves a Rift's floor (every other tile of the box is rock). An empty list seals the box again. */
+  fun buildRift(rooms: List<IntArray>, biome: RiftBiome?) {
+    val x0 = RIFT_X.toInt()
+    val x1 = (RIFT_X + RIFT_W).toInt()
+    for (x in x0 until x1) {
+      val col = dungeonFloor[x - BRIAR_WIDTH.toInt()]
+      for (y in col.indices) col[y] = rooms.any { r -> x >= r[0] && x < r[2] && y >= r[1] && y < r[3] }
+    }
+    riftRooms = rooms
+    riftBiome = biome
+  }
+
+  /** The Rift's portals: [entrance] (abandon the Rift) and, once the Guardian falls, [victory] (home). */
+  fun setRiftExits(entrance: Vec2?, victory: Vec2?) {
+    riftExits = listOfNotNull(entrance?.let { Npc(NpcKind.RIFT_EXIT, it, 0) }, victory?.let { Npc(NpcKind.RIFT_EXIT, it, 1) })
+    rebuildNpcs()
   }
   private fun townPortalNpcs(): List<Npc> =
     Lair.entries.filter { it in townPortals }.map { Npc(NpcKind.TOWN_PORTAL, lair(it).townPortal, it.ordinal) }
@@ -244,6 +301,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Waystone.SUNKEN_ABBEY to Vec2(CRYPT_X + 45.5f, 26f),
     Waystone.COPPERMILL_FOUNDRY to Vec2(FOUNDRY_X + 46.5f, 27.5f),
     Waystone.KINGS_HIGHROAD to Vec2(HIGHROAD_X + 48.5f, 17.8f),
+    Waystone.ABBEY_CAUSEWAY to Vec2(CAUSEWAY_X + 6.5f, 15.6f),
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
@@ -262,6 +320,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.FOUNDRY_EXIT, foundryStairs),
     Npc(NpcKind.HIGHROAD_GATE, highroadGate),
     Npc(NpcKind.HIGHROAD_EXIT, highroadExit),
+    Npc(NpcKind.CAUSEWAY_EXIT, causewayExit),
+    Npc(NpcKind.ABBEY_POSTERN, postern),
+    Npc(NpcKind.RIFT_STONE, riftStone),
   ) + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) }
@@ -364,12 +425,28 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     intArrayOf(26, 62, 54, 77),  // the hedge-maze keep
   )
 
+  /**
+   * Session 13: the Abbey Causeway, causeway-local: the pilgrims' landing, a narrow bridge over the fen, the
+   * drowned chapel ruins, a north mire and the sunken fen to the south, the east bridge and the gatehouse yard
+   * before the Abbey postern.
+   */
+  private val causewayRooms: List<IntArray> = listOf(
+    intArrayOf(1, 13, 12, 27),   // the pilgrims' landing
+    intArrayOf(12, 18, 24, 22),  // west bridge
+    intArrayOf(24, 8, 38, 32),   // drowned chapel ruins
+    intArrayOf(27, 3, 35, 8),    // north mire
+    intArrayOf(29, 32, 33, 38),  // fen stair
+    intArrayOf(20, 38, 42, 50),  // the sunken fen
+    intArrayOf(38, 18, 46, 22),  // east bridge
+    intArrayOf(46, 11, 55, 29),  // the gatehouse yard
+  )
+
   private fun offset(rooms: List<IntArray>, x: Float) = rooms.map { intArrayOf(it[0] + x.toInt(), it[1], it[2] + x.toInt(), it[3]) }
 
   /** Every tile-grid room (crypt, Foundry, Highroad, lairs) in absolute tile coordinates. */
   private val dungeonRooms: List<IntArray> =
     offset(cryptRooms, CRYPT_X) + offset(foundryRooms, FOUNDRY_X) + offset(highroadRooms, HIGHROAD_X) +
-      lairLayouts.values.flatMap { l -> offset(l.rooms.toList(), l.originX) }
+      lairLayouts.values.flatMap { l -> offset(l.rooms.toList(), l.originX) } + offset(causewayRooms, CAUSEWAY_X)
 
   /** Walkable tile-grid tiles, indexed from x = [BRIAR_WIDTH]. */
   private val dungeonFloor: Array<BooleanArray> = Array((width - BRIAR_WIDTH).toInt()) { lx ->
@@ -390,6 +467,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private fun crypt(x: Float, y: Float) = Vec2(CRYPT_X + x, y)
   private fun fnd(x: Float, y: Float) = Vec2(FOUNDRY_X + x, y)
   private fun hr(x: Float, y: Float) = Vec2(HIGHROAD_X + x, y)
+  private fun cw(x: Float, y: Float) = Vec2(CAUSEWAY_X + x, y)
 
   val spawns: List<SpawnPoint> = listOf(
     // ---- Briar Hollow (kept first: quest and tests rely on this order) ----
@@ -506,10 +584,31 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     SpawnPoint(EnemyType.HEDGE_KNIGHT, hr(38f, 70f)), SpawnPoint(EnemyType.DREAD_BADGER, hr(43f, 74f)),
     SpawnPoint(EnemyType.OWL_MAGUS, hr(51f, 65f)),
     // ---- The four Wing Wardens, each holding its region's Lair Seal Key ----
+    // (Session 13's Abbey Causeway spawns are appended after the Wardens, below.)
     SpawnPoint(EnemyType.THORNHIDE_WARDEN, wardenHollow),
     SpawnPoint(EnemyType.GRAVEKNELL_WARDEN, crypt(48f, 68f)),
     SpawnPoint(EnemyType.COGSWORTH_WARDEN, fnd(50.5f, 51f)),
     SpawnPoint(EnemyType.BRIARMAW_WARDEN, hr(48f, 70f)),
+
+    // ==== Session 13: the Abbey Causeway (appended, so every older spawn keeps its index) ====
+    // West bridge
+    SpawnPoint(EnemyType.FEN_LURKER, cw(16f, 20f)), SpawnPoint(EnemyType.FEN_LURKER, cw(19f, 19.4f)),
+    // The drowned chapel ruins
+    SpawnPoint(EnemyType.BOG_SPITTER, cw(27f, 11f)), SpawnPoint(EnemyType.BOG_SPITTER, cw(35f, 11f)),
+    SpawnPoint(EnemyType.FEN_LURKER, cw(29f, 14f)), SpawnPoint(EnemyType.FEN_LURKER, cw(31f, 12.5f)),
+    SpawnPoint(EnemyType.RUIN_TUSKER, cw(31f, 20f)),
+    SpawnPoint(EnemyType.FEN_LURKER, cw(27f, 27f)), SpawnPoint(EnemyType.FEN_LURKER, cw(34f, 28f)),
+    SpawnPoint(EnemyType.BOG_SPITTER, cw(31f, 29.5f)),
+    // North mire
+    SpawnPoint(EnemyType.BOG_SPITTER, cw(31f, 5f)), SpawnPoint(EnemyType.FEN_LURKER, cw(29f, 5.5f)),
+    // The sunken fen
+    SpawnPoint(EnemyType.RUIN_TUSKER, cw(26f, 44f)), SpawnPoint(EnemyType.FEN_LURKER, cw(24f, 41f)),
+    SpawnPoint(EnemyType.FEN_LURKER, cw(28f, 46.5f)), SpawnPoint(EnemyType.BOG_SPITTER, cw(36f, 41f)),
+    SpawnPoint(EnemyType.BOG_SPITTER, cw(38f, 47f)), SpawnPoint(EnemyType.RUIN_TUSKER, cw(34f, 45f)),
+    // East bridge and the gatehouse yard, where Gatekeeper Vesper holds the postern
+    SpawnPoint(EnemyType.FEN_LURKER, cw(42f, 19.5f)),
+    SpawnPoint(EnemyType.RUIN_TUSKER, cw(49f, 14f)), SpawnPoint(EnemyType.RUIN_TUSKER, cw(49f, 26f)),
+    SpawnPoint(EnemyType.GATEKEEPER_VESPER, vesperHome),
   )
 
   /**
@@ -544,7 +643,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun redress(layoutSeed: Long) {
     dressing = generateDressing(layoutSeed)
     obstacles = fixedObstacles + dressing.obstacles
-    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs()
+    rebuildNpcs()
   }
 
   /**
@@ -578,7 +677,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       old.eliteSites + fresh.eliteSites,
     )
     obstacles = fixedObstacles + dressing.obstacles
-    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs()
+    rebuildNpcs()
     return RedressResult(chestIds, shrineIds)
   }
 
@@ -593,6 +692,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= RIFT_X -> Zone.SHATTERED_RIFT
+    p.x >= CAUSEWAY_X -> Zone.ABBEY_CAUSEWAY
     p.x >= COURT_X -> Zone.INQUISITORS_COURT
     p.x >= WORKS_X -> Zone.FOREMANS_WORKS
     p.x >= HIGHROAD_X -> Zone.KINGS_HIGHROAD
@@ -605,6 +706,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= RIFT_X -> riftBox
+    p.x >= CAUSEWAY_X -> causeway
     p.x >= COURT_X -> court
     p.x >= WORKS_X -> works
     p.x >= HIGHROAD_X -> highroad
@@ -996,6 +1099,12 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       out += Obstacle(p, 0.5f, ObstacleKind.BROKEN_COLUMN, i % 3)
     }
     for (p in listOf(hr(7f, 46.5f), hr(15f, 46.5f), hr(7f, 54.5f), hr(15f, 54.5f), hr(34f, 63.5f), hr(45f, 63.5f))) out += Obstacle(p, 0.6f, ObstacleKind.HEDGE, 1)
+    // ---- Session 13: the Abbey Causeway's broken chapel columns, fen reeds and gatehouse pillars ----
+    for ((i, p) in listOf(cw(25.8f, 9.8f), cw(36.2f, 9.8f), cw(25.8f, 30.2f), cw(36.2f, 30.2f)).withIndex()) {
+      out += Obstacle(p, 0.5f, ObstacleKind.BROKEN_COLUMN, i % 3)
+    }
+    for (p in listOf(cw(22f, 40f), cw(40f, 48.2f), cw(31f, 48.4f), cw(21.6f, 48f))) out += Obstacle(p, 0.55f, ObstacleKind.BUSH, 2)
+    for (p in listOf(cw(47.6f, 12.6f), cw(47.6f, 27.4f))) out += Obstacle(p, 0.55f, ObstacleKind.PILLAR, 3)
     // ---- Lairs: twisted roots in the Den, bone pillars in the Sanctum, furnaces in the Works, ruins in the Court ----
     val denX = lair(Lair.ROOT_DEN).originX
     for ((i, p) in listOf(Vec2(14.5f, 13.5f), Vec2(25f, 13.5f), Vec2(14.5f, 26.5f), Vec2(25f, 26.5f), Vec2(2.5f, 16.5f), Vec2(7.5f, 23.5f)).withIndex()) {
@@ -1055,6 +1164,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val HIGHROAD_W = 64f
     const val WORKS_X = 324f
     const val COURT_X = 354f
+    /** Session 13: the Abbey Causeway, and the Shattered Crown Rift box east of it (64 × 80 tiles). */
+    const val CAUSEWAY_X = 386f
+    const val CAUSEWAY_W = 56f
+    const val RIFT_X = 446f
+    const val RIFT_W = 64f
     /** Session 8: world height, doubled from 40 for the southern wings. */
     const val WORLD_H = 80f
 

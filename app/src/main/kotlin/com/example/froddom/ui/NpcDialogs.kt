@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.CausewayQuestState
+import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.BagSelection
 import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.CrownShard
@@ -140,19 +142,21 @@ fun ElderDialog(vm: GameViewModel) {
             q.stage == QuestStage.NOT_STARTED ->
               ParchmentButton("Accept: ${QuestState.TITLE}", { vm.acceptQuest(); vm.closeModal() }, primary = true)
             q.stage == QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in quest", { vm.turnInQuest(); vm.closeModal() }, primary = true)
+            // Session 13: the Abbey Causeway bridge quest comes before the Abbey (which is offered once it is taken).
+            hero.causewayQuest.stage == QuestStage.READY_TO_TURN_IN ->
+              ParchmentButton("Turn in: ${CausewayQuestState.TITLE}", { vm.turnInCausewayQuest(); vm.closeModal() }, primary = true)
+            q.stage == QuestStage.COMPLETE && hero.causewayQuest.stage == QuestStage.NOT_STARTED && a.stage == QuestStage.NOT_STARTED ->
+              ParchmentButton("Accept: ${CausewayQuestState.TITLE}", { vm.acceptCausewayQuest(); vm.closeModal() }, primary = true)
             q.stage == QuestStage.COMPLETE && a.stage == QuestStage.NOT_STARTED ->
               ParchmentButton("Accept: ${AbbeyQuestState.TITLE}", { vm.acceptAbbeyQuest(); vm.closeModal() }, primary = true)
             a.stage == QuestStage.READY_TO_TURN_IN ->
               ParchmentButton("Turn in: ${AbbeyQuestState.TITLE}", { vm.turnInAbbeyQuest(); vm.closeModal() }, primary = true)
             hero.highroadQuest.stage == QuestStage.COMPLETE -> {
-              // Session 7 endgame: Blighted Hunts once Garrick has reforged the Sun-Seed Crown.
+              // Session 13: the Shattered Crown Rifts (at the Rift Stone) replace new Blighted Hunts; a hunt an old
+              // save already runs can still be finished and claimed here.
               val hunt = hero.story.hunt
-              when {
-                !Chronicle.huntsUnlocked(hero) -> Unit
-                hunt == null -> ParchmentButton(
-                  "Begin Blighted Hunt · Tier ${hero.story.huntsCompleted + 1}", { vm.acceptHunt(); vm.closeModal() }, primary = true,
-                )
-                hunt.complete -> ParchmentButton("Claim the hunt's bounty", { vm.turnInHunt(); vm.closeModal() }, primary = true)
+              if (hunt != null && hunt.complete) {
+                ParchmentButton("Claim the hunt's bounty", { vm.turnInHunt(); vm.closeModal() }, primary = true)
               }
             }
             else -> RegionQuest.entries.firstOrNull { rq ->
@@ -468,7 +472,8 @@ fun BlacksmithDialog(vm: GameViewModel) {
             SectionTitle("The Orb Bench")
             Text(
               "Slot an item, then slam orbs into it one at a time. Hunt high item-level Normal bases (Tier 3 from iLvl 11): " +
-                "Transmute → Alter until it's good → Regal → Exalt. Chaos rerolls a Rare from scratch.",
+                "Transmute → Alter until it's good → Regal → Exalt. Chaos rerolls a Rare from scratch; a Moonstone " +
+                "rerolls every value within the [min–max] beside it.",
               color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
             )
             Spacer(Modifier.height(6.dp))
@@ -477,7 +482,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
             SectionTitle("The Anvil")
             Text(
               "Pick a piece of gear. Salvage spare items for Forge Shards (◆), then Temper your best pieces: up to " +
-                "+${Blacksmith.MAX_TEMPER} ranks, +${Blacksmith.TEMPER_PCT_PER_RANK}% to every stat per rank. " +
+                "+${Blacksmith.BASE_TEMPER_CAP} ranks (+${Blacksmith.MAX_TEMPER} on iLvl ${Blacksmith.HIGH_TEMPER_LEVEL}+ gear), +${Blacksmith.TEMPER_PCT_PER_RANK}% to every stat per rank. " +
                 "New affixes come only from the Orb Bench.",
               color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
             )
@@ -571,7 +576,8 @@ private fun ForgeActionCard(action: ForgeAction, item: Item?, hero: HeroState, o
     if (item != null && action == ForgeAction.TEMPER) {
       // Temper rank pips: filled for each rank already hammered in, out of the cap.
       Row(verticalAlignment = Alignment.CenterVertically) {
-        repeat(Blacksmith.MAX_TEMPER) { i ->
+        val cap = Blacksmith.maxTemper(item)
+        repeat(cap) { i ->
           Text(
             if (i < item.temper) "★" else "☆", color = if (i < item.temper) Palette.Ember else Palette.ParchmentDark, fontSize = 15.sp,
             lineHeight = 17.sp, maxLines = 1, softWrap = false,
@@ -579,8 +585,8 @@ private fun ForgeActionCard(action: ForgeAction, item: Item?, hero: HeroState, o
         }
         Spacer(Modifier.width(6.dp))
         Text(
-          if (item.temper >= Blacksmith.MAX_TEMPER) "Max temper" else "Rank ${item.temper}/${Blacksmith.MAX_TEMPER}",
-          color = if (item.temper >= Blacksmith.MAX_TEMPER) Palette.Gold else Palette.Parchment, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+          if (item.temper >= cap) "Max temper" else "Rank ${item.temper}/$cap",
+          color = if (item.temper >= cap) Palette.Gold else Palette.Parchment, fontSize = 11.sp, fontWeight = FontWeight.Bold,
           maxLines = 1, softWrap = false,
         )
       }
@@ -646,6 +652,98 @@ private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean, pri
   }
 }
 
+/**
+ * Session 13: the Rift Stone: pick a tier (1 to the highest unlocked), preview the rolled biome and modifiers,
+ * reroll them, and open the Rift plain or Empowered (◆ shards for one more modifier and better Relic / orb drops).
+ */
+@Composable
+fun RiftDialog(vm: GameViewModel) {
+  @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
+  val g = vm.engine ?: return
+  val hero = g.hero
+  val maxTier = Rifts.maxTier(hero)
+  val plan = g.riftPlan ?: return // rolled by the engine when the Rift Stone is touched
+  val violet = Color(0xFFC77DFF)
+  Box(
+    Modifier.fillMaxSize().background(Color(0x99000000))
+      .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+      .windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF1E1A2A))
+        .border(3.dp, violet, RoundedCornerShape(16.dp)).padding(12.dp),
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text(
+            "Shattered Crown Rifts", color = Color(0xFFE6C8FF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 19.sp,
+            lineHeight = 21.sp, maxLines = 1, softWrap = false,
+          )
+          Text(
+            "Fill the Rift's bar to call its Guardian. Slay it to open the next tier.", color = Color(0xFFCFC0E0),
+            fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Spacer(Modifier.width(8.dp))
+        CloseButton(vm::closeModal)
+      }
+      Spacer(Modifier.height(8.dp))
+      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          ParchmentButton("−", { vm.planRift(plan.tier - 1) }, enabled = plan.tier > 1)
+          Spacer(Modifier.width(8.dp))
+          Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+              "Rift Tier ${plan.tier}", color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp,
+              lineHeight = 20.sp, maxLines = 1, softWrap = false,
+            )
+            Text(
+              "Highest unlocked: Tier $maxTier · Monsters Lv ${plan.monsterLevel} · Loot iLvl ${plan.itemLevel}+", color = Color(0xFFCFC0E0),
+              fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Spacer(Modifier.width(8.dp))
+          ParchmentButton("+", { vm.planRift(plan.tier + 1) }, enabled = plan.tier < maxTier)
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(
+          Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2238)).padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+          Text(
+            plan.biome.displayName, color = violet, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
+            lineHeight = 17.sp, maxLines = 1, softWrap = false,
+          )
+          Text(
+            plan.biome.flavor, color = Color(0xFFCFC0E0), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Spacer(Modifier.height(4.dp))
+          plan.modifiers.forEach { m ->
+            Text(
+              "◆ ${m.label}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+              softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+          }
+          Text(
+            "Empower (◆ ${Rifts.EMPOWER_COST} shards): one more modifier, better Relic & orb odds.", color = Color(0xFFB8A8D0),
+            fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          ParchmentButton("Reroll", { vm.planRift(plan.tier) })
+          ParchmentButton("Open Rift", { vm.openRift(false) }, primary = true, enabled = Rifts.blocker(hero, plan.tier, false) == null)
+          ParchmentButton(
+            "Empower ◆${Rifts.EMPOWER_COST} & Open", { vm.openRift(true) }, primary = true,
+            enabled = Rifts.blocker(hero, plan.tier, true) == null,
+          )
+        }
+      }
+    }
+  }
+}
+
 /** The Ancient Waystone menu: every waystone (town + region entrances), with Travel for attuned ones and where you stand marked. */
 @Composable
 fun WaystoneDialog(vm: GameViewModel) {
@@ -681,7 +779,7 @@ fun WaystoneDialog(vm: GameViewModel) {
       // Session 9: scrolls on short phones (4 stones + the Reset Region strip).
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
       Waystone.entries.forEach { w ->
-        val attuned = w in hero.waystones
+        val attuned = Waystone.attuned(hero, w)
         val blocker = Waystone.travelBlocker(hero, w)
         val isHere = w == here
         Row(

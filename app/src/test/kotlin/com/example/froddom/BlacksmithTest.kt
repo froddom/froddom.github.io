@@ -84,7 +84,7 @@ class BlacksmithTest {
     assertEquals(25 + 10 * 7, cost.gold)
     assertEquals(3 + 7 / 3 + Rarity.MAGIC.ordinal, cost.shards)
     var hero = rich(ring)
-    repeat(Blacksmith.MAX_TEMPER) { rank ->
+    repeat(Blacksmith.maxTemper(ring)) { rank -> // Session 13: +3 below iLvl 15, +5 from it
       val before = hero
       val c = Blacksmith.cost(ForgeAction.TEMPER, hero.bag.single())
       assertEquals("each rank costs more", cost.gold * (rank + 1), c.gold)

@@ -36,7 +36,10 @@ class NewRegionsTest {
       creatures(Zone.COPPERMILL_FOUNDRY).toSet(),
     )
     assertEquals(
-      setOf(EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS, EnemyType.DREAD_BADGER, EnemyType.INQUISITOR_VANE, EnemyType.BRIARMAW_WARDEN),
+      setOf(
+        EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS, EnemyType.DREAD_BADGER, EnemyType.INQUISITOR_VANE, EnemyType.BRIARMAW_WARDEN,
+        EnemyType.VANE_SHADOW, // Session 13: Vane's summoned Shadow Clones
+      ),
       creatures(Zone.KINGS_HIGHROAD).toSet(),
     )
     creatures(Zone.COPPERMILL_FOUNDRY).filter { !it.isBoss }.forEach { assertTrue("${it.name} Lv 11–15", it.level in 11..15) }

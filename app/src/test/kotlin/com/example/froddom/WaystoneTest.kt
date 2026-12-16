@@ -19,11 +19,12 @@ class WaystoneTest {
   @Test fun waystonesStandOnlyInTownAndAtRegionEntrances() {
     val g = plainEngine()
     val stones = g.world.npcs.filter { it.kind == NpcKind.WAYSTONE }
-    assertEquals(4, stones.size)
+    assertEquals(5, stones.size)
     assertEquals(
       mapOf(
         Waystone.OAKHAVEN to Zone.OAKHAVEN_WATCH, Waystone.SUNKEN_ABBEY to Zone.SUNKEN_CRYPTS,
         Waystone.COPPERMILL_FOUNDRY to Zone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD to Zone.KINGS_HIGHROAD,
+        Waystone.ABBEY_CAUSEWAY to Zone.ABBEY_CAUSEWAY, // Session 13: the Causeway's landing
       ),
       stones.associate { it.waystone!! to g.world.zoneAt(it.pos) },
     )
