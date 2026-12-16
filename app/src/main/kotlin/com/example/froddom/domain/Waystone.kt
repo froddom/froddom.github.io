@@ -25,6 +25,21 @@ enum class Waystone(val displayName: String, val region: String) {
   companion object {
     val DEFAULT: Set<Waystone> = setOf(OAKHAVEN)
 
+    /**
+     * Session 17: the order the waystone menu lists the stones, following the campaign (town, then each
+     * region as it opens). The enum order stays as it was: ordinals are the waystone NPCs' ids.
+     */
+    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD)
+
+    /** Session 17: the creature-level band of [w]'s region (null for Oakhaven, a safe town). */
+    fun levels(w: Waystone): IntRange? = when (w) {
+      OAKHAVEN -> null
+      ABBEY_CAUSEWAY -> ActPacing.CAUSEWAY
+      SUNKEN_ABBEY -> ActPacing.ACT_II
+      COPPERMILL_FOUNDRY -> ActPacing.ACT_III
+      KINGS_HIGHROAD -> ActPacing.ACT_IV
+    }
+
     fun decode(s: String?): Set<Waystone> =
       DEFAULT + s.orEmpty().split(",").mapNotNull { id -> entries.firstOrNull { it.name == id } }
 
@@ -42,5 +57,23 @@ enum class Waystone(val displayName: String, val region: String) {
       to == KINGS_HIGHROAD && !hero.highroadUnlocked -> "The Highroad's waystone lies past a barred gate."
       else -> null
     }
+  }
+}
+
+/**
+ * Session 17: what the waystone's Reset Region strip can reset, in campaign order. The Abbey Causeway is
+ * Act I ([HuntRegion.BRIAR_HOLLOW]) for story and hunts, but resets on its own button, apart from Briar Hollow.
+ */
+enum class ResetArea(val shortName: String, val areaName: String, val huntRegion: HuntRegion) {
+  BRIAR("Briar", "Briar Hollow", HuntRegion.BRIAR_HOLLOW),
+  CAUSEWAY("Causeway", "The Abbey Causeway", HuntRegion.BRIAR_HOLLOW),
+  ABBEY("Abbey", "Sunken Abbey Crypts", HuntRegion.SUNKEN_ABBEY),
+  FOUNDRY("Foundry", "The Coppermill Foundry", HuntRegion.COPPERMILL),
+  HIGHROAD("Highroad", "King's Blighted Highroad", HuntRegion.HIGHROAD),
+  ;
+
+  companion object {
+    /** The main area of a hunt region (Briar Hollow for Act I). */
+    fun of(region: HuntRegion): ResetArea = entries.first { it.huntRegion == region }
   }
 }

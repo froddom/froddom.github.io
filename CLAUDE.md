@@ -53,6 +53,8 @@ Bonus), per-hero last-selected Rift Tier memory, uncapped Rift tiers, roomier Ri
 landmarks (Rift Stone obelisk, Quartermaster's stall, wishing well, cottages) and 192 / 256 px sprite downscaling (release 5.5 → 3.9 MB).
 Session 16 (`Session16Test`) polished town UX from playtesting: tapping the dimmed backdrop closes the town dialogs, the Elder's
 dialog stays open across Accept / Turn In, and boss / Rift Guardian return portals open 4+ tiles away, clear of the loot.
+Session 17 (`Session17Test`) moved Bramwell in front of his stall, listed the waystones in campaign order with level bands and
+gave the Abbey Causeway its own Reset Region button.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -554,6 +556,16 @@ app/src/main/kotlin/com/example/froddom/
   the hero): open floor in the same zone (lairs: `inArena`), a 0.6-radius body fits, line of sight to the death spot, and at least
   `PORTAL_LOOT_CLEARANCE` (`PICKUP_RADIUS` + `TALK_RADIUS` = 4.0) from every ground drop, so no spot within pickup reach of a drop
   is in talking reach of the portal. Falls back to the clearest candidate, then the old spot.
+
+## Session 17: Bramwell's spot, waystone order, Causeway reset (`Session17Test`)
+- **Bramwell** stands at (8.5, 28.7), south of (in front of) his stall at (8.5, 27.3): bodies are y-sorted, so at y 25.3 the
+  stall's awning was painted over his lower half.
+- **Waystone menu order**: `Waystone.MENU_ORDER` (Oakhaven, Causeway, Abbey, Foundry, Highroad) drives `WaystoneDialog`; the enum
+  order is unchanged (ordinals are waystone NPC ids). Each region row shows `Waystone.levels(w)` (the `ActPacing` band) as "Lv a–b".
+- **`ResetArea`** (`domain/Waystone.kt`: BRIAR, CAUSEWAY, ABBEY, FOUNDRY, HIGHROAD) is what the Reset Region strip resets.
+  `GameEngine.resetArea` / `areaUnlocked` (Causeway: `causewayUnlocked`) and `resetAreaOf(zone)`; `resetRegion(HuntRegion)` delegates
+  to the region's main area. Briar Hollow and the Causeway now reset separately (before, Briar's reset revived the Causeway too).
+  `ParchmentButton` takes a `fontSize` (12 sp on the strip, so five fit at 640 dp).
 
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest

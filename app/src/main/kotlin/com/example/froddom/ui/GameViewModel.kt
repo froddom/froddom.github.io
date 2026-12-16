@@ -16,7 +16,7 @@ import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
-import com.example.froddom.domain.HuntRegion
+import com.example.froddom.domain.ResetArea
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
@@ -518,9 +518,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   /** Session 9: the waystone's Reset Region. The menu closes on success so the confirmation toast is seen. */
-  fun resetRegion(region: HuntRegion) {
+  fun resetArea(area: ResetArea) {
     val g = engine ?: return
-    if (g.resetRegion(region)) _state.update { it.copy(modal = Modal.NONE) }
+    if (g.resetArea(area)) _state.update { it.copy(modal = Modal.NONE) }
     drainEvents(g)
   }
 

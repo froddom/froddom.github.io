@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.Chronicle
@@ -73,7 +74,10 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
 }
 
 @Composable
-fun ParchmentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true) {
+fun ParchmentButton(
+  text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true,
+  fontSize: TextUnit = 14.sp,
+) {
   val shape = RoundedCornerShape(10.dp)
   val bg = when {
     !enabled -> Color(0xFF9A8A6A)
@@ -87,7 +91,7 @@ fun ParchmentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
   ) {
     Text(
       text, color = Palette.Ink.copy(alpha = if (enabled) 1f else 0.55f), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
-      fontSize = 14.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+      fontSize = fontSize, lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
     )
   }
 }

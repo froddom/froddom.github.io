@@ -316,7 +316,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** The NPCs and landmarks that never move. */
   val fixedNpcs: List<Npc> = listOf(
     Npc(NpcKind.ELDER, Vec2(8.5f, 14.5f)),
-    Npc(NpcKind.QUARTERMASTER, Vec2(8.5f, 25.3f)),
+    // Session 17: in front of his stall's counter (he stood behind it, under the awning, at y 25.3).
+    Npc(NpcKind.QUARTERMASTER, Vec2(8.5f, 28.7f)),
     Npc(NpcKind.CAMPFIRE, campfire),
     Npc(NpcKind.STASH, Vec2(16.4f, 15.0f)),
     Npc(NpcKind.BLACKSMITH, garrick),

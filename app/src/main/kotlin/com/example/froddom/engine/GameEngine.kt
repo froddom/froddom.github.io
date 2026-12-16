@@ -11,6 +11,7 @@ import com.example.froddom.domain.acceptCausewayQuest
 import com.example.froddom.domain.BlightedHunt
 import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.HuntRegion
+import com.example.froddom.domain.ResetArea
 import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
@@ -1645,42 +1646,51 @@ class GameEngine(
     HuntRegion.HIGHROAD -> hero.highroadUnlocked
   }
 
+  /** Session 17: can [area] be reset? The Causeway opens with the First Waystone Key (Grimfang slain). */
+  fun areaUnlocked(area: ResetArea): Boolean =
+    if (area == ResetArea.CAUSEWAY) hero.causewayUnlocked else regionUnlocked(area.huntRegion)
+
+  /** Resets [region]'s main area (Briar Hollow for Act I; the Causeway has its own [ResetArea]). */
+  fun resetRegion(region: HuntRegion): Boolean = resetArea(ResetArea.of(region))
+
   /**
-   * Waystone "Reset Region": every creature, champion pack, Wing Warden and boss of [region] comes back
+   * Waystone "Reset Region": every creature, champion pack, Wing Warden and boss of [area] comes back
    * (champions re-rolled), its wild zone gets a fresh seeded layout (crates, chests, shrine, slag, elite
    * camp site), its lairs reset with their Golden Town Portals closed, and unclaimed loot on its floor is
-   * lost. Other regions are untouched. The hero must stand at a waystone.
+   * lost. Other areas are untouched (Session 17: Briar Hollow and the Abbey Causeway reset separately).
+   * The hero must stand at a waystone.
    */
-  fun resetRegion(region: HuntRegion): Boolean {
+  fun resetArea(area: ResetArea): Boolean {
     if (heroDead) return false
     if (!nearWaystone()) {
       events += GameEvent.Toast("Stand by an Ancient Waystone to reset a region.")
       return false
     }
-    if (!regionUnlocked(region)) {
-      events += GameEvent.Toast("${region.regionName} is still sealed to you.")
+    if (!areaUnlocked(area)) {
+      events += GameEvent.Toast("${area.areaName} is still sealed to you.")
       return false
     }
-    val inRegion = { p: Vec2 -> huntRegionOf(world.zoneAt(p)) == region }
-    val wild = ZoneDressing.ZONES.first { huntRegionOf(it) == region }
-    if (region == HuntRegion.BRIAR_HOLLOW) dismissMinions()
-    val remap = world.redressZone(wild, layoutRandom.nextLong())
-    val chests = openedChests.mapNotNull { remap.chestIds[it] }
-    openedChests.clear(); openedChests += chests
-    val shrines = usedShrines.mapNotNull { remap.shrineIds[it] }
-    usedShrines.clear(); usedShrines += shrines
-    val back = enemies.filter { !it.minion && inRegion(it.home) }
+    val inRegion = { p: Vec2 -> resetAreaOf(world.zoneAt(p)) == area }
+    if (area == ResetArea.BRIAR) dismissMinions()
+    ZoneDressing.ZONES.firstOrNull { resetAreaOf(it) == area }?.let { wild ->
+      val remap = world.redressZone(wild, layoutRandom.nextLong())
+      val chests = openedChests.mapNotNull { remap.chestIds[it] }
+      openedChests.clear(); openedChests += chests
+      val shrines = usedShrines.mapNotNull { remap.shrineIds[it] }
+      usedShrines.clear(); usedShrines += shrines
+    }
+    val back = enemies.filter { !it.minion && !it.rift && inRegion(it.home) }
     for (e in back) {
       if (isElite(e)) e.home = world.eliteHome(world.eliteSlots[e.id - eliteStart])
       e.reset()
     }
     rollChampions(back)
-    Lair.entries.filter { huntRegionOf(it.zone) == region }.forEach { resetLair(it); world.setTownPortal(it, false) }
+    Lair.entries.filter { resetAreaOf(it.zone) == area }.forEach { resetLair(it); world.setTownPortal(it, false) }
     drops.removeAll { inRegion(it.pos) }
     hazards.removeAll { inRegion(it.pos) }
     if (inRegion(pos)) pos = world.resolve(pos, HERO_RADIUS)
     effects += Fx(FxKind.BLINK, pos, facing, 1.4f, 0.5f)
-    events += GameEvent.Toast("The waystone hums: ${region.regionName} stirs anew. Fresh paths, and every foe returns.")
+    events += GameEvent.Toast("The waystone hums: ${area.areaName} stirs anew. Fresh paths, and every foe returns.")
     return true
   }
 
@@ -2991,6 +3001,10 @@ class GameEngine(
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
+    /** Session 17: the waystone Reset Region area [z] belongs to (the Causeway apart from Briar Hollow). */
+    fun resetAreaOf(z: Zone): ResetArea? =
+      if (z == Zone.ABBEY_CAUSEWAY) ResetArea.CAUSEWAY else huntRegionOf(z)?.let { ResetArea.of(it) }
+
     fun huntRegionOf(z: Zone): HuntRegion? = when (actOf(z)) {
       StoryAct.I -> HuntRegion.BRIAR_HOLLOW
       StoryAct.II -> HuntRegion.SUNKEN_ABBEY

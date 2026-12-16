@@ -68,7 +68,7 @@ import com.example.froddom.domain.RegionQuest
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Waystone
-import com.example.froddom.domain.HuntRegion
+import com.example.froddom.domain.ResetArea
 import com.example.froddom.domain.elderDialogue
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.ui.theme.MedievalFont
@@ -885,9 +885,10 @@ fun WaystoneDialog(vm: GameViewModel) {
         CloseButton(vm::closeModal)
       }
       Spacer(Modifier.height(8.dp))
-      // Session 9: scrolls on short phones (4 stones + the Reset Region strip).
+      // Session 9: scrolls on short phones (the stones + the Reset Region strip).
+      // Session 17: listed in campaign order (Oakhaven, Causeway, Abbey, Foundry, Highroad).
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-      Waystone.entries.forEach { w ->
+      Waystone.MENU_ORDER.forEach { w ->
         val attuned = Waystone.attuned(hero, w)
         val blocker = Waystone.travelBlocker(hero, w)
         val isHere = w == here
@@ -899,10 +900,20 @@ fun WaystoneDialog(vm: GameViewModel) {
           Text(if (attuned) "◈" else "◇", color = if (attuned) Color(0xFF5FE8FF) else Color(0xFF6A7A80), fontSize = 20.sp, maxLines = 1, softWrap = false)
           Spacer(Modifier.width(8.dp))
           Column(Modifier.weight(1f)) {
-            Text(
-              w.displayName, color = if (attuned) Palette.Parchment else Color(0xFF8A9AA0), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
-              fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                w.displayName, color = if (attuned) Palette.Parchment else Color(0xFF8A9AA0), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
+                fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+              )
+              Waystone.levels(w)?.let { band ->
+                Spacer(Modifier.width(6.dp))
+                Text(
+                  "Lv ${band.first}–${band.last}", color = Color(0xFF9FEFFF), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                  maxLines = 1, softWrap = false,
+                )
+              }
+            }
             Text(
               if (attuned) w.region else "Undiscovered: walk up to this waystone to attune it.", color = Color(0xFFB8D0D6), fontSize = 10.sp,
               lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
@@ -928,7 +939,7 @@ fun WaystoneDialog(vm: GameViewModel) {
  */
 @Composable
 private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.GameEngine) {
-  var armed by remember { mutableStateOf<HuntRegion?>(null) }
+  var armed by remember { mutableStateOf<ResetArea?>(null) }
   Text(
     "Reset Region", color = Color(0xFF9FEFFF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 14.sp,
     lineHeight = 16.sp, maxLines = 1, softWrap = false,
@@ -938,26 +949,21 @@ private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.Ga
     color = Color(0xFFB8D0D6), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
   )
   Spacer(Modifier.height(4.dp))
-  Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-    HuntRegion.entries.forEach { r ->
-      val label = if (armed == r) "Confirm?" else "↻ " + REGION_SHORT.getValue(r)
+  // Session 17: five areas (the Causeway apart from Briar Hollow); tighter gaps and a 12 sp label keep all
+  // five on one row down to the 640 dp compact phone.
+  Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+    ResetArea.entries.forEach { r ->
+      val label = if (armed == r) "Confirm?" else "↻ " + r.shortName
       ParchmentButton(
         label,
         {
-          if (armed == r) { armed = null; vm.resetRegion(r) } else armed = r
+          if (armed == r) { armed = null; vm.resetArea(r) } else armed = r
         },
-        Modifier.weight(1f), primary = armed == r, enabled = g.regionUnlocked(r),
+        Modifier.weight(1f), primary = armed == r, enabled = g.areaUnlocked(r), fontSize = 12.sp,
       )
     }
   }
 }
-
-private val REGION_SHORT = mapOf(
-  HuntRegion.BRIAR_HOLLOW to "Briar",
-  HuntRegion.SUNKEN_ABBEY to "Abbey",
-  HuntRegion.COPPERMILL to "Foundry",
-  HuntRegion.HIGHROAD to "Highroad",
-)
 
 /**
  * Session 7: Garrick's Sun-Seed fire. Shows the three Cursed Crown Shards and, once all are held,
