@@ -14,7 +14,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-/** Session 18: Oakhaven Watch tightened into a compact village square around the Healing Campfire. */
+/**
+ * Session 18: Oakhaven Watch tightened into a compact village square around the Healing Campfire.
+ * Session 19: a roomier 4.6-radius plaza (18 × 14 palisade) and the Shared Stash moved to the west edge.
+ */
 class Session18Test {
 
   private val world = World()
@@ -26,12 +29,12 @@ class Session18Test {
     npc(NpcKind.WAYSTONE, Waystone.OAKHAVEN.ordinal), npc(NpcKind.RIFT_STONE), npc(NpcKind.STASH),
   )
 
-  @Test fun everyTownLandmarkSitsWithinFourAndAHalfTilesOfTheCampfire() {
+  @Test fun everyTownLandmarkSitsWithinFiveTilesOfTheCampfire() {
     val fire = world.campfire
     assertTrue("the hero spawns at the plaza's heart", world.heroSpawn.dist(fire) < 2.5f)
     for (n in townFolk) {
       val d = n.pos.dist(fire)
-      assertTrue("${n.kind} is ${"%.2f".format(d)} tiles from the fire", d <= 4.5f)
+      assertTrue("${n.kind} is ${"%.2f".format(d)} tiles from the fire", d <= 5.0f)
       assertTrue("${n.kind} stands on the plaza", d <= world.plazaRadius + 0.2f)
       assertEquals("${n.kind} is in Oakhaven Watch", Zone.OAKHAVEN_WATCH, world.zoneAt(n.pos))
     }
@@ -43,7 +46,57 @@ class Session18Test {
     assertTrue("Bramwell south-west", bramwell.x < 0f && bramwell.y > 0f)
     assertTrue("Garrick south-east", garrick.x > 0f && garrick.y > 0f)
     assertTrue("waystone north", (npc(NpcKind.WAYSTONE, Waystone.OAKHAVEN.ordinal).pos - fire).y < 0f)
-    assertTrue("Rift Stone and stash on the south edge", (world.riftStone - fire).y > 2f && (npc(NpcKind.STASH).pos - fire).y > 2f)
+    assertTrue("Rift Stone on the south edge", (world.riftStone - fire).y > 2f)
+    val stash = npc(NpcKind.STASH).pos - fire
+    assertTrue("Shared Stash on the west edge", stash.x < -world.plazaRadius + 0.6f && abs(stash.y) < 1.5f)
+  }
+
+  @Test fun thePlazaIsRoomierThanSessionEighteen() {
+    assertEquals(4.6f, world.plazaRadius, 0.001f)
+    assertEquals(18f, world.hub.right - world.hub.left, 0.001f)
+    assertEquals(14f, world.hub.bottom - world.hub.top, 0.001f)
+    // The fire stays in the palisade's middle and the plaza disc stays inside it with room to walk round.
+    val fire = world.campfire
+    assertTrue(fire.x - world.plazaRadius > world.hub.left + 2f && fire.x + world.plazaRadius < world.hub.right - 2f)
+    assertTrue(fire.y - world.plazaRadius > world.hub.top + 1.5f && fire.y + world.plazaRadius < world.hub.bottom - 1.5f)
+  }
+
+  @Test fun theSharedStashIsClearOfGarrickAndEveryStationIsSpacedOut() {
+    val stash = npc(NpcKind.STASH).pos
+    val elder = npc(NpcKind.ELDER).pos
+    val bramwell = npc(NpcKind.QUARTERMASTER).pos
+    val garrick = npc(NpcKind.BLACKSMITH).pos
+    assertTrue("stash ${stash.dist(elder)} from the Elder", stash.dist(elder) >= 3.0f)
+    assertTrue("stash ${stash.dist(bramwell)} from Bramwell", stash.dist(bramwell) >= 3.0f)
+    assertTrue("stash ${stash.dist(garrick)} from Garrick", stash.dist(garrick) >= 5.0f)
+    // Between the Elder (north) and Bramwell's stall (south).
+    val stall = world.fixedObstacles.first { it.kind == ObstacleKind.STALL }.pos
+    assertTrue(stash.y > elder.y && stash.y < stall.y)
+    // The stash is 2.5+ tiles from every NPC in town, and every pair of stations is 2.5+ tiles apart.
+    for (n in world.fixedNpcs.filter { it.kind != NpcKind.STASH && world.zoneAt(it.pos) == Zone.OAKHAVEN_WATCH }) {
+      assertTrue("stash is ${stash.dist(n.pos)} from ${n.kind}", stash.dist(n.pos) >= 2.5f)
+    }
+    for (i in townFolk.indices) for (j in i + 1 until townFolk.size) {
+      val a = townFolk[i]
+      val b = townFolk[j]
+      assertTrue("${a.kind} and ${b.kind} are ${a.pos.dist(b.pos)} apart", a.pos.dist(b.pos) >= 2.5f)
+    }
+    // Standing anywhere within talking reach of Garrick, the Interact button never offers the stash.
+    val g = plainEngine(hero())
+    var a = 0f
+    while (a < 6.3f) {
+      var r = 0.6f
+      while (r < GameEngine.TALK_RADIUS) {
+        val p = garrick + Vec2(kotlin.math.cos(a) * r, kotlin.math.sin(a) * r)
+        if (world.resolve(p, GameEngine.HERO_RADIUS).dist(p) < 0.01f) {
+          g.placeHero(p)
+          val t = g.interaction()
+          assertTrue("near Garrick at $p the stash is offered", !(t is Interaction.WithNpc && t.npc.kind == NpcKind.STASH))
+        }
+        r += 0.3f
+      }
+      a += 0.2f
+    }
   }
 
   @Test fun nothingOnTheSquareOverlaps() {

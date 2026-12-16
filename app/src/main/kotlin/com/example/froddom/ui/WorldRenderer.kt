@@ -277,11 +277,21 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       else -> 1.75f
     }
     // Kept fully on screen, so a portal by a lair's edge (where the camera clamps) still shows its whole name.
-    val plateX = (c.x - layout.size.width / 2f).coerceIn(10f, (size.width - layout.size.width - 10f).coerceAtLeast(10f))
-    // Session 18: the south-edge landmarks of the compact square hang their plates below their footing,
-    // clear of the fire's and Bramwell's plates above them.
-    val below = n.kind == NpcKind.RIFT_STONE || n.kind == NpcKind.STASH
-    val tl = Offset(plateX, if (below) c.y + u * 0.3f else c.y - u * lift - layout.size.height)
+    val maxPlateX = (size.width - layout.size.width - 10f).coerceAtLeast(10f)
+    var plateX = (c.x - layout.size.width / 2f).coerceIn(10f, maxPlateX)
+    // Session 18: the Rift Stone on the square's south edge hangs its plate below its footing, clear of the
+    // fire's and Bramwell's plates above it. (Session 19 moved the Shared Stash west: its plate sits above it.)
+    val below = n.kind == NpcKind.RIFT_STONE
+    val plateY = if (below) c.y + u * 0.3f else c.y - u * lift - layout.size.height
+    // Session 19: plates keep their text size while tiles shrink on compact phones, so a plate that lands on one
+    // already drawn (the Waystone's on the Elder's) slides sideways, away from it, until it is clear.
+    for (other in plateRects) {
+      val mine = Rect(plateX - 6f, plateY - 2f, plateX + layout.size.width + 6f, plateY + layout.size.height + 2f)
+      if (!mine.overlaps(other)) continue
+      plateX = if (mine.center.x >= other.center.x) other.right + 8f else other.left - mine.width - 2f
+      plateX = plateX.coerceIn(10f, maxPlateX)
+    }
+    val tl = Offset(plateX, plateY)
     val plateShown = !underHud(tl.x - 6f, tl.y - 2f, layout.size.width + 12f, layout.size.height + 4f, hudRects)
     if (plateShown) {
       drawRoundRect(
@@ -467,7 +477,7 @@ private fun DrawScope.drawTrail(world: World, cam: Camera) {
   drawTownCobbles(world, cam)
   // Campfire ring of warm light inside the hub
   val c = cam.s(world.campfire)
-  drawCircle(Color(0x33FFB347), u * 3.5f, c)
+  drawCircle(Color(0x33FFB347), u * (world.plazaRadius - 0.4f), c)
 }
 
 /**
