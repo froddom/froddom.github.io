@@ -58,6 +58,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Smooth-follow camera: world units → screen pixels. About 20 tiles across in landscape. */
 class Camera {
@@ -267,6 +268,8 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       NpcKind.WAYSTONE -> 2.6f
       NpcKind.LAIR_PORTAL, NpcKind.LAIR_EXIT, NpcKind.TOWN_PORTAL -> 2.5f
       NpcKind.TREASURE_CHEST -> 1.3f
+      // Session 15: above the taller obelisk, a row higher than Bramwell's plate so the two never overlap.
+      NpcKind.RIFT_STONE -> 2.85f
       else -> 1.75f
     }
     // Kept fully on screen, so a portal by a lair's edge (where the camera clamps) still shows its whole name.
@@ -627,13 +630,13 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
       drawLine(Palette.Ink, Offset(c.x, c.y - r * 1.4f), Offset(c.x, c.y - r * 1.9f), u * 0.05f)
       drawRect(colors[(o.variant + 1) % 3], Offset(c.x, c.y - r * 1.9f), Size(r * 0.45f, r * 0.28f))
     }
-    ObstacleKind.STALL -> drawMarketStall(c, r, u, ink)
+    ObstacleKind.STALL -> drawMarketStall(c, r, u, ink, time)
     ObstacleKind.COTTAGE -> drawCottage(c, r, u, ink, o.variant, canopyAlpha, time)
     ObstacleKind.LANTERN -> drawLanternPost(c, u, ink, time + o.variant)
     ObstacleKind.FORGE -> drawForge(c, r, u, ink, time)
     ObstacleKind.PILLAR -> drawPillar(c, r, u, ink, canopyAlpha)
     ObstacleKind.GRAVESTONE -> drawGravestone(c, r, u, ink, o.variant)
-    ObstacleKind.WELL -> drawWell(c, r, u, ink)
+    ObstacleKind.WELL -> drawWell(c, r, u, ink, time)
     ObstacleKind.RUBBLE -> drawRubble(c, r, u, ink, o.variant, highroad = o.pos.x >= World.HIGHROAD_X)
     ObstacleKind.FURNACE -> drawFurnace(c, r, u, ink, time)
     ObstacleKind.BRASS_PILLAR -> drawBrassPillar(c, r, u, ink, canopyAlpha)
@@ -1385,25 +1388,157 @@ private fun DrawScope.drawCausewayTile(world: World, ix: Int, iy: Int, h: Int, t
   if ((h ushr 11) % 13 == 0) drawLine(Color(0x334A8A7A), tl + Offset(u * 0.1f, u * 0.5f), tl + Offset(u * 0.6f, u * 0.5f), u * 0.04f) // ripple
 }
 
-/** Session 13: Oakhaven's Rift Stone: a cracked obelisk; once the Crown is reforged, shard-light pours from it. */
+/**
+ * Session 13 / 15: Oakhaven's Rift Stone, an ink-and-watercolor obelisk to match the Ancient Waystone: a carved,
+ * mossy two-step plinth, a bevelled monolith (lit left facet, shadowed right) split by a shard-crack, carved runes
+ * on its face, and, once the Crown is reforged, violet rune glyphs floating round it and arcane embers orbiting
+ * through (behind, then in front of) the stone.
+ */
 private fun DrawScope.drawRiftStone(c: Offset, u: Float, ink: Stroke, time: Float, awake: Boolean) {
-  shadow(c, u * 0.55f)
-  if (awake) drawGlow(c + Offset(0f, -u * 0.9f), u * (1.6f + 0.15f * sin(time * 3f)), Color(0xFFB45CFF), 0.45f)
-  val body = Path().apply {
-    moveTo(c.x - u * 0.45f, c.y); lineTo(c.x - u * 0.32f, c.y - u * 1.6f); lineTo(c.x, c.y - u * 2.0f)
-    lineTo(c.x + u * 0.32f, c.y - u * 1.6f); lineTo(c.x + u * 0.45f, c.y); close()
-  }
-  drawPath(body, Color(0xFF4A4458))
-  drawPath(body, Palette.Ink, style = ink)
-  val crack = if (awake) Color(0xFFE6C8FF) else Color(0xFF2A2434)
-  drawLine(crack, c + Offset(-u * 0.05f, -u * 1.85f), c + Offset(u * 0.1f, -u * 1.2f), u * 0.07f)
-  drawLine(crack, c + Offset(u * 0.1f, -u * 1.2f), c + Offset(-u * 0.12f, -u * 0.7f), u * 0.07f)
-  drawLine(crack, c + Offset(-u * 0.12f, -u * 0.7f), c + Offset(u * 0.05f, -u * 0.15f), u * 0.07f)
+  val violet = Color(0xFFB45CFF)
+  val pale = Color(0xFFE6C8FF)
+  val pulse = 0.5f + 0.5f * sin(time * 2.2f)
+  // Watercolor ground wash and shadow.
+  drawOval(Color(0x2E5A4A70), Offset(c.x - u * 1.15f, c.y - u * 0.42f), Size(u * 2.3f, u * 0.84f))
+  shadow(c, u * 0.9f, u * 0.3f)
   if (awake) {
-    for (i in 0 until 3) {
-      val a = time * 1.4f + i * 2.1f
-      drawCircle(Color(0xFFFFE6A0), u * 0.07f, c + Offset(cos(a) * u * 0.75f, -u * 1.1f + sin(a) * u * 0.3f))
+    drawGlow(c + Offset(0f, -u * 1.45f), u * (2.1f + 0.2f * sin(time * 3f)), violet, 0.34f)
+    drawGlow(c + Offset(0f, -u * 0.2f), u * 1.2f, violet, 0.22f + 0.08f * pulse)
+  }
+  // Arcane embers: an ellipse round the stone; the far half is drawn before the stone, the near half after.
+  val emberCount = 7
+  fun emberAt(i: Int): Pair<Offset, Boolean> {
+    val a = time * 1.25f + i * (2f * PI.toFloat() / emberCount)
+    val lift = u * (0.95f + 0.6f * ((i % 3) / 2f)) + sin(time * 1.7f + i) * u * 0.08f
+    return Offset(c.x + cos(a) * u * 0.98f, c.y - lift + sin(a) * u * 0.3f) to (sin(a) < 0f)
+  }
+  fun drawEmber(i: Int, far: Boolean) {
+    val (p, _) = emberAt(i)
+    val a = time * 1.25f + i * (2f * PI.toFloat() / emberCount)
+    val tail = Offset(-sin(a) * u * 0.98f, cos(a) * u * 0.3f) * -0.16f
+    val k = if (far) 0.45f else 1f
+    drawLine(violet.copy(alpha = 0.45f * k), p, p + tail, u * 0.05f, StrokeCap.Round)
+    drawGlow(p, u * 0.22f, violet, 0.6f * k)
+    drawCircle(pale.copy(alpha = k), u * (if (far) 0.04f else 0.055f), p)
+  }
+  if (awake) for (i in 0 until emberCount) if (emberAt(i).second) drawEmber(i, far = true)
+
+  // ---- The carved plinth: a broad lower slab and a narrower upper step, block-jointed and mossy.
+  val stoneTop = Color(0xFFA29D93)
+  val stoneSide = Color(0xFF7C776F)
+  val lowTl = Offset(c.x - u * 0.82f, c.y - u * 0.34f)
+  drawRoundRect(stoneSide, lowTl, Size(u * 1.64f, u * 0.4f), androidx.compose.ui.geometry.CornerRadius(u * 0.05f))
+  drawRect(stoneTop, lowTl, Size(u * 1.64f, u * 0.11f))
+  for (k in 1..3) {
+    val x = lowTl.x + u * 1.64f * k / 4f + (if (k == 2) u * 0.06f else 0f)
+    drawLine(Color(0xFF5E5A54), Offset(x, lowTl.y + u * 0.11f), Offset(x, lowTl.y + u * 0.4f), u * 0.025f)
+  }
+  drawRoundRect(Palette.Ink, lowTl, Size(u * 1.64f, u * 0.4f), androidx.compose.ui.geometry.CornerRadius(u * 0.05f), style = ink)
+  val upTl = Offset(c.x - u * 0.62f, c.y - u * 0.64f)
+  drawRoundRect(Color(0xFF878279), upTl, Size(u * 1.24f, u * 0.32f), androidx.compose.ui.geometry.CornerRadius(u * 0.04f))
+  drawRect(Color(0xFFB0ABA0), upTl, Size(u * 1.24f, u * 0.09f))
+  // A carved ring rune on the step's face.
+  val ringC = Offset(c.x, upTl.y + u * 0.2f)
+  drawCircle(if (awake) violet.copy(alpha = 0.55f + 0.35f * pulse) else Color(0xFF5A5650), u * 0.08f, ringC, style = Stroke(u * 0.03f))
+  drawLine(if (awake) pale.copy(alpha = 0.7f) else Color(0xFF5A5650), ringC + Offset(-u * 0.2f, 0f), ringC + Offset(-u * 0.11f, 0f), u * 0.025f)
+  drawLine(if (awake) pale.copy(alpha = 0.7f) else Color(0xFF5A5650), ringC + Offset(u * 0.11f, 0f), ringC + Offset(u * 0.2f, 0f), u * 0.025f)
+  drawRoundRect(Palette.Ink, upTl, Size(u * 1.24f, u * 0.32f), androidx.compose.ui.geometry.CornerRadius(u * 0.04f), style = ink)
+  // Moss cushions on the step edges, with a few drips.
+  val moss = Color(0xFF4E7A34)
+  val mossLit = Color(0xFF7AA84C)
+  for ((dx, dy, rr) in listOf(Triple(-0.7f, -0.33f, 0.11f), Triple(-0.52f, -0.35f, 0.08f), Triple(0.62f, -0.32f, 0.1f), Triple(0.45f, -0.63f, 0.08f), Triple(-0.5f, -0.63f, 0.07f))) {
+    val p = c + Offset(u * dx, u * dy)
+    drawOval(moss, Offset(p.x - u * rr * 1.4f, p.y - u * rr * 0.7f), Size(u * rr * 2.8f, u * rr * 1.4f))
+    drawOval(mossLit, Offset(p.x - u * rr * 0.9f, p.y - u * rr * 0.6f), Size(u * rr * 1.4f, u * rr * 0.6f))
+  }
+  drawLine(moss, c + Offset(-u * 0.7f, -u * 0.3f), c + Offset(-u * 0.69f, -u * 0.16f), u * 0.04f, StrokeCap.Round)
+  drawLine(moss, c + Offset(u * 0.6f, -u * 0.3f), c + Offset(u * 0.61f, -u * 0.2f), u * 0.035f, StrokeCap.Round)
+
+  // ---- The bevelled monolith.
+  val baseY = c.y - u * 0.6f
+  val shoulderY = c.y - u * 2.1f
+  val tipY = c.y - u * 2.62f
+  val body = Path().apply {
+    moveTo(c.x - u * 0.42f, baseY); lineTo(c.x - u * 0.32f, shoulderY); lineTo(c.x - u * 0.16f, tipY + u * 0.16f)
+    lineTo(c.x, tipY); lineTo(c.x + u * 0.16f, tipY + u * 0.16f); lineTo(c.x + u * 0.32f, shoulderY); lineTo(c.x + u * 0.42f, baseY); close()
+  }
+  drawPath(body, Color(0xFF575168))
+  // Lit left facet, shadowed right facet and a pale bevelled cap.
+  drawPath(Path().apply {
+    moveTo(c.x - u * 0.42f, baseY); lineTo(c.x - u * 0.32f, shoulderY); lineTo(c.x - u * 0.16f, tipY + u * 0.16f)
+    lineTo(c.x - u * 0.08f, shoulderY + u * 0.06f); lineTo(c.x - u * 0.2f, baseY); close()
+  }, Color(0xFF7A7390))
+  drawPath(Path().apply {
+    moveTo(c.x + u * 0.42f, baseY); lineTo(c.x + u * 0.32f, shoulderY); lineTo(c.x + u * 0.16f, tipY + u * 0.16f)
+    lineTo(c.x + u * 0.14f, shoulderY + u * 0.06f); lineTo(c.x + u * 0.22f, baseY); close()
+  }, Color(0xFF3A3548))
+  drawPath(Path().apply {
+    moveTo(c.x - u * 0.16f, tipY + u * 0.16f); lineTo(c.x, tipY); lineTo(c.x + u * 0.16f, tipY + u * 0.16f)
+    lineTo(c.x + u * 0.03f, tipY + u * 0.3f); lineTo(c.x - u * 0.08f, tipY + u * 0.26f); close()
+  }, Color(0xFF9890AE))
+  // Watercolor bloom down the lit facet and speckled stone grain.
+  drawOval(Color(0x22FFFFFF), Offset(c.x - u * 0.36f, shoulderY + u * 0.2f), Size(u * 0.16f, u * 0.9f))
+  for (k in 0 until 9) {
+    val gx = c.x + u * (((k * 37) % 60) / 100f - 0.3f)
+    val gy = baseY - u * (0.15f + ((k * 53) % 130) / 100f)
+    drawCircle(Color(0x332A2434), u * 0.02f, Offset(gx, gy))
+  }
+  // Bevel edges (thin ink) and the outer silhouette.
+  drawLine(Palette.Ink.copy(alpha = 0.45f), Offset(c.x - u * 0.2f, baseY), Offset(c.x - u * 0.08f, shoulderY + u * 0.06f), u * 0.02f)
+  drawLine(Palette.Ink.copy(alpha = 0.45f), Offset(c.x + u * 0.22f, baseY), Offset(c.x + u * 0.14f, shoulderY + u * 0.06f), u * 0.02f)
+  // The shard-crack: a violet glow under a pale core when awake, a dark seam when dormant.
+  val crack = Path().apply {
+    moveTo(c.x - u * 0.03f, tipY + u * 0.22f); lineTo(c.x + u * 0.08f, c.y - u * 2.0f); lineTo(c.x - u * 0.06f, c.y - u * 1.6f)
+    lineTo(c.x + u * 0.07f, c.y - u * 1.15f); lineTo(c.x - u * 0.04f, c.y - u * 0.82f); lineTo(c.x + u * 0.03f, baseY)
+  }
+  if (awake) {
+    drawPath(crack, violet.copy(alpha = 0.35f + 0.25f * pulse), style = Stroke(u * 0.18f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    drawPath(crack, pale, style = Stroke(u * 0.055f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+  } else {
+    drawPath(crack, Color(0xFF221E2C), style = Stroke(u * 0.05f, cap = StrokeCap.Round))
+  }
+  // Carved face runes either side of the crack.
+  val faceRune = if (awake) pale.copy(alpha = 0.55f + 0.35f * sin(time * 2.6f + 1f)) else Color(0xFF3E3950)
+  for ((k, y) in listOf(-1.85f, -1.35f, -0.95f).withIndex()) {
+    val x = c.x + (if (k % 2 == 0) -u * 0.22f else u * 0.2f)
+    val ry = c.y + u * y
+    drawPath(Path().apply {
+      moveTo(x - u * 0.06f, ry + u * 0.07f); lineTo(x, ry - u * 0.08f); lineTo(x + u * 0.06f, ry + u * 0.07f)
+      moveTo(x - u * 0.04f, ry + u * 0.01f); lineTo(x + u * 0.04f, ry + u * 0.01f)
+    }, faceRune, style = Stroke(u * 0.03f, cap = StrokeCap.Round))
+  }
+  drawPath(body, Palette.Ink, style = ink)
+  // Moss creeping up the monolith's foot.
+  drawOval(moss, Offset(c.x - u * 0.46f, baseY - u * 0.12f), Size(u * 0.34f, u * 0.17f))
+  drawOval(mossLit, Offset(c.x - u * 0.4f, baseY - u * 0.12f), Size(u * 0.18f, u * 0.07f))
+  drawOval(moss, Offset(c.x + u * 0.18f, baseY - u * 0.08f), Size(u * 0.26f, u * 0.12f))
+
+  if (!awake) return
+  // ---- Floating rune glyphs: four violet sigils drifting round the stone, bobbing and pulsing.
+  for (i in 0 until 4) {
+    val a = time * 0.55f + i * (PI.toFloat() / 2f)
+    val gc = Offset(c.x + cos(a) * u * 0.78f, c.y - u * (1.2f + 0.32f * i) + sin(time * 1.3f + i * 1.9f) * u * 0.1f)
+    val near = sin(a) >= 0f
+    val alpha = (0.55f + 0.4f * sin(time * 2.4f + i * 1.3f)) * (if (near) 1f else 0.5f)
+    val s = u * (if (near) 0.13f else 0.1f)
+    drawGlow(gc, s * 2.6f, violet, 0.45f * alpha)
+    val glyph = Path().apply {
+      when (i) {
+        0 -> { moveTo(gc.x, gc.y - s); lineTo(gc.x + s * 0.7f, gc.y); lineTo(gc.x, gc.y + s); lineTo(gc.x - s * 0.7f, gc.y); close(); moveTo(gc.x, gc.y - s * 1.3f); lineTo(gc.x, gc.y + s * 1.3f) }
+        1 -> { moveTo(gc.x - s * 0.7f, gc.y - s); lineTo(gc.x, gc.y); lineTo(gc.x + s * 0.7f, gc.y - s); moveTo(gc.x, gc.y); lineTo(gc.x, gc.y + s) }
+        2 -> { moveTo(gc.x - s * 0.8f, gc.y + s * 0.7f); lineTo(gc.x, gc.y - s); lineTo(gc.x + s * 0.8f, gc.y + s * 0.7f); close() }
+        else -> { moveTo(gc.x - s * 0.7f, gc.y - s * 0.3f); lineTo(gc.x, gc.y - s); lineTo(gc.x + s * 0.7f, gc.y - s * 0.3f); moveTo(gc.x - s * 0.7f, gc.y + s * 0.6f); lineTo(gc.x + s * 0.7f, gc.y + s * 0.6f); moveTo(gc.x, gc.y - s); lineTo(gc.x, gc.y + s) }
+      }
     }
+    drawPath(glyph, pale.copy(alpha = alpha), style = Stroke(u * 0.035f, cap = StrokeCap.Round))
+    if (i == 2) drawCircle(pale.copy(alpha = alpha), u * 0.025f, gc + Offset(0f, s * 0.2f))
+  }
+  // Near embers pass in front of the stone; sparks drift up off its tip.
+  for (i in 0 until emberCount) if (!emberAt(i).second) drawEmber(i, far = false)
+  for (k in 0 until 5) {
+    val t = (time * 0.45f + k / 5f) % 1f
+    val p = Offset(c.x + sin(t * 6f + k * 2.1f) * u * 0.25f, tipY - t * u * 1.3f)
+    drawCircle(pale.copy(alpha = (1f - t) * 0.85f), u * (0.035f + 0.02f * (1f - t)), p)
   }
 }
 
@@ -1710,6 +1845,8 @@ private fun DrawScope.drawLayeredTree(c: Offset, r: Float, u: Float, ink: Stroke
 }
 
 private fun DrawScope.drawCottage(c: Offset, r: Float, u: Float, ink: Stroke, variant: Int, alpha: Float, time: Float) {
+  // Session 15: a soft watercolor wash pooled round the footing.
+  drawOval(Color(0x24403A20), Offset(c.x - r * 2.0f, c.y - r * 0.55f), Size(r * 4.0f, r * 1.0f))
   shadow(c, r * 1.6f, r * 0.55f)
   val left = c.x - r * 1.35f
   val w = r * 2.7f
@@ -1752,7 +1889,28 @@ private fun DrawScope.drawCottage(c: Offset, r: Float, u: Float, ink: Stroke, va
   drawRect(shutter, win + Offset(w * 0.245f, 0f), Size(w * 0.065f, wallH * 0.3f))
   drawRect(Color(0xFF6B4423), win + Offset(-w * 0.02f, wallH * 0.3f), Size(w * 0.28f, wallH * 0.07f))
   for (fl in 0 until 4) drawCircle(if ((fl + variant) % 2 == 0) Color(0xFFE05A6A) else Color(0xFFF2C94C), u * 0.05f, win + Offset(w * (0.03f + 0.07f * fl), wallH * 0.29f))
+  // Session 15 watercolor: a cool wash of shade under the eaves and down the east end.
+  drawRect(Color(0x2A2A2440), Offset(left, wallTop), Size(w, wallH * 0.14f))
+  drawRect(Color(0x1E2A2440), Offset(left + w * 0.86f, wallTop), Size(w * 0.14f, wallH))
+  // A worn stone step at the door.
+  drawRoundRect(Color(0xFF9A958C), Offset(door.x - w * 0.03f, wallTop + wallH - u * 0.02f), Size(w * 0.28f, u * 0.12f), androidx.compose.ui.geometry.CornerRadius(u * 0.04f))
+  drawRoundRect(Palette.Ink, Offset(door.x - w * 0.03f, wallTop + wallH - u * 0.02f), Size(w * 0.28f, u * 0.12f), androidx.compose.ui.geometry.CornerRadius(u * 0.04f), style = Stroke(u * 0.025f))
   drawRect(Palette.Ink, Offset(left, wallTop), Size(w, wallH), style = ink)
+  // Ivy climbing the west corner post (alternate cottages): an inked vine with leaf pairs.
+  if (variant % 2 == 1 || variant == 0) {
+    val vine = Path().apply {
+      moveTo(left + u * 0.05f, wallTop + wallH)
+      quadraticTo(left + u * 0.22f, wallTop + wallH * 0.7f, left + u * 0.06f, wallTop + wallH * 0.45f)
+      quadraticTo(left - u * 0.06f, wallTop + wallH * 0.2f, left + u * 0.14f, wallTop + u * 0.04f)
+    }
+    drawPath(vine, Color(0xFF2E5A24), style = Stroke(u * 0.035f, cap = StrokeCap.Round))
+    for (k in 0 until 7) {
+      val t = k / 6f
+      val lp = Offset(left + u * (0.06f + 0.1f * sin(t * 5f + variant)), wallTop + wallH * (1f - t) + u * 0.02f)
+      val side = if (k % 2 == 0) -1f else 1f
+      drawOval(if (k % 3 == 0) Color(0xFF6A9A44) else Color(0xFF3F7A30), Offset(lp.x + side * u * 0.04f - u * 0.07f, lp.y - u * 0.05f), Size(u * 0.14f, u * 0.1f))
+    }
+  }
   // Slate roof (fades when the hero walks behind it).
   val ridge = wallTop - r * 1.25f
   val roof = Path().apply {
@@ -1818,36 +1976,123 @@ private fun DrawScope.drawLanternPost(c: Offset, u: Float, ink: Stroke, time: Fl
   drawPath(hood, Palette.Ink, style = Stroke(u * 0.03f))
 }
 
-/** Bramwell's market stall: striped awning, crates of produce and a hanging sign. */
-private fun DrawScope.drawMarketStall(c: Offset, r: Float, u: Float, ink: Stroke) {
-  shadow(c, r * 1.6f)
-  // Counter
-  drawRect(Log, Offset(c.x - r * 1.4f, c.y - r * 0.75f), Size(r * 2.8f, r * 0.9f))
-  for (k in 1..3) drawLine(LogDark, Offset(c.x - r * 1.4f + k * r * 0.7f, c.y - r * 0.75f), Offset(c.x - r * 1.4f + k * r * 0.7f, c.y + r * 0.15f), u * 0.04f)
-  drawRect(Palette.Ink, Offset(c.x - r * 1.4f, c.y - r * 0.75f), Size(r * 2.8f, r * 0.9f), style = ink)
-  // Posts
-  drawLine(LogDark, Offset(c.x - r * 1.3f, c.y - r * 2.2f), Offset(c.x - r * 1.3f, c.y - r * 0.75f), u * 0.08f)
-  drawLine(LogDark, Offset(c.x + r * 1.3f, c.y - r * 2.2f), Offset(c.x + r * 1.3f, c.y - r * 0.75f), u * 0.08f)
-  // Wares: apples, a blue potion, a loaf, a sword
+/**
+ * Session 15: Bramwell's Supply Stall: bark-lined timber posts under a crossbeam and striped scalloped awning, two
+ * hanging lanterns that flicker, a plank counter of wares, a weapon rack (sword, spear, axe) on the left and
+ * stacked crates and a hooped barrel on the right, washed with soft watercolor shade.
+ */
+private fun DrawScope.drawMarketStall(c: Offset, r: Float, u: Float, ink: Stroke, time: Float) {
+  drawOval(Color(0x264A3A20), Offset(c.x - r * 2.5f, c.y - r * 0.55f), Size(r * 5.0f, r * 1.1f))
+  shadow(c, r * 1.9f, r * 0.5f)
+  val beamY = c.y - r * 2.45f
+  // Timber posts with bark strokes and a shaded side.
+  for (px in listOf(-1.35f, 1.35f)) {
+    val tl = Offset(c.x + r * px - u * 0.08f, beamY)
+    val h = c.y - r * 0.1f - beamY
+    drawRect(Log, tl, Size(u * 0.16f, h))
+    drawRect(LogDark, tl + Offset(u * 0.1f, 0f), Size(u * 0.06f, h))
+    for (k in 0 until 3) drawLine(LogDark, tl + Offset(u * 0.04f, h * (0.2f + 0.27f * k)), tl + Offset(u * 0.05f, h * (0.32f + 0.27f * k)), u * 0.02f)
+    drawRect(Palette.Ink, tl, Size(u * 0.16f, h), style = Stroke(u * 0.03f))
+  }
+  // Crossbeam.
+  drawRect(Log, Offset(c.x - r * 1.7f, beamY - u * 0.05f), Size(r * 3.4f, u * 0.14f))
+  drawRect(Palette.Ink, Offset(c.x - r * 1.7f, beamY - u * 0.05f), Size(r * 3.4f, u * 0.14f), style = Stroke(u * 0.03f))
+  // Weapon rack: an A-frame behind the counter's west end holding a sword, a spear and an axe.
+  val rack = Offset(c.x - r * 0.85f, c.y - r * 0.6f)
+  drawLine(Palette.Ink, rack + Offset(-r * 0.32f, 0f), rack + Offset(-r * 0.2f, -r * 1.25f), u * 0.09f)
+  drawLine(Palette.Ink, rack + Offset(r * 0.32f, 0f), rack + Offset(r * 0.2f, -r * 1.25f), u * 0.09f)
+  drawLine(LogDark, rack + Offset(-r * 0.32f, 0f), rack + Offset(-r * 0.2f, -r * 1.25f), u * 0.055f)
+  drawLine(LogDark, rack + Offset(r * 0.32f, 0f), rack + Offset(r * 0.2f, -r * 1.25f), u * 0.055f)
+  // Spear (behind), sword and axe leaning on the crossbar.
+  drawLine(Palette.Ink, rack + Offset(-r * 0.05f, -r * 0.02f), rack + Offset(-r * 0.12f, -r * 1.9f), u * 0.07f)
+  drawLine(Color(0xFF8A5A30), rack + Offset(-r * 0.05f, -r * 0.02f), rack + Offset(-r * 0.12f, -r * 1.9f), u * 0.04f)
+  val tip = rack + Offset(-r * 0.12f, -r * 1.9f)
+  val spearHead = Path().apply { moveTo(tip.x - u * 0.06f, tip.y + u * 0.02f); lineTo(tip.x - u * 0.01f, tip.y - u * 0.22f); lineTo(tip.x + u * 0.05f, tip.y + u * 0.02f); close() }
+  drawPath(spearHead, Color(0xFFC8CDD2))
+  drawPath(spearHead, Palette.Ink, style = Stroke(u * 0.025f))
+  val swordBase = rack + Offset(r * 0.15f, -r * 0.08f)
+  drawLine(Palette.Ink, swordBase, swordBase + Offset(-r * 0.05f, -r * 1.35f), u * 0.09f)
+  drawLine(Color(0xFFD4D9DE), swordBase + Offset(0f, -r * 0.3f), swordBase + Offset(-r * 0.05f, -r * 1.35f), u * 0.05f)
+  drawLine(Color(0xFF6B4423), swordBase, swordBase + Offset(-r * 0.01f, -r * 0.3f), u * 0.05f)
+  drawLine(Palette.Gold, swordBase + Offset(-r * 0.14f, -r * 0.3f), swordBase + Offset(r * 0.13f, -r * 0.3f), u * 0.05f, StrokeCap.Round)
+  val axeHaft = rack + Offset(-r * 0.25f, -r * 0.05f)
+  drawLine(Palette.Ink, axeHaft, axeHaft + Offset(-r * 0.3f, -r * 1.1f), u * 0.07f)
+  drawLine(Color(0xFF8A5A30), axeHaft, axeHaft + Offset(-r * 0.3f, -r * 1.1f), u * 0.04f)
+  val axeTop = axeHaft + Offset(-r * 0.3f, -r * 1.1f)
+  val axe = Path().apply {
+    moveTo(axeTop.x, axeTop.y); quadraticTo(axeTop.x - r * 0.42f, axeTop.y - r * 0.05f, axeTop.x - r * 0.36f, axeTop.y + r * 0.3f)
+    lineTo(axeTop.x + r * 0.03f, axeTop.y + r * 0.2f); close()
+  }
+  drawPath(axe, Color(0xFFB4B9BE))
+  drawPath(axe, Palette.Ink, style = Stroke(u * 0.03f))
+  drawLine(Palette.Ink, rack + Offset(-r * 0.42f, -r * 0.75f), rack + Offset(r * 0.42f, -r * 0.75f), u * 0.08f)
+  drawLine(Log, rack + Offset(-r * 0.42f, -r * 0.75f), rack + Offset(r * 0.42f, -r * 0.75f), u * 0.045f)
+  // Counter with planks, a cloth runner and wares: apples, a blue potion, a loaf, a dagger.
+  val counter = Offset(c.x - r * 1.4f, c.y - r * 0.75f)
+  drawRect(Log, counter, Size(r * 2.8f, r * 0.9f))
+  for (k in 1..3) drawLine(LogDark, counter + Offset(k * r * 0.7f, 0f), counter + Offset(k * r * 0.7f, r * 0.9f), u * 0.04f)
+  drawRect(Color(0x33000000), counter + Offset(0f, r * 0.65f), Size(r * 2.8f, r * 0.25f))
+  drawRect(Color(0xFF3B6A8A), counter + Offset(r * 0.25f, -u * 0.02f), Size(r * 2.3f, u * 0.09f))
+  drawRect(Palette.Ink, counter, Size(r * 2.8f, r * 0.9f), style = ink)
   drawCircle(Color(0xFFC0392B), u * 0.1f, Offset(c.x - r * 0.9f, c.y - r * 0.85f))
   drawCircle(Color(0xFFD9503F), u * 0.1f, Offset(c.x - r * 0.65f, c.y - r * 0.85f))
+  drawCircle(Color(0xFF8DB43A), u * 0.09f, Offset(c.x - r * 0.78f, c.y - r * 1.0f))
   drawRoundRect(Color(0xFF3D7BFF), Offset(c.x - r * 0.3f, c.y - r * 1.15f), Size(u * 0.18f, u * 0.3f), androidx.compose.ui.geometry.CornerRadius(u * 0.06f))
+  drawRect(Color(0xFFE8E2D0), Offset(c.x - r * 0.3f + u * 0.05f, c.y - r * 1.15f - u * 0.06f), Size(u * 0.08f, u * 0.07f))
   drawOval(Color(0xFFD8A048), Offset(c.x + r * 0.05f, c.y - r * 1.0f), Size(u * 0.42f, u * 0.2f))
   drawRect(Color(0xFFB0B6BC), Offset(c.x + r * 0.6f, c.y - r * 0.95f), Size(u * 0.45f, u * 0.07f))
-  // Striped scalloped awning
+  // Striped scalloped awning on the crossbeam.
   val top = c.y - r * 2.55f
   for (i in 0 until 6) {
     val x = c.x - r * 1.55f + i * r * 0.52f
-    drawRect(if (i % 2 == 0) Color(0xFFC8322A) else Color(0xFFF3E3BC), Offset(x, top), Size(r * 0.52f, r * 0.55f))
-    drawArc(if (i % 2 == 0) Color(0xFFC8322A) else Color(0xFFF3E3BC), 0f, 180f, true, Offset(x, top + r * 0.3f), Size(r * 0.52f, r * 0.5f))
+    val col = if (i % 2 == 0) Color(0xFFC8322A) else Color(0xFFF3E3BC)
+    drawRect(col, Offset(x, top), Size(r * 0.52f, r * 0.55f))
+    drawArc(col, 0f, 180f, true, Offset(x, top + r * 0.3f), Size(r * 0.52f, r * 0.5f))
+    drawArc(Palette.Ink, 0f, 180f, false, Offset(x, top + r * 0.3f), Size(r * 0.52f, r * 0.5f), style = Stroke(u * 0.02f))
   }
+  drawRect(Color(0x22000000), Offset(c.x - r * 1.55f, top + r * 0.38f), Size(r * 3.12f, r * 0.17f))
   drawRect(Palette.Ink, Offset(c.x - r * 1.55f, top), Size(r * 3.12f, r * 0.55f), style = ink)
-  // Crate beside the stall
-  val crate = Offset(c.x + r * 1.55f, c.y - r * 0.55f)
-  drawRect(Color(0xFF9A6A3A), crate, Size(r * 0.65f, r * 0.6f))
-  drawLine(LogDark, crate, crate + Offset(r * 0.65f, r * 0.6f), u * 0.04f)
-  drawRect(Palette.Ink, crate, Size(r * 0.65f, r * 0.6f), style = Stroke(u * 0.035f))
+  // Two hanging lanterns under the awning.
+  for ((k, lx) in listOf(-0.95f, 0.95f).withIndex()) {
+    val hook = Offset(c.x + r * lx, top + r * 0.8f)
+    val lamp = hook + Offset(0f, r * 0.42f)
+    val flick = 0.5f + 0.08f * sin(time * 4f + k * 2f) + 0.05f * sin(time * 11.3f + k)
+    drawGlow(lamp, u * 0.75f, Color(0xFFFFD57A), flick)
+    drawLine(Color(0xFF2E2620), hook, lamp - Offset(0f, u * 0.13f), u * 0.025f)
+    val cage = Path().apply {
+      moveTo(lamp.x - u * 0.1f, lamp.y - u * 0.09f); lineTo(lamp.x + u * 0.1f, lamp.y - u * 0.09f)
+      lineTo(lamp.x + u * 0.08f, lamp.y + u * 0.12f); lineTo(lamp.x - u * 0.08f, lamp.y + u * 0.12f); close()
+    }
+    drawPath(cage, Color(0xFFFFE08A))
+    drawLine(Color(0xFF2E2620), lamp + Offset(0f, -u * 0.09f), lamp + Offset(0f, u * 0.12f), u * 0.02f)
+    drawPath(cage, Palette.Ink, style = Stroke(u * 0.03f))
+    drawPath(Path().apply { moveTo(lamp.x - u * 0.13f, lamp.y - u * 0.09f); lineTo(lamp.x, lamp.y - u * 0.19f); lineTo(lamp.x + u * 0.13f, lamp.y - u * 0.09f); close() }, Color(0xFF2E2620))
+  }
+  // Hanging sign with a gold coin.
+  val sign = Offset(c.x + r * 1.75f, beamY + u * 0.15f)
+  drawLine(Palette.Ink, Offset(c.x + r * 1.45f, beamY + u * 0.02f), Offset(c.x + r * 2.1f, beamY + u * 0.02f), u * 0.05f)
+  drawLine(Palette.Ink, sign + Offset(-r * 0.2f, -u * 0.12f), sign + Offset(-r * 0.2f, 0f), u * 0.02f)
+  drawLine(Palette.Ink, sign + Offset(r * 0.2f, -u * 0.12f), sign + Offset(r * 0.2f, 0f), u * 0.02f)
+  drawRoundRect(Color(0xFF9A6A3A), sign + Offset(-r * 0.3f, 0f), Size(r * 0.6f, r * 0.4f), androidx.compose.ui.geometry.CornerRadius(u * 0.04f))
+  drawCircle(Palette.Gold, r * 0.1f, sign + Offset(0f, r * 0.2f))
+  drawRoundRect(Palette.Ink, sign + Offset(-r * 0.3f, 0f), Size(r * 0.6f, r * 0.4f), androidx.compose.ui.geometry.CornerRadius(u * 0.04f), style = Stroke(u * 0.03f))
+  // Stacked crates and a hooped barrel beside the counter.
+  fun crate(tl: Offset, w: Float, h: Float) {
+    drawRect(Color(0xFF9A6A3A), tl, Size(w, h))
+    drawRect(Color(0x22000000), tl + Offset(w * 0.75f, 0f), Size(w * 0.25f, h))
+    drawLine(LogDark, tl, tl + Offset(w, h), u * 0.04f)
+    drawLine(LogDark, tl + Offset(0f, h * 0.15f), tl + Offset(w, h * 0.15f), u * 0.03f)
+    drawRect(Palette.Ink, tl, Size(w, h), style = Stroke(u * 0.035f))
+  }
+  crate(Offset(c.x + r * 1.5f, c.y - r * 0.62f), r * 0.68f, r * 0.62f)
+  crate(Offset(c.x + r * 1.6f, c.y - r * 1.17f), r * 0.52f, r * 0.55f)
+  val barrel = Offset(c.x + r * 2.45f, c.y - r * 0.68f)
+  drawRoundRect(Color(0xFF8A5A30), barrel, Size(r * 0.55f, r * 0.72f), androidx.compose.ui.geometry.CornerRadius(r * 0.18f))
+  drawRect(Color(0x26000000), barrel + Offset(r * 0.38f, r * 0.05f), Size(r * 0.12f, r * 0.62f))
+  for (hy in listOf(0.16f, 0.56f)) drawLine(Color(0xFF3A3028), barrel + Offset(0f, r * hy), barrel + Offset(r * 0.55f, r * hy), u * 0.045f)
+  drawRoundRect(Palette.Ink, barrel, Size(r * 0.55f, r * 0.72f), androidx.compose.ui.geometry.CornerRadius(r * 0.18f), style = Stroke(u * 0.035f))
 }
+
 
 /** The town forge: a stone hearth with a glowing mouth, a hood and rising embers. */
 private fun DrawScope.drawForge(c: Offset, r: Float, u: Float, ink: Stroke, time: Float) {
@@ -1886,18 +2131,78 @@ private fun DrawScope.drawForge(c: Offset, r: Float, u: Float, ink: Stroke, time
   }
 }
 
-private fun DrawScope.drawWell(c: Offset, r: Float, u: Float, ink: Stroke) {
-  shadow(c, r * 1.4f)
-  drawOval(Color(0xFF8D8880), Offset(c.x - r * 1.1f, c.y - r * 1.0f), Size(r * 2.2f, r * 1.2f))
-  drawOval(Color(0xFF1E2A36), Offset(c.x - r * 0.75f, c.y - r * 0.85f), Size(r * 1.5f, r * 0.7f))
-  drawOval(Palette.Ink, Offset(c.x - r * 1.1f, c.y - r * 1.0f), Size(r * 2.2f, r * 1.2f), style = ink)
-  drawLine(LogDark, Offset(c.x - r * 0.95f, c.y - r * 0.5f), Offset(c.x - r * 0.95f, c.y - r * 2.6f), u * 0.07f)
-  drawLine(LogDark, Offset(c.x + r * 0.95f, c.y - r * 0.5f), Offset(c.x + r * 0.95f, c.y - r * 2.6f), u * 0.07f)
-  val roof = Path().apply { moveTo(c.x - r * 1.4f, c.y - r * 2.4f); lineTo(c.x, c.y - r * 3.3f); lineTo(c.x + r * 1.4f, c.y - r * 2.4f); close() }
-  drawPath(roof, Color(0xFF56606E))
+/** Session 15: the stone wishing well: a coursed, mossy drum, dark rippling water with a glinting coin, timber posts, a winch with rope and bucket, under a shingled roof. */
+private fun DrawScope.drawWell(c: Offset, r: Float, u: Float, ink: Stroke, time: Float) {
+  drawOval(Color(0x2A3A5A4A), Offset(c.x - r * 1.9f, c.y - r * 0.6f), Size(r * 3.8f, r * 1.2f))
+  shadow(c, r * 1.5f, r * 0.55f)
+  val rx = r * 1.15f
+  val ry = r * 0.42f
+  val topY = c.y - r * 1.05f
+  val botY = c.y - r * 0.15f
+  // Posts first (the back of the roof frame), then the drum in front of them.
+  for (px in listOf(-0.98f, 0.98f)) {
+    val tl = Offset(c.x + r * px - u * 0.045f, c.y - r * 2.75f)
+    drawRect(Log, tl, Size(u * 0.09f, topY - tl.y + ry * 0.4f))
+    drawRect(Palette.Ink, tl, Size(u * 0.09f, topY - tl.y + ry * 0.4f), style = Stroke(u * 0.025f))
+  }
+  // Winch log with a crank, the rope and a bucket.
+  val winchY = c.y - r * 2.25f
+  drawLine(Palette.Ink, Offset(c.x - r * 1.0f, winchY), Offset(c.x + r * 1.0f, winchY), u * 0.11f, StrokeCap.Round)
+  drawLine(Color(0xFF8A5A30), Offset(c.x - r * 1.0f, winchY), Offset(c.x + r * 1.0f, winchY), u * 0.07f, StrokeCap.Round)
+  val crankA = time * 0.8f
+  val crank = Offset(c.x + r * 1.1f, winchY)
+  drawLine(Color(0xFF3A3028), crank, crank + Offset(cos(crankA) * r * 0.32f, sin(crankA) * r * 0.32f), u * 0.035f, StrokeCap.Round)
+  val bucketY = c.y - r * 1.55f + sin(time * 1.1f) * r * 0.04f
+  drawLine(Color(0xFFD8C8A0), Offset(c.x, winchY), Offset(c.x, bucketY), u * 0.02f)
+  val bucket = Path().apply {
+    moveTo(c.x - r * 0.2f, bucketY); lineTo(c.x + r * 0.2f, bucketY); lineTo(c.x + r * 0.16f, bucketY + r * 0.34f); lineTo(c.x - r * 0.16f, bucketY + r * 0.34f); close()
+  }
+  drawPath(bucket, Color(0xFF8A5A30))
+  drawLine(Color(0xFF3A3028), Offset(c.x - r * 0.19f, bucketY + r * 0.1f), Offset(c.x + r * 0.19f, bucketY + r * 0.1f), u * 0.025f)
+  drawPath(bucket, Palette.Ink, style = Stroke(u * 0.025f))
+  // The drum: body, coursed stones, then the rim and the water.
+  val drum = Path().apply {
+    moveTo(c.x - rx, topY); lineTo(c.x - rx, botY)
+    arcTo(Rect(c.x - rx, botY - ry, c.x + rx, botY + ry), 180f, -180f, false)
+    lineTo(c.x + rx, topY); close()
+  }
+  drawPath(drum, Color(0xFF8D8880))
+  for (row in 0 until 2) {
+    val y = topY + (botY - topY) * (0.38f + 0.36f * row) + ry * 0.55f
+    drawArc(Color(0xFF6A6660), 15f, 150f, false, Offset(c.x - rx, y - ry), Size(rx * 2f, ry * 2f), style = Stroke(u * 0.025f))
+    for (k in 0 until 5) {
+      val f = -0.8f + k * 0.4f + (if (row == 1) 0.2f else 0f)
+      if (f > 0.85f) continue
+      val bx = c.x + rx * f
+      val by = y + ry * sqrt((1f - f * f).coerceAtLeast(0f))
+      drawLine(Color(0xFF6A6660), Offset(bx, by - (botY - topY) * 0.36f), Offset(bx, by), u * 0.022f)
+    }
+  }
+  drawRect(Color(0x22FFFFFF), Offset(c.x - rx * 0.85f, topY + ry * 0.4f), Size(rx * 0.25f, (botY - topY) * 0.8f))
+  drawPath(drum, Palette.Ink, style = ink)
+  drawOval(Color(0xFFA8A398), Offset(c.x - rx, topY - ry), Size(rx * 2f, ry * 2f))
+  drawOval(Color(0xFF1E2A36), Offset(c.x - rx * 0.76f, topY - ry * 0.68f), Size(rx * 1.52f, ry * 1.36f))
+  val shimmer = (time * 0.6f) % 1f
+  drawArc(Color(0x557FB8D8), 200f, 70f, false, Offset(c.x - rx * 0.5f * (0.4f + shimmer), topY - ry * 0.45f * (0.4f + shimmer)),
+    Size(rx * (0.4f + shimmer), ry * 0.9f * (0.4f + shimmer)), style = Stroke(u * 0.025f), alpha = 1f - shimmer)
+  val glint = 0.5f + 0.5f * sin(time * 3.2f)
+  drawCircle(Palette.Gold.copy(alpha = 0.6f + 0.4f * glint), u * 0.035f, Offset(c.x + rx * 0.25f, topY + ry * 0.1f))
+  drawOval(Palette.Ink, Offset(c.x - rx, topY - ry), Size(rx * 2f, ry * 2f), style = Stroke(u * 0.035f))
+  // Moss on the rim and at the foot.
+  val moss = Color(0xFF4E7A34)
+  drawOval(moss, Offset(c.x - rx * 1.02f, topY - ry * 0.2f), Size(rx * 0.45f, ry * 0.5f))
+  drawOval(Color(0xFF7AA84C), Offset(c.x - rx * 0.95f, topY - ry * 0.15f), Size(rx * 0.22f, ry * 0.22f))
+  drawOval(moss, Offset(c.x + rx * 0.45f, botY + ry * 0.35f), Size(rx * 0.5f, ry * 0.5f))
+  // Shingled gable roof over the winch.
+  val roof = Path().apply { moveTo(c.x - r * 1.5f, c.y - r * 2.55f); lineTo(c.x, c.y - r * 3.45f); lineTo(c.x + r * 1.5f, c.y - r * 2.55f); close() }
+  drawPath(roof, Color(0xFF6A4A32))
+  for (k in 1..2) {
+    val t = k / 3f
+    val y = c.y - r * 3.45f + (r * 0.9f) * t
+    drawLine(Color(0xFF4A3222), Offset(c.x - r * 1.5f * t, y), Offset(c.x + r * 1.5f * t, y), u * 0.025f)
+  }
+  drawLine(Color(0x33FFFFFF), Offset(c.x - r * 1.4f, c.y - r * 2.58f), Offset(c.x, c.y - r * 3.4f), u * 0.03f)
   drawPath(roof, Palette.Ink, style = ink)
-  drawRect(Color(0xFF8A5A30), Offset(c.x - r * 0.2f, c.y - r * 1.8f), Size(r * 0.4f, r * 0.4f))
-  drawLine(Palette.Ink, Offset(c.x, c.y - r * 2.45f), Offset(c.x, c.y - r * 1.8f), u * 0.02f)
 }
 
 /** The carved stone North Gate: posts and lintel, y-sorted so the hero passes through it. */

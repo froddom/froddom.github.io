@@ -448,9 +448,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 
-  /** Re-rolls the Rift Stone's offer at [tier]. */
+  /** Re-rolls the Rift Stone's offer at [tier], and (Session 15) remembers it as this hero's last-selected tier. */
   fun planRift(tier: Int) {
-    engine?.planRift(tier)
+    engine?.selectRiftTier(tier)
     heroVersion++
   }
 

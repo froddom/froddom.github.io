@@ -48,6 +48,9 @@ Session 14 (`Session14Test`) replaced "Hide Normal Gear" with a **Loot Filter pa
 class-base Highlight/Only, Set/Relic/currency/quest-item overrides; saved per hero) and added seven **class-flavored signature
 bases** (Sun-Scepter, Bramble-Staff, Oak-Maul, Fang-Dirk, Full Visor, Runed Circlet, Shadow Hood) with native implicits shown in
 a dedicated Implicit block above Prefixes/Suffixes.
+Session 15 (`Session15Test`) added the PoE-style **Rift Atlas** (Standard / Empowered clear boxes per tier and an Atlas Completion
+Bonus), per-hero last-selected Rift Tier memory, uncapped Rift tiers, roomier Rift chambers and 4–5-wide passages, re-inked town
+landmarks (Rift Stone obelisk, Quartermaster's stall, wishing well, cottages) and 192 / 256 px sprite downscaling (release 5.5 → 3.9 MB).
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -58,7 +61,7 @@ Package / applicationId: `com.example.froddom`.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest`
 - Compile only while iterating: `./gradlew compileDebugKotlin`
 - Debug APK: `./gradlew assembleDebug`
-- Signed release APK (R8 + resource shrinking + `isCrunchPngs`, ~5.5 MB vs ~19 MB debug; ~3.3 MB of it is the lossless WebP sprites, ~2.5 MB dex): `./gradlew assembleRelease` →
+- Signed release APK (R8 + resource shrinking + `isCrunchPngs`, ~3.9 MB vs ~19 MB debug; ~1.6 MB of it is the lossless WebP sprites (Session 15 downscale), ~2.5 MB dex): `./gradlew assembleRelease` →
   `app/build/outputs/apk/release/app-release.apk`. Signing reads `keystore/keystore.properties` (storeFile / storePassword /
   keyAlias / keyPassword) next to `keystore/froddom-release.jks`; **both are git-ignored and exist only on this machine**
   (back them up: losing the key means testers must uninstall to take a new build). Without the properties file the
@@ -436,8 +439,8 @@ app/src/main/kotlin/com/example/froddom/
   Crown (`Rifts.unlocked`). The **Rift Stone** (`NpcKind.RIFT_STONE` at `World.riftStone` (13.4, 25.2) in Oakhaven) opens
   `Modal.RIFT` (`NpcDialogs.RiftDialog`: tier −/+ from 1 to `Rifts.maxTier` = max(`RiftState.highestTier`, hunts done + 1), the
   rolled biome + 2–3 `RiftModifier`s, Reroll, Open, Empower ◆10 & Open). Plans and layouts roll on `riftRandom` (`seed * 89 + 3`).
-  `openRift` carves a `RiftGen` layout (5 × 5 grid of 12-tile cells, 9–13 chambers, 3-wide L corridors, random walk so all
-  connected) into the 64-tile Rift box at `World.RIFT_X` 446 (`World.buildRift`, `riftBiome` picks the violet-capped palettes),
+  `openRift` carves a `RiftGen` layout (5 × 5 grid of 14-tile cells (Session 15; was 12), 9–13 chambers, L corridors, random walk so all
+  connected) into the 72-tile Rift box (Session 15; was 64) at `World.RIFT_X` 446 (`World.buildRift`, `riftBiome` picks the violet-capped palettes),
   fills every chamber but the first from a fixed pool of `RIFT_POOL` 64 enemies (`Enemy.rift`; `Enemy.type` is now a var; idle
   slots are `EnemyType.RIFT_SHADE` in `Zone.SHATTERED_RIFT`): 3–5 per pack (+35% Pack Size), 22% Magic packs, 10% led by a Named
   Rare (+1 mod under Extra Champion Modifiers). Creatures use `Enemy.riftLevel` = 19 + tier (level, HP, damage and XP all key
@@ -450,7 +453,7 @@ app/src/main/kotlin/com/example/froddom/
   and shards, `Rifts.complete` (tier + 1) and a victory `RIFT_EXIT` portal (id 1) home. The entrance `RIFT_EXIT` (id 0) abandons
   it. Leaving (`leaveRift`/any teleport out) or dying collapses the Rift (`collapseRift`: pool back to dormant shades, floor loot
   and hazards cleared). Rift creatures never respawn, give no quest/ledger/hunt credit and are excluded from rests and region resets.
-  Saved as `rift=<highestTier>,<completed>`. The Elder no longer offers new Blighted Hunts (a running `hunt=` still finishes and
+  Saved as `rift=<highestTier>,<completed>` (Session 15 appends `,<lastTier>,<standard>,<empowered>`). The Elder no longer offers new Blighted Hunts (a running `hunt=` still finishes and
   pays; `QuestBadges` counts only a running hunt), his endgame lines point to the Rift Stone, and the title card shows the Rift Tier.
 - **Parody Relics** (`domain/ParodyRelic.kt`): The Stone of Gordon (ring: skill damage, crit, Gold & Shard Find, mana), Harlequin's
   Nightcap (helm: damage reduction, Max HP, cooldown reduction, mana), Wind-Up Burrito (off-hand: attack/cast speed, flat damage),
@@ -497,6 +500,39 @@ app/src/main/kotlin/com/example/froddom/
 - **Tooltips** (`ItemDetail`): "Signature base · <name>", a gold "★ <Class> base" line for the hero's own preferred bases, then an
   IMPLICIT block, then PREFIXES / SUFFIXES (`AffixType.isPrefix`, display only). Implicits never change under orbs (all
   `item.copy` the affixes only) and are scaled by Tempering (`Session14Test.implicitsSurviveEveryOrbAndTheTemper`).
+
+## Session 15: Rift Atlas, tier memory, uncapped tiers, roomier Rifts, town art, sprite downscale (`Session15Test`)
+- **`RiftState`** (`domain/Rift.kt`) gains `lastTier` (0 = never picked) and the Atlas sets `standardClears` / `empoweredClears`,
+  saved as `rift=<highest>,<completed>,<lastTier>,<standard>,<empowered>`, with the tier sets as dot-separated runs (`1-7.9.12`,
+  `RiftState.encodeTiers`/`decodeTiers`, malformed runs are skipped). A Session 13/14 save (2 fields) backfills Standard ticks
+  for every tier below its record (it must have closed them); Empowered stays empty.
+- **Last-selected tier, per hero**: `Rifts.defaultTier(h)` = `lastTier` if it is still open, else `maxTier`. Touching the Rift Stone
+  rolls that tier. `GameEngine.selectRiftTier` (the dialog's −/+, Reroll and Atlas rows via `GameViewModel.planRift`) and
+  `openRift` store it (`Rifts.select`). A bare `planRift` (an engine re-roll) does not.
+- **Uncapped tiers**: `Rifts.MAX_TIER` 999 (was 50). `complete` always opens `tier + 1`, and creatures keep levelling to
+  `MAX_MONSTER_LEVEL` 99 (19 + tier). Item level still caps at 40.
+- **Rift Atlas**: `Rifts.complete(h, tier, empowered)` ticks Standard, or only Empowered for an Empowered Rift (independent
+  boxes, so a full tick takes both runs). `RiftState.atlasComplete` = both ticked. `Rifts.atlasBonusPct` = 2% per such tier
+  (`ATLAS_BONUS_PER_TIER`, capped at `ATLAS_BONUS_CAP` 100), and `atlasQuantity` = 1 + bonus. In Rifts it multiplies creature item
+  and Magic-base drop chances, every shard drop (`atlasScaled`, never below the base) and the Guardian's orb count, plus an extra
+  Magic+ item at `qty − 1` odds.
+- **Rift Stone dialog** (`NpcDialogs.RiftDialog`): the gold **Atlas Completion Bonus** banner sits on top. At ≥ 600 dp wide the offer
+  (`RiftOffer`) and a 300 dp (280 dp under 760 dp) **Rift Atlas** column (`LazyColumn` of `RiftAtlasRow`: "T<n> · Lv", ✓ Standard
+  green, ✓ Empowered violet; the selected tier is gold-bordered; tap a row to pick it; a closing "Tier N+1 sealed" line) sit side by
+  side. Narrower screens stack them in one scroll. Under 760 dp the button reads "Empower ◆10".
+- **Roomier Rifts** (`engine/RiftGen`): `CELL` 14, `TOP` 4, chambers 8–10 × 6–9 (mean ≈ 67.5 tiles², +38% over
+  `OLD_MEAN_CHAMBER_AREA` 48.75), corridors 4–5 wide (`MIN/MAX_CORRIDOR`) or, 20% of the time (`CHOKE_CHANCE`), a 3-wide choke.
+  `RiftLayout.corridors` lists the legs. `World.RIFT_W` is 72 (the world grew 8 tiles east). Packs spread 1.3–3.4 tiles.
+- **Town art** (`WorldRenderer`): `drawRiftStone` is a two-step mossy carved plinth with a ring rune, and a bevelled monolith (lit /
+  shadowed facets, pale cap, grain, glowing shard-crack, carved face runes). Awake, 4 floating violet glyphs and 7 orbiting embers
+  pass behind and then in front of it. `drawMarketStall(…, time)`: bark-lined posts, a crossbeam, the striped awning, two flickering
+  lanterns, a weapon rack behind the counter, crates, a hooped barrel and a coin sign. `drawWell(…, time)`: a coursed mossy drum,
+  rippling water with a glinting coin, a winch, rope and bucket, and a shingled roof. Cottages get a watercolor wash, eave shade, a
+  door step and ivy. The Rift Stone's plate lifts 2.85 tiles, a row above Bramwell's, so they never overlap.
+- **Sprite downscale** (`tools/slice_sprites.py`): frames are still registered at full resolution, then each sprite's idle/action pair is
+  LANCZOS-resampled (premultiplied alpha, ringing under alpha 2 cleared, 2 px `OUT_PAD`) by one shared factor, so its longest frame
+  side is `STANDARD_PX` 192 (`BOSS_PX` 256 for `bosses_sheet`). Anchors and body heights scale with it (the renderer sizes by
+  idle body height, so nothing changes in game). `verify` flags any frame over its limit. drawable-nodpi went from 3.3 to 1.6 MB.
 
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest

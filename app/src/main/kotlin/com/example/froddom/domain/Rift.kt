@@ -57,34 +57,109 @@ data class RiftPlan(
   val itemLevel: Int get() = Rifts.itemLevel(tier)
 }
 
-/** The stored Rift progress: the highest tier opened to the hero and how many Rifts they have closed. */
-data class RiftState(val highestTier: Int = 1, val completed: Int = 0) {
-  fun encode(): String = "$highestTier,$completed"
+/**
+ * The stored Rift progress: the highest tier opened to the hero, how many Rifts they have closed, and (Session 15)
+ * the tier they last picked at the Rift Stone ([lastTier], 0 = never) plus the Rift Atlas: the tiers closed
+ * normally ([standardClears]) and while Empowered ([empoweredClears]). A tier with both boxes ticked adds
+ * [Rifts.ATLAS_BONUS_PER_TIER]% Rift loot & shard quantity.
+ */
+data class RiftState(
+  val highestTier: Int = 1,
+  val completed: Int = 0,
+  val lastTier: Int = 0,
+  val standardClears: Set<Int> = emptySet(),
+  val empoweredClears: Set<Int> = emptySet(),
+) {
+  /** Tiers with both Atlas boxes ticked. */
+  val atlasComplete: Set<Int> get() = standardClears intersect empoweredClears
+
+  /** `highest,completed,last,standard,empowered`; the tier sets are dot-separated runs such as `1-7.9`. */
+  fun encode(): String = "$highestTier,$completed,$lastTier,${encodeTiers(standardClears)},${encodeTiers(empoweredClears)}"
 
   companion object {
     fun decode(s: String?): RiftState {
       val p = s?.split(",") ?: return RiftState()
+      val highest = (p.getOrNull(0)?.toIntOrNull() ?: 1).coerceIn(1, Rifts.MAX_TIER)
+      // A Session 13/14 save (two fields) closed every tier below its record at least once: tick their Standard box.
+      val legacy = p.size < 4
       return RiftState(
-        highestTier = (p.getOrNull(0)?.toIntOrNull() ?: 1).coerceIn(1, Rifts.MAX_TIER),
+        highestTier = highest,
         completed = (p.getOrNull(1)?.toIntOrNull() ?: 0).coerceAtLeast(0),
+        lastTier = (p.getOrNull(2)?.toIntOrNull() ?: 0).coerceIn(0, Rifts.MAX_TIER),
+        standardClears = if (legacy) (1 until highest).toSet() else decodeTiers(p.getOrNull(3)),
+        empoweredClears = decodeTiers(p.getOrNull(4)),
       )
+    }
+
+    /** Sorted runs: {1,2,3,5,7,8} -> "1-3.5.7-8" (an empty set is ""). */
+    fun encodeTiers(tiers: Set<Int>): String {
+      val sorted = tiers.filter { it in 1..Rifts.MAX_TIER }.sorted()
+      val out = StringBuilder()
+      var i = 0
+      while (i < sorted.size) {
+        var j = i
+        while (j + 1 < sorted.size && sorted[j + 1] == sorted[j] + 1) j++
+        if (out.isNotEmpty()) out.append('.')
+        out.append(if (j > i) "${sorted[i]}-${sorted[j]}" else "${sorted[i]}")
+        i = j + 1
+      }
+      return out.toString()
+    }
+
+    /** The inverse of [encodeTiers]; malformed runs are skipped, never thrown on. */
+    fun decodeTiers(s: String?): Set<Int> {
+      if (s.isNullOrBlank()) return emptySet()
+      val out = sortedSetOf<Int>()
+      for (run in s.split('.')) {
+        val ends = run.split('-')
+        val a = ends.getOrNull(0)?.toIntOrNull() ?: continue
+        val b = if (ends.size > 1) ends[1].toIntOrNull() ?: continue else a
+        if (a < 1 || b < a || b > Rifts.MAX_TIER) continue
+        for (t in a..b) out += t
+      }
+      return out
     }
   }
 }
 
 object Rifts {
-  const val MAX_TIER = 50
+  /**
+   * Session 15: effectively uncapped. Every closed tier opens the next (Tier 9, 10, 11 ... 20+); creatures keep
+   * levelling up to [MAX_MONSTER_LEVEL] and the Guardian keeps growing with every tier.
+   */
+  const val MAX_TIER = 999
   const val EMPOWER_COST = 10
+  /** Session 15 Rift Atlas: +2% Rift loot & shard quantity per tier with both boxes ticked, up to +100%. */
+  const val ATLAS_BONUS_PER_TIER = 2
+  const val ATLAS_BONUS_CAP = 100
   const val MIN_MODS = 2
   const val MAX_MODS = 3
   /** Rift creatures and drops never pass these. */
-  const val MAX_MONSTER_LEVEL = 60
+  const val MAX_MONSTER_LEVEL = 99
   const val MAX_ITEM_LEVEL = 40
 
   fun unlocked(h: HeroState): Boolean = h.story.crownReforged
 
   /** Highest tier the hero may open: their own record, or one past every Blighted Hunt they finished. */
   fun maxTier(h: HeroState): Int = maxOf(h.rift.highestTier, (h.story.huntsCompleted + 1).coerceAtMost(MAX_TIER)).coerceIn(1, MAX_TIER)
+
+  /** The tier the Rift Stone offers first: the one this hero picked last, else their highest. */
+  fun defaultTier(h: HeroState): Int {
+    val max = maxTier(h)
+    return if (h.rift.lastTier in 1..max) h.rift.lastTier else max
+  }
+
+  /** [h] remembering [tier] as its last-selected Rift Tier (clamped to the opened tiers). */
+  fun select(h: HeroState, tier: Int): HeroState {
+    val t = tier.coerceIn(1, maxTier(h))
+    return if (h.rift.lastTier == t) h else h.copy(rift = h.rift.copy(lastTier = t))
+  }
+
+  /** The Atlas Completion Bonus, in percent: [ATLAS_BONUS_PER_TIER] per tier with both boxes ticked. */
+  fun atlasBonusPct(h: HeroState): Int = (h.rift.atlasComplete.size * ATLAS_BONUS_PER_TIER).coerceAtMost(ATLAS_BONUS_CAP)
+
+  /** The Atlas bonus as a quantity multiplier for Rift loot and shards (1.0 with no tier complete). */
+  fun atlasQuantity(h: HeroState): Float = 1f + atlasBonusPct(h) / 100f
 
   fun monsterLevel(tier: Int): Int = (19 + tier).coerceAtMost(MAX_MONSTER_LEVEL)
   fun itemLevel(tier: Int): Int = (19 + tier).coerceIn(20, MAX_ITEM_LEVEL)
@@ -111,7 +186,20 @@ object Rifts {
     else -> null
   }
 
-  /** A closed Rift at [tier]: the next tier opens and the tally climbs. */
-  fun complete(h: HeroState, tier: Int): HeroState =
-    h.copy(rift = RiftState(highestTier = min(MAX_TIER, maxOf(h.rift.highestTier, tier + 1)), completed = h.rift.completed + 1))
+  /**
+   * A closed Rift at [tier]: the next tier opens (always, however high: Tier 8 opens 9, 20 opens 21), the tally
+   * climbs and the tier's Atlas box ticks: Standard, or Empowered when the Rift was Empowered.
+   */
+  fun complete(h: HeroState, tier: Int, empowered: Boolean = false): HeroState {
+    val r = h.rift
+    val t = tier.coerceIn(1, MAX_TIER)
+    return h.copy(
+      rift = r.copy(
+        highestTier = min(MAX_TIER, maxOf(r.highestTier, t + 1)),
+        completed = r.completed + 1,
+        standardClears = if (empowered) r.standardClears else r.standardClears + t,
+        empoweredClears = if (empowered) r.empoweredClears + t else r.empoweredClears,
+      ),
+    )
+  }
 }

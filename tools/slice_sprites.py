@@ -22,6 +22,10 @@ character. Deterministic and Pillow-only (numpy is not needed). Pipeline per she
    <name>.png duplicates are deleted, since two files with one name would clash as one resource id.
    Its feet anchor (bottom of the body blob, x at the centroid of the body's lowest rows) is recorded
    so idle and action frames line up in game.
+5b. Session 15: once idle and action are registered (at full resolution, where it is most precise), each
+   sprite's pair is downscaled by ONE factor (so the renderer's idle-body-height scale fits both) to fit
+   STANDARD_PX (192) or, for the bosses sheet, BOSS_PX (256) with LANCZOS on premultiplied alpha, given an
+   OUT_PAD px transparent margin, and only then saved. Anchors and body heights are scaled with it.
 6. Verification: every frame must be non-empty, sized sensibly, padded on all sides, fully
    transparent at the crop border, and carry no magenta fringe (opaque pixels that still read as key).
 7. Writes app/src/main/kotlin/com/example/froddom/ui/SpriteManifest.kt (sizes + anchors + R ids).
@@ -34,7 +38,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
@@ -53,6 +57,11 @@ MIN_SATELLITE_PX = 14
 PAD = 4
 FOOT_BAND = 0.07  # lowest fraction of the body used to find the feet's x
 EXT = "webp"  # Session 11: lossless WebP drawables (was png)
+STANDARD_PX = 192  # Session 15: longest side of a standard sprite frame (hero, creature, NPC, prop)
+BOSS_PX = 256  # Session 15: longest side of a boss frame
+BOSS_SHEETS = {"bosses_sheet"}
+OUT_PAD = 2  # transparent px added round a downscaled frame (LANCZOS rings a little past the art)
+MIN_KEEP_ALPHA = 2  # alpha below this after resampling is ringing, cleared to 0
 
 
 def visible(img: Image.Image) -> Image.Image:
@@ -133,6 +142,33 @@ class Frame:
   anchor_x: float
   anchor_y: float
   body_height: int  # feet to the top of the body blob, px
+  image: Image.Image | None = field(default=None, repr=False)  # the full-resolution crop until it is saved
+  limit: int = STANDARD_PX  # longest side once downscaled
+
+
+def downscale(img: Image.Image, s: float) -> Image.Image:
+  """[img] scaled by [s] with LANCZOS on premultiplied alpha (no dark halos), ringing cleared, OUT_PAD added."""
+  w, h = max(1, round(img.width * s)), max(1, round(img.height * s))
+  small = img.convert("RGBa").resize((w, h), Image.Resampling.LANCZOS).convert("RGBA")
+  a = small.getchannel("A").point(lambda v: 0 if v < MIN_KEEP_ALPHA else v)
+  small.putalpha(a)
+  out = Image.new("RGBA", (w + 2 * OUT_PAD, h + 2 * OUT_PAD), (0, 0, 0, 0))
+  out.paste(small, (OUT_PAD, OUT_PAD))
+  return visible(out)
+
+
+def shrink_pair(idle: Frame, action: Frame) -> None:
+  """Downscales both frames of a sprite by one factor so the larger fits its limit, then saves them."""
+  limit = idle.limit - 2 * OUT_PAD
+  s = min(1.0, limit / max(idle.width, idle.height, action.width, action.height))
+  for f in (idle, action):
+    img = downscale(f.image, s)
+    f.width, f.height = img.size
+    f.anchor_x = round(f.anchor_x * s + OUT_PAD, 1)
+    f.anchor_y = round(f.anchor_y * s + OUT_PAD, 1)
+    f.body_height = max(1, round(f.body_height * s))
+    save_frame(img, f.name)
+    f.image = None
 
 
 def pixels(img: Image.Image) -> list[tuple[int, ...]]:
@@ -332,8 +368,8 @@ def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list
       if pose == "idle" and sprite.feet_x is not None:
         ax = crop.width * sprite.feet_x
       name = f"{sprite.name}_{pose}"
-      save_frame(crop, name)
-      frames.append(Frame(name, crop.width, crop.height, round(ax, 1), round(ay, 1), by1 - by0 + 1))
+      limit = BOSS_PX if path.stem in BOSS_SHEETS else STANDARD_PX
+      frames.append(Frame(name, crop.width, crop.height, round(ax, 1), round(ay, 1), by1 - by0 + 1, crop, limit))
   return frames
 
 
@@ -348,7 +384,7 @@ def register(idle: Frame, action: Frame) -> tuple[float, float]:
   put while arms, weapons and effects swing), so the body doesn't jump when the pose snaps.
   """
   def mask(f: Frame) -> Image.Image:
-    a = Image.open(OUT / f"{f.name}.{EXT}").getchannel("A")
+    a = f.image.getchannel("A")
     a = a.resize((max(1, a.width // REG_SCALE), max(1, a.height // REG_SCALE)), Image.Resampling.BOX)
     # Upper body counts double: legs and swinging props move the most between poses.
     w, h = a.size
@@ -390,6 +426,8 @@ def verify(frame: Frame) -> list[str]:
   w, h = img.size
   if w < 60 or h < 60 or w > 700 or h > 400:
     problems.append(f"odd size {w}x{h}")
+  if max(w, h) > frame.limit:
+    problems.append(f"{w}x{h} is over its {frame.limit} px limit")
   a = img.getchannel("A")
   box = a.getbbox()
   if box is None:
@@ -480,6 +518,8 @@ def main() -> int:
   frames.sort(key=lambda f: (f.name.rsplit("_", 1)[0], f.name.endswith("_action")))
   for idle, action in zip(frames[0::2], frames[1::2]):
     action.anchor_x, action.anchor_y = register(idle, action)
+  for idle, action in zip(frames[0::2], frames[1::2]):
+    shrink_pair(idle, action)
   failed = False
   for f in frames:
     problems = verify(f)

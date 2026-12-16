@@ -664,14 +664,17 @@ fun RiftDialog(vm: GameViewModel) {
   val maxTier = Rifts.maxTier(hero)
   val plan = g.riftPlan ?: return // rolled by the engine when the Rift Stone is touched
   val violet = Color(0xFFC77DFF)
-  Box(
+  BoxWithConstraints(
     Modifier.fillMaxSize().background(Color(0x99000000))
       .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
       .windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
     contentAlignment = Alignment.Center,
   ) {
+    // Session 15: the Rift Atlas sits in its own column beside the offer on landscape phones, below it otherwise.
+    val wide = maxWidth >= 600.dp
+    val compact = maxWidth < 760.dp
     Column(
-      Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF1E1A2A))
+      Modifier.widthIn(max = if (wide) 840.dp else 560.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF1E1A2A))
         .border(3.dp, violet, RoundedCornerShape(16.dp)).padding(12.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -688,60 +691,180 @@ fun RiftDialog(vm: GameViewModel) {
         Spacer(Modifier.width(8.dp))
         CloseButton(vm::closeModal)
       }
-      Spacer(Modifier.height(8.dp))
-      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          ParchmentButton("−", { vm.planRift(plan.tier - 1) }, enabled = plan.tier > 1)
-          Spacer(Modifier.width(8.dp))
-          Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-              "Rift Tier ${plan.tier}", color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp,
-              lineHeight = 20.sp, maxLines = 1, softWrap = false,
-            )
-            Text(
-              "Highest unlocked: Tier $maxTier · Monsters Lv ${plan.monsterLevel} · Loot iLvl ${plan.itemLevel}+", color = Color(0xFFCFC0E0),
-              fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-            )
+      Spacer(Modifier.height(6.dp))
+      AtlasBonusBanner(hero)
+      Spacer(Modifier.height(6.dp))
+      if (wide) {
+        Row(Modifier.weight(1f, fill = false)) {
+          Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { RiftOffer(vm, hero, plan, maxTier, violet, compact) }
+          Spacer(Modifier.width(10.dp))
+          Column(
+            Modifier.width(if (compact) 280.dp else 300.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF262034)).padding(8.dp),
+          ) {
+            RiftAtlasHeader(maxTier)
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (plan.tier - 3).coerceAtLeast(0))
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
+              items(maxTier, key = { it + 1 }) { i -> RiftAtlasRow(vm, hero, i + 1, i + 1 == plan.tier) }
+              item { RiftAtlasSealed(maxTier) }
+            }
           }
-          Spacer(Modifier.width(8.dp))
-          ParchmentButton("+", { vm.planRift(plan.tier + 1) }, enabled = plan.tier < maxTier)
         }
-        Spacer(Modifier.height(6.dp))
-        Column(
-          Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2238)).padding(horizontal = 10.dp, vertical = 6.dp),
-        ) {
-          Text(
-            plan.biome.displayName, color = violet, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
-            lineHeight = 17.sp, maxLines = 1, softWrap = false,
-          )
-          Text(
-            plan.biome.flavor, color = Color(0xFFCFC0E0), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Spacer(Modifier.height(4.dp))
-          plan.modifiers.forEach { m ->
-            Text(
-              "◆ ${m.label}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-              softWrap = false, overflow = TextOverflow.Ellipsis,
-            )
+      } else {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+          RiftOffer(vm, hero, plan, maxTier, violet, compact)
+          Spacer(Modifier.height(8.dp))
+          Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF262034)).padding(8.dp)) {
+            RiftAtlasHeader(maxTier)
+            for (t in 1..maxTier) RiftAtlasRow(vm, hero, t, t == plan.tier)
+            RiftAtlasSealed(maxTier)
           }
-          Text(
-            "Empower (◆ ${Rifts.EMPOWER_COST} shards): one more modifier, better Relic & orb odds.", color = Color(0xFFB8A8D0),
-            fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-          )
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          ParchmentButton("Reroll", { vm.planRift(plan.tier) })
-          ParchmentButton("Open Rift", { vm.openRift(false) }, primary = true, enabled = Rifts.blocker(hero, plan.tier, false) == null)
-          ParchmentButton(
-            "Empower ◆${Rifts.EMPOWER_COST} & Open", { vm.openRift(true) }, primary = true,
-            enabled = Rifts.blocker(hero, plan.tier, true) == null,
-          )
         }
       }
     }
   }
+}
+
+/** Session 15: the persistent Atlas Completion Bonus, at the top of the Rift Stone screen. */
+@Composable
+private fun AtlasBonusBanner(hero: HeroState) {
+  val done = hero.rift.atlasComplete.size
+  val pct = Rifts.atlasBonusPct(hero)
+  Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF33284A))
+      .border(1.dp, Palette.Gold.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text("✦", color = Palette.Gold, fontSize = 15.sp, maxLines = 1, softWrap = false)
+    Spacer(Modifier.width(6.dp))
+    Text(
+      "Atlas Completion Bonus: +$pct% Rift Loot & Shard Quantity", color = Palette.Gold, fontFamily = MedievalFont,
+      fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f),
+    )
+    Spacer(Modifier.width(6.dp))
+    Text(
+      "$done tier${if (done == 1) "" else "s"} complete · +${Rifts.ATLAS_BONUS_PER_TIER}% each", color = Color(0xFFCFC0E0),
+      fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+    )
+  }
+}
+
+/** The tier stepper, the rolled biome and modifiers, and the Open buttons. */
+@Composable
+private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.froddom.domain.RiftPlan, maxTier: Int, violet: Color, compact: Boolean) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    ParchmentButton("−", { vm.planRift(plan.tier - 1) }, enabled = plan.tier > 1)
+    Spacer(Modifier.width(8.dp))
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(
+        "Rift Tier ${plan.tier}", color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp,
+        lineHeight = 20.sp, maxLines = 1, softWrap = false,
+      )
+      Text(
+        "Highest unlocked: Tier $maxTier · Monsters Lv ${plan.monsterLevel} · Loot iLvl ${plan.itemLevel}+", color = Color(0xFFCFC0E0),
+        fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Spacer(Modifier.width(8.dp))
+    ParchmentButton("+", { vm.planRift(plan.tier + 1) }, enabled = plan.tier < maxTier)
+  }
+  Spacer(Modifier.height(6.dp))
+  Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2238)).padding(horizontal = 10.dp, vertical = 6.dp),
+  ) {
+    Text(
+      plan.biome.displayName, color = violet, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
+      lineHeight = 17.sp, maxLines = 1, softWrap = false,
+    )
+    Text(
+      plan.biome.flavor, color = Color(0xFFCFC0E0), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(Modifier.height(4.dp))
+    plan.modifiers.forEach { m ->
+      Text(
+        "◆ ${m.label}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Text(
+      "Empower (◆ ${Rifts.EMPOWER_COST} shards): one more modifier, better Relic & orb odds.", color = Color(0xFFB8A8D0),
+      fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
+  }
+  Spacer(Modifier.height(8.dp))
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ParchmentButton("Reroll", { vm.planRift(plan.tier) })
+    ParchmentButton("Open Rift", { vm.openRift(false) }, primary = true, enabled = Rifts.blocker(hero, plan.tier, false) == null)
+    ParchmentButton(
+      if (compact) "Empower ◆${Rifts.EMPOWER_COST}" else "Empower ◆${Rifts.EMPOWER_COST} & Open", { vm.openRift(true) }, primary = true,
+      enabled = Rifts.blocker(hero, plan.tier, true) == null,
+    )
+  }
+}
+
+@Composable
+private fun RiftAtlasHeader(maxTier: Int) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(
+      "Rift Atlas", color = Color(0xFFE6C8FF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
+      lineHeight = 17.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
+    )
+    Text("$maxTier open · tap to pick", color = Color(0xFFB8A8D0), fontSize = 10.sp, maxLines = 1, softWrap = false)
+  }
+  Spacer(Modifier.height(4.dp))
+}
+
+/** One Atlas tier: its number and level, and the Standard / Empowered clear boxes. Tapping it picks the tier. */
+@Composable
+private fun RiftAtlasRow(vm: GameViewModel, hero: HeroState, tier: Int, selected: Boolean) {
+  val std = tier in hero.rift.standardClears
+  val emp = tier in hero.rift.empoweredClears
+  val both = std && emp
+  Row(
+    Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(8.dp))
+      .background(if (selected) Color(0xFF4A3A66) else Color(0xFF2E2640))
+      .then(if (selected) Modifier.border(1.dp, Palette.Gold, RoundedCornerShape(8.dp)) else Modifier)
+      .clickable { vm.planRift(tier) }.padding(horizontal = 8.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      "T$tier", color = if (both) Palette.Gold else Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black,
+      fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(38.dp),
+    )
+    Text(
+      "Lv ${Rifts.monsterLevel(tier)}", color = Color(0xFFB8A8D0), fontSize = 10.sp, maxLines = 1, softWrap = false,
+      modifier = Modifier.width(36.dp),
+    )
+    Spacer(Modifier.weight(1f))
+    AtlasTick(std, "Standard", Color(0xFF8FD46A))
+    Spacer(Modifier.width(8.dp))
+    AtlasTick(emp, "Empowered", Color(0xFFC77DFF))
+  }
+}
+
+/** A tick box: [ticked] fills it with [color] and a check mark. */
+@Composable
+private fun AtlasTick(ticked: Boolean, label: String, color: Color) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(
+      Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).background(if (ticked) color else Color(0xFF1A1624))
+        .border(1.5.dp, if (ticked) color else Color(0xFF6A5A80), RoundedCornerShape(3.dp)),
+      contentAlignment = Alignment.Center,
+    ) {
+      if (ticked) Text("✓", color = Color(0xFF1A1208), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    }
+    Spacer(Modifier.width(4.dp))
+    Text(label, color = if (ticked) color else Color(0xFF9A8AB0), fontSize = 10.sp, maxLines = 1, softWrap = false)
+  }
+}
+
+@Composable
+private fun RiftAtlasSealed(maxTier: Int) {
+  Text(
+    "Tier ${maxTier + 1} sealed: close Tier $maxTier to open it.", color = Color(0xFF8A7AA0), fontSize = 10.sp, lineHeight = 12.sp,
+    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+  )
 }
 
 /** The Ancient Waystone menu: every waystone (town + region entrances), with Travel for attuned ones and where you stand marked. */

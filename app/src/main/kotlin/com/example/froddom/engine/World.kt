@@ -1164,11 +1164,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val HIGHROAD_W = 64f
     const val WORKS_X = 324f
     const val COURT_X = 354f
-    /** Session 13: the Abbey Causeway, and the Shattered Crown Rift box east of it (64 × 80 tiles). */
+    /** Session 13: the Abbey Causeway, and the Shattered Crown Rift box east of it (Session 15: 72 × 80 tiles, was 64). */
     const val CAUSEWAY_X = 386f
     const val CAUSEWAY_W = 56f
     const val RIFT_X = 446f
-    const val RIFT_W = 64f
+    const val RIFT_W = 72f
     /** Session 8: world height, doubled from 40 for the southern wings. */
     const val WORLD_H = 80f
 

@@ -807,7 +807,8 @@ class GameEngine(
         }
         NpcKind.ABBEY_POSTERN -> enterPostern()
         NpcKind.RIFT_STONE -> if (Rifts.unlocked(hero)) {
-          if (riftPlan == null) planRift(Rifts.maxTier(hero))
+          // Session 15: the stone opens on the tier this hero picked last (or their highest).
+          if (riftPlan == null) planRift(Rifts.defaultTier(hero))
           events += GameEvent.OpenNpc(NpcKind.RIFT_STONE)
         } else {
           events += GameEvent.Toast("The Rift Stone is cold and dark. Reforge the Sun-Seed Crown at Garrick's forge to wake it.")
@@ -1356,6 +1357,13 @@ class GameEngine(
   /** Rolls a fresh offer at [tier] (clamped to the tiers the hero has opened). */
   fun planRift(tier: Int): RiftPlan = Rifts.roll(tier.coerceIn(1, Rifts.maxTier(hero)), riftRandom).also { riftPlan = it }
 
+  /** Session 15: the player picked [tier] at the Rift Stone: roll it and remember it on the hero (saved per character). */
+  fun selectRiftTier(tier: Int): RiftPlan {
+    val plan = planRift(tier)
+    setHero(Rifts.select(hero, plan.tier))
+    return plan
+  }
+
   fun nearRiftStone(): Boolean = world.riftStone.dist(pos) < TALK_RADIUS + 0.3f
 
   /**
@@ -1368,13 +1376,14 @@ class GameEngine(
       events += GameEvent.Toast("Stand by the Rift Stone in Oakhaven Watch to open a Rift.")
       return false
     }
-    val offer = riftPlan ?: planRift(Rifts.maxTier(hero))
+    val offer = riftPlan ?: planRift(Rifts.defaultTier(hero))
     Rifts.blocker(hero, offer.tier, empower)?.let { events += GameEvent.Toast(it); return false }
     var plan = offer
     if (empower) {
       plan = Rifts.empower(plan, riftRandom)
       setHero(hero.copy(forgeShards = hero.forgeShards - Rifts.EMPOWER_COST))
     }
+    setHero(Rifts.select(hero, plan.tier))
     val layout = RiftGen.generate(plan.seed, World.RIFT_X.toInt())
     world.buildRift(layout.rooms, plan.biome)
     val goal = spawnRiftPacks(plan, layout)
@@ -1434,7 +1443,7 @@ class GameEngine(
         if (next >= pool.size) break
         val e = pool[next++]
         e.type = types[riftRandom.nextInt(types.size)]
-        val off = if (i == 0) Vec2.ZERO else Vec2.fromAngle(riftRandom.nextFloat() * 2f * PI.toFloat(), 1.2f + riftRandom.nextFloat() * 1.6f)
+        val off = if (i == 0) Vec2.ZERO else Vec2.fromAngle(riftRandom.nextFloat() * 2f * PI.toFloat(), 1.3f + riftRandom.nextFloat() * 2.1f)
         val spot = c + Vec2(off.x.coerceIn(-(room[2] - room[0]) / 2f + 1f, (room[2] - room[0]) / 2f - 1f), off.y.coerceIn(-(room[3] - room[1]) / 2f + 1f, (room[3] - room[1]) / 2f - 1f))
         e.home = world.resolve(spot, e.type.radius)
         e.riftLevel = plan.monsterLevel
@@ -1508,7 +1517,7 @@ class GameEngine(
       r.guardianSlain = true
       dismissMinions(EnemyType.VANE_SHADOW)
       dropGuardianLoot(e, r, mf)
-      setHero(Rifts.complete(hero, r.plan.tier))
+      setHero(Rifts.complete(hero, r.plan.tier, r.plan.empowered))
       world.setRiftExits(r.layout.entrance + Vec2(-1.8f, 0f), world.resolve(e.pos + Vec2(0f, 1.4f), 0.6f))
       events += GameEvent.BossSlain(e.type)
       events += GameEvent.Banner("Rift Tier ${r.plan.tier} closed!", "Rift Tier ${Rifts.maxTier(hero)} is open · a portal home shimmers")
@@ -1516,6 +1525,7 @@ class GameEngine(
     }
     r.points += e.riftPoints
     val itemLvl = (ilvl - 1 + random.nextInt(3)).coerceIn(Rifts.itemLevel(1), Rifts.MAX_ITEM_LEVEL)
+    val qty = Rifts.atlasQuantity(hero)
     when (e.rank) {
       MonsterRank.RARE -> {
         repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { riftOrb(r, e.pos + Vec2(-0.5f + it, -0.5f)) }
@@ -1526,18 +1536,21 @@ class GameEngine(
       }
       MonsterRank.MAGIC -> {
         if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) riftOrb(r, e.pos + Vec2(0.5f, -0.3f))
-        if (random.nextFloat() < MAGIC_BASE_CHANCE) dropItem(loot.rollBase(itemLvl), e.pos + Vec2(-0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_BASE_CHANCE * qty) dropItem(loot.rollBase(itemLvl), e.pos + Vec2(-0.5f, -0.3f))
       }
       MonsterRank.NORMAL -> {
-        if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * RIFT_DROP_BONUS) {
+        if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * RIFT_DROP_BONUS * qty) {
           dropItem(loot.roll(itemLevel = itemLvl, magicFind = mf), e.pos)
         }
         if (random.nextFloat() < RIFT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) riftOrb(r, e.pos + Vec2(0.3f, -0.4f))
       }
     }
     if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
-    if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(1 + e.level / 6 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
+    if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(atlasScaled(1 + e.level / 6 + random.nextInt(3), qty), e.pos + Vec2(-0.4f, 0.3f))
   }
+
+  /** [n] scaled by the Atlas quantity [qty] (Session 15), rounded, never below [n]. */
+  private fun atlasScaled(n: Int, qty: Float): Int = (n * qty).roundToInt().coerceAtLeast(n)
 
   /** A Rift orb: a plain weighted orb, or in an Empowered Rift half the time one of the boosted endgame orbs. */
   private fun riftOrb(r: RiftRun, at: Vec2) {
@@ -1553,6 +1566,7 @@ class GameEngine(
     val ilvl = r.plan.itemLevel
     val emp = r.plan.empowered
     val at = e.pos
+    val qty = Rifts.atlasQuantity(hero)
     dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(-0.8f, 0.2f))
     dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0.8f, 0.3f))
     if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
@@ -1560,13 +1574,15 @@ class GameEngine(
       dropItem(loot.parodyRelic(ParodyRelic.entries[random.nextInt(ParodyRelic.entries.size)], ilvl), at + Vec2(-1.2f, -0.6f))
     }
     if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(ilvl), at + Vec2(1.2f, -0.6f))
-    val orbs = (2 + r.plan.tier / 3).coerceAtMost(6) + (if (emp) 1 else 0)
+    // Session 15 Atlas bonus: its share of an extra Magic+ item (a full one past +100%), more orbs and shards.
+    if (random.nextFloat() < qty - 1f) dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0f, 1.9f))
+    val orbs = atlasScaled((2 + r.plan.tier / 3).coerceAtMost(6) + (if (emp) 1 else 0), qty)
     repeat(orbs) { dropOrb(OrbCrafting.boostedOrb(loot), at + Vec2(-1.5f + it * 0.6f, 1.4f)) }
     if (random.nextFloat() < GUARDIAN_MOONSTONE + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.MOONSTONE, at + Vec2(1.5f, 1.0f))
     if (random.nextFloat() < GUARDIAN_CHAOS + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.CHAOS, at + Vec2(1.8f, 0.2f))
     if (random.nextFloat() < GUARDIAN_EXALT + (if (emp) EMPOWER_ORB_BONUS / 2f else 0f)) dropOrb(CraftOrb.EXALT, at + Vec2(-1.8f, 0.2f))
     dropGold(e.level * 14 + random.nextInt(e.level * 8), at + Vec2(0f, 1.0f))
-    dropShards(6 + r.plan.tier * 2 + random.nextInt(6), at + Vec2(0.5f, -0.4f))
+    dropShards(atlasScaled(6 + r.plan.tier * 2 + random.nextInt(6), qty), at + Vec2(0.5f, -0.4f))
   }
 
   /**
