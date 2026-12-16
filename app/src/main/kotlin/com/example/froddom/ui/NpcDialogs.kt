@@ -50,6 +50,8 @@ import com.example.froddom.domain.CausewayQuestState
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.BagSelection
 import com.example.froddom.domain.Chronicle
+import com.example.froddom.domain.ElderAction
+import com.example.froddom.domain.ElderDesk
 import com.example.froddom.domain.CrownShard
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
@@ -102,12 +104,12 @@ fun ElderDialog(vm: GameViewModel) {
   var board by remember { mutableStateOf(false) }
   Box(
     Modifier.fillMaxSize().background(Color(0x99000000))
-      .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+      .modalScrim(vm::closeModal)
       .windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
     contentAlignment = Alignment.BottomCenter,
   ) {
     Row(
-      Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.Parchment)
+      Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).swallowTaps().background(Palette.Parchment)
         .border(3.dp, Palette.Ink, RoundedCornerShape(16.dp)).padding(12.dp),
       verticalAlignment = Alignment.Top,
     ) {
@@ -136,39 +138,23 @@ fun ElderDialog(vm: GameViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          val a = hero.abbeyQuest
           ParchmentButton(if (board) "◂ Story" else boardLabel(hero, QuestGiver.ELDER, "Errands"), { board = !board })
-          if (!board) when {
-            q.stage == QuestStage.NOT_STARTED ->
-              ParchmentButton("Accept: ${QuestState.TITLE}", { vm.acceptQuest(); vm.closeModal() }, primary = true)
-            q.stage == QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in quest", { vm.turnInQuest(); vm.closeModal() }, primary = true)
-            // Session 13: the Abbey Causeway bridge quest comes before the Abbey (which is offered once it is taken).
-            hero.causewayQuest.stage == QuestStage.READY_TO_TURN_IN ->
-              ParchmentButton("Turn in: ${CausewayQuestState.TITLE}", { vm.turnInCausewayQuest(); vm.closeModal() }, primary = true)
-            q.stage == QuestStage.COMPLETE && hero.causewayQuest.stage == QuestStage.NOT_STARTED && a.stage == QuestStage.NOT_STARTED ->
-              ParchmentButton("Accept: ${CausewayQuestState.TITLE}", { vm.acceptCausewayQuest(); vm.closeModal() }, primary = true)
-            q.stage == QuestStage.COMPLETE && a.stage == QuestStage.NOT_STARTED ->
-              ParchmentButton("Accept: ${AbbeyQuestState.TITLE}", { vm.acceptAbbeyQuest(); vm.closeModal() }, primary = true)
-            a.stage == QuestStage.READY_TO_TURN_IN ->
-              ParchmentButton("Turn in: ${AbbeyQuestState.TITLE}", { vm.turnInAbbeyQuest(); vm.closeModal() }, primary = true)
-            hero.highroadQuest.stage == QuestStage.COMPLETE -> {
-              // Session 13: the Shattered Crown Rifts (at the Rift Stone) replace new Blighted Hunts; a hunt an old
-              // save already runs can still be finished and claimed here.
-              val hunt = hero.story.hunt
-              if (hunt != null && hunt.complete) {
-                ParchmentButton("Claim the hunt's bounty", { vm.turnInHunt(); vm.closeModal() }, primary = true)
-              }
+          // Session 16: the dialog stays open after Accept / Turn In and re-reads the next offer from the hero.
+          val offer = if (board) null else ElderDesk.offer(hero)
+          if (offer != null) {
+            val rq = offer.region
+            val pick: Pair<String, () -> Unit> = when (offer.action) {
+              ElderAction.ACCEPT_BRIAR -> "Accept: ${QuestState.TITLE}" to vm::acceptQuest
+              ElderAction.TURN_IN_BRIAR -> "Turn in quest" to vm::turnInQuest
+              ElderAction.TURN_IN_CAUSEWAY -> "Turn in: ${CausewayQuestState.TITLE}" to vm::turnInCausewayQuest
+              ElderAction.ACCEPT_CAUSEWAY -> "Accept: ${CausewayQuestState.TITLE}" to vm::acceptCausewayQuest
+              ElderAction.ACCEPT_ABBEY -> "Accept: ${AbbeyQuestState.TITLE}" to vm::acceptAbbeyQuest
+              ElderAction.TURN_IN_ABBEY -> "Turn in: ${AbbeyQuestState.TITLE}" to vm::turnInAbbeyQuest
+              ElderAction.CLAIM_HUNT -> "Claim the hunt's bounty" to vm::turnInHunt
+              ElderAction.ACCEPT_REGION -> "Accept: ${rq!!.title}" to { vm.acceptRegionQuest(rq) }
+              ElderAction.TURN_IN_REGION -> "Turn in: ${rq!!.title}" to { vm.turnInRegionQuest(rq) }
             }
-            else -> RegionQuest.entries.firstOrNull { rq ->
-              val st = hero.regionQuest(rq).stage
-              st == QuestStage.READY_TO_TURN_IN || (st == QuestStage.NOT_STARTED && hero.regionQuestOffered(rq))
-            }?.let { rq ->
-              if (hero.regionQuest(rq).stage == QuestStage.READY_TO_TURN_IN) {
-                ParchmentButton("Turn in: ${rq.title}", { vm.turnInRegionQuest(rq); vm.closeModal() }, primary = true)
-              } else {
-                ParchmentButton("Accept: ${rq.title}", { vm.acceptRegionQuest(rq); vm.closeModal() }, primary = true)
-              }
-            }
+            ParchmentButton(pick.first, { pick.second() }, primary = true)
           }
           ParchmentButton("Farewell", vm::closeModal)
         }
@@ -189,7 +175,7 @@ fun MerchantDialog(vm: GameViewModel) {
   val hero = g.hero
   var pick by remember { mutableStateOf<ShopPick?>(null) }
   var board by remember { mutableStateOf(false) }
-  ModalFrame {
+  ModalFrame(onDismiss = vm::closeModal) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       NpcPortrait(NpcKind.QUARTERMASTER, Modifier.size(40.dp))
       Spacer(Modifier.width(8.dp))
@@ -433,7 +419,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
   val jobsTab = tab == ForgeTab.QUESTS
   val selected = selectedId?.let { hero.findItem(it) }
   val worn = selected != null && hero.bag.none { it.id == selected.id }
-  ModalFrame {
+  ModalFrame(onDismiss = vm::closeModal) {
     DialogHeader(
       NpcKind.BLACKSMITH, "Master Forge-Badger Garrick", "\"Bring me shards and coin, ${hero.profile.name}, and I'll make that gear sing.\"",
       hero, vm::closeModal,
@@ -666,7 +652,7 @@ fun RiftDialog(vm: GameViewModel) {
   val violet = Color(0xFFC77DFF)
   BoxWithConstraints(
     Modifier.fillMaxSize().background(Color(0x99000000))
-      .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+      .modalScrim(vm::closeModal)
       .windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
     contentAlignment = Alignment.Center,
   ) {
@@ -674,7 +660,7 @@ fun RiftDialog(vm: GameViewModel) {
     val wide = maxWidth >= 600.dp
     val compact = maxWidth < 760.dp
     Column(
-      Modifier.widthIn(max = if (wide) 840.dp else 560.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF1E1A2A))
+      Modifier.widthIn(max = if (wide) 840.dp else 560.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).swallowTaps().background(Color(0xFF1E1A2A))
         .border(3.dp, violet, RoundedCornerShape(16.dp)).padding(12.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -876,12 +862,12 @@ fun WaystoneDialog(vm: GameViewModel) {
   val here = Waystone.entries.minByOrNull { g.world.waystonePos(it).dist(g.pos) }
   Box(
     Modifier.fillMaxSize().background(Color(0x99000000))
-      .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+      .modalScrim(vm::closeModal)
       .windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
     contentAlignment = Alignment.Center,
   ) {
     Column(
-      Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF1E2A30))
+      Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).swallowTaps().background(Color(0xFF1E2A30))
         .border(3.dp, Color(0xFF5FE8FF), RoundedCornerShape(16.dp)).padding(12.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {

@@ -43,6 +43,9 @@ import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Stats
 import com.example.froddom.domain.Waystone
 import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -929,7 +932,7 @@ class GameEngine(
    * Only while it is open and the hero stands beside it.
    */
   fun takeTownPortal(lair: Lair): Boolean {
-    if (heroDead || !world.townPortalOpen(lair) || world.lair(lair).townPortal.dist(pos) > TALK_RADIUS + 0.3f) return false
+    if (heroDead || !world.townPortalOpen(lair) || world.townPortalPos(lair).dist(pos) > TALK_RADIUS + 0.3f) return false
     teleport(world.waystoneArrival(Waystone.OAKHAVEN))
     events += GameEvent.Toast("The Golden Town Portal carries you home to Oakhaven Watch.")
     return true
@@ -1518,7 +1521,7 @@ class GameEngine(
       dismissMinions(EnemyType.VANE_SHADOW)
       dropGuardianLoot(e, r, mf)
       setHero(Rifts.complete(hero, r.plan.tier, r.plan.empowered))
-      world.setRiftExits(r.layout.entrance + Vec2(-1.8f, 0f), world.resolve(e.pos + Vec2(0f, 1.4f), 0.6f))
+      world.setRiftExits(r.layout.entrance + Vec2(-1.8f, 0f), portalSpot(e.pos))
       events += GameEvent.BossSlain(e.type)
       events += GameEvent.Banner("Rift Tier ${r.plan.tier} closed!", "Rift Tier ${Rifts.maxTier(hero)} is open · a portal home shimmers")
       return
@@ -2057,7 +2060,6 @@ class GameEngine(
     e.pendingAttack = null
     e.respawnTimer = respawnDelay(e)
     if (e.type == EnemyType.INQUISITOR_VANE) dismissMinions(EnemyType.VANE_SHADOW)
-    if (e.type.isBoss && !e.rift) Lair.entries.firstOrNull { it.bossType == e.type }?.let { world.setTownPortal(it, true) }
     effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, e.type.radius * 2f, 0.5f)
     val xp = killXp(e)
     float("+$xp XP", e.pos + Vec2(0f, -1.2f), FloatKind.XP, 1.3f)
@@ -2126,6 +2128,7 @@ class GameEngine(
         repeat(OrbCrafting.scaledCount(loot, 3, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.4f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.2f, -0.4f))
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(e.type.level), e.pos + Vec2(-1.2f, -0.4f))
+        openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
       }
       e.type.isBoss -> {
@@ -2135,6 +2138,7 @@ class GameEngine(
         repeat(OrbCrafting.scaledCount(loot, 2, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, 1.3f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.1f, -0.4f))
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(BOSS_ITEM_LEVEL), e.pos + Vec2(-1.1f, -0.4f))
+        openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
       }
       else -> {
@@ -2153,6 +2157,46 @@ class GameEngine(
         if (!e.isChampion && random.nextFloat() < SET_CHANCE) dropItem(loot.rollSetItem(lootLevel(e.type, random)), e.pos + Vec2(-0.3f, -0.4f))
       }
     }
+  }
+
+  /** Session 16: a slain lair boss opens its Golden Town Portal at [portalSpot], clear of the loot it just dropped. */
+  private fun openBossTownPortal(e: Enemy) {
+    val lair = Lair.entries.firstOrNull { it.bossType == e.type } ?: return
+    val layout = world.lair(lair)
+    world.setTownPortal(lair, true, portalSpot(e.pos) { layout.inArena(it) })
+  }
+
+  /**
+   * Session 16: where a return portal opens after a boss or Rift Guardian dies at [death]: [PORTAL_OFFSET] tiles away
+   * (stepping out to [PORTAL_MAX_OFFSET] if needed), on open floor in the same zone, in sight of the death spot, and at
+   * least [PORTAL_LOOT_CLEARANCE] from every item, coin, shard and orb on the ground, so no spot within pickup reach of
+   * a drop is also within talking reach of the portal (tapping Loot never warps the hero home). The first ring angle
+   * points away from the hero, so the loot lies between them and the portal. Falls back to the clearest candidate.
+   */
+  internal fun portalSpot(death: Vec2, extra: (Vec2) -> Boolean = { true }): Vec2 {
+    val zone = world.zoneAt(death)
+    val away = death - pos
+    val start = if (away.length > 1e-3f) atan2(away.y, away.x) else 0f
+    val nearDrops = drops.filter { it.pos.dist(death) < PORTAL_MAX_OFFSET + PORTAL_LOOT_CLEARANCE }.map { it.pos }
+    fun clearance(c: Vec2) = nearDrops.minOfOrNull { it.dist(c) } ?: Float.MAX_VALUE
+    var best: Vec2? = null
+    var bestClear = -1f
+    var r = PORTAL_OFFSET
+    while (r <= PORTAL_MAX_OFFSET + 1e-3f) {
+      for (i in 0 until PORTAL_ANGLES) {
+        // Alternate either side of the "away" direction: 0, +1, −1, +2, −2 ... steps.
+        val k = (i + 1) / 2 * (if (i % 2 == 0) 1 else -1)
+        val a = start + k * (2f * PI.toFloat() / PORTAL_ANGLES)
+        val c = death + Vec2(cos(a), sin(a)) * r
+        if (world.isSolidAt(c) || world.zoneAt(c) != zone || !extra(c)) continue
+        if (world.resolve(c, PORTAL_BODY).dist(c) > 0.05f || !world.lineOfSight(death, c)) continue
+        val clear = clearance(c)
+        if (clear >= PORTAL_LOOT_CLEARANCE) return c
+        if (clear > bestClear) { best = c; bestClear = clear }
+      }
+      r += 0.5f
+    }
+    return best ?: world.resolve(death + Vec2(0f, 1.4f), PORTAL_BODY)
   }
 
   /**
@@ -2810,6 +2854,13 @@ class GameEngine(
     const val MAGNET_RADIUS = 3.6f
     const val MAGNET_SPEED = 7f
     const val TALK_RADIUS = 2.4f
+    /** Session 16: return portals open this far from a slain boss / Rift Guardian ([portalSpot]). */
+    const val PORTAL_OFFSET = 4f
+    const val PORTAL_MAX_OFFSET = 6.5f
+    /** No spot within [PICKUP_RADIUS] of a drop may be within [TALK_RADIUS] of the portal. */
+    const val PORTAL_LOOT_CLEARANCE = PICKUP_RADIUS + TALK_RADIUS
+    const val PORTAL_ANGLES = 16
+    const val PORTAL_BODY = 0.6f
     const val CAMPFIRE_RADIUS = 3.5f
     const val RESPAWN_DELAY = 3f
     /** Session 10: off, so only bosses respawn on a timer (see [respawnDelay]). */

@@ -51,6 +51,8 @@ a dedicated Implicit block above Prefixes/Suffixes.
 Session 15 (`Session15Test`) added the PoE-style **Rift Atlas** (Standard / Empowered clear boxes per tier and an Atlas Completion
 Bonus), per-hero last-selected Rift Tier memory, uncapped Rift tiers, roomier Rift chambers and 4–5-wide passages, re-inked town
 landmarks (Rift Stone obelisk, Quartermaster's stall, wishing well, cottages) and 192 / 256 px sprite downscaling (release 5.5 → 3.9 MB).
+Session 16 (`Session16Test`) polished town UX from playtesting: tapping the dimmed backdrop closes the town dialogs, the Elder's
+dialog stays open across Accept / Turn In, and boss / Rift Guardian return portals open 4+ tiles away, clear of the loot.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -89,7 +91,8 @@ app/src/main/kotlin/com/example/froddom/
             ActPacing (Session 11: each Act's creature-level band),
             QuestLedger (Session 12: lifetime tallies + main-quest accept helpers, QuestBadge/QuestBadges),
             Rift (Session 13: RiftBiome/RiftModifier/RiftPlan/RiftState + Rifts rules), ParodyRelic (Session 13),
-            LootFilter (Session 14: LootFilter/MinRarity/SlotGroup/ClassBaseMode + ClassBases)
+            LootFilter (Session 14: LootFilter/MinRarity/SlotGroup/ClassBaseMode + ClassBases),
+            ElderDesk (Session 16: the Elder's next main-quest offer, ElderAction/ElderOffer)
   engine/   pure Kotlin real-time simulation: Vec2, World (map, collisions, zones, lairs, NPCs, spawns),
             Entities (enemies, projectiles, hex fields, hazards, FX, floating text, loot drops), Champions
             (MonsterRank/MonsterMod, pack + rare rolls, rare names), CombatEngine (pure maths),
@@ -533,6 +536,24 @@ app/src/main/kotlin/com/example/froddom/
   LANCZOS-resampled (premultiplied alpha, ringing under alpha 2 cleared, 2 px `OUT_PAD`) by one shared factor, so its longest frame
   side is `STANDARD_PX` 192 (`BOSS_PX` 256 for `bosses_sheet`). Anchors and body heights scale with it (the renderer sizes by
   idle body height, so nothing changes in game). `verify` flags any frame over its limit. drawable-nodpi went from 3.3 to 1.6 MB.
+
+## Session 16: town-dialog UX polish, portals clear of loot (`Session16Test`)
+- **Backdrop dismiss** (`ui/HeroDrawer.kt`): `Modifier.modalScrim(onDismiss)` on a modal's dimmed backdrop always swallows touches;
+  given `onDismiss`, a tap that lands on the backdrop itself closes the modal (`detectTapGestures`). The card wears
+  `Modifier.swallowTaps()` so taps on its blank areas never fall through. The Elder, Waystone and Rift Stone dialogs use it, and
+  `ModalFrame(onDismiss = vm::closeModal)` for Bramwell and Garrick (near-full-screen, so only the inset margin dismisses). The
+  Stash, Hero drawer and Loot Filter keep the old swallow-only scrim. Farewell / ✕ buttons are unchanged.
+- **Dialogs stay open on quest actions**: the Elder's primary button reads `domain/ElderDesk.offer(hero)` (same Briar → Causeway →
+  Abbey → Foundry → Highroad → hunt-bounty order as before) and no longer calls `closeModal()`, so after Accept / Turn In the
+  dialog recomposes in place (via `heroVersion`) with the next offer. Side-quest boards (Errands / Bounties / 📜) already stayed open.
+  Never add `closeModal()` to a quest button; the ViewModel only changes the modal on `GameEvent.OpenNpc` and explicit closes.
+- **Return portals clear of loot** (`GameEngine.portalSpot(death, extra)`): after a lair boss's or Rift Guardian's drops are placed,
+  the Golden Town Portal (`openBossTownPortal`, kept per lair in `World.townPortalPos`; `setTownPortal(l, open, at)`, forgotten when
+  closed so `LairLayout.townPortal` is only the fallback) and the Rift victory `RIFT_EXIT` open `PORTAL_OFFSET` 4 tiles from the
+  death spot, stepping out 0.5 at a time to `PORTAL_MAX_OFFSET` 6.5 over `PORTAL_ANGLES` 16 directions (first pointing away from
+  the hero): open floor in the same zone (lairs: `inArena`), a 0.6-radius body fits, line of sight to the death spot, and at least
+  `PORTAL_LOOT_CLEARANCE` (`PICKUP_RADIUS` + `TALK_RADIUS` = 4.0) from every ground drop, so no spot within pickup reach of a drop
+  is in talking reach of the portal. Falls back to the clearest candidate, then the old spot.
 
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest

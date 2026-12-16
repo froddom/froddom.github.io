@@ -252,10 +252,16 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   // ---- Golden Town Portals (Session 6): open in a lair's arena from the boss's death until it returns ----
   private val townPortals = mutableSetOf<Lair>()
+  /** Session 16: where each open portal stands (offset from the boss's death spot and its loot); else the layout's spot. */
+  private val townPortalSpots = mutableMapOf<Lair, Vec2>()
   fun townPortalOpen(l: Lair) = l in townPortals
-  fun setTownPortal(l: Lair, open: Boolean) {
+  fun townPortalPos(l: Lair): Vec2 = townPortalSpots[l] ?: lair(l).townPortal
+  fun setTownPortal(l: Lair, open: Boolean, at: Vec2? = null) {
+    val moved = open && at != null && townPortalSpots[l] != at
+    if (open && at != null) townPortalSpots[l] = at
+    if (!open) townPortalSpots.remove(l)
     val changed = if (open) townPortals.add(l) else townPortals.remove(l)
-    if (changed) rebuildNpcs()
+    if (changed || moved) rebuildNpcs()
   }
 
   /** Fixed NPCs, the dressing's chests and shrines, open Town Portals and the Rift's portals. */
@@ -290,7 +296,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     rebuildNpcs()
   }
   private fun townPortalNpcs(): List<Npc> =
-    Lair.entries.filter { it in townPortals }.map { Npc(NpcKind.TOWN_PORTAL, lair(it).townPortal, it.ordinal) }
+    Lair.entries.filter { it in townPortals }.map { Npc(NpcKind.TOWN_PORTAL, townPortalPos(it), it.ordinal) }
   /** The lair whose gate covers tile ([ix], [iy]), if any. */
   fun gateAt(ix: Int, iy: Int): Lair? = Lair.entries.firstOrNull { lair(it).isGateTile(ix, iy) }
 

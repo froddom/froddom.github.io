@@ -85,9 +85,12 @@ class Session6Test {
     assertFalse("the seal crumbles", g.world.isSealed(Lair.ROOT_DEN))
     assertTrue(g.world.townPortalOpen(Lair.ROOT_DEN))
     val tp = g.world.npcs.single { it.kind == NpcKind.TOWN_PORTAL }
-    assertEquals(layout.townPortal, tp.pos)
+    // Session 16: it opens beside where he fell, clear of his loot (no longer at the fixed layout spot).
+    assertEquals(g.world.townPortalPos(Lair.ROOT_DEN), tp.pos)
+    assertTrue(layout.inArena(tp.pos))
     assertEquals(Lair.ROOT_DEN, tp.lair)
-    g.walk(layout.townPortal + Vec2(0f, 1.2f))
+    g.drops.clear()
+    g.walk(tp.pos + Vec2(0f, 1.2f))
     val near = g.interaction()
     assertTrue(near is Interaction.WithNpc && near.npc.kind == NpcKind.TOWN_PORTAL)
     g.interact()
@@ -126,7 +129,7 @@ class Session6Test {
     assertFalse("no Town Portal to take before victory", g.takeTownPortal(Lair.ROOT_DEN))
 
     val won = slayGrimfang()
-    won.walk(won.world.lair(Lair.ROOT_DEN).townPortal + Vec2(0f, 1.2f))
+    won.walk(won.world.townPortalPos(Lair.ROOT_DEN) + Vec2(0f, 1.2f))
     assertTrue(won.takeTownPortal(Lair.ROOT_DEN))
     won.boss.respawnTimer = 0.01f
     won.idle(2)

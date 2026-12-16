@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -76,16 +77,27 @@ import com.example.froddom.ui.theme.Palette
 
 private val PanelShape = RoundedCornerShape(14.dp)
 
-/** Full-screen leather-and-parchment frame shared by the drawer and the shop. */
+/**
+ * The dimmed backdrop behind a modal. It always swallows touches (nothing reaches the world or HUD below). Session 16:
+ * with [onDismiss], a tap that lands on the backdrop itself (not on the card, which uses [swallowTaps]) closes the modal.
+ */
+fun Modifier.modalScrim(onDismiss: (() -> Unit)? = null): Modifier =
+  if (onDismiss == null) pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+  else pointerInput(onDismiss) { detectTapGestures(onTap = { onDismiss() }) }
+
+/** Session 16: a modal card eats taps on its blank areas, so they never fall through to a dismissing [modalScrim]. */
+fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
+
+/** Full-screen leather-and-parchment frame shared by the drawer and the shop ([onDismiss]: tap the margin to close). */
 @Composable
-fun ModalFrame(content: @Composable ColumnScope.() -> Unit) {
+fun ModalFrame(onDismiss: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
   Box(
     Modifier.fillMaxSize().background(Color(0xCC000000))
-      .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+      .modalScrim(onDismiss)
       .windowInsetsPadding(WindowInsets.safeDrawing).padding(6.dp),
   ) {
     Column(
-      Modifier.fillMaxSize().clip(PanelShape).background(Palette.LeatherDark).border(3.dp, Palette.Ink, PanelShape).padding(8.dp),
+      Modifier.fillMaxSize().clip(PanelShape).swallowTaps().background(Palette.LeatherDark).border(3.dp, Palette.Ink, PanelShape).padding(8.dp),
       content = content,
     )
   }
