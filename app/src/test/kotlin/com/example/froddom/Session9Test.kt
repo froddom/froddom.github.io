@@ -110,7 +110,9 @@ class Session9Test {
 
   @Test fun resetRegionNeedsAWaystoneAndAnOpenRegion() {
     val g = plainEngine(hero())
-    assertFalse("the hero starts by the campfire, not the stone", g.resetRegion(HuntRegion.BRIAR_HOLLOW))
+    // Session 18: the compact square puts the spawn within reach of the stone, so step over to Bramwell's counter.
+    g.placeHero(g.world.quartermaster + Vec2(0f, 0.9f))
+    assertFalse("by Bramwell's counter, not the stone", g.resetRegion(HuntRegion.BRIAR_HOLLOW))
     g.walk(g.world.waystoneArrival(Waystone.OAKHAVEN))
     assertFalse("the crypts are still thorn-sealed", g.resetRegion(HuntRegion.SUNKEN_ABBEY))
     assertFalse(g.regionUnlocked(HuntRegion.HIGHROAD))

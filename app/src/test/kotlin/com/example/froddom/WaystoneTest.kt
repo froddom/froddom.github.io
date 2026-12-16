@@ -7,6 +7,7 @@ import com.example.froddom.domain.Waystone
 import com.example.froddom.engine.Lair
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.Zone
+import com.example.froddom.engine.Vec2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -69,7 +70,9 @@ class WaystoneTest {
 
   @Test fun travelNeedsAWaystoneUnderfoot() {
     val g = plainEngine(veteranHero().attune(Waystone.SUNKEN_ABBEY))
-    assertFalse("the hero spawns by the campfire, not the waystone", g.nearWaystone())
+    // Session 18: the compact square puts the spawn within reach of the stone, so step over to Bramwell's counter.
+    g.placeHero(g.world.quartermaster + Vec2(0f, 0.9f))
+    assertFalse("by Bramwell's counter, not the waystone", g.nearWaystone())
     assertFalse(g.travel(Waystone.SUNKEN_ABBEY))
     g.walk(g.world.waystoneArrival(Waystone.OAKHAVEN))
     assertTrue(g.travel(Waystone.SUNKEN_ABBEY))

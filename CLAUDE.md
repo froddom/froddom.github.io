@@ -55,6 +55,8 @@ Session 16 (`Session16Test`) polished town UX from playtesting: tapping the dimm
 dialog stays open across Accept / Turn In, and boss / Rift Guardian return portals open 4+ tiles away, clear of the loot.
 Session 17 (`Session17Test`) moved Bramwell in front of his stall, listed the waystones in campaign order with level bands and
 gave the Abbey Causeway its own Reset Region button.
+Session 18 (`Session18Test`) tightened Oakhaven Watch into a compact village square: every NPC and landmark stands within
+3.5 tiles of the Healing Campfire on one round cobbled plaza, all visible (with their `!` badges) at spawn.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -331,7 +333,7 @@ app/src/main/kotlin/com/example/froddom/
   (flickers, roars near the hero; `warm_glow` re-tints its magenta-faded halo), stash chest (opens near the hero; wild
   treasure chests use it closed) and waystone (runes lit once attuned) via `SpriteId.prop`. Trees, cottages,
   lanterns and streets are re-inked. World name plates skip any rect under the top HUD panels (`hudRects`).
-  Garrick moved to (18.1, 23.7). The title header's Exit button finishes the Activity.
+  Garrick moved to (18.1, 23.7) (Session 18: now `World.garrick` (16.1, 22.0)). The title header's Exit button finishes the Activity.
 
 ## Session 9: persistent regions, Reset Region, compact phones, release build (`Session9Test`)
 - **Persistent regions**: regions are the four `HuntRegion`s (wild zone + its lair, via `GameEngine.huntRegionOf`). Dead
@@ -441,7 +443,7 @@ app/src/main/kotlin/com/example/froddom/
   stay until slain; court reset, his death, rests and a collapsed Rift dismiss them (`dismissMinions(type)`). Drawn at sprite
   alpha 0.5 with a violet glow. `liveMinions()` now filters Thornrats, `liveClones()` the clones.
 - **Shattered Crown Rifts** (`domain/Rift.kt`, `engine/RiftGen.kt`, `GameEngine` "Session 13" block): unlocked by the reforged
-  Crown (`Rifts.unlocked`). The **Rift Stone** (`NpcKind.RIFT_STONE` at `World.riftStone` (13.4, 25.2) in Oakhaven) opens
+  Crown (`Rifts.unlocked`). The **Rift Stone** (`NpcKind.RIFT_STONE` at `World.riftStone` in Oakhaven, (12.65, 23.5) since Session 18) opens
   `Modal.RIFT` (`NpcDialogs.RiftDialog`: tier −/+ from 1 to `Rifts.maxTier` = max(`RiftState.highestTier`, hunts done + 1), the
   rolled biome + 2–3 `RiftModifier`s, Reroll, Open, Empower ◆10 & Open). Plans and layouts roll on `riftRandom` (`seed * 89 + 3`).
   `openRift` carves a `RiftGen` layout (5 × 5 grid of 14-tile cells (Session 15; was 12), 9–13 chambers, L corridors, random walk so all
@@ -533,7 +535,7 @@ app/src/main/kotlin/com/example/froddom/
   pass behind and then in front of it. `drawMarketStall(…, time)`: bark-lined posts, a crossbeam, the striped awning, two flickering
   lanterns, a weapon rack behind the counter, crates, a hooped barrel and a coin sign. `drawWell(…, time)`: a coursed mossy drum,
   rippling water with a glinting coin, a winch, rope and bucket, and a shingled roof. Cottages get a watercolor wash, eave shade, a
-  door step and ivy. The Rift Stone's plate lifts 2.85 tiles, a row above Bramwell's, so they never overlap.
+  door step and ivy. The Rift Stone's plate lifted 2.85 tiles (Session 18: it hangs below the plinth instead).
 - **Sprite downscale** (`tools/slice_sprites.py`): frames are still registered at full resolution, then each sprite's idle/action pair is
   LANCZOS-resampled (premultiplied alpha, ringing under alpha 2 cleared, 2 px `OUT_PAD`) by one shared factor, so its longest frame
   side is `STANDARD_PX` 192 (`BOSS_PX` 256 for `bosses_sheet`). Anchors and body heights scale with it (the renderer sizes by
@@ -558,7 +560,7 @@ app/src/main/kotlin/com/example/froddom/
   is in talking reach of the portal. Falls back to the clearest candidate, then the old spot.
 
 ## Session 17: Bramwell's spot, waystone order, Causeway reset (`Session17Test`)
-- **Bramwell** stands at (8.5, 28.7), south of (in front of) his stall at (8.5, 27.3): bodies are y-sorted, so at y 25.3 the
+- **Bramwell** stands south of (in front of) his stall (Session 18: `World.quartermaster` (9.7, 22.15), `World.stall` (9.7, 20.8)): bodies are y-sorted, so at y 25.3 the
   stall's awning was painted over his lower half.
 - **Waystone menu order**: `Waystone.MENU_ORDER` (Oakhaven, Causeway, Abbey, Foundry, Highroad) drives `WaystoneDialog`; the enum
   order is unchanged (ordinals are waystone NPC ids). Each region row shows `Waystone.levels(w)` (the `ActPacing` band) as "Lv a–b".
@@ -566,6 +568,24 @@ app/src/main/kotlin/com/example/froddom/
   `GameEngine.resetArea` / `areaUnlocked` (Causeway: `causewayUnlocked`) and `resetAreaOf(zone)`; `resetRegion(HuntRegion)` delegates
   to the region's main area. Briar Hollow and the Causeway now reset separately (before, Briar's reset revived the Causeway too).
   `ParchmentButton` takes a `fontSize` (12 sp on the strip, so five fit at 640 dp).
+
+## Session 18: compact Oakhaven Watch square (`Session18Test`)
+- **Layout** (`engine/World.kt`): the palisade shrank to `hub` = (4, 13.5)–(20, 25.5) (16 × 12 tiles, was 20 × 20); the east gate
+  (y 17.2–22.8) still meets the Hollow trail, the North Gate is x 11.1–13.9 and `northRoad` now starts at (12.5, 13.5). Around the
+  campfire (13, 20): `heroSpawn` (14.9, 18.45) just NE of the fire, `elder` (11.0, 18.05) NW, the Oakhaven waystone (14.0, 17.4) N,
+  `stall` (9.7, 20.8) with `quartermaster` (9.7, 22.15) in front SW, `garrick` (16.1, 22.0) + `forge` (17.7, 22.8) SE, `riftStone`
+  (12.65, 23.5) and `stash` (14.3, 22.75) on the south edge. All within `plazaRadius` 3.9 (test bound 4.5). Cottages at (7.6, 16.3),
+  (6.2, 19.7), (18.0, 16.2), (6.6, 24.2), the well at (18.8, 24.6), six lanterns at the gates and plaza corners. The forest scatter
+  now fills the strip outside the old walls (its seeded layout changed; every route/reachability test still passes).
+- The spawn is now within reach of the waystone (Interact shows Travel at spawn); `WaystoneTest`/`Session9Test` step to Bramwell's
+  counter first to test "no waystone underfoot".
+- **Plaza** (`WorldRenderer.drawTownCobbles`): `hubPaths` is one street (east gate → fire → North Gate). Each layer (inked kerb, dashed
+  mortar, two fills) is painted for the street and the disc together, so the disc has one continuous outer border and the spokes join
+  it seamlessly; disc setts run in concentric rings, spoke setts stop at the rim, and a hearthstone pad sits under the fire.
+- **Plates**: the Rift Stone and Shared Stash hang their plates 0.3 tiles below their feet (the fire's and Bramwell's plates sit
+  above them). Quest badges are drawn after all plates; one that would land on another NPC's plate moves to the left of its own.
+- **Camera**: on screens taller than the 12.5-tile design height (16:9 compact phones), the camera leans north by the spare rows
+  (≤ 1.5 tiles) while the hero is in Oakhaven Watch, so the top HUD never covers the northern plates. 20:9 phones are unchanged.
 
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest

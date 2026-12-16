@@ -75,8 +75,12 @@ class Camera {
     val dt = if (lastTime < 0f) 1f else (time - lastTime).coerceIn(0f, 0.1f)
     lastTime = time
     val k = if (dt >= 1f) 1f else (dt * 7f).coerceAtMost(1f)
-    var c = center + (target - center) * k
-    if (center.dist(target) > 12f) c = target // teleports (respawn)
+    // Session 18: on screens taller than the 12.5-tile design height (16:9 compact phones), Oakhaven's camera
+    // leans north into the spare rows (≤ 1.5 tiles; 1.35 on 16:9), so the top HUD never covers the square's northern plates.
+    val spareRows = ((height / unit - 12.5f) / 2f).coerceIn(0f, 1.5f)
+    val aim = if (spareRows > 0f && world.zoneAt(target) == com.example.froddom.engine.Zone.OAKHAVEN_WATCH) target - Vec2(0f, spareRows) else target
+    var c = center + (aim - center) * k
+    if (center.dist(aim) > 12f) c = aim // teleports (respawn)
     val halfW = width / unit / 2f
     val halfH = height / unit / 2f
     // Stay inside the area the hero is in (overworld or crypts), so the other never peeks in.
@@ -222,7 +226,9 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
   // Session 8: world-space labels sit under the HUD layer, so any that would overlap a HUD panel are skipped.
   for (e in g.enemies) if (e.alive && !e.veiled && e.isChampion && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
 
-  // NPC name plates
+  // NPC name plates. Session 18: badges are placed after every plate (the compact square packs plates close).
+  val plateRects = ArrayList<Rect>()
+  val pendingBadges = ArrayList<Triple<QuestBadge, Offset, Rect?>>()
   for (n in g.world.npcs) {
     if (!cam.visible(n.pos)) continue
     if (n.kind == NpcKind.TREASURE_CHEST && n.id in g.openedChests) continue
@@ -268,13 +274,14 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       NpcKind.WAYSTONE -> 2.6f
       NpcKind.LAIR_PORTAL, NpcKind.LAIR_EXIT, NpcKind.TOWN_PORTAL -> 2.5f
       NpcKind.TREASURE_CHEST -> 1.3f
-      // Session 15: above the taller obelisk, a row higher than Bramwell's plate so the two never overlap.
-      NpcKind.RIFT_STONE -> 2.85f
       else -> 1.75f
     }
     // Kept fully on screen, so a portal by a lair's edge (where the camera clamps) still shows its whole name.
     val plateX = (c.x - layout.size.width / 2f).coerceIn(10f, (size.width - layout.size.width - 10f).coerceAtLeast(10f))
-    val tl = Offset(plateX, c.y - u * lift - layout.size.height)
+    // Session 18: the south-edge landmarks of the compact square hang their plates below their footing,
+    // clear of the fire's and Bramwell's plates above them.
+    val below = n.kind == NpcKind.RIFT_STONE || n.kind == NpcKind.STASH
+    val tl = Offset(plateX, if (below) c.y + u * 0.3f else c.y - u * lift - layout.size.height)
     val plateShown = !underHud(tl.x - 6f, tl.y - 2f, layout.size.width + 12f, layout.size.height + 4f, hudRects)
     if (plateShown) {
       drawRoundRect(
@@ -283,11 +290,20 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       )
       drawText(layout, topLeft = tl)
     }
+    val own = if (plateShown) Rect(tl.x - 6f, tl.y - 2f, tl.x + layout.size.width + 6f, tl.y + layout.size.height + 2f) else null
+    own?.let { plateRects += it }
     // Session 12: the quest badge floats just above the giver's name plate, so the plate never hides it.
     // A plate skipped under a HUD panel leaves the badge in its place, if the badge itself is clear of the HUD.
     val badge = badges[n.kind] ?: continue
     val at = Offset(c.x, if (plateShown) tl.y - 2f - u * 0.3f else tl.y + layout.size.height - u * 0.2f)
-    if (plateShown || !underHud(at.x - u * 0.2f, at.y - u * 0.5f, u * 0.4f, u * 0.75f, hudRects)) drawQuestBadge(badge, at, u, g.time)
+    if (plateShown || !underHud(at.x - u * 0.2f, at.y - u * 0.5f, u * 0.4f, u * 0.75f, hudRects)) pendingBadges += Triple(badge, at, own)
+  }
+  // A badge that would sit on another NPC's plate moves to the left of its own plate instead.
+  for ((badge, at, own) in pendingBadges) {
+    fun box(p: Offset) = Rect(p.x - u * 0.22f, p.y - u * 0.78f, p.x + u * 0.22f, p.y + u * 0.08f)
+    val clash = plateRects.any { it != own && it.overlaps(box(at)) }
+    val spot = if (clash && own != null) Offset(own.left - u * 0.3f, own.bottom - u * 0.05f) else at
+    drawQuestBadge(badge, spot, u, g.time)
   }
 
   // Projectiles & effects
@@ -445,18 +461,58 @@ private fun DrawScope.drawTrail(world: World, cam: Camera) {
     drawPath(path, DirtEdge, style = Stroke(u * 2.1f, cap = StrokeCap.Round, join = round))
     drawPath(path, Dirt, style = Stroke(u * 1.75f, cap = StrokeCap.Round, join = round))
   }
-  // Cobblestone streets inside Oakhaven Watch: a mortar band with rows of rounded setts on top.
-  for (street in world.hubPaths) {
-    val path = polyline(street, cam)
-    // Session 8: an inked kerb of darker edging stones, so streets read hand-drawn like the sprites.
-    drawPath(path, Color(0xFF3A342C), style = Stroke(u * 1.75f, cap = StrokeCap.Round, join = round))
-    drawPath(path, Color(0xFF5E584C), style = Stroke(u * 1.66f, cap = StrokeCap.Round, join = round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.32f, u * 0.06f))))
-    drawPath(path, Color(0xFF6E6658), style = Stroke(u * 1.45f, cap = StrokeCap.Round, join = round))
-    drawPath(path, Color(0xFF8E8676), style = Stroke(u * 1.3f, cap = StrokeCap.Round, join = round))
+  // Session 18: Oakhaven's round cobbled plaza around the Healing Campfire, with the street spokes joining it.
+  // Every layer is painted for the spokes and the disc together (all kerbs, then all mortar, then all fills),
+  // so the plaza has one continuous outer ink border and the spokes melt into it with no seam at the centre.
+  drawTownCobbles(world, cam)
+  // Campfire ring of warm light inside the hub
+  val c = cam.s(world.campfire)
+  drawCircle(Color(0x33FFB347), u * 3.5f, c)
+}
+
+/**
+ * Session 18: the plaza disc and its spokes, layer by layer. The setts on the disc run in concentric rings
+ * (so the centre has no crossing rows); the spokes' setts stop at the plaza's rim.
+ */
+private fun DrawScope.drawTownCobbles(world: World, cam: Camera) {
+  val u = cam.unit
+  val center = world.campfire
+  val radius = world.plazaRadius
+  if (!cam.visible(center, radius + 12f)) return
+  val round = androidx.compose.ui.graphics.StrokeJoin.Round
+  val c = cam.s(center)
+  val streets = world.hubPaths.map { polyline(it, cam) }
+  // Each layer: (spoke width, extra disc radius, colour, dashed mortar?)
+  val layers = listOf(
+    Triple(1.75f, 0.22f, Color(0xFF3A342C)),
+    Triple(1.66f, 0.17f, Color(0xFF5E584C)),
+    Triple(1.45f, 0.07f, Color(0xFF6E6658)),
+    Triple(1.3f, 0.0f, Color(0xFF8E8676)),
+  )
+  for ((i, layer) in layers.withIndex()) {
+    val (w, extra, color) = layer
+    val effect = if (i == 1) PathEffect.dashPathEffect(floatArrayOf(u * 0.32f, u * 0.06f)) else null
+    for (path in streets) drawPath(path, color, style = Stroke(u * w, cap = StrokeCap.Round, join = round, pathEffect = effect))
+    drawCircle(color, (radius + extra) * u, c)
+  }
+  fun sett(p: Vec2, seed: Int, angle: Float) {
+    if (!cam.visible(p, 1f)) return
+    val shade = if ((hash(seed, 17) ushr 4) % 3 == 0) Color(0xFFA39A88) else Color(0xFFB3AA96)
+    val at = cam.s(p)
+    rotate(angle * 180f / PI.toFloat(), at) {
+      drawRoundRect(
+        shade, at - Offset(u * 0.17f, u * 0.13f), Size(u * 0.34f, u * 0.26f),
+        androidx.compose.ui.geometry.CornerRadius(u * 0.08f),
+      )
+    }
+  }
+  // Spoke setts, only outside the disc.
+  for ((si, street) in world.hubPaths.withIndex()) {
     for (i in 0 until street.size - 1) {
       val a = street[i]
       val b = street[i + 1]
       val len = a.dist(b)
+      if (len < 0.01f) continue
       val dir = (b - a).normalized()
       val side = Vec2(-dir.y, dir.x)
       var t = 0.2f
@@ -466,21 +522,30 @@ private fun DrawScope.drawTrail(world: World, cam: Camera) {
           val off = k * 0.42f + (if (row % 2 == 0) 0.2f else -0.0f)
           if (abs(off) > 0.6f) continue
           val p = a + dir * t + side * off
-          if (!cam.visible(p, 1f)) continue
-          val shade = if ((hash(row, k + i * 7) ushr 4) % 3 == 0) Color(0xFFA39A88) else Color(0xFFB3AA96)
-          drawRoundRect(
-            shade, cam.s(p) - Offset(u * 0.17f, u * 0.13f), Size(u * 0.34f, u * 0.26f),
-            androidx.compose.ui.geometry.CornerRadius(u * 0.08f),
-          )
+          if (p.dist(center) < radius - 0.1f) continue
+          sett(p, row * 31 + k + i * 7 + si * 101, 0f)
         }
         t += 0.34f
         row++
       }
     }
   }
-  // Campfire ring of warm light inside the hub
-  val c = cam.s(world.campfire)
-  drawCircle(Color(0x33FFB347), u * 3.5f, c)
+  // Disc setts in concentric rings, each turned along its ring; a round hearthstone pad under the fire.
+  var ring = 1.15f
+  var ri = 0
+  while (ring < radius - 0.12f) {
+    val n = (2f * PI.toFloat() * ring / 0.4f).toInt()
+    val phase = if (ri % 2 == 0) 0f else 0.5f
+    for (k in 0 until n) {
+      val a = (k + phase) / n * 2f * PI.toFloat()
+      sett(center + Vec2(cos(a) * ring, sin(a) * ring), ri * 97 + k, a + PI.toFloat() / 2f)
+    }
+    ring += 0.32f
+    ri++
+  }
+  drawCircle(Color(0xFF6E6658), u * 1.0f, c)
+  drawCircle(Color(0xFF9A9282), u * 0.92f, c)
+  drawCircle(Color(0xFF3A342C), u * 1.0f, c, style = Stroke(u * 0.05f))
 }
 
 private fun DrawScope.drawPalisade(world: World, cam: Camera, ink: Stroke) {

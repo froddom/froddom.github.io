@@ -166,16 +166,29 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val height = WORLD_H
 
   // ---- Oakhaven Watch ----
-  val hub = Wall(2f, 10f, 22f, 30f)
+  /**
+   * Session 18: a compact village square (16 × 12 tiles, was 20 × 20) ringed around the Healing Campfire, so
+   * every NPC, quest badge and landmark is on screen at spawn and 2–3 steps from the fire. The east gate still
+   * opens onto the Hollow trail at y 17.2–22.8; the North Gate sits on the plaza's north spoke.
+   */
+  val hub = Wall(4f, 13.5f, 20f, 25.5f)
   val gateTop = 17.2f
   val gateBottom = 22.8f
-  val northGateLeft = 10.6f
-  val northGateRight = 13.4f
+  val northGateLeft = 11.1f
+  val northGateRight = 13.9f
   val campfire = Vec2(13f, 20f)
-  val heroSpawn = Vec2(15.5f, 20.5f)
-  val forge = Vec2(19.7f, 26.4f)
-  /** Session 8: Garrick stands a little north-east of his old spot, toward the plaza, clear of the HUD. */
-  val garrick = Vec2(18.1f, 23.7f)
+  /** The round cobbled plaza's radius around the campfire (Session 18). */
+  val plazaRadius = 3.9f
+  /** Just north-east of the fire, so the camera frames the whole square (badges up top, the south edge below). */
+  val heroSpawn = Vec2(14.9f, 18.45f)
+  val forge = Vec2(17.7f, 22.8f)
+  /** Session 18: south-east of the fire, his forge behind him to the south-east. */
+  val garrick = Vec2(16.1f, 22.0f)
+  /** Session 18: Bramwell's stall south-west of the fire, Bramwell in front (south) of its counter. */
+  val stall = Vec2(9.7f, 20.8f)
+  val quartermaster = Vec2(9.7f, 22.15f)
+  val elder = Vec2(11.0f, 18.05f)
+  val stash = Vec2(14.3f, 22.75f)
 
   // ---- Briar Hollow ----
   val bossArena = Vec2(67f, 20f)
@@ -216,7 +229,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val vesperHome = Vec2(CAUSEWAY_X + 50.5f, 20f)
 
   // ---- Session 13: Oakhaven's Rift Stone, and the Rift box (rebuilt for every Rift) ----
-  val riftStone = Vec2(13.4f, 25.2f)
+  /** Session 18: on the plaza's south edge, below the fire (its plate hangs below its plinth). */
+  val riftStone = Vec2(12.65f, 23.5f)
   val riftBox = Area(RIFT_X, 0f, RIFT_X + RIFT_W, height)
 
   val overworld = Area(0f, 0f, BRIAR_WIDTH, height)
@@ -302,7 +316,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   // ---- Ancient Waystones ----
   private val waystonePositions = mapOf(
-    Waystone.OAKHAVEN to Vec2(19.0f, 16.6f),
+    // Session 18: just north of the fire, on the plaza's north rim beside the North Gate spoke.
+    Waystone.OAKHAVEN to Vec2(14.0f, 17.4f),
     // Session 8: deep in each region, in the forward hall before its Boss Lair.
     Waystone.SUNKEN_ABBEY to Vec2(CRYPT_X + 45.5f, 26f),
     Waystone.COPPERMILL_FOUNDRY to Vec2(FOUNDRY_X + 46.5f, 27.5f),
@@ -315,11 +330,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   /** The NPCs and landmarks that never move. */
   val fixedNpcs: List<Npc> = listOf(
-    Npc(NpcKind.ELDER, Vec2(8.5f, 14.5f)),
-    // Session 17: in front of his stall's counter (he stood behind it, under the awning, at y 25.3).
-    Npc(NpcKind.QUARTERMASTER, Vec2(8.5f, 28.7f)),
+    Npc(NpcKind.ELDER, elder),
+    // Session 17: in front of his stall's counter (he stood behind it, under the awning).
+    Npc(NpcKind.QUARTERMASTER, quartermaster),
     Npc(NpcKind.CAMPFIRE, campfire),
-    Npc(NpcKind.STASH, Vec2(16.4f, 15.0f)),
+    Npc(NpcKind.STASH, stash),
     Npc(NpcKind.BLACKSMITH, garrick),
     Npc(NpcKind.CRYPT_ENTRANCE, cryptDoor),
     Npc(NpcKind.CRYPT_EXIT, cryptStairs),
@@ -359,22 +374,22 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   /** The old Watch road from the North Gate to the crypt door. */
   val northRoad: List<Vec2> = listOf(
-    Vec2(12f, 10f), Vec2(12f, 6.5f), Vec2(19f, 4.8f), Vec2(29f, 5.6f), Vec2(39f, 4.6f),
+    Vec2(12.5f, 13.5f), Vec2(12.3f, 9.5f), Vec2(12f, 6.5f), Vec2(19f, 4.8f), Vec2(29f, 5.6f), Vec2(39f, 4.6f),
     Vec2(49f, 5.4f), Vec2(57f, 6.6f), Vec2(64f, 7.4f),
   )
 
-  /** Cobblestone streets inside the town walls (polylines). */
+  /**
+   * Cobblestone spokes inside the town walls (polylines). Session 18: the one street runs from the east gate
+   * into the round plaza and out through the North Gate; the renderer draws it under the plaza disc, so
+   * nothing crosses at the fire.
+   */
   val hubPaths: List<List<Vec2>> = listOf(
-    listOf(Vec2(22f, 20f), Vec2(13f, 20f), Vec2(12f, 18f), Vec2(12f, 10f)),
-    listOf(Vec2(13f, 20f), Vec2(10f, 17f), Vec2(8.5f, 15.6f)),
-    listOf(Vec2(13f, 20f), Vec2(11.5f, 23.5f), Vec2(8.5f, 24.2f)),
-    listOf(Vec2(14f, 20.5f), Vec2(16.4f, 22.6f), Vec2(17.6f, 23.4f)),
-    listOf(Vec2(13.5f, 19.5f), Vec2(16.4f, 16.0f)),
+    listOf(Vec2(21f, 20f), campfire, Vec2(12.5f, 13.5f)),
   )
 
   val lanterns: List<Vec2> = listOf(
-    Vec2(15.3f, 18.5f), Vec2(15.3f, 21.9f), Vec2(19.8f, 18.5f), Vec2(19.8f, 21.9f), Vec2(10.6f, 11.4f),
-    Vec2(13.4f, 11.4f), Vec2(10.4f, 21.5f), Vec2(6.8f, 17.4f), Vec2(11.2f, 26.6f),
+    Vec2(11.0f, 14.4f), Vec2(14.2f, 14.4f), Vec2(19.0f, 18.6f), Vec2(19.0f, 21.4f), Vec2(15.9f, 24.9f),
+    Vec2(9.4f, 24.9f),
   )
 
   /** Crypt floor: walkable rooms and corridors, in crypt-local tile rectangles [left, right) × [top, bottom). */
@@ -1047,13 +1062,14 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private fun buildObstacles(rnd: Random): List<Obstacle> {
     val out = mutableListOf<Obstacle>()
     // ---- Oakhaven Watch: timber-and-slate cottages, market stall, forge, well, lanterns ----
-    out += Obstacle(Vec2(5.0f, 12.8f), 1.25f, ObstacleKind.COTTAGE, 0)  // the Elder's cottage
-    out += Obstacle(Vec2(4.6f, 19.6f), 1.25f, ObstacleKind.COTTAGE, 1)
-    out += Obstacle(Vec2(19.4f, 12.6f), 1.25f, ObstacleKind.COTTAGE, 2)
-    out += Obstacle(Vec2(4.8f, 27.0f), 1.25f, ObstacleKind.COTTAGE, 3)
-    out += Obstacle(Vec2(8.5f, 27.3f), 0.95f, ObstacleKind.STALL)
+    // Session 18: pulled in around the compact plaza.
+    out += Obstacle(Vec2(7.6f, 16.3f), 1.25f, ObstacleKind.COTTAGE, 0)  // the Elder's cottage
+    out += Obstacle(Vec2(6.2f, 19.7f), 1.25f, ObstacleKind.COTTAGE, 1)
+    out += Obstacle(Vec2(18.0f, 16.2f), 1.25f, ObstacleKind.COTTAGE, 2)
+    out += Obstacle(Vec2(6.6f, 24.2f), 1.25f, ObstacleKind.COTTAGE, 3)
+    out += Obstacle(stall, 0.95f, ObstacleKind.STALL)
     out += Obstacle(forge, 0.85f, ObstacleKind.FORGE)
-    out += Obstacle(Vec2(15.6f, 27.6f), 0.45f, ObstacleKind.WELL)
+    out += Obstacle(Vec2(18.8f, 24.6f), 0.45f, ObstacleKind.WELL)
     lanterns.forEachIndexed { i, p -> out += Obstacle(p, 0.15f, ObstacleKind.LANTERN, i) }
     // ---- Grimfang's thorn ring, open to the west ----
     val ringCount = 26
