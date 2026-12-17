@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,6 +51,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +65,8 @@ import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.NameGenerator
 import com.example.froddom.domain.SharedStash
+import com.example.froddom.domain.Skill
+import com.example.froddom.domain.SkillSlot
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 
@@ -270,6 +276,12 @@ private fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier =
   }
 }
 
+/**
+ * Session 22: "Choose Your Hero" as a master-detail screen. Three columns share the width: a class picker
+ * (~36%: four roomy rows, round portrait + full class name), the selected hero's spotlight (~40%: animated sprite,
+ * title, summary, base stats and all four skills) and the name panel (~24%). Titles are sized to fit their column
+ * ([FitText]) instead of ellipsizing, so nothing truncates at 2400 × 1080 or on a 640 × 360 dp compact phone.
+ */
 @Composable
 fun HeroCreationScreen(slotNumber: Int, initialClass: HeroClass, onBack: () -> Unit, onCreate: (String, HeroClass) -> Unit) {
   BackHandler(onBack = onBack)
@@ -279,121 +291,216 @@ fun HeroCreationScreen(slotNumber: Int, initialClass: HeroClass, onBack: () -> U
   val focus = LocalFocusManager.current
   Box(Modifier.fillMaxSize()) {
     ForestBackdrop()
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 8.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        ParchmentButton("‹ Back", onBack)
-        Spacer(Modifier.width(12.dp))
-        OutlinedTitle("Choose Your Hero", 26)
-        Spacer(Modifier.width(12.dp))
-        Text("Slot $slotNumber", color = Palette.ParchmentDark, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-      }
-      Spacer(Modifier.height(8.dp))
-      // Session 21: four classes share the row, so the name panel slims down on narrower screens.
-      BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-      val namePanel = if (maxWidth < 760.dp) 168.dp else 206.dp
-      Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(if (maxWidth < 760.dp) 5.dp else 8.dp)) {
-        HeroClass.entries.forEach { c ->
-          ClassCard(c, c == heroClass, Modifier.weight(1f).fillMaxHeight()) {
-            heroClass = c
-            if (!nameEdited) name = c.defaultName
-          }
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 8.dp)) {
+      val compact = maxWidth < 760.dp || maxHeight < 330.dp
+      val gap = if (compact) 6.dp else 10.dp
+      Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          ParchmentButton("‹ Back", onBack)
+          Spacer(Modifier.width(12.dp))
+          OutlinedTitle("Choose Your Hero", if (compact) 22 else 26)
+          Spacer(Modifier.width(12.dp))
+          Text("Slot $slotNumber", color = Palette.ParchmentDark, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         }
-        Column(
-          Modifier.width(namePanel).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Palette.Parchment)
-            .border(3.dp, Palette.Ink, RoundedCornerShape(14.dp)).padding(12.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Text("Name your hero", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, color = Palette.Ink, maxLines = 1, softWrap = false)
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-              value = name,
-              onValueChange = { name = it.take(HeroProfile.MAX_NAME_LENGTH); nameEdited = true },
-              singleLine = true,
-              placeholder = { Text(heroClass.defaultName, maxLines = 1, softWrap = false) },
-              keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-              keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-              colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Palette.Ink, unfocusedTextColor = Palette.Ink, focusedBorderColor = Palette.Ember,
-                unfocusedBorderColor = Palette.Leather, cursorColor = Palette.Ink,
-              ),
-              modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(6.dp))
-            Box(
-              Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Gold).border(2.dp, Palette.Ink, RoundedCornerShape(10.dp))
-                .clickable { name = NameGenerator.nextFor(heroClass); nameEdited = true },
-              contentAlignment = Alignment.Center,
-            ) { Text("🎲", fontSize = 24.sp, maxLines = 1, softWrap = false) }
+        Spacer(Modifier.height(if (compact) 6.dp else 8.dp))
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+          Column(Modifier.weight(0.36f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            HeroClass.entries.forEach { c ->
+              ClassPickerRow(c, c == heroClass, compact, Modifier.fillMaxWidth().weight(1f)) {
+                heroClass = c
+                if (!nameEdited) name = c.defaultName
+              }
+            }
           }
-          Text(
-            "Up to ${HeroProfile.MAX_NAME_LENGTH} letters. Tap 🎲 for a random name.", color = Palette.Leather, fontSize = 11.sp,
-            lineHeight = 14.sp,
-          )
-          Spacer(Modifier.weight(1f))
-          ParchmentButton(
-            "Enter Froddom ›", { focus.clearFocus(); onCreate(name, heroClass) }, Modifier.fillMaxWidth(), primary = true,
+          HeroSpotlight(heroClass, compact, Modifier.weight(0.40f).fillMaxHeight())
+          NamePanel(
+            name = name, heroClass = heroClass, compact = compact, modifier = Modifier.weight(0.24f).fillMaxHeight(),
+            onName = { name = it.take(HeroProfile.MAX_NAME_LENGTH); nameEdited = true },
+            onRandom = { name = NameGenerator.nextFor(heroClass); nameEdited = true },
+            onDone = { focus.clearFocus() },
+            onEnter = { focus.clearFocus(); onCreate(name, heroClass) },
           )
         }
-      }
       }
     }
   }
 }
 
+/**
+ * One line of text set at the largest size from [maxSp] down to [minSp] that fits the width it is given (measured,
+ * with a small slack for the medieval face's overhanging last glyph), so a title never ellipsizes or clips.
+ */
 @Composable
-private fun ClassCard(c: HeroClass, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-  val shape = RoundedCornerShape(14.dp)
-  // Session 21: four cards to a row. Narrow cards set the class name and stat line smaller, so neither ellipsizes.
+private fun FitText(
+  text: String, maxSp: Int, minSp: Int, color: Color, modifier: Modifier = Modifier,
+  fontFamily: androidx.compose.ui.text.font.FontFamily? = MedievalFont, fontWeight: FontWeight = FontWeight.Black,
+) {
+  val measurer = rememberTextMeasurer()
   BoxWithConstraints(modifier) {
-  val narrow = maxWidth < 175.dp
-  val tiny = maxWidth < 120.dp
-  Column(
-    Modifier.fillMaxSize()
-      .clip(shape).background(if (selected) Color(0xFF5A3A1E) else Color(0xCC2A1C10))
-      .border(if (selected) 4.dp else 2.dp, if (selected) Palette.Gold else Palette.Ink, shape)
-      .clickable(onClick = onClick).padding(if (tiny) 5.dp else 8.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    // Session 7: the full hand-inked hero; the chosen one shows off its action pose.
-    SpriteFigure(
-      SpriteId.of(c), Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x553B5A2E)),
-      feetY = 0.97f, bodyFraction = 0.9f, phase = c.ordinal * 0.7f, flourishEvery = if (selected) 2.2f else 0f, flourishSecs = 0.7f,
-    ) {
-      val r = size.height * 0.27f
-      drawContext.transform.translate(size.width / 2f, size.height * 0.97f)
-      when (c) {
-        HeroClass.PALADIN -> drawCatPaladin(r, Stroke(r * 0.12f))
-        HeroClass.WARLOCK -> drawMoleWarlock(r, Stroke(r * 0.12f), 0f)
-        HeroClass.TEDDY_GUARDIAN -> drawTeddyGuardian(r, Stroke(r * 0.12f), 0f)
-        HeroClass.WEASEL_SKIRMISHER -> drawWeaselSkirmisher(r, Stroke(r * 0.12f), 0f)
-      }
-    }
-    Spacer(Modifier.height(4.dp))
-    Text(
-      if (tiny) c.title else c.displayName, color = if (selected) Palette.Gold else Palette.Parchment, fontFamily = MedievalFont,
-      fontWeight = FontWeight.Black, fontSize = if (narrow) 12.sp else 15.sp, lineHeight = if (narrow) 15.sp else 18.sp,
-      maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    val slack = with(LocalDensity.current) { 4.dp.roundToPx() }
+    val avail = if (constraints.hasBoundedWidth) constraints.maxWidth - slack else Int.MAX_VALUE
+    // Measure with the same style Text will use (Material 3's LocalTextStyle adds letter spacing).
+    val base = LocalTextStyle.current
+    fun styleAt(s: Int) = base.merge(
+      TextStyle(color = color, fontFamily = fontFamily, fontWeight = fontWeight, fontSize = s.sp, lineHeight = (s + 4).sp),
     )
-    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-      Text(c.blurb, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp)
-      Spacer(Modifier.height(4.dp))
-      val s = c.baseStats
-      Text(
-        if (narrow) "HP ${s.maxHp} · ${if (c.usesRage) "Rage" else "MP ${s.maxMana}"} · Arm ${s.armour}"
-        else "HP ${s.maxHp} · ${if (c.usesRage) "Rage 0–${HeroClass.MAX_RAGE}" else "Mana ${s.maxMana}"} · Armour ${s.armour}",
-        color = Palette.Parchment, fontSize = if (narrow) 10.sp else 11.sp, fontWeight = FontWeight.Bold,
-        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-      )
-      Spacer(Modifier.height(4.dp))
-      c.skills.forEach { sk ->
-        Spacer(Modifier.height(3.dp))
-        Text(
-          "${sk.icon} ${sk.displayName}", color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
-          maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    val sp = remember(text, avail, maxSp, minSp, fontFamily, fontWeight, base) {
+      (maxSp downTo minSp).firstOrNull { s ->
+        measurer.measure(text, styleAt(s), maxLines = 1, softWrap = false).size.width <= avail
+      } ?: minSp
+    }
+    Text(text, style = styleAt(sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+private fun statLine(c: HeroClass): String {
+  val s = c.baseStats
+  return "HP ${s.maxHp} • ${if (c.usesRage) "Rage 0–${HeroClass.MAX_RAGE}" else "MP ${s.maxMana}"} • Armour ${s.armour}"
+}
+
+private fun skillMeta(sk: Skill): String = when {
+  sk.slot == SkillSlot.ATTACK -> "Attack"
+  sk.slot == SkillSlot.DASH -> "Dash · ${cd(sk.cooldown)}"
+  sk.rageCost > 0 -> "${sk.rageCost}+ Rage · ${cd(sk.cooldown)}"
+  sk.manaCost > 0 -> "${sk.manaCost} MP · ${cd(sk.cooldown)}"
+  else -> cd(sk.cooldown)
+}
+
+private fun cd(secs: Float): String = if (secs % 1f == 0f) "${secs.toInt()} s" else "$secs s"
+
+/** A class picker row: the round portrait badge, the full class name and its stat line. */
+@Composable
+private fun ClassPickerRow(c: HeroClass, selected: Boolean, compact: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(12.dp)
+  BoxWithConstraints(
+    modifier.clip(shape).background(if (selected) Color(0xFF5A3A1E) else Color(0xCC2A1C10))
+      .border(if (selected) 3.dp else 2.dp, if (selected) Palette.Gold else Palette.Ink, shape)
+      .clickable(onClick = onClick).padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 4.dp),
+    contentAlignment = Alignment.CenterStart,
+  ) {
+    val badge = minOf(maxHeight, if (compact) 46.dp else 58.dp)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Portrait(c, Modifier.size(badge), flourishEvery = if (selected) 3f else 0f, phase = c.ordinal * 0.7f)
+      Spacer(Modifier.width(if (compact) 6.dp else 10.dp))
+      Column(Modifier.weight(1f)) {
+        FitText(c.displayName, if (compact) 15 else 18, 10, if (selected) Palette.Gold else Palette.Parchment, Modifier.fillMaxWidth())
+        FitText(
+          statLine(c), if (compact) 10 else 12, 8, Palette.ParchmentDark, Modifier.fillMaxWidth(),
+          fontFamily = null, fontWeight = FontWeight.Bold,
         )
-        Text(sk.description, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 13.sp)
       }
     }
   }
 }
+
+/** The selected hero, large: animated sprite, title, summary, base stats and all four signature skills. */
+@Composable
+private fun HeroSpotlight(c: HeroClass, compact: Boolean, modifier: Modifier) {
+  val shape = RoundedCornerShape(14.dp)
+  Column(
+    modifier.clip(shape).background(Color(0xE62A1C10)).border(3.dp, Palette.Gold, shape)
+      .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 6.dp else 10.dp),
+  ) {
+    Row(Modifier.fillMaxWidth().height(if (compact) 102.dp else 106.dp), verticalAlignment = Alignment.CenterVertically) {
+      // key: a fresh clock per class, so the new hero greets with its action pose straight away.
+      androidx.compose.runtime.key(c) {
+        SpriteFigure(
+          SpriteId.of(c),
+          Modifier.fillMaxHeight().width(if (compact) 76.dp else 104.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x553B5A2E)),
+          feetY = 0.96f, bodyFraction = 0.88f, flourishEvery = 2.4f, flourishSecs = 0.7f,
+        ) {
+          val r = size.height * 0.27f
+          drawContext.transform.translate(size.width / 2f, size.height * 0.96f)
+          when (c) {
+            HeroClass.PALADIN -> drawCatPaladin(r, Stroke(r * 0.12f))
+            HeroClass.WARLOCK -> drawMoleWarlock(r, Stroke(r * 0.12f), 0f)
+            HeroClass.TEDDY_GUARDIAN -> drawTeddyGuardian(r, Stroke(r * 0.12f), 0f)
+            HeroClass.WEASEL_SKIRMISHER -> drawWeaselSkirmisher(r, Stroke(r * 0.12f), 0f)
+          }
+        }
+      }
+      Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
+      Column(Modifier.weight(1f)) {
+        FitText(c.displayName, if (compact) 17 else 22, 11, Palette.Gold, Modifier.fillMaxWidth())
+        FitText(statLine(c), if (compact) 11 else 13, 8, Palette.Parchment, Modifier.fillMaxWidth(), fontFamily = null, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(2.dp))
+        Text(
+          c.blurb, color = Palette.ParchmentDark, fontSize = if (compact) 9.5.sp else 11.sp, lineHeight = if (compact) 11.sp else 13.sp,
+          maxLines = if (compact) 6 else 4, overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+    Spacer(Modifier.height(if (compact) 3.dp else 4.dp))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Gold.copy(alpha = 0.45f)))
+    Spacer(Modifier.height(if (compact) 2.dp else 3.dp))
+    // The four skills share the rest of the height; the scroll is only a safety net on unusually short screens.
+    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)) {
+      c.skills.forEach { sk ->
+        Row(verticalAlignment = Alignment.Top) {
+          Box(
+            Modifier.size(if (compact) 20.dp else 26.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF5A3A1E))
+              .border(1.dp, Palette.Gold, RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center,
+          ) { Text(sk.icon, color = Palette.Gold, fontSize = if (compact) 11.sp else 14.sp, maxLines = 1, softWrap = false) }
+          Spacer(Modifier.width(if (compact) 5.dp else 8.dp))
+          Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                sk.displayName, color = Palette.Gold, fontSize = if (compact) 11.sp else 13.sp, lineHeight = if (compact) 12.sp else 14.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+              )
+              Spacer(Modifier.width(6.dp))
+              Text(
+                skillMeta(sk), color = Palette.ParchmentDark, fontSize = if (compact) 9.sp else 10.sp, lineHeight = if (compact) 12.sp else 14.sp,
+                maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            Text(
+              sk.description, color = Palette.Parchment.copy(alpha = 0.85f), fontSize = if (compact) 9.5.sp else 11.sp,
+              lineHeight = if (compact) 11.sp else 13.sp,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+/** The right-hand panel: name field, random-name dice and the Enter Froddom button. */
+@Composable
+private fun NamePanel(
+  name: String, heroClass: HeroClass, compact: Boolean, modifier: Modifier,
+  onName: (String) -> Unit, onRandom: () -> Unit, onDone: () -> Unit, onEnter: () -> Unit,
+) {
+  val shape = RoundedCornerShape(14.dp)
+  Column(
+    modifier.clip(shape).background(Palette.Parchment).border(3.dp, Palette.Ink, shape)
+      .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 8.dp else 12.dp),
+    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+  ) {
+    FitText("Name your hero", if (compact) 16 else 19, 11, Palette.Ink, Modifier.fillMaxWidth().padding(end = 2.dp))
+    OutlinedTextField(
+      value = name,
+      onValueChange = onName,
+      singleLine = true,
+      placeholder = { Text(heroClass.defaultName, maxLines = 1, softWrap = false) },
+      keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+      keyboardActions = KeyboardActions(onDone = { onDone() }),
+      colors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = Palette.Ink, unfocusedTextColor = Palette.Ink, focusedBorderColor = Palette.Ember,
+        unfocusedBorderColor = Palette.Leather, cursorColor = Palette.Ink,
+      ),
+      modifier = Modifier.fillMaxWidth(),
+    )
+    ParchmentButton(
+      if (compact) "🎲 Random" else "🎲 Random name", onRandom, Modifier.fillMaxWidth(), fontSize = if (compact) 13.sp else 14.sp,
+    )
+    Text(
+      "Up to ${HeroProfile.MAX_NAME_LENGTH} letters.", color = Palette.Leather, fontSize = 11.sp, lineHeight = 13.sp,
+      maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(Modifier.weight(1f))
+    ParchmentButton("Enter Froddom ›", onEnter, Modifier.fillMaxWidth(), primary = true, fontSize = if (compact) 13.sp else 15.sp)
+  }
 }

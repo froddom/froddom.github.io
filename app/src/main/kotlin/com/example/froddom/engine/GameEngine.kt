@@ -3109,7 +3109,7 @@ class GameEngine(
     val VIPER_ARC = (PI * 0.55).toFloat()
     const val VIPER_STRIKES = 2
     const val VIPER_STRIKE = 0.55f
-    const val VIPER_CRIT_MULTIPLIER = 2.2f
+    const val VIPER_CRIT_MULTIPLIER = 1.95f // Session 22: was 2.2
     const val VENOM_CHANCE = 0.3f
     /** Venom per stack per second, as a share of the hit that applied it. */
     const val VENOM_SHARE = 0.18f

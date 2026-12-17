@@ -66,6 +66,8 @@ Regal-weighted Rift champion orbs, Garrick's **Orb Exchange**).
 Session 21 (`Session21Test`) added the 4th playable class, the **Weasel Skirmisher** ("Whisper"): a hand-inked 4-frame sprite
 (Idle / Run-Dash / Twin-Dirk Slash / Smoke-Hurt), Viper Slash + Venom, Shadow-Step Lunge, Fan of Thorns, Smoke & Cloak, Fang-Dirk /
 Shadow Hood class bases, a starter Fang-Dirk + Tunic and the 3-piece endgame set **Night-Weasel's Whisper**.
+Session 22 (`Session21Test`, updated) redesigned "Choose Your Hero" as a three-column master-detail screen, centred the
+weasel's face in the round portrait badges and trimmed the Weasel (×1.22 attack speed, ×1.08 run speed, ×1.95 Viper crits).
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -636,10 +638,10 @@ app/src/main/kotlin/com/example/froddom/
 
 ## Session 21: the Weasel Skirmisher, 4th playable class (`Session21Test`)
 - **Class** (`HeroClass.WEASEL_SKIRMISHER`, title "Skirmisher", default name "Whisper"; `SkirmisherTraits`): base Stats carry
-  `attackSpeedPct` 35 (×1.35 swing rate), crit 5 + 12, `evasionPct` 12; run speed 4.6 × 1.15; HP 110 +11/lvl, armour 9 +1/lvl,
+  `attackSpeedPct` 22 (×1.22 swing rate; Session 22, was 35), crit 5 + 12, `evasionPct` 12; run speed 4.6 × 1.08 (Session 22, was 1.15); HP 110 +11/lvl, armour 9 +1/lvl,
   mana 50 +4/lvl (less HP/armour than Paladin and Guardian at every level, more HP than the Warlock). Melee (`isCaster` false).
 - **Skills** (`GameEngine` "Session 21" block, constants `VIPER_*`, `VENOM_*`, `FAN_*`, `SMOKE_*`, `CLOAK_*`, `STEP_LUNGE_*`):
-  Viper Slash (ATTACK, 0.4 s): 2 strikes ×0.55 per foe in a 1.75-tile ~100° arc, each crit at ×2.2 (`heroHit(critMultiplier)`) and a
+  Viper Slash (ATTACK, 0.4 s): 2 strikes ×0.55 per foe in a 1.75-tile ~100° arc, each crit at ×1.95 (`VIPER_CRIT_MULTIPLIER`, Session 22; was ×2.2) (`heroHit(critMultiplier)`) and a
   30% chance per strike to add **Venom** (`Enemy.venomStacks` ≤ 5, 4 s refreshed, 18% of the hit per stack per second, ticking every
   0.5 s as green `FloatKind.VENOM` numbers; `applyVenom` is internal for tests; `updateVenom` walks the fixed enemy list).
   Fan of Thorns (SKILL_1, 6 s, 14 mana): 5 `ProjectileKind.THORN_KNIFE`s over a 60° cone, non-piercing (`Projectile.pierce`), each ×0.75,
@@ -664,8 +666,21 @@ app/src/main/kotlin/com/example/froddom/
   (2-frame sprites fall back to action / idle), and `SpriteMotion.runFrames`/`dashing`/`hurt` drive them: walking alternates idle ↔ run,
   dashing holds run, a hit flash or a fresh Smoke & Cloak (`GameEngine.sinceSmoke`) shows the smoke/hurt frame. The cloaked weasel draws
   at 62% alpha. Vector fallback: `drawWeaselSkirmisher`.
-- **Hero Select**: four class cards; the name panel is 206 dp (168 dp under 760 dp) and narrow cards (< 175 dp) set the name at 12 sp and a
-  short "HP · MP · Arm" line, so nothing ellipsizes on a 2400 × 1080 phone.
+- **Hero Select**: replaced in Session 22 (see below).
+
+## Session 22: master-detail hero creation, weasel portrait crop, Weasel trim (`Session21Test`)
+- **"Choose Your Hero"** (`TitleScreens.HeroCreationScreen`): three columns by weight: `ClassPickerRow` ×4 (0.36: round `Portrait`
+  badge, full class name, "HP • MP/Rage • Armour"), `HeroSpotlight` (0.40: animated sprite keyed per class, name, stat line, blurb,
+  then all four skills with a "14 MP · 6 s" / "Attack" / "Dash · 4.5 s" meta line) and `NamePanel` (0.24: field, 🎲 Random, Enter
+  Froddom). `compact` = under 760 dp wide or 330 dp tall (smaller type, "🎲 Random"). `FitText` sets a one-line title at the largest
+  size that fits, measured with `LocalTextStyle` merged in (Material 3 adds letter spacing: measuring a bare `TextStyle` under-counts
+  and the text ellipsizes). Give every small `Text` an explicit `lineHeight`: the M3 default is 24 sp, which pushed the 4th skill
+  off the bottom on compact phones. Checked at 2400 × 1080 and 640 × 360 dp for all four classes with nothing clipped.
+- **Portrait crop** (`GameScreen.PortraitCrop`): the weasel's head sits ~43 sheet px ahead of its feet anchor, so the shared crop
+  (feet 0.47 / 1.5, body 1.42) showed its cape and cut its face off at the right edge. Its own crop (feet 0.09 / 1.62, body 1.52)
+  puts the face at about (0.5, 0.42) on the save slots, HUD and Hero Sheet. Other classes are unchanged.
+- **Balance**: `SkirmisherTraits.ATTACK_SPEED_PCT` 22, `MOVE_MULTIPLIER` 1.08, `GameEngine.VIPER_CRIT_MULTIPLIER` 1.95 (still above
+  the 1.75 default crit).
 
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest

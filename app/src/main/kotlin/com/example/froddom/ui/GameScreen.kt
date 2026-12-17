@@ -202,9 +202,11 @@ fun StatBar(value: Int, max: Int, color: Color, label: String?, heightDp: Int, m
 @Composable
 fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier, flourishEvery: Float = 0f, phase: Float = 0f, forceAction: Boolean = false) {
   // Session 7: the hand-inked sprite, framed head-and-shoulders and breathing; vector art until it loads.
+  val crop = PortraitCrop.of(heroClass)
   SpriteFigure(
     SpriteId.of(heroClass), modifier.clip(CircleShape).background(Color(0xFF3B5A2E)).border(2.dp, Palette.Gold, CircleShape),
-    feetY = 1.5f, bodyFraction = 1.42f, feetX = 0.47f, phase = phase, flourishEvery = flourishEvery, forceAction = forceAction,
+    feetY = crop.feetY, bodyFraction = crop.bodyFraction, feetX = crop.feetX, phase = phase, flourishEvery = flourishEvery,
+    forceAction = forceAction,
   ) {
     val r = size.minDimension * 0.22f
     val ink = Stroke(r * 0.12f)
@@ -215,6 +217,22 @@ fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier, flourishEvery:
       HeroClass.TEDDY_GUARDIAN -> drawTeddyGuardian(r, ink, 0f)
       HeroClass.WEASEL_SKIRMISHER -> drawWeaselSkirmisher(r, ink, 0f)
     }
+  }
+}
+
+/**
+ * How a hero's sprite sits in the round [Portrait] badge (save slots, HUD, Hero Sheet): feet at ([feetX], [feetY]) of
+ * the badge and the idle body [bodyFraction] of its height, so only the head and shoulders show.
+ * Session 22: the weasel's hooded head leans far forward of its feet (about 43 sheet px right of the feet anchor,
+ * 125 px above it, on a 158 px body), so the shared crop pushed its face off the right edge and showed the cape
+ * instead. Its crop shifts the feet left and down and zooms in slightly, putting the face at about (0.5, 0.42).
+ */
+internal data class PortraitCrop(val feetX: Float, val feetY: Float, val bodyFraction: Float) {
+  companion object {
+    private val STANDARD = PortraitCrop(feetX = 0.47f, feetY = 1.5f, bodyFraction = 1.42f)
+    private val WEASEL = PortraitCrop(feetX = 0.09f, feetY = 1.62f, bodyFraction = 1.52f)
+
+    fun of(c: HeroClass): PortraitCrop = if (c == HeroClass.WEASEL_SKIRMISHER) WEASEL else STANDARD
   }
 }
 

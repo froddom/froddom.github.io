@@ -1,11 +1,14 @@
 package com.example.froddom.domain
 
-/** Session 21: the Weasel Skirmisher's innate edges (×1.35 attack speed, +12% crit, 12% Evasion, ×1.15 run speed). */
+/**
+ * Session 21: the Weasel Skirmisher's innate edges (+12% crit, 12% Evasion). Session 22 trimmed the early game:
+ * attack speed ×1.35 → ×1.22 and run speed ×1.15 → ×1.08 the Paladin's.
+ */
 object SkirmisherTraits {
-  const val ATTACK_SPEED_PCT = 35
+  const val ATTACK_SPEED_PCT = 22
   const val CRIT_BONUS = 12
   const val EVASION = 12
-  const val MOVE_MULTIPLIER = 1.15f
+  const val MOVE_MULTIPLIER = 1.08f
 }
 
 /** The four hero abilities bound to the action buttons. */
@@ -117,8 +120,8 @@ enum class HeroClass(
     usesRage = true,
   ),
   /**
-   * Session 21: the Weasel Skirmisher, a glass-blade duelist. Built-in 1.35× attack speed (+35%), +12% crit over
-   * the usual 5% and 12% innate Evasion, and 1.15× the Paladin's run speed; paid for with the lowest melee HP and armour.
+   * Session 21: the Weasel Skirmisher, a glass-blade duelist. Built-in 1.22× attack speed (+22%; 1.35× before
+   * Session 22), +12% crit over the usual 5% and 12% innate Evasion, and 1.08× the Paladin's run speed (was 1.15×); paid for with the lowest melee HP and armour.
    */
   WEASEL_SKIRMISHER(
     displayName = "Weasel Skirmisher",

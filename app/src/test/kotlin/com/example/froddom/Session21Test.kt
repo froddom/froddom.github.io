@@ -86,12 +86,12 @@ class Session21Test {
   @Test fun baseStatsAreFastCritEvasiveAndFragile() {
     val s = weasel.baseStats
     assertEquals(SkirmisherTraits.ATTACK_SPEED_PCT, s.attackSpeedPct)
-    assertEquals(35, s.attackSpeedPct)
+    assertEquals(22, s.attackSpeedPct) // Session 22: was 35
     assertEquals(HeroClass.PALADIN.baseStats.critChance + 12, s.critChance)
     assertEquals(12, s.evasionPct)
-    assertEquals(HeroClass.PALADIN.moveSpeed * 1.15f, weasel.moveSpeed, 1e-4f)
-    // A 1.35x attack rate: Viper Slash's 0.4 s swing comes round every ~0.296 s ungeared.
-    assertEquals(0.4f / 1.35f, CombatEngine.attackInterval(Skill.VIPER_SLASH.cooldown, s.attackSpeedPct), 1e-4f)
+    assertEquals(HeroClass.PALADIN.moveSpeed * 1.08f, weasel.moveSpeed, 1e-4f) // Session 22: was 1.15
+    // Session 22: a 1.22x attack rate (was 1.35x): Viper Slash's 0.4 s swing comes round every ~0.328 s ungeared.
+    assertEquals(0.4f / 1.22f, CombatEngine.attackInterval(Skill.VIPER_SLASH.cooldown, s.attackSpeedPct), 1e-4f)
     // Balanced by the thinnest melee hide: less HP and armour than the Paladin and Guardian at every level.
     for (lv in listOf(1, 10, 25)) {
       val w = hero(weasel, lv).stats
@@ -105,8 +105,8 @@ class Session21Test {
     // Level scaling: +11 HP and +1 armour a level.
     assertEquals(s.maxHp + 11 * 9, hero(weasel, 10).stats.maxHp)
     assertEquals(s.armour + 9, hero(weasel, 10).stats.armour)
-    // The engine's run speed is 1.15x the Paladin's.
-    assertEquals(plainEngine(hero(HeroClass.PALADIN)).heroMoveSpeed() * 1.15f, plainEngine(hero(weasel)).heroMoveSpeed(), 1e-3f)
+    // The engine's run speed is 1.08x the Paladin's (Session 22: was 1.15x).
+    assertEquals(plainEngine(hero(HeroClass.PALADIN)).heroMoveSpeed() * 1.08f, plainEngine(hero(weasel)).heroMoveSpeed(), 1e-3f)
   }
 
   @Test fun aNewWeaselStartsInAFangDirkAndTunicWearableAtLevelOne() {
@@ -177,6 +177,8 @@ class Session21Test {
     assertTrue(crit.crit)
     assertEquals(GameEngine.VIPER_CRIT_MULTIPLIER, crit.amount / plain.amount, 1e-3f)
     assertTrue(GameEngine.VIPER_CRIT_MULTIPLIER > CombatEngine.CRIT_MULTIPLIER)
+    // Session 22: trimmed from 2.2x.
+    assertEquals(1.95f, GameEngine.VIPER_CRIT_MULTIPLIER, 1e-4f)
   }
 
   @Test fun shadowStepLungeDashesThroughALineOfFoesAndGrantsEvasion() {
