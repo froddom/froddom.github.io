@@ -66,6 +66,9 @@ kotlin {
 }
 
 dependencies {
+  // Session 24: the game itself (domain, engine, persistence, every Compose screen) lives in the multiplatform :shared module.
+  implementation(project(":shared"))
+
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
 
@@ -81,9 +84,4 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   debugImplementation(libs.androidx.compose.ui.tooling)
 
-  // Hero profile + save game
-  implementation(libs.androidx.datastore.preferences)
-
-  testImplementation(libs.junit)
-  testImplementation(libs.kotlinx.coroutines.test)
 }

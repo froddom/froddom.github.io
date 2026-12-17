@@ -1,0 +1,113 @@
+package com.example.froddom.web
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.window.ComposeViewport
+import com.example.froddom.data.HeroRepository
+import com.example.froddom.ui.FroddomApp
+import com.example.froddom.ui.GameKey
+import com.example.froddom.ui.GameViewModel
+import com.example.froddom.ui.LocalPlatform
+import com.example.froddom.ui.PlatformHost
+import com.example.froddom.ui.Screen
+import com.example.froddom.ui.theme.FroddomTheme
+import kotlinx.browser.document
+
+/**
+ * Session 24: the browser edition. The same [FroddomApp] as Android (every screen, the world renderer, the rules), with
+ * saves in localStorage, Export / Import Saves on the title, desktop keyboard + mouse, and touch controls on touch screens.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+fun main() {
+  val store = LocalStorageSaveStore()
+  val vm = GameViewModel(HeroRepository(store))
+  val platform = PlatformHost(saveTransfer = WebSaveTransfer(store))
+
+  listenPointerKind { desktop -> if (vm.desktopControls != desktop) vm.desktopControls = desktop }
+  listenKeys { code, down, repeat ->
+    val key = keyFor(code)
+    val inGame = vm.state.value.screen == Screen.GAME
+    if (key == null || (!inGame && down)) return@listenKeys false
+    vm.onKey(key, down, repeat)
+    inGame
+  }
+  listenPageLifecycle(
+    onHidden = {
+      vm.releaseAllInput()
+      if (vm.state.value.screen == Screen.GAME) vm.pause() // pauses and saves, like Android's onStop
+    },
+    onBlur = vm::releaseAllInput,
+  )
+
+  // Compose owns #froddom only: the loading screen, rotate hint and "unsupported browser" note stay plain HTML.
+  ComposeViewport(document.getElementById("froddom") ?: document.body!!) {
+    CompositionLocalProvider(LocalPlatform provides platform) {
+      WebFonts { FroddomTheme { FroddomApp(vm) } }
+    }
+  }
+  installDebugHook(vm)
+  hideLoadingScreen()
+}
+
+/** `KeyboardEvent.code` → game action (layout-independent: WASD stays put on AZERTY via physical positions). */
+internal fun keyFor(code: String): GameKey? = when (code) {
+  "KeyW", "ArrowUp" -> GameKey.UP
+  "KeyS", "ArrowDown" -> GameKey.DOWN
+  "KeyA", "ArrowLeft" -> GameKey.LEFT
+  "KeyD", "ArrowRight" -> GameKey.RIGHT
+  "Space", "Digit1", "Numpad1" -> GameKey.ATTACK
+  "Digit2", "Numpad2" -> GameKey.SKILL_1
+  "Digit3", "Numpad3" -> GameKey.SKILL_2
+  "Digit4", "Numpad4" -> GameKey.DASH
+  "KeyE" -> GameKey.INTERACT
+  "KeyF" -> GameKey.LOOT
+  "KeyQ" -> GameKey.FLASK
+  "KeyI", "KeyB" -> GameKey.PACK
+  "KeyC" -> GameKey.HERO_SHEET
+  "KeyK", "KeyP" -> GameKey.PASSIVES
+  "KeyL" -> GameKey.QUESTS
+  "KeyJ" -> GameKey.CHRONICLE
+  "Escape" -> GameKey.ESCAPE
+  else -> null
+}
+
+/**
+ * Key events, captured on the window. [onKey] returns true to preventDefault (game keys while playing, so Space never
+ * scrolls). Typing into a text field (the hero name) never reaches the game.
+ */
+private fun listenKeys(onKey: (code: String, down: Boolean, repeat: Boolean) -> Boolean): Unit = js(
+  """{
+    const typing = (t) => t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+    const handler = (down) => (e) => {
+      if (down && typing(e.target)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (onKey(e.code, down, e.repeat)) e.preventDefault();
+    };
+    window.addEventListener('keydown', handler(true), true);
+    window.addEventListener('keyup', handler(false), true);
+  }""",
+)
+
+/**
+ * Touch screens keep the floating thumbstick and round skill buttons; a mouse (fine pointer) gets the compact hotkey bar
+ * and click-to-move. Starts from `(pointer: coarse)` and follows whatever the player last used.
+ */
+private fun listenPointerKind(onDesktop: (Boolean) -> Unit): Unit = js(
+  """{
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    onDesktop(!coarse);
+    window.addEventListener('pointerdown', (e) => onDesktop(e.pointerType === 'mouse'), true);
+    window.addEventListener('touchstart', () => onDesktop(false), { capture: true, passive: true });
+    window.addEventListener('keydown', (e) => { if (!e.repeat && e.code !== 'Escape') onDesktop(true); }, true);
+  }""",
+)
+
+private fun listenPageLifecycle(onHidden: () -> Unit, onBlur: () -> Unit): Unit = js(
+  """{
+    document.addEventListener('visibilitychange', () => { if (document.hidden) onHidden(); });
+    window.addEventListener('pagehide', () => onHidden());
+    window.addEventListener('blur', () => onBlur());
+  }""",
+)
+
+private fun hideLoadingScreen(): Unit = js("{ const l = document.getElementById('loading'); if (l) l.remove(); }")

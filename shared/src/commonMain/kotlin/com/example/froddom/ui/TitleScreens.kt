@@ -1,8 +1,6 @@
 package com.example.froddom.ui
 
-import android.app.Activity
-import androidx.activity.compose.BackHandler
-import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +33,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,6 +106,8 @@ fun TitleScreen(
   onPlay: (Int) -> Unit,
   onCreate: (Int) -> Unit,
   onDelete: (Int) -> Unit,
+  /** Session 24 (web): Import Saves replaced the stored saves, so the slots must be re-read. */
+  onSavesImported: () -> Unit = {},
 ) {
   // Which slot is asking "Delete for good?"; a second tap on the red button confirms.
   var confirmDelete by remember { mutableStateOf<Int?>(null) }
@@ -155,26 +157,51 @@ fun TitleScreen(
       )
     }
     // Session 8: a clean way out of the game from the Character Select header (saves are already on disk here).
-    val activity = LocalContext.current as? Activity
-    TitleExitButton(
-      onExit = { activity?.finish() },
-      modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 10.dp, end = 16.dp),
-    )
+    // Session 24: the browser edition has no Exit (a tab can't close itself) but backs up / restores its saves here.
+    val platform = LocalPlatform.current
+    val corner = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 10.dp, end = 16.dp)
+    platform.exitApp?.let { exit -> TitleHeaderButton("🚪", "Exit", onClick = exit, modifier = corner) }
+    platform.saveTransfer?.let { transfer ->
+      var status by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+      LaunchedEffect(status) { if (status != null) { delay(4500); status = null } }
+      Column(corner, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          TitleHeaderButton("📤", if (compact) "Export" else "Export Saves", onClick = {
+            transfer.exportSaves()
+            status = true to "Saves exported to a .json file."
+          })
+          TitleHeaderButton("📥", if (compact) "Import" else "Import Saves", onClick = {
+            transfer.importSaves { ok, message ->
+              if (ok) onSavesImported()
+              status = ok to message
+            }
+          })
+        }
+        status?.let { (ok, message) ->
+          Text(
+            message, color = if (ok) Color(0xFF8FD16A) else Color(0xFFE0453A), fontSize = 11.sp, lineHeight = 13.sp,
+            fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xDD1A1208))
+              .padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
+      }
+    }
   }
 }
 
-/** The title header's Exit button: a small dark-wood plaque with a door glyph. */
+/** A title-header button (Exit on Android; Export / Import Saves on the web): a small dark-wood plaque with a glyph. */
 @Composable
-private fun TitleExitButton(onExit: () -> Unit, modifier: Modifier = Modifier) {
+private fun TitleHeaderButton(glyph: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
   Row(
     modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xCC2A1A0E)).border(2.dp, Palette.Gold.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
-      .clickable(onClick = onExit).padding(horizontal = 12.dp, vertical = 5.dp),
+      .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 5.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text("🚪", fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
+    Text(glyph, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(6.dp))
     Text(
-      "Exit", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Bold,
+      label, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Bold,
       fontSize = 14.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false,
     )
   }
@@ -284,7 +311,7 @@ private fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier =
  */
 @Composable
 fun HeroCreationScreen(slotNumber: Int, initialClass: HeroClass, onBack: () -> Unit, onCreate: (String, HeroClass) -> Unit) {
-  BackHandler(onBack = onBack)
+  PlatformBackHandler(onBack = onBack)
   var heroClass by rememberSaveable { mutableStateOf(initialClass) }
   var name by rememberSaveable { mutableStateOf(initialClass.defaultName) }
   var nameEdited by rememberSaveable { mutableStateOf(false) }

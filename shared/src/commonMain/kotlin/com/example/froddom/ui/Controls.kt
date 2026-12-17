@@ -6,6 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -168,26 +175,70 @@ fun ActionButton(
   }
 }
 
-/** Pill-shaped context button ("Talk", "Trade", "Rest", "Pick up"). */
+/**
+ * Pill-shaped context button ("Talk", "Trade", "Rest", ...). Session 24: next to loot it names the nearest item
+ * ([item], drawn in its rarity [accent] on a dark pill, e.g. "✋ Pick up Fang-Dirk") and adds "+N more" when [more]
+ * other items are within reach. [keyHint] ("E" / "F") shows the desktop hotkey on the web.
+ */
 @Composable
-fun InteractButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-  Box(
+fun InteractButton(
+  label: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  item: String? = null,
+  accent: Color? = null,
+  more: Int = 0,
+  keyHint: String? = null,
+) {
+  val loot = item != null
+  val rim = accent ?: Palette.Ink
+  Row(
     modifier
       .clip(RoundedCornerShape(50))
-      .background(Palette.Gold)
-      .border(3.dp, Palette.Ink, RoundedCornerShape(50))
+      .background(if (loot) Color(0xF01A1208) else Palette.Gold)
+      .border(3.dp, if (loot) rim else Palette.Ink, RoundedCornerShape(50))
       .pointerInput(Unit) {
         awaitEachGesture {
           awaitFirstDown().consume()
           onClick()
         }
       }
-      .size(width = 112.dp, height = 44.dp),
-    contentAlignment = Alignment.Center,
+      .height(44.dp)
+      .widthIn(min = 112.dp, max = if (loot) 300.dp else 200.dp)
+      .padding(horizontal = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
   ) {
+    val ink = if (loot) Palette.Parchment else Palette.Ink
+    if (keyHint != null) {
+      Text(
+        keyHint, color = if (loot) Palette.Ink else Palette.Gold, fontWeight = FontWeight.Black, fontSize = 11.sp, lineHeight = 12.sp,
+        maxLines = 1, softWrap = false,
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (loot) Palette.Parchment else Palette.Ink)
+          .padding(horizontal = 4.dp, vertical = 1.dp),
+      )
+      Spacer(Modifier.width(6.dp))
+    }
+    if (!loot) {
+      Text(
+        "✋ $label", color = ink, fontWeight = FontWeight.Black, fontFamily = MedievalFont, fontSize = 16.sp,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      return@Row
+    }
     Text(
-      "✋ $label", color = Palette.Ink, fontWeight = FontWeight.Black, fontFamily = MedievalFont, fontSize = 16.sp,
-      maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      "✋ Pick up ", color = ink, fontWeight = FontWeight.Black, fontFamily = MedievalFont, fontSize = 15.sp,
+      maxLines = 1, softWrap = false,
     )
+    Text(
+      item, color = rim, fontWeight = FontWeight.Black, fontFamily = MedievalFont, fontSize = 15.sp,
+      maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+    )
+    if (more > 0) {
+      Text(
+        " +$more more", color = Palette.ParchmentDark, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp,
+        maxLines = 1, softWrap = false,
+      )
+    }
   }
 }

@@ -1,6 +1,6 @@
 package com.example.froddom.ui
 
-import androidx.activity.compose.BackHandler
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -37,6 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
@@ -74,7 +78,7 @@ fun GameScreen(vm: GameViewModel) {
   val engine = vm.engine ?: return
 
   // Swallow back (incl. accidental edge swipes): close modal → pause → only a second back leaves.
-  BackHandler { if (vm.onBack()) vm.exitToTitle() }
+  PlatformBackHandler { if (vm.onBack()) vm.exitToTitle() }
   LaunchedEffect(state.exitArmed) {
     if (state.exitArmed) {
       delay(2500)
@@ -87,6 +91,7 @@ fun GameScreen(vm: GameViewModel) {
 
   val tm = rememberTextMeasurer()
   val cam = remember { Camera() }
+  vm.camera = cam
   // Session 8: where the top HUD panels sit (root px), so world labels never draw under them.
   val hudRects = remember { HashMap<String, Rect>() }
   fun Modifier.hud(key: String) = onGloballyPositioned { hudRects[key] = it.boundsInRoot() }
@@ -94,7 +99,22 @@ fun GameScreen(vm: GameViewModel) {
   Box(Modifier.fillMaxSize().background(Palette.Forest)) {
     // The world canvas reads vm.frameTick in the draw phase: it redraws every frame without
     // recomposing anything else.
-    Canvas(Modifier.fillMaxSize()) {
+    // Session 24: in the browser's mouse + keyboard mode the world itself takes clicks (move / attack / talk / loot;
+    // hold to steer). Touch play keeps the thumbstick, so the canvas ignores pointers there.
+    val worldInput = if (vm.desktopControls) Modifier.pointerInput(Unit) {
+      awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true)
+        if (!currentEvent.buttons.isPrimaryPressed && down.type == PointerType.Mouse) return@awaitEachGesture
+        vm.pointerDown(cam.toWorld(down.position.x, down.position.y))
+        while (true) {
+          val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+          if (!c.pressed) break
+          vm.pointerDrag(cam.toWorld(c.position.x, c.position.y))
+        }
+        vm.pointerUp()
+      }
+    } else Modifier
+    Canvas(Modifier.fillMaxSize().then(worldInput)) {
       @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
       cam.follow(engine.pos, engine.world, size, engine.time)
       drawWorld(engine, cam, tm, hudRects.values)
@@ -107,10 +127,13 @@ fun GameScreen(vm: GameViewModel) {
       // Session 9: on a narrow landscape phone (< 720 dp, e.g. 640 × 360 dp) the top bar becomes a Row, so the
       // tracker gets exactly the gap between the hero panel and the buttons instead of overlapping them.
       val compact = maxWidth < COMPACT_HUD_WIDTH
-      FloatingThumbstick(
-        onMove = { vm.stick = it },
-        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
-      )
+      val desktop = vm.desktopControls
+      if (!desktop) {
+        FloatingThumbstick(
+          onMove = { vm.stick = it },
+          modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
+        )
+      }
       if (compact) {
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
           HeroPanel(hud, Modifier.hud("hero"), compact = true)
@@ -124,12 +147,16 @@ fun GameScreen(vm: GameViewModel) {
         CenterTracker(hud, Modifier.align(Alignment.TopCenter).hud("tracker"))
         TopRightButtons(hud, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
       }
-      ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
+      if (desktop) DesktopHotkeyBar(vm, hud, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"))
+      else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
       Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
     }
 
-    ZoneBanner(state.banner, state.bannerSub, state.bannerId, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
+    ZoneBanner(
+      state.banner, state.bannerSub, state.bannerId,
+      Modifier.align(Alignment.BottomCenter).padding(bottom = if (vm.desktopControls) DESKTOP_BAR_CLEARANCE else 28.dp),
+    )
 
     if (vm.hud.dead) {
       Box(Modifier.fillMaxSize().background(Color(0x99300000)), contentAlignment = Alignment.Center) {
@@ -406,18 +433,88 @@ private fun HudIconButton(icon: String, badge: String?, onClick: () -> Unit) {
   }
 }
 
+private fun primaryFill(cls: HeroClass) = when (cls) {
+  HeroClass.PALADIN -> Color(0xFFC77A1E)
+  HeroClass.WARLOCK -> Color(0xFF6A3FB0)
+  HeroClass.TEDDY_GUARDIAN -> Color(0xFFB0605A)
+  HeroClass.WEASEL_SKIRMISHER -> Color(0xFF7A3E6E)
+}
+
+/** Session 24: how far the desktop hotkey bar (and the context button over it) reaches up from the bottom edge. */
+private val DESKTOP_BAR_CLEARANCE = 116.dp
+
+/**
+ * Session 24 (web, mouse + keyboard): the thumbstick and round skill cluster fold into one slim bar at the bottom centre:
+ * the same four skills and the flask (still clickable, with cooldown sweeps), each captioned with its key, plus the
+ * drawer hotkeys. The context button ("✋ Talk", "✋ Pick up …") sits just above it with its E / F key.
+ */
+@Composable
+private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifier, barModifier: Modifier = Modifier) {
+  val g = vm.engine ?: return
+  val cls = hud.heroClass
+  val inCombat = !hud.zone.safe
+  val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
+  Column(modifier.padding(bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    hud.interactLabel?.let { label ->
+      InteractButton(
+        label, vm::interact, Modifier.padding(bottom = 6.dp), item = hud.interactItem,
+        accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, keyHint = if (hud.interactItem != null) "F" else "E",
+      )
+    }
+    Row(
+      barModifier.clip(RoundedCornerShape(14.dp)).background(Palette.HudBg).border(2.dp, Palette.Ink, RoundedCornerShape(14.dp))
+        .padding(horizontal = 8.dp, vertical = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      @Composable
+      fun Slot(key: String, button: @Composable () -> Unit) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          button()
+          Text(key, color = Palette.Gold, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+        }
+      }
+      val attack = cls.skill(SkillSlot.ATTACK)
+      Slot("Space / 1") {
+        ActionButton(attack.icon, attack.shortLabel, 46.dp, primaryFill(cls), cd(SkillSlot.ATTACK), enabled = inCombat, onHold = { vm.attackHeld = it })
+      }
+      val s1 = cls.skill(SkillSlot.SKILL_1)
+      Slot("2") {
+        ActionButton(
+          s1.icon, s1.shortLabel, 46.dp, Color(0xFF8A5A2A), cd(SkillSlot.SKILL_1), enabled = inCombat && hud.rage >= s1.rageCost,
+          onPress = { vm.useSkill(SkillSlot.SKILL_1) },
+        )
+      }
+      val s2 = cls.skill(SkillSlot.SKILL_2)
+      Slot("3") {
+        ActionButton(s2.icon, s2.shortLabel, 46.dp, Color(0xFF2F6A8A), cd(SkillSlot.SKILL_2), enabled = inCombat, onPress = { vm.useSkill(SkillSlot.SKILL_2) })
+      }
+      val dash = cls.skill(SkillSlot.DASH)
+      Slot("4") {
+        ActionButton(dash.icon, dash.shortLabel, 46.dp, Color(0xFF3E6B3A), cd(SkillSlot.DASH), onPress = { vm.useSkill(SkillSlot.DASH) })
+      }
+      Slot("Q") {
+        ActionButton(
+          "⚱", "Flask", 46.dp, Color(0xFFA0282A), { 0f }, enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(),
+          onPress = vm::drinkFlask,
+        )
+      }
+      Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "Esc  Close / Pause").forEach {
+          Text(it, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        }
+      }
+    }
+  }
+}
+
 @Composable
 private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) {
   val g = vm.engine ?: return
   val cls = hud.heroClass
   val inCombat = !hud.zone.safe
   val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
-  val primary = when (cls) {
-    HeroClass.PALADIN -> Color(0xFFC77A1E)
-    HeroClass.WARLOCK -> Color(0xFF6A3FB0)
-    HeroClass.TEDDY_GUARDIAN -> Color(0xFFB0605A)
-    HeroClass.WEASEL_SKIRMISHER -> Color(0xFF7A3E6E)
-  }
+  val primary = primaryFill(cls)
   Box(modifier.size(width = 300.dp, height = 210.dp)) {
     val attack = cls.skill(SkillSlot.ATTACK)
     ActionButton(
@@ -451,7 +548,10 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) 
     )
     val label = hud.interactLabel
     if (label != null) {
-      InteractButton(label, vm::interact, Modifier.align(Alignment.BottomEnd).offset(x = (-150).dp, y = (-100).dp))
+      InteractButton(
+        label, vm::interact, Modifier.align(Alignment.BottomEnd).offset(x = (-150).dp, y = (-100).dp),
+        item = hud.interactItem, accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore,
+      )
     }
   }
 }

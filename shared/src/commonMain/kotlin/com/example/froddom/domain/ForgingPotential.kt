@@ -51,7 +51,7 @@ object ForgingPotential {
     z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
     z = z xor (z ushr 31)
     val r = rangeFor(itemLevel)
-    return r.first + Math.floorMod(z, (r.last - r.first + 1).toLong()).toInt()
+    return r.first + z.mod((r.last - r.first + 1).toLong()).toInt()
   }
 
   /** The craft weight of slamming [orb]. */

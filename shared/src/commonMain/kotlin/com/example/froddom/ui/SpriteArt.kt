@@ -1,7 +1,5 @@
 package com.example.froddom.ui
 
-import android.content.Context
-import android.graphics.BitmapFactory
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -20,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
@@ -35,6 +32,9 @@ import com.example.froddom.engine.SpritePose
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.froddom.resources.Res
+import org.jetbrains.compose.resources.ExperimentalResourceApi
+import org.jetbrains.compose.resources.decodeToImageBitmap
 
 /**
  * The hand-inked 2-frame characters sliced from raw_sprites/ by tools/slice_sprites.py. [heightTiles]
@@ -125,13 +125,16 @@ object SpriteBank {
   var images by mutableStateOf<Map<String, ImageBitmap>>(emptyMap())
     private set
 
-  suspend fun load(context: Context) {
+  /**
+   * Session 24: decodes every frame from the shared Compose resources (`composeResources/drawable/<name>.webp`), the same
+   * bytes on Android and on the web. A frame that fails to load is skipped (its creature draws as vector art).
+   */
+  @OptIn(ExperimentalResourceApi::class)
+  suspend fun load() {
     if (images.isNotEmpty()) return
-    val res = context.applicationContext.resources
     val loaded = withContext(Dispatchers.Default) {
-      val opts = BitmapFactory.Options().apply { inScaled = false }
-      SpriteManifest.frames.mapNotNull { (name, meta) ->
-        runCatching { BitmapFactory.decodeResource(res, meta.res, opts)?.asImageBitmap() }.getOrNull()?.let { name to it }
+      SpriteManifest.frames.keys.mapNotNull { name ->
+        runCatching { Res.readBytes("drawable/$name.webp").decodeToImageBitmap() }.getOrNull()?.let { name to it }
       }.toMap()
     }
     images = loaded

@@ -68,6 +68,10 @@ Session 21 (`Session21Test`) added the 4th playable class, the **Weasel Skirmish
 Shadow Hood class bases, a starter Fang-Dirk + Tunic and the 3-piece endgame set **Night-Weasel's Whisper**.
 Session 22 (`Session21Test`, updated) redesigned "Choose Your Hero" as a three-column master-detail screen, centred the
 weasel's face in the round portrait badges and trimmed the Weasel (×1.22 attack speed, ×1.08 run speed, ×1.95 Viper crits).
+Session 24 (`Session24Test`) moved the whole game into a **Kotlin Multiplatform `:shared` module** (Android + `wasmJs`,
+Compose Multiplatform 1.11.1) and replaced the hand-written JS clone in `docs/` with the **real game compiled to WebAssembly**
+(same screens, WorldRenderer, sprites and rules; saves in `localStorage`, Export / Import Saves, keyboard + mouse, touch HUD on
+touch screens), and named the loot pickup prompt on both platforms ("✋ Pick up Fang-Dirk +2 more", rarity-coloured).
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -75,8 +79,18 @@ Package / applicationId: `com.example.froddom`.
 - Toolchain is pinned to match `/workspace/barnabys-crossing` (the versions cached in this sandbox): Gradle 9.1.0,
   AGP 9.0.1, Kotlin 2.3.20, Compose BOM 2026.03.01, Coroutines 1.10.2, DataStore 1.3.0, JUnit 4.13.2, JDK 17,
   compile/target SDK 37, min SDK 26. Don't bump versions without checking the offline cache.
-- Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest`
-- Compile only while iterating: `./gradlew compileDebugKotlin`
+- Modules (Session 24): `:shared` (Kotlin Multiplatform: `android` via `com.android.kotlin.multiplatform.library` + `wasmJs`) holds
+  every source file, the sprites and the tests; `:app` is only `MainActivity`, the manifest, launcher icons and signing.
+  Compose Multiplatform **1.11.1** is pinned on purpose: its Wasm klibs are built with Kotlin 2.3.20 (1.13 needs Kotlin 2.4) and it
+  maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
+  kotlinx-browser 0.6.1.
+- Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
+  `shared/src/androidHostTest/kotlin`, 360 of them)
+- Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
+- Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution`, then syncs
+  `shared/build/dist/wasmJs/productionExecutable` minus the source map into `docs/`, adds `.nojekyll`, keeps a `CNAME`). See
+  "Session 24" below. The Node.js / Yarn / Binaryen downloads come from Ivy repos declared in `settings.gradle.kts` (the root
+  `build.gradle.kts` stops KGP adding its own, which `FAIL_ON_PROJECT_REPOS` rejects).
 - Debug APK: `./gradlew assembleDebug`
 - Signed release APK (R8 + resource shrinking + `isCrunchPngs`, ~3.9 MB vs ~19 MB debug; ~1.6 MB of it is the lossless WebP sprites (Session 15 downscale), ~2.5 MB dex): `./gradlew assembleRelease` →
   `app/build/outputs/apk/release/app-release.apk`. Signing reads `keystore/keystore.properties` (storeFile / storePassword /
@@ -95,7 +109,7 @@ Package / applicationId: `com.example.froddom`.
 
 ## Architecture rules
 ```
-app/src/main/kotlin/com/example/froddom/
+shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/kotlin only keeps MainActivity)
   domain/   pure Kotlin rules & data: Stats, HeroClass/Skill, HeroProfile + NameGenerator, Item/Rarity/Affix/
             Equipment, LootGenerator (+ ItemBase tiers/implicits), ItemSet, CraftOrb (OrbPouch, OrbCrafting),
             Waystone, PassiveTree (+ Keystone), Progression (XP curve), QuestState/AbbeyQuestState + Flask,
@@ -117,7 +131,8 @@ app/src/main/kotlin/com/example/froddom/
             SpriteAnimation (2-frame pose selection + squash/stretch maths, pure and unit-tested),
             ScrapVortex (Session 11: the Foreman's contracting 3-gap ring geometry),
             RiftGen (Session 13: seeded Rift room-grid layouts)
-  data/     HeroRepository: Preferences DataStore "froddom_hero": hero_slot_1..6 + shared_stash (SaveSnapshot)
+  data/     HeroRepository over a SaveStore (key → SaveCodec string): "froddom_hero" hero_slot_1..6 + shared_stash (SaveSnapshot);
+            androidMain DataStoreSaveStore (Preferences DataStore), wasmJsMain LocalStorageSaveStore
   ui/       Jetpack Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer,
             ZoneArt (Session 4 creatures, dressing, region gates, Foundry/Highroad obstacles), HeroDrawer (gear/bag, passive web, quest), NpcDialogs (Elder, Quartermaster, Stash, Blacksmith with
             Anvil / Orb Bench tabs, Waystone menu),
@@ -709,7 +724,8 @@ app/src/main/kotlin/com/example/froddom/
   character. `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only; numpy isn't installed in the sandbox)
   keys out the magenta (un-mixing anti-aliased edges and magenta-tinted glows from the key colour), groups blobs
   into the grid, mirrors left-facing art so everything faces right, writes
-  `app/src/main/res/drawable-nodpi/sprite_<name>_{idle,action}.webp` (Session 11: lossless WebP, round-trip checked
+  `shared/src/commonMain/composeResources/drawable/sprite_<name>_{idle,action}.webp` (Session 24: Compose Multiplatform resources,
+  packaged as Android assets and as web files; before that `app/src/main/res/drawable-nodpi`) (Session 11: lossless WebP, round-trip checked
   pixel-identical; a stale `.png` twin is deleted, since both would map to one resource id), **verifies** each frame (bbox padding,
   transparent border, no magenta fringe, sane anchor) and regenerates `ui/SpriteManifest.kt`. Feet anchors: idle =
   bottom of the body blob, x from its lowest rows; action x is registered to the idle silhouette (head/torso
@@ -718,7 +734,7 @@ app/src/main/kotlin/com/example/froddom/
 - Sprites exist for the 4 heroes (the Weasel with 4 frames), Elder / Quartermaster / Garrick, the campfire / stash chest / waystone props, the 4 bosses, Thornrat, Bristleboar, Rat-Knight,
   Candle-Wraith, Gargoyle, Rat-Sapper and Cinder-Elemental. The Spittoad, Brass Automaton, Hedge-Knight,
   Owl-Magus and Dread Badger (and anything whose drawable is missing or not yet loaded) fall back to vector art.
-- `SpriteBank.load` decodes every frame off the main thread at ViewModel start; `drawSprite` returns false (caller
+- `SpriteBank.load` decodes every frame (`Res.readBytes("drawable/<name>.webp").decodeToImageBitmap()`) off the main thread at ViewModel start; `drawSprite` returns false (caller
   draws vector) until then. Menus use `SpriteFigure` (title slots, creation cards, Hero Sheet, NPC dialog
   portraits, HUD portrait via `Portrait`).
 - Animation (`engine/SpriteAnimation`): idle/action alternate at 6 frames/s while moving, the action frame snaps in
@@ -733,32 +749,46 @@ app/src/main/kotlin/com/example/froddom/
 - Never commit `local.properties`, build outputs, keystores (`*.jks`, `*.keystore`) or signing secrets
   (`keystore/` and `keystore.properties` are git-ignored).
 
-## Web Edition (`web/`, Session 23)
-A standalone HTML5 port of the core loop that runs in any desktop or mobile browser (iPhone Safari, Chrome) with no install
-and no build step: `web/index.html` + `web/style.css` + `web/game.js` (plain ES2020, no dependencies) + `web/sprites/*.webp`
-(byte-for-byte copies of `app/src/main/res/drawable-nodpi/sprite_*.webp`; `MANIFEST` in `game.js` mirrors `ui/SpriteManifest.kt`).
-- **Preview locally:** `cd web && python3 -m http.server 8000`, then open `http://localhost:8000` (or `http://<LAN-IP>:8000` from a
-  phone on the same Wi-Fi). Opening `index.html` as a `file://` URL also works in most desktop browsers.
-- **Share with testers:** drag the whole `web/` folder onto Netlify Drop (app.netlify.com/drop), or publish it with GitHub Pages
-  (e.g. push `web/` to a `gh-pages` branch, or set Pages to serve `/web` from `main`). It is fully static.
-- **What it ports:** all four classes with their 16 skills (numbers from `HeroClass`/`GameEngine`), Oakhaven Watch (Session 19 square:
-  Elder quest chain, Bramwell's shop, Garrick's Anvil / Orbs / Orb Exchange / Crown turn-in, Waystone with Reset Region, Shared Stash,
-  Rift Stone + Rift Ledger / Mastery Bonus), the five regions with their bosses' signature mechanics (Grimfang's charge + Thornrats,
-  the Abbot's Bone Nova + Ossuary rings, the Foreman's 3-gap Scrap-Vortex + slag, Vane's Shadow-Step / clones / Judgement), Wing
-  Wardens holding each boss door's Seal Key, Magic / Named Rare champions, Rifts with Guardians, loot (bases + signature bases, implicits,
-  `[min–max]` affix ranges, Set items, Relics incl. the four parody Relics), Forging Potential, Tempering, Loot Filter, flask, XP curve,
-  level-gap scaling and boss-ring damage (`CombatEngine` maths).
-- **Simplified vs Android:** regions are seeded room-and-corridor maps (not the hand-built `World` grid; boss arenas sit behind a gated
-  rim instead of separate lairs, each region's entrance has a Road-to-Oakhaven portal and, except Briar Hollow, a waystone); no passive
-  web, side quests, Blighted Hunts, crates or Act Chronicle tab; Rift tiers are one-run-per-plan. Saves are a separate JSON format.
-- **Controls:** WASD / arrows or click-to-move, click a foe to attack, Space/1 attack (hold), 2–4 skills, right-click = skill 2, E talk,
-  F loot, Q flask, I bag, L loot filter, Esc menu. Touch: floating thumbstick on the left 42%, round action buttons that fire on touch-down.
-- **Saves:** `localStorage["froddom_web_v1"]` = `{ slots: [6 heroes | null], stash: [20 items] }`, written 3 s after a change, on
-  dialog close, tab hide and exit to title. Title screen **Export Saves** downloads JSON, **Import Saves** replaces them (validated,
-  confirmed). Unknown / corrupt data starts fresh instead of crashing.
-- **Testing hook:** `window.FRODDOM` exposes `G` (engine state), `enterArea`, `gainXp`, `useSkill`, `openModal`, `saveNow`, `SAVE`.
-  Session 23 verified it with headless Chromium (Playwright, installed in a scratch dir, not committed): every class through creation,
-  combat and dialogs at 1280 × 720 and iPhone 13 landscape (touch + thumbstick), all four bosses killed, a Briar quest done by real kills
-  (Warden key, boss, Golden Town Portal, turn-in), death penalty, stash round trip, an Empowered Rift cleared through its Guardian,
-  spawn / reachability audits of every region and 30 Rift seeds, boss gates sealed until the key, ~60 fps over a 30 s soak, zero console errors.
-- If you change balance numbers on Android, mirror them in `game.js` section 2 ("Game data") so the two editions stay in step.
+## Session 24: Kotlin Multiplatform, the Wasm web edition in `docs/`, named loot prompts (`Session24Test`)
+- **One codebase, two targets.** `domain/`, `engine/`, `data/` and `ui/` live in `shared/src/commonMain` and compile for Android
+  and `wasmJs`. Platform seams: `ui/Platform.kt` (`PlatformHost` via `LocalPlatform`: `exitApp` on Android, `saveTransfer` on the
+  web; `expect fun PlatformBackHandler`), `data/SaveStore` (atomic `update(transform)` keeps the legacy-slot migration in one
+  write) and `ui/theme` `FontRoles` (`MedievalFont` is `FontRoles.serif`; Android keeps `FontFamily.Serif` / `Default`).
+  `GameViewModel(repo: HeroRepository)` is a plain multiplatform `ViewModel`; `MainActivity` builds it with
+  `DataStoreSaveStore.repository(context)`. JVM-only calls were swapped for portable ones with identical results
+  (`Math.floorMod` → `Long.mod`, `toSortedMap`/`sortedSetOf` → sorted lists, `Math.toDegrees` → `degrees()`, clocks →
+  `TimeSource.Monotonic`, the engine seed → `Random.nextLong()`): keep commonMain free of `java.*` and `android.*`.
+- **Named loot prompt** (`Interaction.PickUp(drop, more)`, label "Pick up <item name>"; `HudState.interactItem` / `interactAccent`
+  (rarity colour) / `interactMore`): `InteractButton` turns into a dark pill with a rarity-coloured rim and name, "+N more" when
+  other shown items are in pickup reach (filtered gear is neither named nor counted), 112–300 dp wide, growing leftward on
+  Android. NPC prompts keep the gold pill. Orbs, gold and shards are still magnet-collected, so only gear is ever named.
+- **Web edition** (`shared/src/wasmJsMain`): `web/Main.kt` mounts `FroddomApp` in `#froddom` (`ComposeViewport` replaces its
+  container's children, so `index.html`'s loading screen, portrait "turn sideways" hint and "needs WasmGC" note sit outside it).
+  `web/WebFonts.kt` loads `composeResources/files/fonts/*.ttf` (Android's own Roboto weights, Noto Serif, Noto Sans Symbols 1/2,
+  Noto Color Emoji, subset by `tools/make_web_fonts.py` from the emulator's `/system/fonts`; rerun it when new non-ASCII glyphs
+  appear in the code; fontTools comes from its py3 wheel on `PYTHONPATH`, no pip here) and preloads them as fallbacks, then
+  `PhoneProportions` scales the density so a desktop window shows the phone's 914 × 411 dp proportions (never below 1×).
+- **Web saves**: `localStorage["froddom_hero"]` is one JSON object with the DataStore's keys and `SaveCodec` values, so saves move
+  between the editions unchanged. Title-screen **Export Saves** downloads `froddom-saves-<date>.json`
+  (`{"format":"froddom-saves","version":1,"exported":…,"store":{…}}`); **Import Saves** validates every hero (`SaveCodec.decode`),
+  asks for confirmation and replaces all six slots and the stash. Session 23's `froddom_web_v1` saves are a different format and
+  are not read. Saves also flush when the tab is hidden (`visibilitychange` / `pagehide` pause the game).
+- **Web controls**: `GameViewModel.desktopControls` (from `(pointer: coarse)`, then whatever was last used: a touch → touch HUD, a
+  mouse click or key → desktop). Desktop hides the thumbstick and round cluster for `DesktopHotkeyBar` (bottom centre, skills with
+  cooldown sweeps and key captions, the context button above it with its E / F key; registered in `hudRects` so world plates avoid
+  it). Keys (`web/Main.kt keyFor`, by `KeyboardEvent.code`): WASD / arrows move (8-way), Space / 1 attack (held), 2 / 3 / 4 skills,
+  E interact, F pick up, Q flask, I or C Hero & Bag, K Passive Web, L Quests, J Chronicle, Esc closes a dialog else toggles pause.
+  Mouse (`pointerDown/Drag/Up`): click a foe to walk into reach and attack until it falls, an NPC / portal / chest to walk up and use
+  it, shown gear to walk over and pick it up, the ground to walk there (hold to steer). An order nobody can reach drops after 6 s.
+- **Read-only test hook**: `window.froddom.state()` returns screen, modal, zone, hero, the prompt, nearby foes / NPCs / drops with
+  CSS-px screen coordinates and the camera unit. It changes nothing.
+- **Preview / verify**: `cd docs && python3 -m http.server 8000`. Session 24 checked it in headless Chromium (playwright-core in a
+  scratch dir with the cached `~/.cache/ms-playwright/chromium-1259` binary): Android saves imported byte-for-byte and exported back
+  identically, a damaged import refused, creation by keyboard, every drawer hotkey, WASD, click-to-talk / move / attack, a real
+  Briar Hollow Rare drop named in the prompt, F pickups, iPhone-landscape touch thumbstick, the portrait hint, zero console errors,
+  ~48 fps on software SwiftShader. Bundle: ~16 MB (8.7 MB Skiko + 4.4 MB game Wasm, 0.8 MB fonts, the 44 sprites). Needs WasmGC:
+  Chrome / Edge 119+, Firefox 120+, Safari 18.2+.
+- **Kotlin 2.3.20 Wasm bug**: compiling the wasmJs klib over its previous output crashed (`ArrayIndexOutOfBoundsException` in
+  `WasmIrFileMetadata.fromByteArray`). `shared/build.gradle.kts` deletes the old klib and `build/kotlin/compileKotlinWasmJs` before
+  each compile and `gradle.properties` turns Wasm / JS-klib incremental compilation off. Drop both once on Kotlin 2.4+.
+- If you change balance numbers, there is nothing to mirror any more: the web runs the same Kotlin.

@@ -110,7 +110,7 @@ data class RiftState(
     /** The inverse of [encodeTiers]; malformed runs are skipped, never thrown on. */
     fun decodeTiers(s: String?): Set<Int> {
       if (s.isNullOrBlank()) return emptySet()
-      val out = sortedSetOf<Int>()
+      val out = mutableSetOf<Int>()
       for (run in s.split('.')) {
         val ends = run.split('-')
         val a = ends.getOrNull(0)?.toIntOrNull() ?: continue
@@ -118,7 +118,7 @@ data class RiftState(
         if (a < 1 || b < a || b > Rifts.MAX_TIER) continue
         for (t in a..b) out += t
       }
-      return out
+      return out.sorted().toSet() // ascending, like the sortedSetOf it was (java.util.TreeSet is JVM-only)
     }
   }
 }

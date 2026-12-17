@@ -60,6 +60,10 @@ import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** Session 24: radians ↔ degrees for Canvas arcs (`java.lang.Math` is JVM-only; the web build has no JVM). */
+internal fun degrees(rad: Double): Double = rad * (180.0 / kotlin.math.PI)
+internal fun radians(deg: Double): Double = deg * (kotlin.math.PI / 180.0)
+
 /** Smooth-follow camera: world units → screen pixels. About 20 tiles across in landscape. */
 class Camera {
   var center = Vec2(0f, 0f)
@@ -92,6 +96,8 @@ class Camera {
   fun sx(x: Float) = (x - center.x) * unit + width / 2f
   fun sy(y: Float) = (y - center.y) * unit + height / 2f
   fun s(p: Vec2) = Offset(sx(p.x), sy(p.y))
+  /** Session 24: the world point under screen pixel ([px], [py]) (desktop click-to-move). */
+  fun toWorld(px: Float, py: Float) = Vec2((px - width / 2f) / unit + center.x, (py - height / 2f) / unit + center.y)
   fun visible(p: Vec2, margin: Float = 3f): Boolean {
     val halfW = width / unit / 2f + margin
     val halfH = height / unit / 2f + margin
@@ -352,7 +358,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       drawCircle(Color(0xFFFFE9A0), p.radius * u * 0.8f, c)
       drawCircle(Color(0xFFFF8A2A), p.radius * u * 0.8f, c, style = Stroke(u * 0.04f))
     } else if (src == EnemyType.ABBOT_HOLLOWBONE) {
-      rotate(Math.toDegrees(p.vel.angle.toDouble()).toFloat(), pivot = c) {
+      rotate(degrees(p.vel.angle.toDouble()).toFloat(), pivot = c) {
         drawRoundRect(Color(0xFFEDE6D2), Offset(c.x - p.radius * u * 1.4f, c.y - p.radius * u * 0.35f), Size(p.radius * u * 2.8f, p.radius * u * 0.7f), androidx.compose.ui.geometry.CornerRadius(u * 0.1f))
         drawCircle(Color(0xFFEDE6D2), p.radius * u * 0.45f, c + Offset(p.radius * u * 1.4f, 0f))
         drawCircle(Color(0xFFEDE6D2), p.radius * u * 0.45f, c - Offset(p.radius * u * 1.4f, 0f))
@@ -366,7 +372,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       drawCircle(Color(0xFFE6C8FF), p.radius * u * 0.6f, c)
     } else if (p.kind == ProjectileKind.THORN_KNIFE) {
       // Session 21: a poisoned briar-knife: a thin steel blade with a bramble hilt and a green venom glint.
-      rotate(Math.toDegrees(p.vel.angle.toDouble()).toFloat(), pivot = c) {
+      rotate(degrees(p.vel.angle.toDouble()).toFloat(), pivot = c) {
         val l = p.radius * u * 2.2f
         drawLine(Color(0x559BE04A), c - Offset(l * 1.6f, 0f), c, u * 0.12f, StrokeCap.Round)
         val blade = Path().apply { moveTo(c.x + l, c.y); lineTo(c.x - l * 0.1f, c.y - u * 0.07f); lineTo(c.x - l * 0.1f, c.y + u * 0.07f); close() }
@@ -377,7 +383,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       }
     } else if (p.kind == ProjectileKind.CRESCENT) {
       // The Paladin's golden crescent wave: a bright sickle of light, convex side forward.
-      val deg = Math.toDegrees(p.vel.angle.toDouble()).toFloat()
+      val deg = degrees(p.vel.angle.toDouble()).toFloat()
       val rr = p.radius * u * 1.5f
       drawGlow(c, rr * 1.6f, Palette.Gold, 0.45f)
       drawArc(Color(0xFFFFF3C0), deg - 70f, 140f, false, Offset(c.x - rr, c.y - rr), Size(rr * 2, rr * 2), style = Stroke(u * 0.2f, cap = StrokeCap.Round))
@@ -657,8 +663,8 @@ private fun DrawScope.drawTelegraph(t: Telegraph, cam: Camera) {
     is Telegraph.Arc -> {
       val c = cam.s(t.center)
       val r = t.radius * u
-      val start = Math.toDegrees((t.facing - t.arc / 2f).toDouble()).toFloat()
-      val sweep = Math.toDegrees(t.arc.toDouble()).toFloat()
+      val start = degrees((t.facing - t.arc / 2f).toDouble()).toFloat()
+      val sweep = degrees(t.arc.toDouble()).toFloat()
       drawArc(fill, start, sweep, true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
       drawArc(edge, start, sweep, true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(u * 0.05f))
     }
@@ -1110,7 +1116,7 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
     for (i in 0 until 3) {
       val a = g.time * 14f + i * 2.1f
       drawArc(
-        Color(0xFFF3E3BC).copy(alpha = 0.55f), Math.toDegrees(a.toDouble()).toFloat(), 110f, false,
+        Color(0xFFF3E3BC).copy(alpha = 0.55f), degrees(a.toDouble()).toFloat(), 110f, false,
         Offset(c.x - u * GameEngine.CYCLONE_RADIUS * 0.85f, c.y - r - u * GameEngine.CYCLONE_RADIUS * 0.55f),
         Size(u * GameEngine.CYCLONE_RADIUS * 1.7f, u * GameEngine.CYCLONE_RADIUS * 1.1f), style = Stroke(u * 0.09f, cap = StrokeCap.Round),
       )
@@ -1269,7 +1275,7 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
     }
     FxKind.VIPER -> {
       // Session 21: two crossing dirk slashes in a narrow arc (steel-white over a plum smear).
-      val deg = Math.toDegrees(angle.toDouble()).toFloat()
+      val deg = degrees(angle.toDouble()).toFloat()
       drawArc(Color(0xFF7A3E6E).copy(alpha = 0.35f * fade), deg - 50f, 100f, true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
       for (k in 0 until 2) {
         val rr = r * (0.75f + 0.25f * k)
@@ -1299,7 +1305,7 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
       }
     }
     FxKind.CLEAVE -> {
-      val start = Math.toDegrees(angle.toDouble()).toFloat() - 72f
+      val start = degrees(angle.toDouble()).toFloat() - 72f
       drawArc(Palette.Gold.copy(alpha = 0.55f * fade), start, 144f * (0.4f + 0.6f * p), true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
       drawArc(Color.White.copy(alpha = fade), start, 144f * (0.4f + 0.6f * p), false, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(u * 0.12f))
     }
@@ -1345,7 +1351,7 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
       drawCircle(Color(0xFF4A2A4A).copy(alpha = fade), r * (0.6f + 0.4f * p), c, style = Stroke(u * 0.15f))
     }
     FxKind.BASH -> {
-      val start = Math.toDegrees(angle.toDouble()).toFloat() - 56f
+      val start = degrees(angle.toDouble()).toFloat() - 56f
       drawArc(Color(0xFFE88AA0).copy(alpha = 0.45f * fade), start, 112f, true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
       val tip = c + Offset(cos(angle), sin(angle)) * (r * (0.5f + 0.4f * p))
       drawButton(tip, u * 0.32f * (1f + 0.3f * p), Color(0xFFD9534F).copy(alpha = fade))
@@ -1354,7 +1360,7 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
       for (i in 0 until 4) {
         val a = angle + i * PI.toFloat() / 2f
         drawArc(
-          Color.White.copy(alpha = 0.5f * fade), Math.toDegrees(a.toDouble()).toFloat(), 70f, false,
+          Color.White.copy(alpha = 0.5f * fade), degrees(a.toDouble()).toFloat(), 70f, false,
           Offset(c.x - r, c.y - r * 0.7f), Size(r * 2, r * 1.4f), style = Stroke(u * 0.1f, cap = StrokeCap.Round),
         )
       }
@@ -2777,13 +2783,13 @@ private fun DrawScope.drawScrapVortex(h: Hazard, cam: Camera, time: Float) {
   val live = ScrapVortex.live(age)
   val fuseP = (age / ScrapVortex.FUSE).coerceIn(0f, 1f)
   val struck = h.tick > 0f
-  val gapDeg = Math.toDegrees(ScrapVortex.GAP_WIDTH.toDouble()).toFloat()
+  val gapDeg = degrees(ScrapVortex.GAP_WIDTH.toDouble()).toFloat()
   val segDeg = 360f / ScrapVortex.GAP_COUNT - gapDeg
   val tl = Offset(c.x - r, c.y - r)
   val sz = Size(2f * r, 2f * r)
   // Safe lanes: faint teal wedges from the ring's mouth to the centre.
   for (g in ScrapVortex.gapCentres(h.angle)) {
-    val startDeg = Math.toDegrees(g.toDouble()).toFloat() - gapDeg / 2f
+    val startDeg = degrees(g.toDouble()).toFloat() - gapDeg / 2f
     drawArc(Color(0xFF7FF5E0).copy(alpha = if (live) 0.16f else 0.10f + 0.08f * fuseP), startDeg, gapDeg, useCenter = true, topLeft = tl, size = sz)
     drawArc(Color(0xFFB8FFF2).copy(alpha = 0.55f), startDeg, gapDeg, useCenter = false, topLeft = tl, size = sz, style = Stroke(u * 0.05f))
     // Chevrons at the gap mouth, pointing inward.
@@ -2800,7 +2806,7 @@ private fun DrawScope.drawScrapVortex(h: Hazard, cam: Camera, time: Float) {
   }
   // The solid segments.
   for (g in ScrapVortex.gapCentres(h.angle)) {
-    val startDeg = Math.toDegrees(g.toDouble()).toFloat() + gapDeg / 2f
+    val startDeg = degrees(g.toDouble()).toFloat() + gapDeg / 2f
     if (!live) {
       val flick = 0.45f + 0.35f * fuseP + 0.2f * sin(time * 18f)
       drawArc(Color(0xFFFF5A1A).copy(alpha = flick.coerceIn(0f, 1f)), startDeg, segDeg, useCenter = false, topLeft = tl, size = sz,
@@ -2812,9 +2818,9 @@ private fun DrawScope.drawScrapVortex(h: Hazard, cam: Camera, time: Float) {
     drawArc(Color(0xFFFF5A1A).copy(alpha = alpha), startDeg, segDeg, useCenter = false, topLeft = tl, size = sz, style = Stroke(band, cap = StrokeCap.Butt))
     drawArc(Color(0xFFFFD06A).copy(alpha = alpha), startDeg, segDeg, useCenter = false, topLeft = tl, size = sz, style = Stroke(band * 0.28f, cap = StrokeCap.Butt))
     // Clockwork teeth riding the ring.
-    val teeth = maxOf(3, (r * Math.toRadians(segDeg.toDouble()).toFloat() / (u * 0.9f)).toInt())
+    val teeth = maxOf(3, (r * radians(segDeg.toDouble()).toFloat() / (u * 0.9f)).toInt())
     for (i in 0 until teeth) {
-      val a = Math.toRadians((startDeg + segDeg * (i + 0.5f) / teeth).toDouble()).toFloat()
+      val a = radians((startDeg + segDeg * (i + 0.5f) / teeth).toDouble()).toFloat()
       val p = c + Offset(cos(a), sin(a)) * r
       drawCircle(Color(0xFFC9963A), band * 0.42f, p)
       drawCircle(Color(0xFF3A2620), band * 0.42f, p, style = Stroke(u * 0.035f))
@@ -3040,7 +3046,7 @@ private fun DrawScope.drawPortal(c: Offset, u: Float, ink: Stroke, time: Float, 
   if (open) {
     drawGlow(center, u * 1.4f * s, col, 0.3f + 0.1f * sin(time * 3f))
     for (k in 0 until 3) {
-      val a = Math.toDegrees((time * (2.2f + k * 0.6f) + k * 2.1f).toDouble()).toFloat()
+      val a = degrees((time * (2.2f + k * 0.6f) + k * 2.1f).toDouble()).toFloat()
       val rr = u * (0.5f - k * 0.13f) * s
       drawArc(inner.copy(alpha = 0.85f - k * 0.2f), a, 220f, false, Offset(center.x - rr, center.y - rr * 1.35f), Size(rr * 2f, rr * 2.7f), style = Stroke(u * 0.08f, cap = StrokeCap.Round))
     }
@@ -3060,7 +3066,7 @@ private fun DrawScope.drawTownPortal(c: Offset, u: Float, ink: Stroke, time: Flo
   drawGlow(center, u * 1.8f, Palette.Gold, 0.35f + 0.1f * sin(time * 3f))
   drawOval(Color(0xFFFFF3C0), Offset(center.x - u * 0.7f, center.y - u * 1.0f), Size(u * 1.4f, u * 2.0f))
   for (k in 0 until 4) {
-    val a = Math.toDegrees((time * (2.6f + k * 0.5f) + k * 1.7f).toDouble()).toFloat()
+    val a = degrees((time * (2.6f + k * 0.5f) + k * 1.7f).toDouble()).toFloat()
     val rr = u * (0.62f - k * 0.12f)
     drawArc(Palette.Gold.copy(alpha = 0.95f - k * 0.18f), a, 230f, false, Offset(center.x - rr, center.y - rr * 1.4f), Size(rr * 2f, rr * 2.8f), style = Stroke(u * 0.09f, cap = StrokeCap.Round))
   }

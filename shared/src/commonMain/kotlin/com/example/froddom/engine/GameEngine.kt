@@ -79,8 +79,12 @@ sealed interface Interaction {
   data class WithNpc(val npc: Npc) : Interaction {
     override val label: String get() = npc.kind.prompt
   }
-  data class PickUp(val drop: LootDrop) : Interaction {
-    override val label: String get() = "Pick up"
+  /**
+   * Session 24: names the nearest item ("Pick up Fang-Dirk"); [more] counts the other shown items also within reach,
+   * which the button adds as "+N more" (each press picks up the nearest one).
+   */
+  data class PickUp(val drop: LootDrop, val more: Int = 0) : Interaction {
+    override val label: String get() = "Pick up ${drop.item?.name ?: "loot"}"
   }
 }
 
@@ -913,8 +917,9 @@ class GameEngine(
   /** The nearest NPC or loot within reach, if any. */
   fun interaction(): Interaction? {
     if (heroDead) return null
-    val drop = drops.filter { it.item != null && it.pos.dist(pos) < PICKUP_RADIUS && lootVisible(it) }.minByOrNull { it.pos.dist(pos) }
-    if (drop != null) return Interaction.PickUp(drop)
+    val inReach = drops.filter { it.item != null && it.pos.dist(pos) < PICKUP_RADIUS && lootVisible(it) }
+    val drop = inReach.minByOrNull { it.pos.dist(pos) }
+    if (drop != null) return Interaction.PickUp(drop, more = inReach.size - 1)
     val npc = world.npcs.filter {
       it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines)
     }

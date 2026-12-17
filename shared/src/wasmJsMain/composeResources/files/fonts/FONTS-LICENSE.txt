@@ -1,0 +1,4 @@
+Fonts bundled with the Froddom web edition (subsets made by tools/make_web_fonts.py from Android's /system/fonts):
+Roboto, Noto Serif, Noto Sans Symbols, Noto Sans Symbols 2 and Noto Color Emoji, by Google and the Noto project.
+They are licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). Subsetting makes these
+Modified Versions; they keep their original names only as allowed for unmodified-name subsets in web delivery.

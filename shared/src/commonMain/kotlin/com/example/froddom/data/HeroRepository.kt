@@ -1,0 +1,51 @@
+package com.example.froddom.data
+
+import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.SaveCodec
+import com.example.froddom.domain.SaveSlots
+import com.example.froddom.domain.SharedStash
+
+/** Everything on the title screen: the six save slots and the shared stash chest. */
+data class SaveSnapshot(val slots: List<HeroState?>, val stash: SharedStash)
+
+/**
+ * Session 24: the platform's string key-value store behind [HeroRepository]. Android keeps the Preferences DataStore
+ * `froddom_hero` (`DataStoreSaveStore`); the browser keeps the very same keys and [SaveCodec] strings in `localStorage`
+ * (`LocalStorageSaveStore`), so a save moves between the two editions unchanged.
+ */
+interface SaveStore {
+  suspend fun readAll(): Map<String, String>
+
+  /**
+   * One atomic read-modify-write: [transform] sees the current entries and returns the changes, each key mapped to its
+   * new value or to null to remove it.
+   */
+  suspend fun update(transform: (Map<String, String>) -> Map<String, String?>)
+
+  suspend fun write(changes: Map<String, String?>) = update { changes }
+}
+
+/**
+ * Six independent hero save slots (Session 6; slots 1–3 keep their keys) plus the [SharedStash], all as [SaveCodec] strings
+ * in one [SaveStore]. Key layout and the one-time legacy migration live in [SaveSlots].
+ */
+class HeroRepository(private val store: SaveStore) {
+
+  /** Runs the legacy → slot migration (once, atomically), then reads every slot and the stash. */
+  suspend fun load(): SaveSnapshot {
+    store.update { SaveSlots.migrationEdits(it) }
+    val map = store.readAll()
+    return SaveSnapshot(SaveSlots.slots(map), SaveSlots.stash(map))
+  }
+
+  /** Saves [hero] into [slot], and the stash with it when given (one atomic write). */
+  suspend fun saveSlot(slot: Int, hero: HeroState, stash: SharedStash? = null) {
+    val changes = mutableMapOf<String, String?>(SaveSlots.slotKey(slot) to SaveCodec.encode(hero))
+    if (stash != null) changes[SaveSlots.STASH_KEY] = SaveCodec.encodeStash(stash)
+    store.write(changes)
+  }
+
+  suspend fun deleteSlot(slot: Int) {
+    store.write(mapOf(SaveSlots.slotKey(slot) to null))
+  }
+}

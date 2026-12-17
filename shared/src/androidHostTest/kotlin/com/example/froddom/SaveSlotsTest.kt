@@ -3,6 +3,7 @@ package com.example.froddom
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.froddom.data.DataStoreSaveStore
 import com.example.froddom.data.HeroRepository
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.HeroClass
@@ -122,7 +123,7 @@ class SaveSlotsTest {
       it[stringPreferencesKey("hero_class")] = "PALADIN"
       it[stringPreferencesKey(SaveSlots.LEGACY_SAVE_KEY)] = legacySave
     }
-    val repo = HeroRepository(ds)
+    val repo = HeroRepository(DataStoreSaveStore(ds))
     val first = repo.load()
     assertEquals("Barnaby", first.slots[0]!!.profile.name)
     assertEquals(10, first.slots[0]!!.level)

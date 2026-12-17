@@ -7,20 +7,32 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.froddom.data.DataStoreSaveStore
 import com.example.froddom.ui.FroddomApp
 import com.example.froddom.ui.GameViewModel
+import com.example.froddom.ui.LocalPlatform
+import com.example.froddom.ui.PlatformHost
 import com.example.froddom.ui.Screen
 import com.example.froddom.ui.theme.FroddomTheme
 
 class MainActivity : ComponentActivity() {
-  private val vm: GameViewModel by viewModels()
+  // Session 24: the game lives in the multiplatform :shared module; Android supplies the DataStore-backed saves.
+  private val vm: GameViewModel by viewModels {
+    viewModelFactory { initializer { GameViewModel(DataStoreSaveStore.repository(applicationContext)) } }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     hideSystemBars()
-    setContent { FroddomTheme { FroddomApp(vm) } }
+    val platform = PlatformHost(exitApp = ::finish)
+    setContent {
+      CompositionLocalProvider(LocalPlatform provides platform) { FroddomTheme { FroddomApp(vm) } }
+    }
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {

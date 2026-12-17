@@ -64,7 +64,7 @@ data class QuestLedger(
   fun encode(): String = buildList {
     regionKills.forEach { (r, n) -> add("R:${r.name}:$n") }
     bossKills.forEach { (r, n) -> add("B:${r.name}:$n") }
-    creatureKills.toSortedMap().forEach { (c, n) -> add("C:$c:$n") }
+    creatureKills.entries.sortedBy { it.key }.forEach { (c, n) -> add("C:$c:$n") }
     crates.forEach { (r, n) -> add("X:${r.name}:$n") }
     tokens.forEach { (q, n) -> add("T:${q.name}:$n") }
     if (championKills > 0) add("champ::$championKills")

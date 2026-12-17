@@ -1,11 +1,10 @@
 package com.example.froddom.ui
 
-import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.froddom.data.HeroRepository
 import com.example.froddom.domain.AbbeyQuestState
@@ -31,7 +30,11 @@ import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Waystone
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.MonsterRank
+import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.GameEvent
+import com.example.froddom.engine.LootDrop
+import com.example.froddom.engine.Npc
+import com.example.froddom.engine.Interaction
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.ShrineKind
 import com.example.froddom.engine.Vec2
@@ -47,6 +50,16 @@ enum class Screen { LOADING, TITLE, CREATION, GAME }
 
 /** Session 14: [LOOT_FILTER] is the Loot Filter pane (from the HUD's 🔍 button or the Bag's filter chip). */
 enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER }
+
+/** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J and Esc). */
+enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, ESCAPE }
+
+/** Session 24: what a desktop mouse click asked for: a foe to attack, someone or something to use, an item to pick up. */
+private sealed interface ClickTarget {
+  data class Foe(val enemy: Enemy) : ClickTarget
+  data class Use(val npc: Npc) : ClickTarget
+  data class Loot(val drop: LootDrop) : ClickTarget
+}
 
 enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest"), CHRONICLE("Chronicle") }
 
@@ -93,6 +106,10 @@ data class HudState(
   /** Session 14: whether the Loot Filter hides anything (the HUD's 🔍 button shows "On"). */
   val lootFilterOn: Boolean = false,
   val interactLabel: String? = null,
+  /** Session 24: for a loot pickup, the item's rarity colour (the button's accent) and how many more items are in reach. */
+  val interactAccent: Long? = null,
+  val interactItem: String? = null,
+  val interactMore: Int = 0,
   val zone: Zone = Zone.OAKHAVEN_WATCH,
   val quest: QuestState = QuestState(),
   val abbeyQuest: AbbeyQuestState = AbbeyQuestState(),
@@ -132,10 +149,9 @@ data class RiftHud(
 /**
  * Owns the [GameEngine] and drives it from the Compose frame clock ([onFrame], main thread). The
  * canvas re-reads the engine whenever [frameTick] changes; the HUD reads [hud]; screens and modals
- * read [state]. Progress is saved to DataStore whenever the hero changes (throttled) and on exit.
+ * read [state]. Progress is saved through [HeroRepository] (DataStore on Android, localStorage on the web) whenever the hero changes (throttled) and on exit.
  */
-class GameViewModel(app: Application) : AndroidViewModel(app) {
-  private val repo = HeroRepository.get(app)
+class GameViewModel(private val repo: HeroRepository) : ViewModel() {
 
   private val _state = MutableStateFlow(AppState())
   val state: StateFlow<AppState> = _state.asStateFlow()
@@ -156,16 +172,36 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   var stick: Vec2 = Vec2.ZERO
   var attackHeld = false
 
+  /**
+   * Session 24: the browser edition's mouse + keyboard mode. True swaps the thumbstick and the round skill cluster for a
+   * compact hotkey bar and lets the world canvas take clicks. The web sets it from the pointer type; Android leaves it off.
+   */
+  var desktopControls by mutableStateOf(false)
+  /** Session 24: the world camera as last drawn (screen ↔ world for the web's read-only `window.froddom.state()`). */
+  internal var camera: Camera? = null
+  private val heldKeys = mutableSetOf<GameKey>()
+  private var keyAttack = false
+  private var mouseHeld = false
+  private var walkTo: Vec2? = null
+  private var clickTarget: ClickTarget? = null
+  /** Seconds left before a click order nobody can reach (behind a wall, across water) is dropped. */
+  private var clickTimer = 0f
+
   private var lastFrameNanos = 0L
   private var lastHero: HeroState? = null
   private var saveCooldown = 0f
   private var toastId = 0L
 
   init {
-    viewModelScope.launch { SpriteBank.load(app) }
+    viewModelScope.launch { SpriteBank.load() }
+    reloadSaves()
+  }
+
+  /** Reads every slot and the stash (the first run migrates a single-hero save into Slot 1). Session 24: also after Import Saves. */
+  fun reloadSaves() {
     viewModelScope.launch {
-      val snap = repo.load() // migrates a single-hero save into Slot 1 on first run
-      _state.update { it.copy(screen = Screen.TITLE, slots = snap.slots, stash = snap.stash) }
+      val snap = repo.load()
+      _state.update { it.copy(screen = if (it.screen == Screen.LOADING) Screen.TITLE else it.screen, slots = snap.slots, stash = snap.stash) }
     }
   }
 
@@ -195,7 +231,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   private fun startGame(slot: Int, hero: HeroState) {
-    engine = GameEngine(hero, seed = System.nanoTime(), initialStash = _state.value.stash)
+    engine = GameEngine(hero, seed = kotlin.random.Random.nextLong(), initialStash = _state.value.stash)
     lastFrameNanos = 0L
     stick = Vec2.ZERO
     attackHeld = false
@@ -232,7 +268,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     lastFrameNanos = nanos
     val s = _state.value
     if (!s.paused && s.modal == Modal.NONE) {
-      g.update(dt, stick, attackHeld)
+      val (move, attack) = steer(g, dt)
+      g.update(dt, move, attackHeld || keyAttack || attack)
     }
     drainEvents(g)
     if (g.hero !== lastHero) {
@@ -254,6 +291,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val g = engine ?: return
     val h = g.hero
     val boss = g.engagedBoss()
+    val interaction = g.interaction()
     hud = HudState(
       keys = com.example.froddom.domain.SealKey.entries.filter { h.hasKey(it) }.toSet(),
       name = h.profile.name,
@@ -271,7 +309,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
       flaskCharges = h.flask.charges,
       unspentPoints = h.unspentPoints,
       lootFilterOn = h.lootFilter.active,
-      interactLabel = g.interaction()?.label,
+      interactLabel = interaction?.label,
+      interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.rarity?.color,
+      interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.name,
+      interactMore = (interaction as? Interaction.PickUp)?.more ?: 0,
       zone = g.zone,
       quest = h.quest,
       abbeyQuest = h.abbeyQuest,
@@ -332,6 +373,141 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         is GameEvent.WaystoneAttuned -> toast("Ancient Waystone attuned: ${e.waystone.displayName}", 0xFF7FE6FF)
         is GameEvent.SealKeyClaimed -> toast("${e.key.icon} ${e.key.displayName} claimed: the lair door yields!", 0xFFFFD23A)
         is GameEvent.QuestToken -> if (e.accepted && e.progress >= e.quest.target) toast("${e.quest.title}: all ${e.quest.target} found. Return to ${e.quest.giver.displayName}.", 0xFF8FD16A)
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- Session 24: keyboard & mouse (web)
+
+  /** A key went down or up. Movement and attack are held; everything else fires once per press ([repeat] presses are ignored). */
+  fun onKey(key: GameKey, down: Boolean, repeat: Boolean = false) {
+    when (key) {
+      GameKey.UP, GameKey.DOWN, GameKey.LEFT, GameKey.RIGHT -> {
+        if (down) { heldKeys += key; cancelClickOrder() } else heldKeys -= key
+        return
+      }
+      GameKey.ATTACK -> { keyAttack = down && canAct(); return }
+      else -> Unit
+    }
+    if (!down || repeat || _state.value.screen != Screen.GAME) return
+    when (key) {
+      GameKey.SKILL_1 -> useSkill(SkillSlot.SKILL_1)
+      GameKey.SKILL_2 -> useSkill(SkillSlot.SKILL_2)
+      GameKey.DASH -> useSkill(SkillSlot.DASH)
+      GameKey.INTERACT -> interact()
+      GameKey.LOOT -> if (canAct() && engine?.interaction() is Interaction.PickUp) interact()
+      GameKey.FLASK -> drinkFlask()
+      GameKey.PACK, GameKey.HERO_SHEET -> toggleDrawer(DrawerTab.GEAR)
+      GameKey.PASSIVES -> toggleDrawer(DrawerTab.PASSIVES)
+      GameKey.QUESTS -> toggleDrawer(DrawerTab.QUEST)
+      GameKey.CHRONICLE -> toggleDrawer(DrawerTab.CHRONICLE)
+      GameKey.ESCAPE -> {
+        // Esc closes the open dialog, else toggles the pause menu (its Exit button leaves to the title).
+        val st = _state.value
+        when {
+          st.modal != Modal.NONE -> closeModal()
+          st.paused -> resume()
+          else -> pause()
+        }
+      }
+      else -> Unit
+    }
+  }
+
+  /** Drops every held key and mouse order (the browser tab lost focus, so the key-ups may never arrive). */
+  fun releaseAllInput() {
+    heldKeys.clear()
+    keyAttack = false
+    mouseHeld = false
+    stick = Vec2.ZERO
+    attackHeld = false
+    cancelClickOrder()
+  }
+
+  private fun toggleDrawer(tab: DrawerTab) {
+    val st = _state.value
+    when {
+      st.modal == Modal.DRAWER && st.drawerTab == tab -> closeModal()
+      st.modal == Modal.NONE || st.modal == Modal.DRAWER -> openDrawer(tab)
+    }
+  }
+
+  /**
+   * Desktop mouse press at world point [at]: on a foe, walk into reach and attack it until it falls; on an NPC, portal,
+   * chest or shrine, walk up and use it; on shown gear, walk over and pick it up; otherwise walk there.
+   */
+  fun pointerDown(at: Vec2) {
+    val g = engine ?: return
+    if (!canAct()) return
+    mouseHeld = true
+    clickTimer = CLICK_ORDER_SECONDS
+    walkTo = null
+    val foe = g.enemies.filter { it.alive && !it.veiled && it.pos.dist(at) < it.type.radius + 0.55f }.minByOrNull { it.pos.dist(at) }
+    val drop = g.drops.filter { it.item != null && g.lootVisible(it) && it.pos.dist(at) < 0.9f }.minByOrNull { it.pos.dist(at) }
+    val npc = g.world.npcs.filter { it.pos.dist(at) < 1.3f }.minByOrNull { it.pos.dist(at) }
+    clickTarget = when {
+      foe != null -> ClickTarget.Foe(foe)
+      drop != null -> ClickTarget.Loot(drop)
+      npc != null -> ClickTarget.Use(npc)
+      else -> null
+    }
+    if (clickTarget == null) walkTo = at
+  }
+
+  /** The held mouse moved: a plain walk follows the cursor (hold to steer). */
+  fun pointerDrag(at: Vec2) {
+    if (mouseHeld && clickTarget == null && canAct()) {
+      walkTo = at
+      clickTimer = CLICK_ORDER_SECONDS
+    }
+  }
+
+  fun pointerUp() { mouseHeld = false }
+
+  private fun cancelClickOrder() {
+    walkTo = null
+    clickTarget = null
+  }
+
+  /** The frame's movement and extra attack input: thumbstick, then keys, then the mouse's standing order. */
+  private fun steer(g: GameEngine, dt: Float): Pair<Vec2, Boolean> {
+    if (stick.length > 0.05f) { cancelClickOrder(); return stick to false }
+    val keys = Vec2(
+      (if (GameKey.RIGHT in heldKeys) 1f else 0f) - (if (GameKey.LEFT in heldKeys) 1f else 0f),
+      (if (GameKey.DOWN in heldKeys) 1f else 0f) - (if (GameKey.UP in heldKeys) 1f else 0f),
+    )
+    if (keys.length > 0f) return keys.normalized() to false
+    clickTimer -= dt
+    if (clickTimer <= 0f || g.heroDead) { cancelClickOrder(); return Vec2.ZERO to false }
+    fun toward(p: Vec2) = (p - g.pos).normalized()
+    return when (val t = clickTarget) {
+      is ClickTarget.Foe -> {
+        val e = t.enemy
+        if (!e.alive || e.veiled) { cancelClickOrder(); Vec2.ZERO to false }
+        else {
+          val reach = if (g.hero.heroClass.isCaster) CASTER_CLICK_REACH else e.type.radius + MELEE_CLICK_REACH
+          if (g.pos.dist(e.pos) <= reach) {
+            clickTimer = CLICK_ORDER_SECONDS // trading blows never times out; a chase that gets nowhere (a wall, water) does
+            Vec2.ZERO to true
+          } else toward(e.pos) to false
+        }
+      }
+      is ClickTarget.Loot -> when {
+        t.drop !in g.drops -> { cancelClickOrder(); Vec2.ZERO to false }
+        (g.interaction() as? Interaction.PickUp)?.drop === t.drop -> { cancelClickOrder(); interact(); Vec2.ZERO to false }
+        else -> toward(t.drop.pos) to false
+      }
+      is ClickTarget.Use -> when {
+        (g.interaction() as? Interaction.WithNpc)?.npc == t.npc -> { cancelClickOrder(); interact(); Vec2.ZERO to false }
+        else -> toward(t.npc.pos) to false
+      }
+      null -> {
+        val dest = walkTo
+        when {
+          dest == null -> Vec2.ZERO to false
+          g.pos.dist(dest) < 0.2f -> { if (!mouseHeld) walkTo = null; Vec2.ZERO to false }
+          else -> toward(dest) to false
+        }
       }
     }
   }
@@ -587,13 +763,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   private fun toast(text: String, color: Long = 0xFFF3E3BC) {
     val t = Toast(text, color, ++toastId)
     _state.update { it.copy(toasts = (it.toasts + t).takeLast(3)) }
-    toastTimes[t.id] = System.currentTimeMillis()
+    toastTimes[t.id] = clock.elapsedNow().inWholeMilliseconds
   }
 
   private val toastTimes = mutableMapOf<Long, Long>()
+  /** Session 24: a monotonic clock for toast lifetimes (System.currentTimeMillis is JVM-only). */
+  private val clock = kotlin.time.TimeSource.Monotonic.markNow()
 
   private fun expireToasts() {
-    val now = System.currentTimeMillis()
+    val now = clock.elapsedNow().inWholeMilliseconds
     val s = _state.value
     if (s.toasts.any { now - (toastTimes[it.id] ?: 0) > TOAST_MS }) {
       _state.update { st -> st.copy(toasts = st.toasts.filter { now - (toastTimes[it.id] ?: 0) <= TOAST_MS }) }
@@ -618,6 +796,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   private fun List<HeroState?>.withSlot(slot: Int, hero: HeroState) = toMutableList().also { it[slot] = hero }
 
   companion object {
+    /** Session 24: how close a click-to-attack walks before swinging (melee: past the foe's body) or casting. */
+    const val MELEE_CLICK_REACH = 1.15f
+    const val CASTER_CLICK_REACH = 6.5f
+    const val CLICK_ORDER_SECONDS = 6f
     const val TOAST_MS = 3200L
     const val SAVE_INTERVAL = 3f
   }

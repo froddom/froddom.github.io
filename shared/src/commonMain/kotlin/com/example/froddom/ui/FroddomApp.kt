@@ -16,6 +16,7 @@ fun FroddomApp(vm: GameViewModel) {
       onPlay = vm::playSlot,
       onCreate = vm::openCreation,
       onDelete = vm::deleteSlot,
+      onSavesImported = vm::reloadSaves,
     )
     Screen.CREATION -> HeroCreationScreen(
       slotNumber = state.activeSlot + 1,

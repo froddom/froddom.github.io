@@ -1,0 +1,46 @@
+package com.example.froddom.web
+
+import com.example.froddom.engine.Interaction
+import com.example.froddom.ui.GameViewModel
+import kotlin.math.roundToInt
+
+/**
+ * Session 24: a read-only `window.froddom.state()` for automated browser checks and bug reports. It returns JSON
+ * describing what is on screen (screen, modal, zone, hero, the context prompt, nearby foes, NPCs and drops with their
+ * screen coordinates in CSS px). It cannot change anything in the game.
+ */
+internal fun installDebugHook(vm: GameViewModel) = exposeState { snapshot(vm) }
+
+private fun snapshot(vm: GameViewModel): String {
+  val st = vm.state.value
+  val g = vm.engine
+  val cam = vm.camera
+  val dpr = devicePixelRatio()
+  fun scr(x: Float, y: Float) = if (cam == null) "null" else "[${(cam.sx(x) / dpr).roundToInt()},${(cam.sy(y) / dpr).roundToInt()}]"
+  val parts = mutableListOf(
+    "\"screen\":${quote(st.screen.name)}", "\"modal\":${quote(st.modal.name)}", "\"paused\":${st.paused}",
+    "\"desktopControls\":${vm.desktopControls}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}", "\"slots\":[${st.slots.joinToString(",") { h -> h?.profile?.name?.let(::quote) ?: "null" }}]",
+    "\"toasts\":[${st.toasts.joinToString(",") { quote(it.text) }}]",
+  )
+  if (g != null) {
+    val i = g.interaction()
+    parts += listOf(
+      "\"zone\":${quote(g.zone.name)}", "\"hero\":{\"name\":${quote(g.hero.profile.name)},\"level\":${g.hero.level},\"hp\":${g.hp.roundToInt()}," +
+        "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"bag\":${g.hero.bag.size},\"gold\":${g.hero.gold}}",
+      "\"interact\":" + (i?.let { "{\"label\":${quote(it.label)},\"more\":${(it as? Interaction.PickUp)?.more ?: 0}}" } ?: "null"),
+      "\"foes\":[" + g.enemies.filter { it.alive && it.pos.dist(g.pos) < 14f }.sortedBy { it.pos.dist(g.pos) }.take(12)
+        .joinToString(",") { "{\"type\":${quote(it.type.name)},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
+      "\"drops\":[" + g.drops.filter { it.item != null && it.pos.dist(g.pos) < 14f }
+        .joinToString(",") { "{\"name\":${quote(it.item!!.name)},\"rarity\":${quote(it.item!!.rarity.name)},\"shown\":${g.lootVisible(it)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
+      "\"npcs\":[" + g.world.npcs.filter { it.pos.dist(g.pos) < 14f }
+        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
+    )
+  }
+  return parts.joinToString(",", "{", "}")
+}
+
+private fun exposeState(snapshot: () -> String): Unit = js("{ window.froddom = Object.freeze({ state: () => JSON.parse(snapshot()) }); }")
+
+private fun devicePixelRatio(): Float = jsDevicePixelRatio().toFloat()
+
+private fun jsDevicePixelRatio(): Double = js("window.devicePixelRatio || 1")
