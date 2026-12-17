@@ -71,7 +71,7 @@ weasel's face in the round portrait badges and trimmed the Weasel (×1.22 attack
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
-- SDK: `ANDROID_HOME=/home/imp/android-sdk` (ignore macOS `sdk.dir` warnings; `local.properties` is git-ignored).
+- SDK: `ANDROID_HOME=$HOME/android-sdk` (ignore macOS `sdk.dir` warnings; `local.properties` is git-ignored).
 - Toolchain is pinned to match `/workspace/barnabys-crossing` (the versions cached in this sandbox): Gradle 9.1.0,
   AGP 9.0.1, Kotlin 2.3.20, Compose BOM 2026.03.01, Coroutines 1.10.2, DataStore 1.3.0, JUnit 4.13.2, JDK 17,
   compile/target SDK 37, min SDK 26. Don't bump versions without checking the offline cache.
