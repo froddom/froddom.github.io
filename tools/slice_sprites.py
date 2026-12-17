@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Slice Froddom's hand-inked 2-frame sprite sheets into transparent drawable-nodpi lossless WebPs.
 
-Every sheet in raw_sprites/ is a 2-row grid on a flat #FF00FF magenta page: the top row holds each
+Every sheet in raw_sprites/ is a 2-row grid on a flat #FF00FF magenta page (Session 21: or a #00FF00 chroma-green page,
+as hero_weasel.png is; the key's bright / dark channels drive the un-mixing): the top row holds each
 character's idle pose, the row below its action pose (swing, cast, slam or greeting), one column per
 character. Deterministic and Pillow-only (numpy is not needed). Pipeline per sheet:
 
@@ -54,6 +55,7 @@ SOFT_REACH = 28  # px from the page where clearly-magenta glow pixels are un-mix
 SOFT_SPILL = 0.30  # spill ratio above which a glow pixel is treated as partly page
 MIN_ALPHA = 0.06  # below this an un-mixed pixel is dropped
 MIN_SATELLITE_PX = 14
+DESPILL_LIGHT = 110  # Session 21: green-key despill only touches pixels at least this light in R and B
 PAD = 4
 FOOT_BAND = 0.07  # lowest fraction of the body used to find the feet's x
 EXT = "webp"  # Session 11: lossless WebP drawables (was png)
@@ -93,6 +95,9 @@ class Sprite:
   # A fire whose halo was painted as an orange-to-magenta fade: re-tint the magenta-tinted halo pixels
   # (which the key keeps as opaque pink) into a translucent orange glow.
   warm_glow: bool = False
+  # Session 21: the two poses this column holds (row 0, row 1). A 4-frame character (the Weasel Skirmisher) uses two
+  # columns under one name: ("idle", "action") and ("run", "hurt").
+  poses: tuple[str, str] = ("idle", "action")
 
 
 # Columns left -> right. Row 0 = idle, row 1 = action.
@@ -130,8 +135,18 @@ SHEETS: dict[str, list[Sprite]] = {
     Sprite("sprite_stash_chest", feet_x=0.5),
     Sprite("sprite_waystone", feet_x=0.5),
   ],
+  # Session 21: the Weasel Skirmisher, a hand-inked 2 x 2 sheet on a #00FF00 chroma page:
+  # Idle | Run/Dash over Twin-Dirk Slash | Smoke/Hurt.
+  "hero_weasel": [
+    Sprite("sprite_weasel_skirmisher"),
+    Sprite("sprite_weasel_skirmisher", poses=("run", "hurt")),
+  ],
 }
 POSES = ("idle", "action")
+# Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
+POSE_ORDER = ("idle", "action", "run", "hurt")
+# Sheets that live outside raw_sprites/ (none at present).
+SHEET_DIRS: dict[str, Path] = {}
 
 
 @dataclass
@@ -144,6 +159,12 @@ class Frame:
   body_height: int  # feet to the top of the body blob, px
   image: Image.Image | None = field(default=None, repr=False)  # the full-resolution crop until it is saved
   limit: int = STANDARD_PX  # longest side once downscaled
+  sprite: str = ""  # the character's base name (its frames share one scale)
+  pose: str = "idle"
+
+  @property
+  def order(self) -> tuple[str, int]:
+    return (self.sprite, POSE_ORDER.index(self.pose))
 
 
 def downscale(img: Image.Image, s: float) -> Image.Image:
@@ -157,11 +178,11 @@ def downscale(img: Image.Image, s: float) -> Image.Image:
   return visible(out)
 
 
-def shrink_pair(idle: Frame, action: Frame) -> None:
-  """Downscales both frames of a sprite by one factor so the larger fits its limit, then saves them."""
-  limit = idle.limit - 2 * OUT_PAD
-  s = min(1.0, limit / max(idle.width, idle.height, action.width, action.height))
-  for f in (idle, action):
+def shrink_group(group: list[Frame]) -> None:
+  """Downscales every frame of a sprite by one factor so the largest fits its limit, then saves them."""
+  limit = group[0].limit - 2 * OUT_PAD
+  s = min(1.0, limit / max(max(f.width, f.height) for f in group))
+  for f in group:
     img = downscale(f.image, s)
     f.width, f.height = img.size
     f.anchor_x = round(f.anchor_x * s + OUT_PAD, 1)
@@ -205,12 +226,26 @@ def distance_to_page(bg: bytearray, w: int, h: int, reach: int) -> list[int]:
   return dist
 
 
+def key_channels(key: tuple[int, int, int]) -> tuple[list[int], list[int]]:
+  """Session 21: the key's bright channels and its dark ones (magenta: R, B over G; chroma green: G over R, B)."""
+  high = [i for i in range(3) if key[i] >= 128]
+  low = [i for i in range(3) if key[i] < 128]
+  return high, low
+
+
+def spill_of(c: tuple[int, ...], high: list[int], low: list[int]) -> int:
+  """How strongly a pixel leans toward the key's hue: min(bright channels) - max(dark channels)."""
+  return min(c[i] for i in high) - max(c[i] for i in low)
+
+
 def key_out(img: Image.Image) -> Image.Image:
   rgb = img.convert("RGB")
   w, h = rgb.size
   px = pixels(rgb)
   kr, kg, kb = key_colour(px, w, h)
-  key_spill = max(1, min(kr, kb) - kg)
+  high, low = key_channels((kr, kg, kb))
+  key_spill = max(1, spill_of((kr, kg, kb), high, low))
+  green_key = high == [1]
   kd2 = KEY_DISTANCE * KEY_DISTANCE
   bg = bytearray(w * h)
   for i, (r, g, b) in enumerate(px):
@@ -223,9 +258,11 @@ def key_out(img: Image.Image) -> Image.Image:
       out.append((0, 0, 0, 0))
       continue
     d = dist[i]
-    spill = (min(r, b) - g) / key_spill
-    magenta_hue = r > g + 40 and b > g + 40 and abs(r - b) < 90
-    if d <= EDGE_FEATHER or (d <= SOFT_REACH and magenta_hue and spill > SOFT_SPILL):
+    c = (r, g, b)
+    spill = spill_of(c, high, low) / key_spill
+    # Clearly key-tinted (for magenta: R and B both well above G and close to each other).
+    key_hue = spill_of(c, high, low) > 40 and (len(high) < 2 or abs(c[high[0]] - c[high[1]]) < 90)
+    if d <= EDGE_FEATHER or (d <= SOFT_REACH and key_hue and spill > SOFT_SPILL):
       a = 1.0 - max(0.0, min(1.0, spill))
       if d > EDGE_FEATHER:
         a = max(a, 0.0)
@@ -239,6 +276,13 @@ def key_out(img: Image.Image) -> Image.Image:
       out.append((max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)), round(a * 255)))
     else:
       out.append((r, g, b, 255))
+    if green_key and d <= SOFT_REACH:
+      # Session 21 despill: translucent white slash trails and smoke painted over the green page keep a green cast.
+      # Light pixels near the page that lean green get G pulled down to their R/B level (the olive cloak is darker,
+      # so it keeps its hue). Magenta sheets skip this, so their output is unchanged.
+      r2, g2, b2, a2 = out[-1]
+      if a2 and min(r2, b2) >= DESPILL_LIGHT and g2 > max(r2, b2) + 6:
+        out[-1] = (r2, max(r2, b2) + 4, b2, a2)
   res = Image.new("RGBA", (w, h))
   res.putdata(out)
   return res
@@ -337,8 +381,9 @@ def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list
     members[best].extend(comp)
 
   frames: list[Frame] = []
-  for r, pose in enumerate(POSES):
+  for r in range(len(POSES)):
     for col, sprite in enumerate(sprites):
+      pose = sprite.poses[r]
       k = rows[r][col]
       keep = bytearray(w * h)
       for i in members[k]:
@@ -369,7 +414,7 @@ def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list
         ax = crop.width * sprite.feet_x
       name = f"{sprite.name}_{pose}"
       limit = BOSS_PX if path.stem in BOSS_SHEETS else STANDARD_PX
-      frames.append(Frame(name, crop.width, crop.height, round(ax, 1), round(ay, 1), by1 - by0 + 1, crop, limit))
+      frames.append(Frame(name, crop.width, crop.height, round(ax, 1), round(ay, 1), by1 - by0 + 1, crop, limit, sprite.name, pose))
   return frames
 
 
@@ -417,7 +462,7 @@ def register(idle: Frame, action: Frame) -> tuple[float, float]:
   return round(idle.anchor_x - best[0] * REG_SCALE, 1), action.anchor_y
 
 
-def verify(frame: Frame) -> list[str]:
+def verify(frame: Frame, key: tuple[int, int, int] = (255, 0, 255)) -> list[str]:
   """Bounding-box and magenta-fringe checks on a written frame."""
   img = Image.open(OUT / f"{frame.name}.{EXT}").convert("RGBA")
   problems = []
@@ -439,11 +484,12 @@ def verify(frame: Frame) -> list[str]:
   if max(edge) > 0:
     problems.append("crop border is not transparent")
   fringe = 0
-  for r, g, b, al in pixels(img):
-    if al > 128 and r > 200 and b > 200 and g < 70:
+  high, low = key_channels(key)
+  for c in pixels(img):
+    if c[3] > 128 and min(c[i] for i in high) > 200 and max(c[i] for i in low) < 70:
       fringe += 1
   if fringe > 3:
-    problems.append(f"{fringe} magenta fringe pixels")
+    problems.append(f"{fringe} key-colour fringe pixels")
   if not 0 < frame.anchor_x < w or not 0 < frame.anchor_y <= h:
     problems.append(f"anchor ({frame.anchor_x}, {frame.anchor_y}) outside {w}x{h}")
   return problems
@@ -506,23 +552,34 @@ def main() -> int:
   args = ap.parse_args()
   OUT.mkdir(parents=True, exist_ok=True)
   frames: list[Frame] = []
+  keys: dict[str, tuple[int, int, int]] = {}
   for sheet, sprites in SHEETS.items():
-    path = RAW / f"{sheet}.png"
+    path = SHEET_DIRS.get(sheet, RAW) / f"{sheet}.png"
     if not path.exists():
       print(f"skip {sheet}: {path} is missing", file=sys.stderr)
       continue
     got = slice_sheet(path, sprites, args.preview)
+    rgb = Image.open(path).convert("RGB")
+    key = key_colour(pixels(rgb), rgb.width, rgb.height)
+    for f in got:
+      keys[f.name] = (255, 0, 255) if key[1] < 128 else (0, 255, 0)
     print(f"{sheet}: {len(got)} frames")
     frames.extend(got)
-  # Keep each sprite's idle/action next to each other in the manifest.
-  frames.sort(key=lambda f: (f.name.rsplit("_", 1)[0], f.name.endswith("_action")))
-  for idle, action in zip(frames[0::2], frames[1::2]):
-    action.anchor_x, action.anchor_y = register(idle, action)
-  for idle, action in zip(frames[0::2], frames[1::2]):
-    shrink_pair(idle, action)
+  # Keep each sprite's frames together in the manifest (idle, action, then a 4-frame sheet's run and hurt).
+  frames.sort(key=lambda f: f.order)
+  groups: dict[str, list[Frame]] = {}
+  for f in frames:
+    groups.setdefault(f.sprite, []).append(f)
+  for group in groups.values():
+    idle = group[0]
+    assert idle.pose == "idle", f"{idle.sprite} has no idle frame"
+    for other in group[1:]:
+      other.anchor_x, other.anchor_y = register(idle, other)
+  for group in groups.values():
+    shrink_group(group)
   failed = False
   for f in frames:
-    problems = verify(f)
+    problems = verify(f, keys[f.name])
     status = "ok" if not problems else "; ".join(problems)
     failed |= bool(problems)
     print(f"  {f.name:42s} {f.width:4d}x{f.height:<4d} feet=({f.anchor_x:6.1f},{f.anchor_y:6.1f}) body={f.body_height:4d}  {status}")

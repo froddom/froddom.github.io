@@ -288,7 +288,10 @@ fun HeroCreationScreen(slotNumber: Int, initialClass: HeroClass, onBack: () -> U
         Text("Slot $slotNumber", color = Palette.ParchmentDark, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
       }
       Spacer(Modifier.height(8.dp))
-      Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      // Session 21: four classes share the row, so the name panel slims down on narrower screens.
+      BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+      val namePanel = if (maxWidth < 760.dp) 168.dp else 206.dp
+      Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(if (maxWidth < 760.dp) 5.dp else 8.dp)) {
         HeroClass.entries.forEach { c ->
           ClassCard(c, c == heroClass, Modifier.weight(1f).fillMaxHeight()) {
             heroClass = c
@@ -296,7 +299,7 @@ fun HeroCreationScreen(slotNumber: Int, initialClass: HeroClass, onBack: () -> U
           }
         }
         Column(
-          Modifier.width(230.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Palette.Parchment)
+          Modifier.width(namePanel).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Palette.Parchment)
             .border(3.dp, Palette.Ink, RoundedCornerShape(14.dp)).padding(12.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -332,6 +335,7 @@ fun HeroCreationScreen(slotNumber: Int, initialClass: HeroClass, onBack: () -> U
           )
         }
       }
+      }
     }
   }
 }
@@ -339,10 +343,15 @@ fun HeroCreationScreen(slotNumber: Int, initialClass: HeroClass, onBack: () -> U
 @Composable
 private fun ClassCard(c: HeroClass, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
   val shape = RoundedCornerShape(14.dp)
+  // Session 21: four cards to a row. Narrow cards set the class name and stat line smaller, so neither ellipsizes.
+  BoxWithConstraints(modifier) {
+  val narrow = maxWidth < 175.dp
+  val tiny = maxWidth < 120.dp
   Column(
-    modifier.clip(shape).background(if (selected) Color(0xFF5A3A1E) else Color(0xCC2A1C10))
+    Modifier.fillMaxSize()
+      .clip(shape).background(if (selected) Color(0xFF5A3A1E) else Color(0xCC2A1C10))
       .border(if (selected) 4.dp else 2.dp, if (selected) Palette.Gold else Palette.Ink, shape)
-      .clickable(onClick = onClick).padding(8.dp),
+      .clickable(onClick = onClick).padding(if (tiny) 5.dp else 8.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     // Session 7: the full hand-inked hero; the chosen one shows off its action pose.
@@ -356,19 +365,23 @@ private fun ClassCard(c: HeroClass, selected: Boolean, modifier: Modifier, onCli
         HeroClass.PALADIN -> drawCatPaladin(r, Stroke(r * 0.12f))
         HeroClass.WARLOCK -> drawMoleWarlock(r, Stroke(r * 0.12f), 0f)
         HeroClass.TEDDY_GUARDIAN -> drawTeddyGuardian(r, Stroke(r * 0.12f), 0f)
+        HeroClass.WEASEL_SKIRMISHER -> drawWeaselSkirmisher(r, Stroke(r * 0.12f), 0f)
       }
     }
     Spacer(Modifier.height(4.dp))
     Text(
-      c.displayName, color = if (selected) Palette.Gold else Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black,
-      fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      if (tiny) c.title else c.displayName, color = if (selected) Palette.Gold else Palette.Parchment, fontFamily = MedievalFont,
+      fontWeight = FontWeight.Black, fontSize = if (narrow) 12.sp else 15.sp, lineHeight = if (narrow) 15.sp else 18.sp,
+      maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
       Text(c.blurb, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp)
       Spacer(Modifier.height(4.dp))
       val s = c.baseStats
       Text(
-        "HP ${s.maxHp} · ${if (c.usesRage) "Rage 0–${HeroClass.MAX_RAGE}" else "Mana ${s.maxMana}"} · Armour ${s.armour}", color = Palette.Parchment, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        if (narrow) "HP ${s.maxHp} · ${if (c.usesRage) "Rage" else "MP ${s.maxMana}"} · Arm ${s.armour}"
+        else "HP ${s.maxHp} · ${if (c.usesRage) "Rage 0–${HeroClass.MAX_RAGE}" else "Mana ${s.maxMana}"} · Armour ${s.armour}",
+        color = Palette.Parchment, fontSize = if (narrow) 10.sp else 11.sp, fontWeight = FontWeight.Bold,
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       Spacer(Modifier.height(4.dp))
@@ -382,4 +395,5 @@ private fun ClassCard(c: HeroClass, selected: Boolean, modifier: Modifier, onCli
       }
     }
   }
+}
 }

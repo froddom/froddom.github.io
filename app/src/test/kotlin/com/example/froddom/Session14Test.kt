@@ -136,7 +136,9 @@ class Session14Test {
     assertTrue("Highlight leaves the rest alone", hi.shows(ring, p))
     val only = LootFilter(classBases = ClassBaseMode.ONLY)
     assertTrue(only.shows(scepter, p))
-    assertTrue(only.shows(signature("Fang-Dirk"), p))
+    // Session 21: the Fang-Dirk now belongs to the Weasel Skirmisher, so the Paladin's ONLY filter hides it.
+    assertFalse(only.shows(signature("Fang-Dirk"), p))
+    assertTrue(only.shows(signature("Fang-Dirk"), HeroClass.WEASEL_SKIRMISHER))
     assertFalse(only.shows(plainSword, p))
     assertFalse(only.shows(plainHelm, p))
     assertFalse(only.shows(staff, p))

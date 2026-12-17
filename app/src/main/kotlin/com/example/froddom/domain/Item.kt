@@ -103,7 +103,8 @@ data class Item(
   val rawStats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })
   val stats: Stats get() = rawStats.scaledPct(temper * Blacksmith.TEMPER_PCT_PER_RANK)
   /** The hero level needed to equip this (Session 4): see [requiredLevelFor]. */
-  val requiredLevel: Int get() = requiredLevelFor(itemLevel, rarity, LootGenerator.baseOf(this)?.tier ?: 1)
+  val requiredLevel: Int
+    get() = if (StarterKit.isStarter(this)) 1 else requiredLevelFor(itemLevel, rarity, LootGenerator.baseOf(this)?.tier ?: 1)
   val sellPrice: Int get() = (4 + itemLevel * 2) * rarity.valueMultiplier
   val buyPrice: Int get() = sellPrice * 4
   /** The Set this item belongs to, if it is a Set piece. */

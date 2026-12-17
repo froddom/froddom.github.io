@@ -190,6 +190,17 @@ class GameEngine(
   /** Swift Scavenger's post-kill haste. */
   var hasteTimer = 0f
     private set
+  /** Session 21 (Weasel Skirmisher): Shadow-Step Lunge's and Smoke & Cloak's Evasion buffs, and the sure crit. */
+  var lungeEvasionTimer = 0f
+    private set
+  var cloakTimer = 0f
+    private set
+  /** Smoke & Cloak: the next hero hit is a guaranteed Critical Strike. */
+  var sureCrit = false
+    private set
+  /** Seconds since Smoke & Cloak was cast (the sprite shows its smoke pose briefly). */
+  var sinceSmoke = 99f
+    private set
   /** The Combat Shrine blessing on the hero (Session 4), and how long it has left. */
   var blessing: ShrineKind? = null
     private set
@@ -232,6 +243,8 @@ class GameEngine(
   val hexFields = mutableListOf<HexField>()
   /** Session 6: the Paladin's Sanctuary Ward (at most one). */
   val wards = mutableListOf<SanctuaryWard>()
+  /** Session 21: the Weasel's Smoke & Cloak clouds (at most one). */
+  val smokes = mutableListOf<SmokeCloud>()
   val effects = mutableListOf<Fx>()
   val floats = mutableListOf<FloatingText>()
   val drops = mutableListOf<LootDrop>()
@@ -352,6 +365,9 @@ class GameEngine(
     if (shieldTimer <= 0f) shield = 0f
     chillTimer = (chillTimer - dt).coerceAtLeast(0f)
     hasteTimer = (hasteTimer - dt).coerceAtLeast(0f)
+    lungeEvasionTimer = (lungeEvasionTimer - dt).coerceAtLeast(0f)
+    cloakTimer = (cloakTimer - dt).coerceAtLeast(0f)
+    sinceSmoke += dt
     blessingTimer = (blessingTimer - dt).coerceAtLeast(0f)
     if (blessingTimer <= 0f) blessing = null
     manaToastCooldown -= dt
@@ -372,6 +388,8 @@ class GameEngine(
     updateProjectiles(dt)
     updateHexFields(dt)
     updateWards(dt)
+    updateSmokes(dt)
+    updateVenom(dt)
     updateHazards(dt)
     updateSlag(dt)
     updateBossMechanics(dt)
@@ -544,10 +562,13 @@ class GameEngine(
   private var overcharged = false
 
   /** Session 14: [tag] adds the matching class-base damage stat ([DamageTag.bonusPct]). */
-  private fun hit(multiplier: Float, tag: DamageTag = DamageTag.PLAIN): Hit {
+  private fun hit(multiplier: Float, tag: DamageTag = DamageTag.PLAIN, critMultiplier: Float = CombatEngine.CRIT_MULTIPLIER): Hit {
     var m = if (overcharged) multiplier * Keystone.OVERCHARGE_DAMAGE else multiplier
     if (blessing == ShrineKind.SMITING) m *= 1f + Blessing.SMITING_PCT / 100f
-    return CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random, tag)
+    // Session 21: Smoke & Cloak makes the next hit (whichever skill lands it) a sure Critical Strike.
+    val forced = sureCrit
+    sureCrit = false
+    return CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random, tag, critMultiplier, forced)
   }
 
   private fun perform(skill: Skill) {
@@ -618,7 +639,118 @@ class GameEngine(
       }
       Skill.STUFFING_ROAR -> stuffingRoar()
       Skill.BELLY_FLOP_LEAP -> startDash(LEAP_DISTANCE, LEAP_SPEED, leap = true)
+      Skill.VIPER_SLASH -> viperSlash()
+      Skill.FAN_OF_THORNS -> fanOfThorns()
+      Skill.SMOKE_AND_CLOAK -> smokeAndCloak()
+      Skill.SHADOW_STEP_LUNGE -> shadowStepLunge()
     }
+  }
+
+  // ---- Session 21: Weasel Skirmisher ----
+
+  /**
+   * Viper Slash: two quick dirk strikes at every foe in a narrow frontal arc. Each strike rolls its own crit at
+   * ×[VIPER_CRIT_MULTIPLIER] and has a [VENOM_CHANCE] chance to add a Venom stack.
+   */
+  private fun viperSlash() {
+    aimAt(VIPER_RADIUS + 1.2f)
+    effects += Fx(FxKind.VIPER, pos, facing, VIPER_RADIUS, 0.2f)
+    smash(pos, VIPER_RADIUS, facing, VIPER_ARC)
+    for (e in liveEnemies()) {
+      if (!CombatEngine.inArc(pos, facing, e.pos, VIPER_RADIUS, VIPER_ARC, e.type.radius)) continue
+      repeat(VIPER_STRIKES) {
+        if (!e.alive) return@repeat
+        val h = hit(VIPER_STRIKE, critMultiplier = VIPER_CRIT_MULTIPLIER)
+        damageEnemy(e, h, lifeOnHit = true)
+        if (e.alive && random.nextFloat() < VENOM_CHANCE) applyVenom(e, h.amount * VENOM_SHARE)
+      }
+    }
+  }
+
+  /** Fan of Thorns: five poisoned briar-knives in a cone; each stops at the first creature, poisoning and slowing it. */
+  private fun fanOfThorns() {
+    aimAt(FAN_RANGE)
+    val step = FAN_SPREAD / (FAN_KNIVES - 1)
+    for (i in 0 until FAN_KNIVES) {
+      val a = facing - FAN_SPREAD / 2f + step * i
+      val h = hit(FAN_DAMAGE)
+      projectiles += Projectile(
+        pos + Vec2.fromAngle(a, 0.5f), Vec2.fromAngle(a, FAN_SPEED), FAN_RANGE, FAN_RADIUS, h.amount, fromHero = true, crit = h.crit,
+        kind = ProjectileKind.THORN_KNIFE, pierce = false, venomDps = h.amount * VENOM_SHARE, slowFactor = FAN_SLOW,
+      )
+    }
+  }
+
+  /** Smoke & Cloak: a smoke cloud that slows creatures inside, +[CLOAK_EVASION]% Evasion and a sure crit on the next hit. */
+  private fun smokeAndCloak() {
+    smokes.clear()
+    smokes += SmokeCloud(pos, SMOKE_RADIUS, SMOKE_DURATION)
+    effects += Fx(FxKind.SMOKE, pos, 0f, SMOKE_RADIUS, 0.6f)
+    cloakTimer = CLOAK_DURATION
+    sureCrit = true
+    sinceSmoke = 0f
+    float("Cloaked!", pos, FloatKind.INFO)
+  }
+
+  /**
+   * Shadow-Step Lunge: an untouchable dash along the hero's facing (toward the nearest foe when standing still) that
+   * slashes every creature in its lane, then +[STEP_LUNGE_EVASION]% Evasion for [STEP_LUNGE_EVASION_SECONDS] s.
+   */
+  private fun shadowStepLunge() {
+    if (!walking) aimAt(STEP_LUNGE_DISTANCE + 1f)
+    val dir = Vec2.fromAngle(facing)
+    val end = world.travel(pos, dir, STEP_LUNGE_DISTANCE, HERO_RADIUS)
+    effects += Fx(FxKind.LUNGE, pos, facing, pos.dist(end), 0.35f)
+    for (e in liveEnemies()) {
+      if (CombatEngine.distToSegment(e.pos, pos, end) <= STEP_LUNGE_WIDTH / 2f + e.type.radius) damageEnemy(e, hit(STEP_LUNGE_DAMAGE), lifeOnHit = true)
+    }
+    startDash(pos.dist(end).coerceAtLeast(0.5f), STEP_LUNGE_SPEED, leap = false)
+    lungeEvasionTimer = STEP_LUNGE_EVASION_SECONDS
+  }
+
+  /** Session 21: the hero's Evasion this instant: gear + class (capped at [MAX_EVASION]) plus the Weasel's skill buffs. */
+  fun evasionChance(): Int {
+    val buffs = (if (lungeEvasionTimer > 0f) STEP_LUNGE_EVASION else 0) + (if (cloakTimer > 0f) CLOAK_EVASION else 0)
+    return (stats.evasionPct.coerceIn(0, MAX_EVASION) + buffs).coerceAtMost(MAX_BUFFED_EVASION)
+  }
+
+  /** Adds one Venom stack to [e] (up to [VENOM_MAX_STACKS]) and refreshes its timer; [dps] is per stack per second. */
+  internal fun applyVenom(e: Enemy, dps: Float) {
+    if (!e.alive || dps <= 0f) return
+    if (e.venomStacks == 0) e.venomTick = VENOM_TICK
+    e.venomStacks = (e.venomStacks + 1).coerceAtMost(VENOM_MAX_STACKS)
+    e.venomDps = maxOf(e.venomDps, dps)
+    e.venomTimer = VENOM_DURATION
+  }
+
+  /** A slow of [factor] (movement multiplier) for at least [seconds]; the stronger slow wins while both run. */
+  private fun applySlow(e: Enemy, factor: Float, seconds: Float) {
+    if (e.slowTimer <= 0f || factor <= e.slowFactor) e.slowFactor = factor
+    e.slowTimer = maxOf(e.slowTimer, seconds)
+  }
+
+  /** Venom ticks every [VENOM_TICK] s for stacks × dps × tick. Walks the fixed [enemies] list (a kill never resizes it). */
+  private fun updateVenom(dt: Float) {
+    for (e in enemies) {
+      if (e.venomStacks <= 0) continue
+      if (!e.alive) { e.clearVenom(); continue }
+      e.venomTimer -= dt
+      e.venomTick -= dt
+      if (e.venomTick <= 0f) {
+        e.venomTick += VENOM_TICK
+        damageEnemy(e, Hit(e.venomStacks * e.venomDps * VENOM_TICK, false), lifeOnHit = false, venom = true)
+      }
+      if (e.venomTimer <= 0f) e.clearVenom()
+    }
+  }
+
+  /** Smoke clouds slow every creature inside them. */
+  private fun updateSmokes(dt: Float) {
+    for (c in smokes) {
+      c.timeLeft -= dt
+      for (e in enemies) if (e.alive && c.contains(e.pos, e.type.radius)) applySlow(e, SMOKE_SLOW, 0.3f)
+    }
+    smokes.removeAll { it.timeLeft <= 0f }
   }
 
   private fun startDash(distance: Float, speed: Float, leap: Boolean) {
@@ -1321,6 +1453,7 @@ class GameEngine(
     projectiles.clear()
     hexFields.clear()
     wards.clear()
+    smokes.clear()
     hazards.clear()
     effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
     val z = world.zoneAt(pos)
@@ -1720,6 +1853,7 @@ class GameEngine(
     projectiles.clear()
     hexFields.clear()
     wards.clear()
+    smokes.clear()
     restockShop()
     effects += Fx(FxKind.HEAL, pos, 0f, 1.5f, 0.8f)
     events += GameEvent.Toast("You rest by the fire. Wounds mended, flask refilled; the wilds stir again.")
@@ -1959,7 +2093,9 @@ class GameEngine(
     }
     // Session 14: Evasion (Shadow Hood) slips a creature's blow entirely (never a boss's or a floor hazard's, so the
     // telegraphed rings still demand a dodge); rolled only when the hero has any, so the random stream is unchanged.
-    if (stats.evasionPct > 0 && source != null && !source.type.isBoss && random.nextInt(100) < stats.evasionPct.coerceAtMost(MAX_EVASION)) {
+    // Session 21: the Weasel's skill buffs add to it (evasionChance), still never against bosses.
+    val evasion = evasionChance()
+    if (evasion > 0 && source != null && !source.type.isBoss && random.nextInt(100) < evasion) {
       float("Evade", pos + Vec2(0f, -0.5f), FloatKind.INFO)
       return
     }
@@ -2014,6 +2150,10 @@ class GameEngine(
       rage = 0f
       hazards.clear()
       wards.clear()
+      smokes.clear()
+      lungeEvasionTimer = 0f
+      cloakTimer = 0f
+      sureCrit = false
       val lost = hero.gold / 10
       setHero(hero.copy(gold = hero.gold - lost))
       events += GameEvent.HeroDied
@@ -2052,7 +2192,7 @@ class GameEngine(
   }
 
   /** The hero's [hit] on [e], after Level-Gap scaling and the creature's armour. */
-  fun damageEnemy(e: Enemy, hit: Hit, lifeOnHit: Boolean) {
+  fun damageEnemy(e: Enemy, hit: Hit, lifeOnHit: Boolean, venom: Boolean = false) {
     if (!e.alive || e.veiled) return
     val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour)
     e.hp -= amount
@@ -2062,7 +2202,7 @@ class GameEngine(
     // Session 6: no leash immunity. A creature struck on its way home turns to fight while within its leash.
     if (e.state == AiState.IDLE || (e.state == AiState.RETURN && e.pos.dist(e.home) < leashOf(e))) e.state = AiState.CHASE
     val label = amount.roundToInt().coerceAtLeast(1).toString()
-    float(if (hit.crit) "$label!" else label, e.pos + Vec2(0f, -0.7f), if (hit.crit) FloatKind.CRIT else FloatKind.DAMAGE)
+    float(if (hit.crit) "$label!" else label, e.pos + Vec2(0f, -0.7f), if (hit.crit) FloatKind.CRIT else if (venom) FloatKind.VENOM else FloatKind.DAMAGE)
     if (lifeOnHit && stats.lifeOnHit > 0) hp = (hp + stats.lifeOnHit).coerceAtMost(stats.maxHp.toFloat())
     if (e.hp <= 0f) kill(e)
   }
@@ -2437,7 +2577,7 @@ class GameEngine(
       e.stunTimer -= dt
       return
     }
-    val slow = if (e.slowTimer > 0f) 0.5f else 1f
+    val slow = if (e.slowTimer > 0f) e.slowFactor else 1f
     e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
     val speed = e.type.speed * slow * (if (e.enraged) 1.2f else 1f) * e.speedMultiplier
     val toHero = pos - e.pos
@@ -2753,6 +2893,10 @@ class GameEngine(
           if (e.pos.dist(p.pos) <= e.type.radius + p.radius) {
             p.hitIds += e.id
             damageEnemy(e, Hit(p.damage, p.crit), lifeOnHit = true)
+            // Session 21: the Weasel's briar-knives poison and slow, and stop at the first creature.
+            if (e.alive && p.venomDps > 0f) applyVenom(e, p.venomDps)
+            if (e.alive && p.slowFactor < 1f) applySlow(e, p.slowFactor, FAN_SLOW_SECONDS)
+            if (!p.pierce) p.dead = true
           }
         }
       } else if (!heroDead && pos.dist(p.pos) <= HERO_RADIUS + p.radius) {
@@ -2771,7 +2915,7 @@ class GameEngine(
       if (tick) h.tickTimer = HEX_TICK
       for (e in enemies) {
         if (!e.alive || e.pos.dist(h.pos) > h.radius + e.type.radius) continue
-        e.slowTimer = 0.3f
+        applySlow(e, 0.5f, 0.3f)
         if (tick) damageEnemy(e, Hit(h.tickDamage, false), lifeOnHit = false)
       }
     }
@@ -2958,6 +3102,39 @@ class GameEngine(
     const val MAX_DAMAGE_REDUCTION = 50
     /** Session 14: Evasion cap, in percent (Shadow Hood implicits). */
     const val MAX_EVASION = 30
+    /** Session 21: Evasion with the Weasel's Lunge / Cloak buffs on top of the capped base never passes this. */
+    const val MAX_BUFFED_EVASION = 75
+    // ---- Session 21: Weasel Skirmisher ----
+    const val VIPER_RADIUS = 1.75f
+    val VIPER_ARC = (PI * 0.55).toFloat()
+    const val VIPER_STRIKES = 2
+    const val VIPER_STRIKE = 0.55f
+    const val VIPER_CRIT_MULTIPLIER = 2.2f
+    const val VENOM_CHANCE = 0.3f
+    /** Venom per stack per second, as a share of the hit that applied it. */
+    const val VENOM_SHARE = 0.18f
+    const val VENOM_MAX_STACKS = 5
+    const val VENOM_DURATION = 4f
+    const val VENOM_TICK = 0.5f
+    const val FAN_KNIVES = 5
+    val FAN_SPREAD = (PI / 3).toFloat()
+    const val FAN_RANGE = 8f
+    const val FAN_SPEED = 15f
+    const val FAN_RADIUS = 0.3f
+    const val FAN_DAMAGE = 0.75f
+    const val FAN_SLOW = 0.7f
+    const val FAN_SLOW_SECONDS = 2.5f
+    const val SMOKE_RADIUS = 3f
+    const val SMOKE_DURATION = 4f
+    const val SMOKE_SLOW = 0.6f
+    const val CLOAK_DURATION = 3f
+    const val CLOAK_EVASION = 35
+    const val STEP_LUNGE_DISTANCE = 5f
+    const val STEP_LUNGE_SPEED = 24f
+    const val STEP_LUNGE_WIDTH = 1.3f
+    const val STEP_LUNGE_DAMAGE = 1.4f
+    const val STEP_LUNGE_EVASION = 25
+    const val STEP_LUNGE_EVASION_SECONDS = 2f
     /** The Rift creature pool, pack points, champion odds and the share of all points that summons the Guardian. */
     const val RIFT_POOL = 64
     const val RIFT_NORMAL_POINTS = 1

@@ -76,7 +76,9 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   /** A green Set piece: a random piece of [set] (or of any set), its fixed affixes rolled for [itemLevel]. */
   fun rollSetItem(itemLevel: Int, set: ItemSet? = null): Item {
-    val s = set ?: ItemSet.entries.random(random)
+    // Session 21: the endgame sets (Night-Weasel's Whisper) join the pool only from their item level, so
+    // early seeded set rolls are unchanged.
+    val s = set ?: ItemSet.droppableAt(itemLevel).random(random)
     val piece = s.pieces.random(random)
     return setItem(piece, itemLevel)
   }
@@ -281,7 +283,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       ItemBase("Oak-Maul", Slot.MAIN_HAND, 2, SIGNATURE_LEVEL, "Bear Guardian", setOf(HeroClass.TEDDY_GUARDIAN)) {
         Stats(flatDamage = 6 + it + it / 2, heavyHitPct = 12 + it / 2)
       },
-      ItemBase("Fang-Dirk", Slot.MAIN_HAND, 2, SIGNATURE_LEVEL, "Rogue skirmisher", setOf(HeroClass.PALADIN)) {
+      ItemBase("Fang-Dirk", Slot.MAIN_HAND, 2, SIGNATURE_LEVEL, "Weasel Skirmisher", setOf(HeroClass.WEASEL_SKIRMISHER)) {
         Stats(flatDamage = 2 + it + it / 4, attackSpeedPct = 8 + it / 4, critChance = 3 + it / 6)
       },
       ItemBase("Full Visor", Slot.HEAD, 2, SIGNATURE_LEVEL, "Vanguard", setOf(HeroClass.PALADIN, HeroClass.TEDDY_GUARDIAN)) {
@@ -290,7 +292,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       ItemBase("Runed Circlet", Slot.HEAD, 2, SIGNATURE_LEVEL, "Runesmith", setOf(HeroClass.PALADIN, HeroClass.WARLOCK)) {
         Stats(maxHp = 8 + 2 * it, cooldownReductionPct = 3 + it / 6)
       },
-      ItemBase("Shadow Hood", Slot.HEAD, 2, SIGNATURE_LEVEL, "Skulker", setOf(HeroClass.WARLOCK)) {
+      ItemBase("Shadow Hood", Slot.HEAD, 2, SIGNATURE_LEVEL, "Skulker", setOf(HeroClass.WARLOCK, HeroClass.WEASEL_SKIRMISHER)) {
         Stats(moveSpeedPct = 4 + it / 8, evasionPct = 4 + it / 5)
       },
     )

@@ -77,8 +77,9 @@ class BaseAndSetItemTest {
   }
 
   @Test fun setsAreThreeThemedFourPieceSets() {
-    assertEquals(3, ItemSet.entries.size)
-    assertEquals(setOf(HeroClass.PALADIN, HeroClass.WARLOCK, HeroClass.TEDDY_GUARDIAN), ItemSet.entries.map { it.forClass }.toSet())
+    // Session 21 added a 4th set, the Weasel's 3-piece Night-Weasel's Whisper (Session21Test covers it).
+    assertEquals(4, ItemSet.entries.size)
+    assertEquals(HeroClass.entries.toSet(), ItemSet.entries.map { it.forClass }.toSet())
     assertEquals(
       listOf("Tea-Stained Tabard", "Tin-Lid Buckler", "Butter-Knife of Justice", "Velvet Slippers"),
       ItemSet.MARMALADE_SUNDAY_BEST.pieces.map { it.name },
@@ -92,15 +93,16 @@ class BaseAndSetItemTest {
       ItemSet.BEARIUM_PATCHWORK_REGALIA.pieces.map { it.name },
     )
     ItemSet.entries.forEach { s ->
-      assertEquals(4, s.pieces.size)
-      assertEquals("each piece takes its own slot", 4, s.pieces.map { it.slot }.toSet().size)
+      val n = if (s == ItemSet.NIGHT_WEASEL_WHISPER) 3 else 4
+      assertEquals(n, s.pieces.size)
+      assertEquals("each piece takes its own slot", n, s.pieces.map { it.slot }.toSet().size)
       s.pieces.forEach { p ->
         val base = LootGenerator.base(p.baseName)
         assertNotNull("${p.name} has a real base", base)
         assertEquals(p.slot, base!!.slot)
         assertEquals(s, ItemSet.ofPiece(p.name))
       }
-      assertEquals(listOf(2, 4), s.bonuses.map { it.pieces })
+      assertEquals(listOf(2, n), s.bonuses.map { it.pieces })
     }
   }
 
@@ -142,7 +144,8 @@ class BaseAndSetItemTest {
 
   @Test fun setItemsDropRarelyAndSurviveASave() {
     val dropped = List(60) { gen.rollSetItem(9) }
-    assertEquals(ItemSet.entries.toSet(), dropped.map { it.set }.toSet())
+    // Session 21: the endgame Weasel set only joins the random pool from iLvl 15.
+    assertEquals(ItemSet.droppableAt(9).toSet(), dropped.map { it.set }.toSet())
     val h = hero(level = 9).copy(bag = dropped.take(5), nextItemId = gen.nextId)
     assertEquals(h, SaveCodec.decode(SaveCodec.encode(h)))
     assertTrue(GameEngineOdds.setChanceIsLow())

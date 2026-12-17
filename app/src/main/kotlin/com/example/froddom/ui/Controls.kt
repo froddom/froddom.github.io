@@ -52,6 +52,10 @@ val Skill.shortLabel: String
     Skill.FLUFF_CYCLONE -> "Cyclone"
     Skill.STUFFING_ROAR -> "Roar"
     Skill.BELLY_FLOP_LEAP -> "Leap"
+    Skill.VIPER_SLASH -> "Viper"
+    Skill.FAN_OF_THORNS -> "Fan"
+    Skill.SMOKE_AND_CLOAK -> "Smoke"
+    Skill.SHADOW_STEP_LUNGE -> "Lunge"
   }
 
 /**

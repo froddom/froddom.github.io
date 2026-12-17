@@ -8,10 +8,17 @@ data class SetBonus(val pieces: Int, val stats: Stats)
 
 /**
  * Themed woodland Set items (green). Wearing 2 pieces of a set grants its first bonus, 4 pieces
- * the second as well. Piece names are unique across sets and identify a Set item in saves (a Set
+ * (3 for Session 21's Night-Weasel's Whisper) the second as well. Piece names are unique across sets and identify a Set item in saves (a Set
  * item's [Item.name] is its piece name), so never rename one.
  */
-enum class ItemSet(val displayName: String, val forClass: HeroClass, val pieces: List<SetPiece>, val bonuses: List<SetBonus>) {
+enum class ItemSet(
+  val displayName: String,
+  val forClass: HeroClass,
+  val pieces: List<SetPiece>,
+  val bonuses: List<SetBonus>,
+  /** Session 21: random Set drops roll this set only at this item level or above (the endgame sets). */
+  val minItemLevel: Int = 1,
+) {
   MARMALADE_SUNDAY_BEST(
     "Lord Marmalade's Sunday Best", HeroClass.PALADIN,
     listOf(
@@ -50,6 +57,23 @@ enum class ItemSet(val displayName: String, val forClass: HeroClass, val pieces:
       SetBonus(2, Stats(maxHp = 60, lifeOnHit = 4)),
       SetBonus(4, Stats(maxHp = 100, damagePct = 20, armour = 30)),
     ),
+  ),
+  /**
+   * Session 21: the Weasel Skirmisher's 3-piece endgame set (Hood, Jerkin, Boots), dropping from iLvl
+   * 15 ([ENDGAME_LEVEL]: late Act III onward and every Rift). 2 pieces: Evasion and crit; all 3: speed and damage.
+   */
+  NIGHT_WEASEL_WHISPER(
+    "Night-Weasel's Whisper", HeroClass.WEASEL_SKIRMISHER,
+    listOf(
+      SetPiece("Night-Weasel's Hood", Slot.HEAD, "Shadow Hood", listOf(AffixType.CRIT_CHANCE, AffixType.MAX_HP, AffixType.ATTACK_SPEED)),
+      SetPiece("Night-Weasel's Jerkin", Slot.CHEST, "Chainmoss Hauberk", listOf(AffixType.MAX_HP, AffixType.ARMOUR, AffixType.LIFE_ON_HIT)),
+      SetPiece("Night-Weasel's Pawboots", Slot.BOOTS, "Hare-Hide Boots", listOf(AffixType.MOVE_SPEED, AffixType.CRIT_CHANCE, AffixType.FLAT_DAMAGE)),
+    ),
+    listOf(
+      SetBonus(2, Stats(evasionPct = 8, critChance = 6)),
+      SetBonus(3, Stats(attackSpeedPct = 15, damagePct = 25, moveSpeedPct = 8)),
+    ),
+    minItemLevel = 15, // ENDGAME_LEVEL
   );
 
   /** Tooltip lines: "2-Piece: +40 Armour, +8% Block Chance" with whether [worn] pieces activate it. */
@@ -60,6 +84,12 @@ enum class ItemSet(val displayName: String, val forClass: HeroClass, val pieces:
   fun bonusFor(worn: Int): Stats = Stats.sum(bonuses.filter { worn >= it.pieces }.map { it.stats })
 
   companion object {
+    /** Session 21: the item level the endgame sets start dropping at. */
+    const val ENDGAME_LEVEL = 15
+
+    /** The sets a random Set drop at [itemLevel] can be. */
+    fun droppableAt(itemLevel: Int): List<ItemSet> = entries.filter { itemLevel >= it.minItemLevel }
+
     /** Set items roll their fixed affixes this much higher than a Rare would. */
     const val AFFIX_BOOST = 1.2f
 

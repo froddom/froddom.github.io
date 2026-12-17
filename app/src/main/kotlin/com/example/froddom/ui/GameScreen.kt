@@ -213,6 +213,7 @@ fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier, flourishEvery:
       HeroClass.PALADIN -> drawCatPaladin(r, ink)
       HeroClass.WARLOCK -> drawMoleWarlock(r, ink, 0f)
       HeroClass.TEDDY_GUARDIAN -> drawTeddyGuardian(r, ink, 0f)
+      HeroClass.WEASEL_SKIRMISHER -> drawWeaselSkirmisher(r, ink, 0f)
     }
   }
 }
@@ -397,6 +398,7 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) 
     HeroClass.PALADIN -> Color(0xFFC77A1E)
     HeroClass.WARLOCK -> Color(0xFF6A3FB0)
     HeroClass.TEDDY_GUARDIAN -> Color(0xFFB0605A)
+    HeroClass.WEASEL_SKIRMISHER -> Color(0xFF7A3E6E)
   }
   Box(modifier.size(width = 300.dp, height = 210.dp)) {
     val attack = cls.skill(SkillSlot.ATTACK)

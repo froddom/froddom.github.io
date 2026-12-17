@@ -1,5 +1,13 @@
 package com.example.froddom.domain
 
+/** Session 21: the Weasel Skirmisher's innate edges (×1.35 attack speed, +12% crit, 12% Evasion, ×1.15 run speed). */
+object SkirmisherTraits {
+  const val ATTACK_SPEED_PCT = 35
+  const val CRIT_BONUS = 12
+  const val EVASION = 12
+  const val MOVE_MULTIPLIER = 1.15f
+}
+
 /** The four hero abilities bound to the action buttons. */
 enum class SkillSlot { ATTACK, SKILL_1, SKILL_2, DASH }
 
@@ -34,10 +42,16 @@ enum class Skill(
   FLUFF_CYCLONE("Fluff Cyclone", "🌀", SkillSlot.SKILL_1, 6f, 0, "Spends all your Rage (30+) on a 3 s steerable whirlwind: the more Rage, the harder it hits.", rageCost = 30),
   STUFFING_ROAR("Stuffing Roar", "❂", SkillSlot.SKILL_2, 12f, 0, "Roar that drags nearby foes in, stitches on a thick Patchwork shield and bristles with Thorns for 6 s."),
   BELLY_FLOP_LEAP("Belly-Flop Leap", "⤼", SkillSlot.DASH, 4f, 0, "Untouchable leap over foes that lands with a stunning belly-flop."),
+
+  // ---- Weasel Skirmisher (Session 21: evasive crit duelist with stacking Venom) ----
+  VIPER_SLASH("Viper Slash", "⚚", SkillSlot.ATTACK, 0.4f, 0, "Rapid twin-dirk strikes: crits bite harder, and each strike may leave stacking Venom."),
+  FAN_OF_THORNS("Fan of Thorns", "⁂", SkillSlot.SKILL_1, 6f, 14, "A cone of 5 poisoned briar-knives: each applies Venom and slows 30%."),
+  SMOKE_AND_CLOAK("Smoke & Cloak", "☁", SkillSlot.SKILL_2, 11f, 20, "Smoke cloud slows nearby foes; +35% Evasion for 3 s and your next hit is a sure Critical Strike."),
+  SHADOW_STEP_LUNGE("Shadow-Step Lunge", "➶", SkillSlot.DASH, 4.5f, 0, "Untouchable dash that slashes every foe in its line, then +25% Evasion for 2 s."),
 }
 
 /**
- * The three playable heroes. Base stats are level 1; [hpPerLevel] / [manaPerLevel] / [armourPerLevel]
+ * The four playable heroes (Session 21 added the Weasel Skirmisher). Base stats are level 1; [hpPerLevel] / [manaPerLevel] / [armourPerLevel]
  * are added each level.
  * [baseDamage] is the unarmed hit of the hero's basic attack before gear.
  */
@@ -101,6 +115,26 @@ enum class HeroClass(
     moveSpeed = 4.3f,
     skills = listOf(Skill.HEAVY_PAW_SMASH, Skill.FLUFF_CYCLONE, Skill.STUFFING_ROAR, Skill.BELLY_FLOP_LEAP),
     usesRage = true,
+  ),
+  /**
+   * Session 21: the Weasel Skirmisher, a glass-blade duelist. Built-in 1.35× attack speed (+35%), +12% crit over
+   * the usual 5% and 12% innate Evasion, and 1.15× the Paladin's run speed; paid for with the lowest melee HP and armour.
+   */
+  WEASEL_SKIRMISHER(
+    displayName = "Weasel Skirmisher",
+    title = "Skirmisher",
+    defaultName = "Whisper",
+    blurb = "Evasive twin-dirk duelist in a plum hood: rapid crits, stacking Venom, briar-knife fans and a cloak of woodland smoke.",
+    baseStats = Stats(
+      maxHp = 110, maxMana = 50, armour = 9, critChance = 5 + SkirmisherTraits.CRIT_BONUS,
+      attackSpeedPct = SkirmisherTraits.ATTACK_SPEED_PCT, evasionPct = SkirmisherTraits.EVASION,
+    ),
+    hpPerLevel = 11,
+    manaPerLevel = 4,
+    armourPerLevel = 1,
+    baseDamage = 8,
+    moveSpeed = 4.6f * SkirmisherTraits.MOVE_MULTIPLIER,
+    skills = listOf(Skill.VIPER_SLASH, Skill.FAN_OF_THORNS, Skill.SMOKE_AND_CLOAK, Skill.SHADOW_STEP_LUNGE),
   );
 
   fun skill(slot: SkillSlot): Skill = skills.first { it.slot == slot }

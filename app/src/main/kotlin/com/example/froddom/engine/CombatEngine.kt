@@ -31,14 +31,18 @@ object CombatEngine {
 
   /**
    * One hero hit: (class base + flat damage) × (1 + damage% [+ spell power% for casters] [+ the [tag]'s class-base %]) × [skillMultiplier],
-   * ±10% variance, then a crit roll.
+   * ±10% variance, then a crit roll. Session 21: [critMultiplier] (the Weasel's Viper Slash crits harder) and [forceCrit]
+   * (Smoke & Cloak's sure Critical Strike; the crit roll is still drawn, so the random stream is unchanged).
    */
-  fun heroHit(stats: Stats, heroClass: HeroClass, baseDamage: Int, skillMultiplier: Float, random: Random, tag: DamageTag = DamageTag.PLAIN): Hit {
+  fun heroHit(
+    stats: Stats, heroClass: HeroClass, baseDamage: Int, skillMultiplier: Float, random: Random, tag: DamageTag = DamageTag.PLAIN,
+    critMultiplier: Float = CRIT_MULTIPLIER, forceCrit: Boolean = false,
+  ): Hit {
     val pct = stats.damagePct + (if (heroClass.isCaster) stats.spellPowerPct else 0) + tag.bonusPct(stats)
     val base = (baseDamage + stats.flatDamage) * (1f + pct / 100f) * skillMultiplier
     val varied = base * (0.9f + random.nextFloat() * 0.2f)
-    val crit = random.nextInt(100) < stats.critChance.coerceIn(0, MAX_CRIT)
-    return Hit(if (crit) varied * CRIT_MULTIPLIER else varied, crit)
+    val crit = random.nextInt(100) < stats.critChance.coerceIn(0, MAX_CRIT) || forceCrit
+    return Hit(if (crit) varied * critMultiplier else varied, crit)
   }
 
   /**

@@ -48,5 +48,9 @@ internal object SpriteManifest {
     "sprite_thornrat_action" to SpriteFrameMeta(R.drawable.sprite_thornrat_action, 192, 117, 139.5f, 112.5f, 109),
     "sprite_waystone_idle" to SpriteFrameMeta(R.drawable.sprite_waystone_idle, 152, 191, 76.0f, 186.5f, 183),
     "sprite_waystone_action" to SpriteFrameMeta(R.drawable.sprite_waystone_action, 152, 192, 76.0f, 187.6f, 184),
+    "sprite_weasel_skirmisher_idle" to SpriteFrameMeta(R.drawable.sprite_weasel_skirmisher_idle, 172, 165, 64.4f, 161.3f, 158),
+    "sprite_weasel_skirmisher_action" to SpriteFrameMeta(R.drawable.sprite_weasel_skirmisher_action, 184, 162, 69.2f, 157.7f, 154),
+    "sprite_weasel_skirmisher_run" to SpriteFrameMeta(R.drawable.sprite_weasel_skirmisher_run, 192, 125, 68.0f, 120.9f, 117),
+    "sprite_weasel_skirmisher_hurt" to SpriteFrameMeta(R.drawable.sprite_weasel_skirmisher_hurt, 160, 154, 60.8f, 149.7f, 146),
   )
 }

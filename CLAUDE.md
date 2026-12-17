@@ -1,7 +1,7 @@
 # Froddom — Woodland Real-Time Action-RPG (Android)
 
 Top-down Diablo 2 / Path of Exile-style ARPG set in the medieval woodland realm of **Froddom**. The player
-creates a named hero (**Ginger Cat Paladin**, **Mole Warlock** or **Teddy Bear Guardian**) in one of six save
+creates a named hero (**Ginger Cat Paladin**, **Mole Warlock**, **Teddy Bear Guardian** or, since Session 21, **Weasel Skirmisher**) in one of six save
 slots, takes Elder Badger Aldous's quests in the **Oakhaven Watch** hub town, fights through the **Briar Hollow**
 wilds to slay **Grimfang the Blighted Stoat** in his Root-Den, then descends into the **Sunken Abbey Crypts** (Session 11: Lv 7–13)
 to put down **Abbot Hollowbone** in the Ossuary Sanctum. Session 3 added Magic packs / Named Rare champions, base
@@ -63,6 +63,9 @@ Session 20 (`Session20Test`) made reforging the Sun-Seed Crown a **quest turn-in
 dialog; the Crown tab is gone), let an Empowered Rift clear tick both boxes, renamed the Rift Atlas to the **Rift Ledger** /
 **Rift Mastery Bonus**, renamed the Regal orb the **Oak-Gall of Regal** and eased its bottleneck (guaranteed Guardian Regals,
 Regal-weighted Rift champion orbs, Garrick's **Orb Exchange**).
+Session 21 (`Session21Test`) added the 4th playable class, the **Weasel Skirmisher** ("Whisper"): a hand-inked 4-frame sprite
+(Idle / Run-Dash / Twin-Dirk Slash / Smoke-Hurt), Viper Slash + Venom, Shadow-Step Lunge, Fan of Thorns, Smoke & Cloak, Fang-Dirk /
+Shadow Hood class bases, a starter Fang-Dirk + Tunic and the 3-piece endgame set **Night-Weasel's Whisper**.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -102,7 +105,8 @@ app/src/main/kotlin/com/example/froddom/
             QuestLedger (Session 12: lifetime tallies + main-quest accept helpers, QuestBadge/QuestBadges),
             Rift (Session 13: RiftBiome/RiftModifier/RiftPlan/RiftState + Rifts rules), ParodyRelic (Session 13),
             LootFilter (Session 14: LootFilter/MinRarity/SlotGroup/ClassBaseMode + ClassBases),
-            ElderDesk (Session 16: the Elder's next main-quest offer, ElderAction/ElderOffer)
+            ElderDesk (Session 16: the Elder's next main-quest offer, ElderAction/ElderOffer),
+            StarterKit (Session 21: a new hero's starter gear; only the Weasel has one)
   engine/   pure Kotlin real-time simulation: Vec2, World (map, collisions, zones, lairs, NPCs, spawns),
             Entities (enemies, projectiles, hex fields, hazards, FX, floating text, loot drops), Champions
             (MonsterRank/MonsterMod, pack + rare rolls, rare names), CombatEngine (pure maths),
@@ -630,6 +634,39 @@ app/src/main/kotlin/com/example/froddom/
   1 Bramble of Alteration; 5 Brambles of Alteration + ◆5 → 1 Oak-Gall of Regal. Listed under the orb cards in Garrick's Orbs tab
   (`OrbExchangeCard`, Trade button disabled with the reason when short).
 
+## Session 21: the Weasel Skirmisher, 4th playable class (`Session21Test`)
+- **Class** (`HeroClass.WEASEL_SKIRMISHER`, title "Skirmisher", default name "Whisper"; `SkirmisherTraits`): base Stats carry
+  `attackSpeedPct` 35 (×1.35 swing rate), crit 5 + 12, `evasionPct` 12; run speed 4.6 × 1.15; HP 110 +11/lvl, armour 9 +1/lvl,
+  mana 50 +4/lvl (less HP/armour than Paladin and Guardian at every level, more HP than the Warlock). Melee (`isCaster` false).
+- **Skills** (`GameEngine` "Session 21" block, constants `VIPER_*`, `VENOM_*`, `FAN_*`, `SMOKE_*`, `CLOAK_*`, `STEP_LUNGE_*`):
+  Viper Slash (ATTACK, 0.4 s): 2 strikes ×0.55 per foe in a 1.75-tile ~100° arc, each crit at ×2.2 (`heroHit(critMultiplier)`) and a
+  30% chance per strike to add **Venom** (`Enemy.venomStacks` ≤ 5, 4 s refreshed, 18% of the hit per stack per second, ticking every
+  0.5 s as green `FloatKind.VENOM` numbers; `applyVenom` is internal for tests; `updateVenom` walks the fixed enemy list).
+  Fan of Thorns (SKILL_1, 6 s, 14 mana): 5 `ProjectileKind.THORN_KNIFE`s over a 60° cone, non-piercing (`Projectile.pierce`), each ×0.75,
+  Venom + a 30% slow for 2.5 s. Slows are graded now: `Enemy.slowFactor` (Hex 0.5, Fan 0.7, smoke 0.6) via `applySlow` (the stronger wins).
+  Smoke & Cloak (SKILL_2, 11 s, 20 mana): a `SmokeCloud` (radius 3, 4 s, slows foes inside), +35% Evasion for 3 s (`cloakTimer`) and
+  `sureCrit`: the next hero hit is a guaranteed crit (`heroHit(forceCrit)`, still drawing the crit roll so streams are unchanged).
+  Shadow-Step Lunge (DASH, 4.5 s): aims at the nearest foe when standing still, hits every creature within 0.65 of its lane (×1.4),
+  then an invulnerable 5-tile dash and +25% Evasion for 2 s (`lungeEvasionTimer`).
+- **Evasion**: `GameEngine.evasionChance()` = min(gear/class Evasion, `MAX_EVASION` 30) + skill buffs, capped at `MAX_BUFFED_EVASION` 75;
+  still never against bosses or floor hazards.
+- **Class bases**: Fang-Dirk now belongs to the Weasel only (the Paladin no longer prefers it); Shadow Hood is shared by Warlock and Weasel.
+- **Starter kit** (`StarterKit.newHero`, used by `GameViewModel.createHero`): a Normal iLvl 1 "Apprentice Fang-Dirk" (Fang-Dirk base) and
+  "Plum-Dyed Tunic" (Quilted Gambeson), worn from the start; `StarterKit.isStarter` makes their `requiredLevel` 1. Other classes start bare.
+- **Night-Weasel's Whisper** (`ItemSet.NIGHT_WEASEL_WHISPER`): Hood (Shadow Hood), Jerkin (Chainmoss Hauberk), Pawboots (Hare-Hide Boots);
+  2-piece +8% Evasion +6% crit, 3-piece +15% attack speed +25% damage +8% move speed. `ItemSet.minItemLevel` 15 (`ENDGAME_LEVEL`):
+  `rollSetItem` picks from `ItemSet.droppableAt(iLvl)`, so drops below iLvl 15 (and their seeded streams) are unchanged.
+- **Sprite**: `raw_sprites/hero_weasel.png` is a hand-inked 2 × 2 sheet on a **#00FF00** page (Idle | Run/Dash over Twin-Dirk Slash |
+  Smoke/Hurt). `slice_sprites.py` now handles any key colour (`key_channels`/`spill_of`: the key's bright vs dark channels), despills light
+  near-edge pixels on green sheets only (`DESPILL_LIGHT`; magenta output stays byte-identical), and takes per-column `Sprite.poses`, so
+  one name can own 4 frames: `sprite_weasel_skirmisher_{idle,action,run,hurt}`. All frames of a sprite register against its idle frame
+  and share one downscale factor (`shrink_group`). In Kotlin, `SpritePose` gained RUN / HURT, `SpriteId.hasRunAndHurt` maps them
+  (2-frame sprites fall back to action / idle), and `SpriteMotion.runFrames`/`dashing`/`hurt` drive them: walking alternates idle ↔ run,
+  dashing holds run, a hit flash or a fresh Smoke & Cloak (`GameEngine.sinceSmoke`) shows the smoke/hurt frame. The cloaked weasel draws
+  at 62% alpha. Vector fallback: `drawWeaselSkirmisher`.
+- **Hero Select**: four class cards; the name panel is 206 dp (168 dp under 760 dp) and narrow cards (< 175 dp) set the name at 12 sp and a
+  short "HP · MP · Arm" line, so nothing ellipsizes on a 2400 × 1080 phone.
+
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest
   region is an Act (`StoryAct` I–IV: Shadows in the Briar / Whispers Beneath the Nave / Smoke Over the Coppermill /
@@ -663,7 +700,7 @@ app/src/main/kotlin/com/example/froddom/
   bottom of the body blob, x from its lowest rows; action x is registered to the idle silhouette (head/torso
   weighted) so the body doesn't jump when the pose snaps. To add a character: add a column entry in `SHEETS`, run
   the slicer, add a `SpriteId` (with `heightTiles`, the idle body height in tiles) and map it in `SpriteId.of`.
-- Sprites exist for the 3 heroes, Elder / Quartermaster / Garrick, the campfire / stash chest / waystone props, the 4 bosses, Thornrat, Bristleboar, Rat-Knight,
+- Sprites exist for the 4 heroes (the Weasel with 4 frames), Elder / Quartermaster / Garrick, the campfire / stash chest / waystone props, the 4 bosses, Thornrat, Bristleboar, Rat-Knight,
   Candle-Wraith, Gargoyle, Rat-Sapper and Cinder-Elemental. The Spittoad, Brass Automaton, Hedge-Knight,
   Owl-Magus and Dread Badger (and anything whose drawable is missing or not yet loaded) fall back to vector art.
 - `SpriteBank.load` decodes every frame off the main thread at ViewModel start; `drawSprite` returns false (caller

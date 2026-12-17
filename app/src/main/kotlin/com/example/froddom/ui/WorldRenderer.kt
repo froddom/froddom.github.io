@@ -142,6 +142,19 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       drawThorn(p, u * 0.35f, a)
     }
   }
+  // Session 21: the Weasel's Smoke & Cloak cloud: drifting plum-grey puffs that thin out as it fades.
+  for (sm in g.smokes) {
+    val c = cam.s(sm.pos)
+    val a = ((sm.total - sm.timeLeft) / 0.25f).coerceIn(0f, 1f) * (sm.timeLeft / 0.8f).coerceIn(0f, 1f)
+    drawCircle(Color(0xFF6E5A72).copy(alpha = 0.22f * a), sm.radius * u, c)
+    for (i in 0 until 11) {
+      val ang = i / 11f * 2f * PI.toFloat() + g.time * (if (i % 2 == 0) 0.35f else -0.25f)
+      val d = sm.radius * u * (0.35f + 0.5f * ((i * 37) % 10) / 10f)
+      val pr = u * (0.55f + 0.18f * sin(g.time * 1.7f + i))
+      drawCircle(Color(if (i % 3 == 0) 0xFF8E7A94 else 0xFFB3A7B8).copy(alpha = 0.33f * a), pr, c + Offset(cos(ang) * d, sin(ang) * d * 0.7f - u * 0.3f))
+    }
+    drawCircle(Color(0xFF4A2E4E).copy(alpha = 0.5f * a), sm.radius * u, c, style = Stroke(u * 0.04f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.3f, u * 0.2f), g.time * u)))
+  }
   // Session 6: the Paladin's Sanctuary Ward, a ring of consecrated golden ground.
   for (w in g.wards) {
     val c = cam.s(w.pos)
@@ -351,6 +364,17 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       drawLine(Color(0x889B3ACF), tail, c, u * 0.22f, StrokeCap.Round)
       drawGlow(c, p.radius * u * 2.2f, Color(0xFFB45CFF), 0.45f)
       drawCircle(Color(0xFFE6C8FF), p.radius * u * 0.6f, c)
+    } else if (p.kind == ProjectileKind.THORN_KNIFE) {
+      // Session 21: a poisoned briar-knife: a thin steel blade with a bramble hilt and a green venom glint.
+      rotate(Math.toDegrees(p.vel.angle.toDouble()).toFloat(), pivot = c) {
+        val l = p.radius * u * 2.2f
+        drawLine(Color(0x559BE04A), c - Offset(l * 1.6f, 0f), c, u * 0.12f, StrokeCap.Round)
+        val blade = Path().apply { moveTo(c.x + l, c.y); lineTo(c.x - l * 0.1f, c.y - u * 0.07f); lineTo(c.x - l * 0.1f, c.y + u * 0.07f); close() }
+        drawPath(blade, Color(0xFFDDE6E0))
+        drawPath(blade, Color(0xFF2B1E16), style = Stroke(u * 0.025f))
+        drawLine(Color(0xFF5A3A1E), c - Offset(l * 0.1f, 0f), c - Offset(l * 0.6f, 0f), u * 0.09f, StrokeCap.Round)
+        drawCircle(Color(0xFF9BE04A), u * 0.05f, c + Offset(l * 0.55f, 0f))
+      }
     } else if (p.kind == ProjectileKind.CRESCENT) {
       // The Paladin's golden crescent wave: a bright sickle of light, convex side forward.
       val deg = Math.toDegrees(p.vel.angle.toDouble()).toFloat()
@@ -404,6 +428,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       FloatKind.SHARDS -> Color(0xFFC89BFF) to 13
       FloatKind.SHIELD -> Color(0xFF9FD8FF) to 14
       FloatKind.ORB -> Color(0xFFFFE9A8) to 13
+      FloatKind.VENOM -> Color(0xFF9BE04A) to 13
     }
     val style = TextStyle(color = color.copy(alpha = alpha), fontSize = size.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont)
     val layout = tm.measure(f.text, style, softWrap = false, maxLines = 1)
@@ -959,6 +984,15 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke, hunted: Bool
     }
   }
   if (e.slowTimer > 0f) drawCircle(Color(0x6640A040), r * 1.2f, c, style = Stroke(u * 0.05f))
+  if (e.venomStacks > 0) {
+    // Session 21: Venom: one dripping green drop per stack, bobbing above the creature.
+    for (i in 0 until e.venomStacks) {
+      val x = (i - (e.venomStacks - 1) / 2f) * u * 0.2f
+      val y = -top - u * 0.22f + sin(e.animTime * 4f + i) * u * 0.04f
+      drawCircle(Color(0xFF9BE04A), u * 0.065f, c + Offset(x, y))
+      drawCircle(Color(0xFF2B4A12), u * 0.065f, c + Offset(x, y), style = Stroke(u * 0.02f))
+    }
+  }
 }
 
 /** Session 11: the creature's size multiplier and the screen height (px) of its drawn top above its feet. */
@@ -1100,14 +1134,23 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
     }
   }
   val spinning = g.cycloneTimer > 0f
+  val heroSprite = SpriteId.of(g.hero.heroClass)
+  // Session 21: the Weasel's 4-frame sheet runs in its Run/Dash frame (and dashes in it), and flinches into Smoke/Hurt.
+  val fourFrame = heroSprite.hasRunAndHurt
   val motion = SpriteMotion(
     time = g.time, moving = g.walking && leap == null,
     // Fluff Cyclone: the bear whirls, flipping side to side 12 times a second in his swing pose.
     facingRight = if (spinning) floor(g.time * 12f).toInt() % 2 == 0 else right,
-    sinceAction = if (spinning || leap != null) 0.06f else g.sinceAction, hitFlash = g.hurtFlash,
+    sinceAction = if (spinning || leap != null || (g.dashTimer > 0f && !fourFrame)) 0.06f else g.sinceAction, hitFlash = g.hurtFlash,
+    runFrames = fourFrame, dashing = g.dashTimer > 0f, hurt = fourFrame && (g.hurtFlash > 0f || g.sinceSmoke < SMOKE_POSE_HOLD),
   )
+  if (g.cloakTimer > 0f || g.lungeEvasionTimer > 0f) {
+    // Session 21: cloaked: a soft plum shimmer round the weasel while an Evasion buff runs.
+    drawCircle(Color(0xFF8E5A9A).copy(alpha = 0.18f + 0.06f * sin(g.time * 8f)), r * 2.1f, c + Offset(0f, -r - bob))
+  }
+  if (g.sureCrit) drawCircle(Palette.Gold.copy(alpha = 0.55f), r * 0.32f, c + Offset(r * 1.3f, -r * 3.2f - bob))
   val heroFlash = if (g.hero.heroClass == HeroClass.PALADIN) Palette.Gold else Color.White
-  if (drawSprite(SpriteId.of(g.hero.heroClass), SpriteAnimation.frame(motion), c + Offset(0f, -bob), u, flashColor = heroFlash)) {
+  if (drawSprite(heroSprite, SpriteAnimation.frame(motion), c + Offset(0f, -bob), u, flashColor = heroFlash, alpha = if (g.cloakTimer > 0f) 0.62f else 1f)) {
     // drawn as a sprite
   } else translate(c.x, c.y - bob) {
     scale(if (right) 1f else -1f, 1f, pivot = Offset.Zero) {
@@ -1118,6 +1161,7 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
           if (g.cycloneTimer > 0f) rotate(sin(g.time * 30f) * 20f, pivot = Offset(0f, -r)) { drawTeddyGuardian(r, ink, g.time) }
           else drawTeddyGuardian(r, ink, g.time)
         }
+        HeroClass.WEASEL_SKIRMISHER -> drawWeaselSkirmisher(r, ink, g.time)
       }
     }
   }
@@ -1222,6 +1266,30 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
         drawCircle(Color(0xFF5A2A7A).copy(alpha = 0.55f * fade), r * (0.35f + 0.25f * p), c + Offset(cos(a) * d, sin(a) * d * 0.6f - r * 0.4f))
       }
       drawCircle(Color(0xFFC77DFF).copy(alpha = 0.5f * fade), r * (0.4f + 0.8f * p), c + Offset(0f, -r * 0.4f), style = Stroke(u * 0.08f))
+    }
+    FxKind.VIPER -> {
+      // Session 21: two crossing dirk slashes in a narrow arc (steel-white over a plum smear).
+      val deg = Math.toDegrees(angle.toDouble()).toFloat()
+      drawArc(Color(0xFF7A3E6E).copy(alpha = 0.35f * fade), deg - 50f, 100f, true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
+      for (k in 0 until 2) {
+        val rr = r * (0.75f + 0.25f * k)
+        drawArc(Color.White.copy(alpha = fade), deg - 48f + 14f * k, 70f * (0.5f + 0.5f * p), false, Offset(c.x - rr, c.y - rr), Size(rr * 2, rr * 2), style = Stroke(u * 0.08f, cap = StrokeCap.Round))
+      }
+    }
+    FxKind.LUNGE -> {
+      // Session 21: a violet-black streak along the lunge's lane, with trailing smoke wisps.
+      val dir = Offset(cos(angle), sin(angle))
+      val end = c + dir * r
+      drawLine(Color(0xFF3A1E3E).copy(alpha = 0.6f * fade), c, end, u * 0.55f * fade + 1f, StrokeCap.Round)
+      drawLine(Color(0xFFE8D8F0).copy(alpha = fade), c, end, u * 0.1f, StrokeCap.Round)
+      for (i in 0 until 4) drawCircle(Color(0xFF8E7A94).copy(alpha = 0.4f * fade), u * (0.25f + 0.2f * p), c + dir * (r * i / 4f) + Offset(0f, -u * 0.2f))
+    }
+    FxKind.SMOKE -> {
+      for (i in 0 until 8) {
+        val a = i / 8f * 2f * PI.toFloat()
+        val d = r * (0.2f + 0.8f * p)
+        drawCircle(Color(0xFF9A8CA0).copy(alpha = 0.5f * fade), u * (0.4f + 0.4f * p), c + Offset(cos(a) * d, sin(a) * d * 0.7f - u * 0.4f))
+      }
     }
     FxKind.RIFT_BURST -> {
       drawGlow(c, r * (0.6f + p), Color(0xFFB45CFF), 0.6f * fade)
@@ -2758,6 +2826,50 @@ private fun DrawScope.drawScrapVortex(h: Hazard, cam: Camera, time: Float) {
 
 /** How near (tiles) the hero must be for a prop to show its "lit" frame: the fire roars, the stash opens. */
 private const val PROP_NEAR = 3.2f
+
+/** Session 21: how long the Weasel holds its Smoke/Hurt frame after casting Smoke & Cloak. */
+private const val SMOKE_POSE_HOLD = 0.35f
+
+/**
+ * Session 21: vector fallback for the Weasel Skirmisher (until the sprite loads), centred on the feet at (0,0),
+ * facing right: a long cream-bellied weasel in a hooded forest-plum cloak, a curved Fang-Dirk in each paw.
+ */
+fun DrawScope.drawWeaselSkirmisher(r: Float, ink: Stroke, time: Float) {
+  val fur = Color(0xFF9A5E34)
+  val plum = Color(0xFF5E2F58)
+  // tail
+  val tail = Path().apply { moveTo(-r * 0.4f, -r * 0.5f); quadraticTo(-r * 1.6f, -r * 0.4f, -r * 1.5f, -r * 1.3f + r * 0.08f * sin(time * 3f)) }
+  drawPath(tail, fur, style = Stroke(r * 0.32f, cap = StrokeCap.Round))
+  drawPath(tail, Color(0xFF3A2416), style = Stroke(r * 0.12f, cap = StrokeCap.Round))
+  // cloak
+  val cloak = Path().apply {
+    moveTo(-r * 0.15f, -r * 2.2f); quadraticTo(-r * 1.0f, -r * 1.3f, -r * 0.8f, -r * 0.15f); lineTo(r * 0.55f, -r * 0.2f)
+    quadraticTo(r * 0.7f, -r * 1.3f, r * 0.3f, -r * 2.15f); close()
+  }
+  drawPath(cloak, plum)
+  drawPath(cloak, Palette.Ink, style = ink)
+  // belly
+  drawOval(Color(0xFFF1E2C4), Offset(-r * 0.05f, -r * 1.55f), Size(r * 0.5f, r * 1.1f))
+  // head + hood
+  val head = Offset(r * 0.35f, -r * 2.35f)
+  drawOval(fur, Offset(head.x - r * 0.35f, head.y - r * 0.4f), Size(r * 1.0f, r * 0.75f))
+  drawOval(Color(0xFFF1E2C4), Offset(head.x + r * 0.15f, head.y - r * 0.05f), Size(r * 0.5f, r * 0.3f))
+  drawOval(Palette.Ink, Offset(head.x - r * 0.35f, head.y - r * 0.4f), Size(r * 1.0f, r * 0.75f), style = ink)
+  val hood = Path().apply { moveTo(head.x - r * 0.55f, head.y + r * 0.25f); quadraticTo(head.x - r * 0.3f, head.y - r * 0.85f, head.x + r * 0.45f, head.y - r * 0.45f); lineTo(head.x - r * 0.05f, head.y - r * 0.1f); close() }
+  drawPath(hood, plum)
+  drawPath(hood, Palette.Ink, style = ink)
+  drawCircle(Color.Black, r * 0.07f, head + Offset(r * 0.32f, -r * 0.08f))
+  drawCircle(Color(0xFF2B1E16), r * 0.08f, head + Offset(r * 0.68f, r * 0.02f))
+  // twin curved Fang-Dirks
+  for ((dx, rot) in listOf(r * 0.65f to -30f, r * 0.2f to 20f)) {
+    rotate(rot, pivot = Offset(dx, -r * 1.05f)) {
+      val blade = Path().apply { moveTo(dx, -r * 1.05f); quadraticTo(dx + r * 0.25f, -r * 1.55f, dx + r * 0.05f, -r * 1.95f); quadraticTo(dx + r * 0.08f, -r * 1.5f, dx - r * 0.08f, -r * 1.05f); close() }
+      drawPath(blade, Color(0xFFDDE6E0))
+      drawPath(blade, Palette.Ink, style = Stroke(r * 0.05f))
+      drawLine(Color(0xFF5A3A1E), Offset(dx - r * 0.02f, -r * 1.05f), Offset(dx - r * 0.05f, -r * 0.8f), r * 0.11f, StrokeCap.Round)
+    }
+  }
+}
 
 /** Is this screen rectangle under any HUD panel? */
 private fun underHud(x: Float, y: Float, w: Float, h: Float, hud: Collection<Rect>): Boolean =

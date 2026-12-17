@@ -41,10 +41,12 @@ import kotlinx.coroutines.withContext
  * is how tall the idle body stands in world tiles; the action frame uses the same pixel scale so the
  * two line up (the slicer registers their feet anchors).
  */
-enum class SpriteId(val base: String, val heightTiles: Float) {
+enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt: Boolean = false) {
   CAT_PALADIN("sprite_cat_paladin", 1.45f),
   MOLE_WARLOCK("sprite_mole_warlock", 1.45f),
   TEDDY_GUARDIAN("sprite_teddy_guardian", 1.5f),
+  /** Session 21: a 4-frame sheet (idle, action = Twin-Dirk Slash, run = Run/Dash, hurt = Smoke/Hurt). */
+  WEASEL_SKIRMISHER("sprite_weasel_skirmisher", 1.4f, hasRunAndHurt = true),
   THORNRAT("sprite_thornrat", 0.78f),
   BRISTLEBOAR("sprite_bristleboar", 1.2f),
   RAT_KNIGHT("sprite_rat_knight", 1.25f),
@@ -65,13 +67,20 @@ enum class SpriteId(val base: String, val heightTiles: Float) {
   WAYSTONE("sprite_waystone", 2.45f),
   ;
 
-  fun frameName(pose: SpritePose): String = if (pose == SpritePose.IDLE) "${base}_idle" else "${base}_action"
+  fun frameName(pose: SpritePose): String = when (pose) {
+    SpritePose.IDLE -> "${base}_idle"
+    SpritePose.ACTION -> "${base}_action"
+    // Session 21: only 4-frame sheets have these; a 2-frame sprite shows its action frame instead.
+    SpritePose.RUN -> if (hasRunAndHurt) "${base}_run" else "${base}_action"
+    SpritePose.HURT -> if (hasRunAndHurt) "${base}_hurt" else "${base}_idle"
+  }
 
   companion object {
     fun of(c: HeroClass): SpriteId = when (c) {
       HeroClass.PALADIN -> CAT_PALADIN
       HeroClass.WARLOCK -> MOLE_WARLOCK
       HeroClass.TEDDY_GUARDIAN -> TEDDY_GUARDIAN
+      HeroClass.WEASEL_SKIRMISHER -> WEASEL_SKIRMISHER
     }
 
     /** The creatures that have sheets; the rest (toad, automaton, hedge-knight, owl, dread badger) stay vector. */

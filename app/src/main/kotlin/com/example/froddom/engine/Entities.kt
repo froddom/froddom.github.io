@@ -211,6 +211,15 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   /** Progress the Rift gains when this one dies. */
   var riftPoints = 0
 
+  // ---- Session 21: the Weasel Skirmisher's Venom and graded slows ----
+  /** Venom stacks (0..[GameEngine.VENOM_MAX_STACKS]), the seconds left on them, damage per stack per second, tick clock. */
+  var venomStacks = 0
+  var venomTimer = 0f
+  var venomDps = 0f
+  var venomTick = 0f
+  /** Movement multiplier while [slowTimer] runs (Bramble Hex 0.5; Fan of Thorns 0.7; the smoke cloud 0.6). */
+  var slowFactor = 0.5f
+
   val alive: Boolean get() = state != AiState.DEAD
   /** Level for Level-Gap scaling: the creature's area level (Session 13: its Rift level inside a Rift). */
   val level: Int get() = if (riftLevel > 0) riftLevel else type.level
@@ -291,6 +300,12 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f; calmTimer = 0f
     summonTimer = 0f; ringTimer = 0f; vortexCasts = 0; thresholdsCrossed.clear()
     chargeTimer = Float.NaN; stepTimer = Float.NaN; veilTimer = 0f
+    clearVenom()
+  }
+
+  /** Session 21: washes off every Venom stack. */
+  fun clearVenom() {
+    venomStacks = 0; venomTimer = 0f; venomDps = 0f; venomTick = 0f
   }
 
   /** Session 6: stuck on the way home, it pops back to its home spot, keeping its wounds (no free full heal). */
@@ -323,8 +338,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   }
 }
 
-/** What a projectile looks like (Session 6: the Paladin's golden crescent wave). */
-enum class ProjectileKind { NORMAL, CRESCENT, SHADOW }
+/** What a projectile looks like (Session 6: the Paladin's golden crescent wave; Session 21: the Weasel's briar-knives). */
+enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE }
 
 class Projectile(
   var pos: Vec2,
@@ -336,6 +351,11 @@ class Projectile(
   val crit: Boolean = false,
   val source: Enemy? = null,
   val kind: ProjectileKind = ProjectileKind.NORMAL,
+  /** Session 21: a hero projectile that stops at the first creature it hits (the briar-knives); others pierce. */
+  val pierce: Boolean = true,
+  /** Session 21: Venom damage per stack per second it applies on hit (0 = none), and the slow multiplier (1 = none). */
+  val venomDps: Float = 0f,
+  val slowFactor: Float = 1f,
 ) {
   val hitIds = mutableSetOf<Int>()
   var dead = false
@@ -356,6 +376,14 @@ class SanctuaryWard(val pos: Vec2, val radius: Float, var timeLeft: Float, val t
   fun contains(p: Vec2, margin: Float = 0f) = pos.dist(p) <= radius + margin
 }
 
+/**
+ * Session 21: the Weasel Skirmisher's Smoke & Cloak cloud: creatures inside move at [GameEngine.SMOKE_SLOW].
+ */
+class SmokeCloud(val pos: Vec2, val radius: Float, var timeLeft: Float) {
+  val total = timeLeft
+  fun contains(p: Vec2, margin: Float = 0f) = pos.dist(p) <= radius + margin
+}
+
 enum class FxKind {
   CLEAVE, SLAM, NOVA, DASH, BLINK, LEVEL_UP, HEAL, BOSS_SLAM, DEATH_PUFF,
   BASH, CYCLONE, STITCH, BELLY_FLOP, BONE_NOVA, SHADOW_SLAM,
@@ -364,6 +392,8 @@ enum class FxKind {
   LANCE, WARD_PULSE, ROAR,
   // Session 13: Vane's violet Shadow-Step smoke (departure and arrival), and a Rift opening / Guardian arrival burst.
   SHADOW_STEP, RIFT_BURST,
+  // Session 21: the Weasel's twin-dirk Viper Slash, the Shadow-Step Lunge streak ([Fx.radius] = its length), a smoke puff.
+  VIPER, LUNGE, SMOKE,
 }
 
 /** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */
@@ -372,7 +402,7 @@ class Fx(val kind: FxKind, val pos: Vec2, val angle: Float, val radius: Float, v
   val progress: Float get() = (age / duration).coerceIn(0f, 1f)
 }
 
-enum class FloatKind { DAMAGE, CRIT, HURT, HEAL, XP, GOLD, INFO, SHARDS, SHIELD, ORB }
+enum class FloatKind { DAMAGE, CRIT, HURT, HEAL, XP, GOLD, INFO, SHARDS, SHIELD, ORB, VENOM }
 
 class FloatingText(val text: String, var pos: Vec2, val kind: FloatKind, val duration: Float = 1.0f) {
   var age = 0f

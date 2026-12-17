@@ -16,6 +16,7 @@ import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.StarterKit
 import com.example.froddom.domain.ResetArea
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.QuestStage
@@ -176,7 +177,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
   fun createHero(rawName: String, heroClass: HeroClass) {
     val slot = _state.value.activeSlot
     if (_state.value.slots[slot] != null) return // never overwrite a hero from the creation screen
-    val hero = HeroState(HeroProfile.create(rawName, heroClass))
+    // Session 21: the Weasel Skirmisher starts in a Fang-Dirk and Tunic (StarterKit); the others start bare.
+    val hero = StarterKit.newHero(HeroProfile.create(rawName, heroClass))
     viewModelScope.launch { repo.saveSlot(slot, hero) }
     startGame(slot, hero)
   }

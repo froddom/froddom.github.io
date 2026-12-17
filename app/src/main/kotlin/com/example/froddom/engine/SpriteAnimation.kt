@@ -5,8 +5,11 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sin
 
-/** Which of a character's two hand-inked frames to show. */
-enum class SpritePose { IDLE, ACTION }
+/**
+ * Which hand-inked frame to show. Session 21: 4-frame sheets (the Weasel Skirmisher) add [RUN] (run / dash) and
+ * [HURT] (smoke / flinch); 2-frame characters only ever use [IDLE] and [ACTION].
+ */
+enum class SpritePose { IDLE, ACTION, RUN, HURT }
 
 /**
  * One rendered pose of a 2-frame sprite: the frame, whether it is mirrored (the sheets face right),
@@ -39,6 +42,11 @@ data class SpriteMotion(
   val hitFlash: Float = 0f,
   /** A per-character phase so a pack doesn't breathe and hop in lockstep. */
   val phase: Float = 0f,
+  /** Session 21: the sprite has RUN and HURT frames (walk alternates idle ↔ run instead of idle ↔ action). */
+  val runFrames: Boolean = false,
+  /** Session 21: mid-dash (a 4-frame sprite holds its RUN frame) and flinching / smoke-casting (its HURT frame). */
+  val dashing: Boolean = false,
+  val hurt: Boolean = false,
 )
 
 /**
@@ -68,8 +76,10 @@ object SpriteAnimation {
 
   /** The frame to show: action while an attack holds or a boss telegraphs, else alternate while moving. */
   fun pose(m: SpriteMotion): SpritePose = when {
+    m.runFrames && m.dashing -> SpritePose.RUN
+    m.runFrames && m.hurt -> SpritePose.HURT
     m.telegraphing || m.sinceAction in 0f..ACTION_HOLD -> SpritePose.ACTION
-    m.moving -> if (floor((m.time + m.phase) * WALK_FPS).toInt() % 2 == 0) SpritePose.IDLE else SpritePose.ACTION
+    m.moving -> if (floor((m.time + m.phase) * WALK_FPS).toInt() % 2 == 0) SpritePose.IDLE else if (m.runFrames) SpritePose.RUN else SpritePose.ACTION
     else -> SpritePose.IDLE
   }
 
