@@ -26,9 +26,14 @@ enum class MinRarity(val label: String, val floor: Rarity) {
   RARE("Rare+", Rarity.RARE),
 }
 
-/** The Loot Filter's slot groups (Weapons covers both hands). Names are persisted: never rename one. */
+/**
+ * The Loot Filter's slot groups. Names are persisted: never rename one. Session 25 split the off hand (shields,
+ * wands, tomes, the Wind-Up Burrito) out of [WEAPONS] into its own [OFF_HAND] toggle; see [LootFilter.decode] for
+ * how older saves carry over.
+ */
 enum class SlotGroup(val label: String, val icon: String, val slots: Set<Slot>) {
-  WEAPONS("Weapons", "🗡", setOf(Slot.MAIN_HAND, Slot.OFF_HAND)),
+  WEAPONS("Weapon", "🗡", setOf(Slot.MAIN_HAND)),
+  OFF_HAND("Off-Hand", "🛡", setOf(Slot.OFF_HAND)),
   HELMS("Helms", "🎩", setOf(Slot.HEAD)),
   CHEST("Chest", "🥋", setOf(Slot.CHEST)),
   BOOTS("Boots", "🥾", setOf(Slot.BOOTS)),
@@ -83,16 +88,36 @@ data class LootFilter(
   fun withMinItemLevel(level: Int): LootFilter = copy(minItemLevel = level.coerceIn(0, MAX_ITEM_LEVEL))
   fun toggle(group: SlotGroup): LootFilter = copy(slots = if (group in slots) slots - group else slots + group)
 
-  /** `rarity:MAGIC,ilvl:5,slots:HELMS/RINGS,class:HIGHLIGHT`. */
+  /**
+   * `rarity:MAGIC,ilvl:5,gear:HELMS/RINGS,class:HIGHLIGHT`. Session 25 writes the slot groups under `gear:` (it was
+   * `slots:`), so [decode] can tell a save that knows the Off-Hand toggle from an older one that does not.
+   */
   fun encode(): String =
-    "rarity:${minRarity.name},ilvl:$minItemLevel,slots:${slots.sortedBy { it.ordinal }.joinToString("/") { it.name }},class:${classBases.name}"
+    "rarity:${minRarity.name},ilvl:$minItemLevel,$GEAR_KEY:${slots.sortedBy { it.ordinal }.joinToString("/") { it.name }},class:${classBases.name}"
 
   companion object {
     const val MAX_ITEM_LEVEL = 30
+    /** Session 25's slot-group key (see [encode]); [LEGACY_SLOTS_KEY] is the Session 14–24 one. */
+    const val GEAR_KEY = "gear"
+    const val LEGACY_SLOTS_KEY = "slots"
+
+    private fun groups(text: String): Set<SlotGroup> =
+      text.split("/").mapNotNull { n -> SlotGroup.entries.firstOrNull { it.name == n } }.toSet()
+
+    /**
+     * The slot groups of a Session 14–24 `slots:` list. Back then [SlotGroup.WEAPONS] covered both hands, so the new
+     * [SlotGroup.OFF_HAND] follows it: on in the default (every save that never touched the filter), and off only
+     * where the hero had already hidden weapons, so every filter keeps showing exactly what it showed before.
+     */
+    internal fun legacySlots(text: String): Set<SlotGroup> {
+      val old = groups(text)
+      return if (SlotGroup.WEAPONS in old) old + SlotGroup.OFF_HAND else old - SlotGroup.OFF_HAND
+    }
 
     /**
      * Decodes [encode]; Session 8's `hideNormal` reads as Magic+, missing or empty text as the open default, and
-     * every unknown or corrupt part falls back to its default.
+     * every unknown or corrupt part falls back to its default. A pre-Session-25 `slots:` list gains the Off-Hand
+     * toggle through [legacySlots]; with no slot list at all every group (Off-Hand included) is on.
      */
     fun decode(text: String?): LootFilter {
       if (text.isNullOrBlank()) return LootFilter()
@@ -102,8 +127,7 @@ data class LootFilter(
       return LootFilter(
         minRarity = MinRarity.entries.firstOrNull { it.name == kv["rarity"] } ?: MinRarity.ALL,
         minItemLevel = (kv["ilvl"]?.toIntOrNull() ?: 0).coerceIn(0, MAX_ITEM_LEVEL),
-        slots = kv["slots"]?.let { s -> s.split("/").mapNotNull { n -> SlotGroup.entries.firstOrNull { it.name == n } }.toSet() }
-          ?: SlotGroup.entries.toSet(),
+        slots = kv[GEAR_KEY]?.let(::groups) ?: kv[LEGACY_SLOTS_KEY]?.let(::legacySlots) ?: SlotGroup.entries.toSet(),
         classBases = ClassBaseMode.entries.firstOrNull { it.name == kv["class"] } ?: ClassBaseMode.OFF,
       )
     }

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -89,7 +90,8 @@ class Camera {
     val halfH = height / unit / 2f
     // Stay inside the area the hero is in (overworld or crypts), so the other never peeks in.
     val area = world.areaAt(target)
-    c = Vec2(c.x.coerceIn(area.left + halfW, area.right - halfW), c.y.coerceIn(area.top + halfH, area.bottom - halfH))
+    // Session 25: never an empty range (a lair narrower than a wide phone-browser view used to throw every frame).
+    c = area.clampView(c, halfW, halfH)
     center = c
   }
 
@@ -122,9 +124,32 @@ private fun hash(x: Int, y: Int): Int {
   return h xor (h ushr 16)
 }
 
-/** Draws the whole scene for one frame. */
+/**
+ * Draws the whole scene for one frame. Session 25: when the view is wider (or taller) than the hero's area (a 28-tile
+ * boss lair on a wide phone browser), the camera centres on the area; the margins beyond it are painted dark and
+ * everything else is clipped to the area, so the neighbouring lair never shows through.
+ */
 fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect> = emptyList()) {
+  val a = g.world.areaAt(g.pos)
+  val left = cam.sx(a.left).coerceAtLeast(0f)
+  val top = cam.sy(a.top).coerceAtLeast(0f)
+  val right = cam.sx(a.right).coerceAtMost(size.width)
+  val bottom = cam.sy(a.bottom).coerceAtMost(size.height)
+  if (left <= 0f && top <= 0f && right >= size.width && bottom >= size.height) {
+    drawScene(g, cam, tm, hudRects)
+  } else {
+    drawRect(OutsideArea)
+    clipRect(left, top, right, bottom) { drawScene(g, cam, tm, hudRects) }
+  }
+}
+
+/** Session 25: the margin beyond a narrow area (see [drawWorld]). */
+private val OutsideArea = Color(0xFF0B0A0E)
+
+private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
   val u = cam.unit
+  // Session 25: only the hero's own area's NPCs (and plates, which are kept on screen and could otherwise slide in).
+  val heroArea = g.world.areaAt(g.pos)
   val ink = Stroke(width = u * 0.055f)
   val inCrypt = g.zone.underground
   val onOverworld = g.world.areaAt(g.pos) == g.world.overworld
@@ -223,7 +248,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
   for (o in g.world.obstacles) if (cam.visible(o.pos)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos) }
   for (b in g.world.breakables) if (!b.broken && cam.visible(b.pos)) bodies += b.pos.y to { drawBreakable(b, cam.s(b.pos), u, ink) }
   for ((idx, n) in g.world.npcs.withIndex()) {
-    if (!cam.visible(n.pos)) continue
+    if (!cam.visible(n.pos) || g.world.areaAt(n.pos) != heroArea) continue
     val active = npcActive(g, n)
     val variant = if (n.kind == NpcKind.SHRINE) n.variant else n.id
     val greet = g.npcGreet[idx] ?: 99f
@@ -249,7 +274,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
   val plateRects = ArrayList<Rect>()
   val pendingBadges = ArrayList<Triple<QuestBadge, Offset, Rect?>>()
   for (n in g.world.npcs) {
-    if (!cam.visible(n.pos)) continue
+    if (!cam.visible(n.pos) || g.world.areaAt(n.pos) != heroArea) continue
     if (n.kind == NpcKind.TREASURE_CHEST && n.id in g.openedChests) continue
     if (n.kind == NpcKind.SHRINE && n.id in g.usedShrines) continue
     val label = when (n.kind) {
@@ -296,8 +321,10 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       else -> 1.75f
     }
     // Kept fully on screen, so a portal by a lair's edge (where the camera clamps) still shows its whole name.
-    val maxPlateX = (size.width - layout.size.width - 10f).coerceAtLeast(10f)
-    var plateX = (c.x - layout.size.width / 2f).coerceIn(10f, maxPlateX)
+    // Session 25: kept inside the visible part of the area (a narrow lair on a wide screen has dark margins).
+    val minPlateX = maxOf(0f, cam.sx(heroArea.left)) + 10f
+    val maxPlateX = (minOf(size.width, cam.sx(heroArea.right)) - layout.size.width - 10f).coerceAtLeast(minPlateX)
+    var plateX = (c.x - layout.size.width / 2f).coerceIn(minPlateX, maxPlateX)
     // Session 18: the Rift Stone on the square's south edge hangs its plate below its footing, clear of the
     // fire's and Bramwell's plates above it. (Session 19 moved the Shared Stash west: its plate sits above it.)
     val below = n.kind == NpcKind.RIFT_STONE
@@ -308,7 +335,7 @@ fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: 
       val mine = Rect(plateX - 6f, plateY - 2f, plateX + layout.size.width + 6f, plateY + layout.size.height + 2f)
       if (!mine.overlaps(other)) continue
       plateX = if (mine.center.x >= other.center.x) other.right + 8f else other.left - mine.width - 2f
-      plateX = plateX.coerceIn(10f, maxPlateX)
+      plateX = plateX.coerceIn(minPlateX, maxPlateX)
     }
     val tl = Offset(plateX, plateY)
     val plateShown = !underHud(tl.x - 6f, tl.y - 2f, layout.size.width + 12f, layout.size.height + 4f, hudRects)

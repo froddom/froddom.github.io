@@ -99,7 +99,20 @@ data class Obstacle(val pos: Vec2, val radius: Float, val kind: ObstacleKind, va
 data class Wall(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 /** A walkable region the camera stays inside (the overworld, or the crypts). */
-data class Area(val left: Float, val top: Float, val right: Float, val bottom: Float)
+data class Area(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+  /**
+   * Session 25: keeps a view of half-size ([halfW], [halfH]) tiles centred on [c] inside this area. When the view is
+   * wider (or taller) than the area, that axis centres on the area instead. The boss lairs are only 28 tiles wide, and a
+   * phone browser in landscape (URL bar or nav bar eating height) shows 30+ tiles across: the old `coerceIn` got an
+   * empty range there and threw on every frame, freezing the picture on lair entry.
+   */
+  fun clampView(c: Vec2, halfW: Float, halfH: Float): Vec2 = Vec2(clampAxis(c.x, left, right, halfW), clampAxis(c.y, top, bottom, halfH))
+
+  private fun clampAxis(v: Float, lo: Float, hi: Float, half: Float): Float =
+    if (!v.isFinite() || !half.isFinite()) (lo + hi) / 2f
+    else if (hi - lo <= 2f * half) (lo + hi) / 2f
+    else v.coerceIn(lo + half, hi - half)
+}
 
 enum class NpcKind(val displayName: String, val prompt: String, val radius: Float = 0.45f) {
   ELDER("Elder Badger Aldous", "Talk"),

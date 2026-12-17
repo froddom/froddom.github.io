@@ -19,7 +19,7 @@ package com.example.froddom.domain
  * `keys=` (Lair Seal Keys), `side=` (side quests), `filters=` (loot filter) and a 10th item field (Forging
  * Potential); Session 12 `tally=`; Session 13 `causeway=` (the bridge quest), `rift=` (highest Rift Tier, Rifts
  * closed) and three more stat values (Damage Reduction, Cooldown Reduction, Find); Session 14 four more (Holy, Shadow,
- * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {

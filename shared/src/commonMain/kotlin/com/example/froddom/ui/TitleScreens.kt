@@ -1,6 +1,7 @@
 package com.example.froddom.ui
 
 
+import com.example.froddom.BuildInfo
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -156,6 +157,13 @@ fun TitleScreen(
         color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
+    // Session 25: a quiet build label ("v0.25 · 1a2b3c4", generated at build time) in the free top-left corner, so a
+    // phone or a cached web page shows at a glance which build it is running.
+    Text(
+      BuildInfo.LABEL, color = Palette.ParchmentDark.copy(alpha = 0.6f), fontSize = 10.sp, lineHeight = 12.sp,
+      maxLines = 1, softWrap = false,
+      modifier = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp, start = 12.dp),
+    )
     // Session 8: a clean way out of the game from the Character Select header (saves are already on disk here).
     // Session 24: the browser edition has no Exit (a tab can't close itself) but backs up / restores its saves here.
     val platform = LocalPlatform.current

@@ -21,8 +21,10 @@ android {
     applicationId = "com.example.froddom"
     minSdk = 26
     targetSdk = 37
-    versionCode = 1
-    versionName = "0.1.0"
+    // Session 25: one version for the APK and the title-screen label (gradle.properties `froddom.version`, e.g. 0.25 → 25).
+    val froddomVersion = providers.gradleProperty("froddom.version").get()
+    versionCode = froddomVersion.substringAfter('.').toIntOrNull() ?: 1
+    versionName = froddomVersion
   }
   signingConfigs {
     if (releaseKeys != null) {

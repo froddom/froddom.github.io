@@ -86,7 +86,9 @@ class Session14Test {
     val shown = Slot.entries.filter { f.shows(item(it, Rarity.MAGIC), p) }.toSet()
     assertEquals(setOf(Slot.HEAD, Slot.RING), shown)
     assertTrue("toggling a group back on shows it", f.toggle(SlotGroup.BOOTS).shows(item(Slot.BOOTS, Rarity.MAGIC), p))
-    assertTrue("Weapons covers the off hand", LootFilter(slots = setOf(SlotGroup.WEAPONS)).shows(item(Slot.OFF_HAND), p))
+    // Session 25: the off hand has its own toggle; Weapon is the main hand only.
+    assertFalse("Weapon no longer covers the off hand", LootFilter(slots = setOf(SlotGroup.WEAPONS)).shows(item(Slot.OFF_HAND), p))
+    assertTrue(LootFilter(slots = setOf(SlotGroup.OFF_HAND)).shows(item(Slot.OFF_HAND), p))
     // Safety overrides: a Set chest and Relic boots show though neither slot group is on.
     assertTrue(f.shows(setPiece, p))
     assertTrue(f.shows(relic, p))

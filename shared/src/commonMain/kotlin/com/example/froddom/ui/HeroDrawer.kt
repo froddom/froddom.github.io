@@ -254,7 +254,7 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
         FilterChip(if (compact) "Filter" else "🔍 Loot Filter", hero.lootFilter.active) { vm.openLootFilter(fromDrawer = true) }
       }
       Spacer(Modifier.height(4.dp))
-      BagGrid(hero.bag, (pick as? Pick.Bagged)?.id, { pick = Pick.Bagged(it.id) }, Modifier.fillMaxSize())
+      BagGrid(hero.bag, (pick as? Pick.Bagged)?.id, { pick = Pick.Bagged(it.id) }, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass)
     }
     SectionBox(Modifier.width(if (compact) 214.dp else 250.dp).fillMaxHeight()) {
       val selected: Item? = when (val p = pick) {
@@ -404,8 +404,8 @@ private fun PassiveTab(vm: GameViewModel, hero: HeroState) {
               n.keystone == null -> p.x - layout.size.width / 2f
               left -> p.x + r * 0.6f - layout.size.width
               else -> p.x - r * 0.6f
-            }.coerceIn(0f, size.width - layout.size.width)
-            val tl = Offset(tx, ty.coerceIn(0f, size.height - layout.size.height))
+            }.coerceIn(0f, (size.width - layout.size.width).coerceAtLeast(0f))
+            val tl = Offset(tx, ty.coerceIn(0f, (size.height - layout.size.height).coerceAtLeast(0f)))
             drawRoundRect(
               Color(0xE02A1C10), tl - Offset(3.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(layout.size.width + 6.dp.toPx(), layout.size.height.toFloat()),
               androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),

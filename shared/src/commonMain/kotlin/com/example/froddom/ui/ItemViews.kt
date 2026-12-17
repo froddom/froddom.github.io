@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.alpha
+import com.example.froddom.domain.HeroClass
+import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
@@ -313,6 +316,8 @@ fun AdaptiveItemGrid(
   modifier: Modifier = Modifier,
   maxTile: Dp = 60.dp,
   slotAt: (Int) -> Slot? = { null },
+  /** Session 25: tiles drawn faded (the Pack's items the Loot Filter would hide on the ground). */
+  isDimmed: (Int) -> Boolean = { false },
 ) {
   val rows = (slots + columns - 1) / columns
   val gap = 5.dp
@@ -328,7 +333,9 @@ fun AdaptiveItemGrid(
             val i = r * columns + c
             if (i >= slots) break
             val item = itemAt(i)
-            ItemTile(item, slotAt(i), item != null && isSelected(i), tile, { if (item != null) onPick(i) })
+            Box(Modifier.alpha(if (item != null && isDimmed(i)) DIMMED_ALPHA else 1f)) {
+              ItemTile(item, slotAt(i), item != null && isSelected(i), tile, { if (item != null) onPick(i) })
+            }
           }
         }
       }
@@ -336,14 +343,24 @@ fun AdaptiveItemGrid(
   }
 }
 
-/** The hero's 24-slot bag as a 6 × 4 grid: every slot visible at once. */
+/**
+ * The hero's 24-slot bag as a 6 × 4 grid: every slot visible at once. Session 25: given the hero's [filter], items
+ * it would hide on the ground (e.g. off-hands with the Off-Hand toggle off) are faded, but stay selectable so they
+ * can still be sold, salvaged or equipped.
+ */
 @Composable
-fun BagGrid(bag: List<Item>, selectedId: Long?, onPick: (Item) -> Unit, modifier: Modifier = Modifier) {
+fun BagGrid(
+  bag: List<Item>, selectedId: Long?, onPick: (Item) -> Unit, modifier: Modifier = Modifier,
+  filter: LootFilter? = null, heroClass: HeroClass? = null,
+) {
   AdaptiveItemGrid(
     slots = HeroState.BAG_CAPACITY, columns = BAG_COLUMNS, itemAt = { bag.getOrNull(it) },
     isSelected = { bag.getOrNull(it)?.id == selectedId }, onPick = { onPick(bag[it]) }, modifier = modifier,
+    isDimmed = { i -> val item = bag.getOrNull(i); item != null && filter != null && heroClass != null && !filter.shows(item, heroClass) },
   )
 }
+
+private const val DIMMED_ALPHA = 0.35f
 
 const val BAG_COLUMNS = 6
 

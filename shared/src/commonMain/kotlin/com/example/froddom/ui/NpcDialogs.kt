@@ -220,7 +220,7 @@ fun MerchantDialog(vm: GameViewModel) {
       SectionBox(Modifier.weight(1f).fillMaxHeight()) {
         SectionTitle("Your Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
         Spacer(Modifier.height(4.dp))
-        BagGrid(hero.bag, (pick as? ShopPick.Bag)?.id, { pick = ShopPick.Bag(it.id) }, Modifier.fillMaxSize())
+        BagGrid(hero.bag, (pick as? ShopPick.Bag)?.id, { pick = ShopPick.Bag(it.id) }, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass)
       }
       SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
         val selected: Item? = when (val p = pick) {
@@ -337,7 +337,7 @@ fun StashDialog(vm: GameViewModel) {
       SectionBox(Modifier.weight(1.15f).fillMaxHeight()) {
         SectionTitle("Your Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
         Spacer(Modifier.height(4.dp))
-        BagGrid(hero.bag, (pick as? StashPick.Bag)?.id, { pick = StashPick.Bag(it.id) }, Modifier.fillMaxSize())
+        BagGrid(hero.bag, (pick as? StashPick.Bag)?.id, { pick = StashPick.Bag(it.id) }, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass)
       }
       SectionBox(Modifier.width(220.dp).fillMaxHeight()) {
         val selected: Item? = when (val p = pick) {
@@ -451,7 +451,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
         Spacer(Modifier.height(4.dp))
         SectionTitle("Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
         Spacer(Modifier.height(3.dp))
-        BagGrid(hero.bag, selectedId, { selectedId = it.id }, Modifier.fillMaxWidth().weight(4f))
+        BagGrid(hero.bag, selectedId, { selectedId = it.id }, Modifier.fillMaxWidth().weight(4f), hero.lootFilter, hero.heroClass)
       }
       SectionBox(Modifier.width(if (compact) 172.dp else 210.dp).fillMaxHeight()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {

@@ -134,7 +134,8 @@ fun LootFilterDialog(vm: GameViewModel) {
             Spacer(Modifier.width(4.dp))
             SmallPill("None", enabled = f.slots.isNotEmpty()) { set(f.copy(slots = emptySet())) }
           }) {
-            SlotGroup.entries.chunked(3).forEach { row ->
+            // Session 25: Weapon and Off-Hand side by side on the first row, then the armour and jewellery groups.
+            SlotGroupRows.forEach { row ->
               Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 row.forEach { grp -> SlotToggle(grp, grp in f.slots, Modifier.weight(1f)) { set(f.toggle(grp)) } }
               }
@@ -247,3 +248,7 @@ private fun SmallPill(text: String, enabled: Boolean = true, onClick: () -> Unit
     )
   }
 }
+
+/** Session 25: the slot toggles' rows: the two hands together, then three per row. */
+private val SlotGroupRows: List<List<SlotGroup>> =
+  listOf(listOf(SlotGroup.WEAPONS, SlotGroup.OFF_HAND)) + SlotGroup.entries.filter { it != SlotGroup.WEAPONS && it != SlotGroup.OFF_HAND }.chunked(3)

@@ -72,6 +72,9 @@ Session 24 (`Session24Test`) moved the whole game into a **Kotlin Multiplatform 
 Compose Multiplatform 1.11.1) and replaced the hand-written JS clone in `docs/` with the **real game compiled to WebAssembly**
 (same screens, WorldRenderer, sprites and rules; saves in `localStorage`, Export / Import Saves, keyboard + mouse, touch HUD on
 touch screens), and named the loot pickup prompt on both platforms ("✋ Pick up Fang-Dirk +2 more", rarity-coloured).
+Session 25 (`Session25Test`) fixed the boss-lair freeze on phone browsers (the camera clamp threw when a 28-tile lair was narrower
+than the view), split the Loot Filter's **Off-Hand** toggle out of Weapon (the Pack fades what the filter hides) and put a
+build-time **`v0.25 · <git hash>`** label in the title screen's top-left corner.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -85,13 +88,17 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 360 of them)
+  `shared/src/androidHostTest/kotlin`, 370 of them)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution`, then syncs
   `shared/build/dist/wasmJs/productionExecutable` minus the source map into `docs/`, adds `.nojekyll`, keeps a `CNAME`). See
   "Session 24" below. The Node.js / Yarn / Binaryen downloads come from Ivy repos declared in `settings.gradle.kts` (the root
   `build.gradle.kts` stops KGP adding its own, which `FAIL_ON_PROJECT_REPOS` rejects).
 - Debug APK: `./gradlew assembleDebug`
+- Version (Session 25): `froddom.version` in `gradle.properties` (bump it each session) is the APK's `versionName` (and
+  `versionCode` = the part after the dot) and, with `git rev-parse --short HEAD`, the generated `BuildInfo` shown on the title
+  screen. Commit the source **before** `publishWebToDocs` and commit `docs/` separately after, so the web label names the source
+  commit it was built from (uncommitted changes outside `docs/` add `+dirty`).
 - Signed release APK (R8 + resource shrinking + `isCrunchPngs`, ~3.9 MB vs ~19 MB debug; ~1.6 MB of it is the lossless WebP sprites (Session 15 downscale), ~2.5 MB dex): `./gradlew assembleRelease` →
   `app/build/outputs/apk/release/app-release.apk`. Signing reads `keystore/keystore.properties` (storeFile / storePassword /
   keyAlias / keyPassword) next to `keystore/froddom-release.jks`; **both are git-ignored and exist only on this machine**
@@ -511,7 +518,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   `filters=rarity:<ALL|MAGIC|RARE>,ilvl:<0..30>,slots:<WEAPONS/HELMS/...>,class:<OFF|HIGHLIGHT|ONLY>`; old `hideNormal` → Magic+,
   missing/corrupt parts → defaults). `LootFilter.shows(item, heroClass)`: Set and Relic always show; with the class-base option on,
   the hero's preferred signature bases always show; otherwise the rarity floor (`MinRarity`), the iLvl floor and the `SlotGroup`s
-  (Weapons = main + off hand, Helms, Chest, Boots, Rings, Amulets) apply, and `ONLY` hides every other main-hand weapon and helm.
+  (Weapon = main hand, Off-Hand (Session 25), Helms, Chest, Boots, Rings, Amulets) apply, and `ONLY` hides every other main-hand weapon and helm.
   Gold, shards, orbs and quest tokens are not items and are never filtered (`GameEngine.lootVisible`). Hidden gear stays on the
   ground and off the Loot button. `HIGHLIGHT`/`ONLY` draw a pulsing gold star over preferred bases (`GameEngine.lootHighlighted`,
   `WorldRenderer.drawClassBaseStar`).
@@ -792,3 +799,31 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   `WasmIrFileMetadata.fromByteArray`). `shared/build.gradle.kts` deletes the old klib and `build/kotlin/compileKotlinWasmJs` before
   each compile and `gradle.properties` turns Wasm / JS-klib incremental compilation off. Drop both once on Kotlin 2.4+.
 - If you change balance numbers, there is nothing to mirror any more: the web runs the same Kotlin.
+
+## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
+- **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least
+  27 tiles across (`unit = min(w / 27, h / 12.5)`), so any screen wider than 28 / 12.5 = 2.24:1 shows more than a 28-tile
+  (`LairLayout.LAIR_W`) boss lair. A phone browser in landscape (URL bar, or an installed PWA above the gesture bar) is
+  2.3–2.6:1, so entering Grimfang's Root-Den (the first narrow area) made `coerceIn` throw `IllegalArgumentException` (empty
+  range) in the draw phase on every frame. The picture froze while the engine kept running (Grimfang could kill the hero unseen).
+  Android at 2400 × 1080 (2.22:1) was just inside the limit; a 21:9 phone would have frozen too. Reproduced in headless Chromium
+  at 844 × 340 CSS (DPR 3, touch, `display-mode: standalone` requested) by walking the Briar trail with the touch thumbstick and
+  tapping Enter: `Cannot coerce value to an empty range: maximum 148.48 is less than minimum 151.51`.
+- **Fix**: `Area.clampView(c, halfW, halfH)` (`engine/World.kt`, pure) centres an axis on the area when the view is wider or taller
+  than it (and on a non-finite centre), else clamps as before. `drawWorld` paints the margins beyond a narrow area dark
+  (`OutsideArea`) and clips the scene to the area; NPCs and plates from another area are skipped, and name plates are kept inside
+  the visible part of the area (the neighbouring lair's "Return Portal" plate used to slide in). The passive-web tooltip's
+  `coerceIn` got the same empty-range guard. Verified in Chromium at 844 × 340 (31 tiles across) and 915 × 388 (29.5): all four
+  lairs entered by touch, the picture keeps rendering, zero console errors.
+- Not involved: the web build has no manifest, service worker, WebAudio or `webglcontextlost` handling (nothing in `docs/` or
+  `wasmJsMain`), and the engine-side lair entry (`enterLair`, `teleport`, Thornrat / clone pools) was already exception-free.
+- **Off-Hand filter**: `SlotGroup.OFF_HAND` ("Off-Hand", 🛡); `SlotGroup.WEAPONS` (name kept, label "Weapon") is the main hand only.
+  The pane shows Weapon and Off-Hand on their own first row (`SlotGroupRows`). `LootFilter.encode` writes the groups under
+  `gear:` (was `slots:`); `decode` reads `gear:` literally, and an older `slots:` list through `legacySlots`: Off-Hand follows
+  the old Weapons toggle (on in every default save, off only where Weapons was already hidden), so old filters show exactly what
+  they did. No slot list at all = everything on. `BagGrid(…, filter, heroClass)` fades (alpha 0.35) bag items the filter would hide
+  on the ground, in the Hero & Bag drawer, Bramwell's, the Stash and Garrick's dialogs; they stay selectable.
+- **Build label**: `:shared:generateBuildInfo` writes `com.example.froddom.BuildInfo` (`VERSION`, `COMMIT`, `LABEL`) into
+  `build/generated/buildinfo/commonMain/kotlin` (a `commonMain` source dir, so both targets get it). `TitleScreen` shows
+  `BuildInfo.LABEL` at 10 sp, 60% parchment, top-left under the safe-drawing insets.
+
