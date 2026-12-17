@@ -183,5 +183,7 @@ class Session20Test {
     val broke = hero().copy(orbs = OrbPouch().add(CraftOrb.ALTERATION, 9), forgeShards = 4)
     assertNull("needs the 5 shards too", OrbExchange.ALTERATION_TO_REGAL.apply(broke))
     assertEquals("5 🌿 + ◆5 → 1 🟠", OrbExchange.ALTERATION_TO_REGAL.label)
+    assertEquals("5 Brambles of Alteration + ◆5 → Oak-Gall of Regal", OrbExchange.ALTERATION_TO_REGAL.description)
+    assertEquals("5 Acorns of Transmutation → Bramble of Alteration", OrbExchange.TRANSMUTATION_TO_ALTERATION.description)
   }
 }

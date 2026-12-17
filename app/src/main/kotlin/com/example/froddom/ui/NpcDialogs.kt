@@ -1022,7 +1022,7 @@ private fun OrbExchangeCard(trade: OrbExchange, hero: HeroState, onTrade: () -> 
         overflow = TextOverflow.Ellipsis,
       )
       Text(
-        blocker ?: "${trade.count} ${trade.give.displayName}s" + (if (trade.shards > 0) " + ◆${trade.shards}" else "") + " → ${trade.get.displayName}",
+        blocker ?: trade.description,
         color = if (blocker == null) Palette.Parchment else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
         maxLines = 2, overflow = TextOverflow.Ellipsis,
       )

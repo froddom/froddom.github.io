@@ -36,12 +36,15 @@ enum class OrbExchange(val give: CraftOrb, val count: Int, val shards: Int, val 
   TRANSMUTATION_TO_ALTERATION(CraftOrb.TRANSMUTATION, 5, 0, CraftOrb.ALTERATION),
   ALTERATION_TO_REGAL(CraftOrb.ALTERATION, 5, 5, CraftOrb.REGAL);
 
+  /** "5 Brambles of Alteration + ◆5 → Oak-Gall of Regal". */
+  val description: String get() = "$count ${plural(give)}" + (if (shards > 0) " + ◆$shards" else "") + " → ${get.displayName}"
+
   /** "5 🌿 + ◆5 → 1 🟠". */
   val label: String get() = "$count ${give.icon}" + (if (shards > 0) " + ◆$shards" else "") + " → 1 ${get.icon}"
 
   /** Why the hero can't make this trade (null if they can). */
   fun blocker(hero: HeroState): String? = when {
-    hero.orbs[give] < count -> "Needs $count ${give.displayName}s (you have ${hero.orbs[give]})."
+    hero.orbs[give] < count -> "Needs $count ${plural(give)} (you have ${hero.orbs[give]})."
     hero.forgeShards < shards -> "Needs ◆$shards Forge Shards."
     else -> null
   }
@@ -51,6 +54,11 @@ enum class OrbExchange(val give: CraftOrb, val count: Int, val shards: Int, val 
     forgeShards = hero.forgeShards - shards,
     orbs = hero.orbs.add(give, -count).add(get),
   )
+
+  companion object {
+    /** "Acorn of Transmutation" -> "Acorns of Transmutation". */
+    fun plural(orb: CraftOrb): String = orb.displayName.replaceFirst(" of ", "s of ")
+  }
 }
 
 /** The orb pouch: how many of each orb the hero carries. Immutable. */
