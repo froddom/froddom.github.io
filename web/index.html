@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#152C1A">
+<title>Froddom — Web Edition</title>
+<link rel="icon" href="sprites/sprite_cat_paladin_idle.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world"></canvas>
+
+<!-- In-game HUD -->
+<div id="hud" class="hidden">
+  <div id="heroPanel" class="panel">
+    <canvas id="portrait" width="96" height="96"></canvas>
+    <div class="heroInfo">
+      <div id="heroName" class="one">Hero</div>
+      <div class="bar hp"><i id="hpFill"></i><span id="hpText">0/0</span></div>
+      <div class="bar mp"><i id="mpFill"></i><span id="mpText">0/0</span></div>
+      <div class="bar xp"><i id="xpFill"></i></div>
+      <div id="purse" class="one">● 0 · ◆ 0</div>
+    </div>
+  </div>
+  <div id="tracker" class="one"></div>
+  <div id="bossBar" class="hidden"><div id="bossName" class="one"></div><div class="bar boss"><i id="bossFill"></i></div></div>
+  <div id="danger" class="hidden one"></div>
+  <div id="topButtons">
+    <button id="btnBag" class="hudBtn" title="Hero &amp; Bag (I)">🎒</button>
+    <button id="btnFilter" class="hudBtn" title="Loot Filter (L)">🔍<b id="filterOn" class="hidden">On</b></button>
+    <button id="btnMenu" class="hudBtn" title="Menu (Esc)">☰</button>
+  </div>
+  <div id="stickZone"><div id="stickBase" class="hidden"><div id="stickKnob"></div></div></div>
+  <div id="actions">
+    <button class="act small" id="btnFlask" data-key="Q">⚗<em id="flaskCount">3</em></button>
+    <button class="act small" id="btnLoot" data-key="F">✋<em>Loot</em></button>
+    <button class="act small" id="btnInteract" data-key="E">💬<em id="interactLabel">Talk</em></button>
+    <button class="act skill" id="sk1" data-slot="1"><span></span><s></s></button>
+    <button class="act skill" id="sk2" data-slot="2"><span></span><s></s></button>
+    <button class="act skill" id="sk3" data-slot="3"><span></span><s></s></button>
+    <button class="act attack" id="sk0" data-slot="0"><span></span><s></s></button>
+  </div>
+  <div id="keysHint" class="one">WASD / ↑↓←→ move · click to walk · Space/1 attack · 2–4 skills · E talk · F loot · Q flask · I bag · L filter</div>
+</div>
+
+<div id="banner" class="hidden"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
+<div id="toasts"></div>
+
+<!-- Title / hero selection -->
+<div id="title" class="screen">
+  <div class="titleHead">
+    <h1>Froddom</h1>
+    <div class="sub">The Crown of the Hollow King · Web Edition</div>
+  </div>
+  <div id="slotGrid"></div>
+  <div class="titleFoot">
+    <button class="parch" id="btnExport">⬇ Export Saves</button>
+    <label class="parch" id="lblImport">⬆ Import Saves<input type="file" id="fileImport" accept="application/json,.json" hidden></label>
+    <span class="muted">Progress saves automatically in this browser.</span>
+  </div>
+</div>
+
+<div id="create" class="screen hidden">
+  <div class="createHead"><button class="parch" id="btnBackTitle">← Back</button><h2>Choose Your Hero</h2></div>
+  <div class="createCols">
+    <div id="classList"></div>
+    <div id="spotlight"></div>
+    <div id="namePanel">
+      <label>Hero name</label>
+      <input id="heroNameInput" maxlength="18" autocomplete="off">
+      <button class="parch" id="btnRandomName">🎲 Random</button>
+      <button class="gold" id="btnEnter">Enter Froddom</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal" class="hidden"><div id="modalCard"></div></div>
+<div id="rotateHint">↻ Turn your phone sideways: Froddom plays in landscape.</div>
+<div id="loading">Loading the hand-inked sprites…</div>
+<script src="game.js"></script>
+</body>
+</html>

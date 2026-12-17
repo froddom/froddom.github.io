@@ -732,3 +732,33 @@ app/src/main/kotlin/com/example/froddom/
 - Work on `main`. Commit after each milestone passes `./gradlew testDebugUnitTest` and `./gradlew assembleDebug`.
 - Never commit `local.properties`, build outputs, keystores (`*.jks`, `*.keystore`) or signing secrets
   (`keystore/` and `keystore.properties` are git-ignored).
+
+## Web Edition (`web/`, Session 23)
+A standalone HTML5 port of the core loop that runs in any desktop or mobile browser (iPhone Safari, Chrome) with no install
+and no build step: `web/index.html` + `web/style.css` + `web/game.js` (plain ES2020, no dependencies) + `web/sprites/*.webp`
+(byte-for-byte copies of `app/src/main/res/drawable-nodpi/sprite_*.webp`; `MANIFEST` in `game.js` mirrors `ui/SpriteManifest.kt`).
+- **Preview locally:** `cd web && python3 -m http.server 8000`, then open `http://localhost:8000` (or `http://<LAN-IP>:8000` from a
+  phone on the same Wi-Fi). Opening `index.html` as a `file://` URL also works in most desktop browsers.
+- **Share with testers:** drag the whole `web/` folder onto Netlify Drop (app.netlify.com/drop), or publish it with GitHub Pages
+  (e.g. push `web/` to a `gh-pages` branch, or set Pages to serve `/web` from `main`). It is fully static.
+- **What it ports:** all four classes with their 16 skills (numbers from `HeroClass`/`GameEngine`), Oakhaven Watch (Session 19 square:
+  Elder quest chain, Bramwell's shop, Garrick's Anvil / Orbs / Orb Exchange / Crown turn-in, Waystone with Reset Region, Shared Stash,
+  Rift Stone + Rift Ledger / Mastery Bonus), the five regions with their bosses' signature mechanics (Grimfang's charge + Thornrats,
+  the Abbot's Bone Nova + Ossuary rings, the Foreman's 3-gap Scrap-Vortex + slag, Vane's Shadow-Step / clones / Judgement), Wing
+  Wardens holding each boss door's Seal Key, Magic / Named Rare champions, Rifts with Guardians, loot (bases + signature bases, implicits,
+  `[min–max]` affix ranges, Set items, Relics incl. the four parody Relics), Forging Potential, Tempering, Loot Filter, flask, XP curve,
+  level-gap scaling and boss-ring damage (`CombatEngine` maths).
+- **Simplified vs Android:** regions are seeded room-and-corridor maps (not the hand-built `World` grid; boss arenas sit behind a gated
+  rim instead of separate lairs, each region's entrance has a Road-to-Oakhaven portal and, except Briar Hollow, a waystone); no passive
+  web, side quests, Blighted Hunts, crates or Act Chronicle tab; Rift tiers are one-run-per-plan. Saves are a separate JSON format.
+- **Controls:** WASD / arrows or click-to-move, click a foe to attack, Space/1 attack (hold), 2–4 skills, right-click = skill 2, E talk,
+  F loot, Q flask, I bag, L loot filter, Esc menu. Touch: floating thumbstick on the left 42%, round action buttons that fire on touch-down.
+- **Saves:** `localStorage["froddom_web_v1"]` = `{ slots: [6 heroes | null], stash: [20 items] }`, written 3 s after a change, on
+  dialog close, tab hide and exit to title. Title screen **Export Saves** downloads JSON, **Import Saves** replaces them (validated,
+  confirmed). Unknown / corrupt data starts fresh instead of crashing.
+- **Testing hook:** `window.FRODDOM` exposes `G` (engine state), `enterArea`, `gainXp`, `useSkill`, `openModal`, `saveNow`, `SAVE`.
+  Session 23 verified it with headless Chromium (Playwright, installed in a scratch dir, not committed): every class through creation,
+  combat and dialogs at 1280 × 720 and iPhone 13 landscape (touch + thumbstick), all four bosses killed, a Briar quest done by real kills
+  (Warden key, boss, Golden Town Portal, turn-in), death penalty, stash round trip, an Empowered Rift cleared through its Guardian,
+  spawn / reachability audits of every region and 30 Rift seeds, boss gates sealed until the key, ~60 fps over a 30 s soak, zero console errors.
+- If you change balance numbers on Android, mirror them in `game.js` section 2 ("Game data") so the two editions stay in step.
