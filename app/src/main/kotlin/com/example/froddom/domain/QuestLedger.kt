@@ -132,6 +132,8 @@ object QuestBadges {
    * Hunts, mapped onto quest stages. The other givers have only side quests.
    */
   private fun mainStages(hero: HeroState, giver: QuestGiver): List<QuestStage> {
+    // Session 20: the reforged Sun-Seed Crown is a quest turn-in at Garrick once Act IV is handed in.
+    if (giver == QuestGiver.BLACKSMITH) return if (Chronicle.canReforge(hero)) listOf(QuestStage.READY_TO_TURN_IN) else emptyList()
     if (giver != QuestGiver.ELDER) return emptyList()
     val out = mutableListOf(hero.quest.stage)
     // Session 13: the Causeway bridge counts while it is the next step (or once taken).

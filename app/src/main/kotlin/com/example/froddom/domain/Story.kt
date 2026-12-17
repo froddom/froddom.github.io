@@ -167,8 +167,15 @@ object Chronicle {
 
   fun shards(h: HeroState): List<CrownShard> = CrownShard.entries.filter { hasShard(h, it) }
 
-  /** Garrick can reforge the Crown once all three shards are home (and he hasn't already). */
-  fun canReforge(h: HeroState): Boolean = !h.story.crownReforged && shards(h).size == CrownShard.entries.size
+  /**
+   * Garrick can reforge the Crown once all three shards are home (and he hasn't already). Session 20: it is a quest
+   * turn-in at Garrick ("Reforge the Sun-Seed Crown"), offered only once the Highroad quest is turned in to Aldous.
+   */
+  fun canReforge(h: HeroState): Boolean =
+    !h.story.crownReforged && actComplete(h, StoryAct.IV) && shards(h).size == CrownShard.entries.size
+
+  /** Session 20: the title of Garrick's Crown turn-in card. */
+  const val CROWN_QUEST_TITLE = "Reforge the Sun-Seed Crown"
 
   /** Marks the Crown reforged; null if the shards aren't all held or it is already done. */
   fun reforge(h: HeroState): HeroState? = if (canReforge(h)) h.copy(story = h.story.copy(crownReforged = true)) else null

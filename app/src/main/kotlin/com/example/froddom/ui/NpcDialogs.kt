@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -59,6 +60,7 @@ import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.OrbCrafting
+import com.example.froddom.domain.OrbExchange
 import com.example.froddom.domain.QuestBoard
 import com.example.froddom.domain.QuestGiver
 import com.example.froddom.domain.QuestStage
@@ -370,11 +372,10 @@ fun StashDialog(vm: GameViewModel) {
   }
 }
 
-/** Session 11: Garrick's four forge tabs. */
+/** Session 11: Garrick's forge tabs (Session 20: the Crown tab became a quest turn-in card above them). */
 enum class ForgeTab(val icon: String, val label: String) {
   ANVIL("🔨", "Anvil"),
   ORBS("✦", "Orbs"),
-  CROWN("👑", "Crown"),
   QUESTS("📜", "Quests"),
 }
 
@@ -415,7 +416,8 @@ fun BlacksmithDialog(vm: GameViewModel) {
     mutableStateOf(if (first == QuestStage.NOT_STARTED || first == QuestStage.READY_TO_TURN_IN) ForgeTab.QUESTS else ForgeTab.ANVIL)
   }
   val bench = tab == ForgeTab.ORBS
-  val crownTab = tab == ForgeTab.CROWN
+  // Session 20: after the Crown turn-in the card stays up for the rest of the visit, celebrating.
+  var crownJustReforged by remember { mutableStateOf(false) }
   val jobsTab = tab == ForgeTab.QUESTS
   val selected = selectedId?.let { hero.findItem(it) }
   val worn = selected != null && hero.bag.none { it.id == selected.id }
@@ -425,6 +427,13 @@ fun BlacksmithDialog(vm: GameViewModel) {
       hero, vm::closeModal,
     )
     Spacer(Modifier.height(6.dp))
+    if (Chronicle.canReforge(hero) || crownJustReforged) {
+      CrownTurnInCard(hero, reforged = crownJustReforged) {
+        vm.reforgeCrown()
+        if (vm.engine?.hero?.story?.crownReforged == true) crownJustReforged = true
+      }
+      Spacer(Modifier.height(6.dp))
+    }
     // Session 9: compact phones (< 700 dp of dialog) slim the detail and bench panels so the 6-wide bag and
     // the 7 worn slots keep every column, and the bench tabs fall back to their icons.
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -446,15 +455,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
       }
       SectionBox(Modifier.width(if (compact) 172.dp else 210.dp).fillMaxHeight()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-          if (selected == null && crownTab) {
-            SectionTitle("Sun-Seed Fire")
-            Text(
-              "The Sun-Seed Crown kept the Hollow King asleep until Vane split it into three Cursed Shards. Claim them from " +
-                "Abbot Hollowbone, Foreman Ironwhisker and Vane himself, and Garrick's forge can weld them back into the Crown " +
-                "(an iLvl ${Chronicle.CROWN_ITEM_LEVEL} Relic helm). A whole Crown opens Elder Aldous's Blighted Hunts.",
-              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
-            )
-          } else if (selected == null && bench) {
+          if (selected == null && bench) {
             SectionTitle("The Orb Bench")
             Text(
               "Slot an item, then slam orbs into it one at a time. Hunt high item-level Normal bases (Tier 3 from iLvl 11): " +
@@ -489,15 +490,15 @@ fun BlacksmithDialog(vm: GameViewModel) {
           ForgingPotentialMeter(selected)
           Spacer(Modifier.height(4.dp))
         }
-        if (crownTab) {
-          CrownForge(hero, onReforge = vm::reforgeCrown)
-          return@SectionBox
-        }
         if (bench) {
           Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CraftOrb.entries.forEach { orb ->
               OrbCard(orb, selected, hero, onUse = { if (selected != null) vm.craftOrb(selected, orb) }, onBuy = { vm.buyOrb(orb) })
             }
+            // Session 20: trade spare low orbs up, so a pile of Alterations is never wasted.
+            Spacer(Modifier.height(2.dp))
+            SectionTitle("Orb Exchange")
+            OrbExchange.entries.forEach { trade -> OrbExchangeCard(trade, hero) { vm.exchangeOrbs(trade) } }
           }
           return@SectionBox
         }
@@ -656,7 +657,7 @@ fun RiftDialog(vm: GameViewModel) {
       .windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
     contentAlignment = Alignment.Center,
   ) {
-    // Session 15: the Rift Atlas sits in its own column beside the offer on landscape phones, below it otherwise.
+    // Session 15: the Rift Ledger sits in its own column beside the offer on landscape phones, below it otherwise.
     val wide = maxWidth >= 600.dp
     val compact = maxWidth < 760.dp
     Column(
@@ -678,7 +679,7 @@ fun RiftDialog(vm: GameViewModel) {
         CloseButton(vm::closeModal)
       }
       Spacer(Modifier.height(6.dp))
-      AtlasBonusBanner(hero)
+      LedgerMasteryBanner(hero)
       Spacer(Modifier.height(6.dp))
       if (wide) {
         Row(Modifier.weight(1f, fill = false)) {
@@ -687,11 +688,11 @@ fun RiftDialog(vm: GameViewModel) {
           Column(
             Modifier.width(if (compact) 280.dp else 300.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF262034)).padding(8.dp),
           ) {
-            RiftAtlasHeader(maxTier)
+            RiftLedgerHeader(maxTier)
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (plan.tier - 3).coerceAtLeast(0))
             androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
-              items(maxTier, key = { it + 1 }) { i -> RiftAtlasRow(vm, hero, i + 1, i + 1 == plan.tier) }
-              item { RiftAtlasSealed(maxTier) }
+              items(maxTier, key = { it + 1 }) { i -> RiftLedgerRow(vm, hero, i + 1, i + 1 == plan.tier) }
+              item { RiftLedgerSealed(maxTier) }
             }
           }
         }
@@ -700,9 +701,9 @@ fun RiftDialog(vm: GameViewModel) {
           RiftOffer(vm, hero, plan, maxTier, violet, compact)
           Spacer(Modifier.height(8.dp))
           Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF262034)).padding(8.dp)) {
-            RiftAtlasHeader(maxTier)
-            for (t in 1..maxTier) RiftAtlasRow(vm, hero, t, t == plan.tier)
-            RiftAtlasSealed(maxTier)
+            RiftLedgerHeader(maxTier)
+            for (t in 1..maxTier) RiftLedgerRow(vm, hero, t, t == plan.tier)
+            RiftLedgerSealed(maxTier)
           }
         }
       }
@@ -710,11 +711,11 @@ fun RiftDialog(vm: GameViewModel) {
   }
 }
 
-/** Session 15: the persistent Atlas Completion Bonus, at the top of the Rift Stone screen. */
+/** Session 15: the persistent Rift Mastery Bonus, at the top of the Rift Stone screen. */
 @Composable
-private fun AtlasBonusBanner(hero: HeroState) {
-  val done = hero.rift.atlasComplete.size
-  val pct = Rifts.atlasBonusPct(hero)
+private fun LedgerMasteryBanner(hero: HeroState) {
+  val done = hero.rift.ledgerComplete.size
+  val pct = Rifts.masteryBonusPct(hero)
   Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF33284A))
       .border(1.dp, Palette.Gold.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
@@ -723,13 +724,13 @@ private fun AtlasBonusBanner(hero: HeroState) {
     Text("✦", color = Palette.Gold, fontSize = 15.sp, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(6.dp))
     Text(
-      "Atlas Completion Bonus: +$pct% Rift Loot & Shard Quantity", color = Palette.Gold, fontFamily = MedievalFont,
+      "Rift Mastery Bonus: +$pct% Rift Loot & Shard Quantity", color = Palette.Gold, fontFamily = MedievalFont,
       fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f),
     )
     Spacer(Modifier.width(6.dp))
     Text(
-      "$done tier${if (done == 1) "" else "s"} complete · +${Rifts.ATLAS_BONUS_PER_TIER}% each", color = Color(0xFFCFC0E0),
+      "$done tier${if (done == 1) "" else "s"} complete · +${Rifts.MASTERY_BONUS_PER_TIER}% each", color = Color(0xFFCFC0E0),
       fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
     )
   }
@@ -774,7 +775,7 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
       )
     }
     Text(
-      "Empower (◆ ${Rifts.EMPOWER_COST} shards): one more modifier, better Relic & orb odds.", color = Color(0xFFB8A8D0),
+      "Empower (◆${Rifts.EMPOWER_COST}): +1 modifier, better Relic & orb odds, ticks both Ledger boxes.", color = Color(0xFFB8A8D0),
       fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
   }
@@ -790,10 +791,10 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
 }
 
 @Composable
-private fun RiftAtlasHeader(maxTier: Int) {
+private fun RiftLedgerHeader(maxTier: Int) {
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text(
-      "Rift Atlas", color = Color(0xFFE6C8FF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
+      "Rift Ledger", color = Color(0xFFE6C8FF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
       lineHeight = 17.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
     )
     Text("$maxTier open · tap to pick", color = Color(0xFFB8A8D0), fontSize = 10.sp, maxLines = 1, softWrap = false)
@@ -801,9 +802,9 @@ private fun RiftAtlasHeader(maxTier: Int) {
   Spacer(Modifier.height(4.dp))
 }
 
-/** One Atlas tier: its number and level, and the Standard / Empowered clear boxes. Tapping it picks the tier. */
+/** One Ledger tier: its number and level, and the Standard / Empowered clear boxes. Tapping it picks the tier. */
 @Composable
-private fun RiftAtlasRow(vm: GameViewModel, hero: HeroState, tier: Int, selected: Boolean) {
+private fun RiftLedgerRow(vm: GameViewModel, hero: HeroState, tier: Int, selected: Boolean) {
   val std = tier in hero.rift.standardClears
   val emp = tier in hero.rift.empoweredClears
   val both = std && emp
@@ -823,15 +824,15 @@ private fun RiftAtlasRow(vm: GameViewModel, hero: HeroState, tier: Int, selected
       modifier = Modifier.width(36.dp),
     )
     Spacer(Modifier.weight(1f))
-    AtlasTick(std, "Standard", Color(0xFF8FD46A))
+    LedgerTick(std, "Standard", Color(0xFF8FD46A))
     Spacer(Modifier.width(8.dp))
-    AtlasTick(emp, "Empowered", Color(0xFFC77DFF))
+    LedgerTick(emp, "Empowered", Color(0xFFC77DFF))
   }
 }
 
 /** A tick box: [ticked] fills it with [color] and a check mark. */
 @Composable
-private fun AtlasTick(ticked: Boolean, label: String, color: Color) {
+private fun LedgerTick(ticked: Boolean, label: String, color: Color) {
   Row(verticalAlignment = Alignment.CenterVertically) {
     Box(
       Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).background(if (ticked) color else Color(0xFF1A1624))
@@ -846,7 +847,7 @@ private fun AtlasTick(ticked: Boolean, label: String, color: Color) {
 }
 
 @Composable
-private fun RiftAtlasSealed(maxTier: Int) {
+private fun RiftLedgerSealed(maxTier: Int) {
   Text(
     "Tier ${maxTier + 1} sealed: close Tier $maxTier to open it.", color = Color(0xFF8A7AA0), fontSize = 10.sp, lineHeight = 12.sp,
     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, start = 4.dp),
@@ -966,31 +967,67 @@ private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.Ga
 }
 
 /**
- * Session 7: Garrick's Sun-Seed fire. Shows the three Cursed Crown Shards and, once all are held,
- * reforges the Sun-Seed Crown (a Relic helm) and opens the Blighted Hunts.
+ * Session 20: the Sun-Seed Crown as a quest turn-in at the top of Garrick's dialog. It shows once Act IV is handed in
+ * to Aldous with all three Cursed Shards held (the gold "?" over Garrick); turning in reforges the Crown, and the card
+ * stays for the rest of the visit as a celebration ([reforged]) announcing the Shattered Crown Rifts.
  */
 @Composable
-private fun ColumnScope.CrownForge(hero: HeroState, onReforge: () -> Unit) {
-  val shards = Chronicle.shards(hero)
-  Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-    SectionTitle("The Sun-Seed Crown")
-    Spacer(Modifier.height(4.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-      CrownShard.entries.forEach { s -> ShardIcon(s in shards, Modifier.size(40.dp, 46.dp)) }
+private fun CrownTurnInCard(hero: HeroState, reforged: Boolean, onTurnIn: () -> Unit) {
+  val shape = RoundedCornerShape(12.dp)
+  Row(
+    Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(Color(0xFF5A3A0C), Color(0xFF3A2814), Color(0xFF2E2240))))
+      .border(2.dp, Palette.Gold, shape).padding(horizontal = 10.dp, vertical = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(if (reforged) "👑" else "?", color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 24.sp, maxLines = 1, softWrap = false)
+    Spacer(Modifier.width(8.dp))
+    if (!reforged) {
+      repeat(CrownShard.entries.size) { ShardIcon(true, Modifier.size(18.dp, 22.dp)) }
+      Spacer(Modifier.width(8.dp))
     }
-    Spacer(Modifier.height(4.dp))
-    Text(
-      when {
-        hero.story.crownReforged -> "\"She sings on your brow, doesn't she? Now go burn the blight out, hunt by hunt.\""
-        Chronicle.canReforge(hero) -> "\"All three shards... Stand back. Only Sun-Seed fire welds a curse this deep.\""
-        else -> "\"Vane split the Crown three ways. Bring me every shard (${shards.size}/${CrownShard.entries.size}) and I'll make it whole.\""
-      },
-      color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
-    )
+    Column(Modifier.weight(1f)) {
+      Text(
+        if (reforged) "The Sun-Seed Crown is whole again!" else "Quest complete: ${Chronicle.CROWN_QUEST_TITLE}",
+        color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, lineHeight = 17.sp,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        if (reforged) "Shattered Crown Rifts unlocked: the Rift Stone by the well is awake. The Crown (iLvl ${Chronicle.CROWN_ITEM_LEVEL} Relic helm) is in your bag."
+        else "\"All three Cursed Shards, ${hero.profile.name}... Stand back. Only Sun-Seed fire welds a curse this deep.\"",
+        color = if (reforged) Color(0xFFE6C8FF) else Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp,
+        maxLines = 2, overflow = TextOverflow.Ellipsis,
+      )
+    }
+    if (!reforged) {
+      Spacer(Modifier.width(8.dp))
+      ParchmentButton("Reforge the Crown", onTurnIn, primary = true)
+    }
   }
-  Spacer(Modifier.height(5.dp))
-  ParchmentButton(
-    if (hero.story.crownReforged) "Crown reforged ✦" else "Reforge the Crown", onReforge, Modifier.fillMaxWidth(),
-    primary = true, enabled = Chronicle.canReforge(hero),
-  )
+}
+
+/** Session 20: one Orb Exchange recipe with its Trade button. */
+@Composable
+private fun OrbExchangeCard(trade: OrbExchange, hero: HeroState, onTrade: () -> Unit) {
+  val shape = RoundedCornerShape(9.dp)
+  val blocker = trade.blocker(hero)
+  val color = Color(trade.get.color)
+  Row(
+    Modifier.fillMaxWidth().clip(shape).background(Color(0xFF3A2814)).border(1.5.dp, if (blocker == null) color else Color(0xFF6B5A40), shape)
+      .padding(horizontal = 7.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(Modifier.weight(1f)) {
+      Text(
+        trade.label, color = color, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        blocker ?: "${trade.count} ${trade.give.displayName}s" + (if (trade.shards > 0) " + ◆${trade.shards}" else "") + " → ${trade.get.displayName}",
+        color = if (blocker == null) Palette.Parchment else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
+        maxLines = 2, overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Spacer(Modifier.width(4.dp))
+    SmallButton("Trade", onTrade, enabled = blocker == null, primary = true)
+  }
 }

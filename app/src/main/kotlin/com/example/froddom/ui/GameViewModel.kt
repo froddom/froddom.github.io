@@ -431,7 +431,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
   fun reforgeCrown() {
     val crown = engine?.reforgeCrown() ?: return
-    toast("The Sun-Seed Crown is whole again!", 0xFFFFC53D)
+    toast("Quest complete: ${com.example.froddom.domain.Chronicle.CROWN_QUEST_TITLE}", 0xFFFFC53D)
     toast("Reward: ${crown.name}", crown.rarity.color)
     toast("The Rift Stone by the well wakes: Shattered Crown Rifts are open.", 0xFFB98CFF)
   }
@@ -499,6 +499,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
     is ForgeResult.Failure -> { toast(r.reason); null }
     null -> null
+  }
+
+  /** Session 20: Garrick's Orb Exchange. */
+  fun exchangeOrbs(trade: com.example.froddom.domain.OrbExchange) {
+    if (engine?.exchangeOrbs(trade) == true) toast("Traded ${trade.label}: +1 ${trade.get.displayName}", trade.get.color)
+    else toast(trade.blocker(engine?.hero ?: return) ?: "Can't trade right now.")
   }
 
   fun buyOrb(orb: CraftOrb) {

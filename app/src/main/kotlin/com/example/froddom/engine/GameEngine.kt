@@ -25,6 +25,7 @@ import com.example.froddom.domain.Keystone
 import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.OrbCrafting
+import com.example.froddom.domain.OrbExchange
 import com.example.froddom.domain.QuestBoard
 import com.example.froddom.domain.acceptAbbeyQuest
 import com.example.froddom.domain.acceptBriarQuest
@@ -1529,17 +1530,17 @@ class GameEngine(
     }
     r.points += e.riftPoints
     val itemLvl = (ilvl - 1 + random.nextInt(3)).coerceIn(Rifts.itemLevel(1), Rifts.MAX_ITEM_LEVEL)
-    val qty = Rifts.atlasQuantity(hero)
+    val qty = Rifts.masteryQuantity(hero)
     when (e.rank) {
       MonsterRank.RARE -> {
-        repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { riftOrb(r, e.pos + Vec2(-0.5f + it, -0.5f)) }
+        repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { riftOrb(r, e.pos + Vec2(-0.5f + it, -0.5f), champion = true) }
         if (OrbCrafting.trophyExalt(loot, boss = false)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
         dropItem(loot.rollBase(itemLvl + 1), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(loot.roll(itemLevel = itemLvl + 1, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.MAGIC -> {
-        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) riftOrb(r, e.pos + Vec2(0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) riftOrb(r, e.pos + Vec2(0.5f, -0.3f), champion = true)
         if (random.nextFloat() < MAGIC_BASE_CHANCE * qty) dropItem(loot.rollBase(itemLvl), e.pos + Vec2(-0.5f, -0.3f))
       }
       MonsterRank.NORMAL -> {
@@ -1550,15 +1551,23 @@ class GameEngine(
       }
     }
     if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
-    if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(atlasScaled(1 + e.level / 6 + random.nextInt(3), qty), e.pos + Vec2(-0.4f, 0.3f))
+    if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(masteryScaled(1 + e.level / 6 + random.nextInt(3), qty), e.pos + Vec2(-0.4f, 0.3f))
   }
 
-  /** [n] scaled by the Atlas quantity [qty] (Session 15), rounded, never below [n]. */
-  private fun atlasScaled(n: Int, qty: Float): Int = (n * qty).roundToInt().coerceAtLeast(n)
+  /** [n] scaled by the Rift Mastery quantity [qty] (Session 15), rounded, never below [n]. */
+  private fun masteryScaled(n: Int, qty: Float): Int = (n * qty).roundToInt().coerceAtLeast(n)
 
-  /** A Rift orb: a plain weighted orb, or in an Empowered Rift half the time one of the boosted endgame orbs. */
-  private fun riftOrb(r: RiftRun, at: Vec2) {
-    dropOrb(if (r.plan.empowered && random.nextBoolean()) OrbCrafting.boostedOrb(loot) else OrbCrafting.randomOrb(loot), at)
+  /**
+   * A Rift orb: a plain weighted orb (Session 20: Regal-weighted [OrbCrafting.riftChampionOrb] for a [champion]), or
+   * in an Empowered Rift half the time one of the boosted endgame orbs.
+   */
+  private fun riftOrb(r: RiftRun, at: Vec2, champion: Boolean = false) {
+    val orb = when {
+      r.plan.empowered && random.nextBoolean() -> OrbCrafting.boostedOrb(loot)
+      champion -> OrbCrafting.riftChampionOrb(loot)
+      else -> OrbCrafting.randomOrb(loot)
+    }
+    dropOrb(orb, at)
   }
 
   /**
@@ -1570,7 +1579,7 @@ class GameEngine(
     val ilvl = r.plan.itemLevel
     val emp = r.plan.empowered
     val at = e.pos
-    val qty = Rifts.atlasQuantity(hero)
+    val qty = Rifts.masteryQuantity(hero)
     dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(-0.8f, 0.2f))
     dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0.8f, 0.3f))
     if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
@@ -1578,15 +1587,17 @@ class GameEngine(
       dropItem(loot.parodyRelic(ParodyRelic.entries[random.nextInt(ParodyRelic.entries.size)], ilvl), at + Vec2(-1.2f, -0.6f))
     }
     if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(ilvl), at + Vec2(1.2f, -0.6f))
-    // Session 15 Atlas bonus: its share of an extra Magic+ item (a full one past +100%), more orbs and shards.
+    // Session 15 Rift Mastery Bonus: its share of an extra Magic+ item (a full one past +100%), more orbs and shards.
     if (random.nextFloat() < qty - 1f) dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0f, 1.9f))
-    val orbs = atlasScaled((2 + r.plan.tier / 3).coerceAtMost(6) + (if (emp) 1 else 0), qty)
+    val orbs = masteryScaled((2 + r.plan.tier / 3).coerceAtMost(6) + (if (emp) 1 else 0), qty)
     repeat(orbs) { dropOrb(OrbCrafting.boostedOrb(loot), at + Vec2(-1.5f + it * 0.6f, 1.4f)) }
+    // Session 20: guaranteed Oak-Galls of Regal (1–2, Empowered 2–3, +1 per 10 tiers).
+    repeat(OrbCrafting.guardianRegals(loot, r.plan.tier, emp)) { dropOrb(CraftOrb.REGAL, at + Vec2(-1.2f + it * 0.6f, 2.2f)) }
     if (random.nextFloat() < GUARDIAN_MOONSTONE + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.MOONSTONE, at + Vec2(1.5f, 1.0f))
     if (random.nextFloat() < GUARDIAN_CHAOS + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.CHAOS, at + Vec2(1.8f, 0.2f))
     if (random.nextFloat() < GUARDIAN_EXALT + (if (emp) EMPOWER_ORB_BONUS / 2f else 0f)) dropOrb(CraftOrb.EXALT, at + Vec2(-1.8f, 0.2f))
     dropGold(e.level * 14 + random.nextInt(e.level * 8), at + Vec2(0f, 1.0f))
-    dropShards(atlasScaled(6 + r.plan.tier * 2 + random.nextInt(6), qty), at + Vec2(0.5f, -0.4f))
+    dropShards(masteryScaled(6 + r.plan.tier * 2 + random.nextInt(6), qty), at + Vec2(0.5f, -0.4f))
   }
 
   /**
@@ -1875,6 +1886,9 @@ class GameEngine(
 
   /** Trades Forge Shards for one orb at Garrick's. */
   fun buyOrb(orb: CraftOrb): Boolean = OrbCrafting.buy(hero, orb)?.let { setHero(it); true } ?: false
+
+  /** Session 20: Garrick's Orb Exchange (5 Transmutation → 1 Alteration, 5 Alteration + ◆5 → 1 Regal). */
+  fun exchangeOrbs(trade: OrbExchange): Boolean = trade.apply(hero)?.let { setHero(it); true } ?: false
 
   fun deposit(item: Item): Boolean {
     val (h, s) = stash.deposit(hero, item.id) ?: return false

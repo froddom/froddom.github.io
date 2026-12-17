@@ -59,9 +59,9 @@ data class RiftPlan(
 
 /**
  * The stored Rift progress: the highest tier opened to the hero, how many Rifts they have closed, and (Session 15)
- * the tier they last picked at the Rift Stone ([lastTier], 0 = never) plus the Rift Atlas: the tiers closed
+ * the tier they last picked at the Rift Stone ([lastTier], 0 = never) plus the Rift Ledger: the tiers closed
  * normally ([standardClears]) and while Empowered ([empoweredClears]). A tier with both boxes ticked adds
- * [Rifts.ATLAS_BONUS_PER_TIER]% Rift loot & shard quantity.
+ * [Rifts.MASTERY_BONUS_PER_TIER]% Rift loot & shard quantity.
  */
 data class RiftState(
   val highestTier: Int = 1,
@@ -70,8 +70,8 @@ data class RiftState(
   val standardClears: Set<Int> = emptySet(),
   val empoweredClears: Set<Int> = emptySet(),
 ) {
-  /** Tiers with both Atlas boxes ticked. */
-  val atlasComplete: Set<Int> get() = standardClears intersect empoweredClears
+  /** Tiers with both Ledger boxes ticked. */
+  val ledgerComplete: Set<Int> get() = standardClears intersect empoweredClears
 
   /** `highest,completed,last,standard,empowered`; the tier sets are dot-separated runs such as `1-7.9`. */
   fun encode(): String = "$highestTier,$completed,$lastTier,${encodeTiers(standardClears)},${encodeTiers(empoweredClears)}"
@@ -86,7 +86,8 @@ data class RiftState(
         highestTier = highest,
         completed = (p.getOrNull(1)?.toIntOrNull() ?: 0).coerceAtLeast(0),
         lastTier = (p.getOrNull(2)?.toIntOrNull() ?: 0).coerceIn(0, Rifts.MAX_TIER),
-        standardClears = if (legacy) (1 until highest).toSet() else decodeTiers(p.getOrNull(3)),
+        // Session 20: an Empowered clear also counts as a Standard one, so older saves' Empowered-only tiers backfill.
+        standardClears = (if (legacy) (1 until highest).toSet() else decodeTiers(p.getOrNull(3))) + decodeTiers(p.getOrNull(4)),
         empoweredClears = decodeTiers(p.getOrNull(4)),
       )
     }
@@ -129,9 +130,9 @@ object Rifts {
    */
   const val MAX_TIER = 999
   const val EMPOWER_COST = 10
-  /** Session 15 Rift Atlas: +2% Rift loot & shard quantity per tier with both boxes ticked, up to +100%. */
-  const val ATLAS_BONUS_PER_TIER = 2
-  const val ATLAS_BONUS_CAP = 100
+  /** Session 15 Rift Ledger: +2% Rift loot & shard quantity per tier with both boxes ticked, up to +100%. */
+  const val MASTERY_BONUS_PER_TIER = 2
+  const val MASTERY_BONUS_CAP = 100
   const val MIN_MODS = 2
   const val MAX_MODS = 3
   /** Rift creatures and drops never pass these. */
@@ -155,11 +156,11 @@ object Rifts {
     return if (h.rift.lastTier == t) h else h.copy(rift = h.rift.copy(lastTier = t))
   }
 
-  /** The Atlas Completion Bonus, in percent: [ATLAS_BONUS_PER_TIER] per tier with both boxes ticked. */
-  fun atlasBonusPct(h: HeroState): Int = (h.rift.atlasComplete.size * ATLAS_BONUS_PER_TIER).coerceAtMost(ATLAS_BONUS_CAP)
+  /** The Rift Mastery Bonus, in percent: [MASTERY_BONUS_PER_TIER] per tier with both boxes ticked. */
+  fun masteryBonusPct(h: HeroState): Int = (h.rift.ledgerComplete.size * MASTERY_BONUS_PER_TIER).coerceAtMost(MASTERY_BONUS_CAP)
 
-  /** The Atlas bonus as a quantity multiplier for Rift loot and shards (1.0 with no tier complete). */
-  fun atlasQuantity(h: HeroState): Float = 1f + atlasBonusPct(h) / 100f
+  /** The Rift Mastery Bonus as a quantity multiplier for Rift loot and shards (1.0 with no tier complete). */
+  fun masteryQuantity(h: HeroState): Float = 1f + masteryBonusPct(h) / 100f
 
   fun monsterLevel(tier: Int): Int = (19 + tier).coerceAtMost(MAX_MONSTER_LEVEL)
   fun itemLevel(tier: Int): Int = (19 + tier).coerceIn(20, MAX_ITEM_LEVEL)
@@ -188,7 +189,8 @@ object Rifts {
 
   /**
    * A closed Rift at [tier]: the next tier opens (always, however high: Tier 8 opens 9, 20 opens 21), the tally
-   * climbs and the tier's Atlas box ticks: Standard, or Empowered when the Rift was Empowered.
+   * climbs and the tier's Ledger box ticks: Standard, or (Session 20) both Standard and Empowered when the Rift was
+   * Empowered, so an Empowered clear alone earns the tier's full Rift Mastery Bonus.
    */
   fun complete(h: HeroState, tier: Int, empowered: Boolean = false): HeroState {
     val r = h.rift
@@ -197,7 +199,7 @@ object Rifts {
       rift = r.copy(
         highestTier = min(MAX_TIER, maxOf(r.highestTier, t + 1)),
         completed = r.completed + 1,
-        standardClears = if (empowered) r.standardClears else r.standardClears + t,
+        standardClears = r.standardClears + t,
         empoweredClears = if (empowered) r.empoweredClears + t else r.empoweredClears,
       ),
     )

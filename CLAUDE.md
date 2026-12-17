@@ -59,6 +59,10 @@ Session 18 (`Session18Test`) tightened Oakhaven Watch into a compact village squ
 3.5 tiles of the Healing Campfire on one round cobbled plaza, all visible (with their `!` badges) at spawn.
 Session 19 (`Session18Test`, extended) gave the square breathing room (plaza radius 4.6, palisade 18 × 14) and moved the
 Shared Stash to the plaza's west edge, well away from Garrick, with every town station 2.5+ tiles from the next.
+Session 20 (`Session20Test`) made reforging the Sun-Seed Crown a **quest turn-in at Garrick** (gold `?` badge, a card atop his
+dialog; the Crown tab is gone), let an Empowered Rift clear tick both boxes, renamed the Rift Atlas to the **Rift Ledger** /
+**Rift Mastery Bonus**, renamed the Regal orb the **Oak-Gall of Regal** and eased its bottleneck (guaranteed Guardian Regals,
+Regal-weighted Rift champion orbs, Garrick's **Orb Exchange**).
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -245,7 +249,7 @@ app/src/main/kotlin/com/example/froddom/
   normal 0.3%, Magic champion 1.2%, Named Rare 4%, boss 8% (`GameEngine.*SET_CHANCE`).
 - Orbs (pouch on the hero; dropped, found in chests, or bought for shards at Garrick's Orb Bench): Acorn of
   Transmutation (N→M), Bramble of Alteration (reroll M), Amber of Regal (M→R keep +1), Thistle of Chaos (reroll R),
-  Starlight Exalt (+1 affix to a Rare below 5). Session 5 scarcity (`CraftOrb.dropWeight`, out of 100): Transmutation
+  Starlight Exalt (+1 affix to a Rare below 5). (Session 20: the Regal is now called the Oak-Gall of Regal.) Session 5 scarcity (`CraftOrb.dropWeight`, out of 100): Transmutation
   48, Alteration 38, Regal 9, Chaos 4, Exalt 1. Exalts are trophies: Named Rares roll a bonus one at 6% and bosses at
   25% (`OrbCrafting.trophyExalt`). Garrick's prices: 3 / 4 / 12 / 20 / 60 shards.
 - Item drops (Session 5, Session 10): a normal creature's `EnemyType.lootChance` is scaled by `LootGenerator.CREATURE_DROP_RATE`
@@ -386,7 +390,7 @@ app/src/main/kotlin/com/example/froddom/
   from the first visit): accepting hands over `starterShards` 8 + `starterOrb` Acorn of Transmutation (`QuestBoard.accept`);
   any successful Temper or orb craft (`QuestBoard.crafted`, called from `GameEngine.forge`/`craftOrb`) completes it; turn-in
   pays 60 gold, 70 XP and 1 orb. Garrick's dialog opens on the Quests tab while it is offered or ready.
-- **UI**: Garrick's tabs are a 2 × 2 grid of equal labelled pills (`ForgeTabs`/`ForgeTab`: 🔨 Anvil · ✦ Orbs · 👑 Crown ·
+- **UI**: Garrick's tabs are a 2 × 2 grid of equal labelled pills (Session 20: three, the 👑 Crown tab removed) (`ForgeTabs`/`ForgeTab`: 🔨 Anvil · ✦ Orbs · 👑 Crown ·
   📜 Quests, "!" on new jobs; `TabChip` takes a `modifier`). Overhead health bars follow `Enemy.showsHealthBar` (every living
   Magic / Named Rare champion and Warden even at full HP, wounded commoners, never bosses) and are drawn in their own pass
   after all bodies (a packmate's sprite drawn later used to hide them); champion plates sit above the bar at the sprite's
@@ -604,6 +608,28 @@ app/src/main/kotlin/com/example/froddom/
   `plazaRadius − 0.4`. A name plate that lands on one drawn earlier slides sideways clear of it (on 16:9 compact
   phones the Waystone's plate used to cover the Elder's).
 
+## Session 20: Crown turn-in, Rift Ledger, Oak-Gall of Regal (`Session20Test`)
+- **Crown as a quest turn-in**: `Chronicle.canReforge(h)` now also needs Act IV (the Highroad quest) turned in to Aldous, not just
+  Vane's shard. `QuestBadges.of(h, BLACKSMITH)` adds a READY_TO_TURN_IN stage while `canReforge`, so Garrick wears the gold `?`.
+  `BlacksmithDialog` shows `CrownTurnInCard` ("Quest complete: Reforge the Sun-Seed Crown", `Chronicle.CROWN_QUEST_TITLE`, the three
+  shards and a "Reforge the Crown" button) between the header and the panels. Turning in calls `vm.reforgeCrown()` and the dialog
+  stays open: the card flips (local `crownJustReforged`) to "The Sun-Seed Crown is whole again!" with "Shattered Crown Rifts
+  unlocked" until the dialog closes. `ForgeTab.CROWN` and `CrownForge` are gone (Anvil / Orbs on one row, Quests full width below).
+- **Empowered ticks both**: `Rifts.complete(h, t, empowered = true)` adds `t` to `standardClears` and `empoweredClears`, so one
+  Empowered run earns the tier's full +2%. `RiftState.decode` unions the Empowered set into Standard, backfilling older saves.
+- **Rift Ledger**: the Atlas is the **Rift Ledger**, its bonus the **Rift Mastery Bonus** (UI and code): `RiftState.ledgerComplete`,
+  `Rifts.masteryBonusPct` / `masteryQuantity` / `MASTERY_BONUS_PER_TIER` / `MASTERY_BONUS_CAP`, `GameEngine.masteryScaled`,
+  `NpcDialogs.LedgerMasteryBanner` / `RiftLedgerHeader` / `RiftLedgerRow` / `LedgerTick` / `RiftLedgerSealed`. Sections below that
+  say "Atlas" describe Session 15 under its old name.
+- **Oak-Gall of Regal** (`CraftOrb.REGAL`'s display name; the enum name is unchanged, so saves are fine):
+  every Rift Guardian drops `OrbCrafting.guardianRegals` = 1–2 (Empowered 2–3) +1 per 10 tiers on top of its boosted orbs; Rift
+  Magic packs and Named Rares roll `OrbCrafting.riftChampionOrb` (`RIFT_CHAMPION_WEIGHTS`: Transmutation 32, Alteration 30,
+  Regal 28, Chaos 6, Moonstone 3, Exalt 1) from Tier 1 (Empowered Rifts still swap half for `boostedOrb`); normal Rift creatures
+  keep `randomOrb`. Guardian Regals use the loot stream after the boosted orbs, so seeded Guardian hauls changed.
+- **Orb Exchange** (`domain/CraftOrb.kt` `OrbExchange`, `GameEngine.exchangeOrbs`, `vm.exchangeOrbs`): 5 Acorns of Transmutation →
+  1 Bramble of Alteration; 5 Brambles of Alteration + ◆5 → 1 Oak-Gall of Regal. Listed under the orb cards in Garrick's Orbs tab
+  (`OrbExchangeCard`, Trade button disabled with the reason when short).
+
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest
   region is an Act (`StoryAct` I–IV: Shadows in the Briar / Whispers Beneath the Nave / Smoke Over the Coppermill /
@@ -617,7 +643,7 @@ app/src/main/kotlin/com/example/froddom/
 - Elder Aldous speaks the story (quest lines mention Vane and the shards) and his dialog header shows the Act
   (`Chronicle.elderHeading`); after Act IV `Chronicle.epilogueDialogue` takes over. The drawer's **Chronicle** tab
   shows the three shards, Act progress, hunt status and the lore chapters (`Chronicle.entries`, sealed until reached).
-- Garrick's 👑 tab reforges the Crown once all three shards are held (`GameEngine.reforgeCrown`): an iLvl 25 Relic
+- Garrick reforges the Crown (Session 20: a quest turn-in card atop his dialog, not a tab) once all three shards are held and Act IV is turned in (`GameEngine.reforgeCrown`): an iLvl 25 Relic
   helm named "The Sun-Seed Crown", and `crownReforged` unlocks the Blighted Hunts (Session 13: the Shattered Crown Rifts instead).
 - Blighted Hunts (endgame, from the Elder, one at a time): `BlightedHunt.next(huntsCompleted)` rotates Briar →
   Abbey → Foundry → Highroad with tier = hunts done + 1. Cull 10 + 2×min(tier, 5) creatures of that region and slay

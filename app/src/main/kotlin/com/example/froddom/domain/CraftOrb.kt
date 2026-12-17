@@ -18,7 +18,7 @@ enum class CraftOrb(
 ) {
   TRANSMUTATION("Acorn of Transmutation", "🌰", 0xFFC9A26B, "Normal → Magic: adds 1–2 affixes.", 3, 48),
   ALTERATION("Bramble of Alteration", "🌿", 0xFF6FCF7A, "Rerolls the affixes on a Magic item.", 4, 38),
-  REGAL("Amber of Regal", "🟠", 0xFFFFA634, "Magic → Rare: keeps its affixes and adds one.", 12, 9),
+  REGAL("Oak-Gall of Regal", "🟠", 0xFFFFA634, "Magic → Rare: keeps its affixes and adds one.", 12, 9),
   CHAOS("Thistle of Chaos", "✳", 0xFFD77BFF, "Rerolls every affix on a Rare item.", 20, 4),
   EXALT("Starlight Exalt", "✦", 0xFFFFF3A0, "Adds one new affix to a Rare with an open slot.", 60, 1),
   /**
@@ -26,6 +26,31 @@ enum class CraftOrb(
    * level. Works on Magic, Rare, Set and Relic items (the only orb a handcrafted piece accepts).
    */
   MOONSTONE("Moonstone of Refinement", "☾", 0xFFBFD8FF, "Rerolls every affix value within its [min–max] range; keeps the affixes.", 30, 3),
+}
+
+/**
+ * Session 20: Garrick's Orb Exchange, so spare low orbs are never wasted: [give] × [count] (+ [shards] Forge
+ * Shards) trade up for one [get].
+ */
+enum class OrbExchange(val give: CraftOrb, val count: Int, val shards: Int, val get: CraftOrb) {
+  TRANSMUTATION_TO_ALTERATION(CraftOrb.TRANSMUTATION, 5, 0, CraftOrb.ALTERATION),
+  ALTERATION_TO_REGAL(CraftOrb.ALTERATION, 5, 5, CraftOrb.REGAL);
+
+  /** "5 🌿 + ◆5 → 1 🟠". */
+  val label: String get() = "$count ${give.icon}" + (if (shards > 0) " + ◆$shards" else "") + " → 1 ${get.icon}"
+
+  /** Why the hero can't make this trade (null if they can). */
+  fun blocker(hero: HeroState): String? = when {
+    hero.orbs[give] < count -> "Needs $count ${give.displayName}s (you have ${hero.orbs[give]})."
+    hero.forgeShards < shards -> "Needs ◆$shards Forge Shards."
+    else -> null
+  }
+
+  /** [hero] after the trade; null if they can't afford it. */
+  fun apply(hero: HeroState): HeroState? = if (blocker(hero) != null) null else hero.copy(
+    forgeShards = hero.forgeShards - shards,
+    orbs = hero.orbs.add(give, -count).add(get),
+  )
 }
 
 /** The orb pouch: how many of each orb the hero carries. Immutable. */
@@ -169,6 +194,32 @@ object OrbCrafting {
     CraftOrb.MOONSTONE to 30, CraftOrb.CHAOS to 22, CraftOrb.EXALT to 8,
     CraftOrb.REGAL to 15, CraftOrb.ALTERATION to 15, CraftOrb.TRANSMUTATION to 10,
   )
+
+  /**
+   * Session 20: a Rift champion's orb (Magic packs and Named Rares, from Tier 1), weighted toward the Oak-Gall of
+   * Regal so Magic → Rare upgrades stop bottlenecking: Transmutation 32, Alteration 30, Regal 28, Chaos 6,
+   * Moonstone 3, Exalt 1.
+   */
+  fun riftChampionOrb(loot: LootGenerator): CraftOrb {
+    var r = loot.nextInt(0, RIFT_CHAMPION_WEIGHTS.values.sum())
+    for ((o, w) in RIFT_CHAMPION_WEIGHTS) {
+      if (r < w) return o
+      r -= w
+    }
+    return CraftOrb.REGAL
+  }
+
+  val RIFT_CHAMPION_WEIGHTS: Map<CraftOrb, Int> = linkedMapOf(
+    CraftOrb.TRANSMUTATION to 32, CraftOrb.ALTERATION to 30, CraftOrb.REGAL to 28,
+    CraftOrb.CHAOS to 6, CraftOrb.MOONSTONE to 3, CraftOrb.EXALT to 1,
+  )
+
+  /**
+   * Session 20: the Oak-Galls of Regal every Rift Guardian drops on top of its other orbs: 1–2, or 2–3 in an
+   * Empowered Rift, +1 per 10 tiers.
+   */
+  fun guardianRegals(loot: LootGenerator, tier: Int, empowered: Boolean): Int =
+    loot.nextInt(1, 3) + (if (empowered) 1 else 0) + tier / 10
 
   /** A weighted random orb. */
   fun randomOrb(loot: LootGenerator): CraftOrb {

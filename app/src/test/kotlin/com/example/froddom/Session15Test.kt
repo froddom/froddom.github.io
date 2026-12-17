@@ -124,35 +124,35 @@ class Session15Test {
     g.closeRift(1)
     assertEquals(setOf(1), g.hero.rift.standardClears)
     assertTrue(g.hero.rift.empoweredClears.isEmpty())
-    assertEquals(0, Rifts.atlasBonusPct(g.hero))
+    assertEquals(0, Rifts.masteryBonusPct(g.hero))
     g.closeRift(1, empower = true)
     assertEquals(setOf(1), g.hero.rift.empoweredClears)
-    assertEquals(setOf(1), g.hero.rift.atlasComplete)
-    assertEquals(Rifts.ATLAS_BONUS_PER_TIER, Rifts.atlasBonusPct(g.hero))
-    // An Empowered-only clear of Tier 2 ticks only its Empowered box.
+    assertEquals(setOf(1), g.hero.rift.ledgerComplete)
+    assertEquals(Rifts.MASTERY_BONUS_PER_TIER, Rifts.masteryBonusPct(g.hero))
+    // Session 20: an Empowered-only clear of Tier 2 ticks both of its boxes.
     g.closeRift(2, empower = true)
-    assertFalse(2 in g.hero.rift.standardClears)
+    assertTrue(2 in g.hero.rift.standardClears)
     assertTrue(2 in g.hero.rift.empoweredClears)
-    assertEquals(setOf(1), g.hero.rift.atlasComplete)
+    assertEquals(setOf(1, 2), g.hero.rift.ledgerComplete)
   }
 
   @Test fun atlasBonusIsTwoPercentPerFullyTickedTierAndCaps() {
     val h = crowned()
     fun with(std: Set<Int>, emp: Set<Int>) = h.copy(rift = RiftState(highestTier = 60, standardClears = std, empoweredClears = emp))
-    assertEquals(0, Rifts.atlasBonusPct(with(setOf(1, 2, 3), emptySet())))
-    assertEquals(6, Rifts.atlasBonusPct(with(setOf(1, 2, 3, 4), setOf(2, 3, 4, 9))))
-    assertEquals(1.06f, Rifts.atlasQuantity(with(setOf(1, 2, 3, 4), setOf(2, 3, 4, 9))), 1e-4f)
+    assertEquals(0, Rifts.masteryBonusPct(with(setOf(1, 2, 3), emptySet())))
+    assertEquals(6, Rifts.masteryBonusPct(with(setOf(1, 2, 3, 4), setOf(2, 3, 4, 9))))
+    assertEquals(1.06f, Rifts.masteryQuantity(with(setOf(1, 2, 3, 4), setOf(2, 3, 4, 9))), 1e-4f)
     val all = (1..59).toSet()
-    assertEquals(Rifts.ATLAS_BONUS_CAP, Rifts.atlasBonusPct(with(all, all)))
+    assertEquals(Rifts.MASTERY_BONUS_CAP, Rifts.masteryBonusPct(with(all, all)))
   }
 
   @Test fun atlasBoxesAndLastTierSurviveASaveAndOldSavesBackfill() {
     val h = crowned().copy(
-      rift = RiftState(highestTier = 14, completed = 30, lastTier = 6, standardClears = setOf(1, 2, 3, 5, 9, 10, 11), empoweredClears = setOf(2, 3, 13)),
+      rift = RiftState(highestTier = 14, completed = 30, lastTier = 6, standardClears = setOf(1, 2, 3, 5, 9, 10, 11, 13), empoweredClears = setOf(2, 3, 13)),
     )
     val back = SaveCodec.decode(SaveCodec.encode(h))!!
     assertEquals(h.rift, back.rift)
-    assertEquals("1-3.5.9-11", RiftState.encodeTiers(h.rift.standardClears))
+    assertEquals("1-3.5.9-11.13", RiftState.encodeTiers(h.rift.standardClears))
     // A Session 13/14 save ("highest,completed") had closed every tier below its record: Standard boxes ticked.
     val old = RiftState.decode("5,9")
     assertEquals(setOf(1, 2, 3, 4), old.standardClears)
