@@ -30,6 +30,7 @@ import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Waystone
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.MonsterRank
+import com.example.froddom.engine.Breakable
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.GameEvent
 import com.example.froddom.engine.LootDrop
@@ -58,6 +59,7 @@ enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTE
 private sealed interface ClickTarget {
   data class Foe(val enemy: Enemy) : ClickTarget
   data class Use(val npc: Npc) : ClickTarget
+  data class Smash(val crate: Breakable) : ClickTarget
   data class Loot(val drop: LootDrop) : ClickTarget
 }
 
@@ -445,10 +447,13 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
     val foe = g.enemies.filter { it.alive && !it.veiled && it.pos.dist(at) < it.type.radius + 0.55f }.minByOrNull { it.pos.dist(at) }
     val drop = g.drops.filter { it.item != null && g.lootVisible(it) && it.pos.dist(at) < 0.9f }.minByOrNull { it.pos.dist(at) }
     val npc = g.world.npcs.filter { it.pos.dist(at) < 1.3f }.minByOrNull { it.pos.dist(at) }
+    // Session 27: a crate or barrel (its art stands a little above its footing).
+    val crate = g.world.breakables.filter { !it.broken && (it.pos + Vec2(0f, -0.35f)).dist(at) < 0.75f }.minByOrNull { it.pos.dist(at) }
     clickTarget = when {
       foe != null -> ClickTarget.Foe(foe)
       drop != null -> ClickTarget.Loot(drop)
       npc != null -> ClickTarget.Use(npc)
+      crate != null -> ClickTarget.Smash(crate)
       else -> null
     }
     if (clickTarget == null) walkTo = at
@@ -500,6 +505,14 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
       is ClickTarget.Use -> when {
         (g.interaction() as? Interaction.WithNpc)?.npc == t.npc -> { cancelClickOrder(); interact(); Vec2.ZERO to false }
         else -> toward(t.npc.pos) to false
+      }
+      is ClickTarget.Smash -> {
+        val b = t.crate
+        when {
+          b.broken -> { cancelClickOrder(); Vec2.ZERO to false }
+          g.pos.dist(b.pos) <= (if (g.hero.heroClass.isCaster) GameEngine.CRATE_AIM_RANGE - 1f else CRATE_CLICK_REACH) -> Vec2.ZERO to true
+          else -> toward(b.pos) to false
+        }
       }
       null -> {
         val dest = walkTo
@@ -798,6 +811,7 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
   companion object {
     /** Session 24: how close a click-to-attack walks before swinging (melee: past the foe's body) or casting. */
     const val MELEE_CLICK_REACH = 1.15f
+    const val CRATE_CLICK_REACH = 1.6f
     const val CASTER_CLICK_REACH = 6.5f
     const val CLICK_ORDER_SECONDS = 6f
     const val TOAST_MS = 3200L

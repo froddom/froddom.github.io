@@ -6,6 +6,24 @@ internal data class SpriteFrameMeta(val width: Int, val height: Int, val anchorX
 
 internal object SpriteManifest {
   val frames: Map<String, SpriteFrameMeta> = mapOf(
+    "sprite_crypt_entrance" to SpriteFrameMeta(192, 182, 96.0f, 155.3f, 153),
+    "sprite_prop_rubble" to SpriteFrameMeta(128, 84, 64.0f, 67.3f, 65),
+    "sprite_prop_tombstone" to SpriteFrameMeta(94, 108, 47.1f, 98.0f, 96),
+    "sprite_prop_barrel" to SpriteFrameMeta(84, 109, 42.2f, 98.3f, 96),
+    "sprite_prop_crate" to SpriteFrameMeta(105, 103, 52.6f, 87.1f, 84),
+    "sprite_prop_barrel_broken" to SpriteFrameMeta(128, 97, 64.0f, 76.3f, 74),
+    "sprite_prop_crate_broken" to SpriteFrameMeta(128, 102, 63.8f, 84.7f, 82),
+    "sprite_prop_barrel_burst" to SpriteFrameMeta(120, 118, 60.1f, 83.9f, 81),
+    "sprite_prop_crate_burst" to SpriteFrameMeta(121, 117, 60.4f, 83.7f, 81),
+    "sprite_exit_stairs" to SpriteFrameMeta(185, 192, 92.4f, 156.2f, 154),
+    "sprite_rift_stone_dormant" to SpriteFrameMeta(129, 192, 64.7f, 176.8f, 174),
+    "sprite_rift_stone_active" to SpriteFrameMeta(129, 192, 64.7f, 176.6f, 174),
+    "sprite_shrine_haste" to SpriteFrameMeta(88, 127, 44.0f, 117.5f, 115),
+    "sprite_shrine_power" to SpriteFrameMeta(88, 127, 44.0f, 117.8f, 115),
+    "sprite_shrine_renewal" to SpriteFrameMeta(88, 128, 44.0f, 118.6f, 116),
+    "sprite_shrine_spent" to SpriteFrameMeta(88, 107, 43.9f, 98.0f, 95),
+    "sprite_sluice_gate_chained" to SpriteFrameMeta(158, 192, 79.2f, 184.4f, 182),
+    "sprite_sluice_gate_open" to SpriteFrameMeta(158, 192, 79.0f, 184.4f, 182),
     "sprite_abbot_hollowbone_idle" to SpriteFrameMeta(212, 234, 71.6f, 228.8f, 224),
     "sprite_abbot_hollowbone_action" to SpriteFrameMeta(256, 220, 71.6f, 214.5f, 210),
     "sprite_bristleboar_idle" to SpriteFrameMeta(156, 137, 87.6f, 132.7f, 129),
@@ -58,5 +76,6 @@ internal object SpriteManifest {
     "sprite_weasel_skirmisher_action" to SpriteFrameMeta(184, 162, 69.2f, 157.7f, 154),
     "sprite_weasel_skirmisher_run" to SpriteFrameMeta(192, 125, 68.0f, 120.9f, 117),
     "sprite_weasel_skirmisher_hurt" to SpriteFrameMeta(160, 154, 60.8f, 149.7f, 146),
+    "sprite_waystone_arch_empty" to SpriteFrameMeta(190, 192, 95.1f, 176.8f, 174),
   )
 }

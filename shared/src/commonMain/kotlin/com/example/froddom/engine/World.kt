@@ -169,8 +169,8 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * Foundry ([FOUNDRY_X], through a sluice-gate in the Abbot's hall) and King's Blighted Highroad
  * ([HIGHROAD_X], through a gate at the end of the Foundry).
  *
- * Landmarks, walls, rooms and creature camps are fixed. The forest scatter is seeded by [seed] and
- * never changes; the [ZoneDressing] (clusters, crates, chests, shrines, slag, elite camp sites) is
+ * Landmarks, walls and rooms are fixed, and so are the map's edge and the woods in sight of town (seeded by [seed]).
+ * Session 27: the [WildLayout] (path bends, groves, creature camps) and the [ZoneDressing] (clusters, crates, chests, shrines, slag, elite camp sites) is
  * seeded by [layoutSeed] and re-rolled by [redress] on every zone reset.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
@@ -218,7 +218,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val wardenHollow = Vec2(56f, 68f)
   /** The Fen is walled off from the upper Hollow by a thorn hedge, crossed only where the fen trail runs. */
   val fenHedgeY = 42f
-  val fenGap = 35.6f..40.4f
+  val fenGap: ClosedFloatingPointRange<Float> get() = layout.fenGap
 
   // ---- Sunken Abbey Crypts (crypt-local tile coordinates are offset by CRYPT_X) ----
   val cryptArrival = Vec2(CRYPT_X + 4.5f, 20f)
@@ -379,22 +379,14 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     )
   }
 
-  /** The dirt trail through the Hollow, for rendering and for keeping trees off it. */
-  val trail: List<Vec2> = listOf(
-    Vec2(14f, 20f), Vec2(22f, 20f), Vec2(29f, 20.5f), Vec2(36f, 17f), Vec2(43f, 20f),
-    Vec2(50f, 23f), Vec2(56f, 20f), Vec2(61f, 20f), Vec2(67f, 20f),
-  )
-
-  /** Session 8: the fen trail, from the boar wallow south through the hedge gap to Thornhide's hollow. */
-  val fenTrail: List<Vec2> = listOf(
-    Vec2(43f, 20f), Vec2(40.5f, 28f), Vec2(38f, 36f), Vec2(38f, 44f), Vec2(44f, 52f), Vec2(51f, 60f), Vec2(55f, 66f),
-  )
-
-  /** The old Watch road from the North Gate to the crypt door. */
-  val northRoad: List<Vec2> = listOf(
-    Vec2(12.5f, 12.5f), Vec2(12.3f, 9.5f), Vec2(12f, 6.5f), Vec2(19f, 4.8f), Vec2(29f, 5.6f), Vec2(39f, 4.6f),
-    Vec2(49f, 5.4f), Vec2(57f, 6.6f), Vec2(64f, 7.4f),
-  )
+  /**
+   * The dirt trail through the Hollow, the fen trail (from the trail's fork south through the hedge gap to Thornhide's
+   * hollow) and the old Watch road from the North Gate to the crypt door. Session 27: curves whose bends are
+   * re-rolled with the [layout]; trees and dressing keep off them.
+   */
+  val trail: List<Vec2> get() = layout.trail
+  val fenTrail: List<Vec2> get() = layout.fenTrail
+  val northRoad: List<Vec2> get() = layout.northRoad
 
   /**
    * Cobblestone spokes inside the town walls (polylines). Session 18: the one street runs from the east gate
@@ -662,14 +654,32 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Zone.KINGS_HIGHROAD to listOf(EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS, EnemyType.HEDGE_KNIGHT),
   ).flatMap { (zone, types) -> types.mapIndexed { i, t -> EliteSlot(zone, t, ELITE_OFFSETS[i]) } }
 
-  /** The obstacles that never move: the town, the thorn ring, pillars, furnaces, ruins and the forest scatter. */
+  /** The obstacles that never move: the town, the thorn ring, pillars, furnaces, ruins, the map's edge and the woods in sight of town. */
   val fixedObstacles: List<Obstacle> = buildObstacles(Random(seed))
 
-  // ---- The seeded dressing (Session 4) ----
+  // ---- The seeded layout (Session 27) and dressing (Session 4) ----
+  /** The creature camps that may move: neighbours in [spawns] that share a zone, by spawn index. Named foes and bosses stay put. */
+  private val camps: List<List<Int>> = buildList {
+    val left = spawns.indices.filter { !spawns[it].type.isBoss && !spawns[it].type.alwaysNamed }.toMutableList()
+    while (left.isNotEmpty()) {
+      val camp = mutableListOf(left.removeAt(0))
+      do {
+        val more = left.filter { i -> camp.any { spawns[it].pos.dist(spawns[i].pos) < CAMP_REACH && zoneAt(spawns[it].pos) == zoneAt(spawns[i].pos) } }
+        camp += more
+        left -= more.toSet()
+      } while (more.isNotEmpty())
+      add(camp)
+    }
+  }
+  var layout: WildLayout = rollLayout(layoutSeed, null, null)
+    private set
+  /** Where spawn [i] lives under the current layout. */
+  fun spawnHome(i: Int): Vec2 = layout.homes[i]
+
   var dressing: ZoneDressing = generateDressing(layoutSeed)
     private set
   /** Fixed obstacles plus the dressing's clusters. */
-  var obstacles: List<Obstacle> = fixedObstacles + dressing.obstacles
+  var obstacles: List<Obstacle> = fixedObstacles + layout.forest + dressing.obstacles
     private set
   /** Fixed NPCs plus the dressing's treasure chests and Combat Shrines (and any open Town Portals). */
   var npcs: List<Npc> = fixedNpcs + dressingNpcs(dressing)
@@ -679,20 +689,22 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Treasure chest positions (their NPCs' ids are their indices). */
   val chests: List<Vec2> get() = dressing.chests
 
-  /** Re-rolls every wild zone's dressing from [layoutSeed]. Landmarks, walls and creature camps stay put. */
+  /** Re-rolls every wild zone's paths, woods, camps and dressing from [layoutSeed]. Landmarks and walls stay put. */
   fun redress(layoutSeed: Long) {
+    layout = rollLayout(layoutSeed, null, null)
     dressing = generateDressing(layoutSeed)
-    obstacles = fixedObstacles + dressing.obstacles
+    obstacles = fixedObstacles + layout.forest + dressing.obstacles
     rebuildNpcs()
   }
 
   /**
-   * Session 9 "Reset Region": re-rolls only [zone]'s dressing from [layoutSeed] and keeps every other
+   * Session 9 "Reset Region": re-rolls only [zone]'s layout and dressing from [layoutSeed] and keeps every other
    * zone's (including which of its crates are broken). Chest and shrine ids are list indices, so the
    * result maps each kept chest / shrine's old id to its new one, for the engine's opened / used sets.
    */
   fun redressZone(zone: Zone, layoutSeed: Long): RedressResult {
-    require(zone in ZoneDressing.ZONES) { "$zone is not a dressed zone" }
+    require(zone in ZoneDressing.LAYOUT_ZONES) { "$zone is not a dressed zone" }
+    layout = rollLayout(layoutSeed, zone, layout)
     val old = dressing
     val fresh = generateDressing(layoutSeed, only = zone)
     fun kept(p: Vec2) = zoneAt(p) != zone
@@ -705,7 +717,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     old.shrines.forEachIndexed { i, s -> if (kept(s.second)) { shrineIds[i] = shrines.size; shrines += s } }
     shrines += fresh.shrines
     val breakables = (old.breakables.filter { it.zone != zone } + fresh.breakables).mapIndexed { i, b ->
-      Breakable(i, b.pos, b.kind, b.zone).also { it.broken = b.broken }
+      Breakable(i, b.pos, b.kind, b.zone).also { it.broken = b.broken; it.brokenAt = b.brokenAt }
     }
     dressing = ZoneDressing(
       layoutSeed,
@@ -716,7 +728,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       old.slagPools.filter { kept(it.pos) } + fresh.slagPools,
       old.eliteSites + fresh.eliteSites,
     )
-    obstacles = fixedObstacles + dressing.obstacles
+    obstacles = fixedObstacles + layout.forest + dressing.obstacles
     rebuildNpcs()
     return RedressResult(chestIds, shrineIds)
   }
@@ -923,6 +935,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     val slagPools: Int = 0,
     /** Where the zone is entered: the elite camp keeps its distance from here. */
     val entrance: Vec2,
+    /** Session 27: the Abbey Causeway only gets clusters, crates and barrels: no elite camp, chests or shrine. */
+    val lootSites: Boolean = true,
   )
 
   /** Rooms shrunk by a tile, as sampling areas. */
@@ -973,7 +987,117 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
         listOf(ObstacleKind.HEDGE, ObstacleKind.BROKEN_COLUMN, ObstacleKind.RUBBLE), clusters = 8, breakables = 10, chests = 3,
         entrance = highroadArrival,
       ),
+      // Session 27: last, so the older zones' streams are unchanged.
+      Recipe(
+        Zone.ABBEY_CAUSEWAY, interiors(causewayRooms, CAUSEWAY_X, listOf(0, 2, 3, 5, 7)),
+        listOf(
+          listOf(causewayExit, causewayArrival, cw(18f, 20f), cw(31f, 20f), cw(42f, 20f), postern),
+          listOf(causewayArrival, waystoneArrival(Waystone.ABBEY_CAUSEWAY)),
+          listOf(cw(31f, 5f), cw(31f, 20f), cw(31f, 35f), cw(31f, 44f)),
+        ),
+        listOf(ObstacleKind.RUBBLE, ObstacleKind.BUSH, ObstacleKind.GRAVESTONE), clusters = 6, breakables = 8, chests = 0,
+        entrance = causewayArrival, lootSites = false,
+      ),
     )
+
+  /**
+   * Session 27: rolls [only] (or every wild zone)'s layout from [layoutSeed], keeping the rest of [old]. The paths come
+   * first, then the camps, then the woods, which keep clear of both.
+   */
+  private fun rollLayout(layoutSeed: Long, only: Zone?, old: WildLayout?): WildLayout {
+    val rnd = Random(layoutSeed * 6007L + 4421L)
+    val briar = only == null || only == Zone.BRIAR_HOLLOW || old == null
+    val paths = if (briar) WildPaths.roll(rnd) else WildPaths(old!!.trail, old.fenTrail, old.northRoad, old.fenGap)
+    val homes = (old?.homes ?: spawns.map { it.pos }).toMutableList()
+    val settled = mutableListOf<Vec2>()
+    for (camp in camps) {
+      val zone = zoneAt(spawns[camp.first()].pos)
+      if (only != null && zone != only) continue
+      val spots = placeCamp(camp, zone, rnd, settled)
+      camp.forEachIndexed { k, i -> homes[i] = spots[k] }
+      settled += spots
+    }
+    val forest = if (briar) growForest(rnd, paths, homes) else old!!.forest
+    return WildLayout(paths.trail, paths.fenTrail, paths.northRoad, paths.fenGap, forest, homes)
+  }
+
+  /** A new stand for a [camp], turned about its middle: up to 6 tiles off in the Hollow, anywhere in its own room elsewhere. */
+  private fun placeCamp(camp: List<Int>, zone: Zone, rnd: Random, settled: List<Vec2>): List<Vec2> {
+    val base = camp.map { spawns[it].pos }
+    val mid = base.fold(Vec2.ZERO) { a, b -> a + b } * (1f / base.size)
+    val room = if (zone == Zone.BRIAR_HOLLOW) null
+      else dungeonRooms.firstOrNull { r -> base.all { it.x >= r[0] && it.x < r[2] && it.y >= r[1] && it.y < r[3] } } ?: return base
+    val arrivals = fixedNpcs.map { it.pos } + Waystone.entries.map { waystoneArrival(it) } +
+      listOf(cryptArrival, foundryArrival, highroadArrival, causewayArrival)
+    // Never closer to a door, portal or arrival point than 8 tiles, or than it stood by hand.
+    val distances = arrivals.map { a -> a to minOf(8f, base.minOf { it.dist(a) }) }
+    fun fits(p: Vec2, rad: Float): Boolean {
+      if (distances.any { (a, d) -> p.dist(a) < d }) return false
+      if (fixedObstacles.any { it.pos.dist(p) < it.radius + rad + 0.3f }) return false
+      if (settled.any { it.dist(p) < 4f }) return false
+      if (room != null) return p.x - rad > room[0] + 0.5f && p.x + rad < room[2] - 0.5f && p.y - rad > room[1] + 0.5f && p.y + rad < room[3] - 0.5f
+      return p.x > 29f && p.x < BRIAR_WIDTH - 4f && p.y > 4f && p.y < height - 4f && abs(p.y - fenHedgeY) > 2.2f &&
+        (p.y < fenHedgeY) == (mid.y < fenHedgeY) && p.dist(bossArena) > bossArenaRadius + 2f && p.dist(wardenHollow) > 7.5f
+    }
+    repeat(80) {
+      val c = if (room == null) mid + Vec2.fromAngle(rnd.nextFloat() * 6.2832f, 1.5f + rnd.nextFloat() * 4.5f)
+        else Vec2(room[0] + rnd.nextFloat() * (room[2] - room[0]), room[1] + rnd.nextFloat() * (room[3] - room[1]))
+      val turn = rnd.nextFloat() * 6.2832f
+      val spots = base.map { b -> (b - mid).let { if (it.length < 0.01f) c else c + Vec2.fromAngle(it.angle + turn, it.length) } }
+      if (spots.indices.all { fits(spots[it], spawns[camp[it]].type.radius) }) return spots
+    }
+    return base
+  }
+
+  /** The Hollow's woods beyond sight of town: dense groves, open glades, the fen hedge, all clear of paths, camps and landmarks. */
+  private fun growForest(rnd: Random, paths: WildPaths, homes: List<Vec2>): List<Obstacle> {
+    val out = mutableListOf<Obstacle>()
+    // The Bogwater Fen's thorn hedge, open only where the fen trail crosses it.
+    var hx = 1.5f
+    while (hx < BRIAR_WIDTH - 1.5f) {
+      if (hx !in paths.fenGap) out += Obstacle(Vec2(hx, fenHedgeY + (if ((hx * 3).toInt() % 2 == 0) 0.25f else -0.25f)), 0.72f, ObstacleKind.THORNS, (hx * 7).toInt() % 3)
+      hx += 1.25f
+    }
+    fun spots(n: Int) = List(n) { Vec2(rnd.nextFloat() * BRIAR_WIDTH, rnd.nextFloat() * height) to 3.5f + rnd.nextFloat() * 3.5f }
+    val groves = spots(11)
+    val glades = spots(7)
+    val near = fixedObstacles.filter { it.pos.x < BRIAR_WIDTH }
+    val camped = homes.filter { it.x < BRIAR_WIDTH }
+    repeat(1700) {
+      val p = Vec2(2f + rnd.nextFloat() * (BRIAR_WIDTH - 4.5f), 3f + rnd.nextFloat() * (height - 6f))
+      val odds = when {
+        groves.any { it.first.dist(p) < it.second } -> 1f
+        glades.any { it.first.dist(p) < it.second } -> 0.06f
+        else -> 0.42f
+      }
+      val kept = rnd.nextFloat() < odds
+      val r = 0.45f + rnd.nextFloat() * 0.35f
+      val roll = rnd.nextInt(10)
+      val variant = rnd.nextInt(3)
+      if (!kept || (p.x < WildPaths.HOME_X && p.y < WildPaths.HOME_Y) || !openWoodland(p, paths)) return@repeat
+      if (camped.any { it.dist(p) < 3.2f }) return@repeat
+      // A hero's width between any two trunks, so no grove can wall anything in.
+      if (near.any { it.pos.dist(p) < it.radius + r + 1f } || out.any { it.pos.dist(p) < it.radius + r + 1f }) return@repeat
+      out += tree(p, r, roll, variant)
+    }
+    return out
+  }
+
+  /** May the forest grow at [p]: off the paths, the fen hedge, Thornhide's hollow, the thorn ring and every landmark? */
+  private fun openWoodland(p: Vec2, paths: WildPaths): Boolean =
+    p.dist(wardenHollow) >= 6.4f && abs(p.y - fenHedgeY) >= 1.6f && p.dist(bossArena) >= bossArenaRadius + 1.6f && p.dist(cryptDoor) >= 4.5f &&
+      fixedNpcs.none { it.pos.dist(p) < 2.6f } &&
+      distToPath(p, paths.trail) >= 2.6f && distToPath(p, paths.northRoad) >= 2.2f && distToPath(p, paths.fenTrail) >= 2.4f
+
+  private fun tree(p: Vec2, r: Float, roll: Int, variant: Int): Obstacle {
+    val kind = when (roll) {
+      in 0..4 -> ObstacleKind.TREE
+      in 5..7 -> ObstacleKind.PINE
+      8 -> ObstacleKind.ROCK
+      else -> ObstacleKind.BUSH
+    }
+    return Obstacle(p, if (kind == ObstacleKind.BUSH) r * 0.8f else r, kind, variant)
+  }
 
   private fun generateDressing(layoutSeed: Long, only: Zone? = null): ZoneDressing {
     val rnd = Random(layoutSeed * 7919L + 104729L)
@@ -1007,7 +1131,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
         }
         if (r.keepClear.any { distToPath(p, it) < rad + routeGap }) return false
         if (landmarks.any { it.dist(p) < 3.6f + rad }) return false
-        if (spawns.any { it.pos.dist(p) < spawnGap + rad }) return false
+        if (layout.homes.any { it.dist(p) < spawnGap + rad }) return false
+        if (layout.forest.any { it.pos.dist(p) < it.radius + rad + 0.5f }) return false
         if (fixedObstacles.any { it.pos.dist(p) < it.radius + rad + 0.5f }) return false
         if (placed.any { it.first.dist(p) < it.second + rad + 0.6f }) return false
         return true
@@ -1026,12 +1151,12 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       // Kept out of aggro range of every arrival point (entrance, waystone, lair portal), so a warp
       // never drops the hero into a champion pack.
       fun clearOfArrivals(p: Vec2, d: Float) = p.dist(r.entrance) > d && arrivals.all { it.dist(p) > d }
-      val site = place(1.6f, 500) { free(it, 1.6f, routeGap = 0.6f, spawnGap = 4.0f) && clearOfArrivals(it, 12f) }
+      val site = if (!r.lootSites) null else place(1.6f, 500) { free(it, 1.6f, routeGap = 0.6f, spawnGap = 4.0f) && clearOfArrivals(it, 12f) }
         ?: place(1.2f, 500) { free(it, 1.2f, routeGap = 0.3f, spawnGap = 3.0f) && clearOfArrivals(it, 9f) }
         ?: place(0.8f, 1500) { free(it, 0.8f, routeGap = 0f, spawnGap = 2.0f) && clearOfArrivals(it, 9f) }
         ?: place(0.8f, 800) { free(it, 0.8f, routeGap = 0f, spawnGap = 2.0f) }
         ?: r.areas.first().let { Vec2((it.left + it.right) / 2f, (it.top + it.bottom) / 2f) }
-      elites[r.zone] = site
+      if (site != null) elites[r.zone] = site
       // Obstacle clusters: 3–5 pieces scattered around a centre.
       repeat(r.clusters) {
         val c = place(1.6f) ?: return@repeat
@@ -1068,7 +1193,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
         }
       }
       repeat(r.chests) { place(0.6f)?.let { chests += it } }
-      place(0.6f)?.let { shrines += ShrineKind.entries[rnd.nextInt(ShrineKind.entries.size)] to it }
+      if (r.lootSites) place(0.6f)?.let { shrines += ShrineKind.entries[rnd.nextInt(ShrineKind.entries.size)] to it }
       repeat(r.slagPools) {
         val rad = 0.7f + rnd.nextFloat() * 0.5f
         place(rad) { free(it, rad, routeGap = 0.9f, spawnGap = 1.2f) }?.let { slag += SlagPool(it, rad) }
@@ -1120,12 +1245,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     }
     for (p in listOf(hr(35f, 14f), hr(40f, 26.5f), hr(44f, 14.5f))) out += Obstacle(p, 0.6f, ObstacleKind.HEDGE, 1)
     // ---- Session 8 wings ----
-    // The Bogwater Fen's thorn hedge, open only where the fen trail crosses it, and Thornhide's hollow.
-    var hx = 1.5f
-    while (hx < BRIAR_WIDTH - 1.5f) {
-      if (hx !in fenGap) out += Obstacle(Vec2(hx, fenHedgeY + (if ((hx * 3).toInt() % 2 == 0) 0.25f else -0.25f)), 0.72f, ObstacleKind.THORNS, (hx * 7).toInt() % 3)
-      hx += 1.25f
-    }
+    // Thornhide's hollow (the fen hedge grows with the layout).
     for (i in 0 until 14) {
       val a = i / 14f * 2f * PI.toFloat()
       if (abs(a - 3.75f) < 0.55f) continue // open to the north-west, where the fen trail arrives
@@ -1158,7 +1278,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     for (p in corners) out += Obstacle(Vec2(worksX + p.x, p.y), 0.7f, ObstacleKind.FURNACE)
     val courtX = lair(Lair.INQUISITORS_COURT).originX
     for ((i, p) in corners.withIndex()) out += Obstacle(Vec2(courtX + p.x, p.y), 0.55f, ObstacleKind.BROKEN_COLUMN, i % 3)
-    // ---- Forest scatter (overworld only) ----
+    // ---- The overworld's edge, and the woods in sight of town (Session 27: the rest grows with the layout) ----
+    val paths = WildPaths.roll(Random(0))
     var tries = 0
     while (tries++ < 5200) {
       val p = Vec2(rnd.nextFloat() * BRIAR_WIDTH, rnd.nextFloat() * height)
@@ -1166,25 +1287,15 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       val inHubYard = p.x in (hub.left - 1.5f)..(hub.right + 2.5f) && p.y in (hub.top - 1.5f)..(hub.bottom + 1.5f)
       if (inHubYard) continue
       if (!edge) {
-        if (distToPath(p, trail) < 2.6f || distToPath(p, northRoad) < 2.2f || distToPath(p, fenTrail) < 2.4f) continue
-        if (p.dist(wardenHollow) < 6.4f || abs(p.y - fenHedgeY) < 1.6f) continue
-        if (p.dist(bossArena) < bossArenaRadius + 1.6f) continue
-        if (p.dist(cryptDoor) < 4.5f) continue
+        if (p.x >= WildPaths.HOME_X || p.y >= WildPaths.HOME_Y) continue
+        if (rnd.nextFloat() > 0.16f || !openWoodland(p, paths)) continue
         if (spawns.any { it.pos.dist(p) < 3.2f }) continue
-        if (fixedNpcs.any { it.pos.dist(p) < 2.6f }) continue
-        if (rnd.nextFloat() > 0.16f) continue
       } else if (p.y < 2.5f && p.x in (cryptDoor.x - 3f)..(cryptDoor.x + 3f)) {
         continue // keep the crypt door's backdrop clear
       }
       val r = if (edge) 0.9f else 0.45f + rnd.nextFloat() * 0.35f
       if (out.any { it.pos.dist(p) < it.radius + r + 0.5f }) continue
-      val kind = when (rnd.nextInt(10)) {
-        in 0..4 -> ObstacleKind.TREE
-        in 5..7 -> ObstacleKind.PINE
-        8 -> ObstacleKind.ROCK
-        else -> ObstacleKind.BUSH
-      }
-      out += Obstacle(p, if (kind == ObstacleKind.BUSH) r * 0.8f else r, kind, rnd.nextInt(3))
+      out += tree(p, r, rnd.nextInt(10), rnd.nextInt(3))
     }
     return out
   }
@@ -1213,6 +1324,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     /** Session 8: world height, doubled from 40 for the southern wings. */
     const val WORLD_H = 80f
 
+    /** Session 27: spawns this close together (tiles) are one camp and move together. */
+    private const val CAMP_REACH = 4.5f
     private val ELITE_OFFSETS = listOf(Vec2(0f, 0f), Vec2(1.3f, 0.9f), Vec2(-1.3f, 0.9f))
   }
 }

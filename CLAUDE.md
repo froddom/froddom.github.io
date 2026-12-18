@@ -78,6 +78,9 @@ build-time **`v0.25 · <git hash>`** label in the title screen's top-left corner
 Session 26 (`Session26Test`) gave the Paladin, Warlock and Guardian **4-frame sheets** like the Weasel's, split portal art into
 **three tiers** (Waystone monolith / carved stone arch / freestanding vortex) and added procedural polish: sepia contact shadows,
 stride lean, fireflies and dust, lantern halos, strike arcs, a micro screen-shake and loot pillars.
+Session 27 (`Session27Test`) replaced the last geometric props with hand-inked sprites (stairs, crypt doors, sluice-gate, Rift Stone,
+shrines, rubble, tombstones, crates and barrels with splinter bursts), gave every creature a sprite in every pose, made crate
+smashing generous, drew the paths seamlessly and lays the wilds out anew on every trip out of town.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -91,7 +94,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 378 of them)
+  `shared/src/androidHostTest/kotlin`, 389 of them)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution`, then syncs
   `shared/build/dist/wasmJs/productionExecutable` minus the source map into `docs/`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -769,7 +772,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   the slicer, add a `SpriteId` (with `heightTiles`, the idle body height in tiles) and map it in `SpriteId.of`.
 - Sprites exist for the 4 heroes (4 frames each since Session 26), Elder / Quartermaster / Garrick, the campfire / stash chest / waystone props, the 4 bosses, Thornrat, Bristleboar, Rat-Knight,
   Candle-Wraith, Gargoyle, Rat-Sapper and Cinder-Elemental. The Spittoad, Brass Automaton, Hedge-Knight,
-  Owl-Magus and Dread Badger (and anything whose drawable is missing or not yet loaded) fall back to vector art.
+  Owl-Magus and Dread Badger have no sheet: since Session 27 they wear a recoloured kin sprite (`CreatureArt`). No creature has vector art.
 - `SpriteBank.load` decodes every frame (`Res.readBytes("drawable/<name>.webp").decodeToImageBitmap()`) off the main thread at ViewModel start; `drawSprite` returns false (caller
   draws vector) until then. Menus use `SpriteFigure` (title slots, creation cards, Hero Sheet, NPC dialog
   portraits, HUD portrait via `Portrait`).
@@ -828,6 +831,31 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   `WasmIrFileMetadata.fromByteArray`). `shared/build.gradle.kts` deletes the old klib and `build/kotlin/compileKotlinWasmJs` before
   each compile and `gradle.properties` turns Wasm / JS-klib incremental compilation off. Drop both once on Kotlin 2.4+.
 - If you change balance numbers, there is nothing to mirror any more: the web runs the same Kotlin.
+
+## Session 27: world-prop sprites, crate cleave, seamless paths, varied layouts (`Session27Test`)
+- **Props**: `PROP_SHEETS` in `tools/slice_sprites.py` (grid cells, one scale per sheet, lossy q85, interior magenta keyed) → 19
+  single-frame `SpriteId`s, drawn by `ui/PropArt.kt` on `shadow()` contact shadows. A sealed `LAIR_PORTAL` / `LAIR_EXIT` is the empty
+  arch. The Rift Stone is lit while `Rifts.unlocked` (a Rift is only open while the hero is inside it). Gems: Haste cyan, Smiting crimson,
+  Fortune emerald, spent grey (`SpriteId.shrine`). `Breakable.brokenAt` plays `_burst` for 0.25 s, then the `_broken` heap stays (not solid).
+  The Highroad gate is still vector art. `sprite_rat_sapper` is worn by the Clockwork Rat-Sapper and Overseer Cogsworth.
+- **Abbot flicker**: one failed `_idle.webp` request was swallowed for good, so idle poses drew vector art and action poses the sprite
+  (reproduced on v0.26 by aborting that request). `SpriteBank.load` now retries missing frames (7 tries, doubling waits), `frameFor`
+  stands in any loaded frame of the same sprite, and `CreatureArt.of(type)` covers every `EnemyType` (a new creature needs `artOf` or
+  a look there). Before anything has loaded, a creature is a soft dark shade.
+- **Crate cleave**: `GameEngine.smash(center, radius)` is a full circle reaching `BREAK_REACH` 0.8 past the skill's radius, in line of
+  sight. Every basic attack, blast, ward / hex tick, lance, dash and projectile impact uses it. A Void Bolt with no foe in reach
+  aims at a crate within `CRATE_AIM_RANGE` 6. Desktop: click a crate (`ClickTarget.Smash`) to walk up and break it.
+- **Paths**: `WildPaths` rolls bends between fixed ends and smooths them (Catmull-Rom), for collision and drawing alike. `drawTrail` paints
+  each `TrailLayers` layer for all paths before the next. Pebbles and tufts (`drawPathTrim`) are laid once per layout and drawn in
+  batched `drawPoints` (one call each cost 20 fps on SwiftShader).
+- **`WildLayout`** (`World.layout`, rolled by `redress` / `redressZone` on its own stream): paths, fen-hedge gap, groves and glades
+  (`forest`) and `homes` (one per `spawns` entry: camps within `CAMP_REACH` move together; bosses, Wardens and Vesper never move). Use
+  `World.spawnHome(i)`, not `spawns[i].pos`. `ZoneDressing.LAYOUT_ZONES` adds the Abbey Causeway (clusters, crates, camps; no chests).
+  Nothing inside `WildPaths.HOME_X/HOME_Y` (in view from the square) changes.
+- **Every trip**: areas walked (`GameEngine.trodden`) are re-laid once the hero is back in the square (`freshenWilds` / `relay`). Progress
+  stays: the slain stay slain, wounds stay, the same number of chests, shrines and crates stay used, floor loot stays. Reset Region and
+  campfire rests re-roll everything. `assertReachable` (`Reachability.kt`) flood-fills 24 seeds to each Warden, lair door and gate.
+- `window.froddom.state()` also lists `crates`.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

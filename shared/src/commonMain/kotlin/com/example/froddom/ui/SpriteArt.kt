@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -25,12 +26,14 @@ import androidx.compose.ui.unit.IntSize
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.NpcKind
+import com.example.froddom.engine.ShrineKind
 import com.example.froddom.engine.SpriteAnimation
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpriteMotion
 import com.example.froddom.engine.SpritePose
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.example.froddom.resources.Res
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -70,6 +73,27 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   STONE_PORTAL("sprite_waystone_portal", 2.45f, single = true),
   /** ... and the smaller freestanding vortex of the temporary ones (a slain boss's Town Portal, a Rift's exits). */
   TOWN_PORTAL("sprite_town_portal", 1.85f, single = true),
+  // Session 27 world props, one frame each. Frames of one sheet share its scale, so each pair's heights keep the sheet's ratio.
+  EXIT_STAIRS("sprite_exit_stairs", 2.35f, single = true),
+  CRYPT_ENTRANCE("sprite_crypt_entrance", 3.0f, single = true),
+  /** The stone arch of a sealed lair portal: the same size as [STONE_PORTAL], with nothing in it. */
+  WAYSTONE_ARCH_EMPTY("sprite_waystone_arch_empty", 2.45f, single = true),
+  RIFT_STONE_DORMANT("sprite_rift_stone_dormant", 2.6f, single = true),
+  RIFT_STONE_ACTIVE("sprite_rift_stone_active", 2.6f, single = true),
+  SLUICE_GATE_CHAINED("sprite_sluice_gate_chained", 3.1f, single = true),
+  SLUICE_GATE_OPEN("sprite_sluice_gate_open", 3.1f, single = true),
+  RUBBLE("sprite_prop_rubble", 0.72f, single = true),
+  TOMBSTONE("sprite_prop_tombstone", 0.95f, single = true),
+  BARREL("sprite_prop_barrel", 0.98f, single = true),
+  BARREL_BURST("sprite_prop_barrel_burst", 0.85f, single = true),
+  BARREL_BROKEN("sprite_prop_barrel_broken", 0.72f, single = true),
+  CRATE("sprite_prop_crate", 0.86f, single = true),
+  CRATE_BURST("sprite_prop_crate_burst", 0.85f, single = true),
+  CRATE_BROKEN("sprite_prop_crate_broken", 0.7f, single = true),
+  SHRINE_HASTE("sprite_shrine_haste", 1.95f, single = true),
+  SHRINE_POWER("sprite_shrine_power", 1.95f, single = true),
+  SHRINE_RENEWAL("sprite_shrine_renewal", 1.95f, single = true),
+  SHRINE_SPENT("sprite_shrine_spent", 1.61f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -88,20 +112,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       HeroClass.WEASEL_SKIRMISHER -> WEASEL_SKIRMISHER
     }
 
-    /** The creatures that have sheets; the rest (toad, automaton, hedge-knight, owl, dread badger) stay vector. */
-    fun of(t: EnemyType): SpriteId? = when (t) {
-      EnemyType.BRIAR_RAT -> THORNRAT
-      EnemyType.BRIAR_BOAR -> BRISTLEBOAR
-      EnemyType.GRIMFANG -> GRIMFANG
-      EnemyType.ABBEY_RAT_KNIGHT -> RAT_KNIGHT
-      EnemyType.CANDLE_WRAITH -> CANDLE_WRAITH
-      EnemyType.STONE_GARGOYLE -> STONE_GARGOYLE
-      EnemyType.ABBOT_HOLLOWBONE -> ABBOT_HOLLOWBONE
-      EnemyType.CLOCKWORK_SAPPER -> RAT_SAPPER
-      EnemyType.CINDER_ELEMENTAL -> CINDER_ELEMENTAL
-      EnemyType.FOREMAN_IRONWHISKER -> FOREMAN_IRONWHISKER
-      EnemyType.INQUISITOR_VANE -> INQUISITOR_VANE
-      else -> null
+    /** Session 27: each Combat Shrine's gem: cyan for Haste, crimson for Smiting, emerald for Fortune; grey once spent. */
+    fun shrine(k: ShrineKind, active: Boolean): SpriteId = if (!active) SHRINE_SPENT else when (k) {
+      ShrineKind.HASTE -> SHRINE_HASTE
+      ShrineKind.SMITING -> SHRINE_POWER
+      ShrineKind.FORTUNE -> SHRINE_RENEWAL
     }
 
     fun of(k: NpcKind): SpriteId? = when (k) {
@@ -122,8 +137,52 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
 }
 
 /**
+ * Session 27: the hand-inked art every creature wears. [tint] and [size] dress a sheet up as a creature that has none of
+ * its own, so no creature ever falls back to vector art.
+ */
+class CreatureLook(val sprite: SpriteId, val tint: ColorFilter? = null, val size: Float = 1f)
+
+object CreatureArt {
+  /** Recolours by luminance [keep]ing that share of the paint's own hue, then scaling each channel. */
+  private fun dye(r: Float, g: Float, b: Float, keep: Float): ColorFilter {
+    val k = 1f - keep
+    fun row(m: Float, own: Int) = FloatArray(5) { i -> if (i > 2) 0f else m * (k * LUMA[i] + (if (i == own) keep else 0f)) }
+    return ColorFilter.colorMatrix(ColorMatrix(row(r, 0) + row(g, 1) + row(b, 2) + floatArrayOf(0f, 0f, 0f, 1f, 0f)))
+  }
+  private val LUMA = floatArrayOf(0.3f, 0.59f, 0.11f)
+
+  // A bog-green spitter, a brass statue, a knight grown over with blighted hedge, a dusk-feathered magus, a black-furred brute.
+  private val Spittoad = CreatureLook(SpriteId.THORNRAT, dye(0.9f, 1.2f, 0.55f, 0.4f), 1.05f)
+  private val Automaton = CreatureLook(SpriteId.STONE_GARGOYLE, dye(1.75f, 1.2f, 0.5f, 0.2f), 1.1f)
+  private val HedgeKnight = CreatureLook(SpriteId.RAT_KNIGHT, dye(0.85f, 1.2f, 0.75f, 0.35f), 1.15f)
+  private val OwlMagus = CreatureLook(SpriteId.INQUISITOR_VANE, dye(0.8f, 1.15f, 1.6f, 0.3f), 0.64f)
+  private val DreadBadger = CreatureLook(SpriteId.BRISTLEBOAR, dye(0.85f, 0.7f, 1.05f, 0.35f), 1.25f)
+  private val own = SpriteId.entries.associateWith { CreatureLook(it) }
+
+  fun of(t: EnemyType): CreatureLook = when (t.art) {
+    EnemyType.BRIAR_RAT -> own.getValue(SpriteId.THORNRAT)
+    EnemyType.BRIAR_TOAD -> Spittoad
+    EnemyType.BRIAR_BOAR -> own.getValue(SpriteId.BRISTLEBOAR)
+    EnemyType.GRIMFANG -> own.getValue(SpriteId.GRIMFANG)
+    EnemyType.ABBEY_RAT_KNIGHT -> own.getValue(SpriteId.RAT_KNIGHT)
+    EnemyType.CANDLE_WRAITH -> own.getValue(SpriteId.CANDLE_WRAITH)
+    EnemyType.STONE_GARGOYLE -> own.getValue(SpriteId.STONE_GARGOYLE)
+    EnemyType.ABBOT_HOLLOWBONE -> own.getValue(SpriteId.ABBOT_HOLLOWBONE)
+    EnemyType.CLOCKWORK_SAPPER -> own.getValue(SpriteId.RAT_SAPPER)
+    EnemyType.CINDER_ELEMENTAL -> own.getValue(SpriteId.CINDER_ELEMENTAL)
+    EnemyType.BRASS_AUTOMATON -> Automaton
+    EnemyType.FOREMAN_IRONWHISKER -> own.getValue(SpriteId.FOREMAN_IRONWHISKER)
+    EnemyType.HEDGE_KNIGHT -> HedgeKnight
+    EnemyType.OWL_MAGUS -> OwlMagus
+    EnemyType.DREAD_BADGER -> DreadBadger
+    EnemyType.INQUISITOR_VANE -> own.getValue(SpriteId.INQUISITOR_VANE)
+    else -> error("$t has no art: give it an artOf or a look") // CreatureArt covers every EnemyType.art (Session27Test)
+  }
+}
+
+/**
  * Decoded sprite frames, loaded once off the main thread ([load]). Until they arrive (or if a drawable
- * is missing) every draw call reports false and the caller falls back to its vector art. [images] is
+ * is missing) every draw call reports false and the caller falls back to its vector art (creatures: a shade). [images] is
  * Compose state, so canvases and portraits redraw when the bank fills.
  */
 object SpriteBank {
@@ -132,20 +191,32 @@ object SpriteBank {
 
   /**
    * Session 24: decodes every frame from the shared Compose resources (`composeResources/drawable/<name>.webp`), the same
-   * bytes on Android and on the web. A frame that fails to load is skipped (its creature draws as vector art).
+   * bytes on Android and on the web. Session 27: a frame that fails (one dropped request among the web's 71) is fetched
+   * again, after a longer wait each time. Losing it for good used to leave the Abbot without his idle frame, flickering
+   * between his action sprite and the vector art.
    */
-  @OptIn(ExperimentalResourceApi::class)
   suspend fun load() {
     if (images.isNotEmpty()) return
-    val loaded = withContext(Dispatchers.Default) {
-      SpriteManifest.frames.keys.mapNotNull { name ->
-        runCatching { Res.readBytes("drawable/$name.webp").decodeToImageBitmap() }.getOrNull()?.let { name to it }
-      }.toMap()
+    for (attempt in 0 until LOAD_ATTEMPTS) {
+      val missing = SpriteManifest.frames.keys - images.keys
+      if (missing.isEmpty()) return
+      if (attempt > 0) delay(500L shl (attempt - 1))
+      val loaded = withContext(Dispatchers.Default) { missing.mapNotNull { name -> decode(name)?.let { name to it } } }
+      images = images + loaded
     }
-    images = loaded
   }
 
-  fun has(id: SpriteId): Boolean = images.containsKey(id.frameName(SpritePose.IDLE))
+  @OptIn(ExperimentalResourceApi::class)
+  private suspend fun decode(name: String): ImageBitmap? =
+    runCatching { Res.readBytes("drawable/$name.webp").decodeToImageBitmap() }.getOrNull()
+
+  private const val LOAD_ATTEMPTS = 7
+
+  /** Session 27: the loaded frame nearest to [id]'s [pose]: its own, else the idle one, else any other of the same sprite. */
+  fun frameFor(id: SpriteId, pose: SpritePose, loaded: Set<String> = images.keys): String? =
+    id.frameName(pose).takeIf { it in loaded } ?: SpritePose.entries.firstNotNullOfOrNull { p -> id.frameName(p).takeIf { it in loaded } }
+
+  fun has(id: SpriteId): Boolean = frameFor(id, SpritePose.IDLE) != null
 }
 
 /**
@@ -158,7 +229,7 @@ fun DrawScope.drawSprite(
 ): Boolean {
   val images = SpriteBank.images
   val idleMeta = SpriteManifest.frames[id.frameName(SpritePose.IDLE)] ?: return false
-  val name = id.frameName(f.pose).takeIf { images.containsKey(it) } ?: id.frameName(SpritePose.IDLE)
+  val name = SpriteBank.frameFor(id, f.pose, images.keys) ?: return false
   val img = images[name] ?: return false
   val meta = SpriteManifest.frames[name] ?: return false
   // Screen px per sheet px, fixed by the idle body so both frames share one scale.

@@ -33,6 +33,10 @@ character. Deterministic and Pillow-only (numpy is not needed). Pipeline per she
    alpha (LOSSY_QUALITY), checked for identical alpha and a small mean colour error instead of a pixel match.
 7. Writes shared/src/commonMain/kotlin/com/example/froddom/ui/SpriteManifest.kt (sizes + anchors, keyed by file name).
 
+8. Session 27: the world-prop sheets (PROP_SHEETS) are cut by grid cell and saved as single quality-85 frames. Step 2
+   keys the page anywhere on a sheet, so enclosed openings (inside the empty Waystone arch, under the stairs' lintel)
+   are transparent as well.
+
 Usage: python3 tools/slice_sprites.py [--preview DIR]
 """
 
@@ -214,6 +218,41 @@ SHEETS: dict[str, list[Sprite]] = {
     Sprite("sprite_weasel_skirmisher", poses=("run", "hurt")),
   ],
 }
+
+
+@dataclass(frozen=True)
+class Prop:
+  """Session 27: one cell of a world-prop sheet, saved as the single frame <name>.webp."""
+  name: str
+  # Where the prop meets the ground, as shares of its cropped frame (a perspective base reaches below its centre line).
+  feet_x: float = 0.5
+  feet_y: float = 0.93
+  # A gem whose halo was painted as a fade into the page: the halo is rebuilt in this colour.
+  halo: tuple[int, int, int] | None = None
+
+
+# Session 27 world props and state sprites: sheet -> (columns, rows, longest side in px, magenta clean-up, cells in reading
+# order). Cells are cut from the grid (not matched by blob size), since a splinter burst is dozens of small pieces.
+# Everything on one sheet shares one downscale factor, so a state swap (intact / broken, lit / spent) keeps its scale.
+PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
+  "exit_stairs": (1, 1, 192, "foliage", [Prop("sprite_exit_stairs", feet_y=0.82)]),
+  "crypt_entrance": (1, 1, 192, "foliage", [Prop("sprite_crypt_entrance", feet_y=0.86)]),
+  "waystone_arch_empty": (1, 1, 192, "foliage", [Prop("sprite_waystone_arch_empty", feet_y=0.93)]),
+  "rift_stone": (2, 1, 192, "violet", [Prop("sprite_rift_stone_dormant"), Prop("sprite_rift_stone_active")]),
+  "sluice_gate": (2, 1, 192, "foliage", [Prop("sprite_sluice_gate_chained", feet_y=0.97), Prop("sprite_sluice_gate_open", feet_y=0.97)]),
+  "dungeon_props": (2, 2, 128, "foliage", [
+    Prop("sprite_prop_rubble", feet_y=0.82), Prop("sprite_prop_tombstone", feet_y=0.92),
+    Prop("sprite_prop_barrel", feet_y=0.92), Prop("sprite_prop_crate", feet_y=0.86),
+  ]),
+  "dungeon_props_broken": (2, 2, 128, "wood", [
+    Prop("sprite_prop_barrel_broken", feet_y=0.8), Prop("sprite_prop_crate_broken", feet_y=0.84),
+    Prop("sprite_prop_barrel_burst", feet_y=0.72), Prop("sprite_prop_crate_burst", feet_y=0.72),
+  ]),
+  "shrines": (2, 2, 128, "gem", [
+    Prop("sprite_shrine_haste", feet_y=0.94, halo=(120, 225, 255)), Prop("sprite_shrine_power", feet_y=0.94, halo=(255, 80, 60)),
+    Prop("sprite_shrine_renewal", feet_y=0.94, halo=(120, 245, 130)), Prop("sprite_shrine_spent", feet_y=0.93),
+  ]),
+}
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
 # Sheets that live outside raw_sprites/ (none at present).
@@ -313,7 +352,7 @@ def spill_of(c: tuple[int, ...], high: list[int], low: list[int]) -> int:
 def despill_magenta(c: tuple[int, int, int, int], mode: str) -> tuple[int, int, int, int]:
   """Session 26: takes the page's magenta cast out of one pixel near the page (see DESPILL)."""
   r, g, b, a = c
-  if mode == "foliage":
+  if mode in ("foliage", "wood"):  # "wood" (Session 27) also cleans the shadows under the broken heaps
     # Ferns, moss and stone never have both red and blue above green.
     excess = min(r, b) - g + 12
     if excess > 0:
@@ -328,6 +367,21 @@ def despill_magenta(c: tuple[int, int, int, int], mode: str) -> tuple[int, int, 
       shift = (b - g + 60) * 0.6
       return (r, min(round(r * 0.92), round(g + shift * 0.7)), max(0, round(b - shift)), a)
     return (r, g, b, a)
+  elif mode == "violet":
+    # Session 27, the Rift Stone: its light is violet-pink on purpose, so only the page's own hot pink (as much red as
+    # blue) is cooled to violet.
+    excess = min(r, b) - g
+    if excess > 40 and r > b - 30:
+      return (max(0, round(r - excess * 0.45)), min(255, g + excess // 8), b, a)
+    if 0 < excess <= 40:
+      return (max(0, r - excess // 2), g, b, a)
+  elif mode == "gem":
+    # Session 27, the shrines: each halo fades into the page; take the page's share back out, keeping the gem's hue.
+    excess = min(r, b) - g
+    if excess > 0:
+      if b > r + 8:  # the cyan gem
+        return (max(0, r - excess), min(255, g + excess // 3), b, a)
+      return (r, g + excess // 6, max(0, b - excess), a)  # crimson gem, bronze, ferns
   elif r > 205 and g > 95 and b > g - 45:
     # Light, pink-leaning: the trails and sparks (the cape and scarf are darker, the fur has far less blue).
     shift = (b - g + 45) * 0.5
@@ -381,7 +435,7 @@ def key_out(img: Image.Image, despill: str | None = None) -> Image.Image:
       if a2 and min(r2, b2) >= DESPILL_LIGHT and g2 > max(r2, b2) + 6:
         out[-1] = (r2, max(r2, b2) + 4, b2, a2)
     # The vortex is see-through all over, so strongly magenta patches deep inside it are page showing through too.
-    inside = despill == "glow" and spill > 0.15
+    inside = (despill == "glow" and spill > 0.15) or (despill == "wood" and spill > 0.02)
     if despill and (d <= SOFT_REACH or inside) and out[-1][3]:
       out[-1] = despill_magenta(out[-1], despill)
   res = Image.new("RGBA", (w, h))
@@ -529,6 +583,51 @@ def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list
   return frames
 
 
+def rebuild_halo(cell: Image.Image, raw: Image.Image, halo: tuple[int, int, int]) -> Image.Image:
+  """Session 27: the gem's halo (page-tinted paint in the upper half of [raw]) as [halo] light whose alpha is its share of the paint."""
+  out = cell.copy()
+  dst, src = out.load(), raw.load()
+  for y in range(cell.height // 2):
+    for x in range(cell.width):
+      r, g, b = src[x, y]
+      excess = min(r, b) - g
+      if excess > 10 and dst[x, y][3] and max(r, b) > 110:
+        dst[x, y] = (*halo, round(255 * 0.85 * max(0.0, 1 - excess / 235)))
+  return out
+
+
+def slice_props(path: Path) -> list[Frame]:
+  """Session 27: cuts a world-prop sheet into its grid cells (see PROP_SHEETS); the frames share one group scale."""
+  cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
+  raw = Image.open(path).convert("RGB")
+  keyed = key_out(raw, despill)
+  cw, ch = keyed.width / cols, keyed.height / rows
+  frames = []
+  for n, prop in enumerate(cells):
+    c, r = n % cols, n // cols
+    cell = keyed.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch)))
+    if prop.halo:
+      cell = rebuild_halo(cell, raw.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))), prop.halo)
+    alpha = cell.getchannel("A").tobytes()
+    kept = [k for k in components(alpha, cell.width, cell.height) if len(k) >= MIN_SATELLITE_PX]
+    if not kept:
+      raise SystemExit(f"{path.name}: cell {n} is empty")
+    mask = bytearray(cell.width * cell.height)
+    for comp in kept:
+      for i in comp:
+        mask[i] = 255
+    clean = Image.new("RGBA", cell.size, (0, 0, 0, 0))
+    clean.paste(cell, (0, 0), Image.frombytes("L", cell.size, bytes(mask)))
+    x0, y0, x1, y1 = clean.getchannel("A").getbbox()
+    if x0 < 2 or y0 < 2 or x1 > cell.width - 2 or y1 > cell.height - 2:
+      raise SystemExit(f"{path.name}: {prop.name} crosses its grid cell")
+    crop = clean.crop((x0 - 2, y0 - 2, x1 + 2, y1 + 2))
+    ay = round(crop.height * prop.feet_y, 1)
+    # One group per sheet (sprite = the sheet), so shrink_group scales all its cells alike.
+    frames.append(Frame(prop.name, crop.width, crop.height, round(crop.width * prop.feet_x, 1), ay, round(ay) - 2, crop, limit, path.stem, "idle", True))
+  return frames
+
+
 REG_SCALE = 3  # registration works on masks shrunk by this factor
 REG_RANGE = (34, 14)  # max shift searched (x, y) in shrunk px
 
@@ -580,7 +679,7 @@ def verify(frame: Frame, key: tuple[int, int, int] = (255, 0, 255)) -> list[str]
   if img.mode != "RGBA":
     problems.append(f"mode {img.mode}")
   w, h = img.size
-  if w < 60 or h < 60 or w > 700 or h > 400:
+  if w < 40 or h < 40 or w > 700 or h > 400:
     problems.append(f"odd size {w}x{h}")
   if max(w, h) > frame.limit:
     problems.append(f"{w}x{h} is over its {frame.limit} px limit")
@@ -679,12 +778,24 @@ def main() -> int:
       keys[f.name] = (255, 0, 255) if key[1] < 128 else (0, 255, 0)
     print(f"{sheet}: {len(got)} frames")
     frames.extend(got)
+  for sheet in PROP_SHEETS:
+    path = RAW / f"{sheet}.png"
+    if not path.exists():
+      print(f"skip {sheet}: {path} is missing", file=sys.stderr)
+      continue
+    got = slice_props(path)
+    for f in got:
+      keys[f.name] = (255, 0, 255)
+    print(f"{sheet}: {len(got)} props")
+    frames.extend(got)
   # Keep each sprite's frames together in the manifest (idle, action, then a 4-frame sheet's run and hurt).
   frames.sort(key=lambda f: f.order)
   groups: dict[str, list[Frame]] = {}
   for f in frames:
     groups.setdefault(f.sprite, []).append(f)
   for group in groups.values():
+    if group[0].sprite in PROP_SHEETS:
+      continue
     idle = group[0]
     assert idle.pose == "idle", f"{idle.sprite} has no idle frame"
     for other in group[1:]:

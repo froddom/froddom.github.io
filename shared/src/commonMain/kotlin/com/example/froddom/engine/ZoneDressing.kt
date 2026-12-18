@@ -20,6 +20,8 @@ class ZoneDressing(
   companion object {
     /** The zones that get dressed. Oakhaven and the Boss Lairs are always hand-made. */
     val ZONES = listOf(Zone.BRIAR_HOLLOW, Zone.SUNKEN_CRYPTS, Zone.COPPERMILL_FOUNDRY, Zone.KINGS_HIGHROAD)
+    /** Session 27: every zone whose layout is re-rolled: [ZONES] plus the Abbey Causeway (clusters, crates and camps only). */
+    val LAYOUT_ZONES = ZONES + Zone.ABBEY_CAUSEWAY
   }
 }
 
@@ -28,9 +30,13 @@ enum class BreakableKind { CRATE, BARREL }
 /** A destructible crate or barrel: one hit from any skill smashes it open. Solid until broken. */
 class Breakable(val id: Int, val pos: Vec2, val kind: BreakableKind, val zone: Zone) {
   var broken = false
+  /** Session 27: the engine time it burst at (the renderer plays the splinter burst before the broken heap). */
+  var brokenAt = -9f
 
   companion object {
     const val RADIUS = 0.36f
+    /** Seconds the splinter-burst frame shows before the broken heap. */
+    const val BURST_SECONDS = 0.25f
   }
 }
 
@@ -43,8 +49,8 @@ data class SlagPool(val pos: Vec2, val radius: Float)
  */
 enum class ShrineKind(val displayName: String, val icon: String, val color: Long, val description: String) {
   HASTE("Shrine of Haste", "»", 0xFF7FE6FF, "+${Blessing.HASTE_PCT}% move, attack and cast speed"),
-  SMITING("Shrine of Smiting", "⚔", 0xFFFF7A4A, "+${Blessing.SMITING_PCT}% damage"),
-  FORTUNE("Shrine of Fortune", "✪", 0xFFFFD23A, "+${Blessing.FORTUNE_MAGIC_FIND} magic find, double gold"),
+  SMITING("Shrine of Smiting", "⚔", 0xFFFF5A4A, "+${Blessing.SMITING_PCT}% damage"),
+  FORTUNE("Shrine of Fortune", "✪", 0xFF6FE88A, "+${Blessing.FORTUNE_MAGIC_FIND} magic find, double gold"),
 }
 
 /** Shrine blessing numbers. */

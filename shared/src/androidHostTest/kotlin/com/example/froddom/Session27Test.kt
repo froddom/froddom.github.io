@@ -1,0 +1,208 @@
+package com.example.froddom
+
+import com.example.froddom.domain.HeroClass
+import com.example.froddom.domain.SkillSlot
+import com.example.froddom.domain.Waystone
+import com.example.froddom.engine.Breakable
+import com.example.froddom.engine.EnemyType
+import com.example.froddom.engine.GameEngine
+import com.example.froddom.engine.Lair
+import com.example.froddom.engine.ShrineKind
+import com.example.froddom.engine.SpritePose
+import com.example.froddom.engine.Vec2
+import com.example.froddom.engine.WildPaths
+import com.example.froddom.engine.World
+import com.example.froddom.engine.Zone
+import com.example.froddom.engine.ZoneDressing
+import com.example.froddom.ui.CreatureArt
+import com.example.froddom.ui.SpriteBank
+import com.example.froddom.ui.SpriteId
+import com.example.froddom.ui.SpriteManifest
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Session 27: world-prop sprites, no vector creatures, generous crate smashing and wilds laid out anew each trip. */
+class Session27Test {
+  private val drawables = listOf("src/commonMain/composeResources/drawable", "shared/src/commonMain/composeResources/drawable")
+    .map(::File).first { it.isDirectory }
+
+  // ---------------------------------------------------------------- sprites
+
+  @Test fun everyCreaturePoseIsAHandInkedFrame() {
+    for (t in EnemyType.entries) for (pose in SpritePose.entries) {
+      val name = CreatureArt.of(t).sprite.frameName(pose)
+      assertTrue("$t $pose: $name is not in the manifest", name in SpriteManifest.frames)
+      assertTrue("$t $pose: $name.webp is missing", File(drawables, "$name.webp").length() > 0)
+    }
+    assertEquals(SpriteId.ABBOT_HOLLOWBONE, CreatureArt.of(EnemyType.ABBOT_HOLLOWBONE).sprite)
+  }
+
+  @Test fun aFrameThatFailedToLoadIsStoodInForByAnother() {
+    val abbot = SpriteId.ABBOT_HOLLOWBONE
+    val action = abbot.frameName(SpritePose.ACTION)
+    for (pose in SpritePose.entries) {
+      assertEquals("only his action frame loaded: $pose", action, SpriteBank.frameFor(abbot, pose, setOf(action)))
+      assertNull(SpriteBank.frameFor(abbot, pose, emptySet()))
+    }
+    val all = SpriteManifest.frames.keys
+    assertEquals(action, SpriteBank.frameFor(abbot, SpritePose.ACTION, all))
+    assertEquals(abbot.frameName(SpritePose.IDLE), SpriteBank.frameFor(abbot, SpritePose.IDLE, all))
+  }
+
+  @Test fun everySpriteIsSlicedAndEveryShrineHasItsGem() {
+    for (id in SpriteId.entries) assertTrue("$id", File(drawables, "${id.frameName(SpritePose.IDLE)}.webp").exists() && id.frameName(SpritePose.IDLE) in SpriteManifest.frames)
+    assertEquals(3, ShrineKind.entries.map { SpriteId.shrine(it, active = true) }.toSet().size)
+    assertTrue(ShrineKind.entries.all { SpriteId.shrine(it, active = false) == SpriteId.SHRINE_SPENT })
+    for (n in listOf("exit_stairs", "crypt_entrance", "waystone_arch_empty", "rift_stone_active", "sluice_gate_open")) {
+      assertTrue(n, SpriteManifest.frames.getValue("sprite_$n").let { maxOf(it.width, it.height) } <= 192)
+    }
+    for ((n, m) in SpriteManifest.frames) if ("_prop_" in n || "_shrine_" in n) assertTrue(n, maxOf(m.width, m.height) <= 128)
+  }
+
+  // ---------------------------------------------------------------- crates and barrels
+
+  /** An engine with the hero standing [gap] tiles from an intact, lonely crate in the Hollow, and no foe anywhere near. */
+  private fun besideCrate(c: HeroClass, gap: Float, seed: Long = 11L): Pair<GameEngine, Breakable> {
+    val g = plainEngine(endgameHero(heroClass = c), seed)
+    val spot = g.world.breakables.filter { it.zone == Zone.BRIAR_HOLLOW }.firstNotNullOf { b ->
+      (0 until 16).map { b.pos + Vec2.fromAngle(it * 0.3927f, gap) }
+        .firstOrNull { p -> g.world.resolve(p, GameEngine.HERO_RADIUS).dist(p) < 0.01f }?.let { b to it }
+    }
+    g.placeHero(spot.second)
+    g.enemies.forEach { it.pos = Vec2(3f, 76f); it.stunTimer = 999f }
+    return g to spot.first
+  }
+
+  @Test fun everyBasicAttackSmashesACrateInReachWhicheverWayTheHeroFaces() {
+    for (c in HeroClass.entries) {
+      val (g, b) = besideCrate(c, 1.7f)
+      // One small step away from it, so the hero faces the other way.
+      g.update(1 / 60f, (g.pos - b.pos).normalized(), attackHeld = false)
+      assertTrue(g.useSkill(SkillSlot.ATTACK))
+      g.idle(1)
+      assertTrue("$c's swing breaks a crate behind it", b.broken)
+      assertTrue("it bursts now", g.time - b.brokenAt < Breakable.BURST_SECONDS)
+    }
+  }
+
+  @Test fun aVoidBoltSeeksACrateWhenNoFoeIsNear() {
+    val (g, b) = besideCrate(HeroClass.WARLOCK, 4f)
+    g.useSkill(SkillSlot.ATTACK)
+    g.idle(40)
+    assertTrue(b.broken || g.world.breakables.any { it.broken })
+  }
+
+  @Test fun dashesAndBlastsTakeCratesWithThem() {
+    val blasts = mapOf(
+      HeroClass.PALADIN to SkillSlot.DASH, HeroClass.WARLOCK to SkillSlot.SKILL_2, HeroClass.TEDDY_GUARDIAN to SkillSlot.DASH,
+      HeroClass.WEASEL_SKIRMISHER to SkillSlot.DASH,
+    )
+    for ((c, slot) in blasts) {
+      val (g, b) = besideCrate(c, 2.2f)
+      g.update(1 / 60f, (b.pos - g.pos).normalized(), attackHeld = false)
+      assertTrue("$c", g.useSkill(slot))
+      g.idle(60)
+      assertTrue("$c's $slot", b.broken)
+    }
+  }
+
+  @Test fun cratesOutOfReachStand() {
+    val (g, b) = besideCrate(HeroClass.PALADIN, 4.5f)
+    g.useSkill(SkillSlot.ATTACK)
+    g.idle(5)
+    assertFalse(b.broken)
+  }
+
+  // ---------------------------------------------------------------- layouts
+
+  @Test fun everyLayoutBendsThePathsAndMovesTheCampsButNeverTheLandmarks() {
+    val worlds = (1L..8L).map { World(layoutSeed = it) }
+    val first = worlds.first()
+    for (pick in listOf<(World) -> Any>({ it.trail }, { it.fenTrail }, { it.northRoad }, { it.layout.forest }, { it.layout.homes })) {
+      assertEquals(8, worlds.map(pick).toSet().size)
+    }
+    for (w in worlds) {
+      assertEquals(first.fixedNpcs, w.fixedNpcs)
+      assertEquals(first.fixedObstacles, w.fixedObstacles)
+      assertEquals(first.trail.last(), w.trail.last())
+      assertEquals(first.northRoad.last(), w.northRoad.last())
+      w.spawns.forEachIndexed { i, s ->
+        val home = w.spawnHome(i)
+        assertEquals("${s.type}", w.zoneAt(s.pos), w.zoneAt(home))
+        assertFalse("${s.type} stands in a wall", w.isSolidAt(home))
+        if (s.type.isBoss || s.type.alwaysNamed) assertEquals("${s.type} keeps its post", s.pos, home)
+      }
+      // The hedge gap follows the fen trail, and no tree grows on any path.
+      assertTrue(w.fenTrail.filter { it.y in 41f..43f }.all { it.x in w.fenGap })
+      for (p in w.trail + w.fenTrail + w.northRoad) {
+        assertTrue("a tree on the path at $p", w.layout.forest.none { it.pos.dist(p) < it.radius + 0.9f })
+      }
+      // Whatever can be seen from Oakhaven's square is the same in every layout.
+      assertTrue(w.layout.forest.none { it.pos.x < WildPaths.HOME_X && it.pos.y < WildPaths.HOME_Y })
+    }
+    for (z in ZoneDressing.LAYOUT_ZONES) {
+      assertTrue("$z camps move", worlds.map { w -> w.spawns.indices.filter { w.zoneAt(w.spawns[it].pos) == z }.map { w.spawnHome(it) } }.toSet().size > 4)
+    }
+  }
+
+  @Test fun theSameSeedGivesTheSameLayout() {
+    val a = World(layoutSeed = 42)
+    val b = World(layoutSeed = 9).also { it.redress(42) }
+    assertEquals(a.trail, b.trail)
+    assertEquals(a.layout.forest, b.layout.forest)
+    assertEquals(a.layout.homes, b.layout.homes)
+  }
+
+  @Test fun aTripToTownLaysTheHollowOutAnewAndKeepsProgress() {
+    val g = plainEngine(endgameHero(), seed = 5)
+    val w = g.world
+    g.placeHero(Vec2(29f, 20.5f))
+    g.enemies.forEach { it.stunTimer = 9999f }
+    g.idle(2)
+    val trail = w.trail
+    val abbey = w.obstacles.filter { w.zoneAt(it.pos) == Zone.SUNKEN_CRYPTS }
+    val rats = g.enemies.filter { it.type == EnemyType.BRIAR_RAT && !it.minion }.take(4)
+    rats.forEach { r -> g.damageEnemy(r, com.example.froddom.engine.Hit(99999f, false), lifeOnHit = false) }
+    val hurt = g.enemies.first { it.type == EnemyType.BRIAR_BOAR }.also { it.hp = 20f }
+    w.breakables.filter { it.zone == Zone.BRIAR_HOLLOW }.take(3).forEach { g.breakOpen(it) }
+    g.idle(60)
+    // At the gate nothing changes yet: the Hollow is in plain view.
+    g.placeHero(Vec2(20f, 20f))
+    g.idle(5)
+    assertEquals(trail, w.trail)
+    g.walk(w.heroSpawn)
+    g.idle(2)
+    assertNotEquals("back in the square, the next trip is laid out", trail, w.trail)
+    assertTrue("the slain stay slain", rats.none { it.alive })
+    assertEquals("wounds stay", 20f, hurt.hp, 0.01f)
+    assertEquals("smashed crates are not refilled", 3, w.breakables.count { it.zone == Zone.BRIAR_HOLLOW && it.broken })
+    assertEquals("an area not visited is left alone", abbey, w.obstacles.filter { w.zoneAt(it.pos) == Zone.SUNKEN_CRYPTS })
+    val second = w.trail
+    g.idle(60)
+    assertEquals("and only once per trip", second, w.trail)
+  }
+
+  @Test fun afterTripsAndResetsTheWardensKeyAndTheBossDoorStayWithinReach() {
+    val g = plainEngine(endgameHero(level = 25), seed = 3)
+    val w = g.world
+    val warden = g.enemies.first { it.type == EnemyType.THORNHIDE_WARDEN }
+    repeat(6) { trip ->
+      if (trip % 2 == 0) {
+        g.placeHero(Vec2(29f, 20.5f)); g.idle(1); g.placeHero(w.heroSpawn); g.idle(1)
+      } else {
+        g.placeHero(w.waystoneArrival(Waystone.OAKHAVEN))
+        assertTrue(g.resetArea(com.example.froddom.domain.ResetArea.BRIAR))
+      }
+      assertReachable(
+        w, w.heroSpawn,
+        listOf("Seal Key warden" to warden.home, "Root-Den door" to w.lair(Lair.ROOT_DEN).returnPoint, "crypt door" to w.cryptReturn),
+        "trip $trip",
+      )
+    }
+  }
+}

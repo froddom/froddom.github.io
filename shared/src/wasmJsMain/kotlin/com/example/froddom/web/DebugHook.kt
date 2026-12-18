@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 
 /**
  * Session 24: a read-only `window.froddom.state()` for automated browser checks and bug reports. It returns JSON
- * describing what is on screen (screen, modal, zone, hero, the context prompt, nearby foes, NPCs and drops with their
+ * describing what is on screen (screen, modal, zone, hero, the context prompt, nearby foes, NPCs, crates and drops with their
  * screen coordinates in CSS px). It cannot change anything in the game.
  */
 internal fun installDebugHook(vm: GameViewModel) = exposeState { snapshot(vm) }
@@ -34,6 +34,8 @@ private fun snapshot(vm: GameViewModel): String {
         .joinToString(",") { "{\"name\":${quote(it.item!!.name)},\"rarity\":${quote(it.item!!.rarity.name)},\"shown\":${g.lootVisible(it)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"npcs\":[" + g.world.npcs.filter { it.pos.dist(g.pos) < 14f }
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
+      "\"crates\":[" + g.world.breakables.filter { it.pos.dist(g.pos) < 14f }
+        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"broken\":${it.broken},\"x\":${it.pos.x},\"y\":${it.pos.y},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
     )
   }
   return parts.joinToString(",", "{", "}")

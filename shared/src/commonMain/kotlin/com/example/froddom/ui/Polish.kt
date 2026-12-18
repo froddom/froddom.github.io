@@ -235,18 +235,6 @@ private val BloomFilter = ColorFilter.colorMatrix(
   ),
 )
 
-/** A sealed portal: cold grey stone round a dull pane. */
-private val DormantFilter = ColorFilter.colorMatrix(
-  ColorMatrix(
-    floatArrayOf(
-      0.28f, 0.30f, 0.06f, 0f, 0f,
-      0.16f, 0.43f, 0.06f, 0f, 0f,
-      0.16f, 0.32f, 0.20f, 0f, 4f,
-      0f, 0f, 0f, 1f, 0f,
-    ),
-  ),
-)
-
 /** Each lair's own colour, washing the ground before its portal and the sparks inside it. */
 private fun lairTint(l: Lair): Color = when (l) {
   Lair.ROOT_DEN -> Color(0xFF9BD14A)
@@ -277,7 +265,7 @@ private fun DrawScope.drawIndrawnSparks(mid: Offset, rx: Float, ry: Float, u: Fl
 /**
  * Session 26: the carved stone arch of the permanent lair portals: the way into [lair] ([big]) and the Return Portal in its
  * antechamber. Open, its runes pulse gold round an azure vortex, and the lair's own colour washes the ground and the
- * sparks; shut, it is cold grey, with roots or bone barred across the way in. Returns false until the sprite has
+ * sparks; shut, it is an empty arch. Returns false until the sprite has
  * loaded, so the caller draws its vector art.
  */
 internal fun DrawScope.drawStonePortal(c: Offset, u: Float, time: Float, lair: Lair, open: Boolean, big: Boolean): Boolean {
@@ -301,17 +289,8 @@ internal fun DrawScope.drawStonePortal(c: Offset, u: Float, time: Float, lair: L
     drawIndrawnSparks(mid, rx, ry, u, time, tint)
     return true
   }
-  drawSprite(id, frame, c, u, size, colorFilter = DormantFilter)
-  if (big) {
-    val bars = if (lair == Lair.ROOT_DEN) Color(0xFF6A3A6A) else Color(0xFFEDE6D2)
-    for (k in 0 until 3) {
-      val y = mid.y - ry * 0.55f + k * ry * 0.55f
-      val from = Offset(mid.x - rx * 1.15f, y + u * 0.06f)
-      val to = Offset(mid.x + rx * 1.15f, y - u * 0.08f)
-      drawLine(Palette.Ink, from, to, u * 0.15f, StrokeCap.Round)
-      drawLine(bars, from, to, u * 0.09f, StrokeCap.Round)
-    }
-  }
+  // Session 27: shut, it is the bare arch: no vortex, no bars.
+  drawSprite(SpriteId.WAYSTONE_ARCH_EMPTY, frame, c, u, size)
   return true
 }
 

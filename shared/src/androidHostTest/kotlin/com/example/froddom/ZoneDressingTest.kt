@@ -11,8 +11,6 @@ import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
 import com.example.froddom.engine.Zone
 import com.example.froddom.engine.ZoneDressing
-import kotlin.math.ceil
-import kotlin.math.floor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -77,7 +75,7 @@ class ZoneDressingTest {
         w.slagPools.map { it.pos }
       things.forEach { p ->
         assertFalse("$seed: $p on a wall", w.isSolidAt(p))
-        assertTrue("$seed: $p in a dressed zone", w.zoneAt(p) in ZoneDressing.ZONES)
+        assertTrue("$seed: $p in a dressed zone", w.zoneAt(p) in ZoneDressing.LAYOUT_ZONES)
         assertTrue("$seed: $p crowds a landmark", w.fixedNpcs.none { it.pos.dist(p) < 3f })
       }
       assertTrue(w.breakables.all { b -> b.zone == w.zoneAt(b.pos) })
@@ -99,60 +97,8 @@ class ZoneDressingTest {
     }
   }
 
-  /**
-   * Flood-fills a 0.25-tile grid of where the hero's body fits (walls, tile rock, obstacles, crates,
-   * NPCs) from [from], and checks every target is reached.
-   */
-  private fun assertReachable(w: World, from: Vec2, targets: List<Pair<String, Vec2>>, label: String) {
-    val step = 0.25f
-    val r = GameEngine.HERO_RADIUS * 0.9f
-    val cols = ceil(w.width / step).toInt()
-    val rows = ceil(w.height / step).toInt()
-    val blocked = BooleanArray(cols * rows)
-    fun idx(x: Int, y: Int) = y * cols + x
-    for (x in 0 until cols) for (y in 0 until rows) {
-      val p = Vec2(x * step + step / 2f, y * step + step / 2f)
-      if (w.isSolidAt(p) || listOf(Vec2(r, 0f), Vec2(-r, 0f), Vec2(0f, r), Vec2(0f, -r)).any { w.isSolidAt(p + it) }) blocked[idx(x, y)] = true
-      if (w.walls.any { p.x > it.left - r && p.x < it.right + r && p.y > it.top - r && p.y < it.bottom + r }) blocked[idx(x, y)] = true
-    }
-    val circles = w.obstacles.map { it.pos to it.radius } + w.breakables.map { it.pos to Breakable.RADIUS } + w.npcs.map { it.pos to it.kind.radius }
-    for ((c, rad) in circles) {
-      val reach = rad + r
-      for (x in floor((c.x - reach) / step).toInt()..ceil((c.x + reach) / step).toInt()) for (y in floor((c.y - reach) / step).toInt()..ceil((c.y + reach) / step).toInt()) {
-        if (x !in 0 until cols || y !in 0 until rows) continue
-        if (Vec2(x * step + step / 2f, y * step + step / 2f).dist(c) < reach) blocked[idx(x, y)] = true
-      }
-    }
-    fun cell(p: Vec2) = idx((p.x / step).toInt(), (p.y / step).toInt())
-    val seen = BooleanArray(cols * rows)
-    val start = cell(from)
-    assertFalse("$label: start blocked", blocked[start])
-    val queue = ArrayDeque(listOf(start))
-    seen[start] = true
-    while (queue.isNotEmpty()) {
-      val i = queue.removeFirst()
-      val x = i % cols
-      val y = i / cols
-      for ((dx, dy) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
-        val nx = x + dx
-        val ny = y + dy
-        if (nx !in 0 until cols || ny !in 0 until rows) continue
-        val n = idx(nx, ny)
-        if (!blocked[n] && !seen[n]) { seen[n] = true; queue += n }
-      }
-    }
-    for ((name, t) in targets) {
-      // Reached if any open cell within 1.2 tiles of the target was reached (NPCs are solid themselves).
-      val ok = (-5..5).any { dx -> (-5..5).any { dy ->
-        val p = t + Vec2(dx * step, dy * step)
-        p.dist(t) <= 1.2f && p.x > 0 && p.y > 0 && p.x < w.width && p.y < w.height && seen[cell(p)]
-      } }
-      assertTrue("$label: can't reach $name at $t", ok)
-    }
-  }
-
   @Test fun everyLayoutKeepsTheLandmarksReachable() {
-    for (seed in 1L..10L) {
+    for (seed in 1L..24L) {
       val w = World(layoutSeed = seed)
       fun extras(z: Zone) = w.chests.filter { w.zoneAt(it) == z }.map { "chest" to it } +
         w.dressing.shrines.filter { w.zoneAt(it.second) == z }.map { "shrine" to it.second } +
@@ -162,7 +108,7 @@ class ZoneDressingTest {
       assertReachable(
         w, w.heroSpawn,
         listOf(
-          "Briar far camp" to Vec2(56f, 20f), "Root-Den portal" to w.lair(Lair.ROOT_DEN).returnPoint,
+          "Briar trail" to w.trail[w.trail.size * 2 / 3], "fen trail" to w.fenTrail[w.fenTrail.size / 2], "Root-Den portal" to w.lair(Lair.ROOT_DEN).returnPoint,
           "crypt door" to w.cryptReturn,
         ) + extras(Zone.BRIAR_HOLLOW),
         "seed $seed Briar",
@@ -188,6 +134,11 @@ class ZoneDressingTest {
         listOf("Highroad waystone" to w.waystoneArrival(Waystone.KINGS_HIGHROAD), "Court portal" to w.lair(Lair.INQUISITORS_COURT).returnPoint) +
           extras(Zone.KINGS_HIGHROAD),
         "seed $seed Highroad",
+      )
+      assertReachable(
+        w, w.causewayArrival,
+        listOf("Abbey postern" to w.postern, "Vesper" to w.vesperHome, "sunken fen" to Vec2(w.causewayArrival.x + 26.5f, 44f)),
+        "seed $seed Causeway",
       )
     }
   }

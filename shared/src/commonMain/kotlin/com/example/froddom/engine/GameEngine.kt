@@ -291,6 +291,9 @@ class GameEngine(
     private set
   private var nextDropId = 1
 
+  /** Session 27: the areas walked since their layout was last rolled (see [freshenWilds]). */
+  private val trodden = mutableSetOf<ResetArea>()
+
   init {
     restockShop()
     redressZones()
@@ -300,10 +303,68 @@ class GameEngine(
   /** Re-rolls every wild zone's dressing and moves the elite camps to their new sites. */
   private fun redressZones() {
     world.redress(layoutRandom.nextLong())
-    for (e in enemies) if (isElite(e)) {
-      e.home = world.eliteHome(world.eliteSlots[e.id - eliteStart])
-      e.reset()
+    trodden.clear()
+    for (e in enemies) if (rehome(e)) e.reset()
+  }
+
+  /** Session 27: gives [e] its home under the current layout; false for creatures of the pools (they have none). */
+  private fun rehome(e: Enemy): Boolean {
+    e.home = when {
+      e.id < eliteStart -> world.spawnHome(e.id)
+      isElite(e) -> world.eliteHome(world.eliteSlots[e.id - eliteStart])
+      else -> return false
     }
+    return true
+  }
+
+  // ---- Session 27: every trip out of town finds the wilds laid out anew ----
+
+  /**
+   * Once the hero is back in Oakhaven's square (from where no changing ground is in sight, [WildPaths.HOME_X]), every
+   * area they walked gets a fresh layout for the next trip out.
+   */
+  private fun freshenWilds() {
+    if (zone != Zone.OAKHAVEN_WATCH) {
+      resetAreaOf(zone)?.let { trodden += it }
+      return
+    }
+    if (trodden.isEmpty() || pos.x > FRESHEN_MAX_X || pos.y < FRESHEN_MIN_Y) return
+    trodden.forEach { relay(it) }
+    trodden.clear()
+  }
+
+  /**
+   * Re-rolls [area]'s layout but keeps the hero's progress there (Session 9's persistent regions): the slain stay slain, the
+   * wounded keep their wounds, and as many chests, shrines and crates as were used up are already used up. Unclaimed
+   * loot stays where it lies, nudged clear of anything now standing on it.
+   */
+  private fun relay(area: ResetArea) {
+    val wild = ZoneDressing.LAYOUT_ZONES.firstOrNull { resetAreaOf(it) == area } ?: return
+    val locals = enemies.filter { !it.minion && !it.rift && world.zoneAt(it.home) == wild }
+    val opened = openedChests.count { world.zoneAt(world.chests[it]) == wild }
+    val prayed = usedShrines.count { world.zoneAt(world.dressing.shrines[it].second) == wild }
+    val smashed = world.breakables.count { it.zone == wild && it.broken }
+    redressZone(wild)
+    openedChests += world.chests.indices.filter { world.zoneAt(world.chests[it]) == wild }.take(opened)
+    usedShrines += world.dressing.shrines.indices.filter { world.zoneAt(world.dressing.shrines[it].second) == wild }.take(prayed)
+    world.breakables.filter { it.zone == wild }.take(smashed).forEach { it.broken = true }
+    for (e in locals) {
+      rehome(e)
+      if (!e.alive) continue
+      val wounds = e.hp
+      e.reset()
+      e.hp = wounds
+    }
+    for (d in drops) if (world.zoneAt(d.pos) == wild) d.pos = world.resolve(d.pos, HERO_RADIUS)
+  }
+
+  /** Re-rolls one wild zone, carrying the other zones' opened chests and used shrines over to their new ids. */
+  private fun redressZone(wild: Zone) {
+    val remap = world.redressZone(wild, layoutRandom.nextLong())
+    val chests = openedChests.mapNotNull { remap.chestIds[it] }
+    openedChests.clear(); openedChests += chests
+    val shrines = usedShrines.mapNotNull { remap.shrineIds[it] }
+    usedShrines.clear(); usedShrines += shrines
   }
 
   /**
@@ -403,6 +464,7 @@ class GameEngine(
     attuneNearbyWaystones()
     updateLairs()
     updateRift()
+    freshenWilds()
   }
 
   /** The hero's current run speed: gear and passives, Swift Scavenger haste, and Chill. */
@@ -439,6 +501,8 @@ class GameEngine(
       var left = dashSpeed * step
       while (left > 0f) {
         val s = minOf(left, 0.3f)
+        // Session 27: a dash bowls straight through crates and barrels (a leap clears them and smashes where it lands).
+        if (!leaping) smash(pos + dashDir * s, HERO_RADIUS)
         pos = world.resolve(pos + dashDir * s, HERO_RADIUS)
         left -= s
       }
@@ -589,7 +653,9 @@ class GameEngine(
       }
       Skill.PAW_STEP_DASH -> startDash(DASH_DISTANCE, DASH_SPEED, leap = false)
       Skill.VOID_BOLT -> {
-        aimAt(BOLT_RANGE)
+        // Session 27: with no foe in reach, the bolt seeks the nearest crate; whatever is at arm's length bursts anyway.
+        if (aimAt(BOLT_RANGE) == null) nearestBreakable(CRATE_AIM_RANGE)?.let { facing = (it.pos - pos).angle }
+        smash(pos, CASTER_SMASH_RADIUS)
         val h = hit(1f, DamageTag.SHADOW)
         projectiles += Projectile(
           pos + Vec2.fromAngle(facing, 0.5f), Vec2.fromAngle(facing, BOLT_SPEED), BOLT_RANGE, 0.3f,
@@ -623,7 +689,7 @@ class GameEngine(
       Skill.HEAVY_PAW_SMASH -> {
         aimAt(SMASH_RADIUS + 1.2f)
         effects += Fx(FxKind.BASH, pos, facing, SMASH_RADIUS, 0.28f)
-        smash(pos, SMASH_RADIUS, facing, SMASH_ARC)
+        smash(pos, SMASH_RADIUS)
         var struck = 0
         for (e in liveEnemies()) {
           if (CombatEngine.inArc(pos, facing, e.pos, SMASH_RADIUS, SMASH_ARC, e.type.radius)) {
@@ -661,7 +727,7 @@ class GameEngine(
   private fun viperSlash() {
     aimAt(VIPER_RADIUS + 1.2f)
     effects += Fx(FxKind.VIPER, pos, facing, VIPER_RADIUS, 0.2f)
-    smash(pos, VIPER_RADIUS, facing, VIPER_ARC)
+    smash(pos, VIPER_RADIUS)
     for (e in liveEnemies()) {
       if (!CombatEngine.inArc(pos, facing, e.pos, VIPER_RADIUS, VIPER_ARC, e.type.radius)) continue
       repeat(VIPER_STRIKES) {
@@ -793,7 +859,7 @@ class GameEngine(
     comboStep = (comboStep + 1) % 3
     aimAt(SLASH_RADIUS + 1.2f)
     effects += Fx(FxKind.CLEAVE, pos, facing, SLASH_RADIUS, if (finisher) 0.3f else 0.2f)
-    smash(pos, SLASH_RADIUS, facing, SLASH_ARC)
+    smash(pos, SLASH_RADIUS)
     for (e in liveEnemies()) {
       if (CombatEngine.inArc(pos, facing, e.pos, SLASH_RADIUS, SLASH_ARC, e.type.radius)) {
         damageEnemy(e, hit(if (finisher) SLASH_FINISHER else SLASH_HIT), lifeOnHit = true)
@@ -828,7 +894,7 @@ class GameEngine(
     val end = lanceEnd(pos, Vec2.fromAngle(facing))
     effects += Fx(FxKind.LANCE, pos, facing, pos.dist(end), 0.4f)
     for (b in world.breakables) {
-      if (!b.broken && CombatEngine.distToSegment(b.pos, pos, end) <= LANCE_WIDTH / 2f + Breakable.RADIUS) breakOpen(b)
+      if (!b.broken && CombatEngine.distToSegment(b.pos, pos, end) <= LANCE_WIDTH / 2f + BREAK_REACH + Breakable.RADIUS && world.lineOfSight(pos, b.pos)) breakOpen(b)
     }
     for (e in liveEnemies()) {
       if (CombatEngine.distToSegment(e.pos, pos, end) <= LANCE_WIDTH / 2f + e.type.radius) damageEnemy(e, hit(LANCE_DAMAGE, DamageTag.HOLY), lifeOnHit = true)
@@ -879,6 +945,7 @@ class GameEngine(
       w.tickTimer -= dt
       if (w.tickTimer > 0f) return@forEachSnapshot
       w.tickTimer = WARD_TICK
+      smash(w.pos, w.radius - BREAK_REACH)
       effects += Fx(FxKind.WARD_PULSE, w.pos, 0f, w.radius, WARD_TICK)
       for (e in liveEnemies()) if (w.contains(e.pos, e.type.radius)) damageEnemy(e, Hit(w.tickDamage, false), lifeOnHit = false)
       if (!heroDead && w.contains(pos, HERO_RADIUS)) healHero(stats.maxHp * WARD_HEAL)
@@ -1396,20 +1463,25 @@ class GameEngine(
     events += GameEvent.Toast("${kind.displayName}: ${kind.description} for ${Blessing.SECONDS.toInt()} s.")
   }
 
-  /** Smashes every intact crate or barrel inside a circle (or, with [facing], an arc) around [center]. */
-  private fun smash(center: Vec2, radius: Float, facing: Float? = null, arc: Float = 0f) {
+  /**
+   * Smashes every intact crate or barrel within [radius] + [BREAK_REACH] of [center] that no wall hides. Session 27: always
+   * the full circle and generous, whatever the skill's own arc, so loot boxes never need careful aim.
+   */
+  private fun smash(center: Vec2, radius: Float) {
     for (b in world.breakables) {
-      if (b.broken) continue
-      val inside = if (facing == null) b.pos.dist(center) <= radius + Breakable.RADIUS
-      else CombatEngine.inArc(center, facing, b.pos, radius, arc, Breakable.RADIUS)
-      if (inside) breakOpen(b)
+      if (!b.broken && b.pos.dist(center) <= radius + BREAK_REACH + Breakable.RADIUS && world.lineOfSight(center, b.pos)) breakOpen(b)
     }
   }
+
+  /** Session 27: the nearest intact crate or barrel in sight within [range]. */
+  private fun nearestBreakable(range: Float): Breakable? =
+    world.breakables.filter { !it.broken && it.pos.dist(pos) <= range && world.lineOfSight(pos, it.pos) }.minByOrNull { it.pos.dist(pos) }
 
   /** A crate or barrel bursts: usually some gold, sometimes an orb or a piece of gear at the area's level. */
   fun breakOpen(b: Breakable) {
     if (b.broken) return
     b.broken = true
+    b.brokenAt = time
     effects += Fx(FxKind.SMASH, b.pos, 0f, 0.7f, 0.4f)
     val lvl = b.zone.levels.first + random.nextInt(b.zone.levels.last - b.zone.levels.first + 1)
     if (random.nextFloat() < BREAKABLE_GOLD_CHANCE) dropGold(1 + lvl + random.nextInt(lvl * 2 + 4), b.pos + Vec2(0.2f, 0.3f))
@@ -1417,7 +1489,7 @@ class GameEngine(
     if (random.nextFloat() < BREAKABLE_ITEM_CHANCE) dropItem(loot.roll(itemLevel = lvl, magicFind = magicFind()), b.pos)
     // Session 12: every smashed crate is tallied, so the crate quest counts ones broken before it was taken.
     setHero(hero.copy(ledger = hero.ledger.onCrate(huntRegionOf(b.zone))))
-    if (b.zone == Zone.BRIAR_HOLLOW) advanceSide { it.objective == SideObjective.CRATES }
+    if (huntRegionOf(b.zone) == HuntRegion.BRIAR_HOLLOW) advanceSide { it.objective == SideObjective.CRATES }
   }
 
   /** The Foundry's slag pools burn whoever wades through them. */
@@ -1823,16 +1895,10 @@ class GameEngine(
     }
     val inRegion = { p: Vec2 -> resetAreaOf(world.zoneAt(p)) == area }
     if (area == ResetArea.BRIAR) dismissMinions()
-    ZoneDressing.ZONES.firstOrNull { resetAreaOf(it) == area }?.let { wild ->
-      val remap = world.redressZone(wild, layoutRandom.nextLong())
-      val chests = openedChests.mapNotNull { remap.chestIds[it] }
-      openedChests.clear(); openedChests += chests
-      val shrines = usedShrines.mapNotNull { remap.shrineIds[it] }
-      usedShrines.clear(); usedShrines += shrines
-    }
     val back = enemies.filter { !it.minion && !it.rift && inRegion(it.home) }
+    ZoneDressing.LAYOUT_ZONES.firstOrNull { resetAreaOf(it) == area }?.let { redressZone(it) }
     for (e in back) {
-      if (isElite(e)) e.home = world.eliteHome(world.eliteSlots[e.id - eliteStart])
+      rehome(e)
       e.reset()
     }
     rollChampions(back)
@@ -2899,12 +2965,13 @@ class GameEngine(
       if (p.range <= 0f) p.dead = true
       if (world.blocksProjectile(p.pos)) p.dead = true
       if (p.fromHero) {
-        for (b in world.breakables) if (!b.broken && b.pos.dist(p.pos) <= Breakable.RADIUS + p.radius) breakOpen(b)
+        for (b in world.breakables) if (!b.broken && b.pos.dist(p.pos) <= Breakable.RADIUS + p.radius + SHOT_REACH && world.lineOfSight(p.pos, b.pos)) breakOpen(b)
         for (e in enemies) {
           if (!e.alive || e.id in p.hitIds || p.dead) continue
           if (e.pos.dist(p.pos) <= e.type.radius + p.radius) {
             p.hitIds += e.id
             damageEnemy(e, Hit(p.damage, p.crit), lifeOnHit = true)
+            smash(p.pos, p.radius) // Session 27: the impact takes the crates beside the creature with it
             // Session 21: the Weasel's briar-knives poison and slow, and stop at the first creature.
             if (e.alive && p.venomDps > 0f) applyVenom(e, p.venomDps)
             if (e.alive && p.slowFactor < 1f) applySlow(e, p.slowFactor, FAN_SLOW_SECONDS)
@@ -2924,7 +2991,10 @@ class GameEngine(
       h.timeLeft -= dt
       h.tickTimer -= dt
       val tick = h.tickTimer <= 0f
-      if (tick) h.tickTimer = HEX_TICK
+      if (tick) {
+        h.tickTimer = HEX_TICK
+        smash(h.pos, h.radius - BREAK_REACH)
+      }
       for (e in enemies) {
         if (!e.alive || e.pos.dist(h.pos) > h.radius + e.type.radius) continue
         applySlow(e, 0.5f, 0.3f)
@@ -2936,6 +3006,16 @@ class GameEngine(
 
   companion object {
     const val HERO_RADIUS = 0.4f
+    // Session 27: generous crate smashing: past every swing, blast and impact by this much (tiles) ...
+    const val BREAK_REACH = 0.8f
+    /** ... past a projectile's own body in flight, and within this of a caster throwing a basic bolt. */
+    const val SHOT_REACH = 0.35f
+    const val CASTER_SMASH_RADIUS = 1.4f
+    /** A basic bolt with no foe in reach aims at a crate this near. */
+    const val CRATE_AIM_RANGE = 6f
+    /** Session 27: how far into town the hero must be before the walked wilds are laid out anew, unseen. */
+    const val FRESHEN_MAX_X = 17f
+    const val FRESHEN_MIN_Y = 15f
     // Ginger Cat Paladin (Session 6)
     const val SLASH_RADIUS = 2.0f
     val SLASH_ARC = (PI * 0.7).toFloat()

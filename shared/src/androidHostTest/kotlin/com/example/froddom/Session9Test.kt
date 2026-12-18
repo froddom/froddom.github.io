@@ -73,7 +73,8 @@ class Session9Test {
     assertTrue("cleared creatures stay defeated", slain.none { it.alive })
     assertFalse("the Abbot stays slain", g.abbot.alive)
     assertTrue("his Golden Town Portal is still open", g.world.townPortalOpen(Lair.OSSUARY_SANCTUM))
-    assertTrue("the chest stays opened", chest.id in g.openedChests)
+    // Session 27: the trip re-rolls the layout, so it is the number of looted chests that carries over.
+    assertEquals("one crypt chest is still looted", 1, g.openedChests.count { g.world.zoneAt(g.world.chests[it]) == Zone.SUNKEN_CRYPTS })
     assertTrue("the gear is still on the floor", g.drops.any { it.item == gear })
     assertEquals("every crypt drop is still there", dropsBefore, cryptDrops())
     assertFalse(briar.alive)
