@@ -37,14 +37,15 @@ import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
 /**
- * The hand-inked 2-frame characters sliced from raw_sprites/ by tools/slice_sprites.py. [heightTiles]
+ * The hand-inked 2-frame characters (4 frames for the heroes, Session 26) sliced from raw_sprites/ by tools/slice_sprites.py. [heightTiles]
  * is how tall the idle body stands in world tiles; the action frame uses the same pixel scale so the
  * two line up (the slicer registers their feet anchors).
  */
-enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt: Boolean = false) {
-  CAT_PALADIN("sprite_cat_paladin", 1.45f),
-  MOLE_WARLOCK("sprite_mole_warlock", 1.45f),
-  TEDDY_GUARDIAN("sprite_teddy_guardian", 1.5f),
+enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt: Boolean = false, val single: Boolean = false) {
+  // Session 26: every hero has a 4-frame sheet (idle, run, action, hurt).
+  CAT_PALADIN("sprite_cat_paladin", 1.45f, hasRunAndHurt = true),
+  MOLE_WARLOCK("sprite_mole_warlock", 1.45f, hasRunAndHurt = true),
+  TEDDY_GUARDIAN("sprite_teddy_guardian", 1.5f, hasRunAndHurt = true),
   /** Session 21: a 4-frame sheet (idle, action = Twin-Dirk Slash, run = Run/Dash, hurt = Smoke/Hurt). */
   WEASEL_SKIRMISHER("sprite_weasel_skirmisher", 1.4f, hasRunAndHurt = true),
   THORNRAT("sprite_thornrat", 0.78f),
@@ -65,9 +66,13 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   CAMPFIRE("sprite_campfire", 1.75f),
   STASH_CHEST("sprite_stash_chest", 0.95f),
   WAYSTONE("sprite_waystone", 2.45f),
+  /** Session 26 portals, one frame each, saved under the bare name: the carved arch of the permanent lair portals ... */
+  STONE_PORTAL("sprite_waystone_portal", 2.45f, single = true),
+  /** ... and the smaller freestanding vortex of the temporary ones (a slain boss's Town Portal, a Rift's exits). */
+  TOWN_PORTAL("sprite_town_portal", 1.85f, single = true),
   ;
 
-  fun frameName(pose: SpritePose): String = when (pose) {
+  fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
     SpritePose.IDLE -> "${base}_idle"
     SpritePose.ACTION -> "${base}_action"
     // Session 21: only 4-frame sheets have these; a 2-frame sprite shows its action frame instead.
@@ -106,7 +111,7 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       else -> null
     }
 
-    /** Session 8: the hand-inked props (their two frames are states, not an animation). */
+    /** Session 8: the hand-inked props (their two frames are states, not an animation). Portals are drawn by drawStonePortal / drawVortexPortal. */
     fun prop(k: NpcKind): SpriteId? = when (k) {
       NpcKind.CAMPFIRE -> CAMPFIRE
       NpcKind.STASH, NpcKind.TREASURE_CHEST -> STASH_CHEST
@@ -149,6 +154,7 @@ object SpriteBank {
  */
 fun DrawScope.drawSprite(
   id: SpriteId, f: SpriteFrame, feet: Offset, unit: Float, sizeMul: Float = 1f, flashColor: Color = Color.White, alpha: Float = 1f,
+  colorFilter: ColorFilter? = null, blendMode: BlendMode = BlendMode.SrcOver,
 ): Boolean {
   val images = SpriteBank.images
   val idleMeta = SpriteManifest.frames[id.frameName(SpritePose.IDLE)] ?: return false
@@ -165,7 +171,10 @@ fun DrawScope.drawSprite(
     rotate(if (f.facingRight) f.tiltDeg else -f.tiltDeg, pivot = Offset.Zero)
     scale(if (f.facingRight) f.scaleX else -f.scaleX, f.scaleY, pivot = Offset.Zero)
   }) {
-    drawImage(img, IntOffset.Zero, src, dstOffset, dstSize, alpha = alpha, filterQuality = FilterQuality.Medium)
+    drawImage(
+      img, IntOffset.Zero, src, dstOffset, dstSize, alpha = alpha, colorFilter = colorFilter, blendMode = blendMode,
+      filterQuality = FilterQuality.Medium,
+    )
     if (f.flash > 0f) {
       drawImage(
         img, IntOffset.Zero, src, dstOffset, dstSize, alpha = alpha,
@@ -180,7 +189,8 @@ fun DrawScope.drawSprite(
  * An animated sprite for menus (title save slots, hero creation, the Hero Sheet, NPC dialogs): idle
  * breathing, plus an action flourish of [flourishSecs] every [flourishEvery] seconds (offset by
  * [phase] so a row of cards doesn't move in lockstep). [feetY] and [bodyFraction] frame it: feet at that
- * fraction of the height, body [bodyFraction] of the height tall. Falls back to [fallback] (vector art).
+ * fraction of the height, body [bodyFraction] of the height tall. Session 26: [fitWidth] centres the whole idle frame
+ * instead of its feet and shrinks it if need be, so a wide pose (a raised sword, a hammer) isn't cut off at the sides. Falls back to [fallback] (vector art).
  */
 @Composable
 fun SpriteFigure(
@@ -193,6 +203,7 @@ fun SpriteFigure(
   flourishEvery: Float = 4f,
   flourishSecs: Float = 0.45f,
   forceAction: Boolean = false,
+  fitWidth: Boolean = false,
   fallback: DrawScope.() -> Unit = {},
 ) {
   val clock = rememberInfiniteTransition(label = "sprite-clock")
@@ -206,7 +217,13 @@ fun SpriteFigure(
     val f = SpriteAnimation.frame(SpriteMotion(time = t, moving = false, facingRight = true, sinceAction = since))
     // Menus hold the action pose for the whole flourish, but keep the snappy stretch easing.
     val posed = if (forceAction || cycle < flourishSecs) f.copy(pose = SpritePose.ACTION) else f
-    val unit = size.height * bodyFraction / id.heightTiles
-    if (!drawSprite(id, posed, Offset(size.width * feetX, size.height * feetY), unit)) fallback()
+    var unit = size.height * bodyFraction / id.heightTiles
+    var x = size.width * feetX
+    val idle = SpriteManifest.frames[id.frameName(SpritePose.IDLE)]
+    if (fitWidth && idle != null) {
+      unit = minOf(unit, size.width * 0.96f * idle.bodyHeight / (idle.width * id.heightTiles))
+      x = size.width / 2f + (idle.anchorX - idle.width / 2f) * id.heightTiles * unit / idle.bodyHeight
+    }
+    if (!drawSprite(id, posed, Offset(x, size.height * feetY), unit)) fallback()
   }
 }

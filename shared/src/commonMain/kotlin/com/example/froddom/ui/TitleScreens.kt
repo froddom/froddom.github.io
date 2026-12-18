@@ -442,7 +442,7 @@ private fun HeroSpotlight(c: HeroClass, compact: Boolean, modifier: Modifier) {
         SpriteFigure(
           SpriteId.of(c),
           Modifier.fillMaxHeight().width(if (compact) 76.dp else 104.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x553B5A2E)),
-          feetY = 0.96f, bodyFraction = 0.88f, flourishEvery = 2.4f, flourishSecs = 0.7f,
+          feetY = 0.96f, bodyFraction = 0.88f, flourishEvery = 2.4f, flourishSecs = 0.7f, fitWidth = true,
         ) {
           val r = size.height * 0.27f
           drawContext.transform.translate(size.width / 2f, size.height * 0.96f)

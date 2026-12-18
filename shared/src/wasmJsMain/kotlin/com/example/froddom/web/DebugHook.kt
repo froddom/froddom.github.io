@@ -26,7 +26,7 @@ private fun snapshot(vm: GameViewModel): String {
     val i = g.interaction()
     parts += listOf(
       "\"zone\":${quote(g.zone.name)}", "\"hero\":{\"name\":${quote(g.hero.profile.name)},\"level\":${g.hero.level},\"hp\":${g.hp.roundToInt()}," +
-        "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"bag\":${g.hero.bag.size},\"gold\":${g.hero.gold}}",
+        "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"pose\":${quote(com.example.froddom.ui.heroPose(g).name)},\"bag\":${g.hero.bag.size},\"gold\":${g.hero.gold}}",
       "\"interact\":" + (i?.let { "{\"label\":${quote(it.label)},\"more\":${(it as? Interaction.PickUp)?.more ?: 0}}" } ?: "null"),
       "\"foes\":[" + g.enemies.filter { it.alive && it.pos.dist(g.pos) < 14f }.sortedBy { it.pos.dist(g.pos) }.take(12)
         .joinToString(",") { "{\"type\":${quote(it.type.name)},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",

@@ -29,6 +29,8 @@ character. Deterministic and Pillow-only (numpy is not needed). Pipeline per she
    OUT_PAD px transparent margin, and only then saved. Anchors and body heights are scaled with it.
 6. Verification: every frame must be non-empty, sized sensibly, padded on all sides, fully
    transparent at the crop border, and carry no magenta fringe (opaque pixels that still read as key).
+   Session 26: the 2 x 2 hero sheets and the two portals are saved as lossy WebP at quality 85 with lossless
+   alpha (LOSSY_QUALITY), checked for identical alpha and a small mean colour error instead of a pixel match.
 7. Writes shared/src/commonMain/kotlin/com/example/froddom/ui/SpriteManifest.kt (sizes + anchors, keyed by file name).
 
 Usage: python3 tools/slice_sprites.py [--preview DIR]
@@ -64,6 +66,15 @@ STANDARD_PX = 192  # Session 15: longest side of a standard sprite frame (hero, 
 BOSS_PX = 256  # Session 15: longest side of a boss frame
 BOSS_SHEETS = {"bosses_sheet"}
 OUT_PAD = 2  # transparent px added round a downscaled frame (LANCZOS rings a little past the art)
+# Session 26: the stone arch is a 2.5-tile prop, kept at 256 px so it stays crisp on phones; the town vortex is smaller.
+LIMITS = {"waystone_portal": BOSS_PX, "town_portal": 160}
+LOSSY_QUALITY = 85  # Session 26: WebP quality of the sheets in LOSSY_SHEETS (their alpha stays lossless)
+LOSSY_SHEETS = {"hero_cat_paladin", "hero_mole_warlock", "hero_bear_guardian", "waystone_portal", "town_portal"}
+LOSSY_MAX_ERROR = 10.0  # largest mean per-channel colour error (0..255) accepted over a lossy frame's solid pixels
+# Session 26: art whose rim picked up the magenta page where it was painted thin. "foliage" (the portal's ferns and
+# turf) loses the magenta excess; "flame" (the golden slash trails and sparks) has its pink turned back to warm gold.
+# "glow" (the town vortex) turns its pink halo and the pink seen through its rim to pale azure light.
+DESPILL = {"waystone_portal": "foliage", "town_portal": "glow", "hero_cat_paladin": "flame", "hero_bear_guardian": "flame"}
 MIN_KEEP_ALPHA = 2  # alpha below this after resampling is ringing, cleared to 0
 
 
@@ -75,8 +86,49 @@ def visible(img: Image.Image) -> Image.Image:
   return out
 
 
-def save_frame(img: Image.Image, name: str) -> None:
+def bleed(img: Image.Image, steps: int = 8) -> Image.Image:
+  """
+  Session 26: [img] with its edge colours spread [steps] px into the fully transparent pixels (alpha untouched), so
+  lossy colour blocks that straddle the silhouette don't pull a dark or tinted rim into the art.
+  """
+  w, h = img.size
+  px = pixels(img)
+  rgb = [c[:3] if c[3] else None for c in px]
+  edge = [i for i, c in enumerate(rgb) if c is None]
+  for _ in range(steps):
+    found = {}
+    for i in edge:
+      x, y = i % w, i // w
+      near = [rgb[j] for j in (i - 1 if x else -1, i + 1 if x < w - 1 else -1, i - w if y else -1, i + w if y < h - 1 else -1) if j >= 0 and rgb[j]]
+      if near:
+        found[i] = tuple(sum(c[k] for c in near) // len(near) for k in range(3))
+    for i, c in found.items():
+      rgb[i] = c
+    edge = [i for i in edge if i not in found]
+  out = Image.new("RGBA", (w, h))
+  out.putdata([(*(c or (0, 0, 0)), p[3]) for c, p in zip(rgb, px)])
+  return out
+
+
+def save_lossy(img: Image.Image, name: str) -> None:
+  """Session 26: writes a frame as a quality-85 WebP with lossless alpha and checks what decodes back."""
+  path = OUT / f"{name}.{EXT}"
+  bleed(img).save(path, "WEBP", quality=LOSSY_QUALITY, alpha_quality=100, method=6, exact=True)
+  back = Image.open(path).convert("RGBA")
+  alpha = img.getchannel("A")
+  if ImageChops.difference(back.getchannel("A"), alpha).getbbox() is not None:
+    raise SystemExit(f"{path.name}: lossy WebP changed the alpha")
+  solid = alpha.point(lambda v: 255 if v > 128 else 0)
+  error = max(ImageStat.Stat(ImageChops.difference(back.convert("RGB"), img.convert("RGB")), solid).mean)
+  if error > LOSSY_MAX_ERROR:
+    raise SystemExit(f"{path.name}: mean colour error {error:.1f} at quality {LOSSY_QUALITY}")
+
+
+def save_frame(img: Image.Image, name: str, lossy: bool = False) -> None:
   """Writes a frame as a lossless WebP, checks it decodes pixel-identical, and drops any old PNG twin."""
+  if lossy:
+    save_lossy(img, name)
+    return
   path = OUT / f"{name}.{EXT}"
   img.save(path, "WEBP", lossless=True, quality=100, method=6)
   if ImageChops.difference(visible(Image.open(path)), visible(img)).getbbox() is not None:
@@ -98,15 +150,27 @@ class Sprite:
   warm_glow: bool = False
   # Session 21: the two poses this column holds (row 0, row 1). A 4-frame character (the Weasel Skirmisher) uses two
   # columns under one name: ("idle", "action") and ("run", "hurt").
-  poses: tuple[str, str] = ("idle", "action")
+  # Session 26: a one-pose prop is ("idle",) and its single frame is saved under the bare name.
+  poses: tuple[str, ...] = ("idle", "action")
+  # Session 26: where the ground line runs, as a fraction of the crop's height, for a prop painted in perspective with
+  # grass and stones in front of its footing (None = the bottom of the body blob).
+  feet_y: float | None = None
 
 
 # Columns left -> right. Row 0 = idle, row 1 = action.
 SHEETS: dict[str, list[Sprite]] = {
-  "heroes_sheet": [
+  # Session 26: each hero has its own 2 x 2 sheet (Idle | Run over Action | Hurt); the 2-frame heroes_sheet.png is retired.
+  "hero_cat_paladin": [
     Sprite("sprite_cat_paladin"),
+    Sprite("sprite_cat_paladin", poses=("run", "hurt")),
+  ],
+  "hero_mole_warlock": [
     Sprite("sprite_mole_warlock"),
+    Sprite("sprite_mole_warlock", poses=("run", "hurt")),
+  ],
+  "hero_bear_guardian": [
     Sprite("sprite_teddy_guardian"),
+    Sprite("sprite_teddy_guardian", poses=("run", "hurt")),
   ],
   "npcs_monsters_sheet": [
     Sprite("sprite_bristleboar", flip=True),
@@ -136,6 +200,13 @@ SHEETS: dict[str, list[Sprite]] = {
     Sprite("sprite_stash_chest", feet_x=0.5),
     Sprite("sprite_waystone", feet_x=0.5),
   ],
+  # Session 26: the carved arch of the permanent lair portals, and the freestanding vortex of the temporary ones.
+  "waystone_portal": [
+    Sprite("sprite_waystone_portal", feet_x=0.5, feet_y=0.93, poses=("idle",)),
+  ],
+  "town_portal": [
+    Sprite("sprite_town_portal", feet_x=0.5, poses=("idle",)),
+  ],
   # Session 21: the Weasel Skirmisher, a hand-inked 2 x 2 sheet on a #00FF00 chroma page:
   # Idle | Run/Dash over Twin-Dirk Slash | Smoke/Hurt.
   "hero_weasel": [
@@ -143,7 +214,6 @@ SHEETS: dict[str, list[Sprite]] = {
     Sprite("sprite_weasel_skirmisher", poses=("run", "hurt")),
   ],
 }
-POSES = ("idle", "action")
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
 # Sheets that live outside raw_sprites/ (none at present).
@@ -162,6 +232,7 @@ class Frame:
   limit: int = STANDARD_PX  # longest side once downscaled
   sprite: str = ""  # the character's base name (its frames share one scale)
   pose: str = "idle"
+  lossy: bool = False
 
   @property
   def order(self) -> tuple[str, int]:
@@ -189,7 +260,7 @@ def shrink_group(group: list[Frame]) -> None:
     f.anchor_x = round(f.anchor_x * s + OUT_PAD, 1)
     f.anchor_y = round(f.anchor_y * s + OUT_PAD, 1)
     f.body_height = max(1, round(f.body_height * s))
-    save_frame(img, f.name)
+    save_frame(img, f.name, f.lossy)
     f.image = None
 
 
@@ -239,7 +310,32 @@ def spill_of(c: tuple[int, ...], high: list[int], low: list[int]) -> int:
   return min(c[i] for i in high) - max(c[i] for i in low)
 
 
-def key_out(img: Image.Image) -> Image.Image:
+def despill_magenta(c: tuple[int, int, int, int], mode: str) -> tuple[int, int, int, int]:
+  """Session 26: takes the page's magenta cast out of one pixel near the page (see DESPILL)."""
+  r, g, b, a = c
+  if mode == "foliage":
+    # Ferns, moss and stone never have both red and blue above green.
+    excess = min(r, b) - g + 12
+    if excess > 0:
+      return (max(0, r - excess), min(255, g + excess // 4), max(0, b - excess), a)
+  elif mode == "glow":
+    excess = min(r, b) - g
+    if excess > 0:
+      r, b = r - excess // 2, round(b - excess * 0.6)
+      g = min(255, g + excess // 4)
+    if r > 165 and r > b + 12 and b > g - 60:
+      # The sparks and the rim's pale gold, painted over magenta, read pink: back to gold.
+      shift = (b - g + 60) * 0.6
+      return (r, min(round(r * 0.92), round(g + shift * 0.7)), max(0, round(b - shift)), a)
+    return (r, g, b, a)
+  elif r > 205 and g > 95 and b > g - 45:
+    # Light, pink-leaning: the trails and sparks (the cape and scarf are darker, the fur has far less blue).
+    shift = (b - g + 45) * 0.5
+    return (r, min(round(r * 0.93), round(g + shift)), max(0, round(b - shift)), a)
+  return c
+
+
+def key_out(img: Image.Image, despill: str | None = None) -> Image.Image:
   rgb = img.convert("RGB")
   w, h = rgb.size
   px = pixels(rgb)
@@ -284,6 +380,10 @@ def key_out(img: Image.Image) -> Image.Image:
       r2, g2, b2, a2 = out[-1]
       if a2 and min(r2, b2) >= DESPILL_LIGHT and g2 > max(r2, b2) + 6:
         out[-1] = (r2, max(r2, b2) + 4, b2, a2)
+    # The vortex is see-through all over, so strongly magenta patches deep inside it are page showing through too.
+    inside = despill == "glow" and spill > 0.15
+    if despill and (d <= SOFT_REACH or inside) and out[-1][3]:
+      out[-1] = despill_magenta(out[-1], despill)
   res = Image.new("RGBA", (w, h))
   res.putdata(out)
   return res
@@ -353,23 +453,28 @@ def box_distance(x: float, y: float, b: tuple[int, int, int, int]) -> float:
 
 
 def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list[Frame]:
-  keyed = key_out(Image.open(path))
+  keyed = key_out(Image.open(path), DESPILL.get(path.stem))
   w, h = keyed.size
   alpha = keyed.getchannel("A").tobytes()
   comps = components(alpha, w, h)
-  n = len(sprites) * len(POSES)
+  n_rows = len(sprites[0].poses)
+  n = len(sprites) * n_rows
   if len(comps) < n:
     raise SystemExit(f"{path.name}: found {len(comps)} blobs, expected at least {n}")
   bodies = comps[:n]
-  if len(comps) > n and len(comps[n]) * 4 > len(bodies[-1]):
+  if n_rows > 1 and len(comps) > n and len(comps[n]) * 4 > len(bodies[-1]):
     raise SystemExit(f"{path.name}: blob {n} ({len(comps[n])} px) is too close to the smallest body ({len(bodies[-1])} px)")
   boxes = [bbox(c, w) for c in bodies]
+
+  def row_of(y: float) -> int:
+    return min(n_rows - 1, int(y * n_rows / h))
+
   # Reading order: row by the body's vertical centre, then left to right.
-  order = sorted(range(n), key=lambda k: (0 if (boxes[k][1] + boxes[k][3]) / 2 < h / 2 else 1, boxes[k][0]))
-  rows = [order[: len(sprites)], order[len(sprites):]]
+  order = sorted(range(n), key=lambda k: (row_of((boxes[k][1] + boxes[k][3]) / 2), boxes[k][0]))
+  rows = [order[r * len(sprites) : (r + 1) * len(sprites)] for r in range(n_rows)]
   for r, row in enumerate(rows):
     for k in row:
-      if ((boxes[k][1] + boxes[k][3]) / 2 < h / 2) != (r == 0):
+      if row_of((boxes[k][1] + boxes[k][3]) / 2) != r:
         raise SystemExit(f"{path.name}: expected {len(sprites)} bodies per row")
   members: dict[int, list[int]] = {k: list(bodies[k]) for k in range(n)}
   for comp in comps[n:]:
@@ -377,12 +482,12 @@ def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list
       continue
     cx = sum(i % w for i in comp) / len(comp)
     cy = sum(i // w for i in comp) / len(comp)
-    row = rows[0] if cy < h / 2 else rows[1]
+    row = rows[row_of(cy)]
     best = min(row, key=lambda k: box_distance(cx, cy, boxes[k]))
     members[best].extend(comp)
 
   frames: list[Frame] = []
-  for r in range(len(POSES)):
+  for r in range(n_rows):
     for col, sprite in enumerate(sprites):
       pose = sprite.poses[r]
       k = rows[r][col]
@@ -413,9 +518,14 @@ def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list
         ax = crop.width - ax
       if pose == "idle" and sprite.feet_x is not None:
         ax = crop.width * sprite.feet_x
-      name = f"{sprite.name}_{pose}"
-      limit = BOSS_PX if path.stem in BOSS_SHEETS else STANDARD_PX
-      frames.append(Frame(name, crop.width, crop.height, round(ax, 1), round(ay, 1), by1 - by0 + 1, crop, limit, sprite.name, pose))
+      tall = by1 - by0 + 1
+      if sprite.feet_y is not None:
+        tall -= round(ay - crop.height * sprite.feet_y)
+        ay = crop.height * sprite.feet_y
+      name = sprite.name if len(sprite.poses) == 1 else f"{sprite.name}_{pose}"
+      limit = BOSS_PX if path.stem in BOSS_SHEETS else LIMITS.get(path.stem, STANDARD_PX)
+      lossy = path.stem in LOSSY_SHEETS
+      frames.append(Frame(name, crop.width, crop.height, round(ax, 1), round(ay, 1), tall, crop, limit, sprite.name, pose, lossy))
   return frames
 
 
@@ -518,7 +628,12 @@ def write_manifest(frames: list[Frame]) -> None:
 def write_preview(frames: list[Frame], preview: Path) -> None:
   """Idle and action of each sprite side by side, feet anchors on one baseline, on a grass tone."""
   preview.mkdir(parents=True, exist_ok=True)
-  pairs = [frames[i : i + 2] for i in range(0, len(frames), 2)]
+  pairs: list[list[Frame]] = []
+  for f in frames:
+    if pairs and len(pairs[-1]) < 2 and pairs[-1][0].sprite == f.sprite:
+      pairs[-1].append(f)
+    else:
+      pairs.append([f])
   cell_w, cell_h = 360, 330
   sheet = Image.new("RGBA", (cell_w * 2 * 4, cell_h * ((len(pairs) + 3) // 4)), (78, 122, 53, 255))
   draw = ImageDraw.Draw(sheet)

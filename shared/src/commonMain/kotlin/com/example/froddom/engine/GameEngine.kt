@@ -186,7 +186,9 @@ class GameEngine(
   private var leaping = false
   private var cycloneTick = 0f
   private var invulnTimer = 0f
-  private var sinceHurt = 10f
+  /** Seconds since the hero last lost health (Session 26: also holds the flinch frame a moment past the hit flash). */
+  var sinceHurt = 10f
+    private set
   private var manaToastCooldown = 0f
   /** Chilled by a Chilling champion: slower until this runs out. */
   var chillTimer = 0f
@@ -2202,6 +2204,11 @@ class GameEngine(
     val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour)
     e.hp -= amount
     e.hitFlash = 0.12f
+    if (!venom) {
+      e.impactAt = time
+      e.impactAngle = (e.pos - pos).angle
+      e.impactCrit = hit.crit
+    }
     e.calmTimer = 0f
     sinceCombat = 0f
     // Session 6: no leash immunity. A creature struck on its way home turns to fight while within its leash.

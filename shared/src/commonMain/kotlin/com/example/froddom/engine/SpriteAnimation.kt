@@ -69,6 +69,15 @@ object SpriteAnimation {
   /** Walk hop height (tiles) and forward lean (degrees). */
   const val HOP_HEIGHT = 0.07f
   const val WALK_TILT = 5f
+  /**
+   * Session 26: the lean swings between this and [WALK_TILT] three times a second (3–5°) in step with the stride, and a 4-frame hero's
+   * bounce is uneven: a light dip through the standing frame, a higher spring through the RUN frame.
+   */
+  const val LEAN_MIN = 3f
+  const val RUN_HOP = 0.1f
+  const val PASSING_HOP = 0.035f
+  /** A flinch rocks the body back this far (degrees). */
+  const val HURT_RECOIL = -4f
   /** Attack lunge: up to +14% wide, −6% tall, 0.08 tiles forward, at the start of the hold. */
   const val ATTACK_STRETCH = 0.14f
   const val ATTACK_SQUASH = 0.06f
@@ -83,6 +92,9 @@ object SpriteAnimation {
     else -> SpritePose.IDLE
   }
 
+  /** Forward lean (degrees) at [t] seconds into a walk: upright-ish on the even (idle) frames, deepest on the run frames. */
+  fun strideLean(t: Float): Float = (LEAN_MIN + WALK_TILT) / 2f - (WALK_TILT - LEAN_MIN) / 2f * sin(t * WALK_FPS * PI.toFloat())
+
   fun frame(m: SpriteMotion): SpriteFrame {
     val pose = pose(m)
     val t = m.time + m.phase
@@ -93,6 +105,16 @@ object SpriteAnimation {
     var tilt = 0f
     val attacking = m.sinceAction in 0f..ACTION_HOLD
     when {
+      pose == SpritePose.HURT -> {
+        sx = 1.03f
+        sy = 0.97f
+        tilt = HURT_RECOIL
+      }
+      m.runFrames && m.dashing -> {
+        sx = 1.06f
+        sy = 0.96f
+        tilt = WALK_TILT
+      }
       attacking -> {
         // Snappy: full stretch on the first frame, easing back by the end of the hold.
         val k = 1f - m.sinceAction / ACTION_HOLD
@@ -110,10 +132,10 @@ object SpriteAnimation {
       m.moving -> {
         // One hop per frame change, landing as the pose swaps.
         val hop = abs(sin(t * WALK_FPS * PI.toFloat()))
-        oy = -HOP_HEIGHT * hop
+        oy = -(if (!m.runFrames) HOP_HEIGHT else if (pose == SpritePose.RUN) RUN_HOP else PASSING_HOP) * hop
         sy = 1f + 0.04f * hop
         sx = 1f - 0.03f * hop
-        tilt = WALK_TILT
+        tilt = strideLean(t)
       }
       else -> {
         val b = sin(t * BREATH_HZ * 2f * PI.toFloat())

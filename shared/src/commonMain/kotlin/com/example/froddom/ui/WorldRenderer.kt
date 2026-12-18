@@ -47,6 +47,7 @@ import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.ObstacleKind
 import com.example.froddom.engine.ProjectileKind
 import com.example.froddom.engine.ScrapVortex
+import com.example.froddom.engine.ScreenShake
 import com.example.froddom.engine.Telegraph
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
@@ -130,6 +131,14 @@ private fun hash(x: Int, y: Int): Int {
  * everything else is clipped to the area, so the neighbouring lair never shows through.
  */
 fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect> = emptyList()) {
+  // Session 26: the micro screen-shake nudges the camera for this frame's drawing only (follow and taps never see it).
+  val still = cam.center
+  cam.center = still + ScreenShake.offset(g.time, ScreenShake.strength(g.pos, g.effects, g.floats))
+  drawWorldAt(g, cam, tm, hudRects)
+  cam.center = still
+}
+
+private fun DrawScope.drawWorldAt(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
   val a = g.world.areaAt(g.pos)
   val left = cam.sx(a.left).coerceAtLeast(0f)
   val top = cam.sy(a.top).coerceAtLeast(0f)
@@ -158,7 +167,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (onOverworld) {
     drawTrail(g.world, cam)
     drawPalisade(g.world, cam, ink)
-    for (l in g.world.lanterns) if (cam.visible(l)) drawGlow(cam.s(l) + Offset(0f, -u * 1.2f), u * 2.2f, Color(0xFFFFC870), 0.22f + 0.04f * sin(g.time * 3f + l.x))
+    drawLanternPools(g.world.lanterns, cam, g.time)
   }
 
   // Ground-level effects: hex runes, telegraphs, loot
@@ -220,6 +229,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   for (d in g.drops) {
     if (!cam.visible(d.pos) || !g.lootVisible(d)) continue
     val c = cam.s(d.pos)
+    // Session 26: every drop sits on its own contact shadow; Rare, Set and Relic gear sends up a pillar of light.
+    shadow(c + Offset(0f, u * 0.12f), u * (if (d.item != null) 0.34f else 0.26f))
     if (d.token != null) {
       drawQuestToken(c, u, d.token, g.time + d.id)
     } else if (d.orb != null) {
@@ -231,8 +242,13 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       drawCircle(Palette.Ink, u * 0.12f, c, style = Stroke(u * 0.03f))
     } else {
       val col = Color(d.item.rarity.color)
-      val beam = (1f - (d.age / 1.2f).coerceAtMost(1f)) * 0.6f + 0.25f
-      drawRect(col.copy(alpha = beam * 0.5f), Offset(c.x - u * 0.08f, c.y - u * 1.6f), Size(u * 0.16f, u * 1.6f))
+      val pillar = lootPillarHeight(d.item.rarity)
+      if (pillar > 0f) {
+        drawLootPillar(c, u, col, pillar, d.age, g.time + d.id)
+      } else {
+        val beam = (1f - (d.age / 1.2f).coerceAtMost(1f)) * 0.6f + 0.25f
+        drawRect(col.copy(alpha = beam * 0.5f), Offset(c.x - u * 0.08f, c.y - u * 1.6f), Size(u * 0.16f, u * 1.6f))
+      }
       drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
       // Session 14 Loot Filter: the hero's preferred class base wears a pulsing gold star over its beam.
       if (g.lootHighlighted(d)) drawClassBaseStar(c + Offset(0f, -u * 1.85f), u * 0.26f, g.time + d.id)
@@ -264,7 +280,14 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (!g.heroDead) bodies += g.pos.y to { drawHero(g, cam, ink) }
   bodies.sortBy { it.first }
   bodies.forEach { it.second(this) }
+  if (onOverworld) drawLanternHalos(g.world.lanterns, cam, g.time)
 
+  // Session 26: melee swings and the hero's blows landing (a slain creature still shows the blow that felled it).
+  for (e in g.enemies) {
+    if (!cam.visible(e.pos)) continue
+    if (e.alive && !e.veiled) drawEnemySwing(e, g, cam)
+    drawImpact(e, g.time, cam)
+  }
   for (e in g.enemies) if (e.showsHealthBar && !e.veiled && cam.visible(e.pos)) drawEnemyHealthBar(e, cam)
   // Champion name plates: gold for Named Rares, blue for Magic packs, with their modifiers.
   // Session 8: world-space labels sit under the HUD layer, so any that would overlap a HUD panel are skipped.
@@ -316,7 +339,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT -> 2.4f
       NpcKind.BLACKSMITH -> 2.0f
       NpcKind.WAYSTONE -> 2.6f
-      NpcKind.LAIR_PORTAL, NpcKind.LAIR_EXIT, NpcKind.TOWN_PORTAL -> 2.5f
+      NpcKind.LAIR_PORTAL -> 2.6f
+      NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT -> 2.25f
+      NpcKind.LAIR_EXIT -> 2.3f
       NpcKind.TREASURE_CHEST -> 1.3f
       else -> 1.75f
     }
@@ -426,6 +451,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     }
   }
   for (fx in g.effects) drawFx(fx.kind, cam.s(fx.pos), fx.angle, fx.radius * u, fx.progress, u)
+  drawAtmosphere(g, cam)
 
   // The Highroad's blight: a sickly violet haze at the edges of sight.
   if (g.zone == Zone.KINGS_HIGHROAD || g.zone == Zone.INQUISITORS_COURT) {
@@ -706,10 +732,6 @@ private fun DrawScope.drawThorn(p: Offset, len: Float, angle: Float) {
   drawPath(path, Palette.Ink, style = Stroke(len * 0.08f))
 }
 
-internal fun DrawScope.shadow(c: Offset, rx: Float, ry: Float = rx * 0.45f) {
-  drawOval(Color(0x55000000), Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2))
-}
-
 private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: Float, hero: Vec2?) {
   val u = cam.unit
   val c = cam.s(o.pos)
@@ -808,6 +830,16 @@ fun DrawScope.drawNpc(
 ) {
   // Session 8: the hand-inked props, whose two frames are states (fire banked / roaring, chest shut /
   // open on its gold, waystone dormant / awake).
+  // Session 26: three tiers of portal art: the Ancient Waystone's monolith (fast travel, below), the carved stone arch
+  // (the permanent lair portals, both ends) and the freestanding vortex (temporary: a slain boss's way home, Rift exits).
+  val portal = when (kind) {
+    NpcKind.LAIR_PORTAL -> drawStonePortal(c, u, time, Lair.entries[variant], active, big = true)
+    NpcKind.LAIR_EXIT -> drawStonePortal(c, u, time, Lair.entries[variant], active, big = false)
+    NpcKind.TOWN_PORTAL -> drawVortexPortal(c, u, time, Palette.Gold)
+    NpcKind.RIFT_EXIT -> drawVortexPortal(c, u, time, if (variant == 1) Palette.Gold else Color(0xFFB45CFF))
+    else -> false
+  }
+  if (portal) return
   val prop = SpriteId.prop(kind)
   if (prop != null && SpriteBank.has(prop) && drawPropSprite(kind, prop, c, u, time, active, near)) return
   // Session 7: the hand-inked town folk (Garrick keeps his vector anvil, see drawGarrick).
@@ -948,7 +980,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke, hunted: Bool
   val moving = e.state == AiState.CHASE || e.state == AiState.RETURN || e.state == AiState.LUNGING
   val bob = if (moving) abs(sin(e.animTime * 12f)) * u * 0.06f else 0f
   val squash = if (e.state == AiState.WINDUP) 1f - 0.12f * sin(e.animTime * 30f) else 1f
-  shadow(c, r * 1.1f)
+  shadow(c, r * 1.25f * enemySizeMul(e))
   // Session 7 Blighted Hunt: the hunted region's creatures seep violet blight.
   if (hunted) drawOval(Color(0x559B3ACF), Offset(c.x - r * 1.5f, c.y - r * 0.6f), Size(r * 3f, r * 1.2f))
   if (e.type == EnemyType.GRIMFANG) drawCircle(Color(0x449BD14A), r * (1.8f + 0.1f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.3f))
@@ -981,7 +1013,9 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke, hunted: Bool
   if (sprite != null && drawSprite(sprite, SpriteAnimation.frame(motion), c, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f)) {
     if (clone) drawOval(Color(0x449B3ACF), Offset(c.x - r * 1.1f, c.y - u * sprite.heightTiles * sizeMul), Size(r * 2.2f, u * sprite.heightTiles * sizeMul))
   } else translate(c.x, c.y - bob) {
-    scale(if (right) 1f else -1f, squash, pivot = Offset.Zero) {
+    // Session 26: the vector creatures lean into their stride like the sprites do.
+    val lean = if (e.moving) SpriteAnimation.strideLean(e.animTime) else 0f
+    rotate(if (right) lean else -lean, pivot = Offset.Zero) { scale(if (right) 1f else -1f, squash, pivot = Offset.Zero) {
       when (e.type.art) {
         EnemyType.BRIAR_RAT -> drawRat(r, ink, e.animTime)
         EnemyType.BRIAR_TOAD -> drawToad(r, ink)
@@ -1001,7 +1035,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, ink: Stroke, hunted: Bool
         EnemyType.INQUISITOR_VANE -> drawVane(r, ink, e.animTime, e.enraged)
         else -> drawBoar(r, ink) // wardens borrow another creature's art (EnemyType.art), so never reached
       }
-    }
+    } }
   }
   if (e.type.isWarden) {
     val key = e.type.wardenKey!!
@@ -1127,6 +1161,25 @@ private fun DrawScope.drawStoat(r: Float, ink: Stroke, enraged: Boolean) {
   drawLine(Color.White, Offset(r * 1.4f, -r * 1.2f), Offset(r * 1.45f, -r * 1.0f), r * 0.07f)
 }
 
+/** What the hero is doing this frame, for the sprite (Session 26: shared with the web edition's read-only test hook). */
+internal fun heroMotion(g: GameEngine): SpriteMotion {
+  val spinning = g.cycloneTimer > 0f
+  val leaping = g.leapProgress != null
+  // Session 21: a 4-frame sheet runs in its Run frame (and dashes in it) and flinches into Hurt. Session 26: all four heroes
+  // have one; the bear's leap and Cyclone keep his hammer-swing frame, whatever hits him meanwhile.
+  val fourFrame = SpriteId.of(g.hero.heroClass).hasRunAndHurt
+  return SpriteMotion(
+    time = g.time, moving = g.walking && !leaping,
+    // Fluff Cyclone: the bear whirls, flipping side to side 12 times a second in his swing pose.
+    facingRight = if (spinning) floor(g.time * 12f).toInt() % 2 == 0 else cos(g.facing) >= 0f,
+    sinceAction = if (spinning || leaping || (g.dashTimer > 0f && !fourFrame)) 0.06f else g.sinceAction, hitFlash = g.hurtFlash,
+    runFrames = fourFrame, dashing = g.dashTimer > 0f && !leaping,
+    hurt = fourFrame && !spinning && !leaping && (
+      g.hurtFlash > 0f || g.sinceSmoke < SMOKE_POSE_HOLD || (g.sinceHurt < HURT_POSE_HOLD && g.sinceAction > SpriteAnimation.ACTION_HOLD)
+    ),
+  )
+}
+
 private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
   val u = cam.unit
   val c = cam.s(g.pos)
@@ -1138,7 +1191,7 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
     g.walking && !SpriteBank.has(SpriteId.of(g.hero.heroClass)) -> abs(sin(g.time * 13f)) * u * 0.07f
     else -> 0f
   }
-  shadow(c, r * (if (leap != null) 0.9f else 1.2f))
+  shadow(c, r * (if (leap != null) 0.9f else 1.35f), alpha = if (leap != null) 0.7f else 1f)
   if (g.cycloneTimer > 0f) {
     for (i in 0 until 3) {
       val a = g.time * 14f + i * 2.1f
@@ -1166,17 +1219,8 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
       drawLine(Color(0xFFE8752A), tc + dir * (r * 1.9f), tc + dir * (r * 2.6f), u * 0.06f, StrokeCap.Round)
     }
   }
-  val spinning = g.cycloneTimer > 0f
   val heroSprite = SpriteId.of(g.hero.heroClass)
-  // Session 21: the Weasel's 4-frame sheet runs in its Run/Dash frame (and dashes in it), and flinches into Smoke/Hurt.
-  val fourFrame = heroSprite.hasRunAndHurt
-  val motion = SpriteMotion(
-    time = g.time, moving = g.walking && leap == null,
-    // Fluff Cyclone: the bear whirls, flipping side to side 12 times a second in his swing pose.
-    facingRight = if (spinning) floor(g.time * 12f).toInt() % 2 == 0 else right,
-    sinceAction = if (spinning || leap != null || (g.dashTimer > 0f && !fourFrame)) 0.06f else g.sinceAction, hitFlash = g.hurtFlash,
-    runFrames = fourFrame, dashing = g.dashTimer > 0f, hurt = fourFrame && (g.hurtFlash > 0f || g.sinceSmoke < SMOKE_POSE_HOLD),
-  )
+  val motion = heroMotion(g)
   if (g.cloakTimer > 0f || g.lungeEvasionTimer > 0f) {
     // Session 21: cloaked: a soft plum shimmer round the weasel while an Evasion buff runs.
     drawCircle(Color(0xFF8E5A9A).copy(alpha = 0.18f + 0.06f * sin(g.time * 8f)), r * 2.1f, c + Offset(0f, -r - bob))
@@ -1306,7 +1350,8 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
       drawArc(Color(0xFF7A3E6E).copy(alpha = 0.35f * fade), deg - 50f, 100f, true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
       for (k in 0 until 2) {
         val rr = r * (0.75f + 0.25f * k)
-        drawArc(Color.White.copy(alpha = fade), deg - 48f + 14f * k, 70f * (0.5f + 0.5f * p), false, Offset(c.x - rr, c.y - rr), Size(rr * 2, rr * 2), style = Stroke(u * 0.08f, cap = StrokeCap.Round))
+        val sweep = 84f * (0.5f + 0.5f * p)
+        drawCrescent(c, rr, radians((deg - 48f + 14f * k + sweep / 2f).toDouble()).toFloat(), sweep, 0.2f, Color.White, fade)
       }
     }
     FxKind.LUNGE -> {
@@ -1333,8 +1378,12 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
     }
     FxKind.CLEAVE -> {
       val start = degrees(angle.toDouble()).toFloat() - 72f
-      drawArc(Palette.Gold.copy(alpha = 0.55f * fade), start, 144f * (0.4f + 0.6f * p), true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
-      drawArc(Color.White.copy(alpha = fade), start, 144f * (0.4f + 0.6f * p), false, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(u * 0.12f))
+      // Session 26: a faint wedge under a tapered golden sickle that follows the blade round.
+      val sweep = 144f * (0.4f + 0.6f * p)
+      val mid = radians((start + sweep / 2f).toDouble()).toFloat()
+      drawArc(Palette.Gold.copy(alpha = 0.28f * fade), start, sweep, true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
+      drawCrescent(c, r, mid, sweep, 0.34f, Palette.Gold, 0.75f * fade)
+      drawCrescent(c, r, mid, sweep * 0.9f, 0.16f, Color.White, fade)
     }
     FxKind.SLAM -> {
       drawCircle(Palette.Gold.copy(alpha = 0.35f * fade), r * p, c)
@@ -1379,7 +1428,9 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
     }
     FxKind.BASH -> {
       val start = degrees(angle.toDouble()).toFloat() - 56f
-      drawArc(Color(0xFFE88AA0).copy(alpha = 0.45f * fade), start, 112f, true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
+      drawArc(Color(0xFFFFB05A).copy(alpha = 0.22f * fade), start, 112f, true, Offset(c.x - r, c.y - r), Size(r * 2, r * 2))
+      drawCrescent(c, r, angle, 112f * (0.5f + 0.5f * p), 0.36f, Color(0xFFFFB05A), 0.7f * fade)
+      drawCrescent(c, r, angle, 100f * (0.5f + 0.5f * p), 0.16f, Color(0xFFFFF1D8), fade)
       val tip = c + Offset(cos(angle), sin(angle)) * (r * (0.5f + 0.4f * p))
       drawButton(tip, u * 0.32f * (1f + 0.3f * p), Color(0xFFD9534F).copy(alpha = fade))
     }
@@ -1479,11 +1530,6 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
 // =====================================================================================
 // Light
 // =====================================================================================
-
-/** A soft round pool of light. */
-internal fun DrawScope.drawGlow(c: Offset, radius: Float, color: Color, alpha: Float) {
-  drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha), Color.Transparent), center = c, radius = radius), radius, c)
-}
 
 internal fun DrawScope.drawFlame(base: Offset, h: Float, time: Float) {
   val flick = sin(time * 13f) * h * 0.08f
@@ -1919,6 +1965,7 @@ private fun DrawScope.drawGravestone(c: Offset, r: Float, u: Float, ink: Stroke,
 /** The carved stone door of the Sunken Abbey, set in the hillside; thorn-sealed until the Hollow is cleared. */
 private fun DrawScope.drawCryptDoor(c: Offset, u: Float, ink: Stroke, time: Float, open: Boolean) {
   val base = c + Offset(0f, u * 0.3f)
+  shadow(base, u * 2.6f, u * 0.5f)
   // Hillside mound behind
   drawOval(Color(0xFF3F5A30), Offset(base.x - u * 3.0f, base.y - u * 3.6f), Size(u * 6f, u * 4.2f))
   drawOval(Palette.Ink, Offset(base.x - u * 3.0f, base.y - u * 3.6f), Size(u * 6f, u * 4.2f), style = ink)
@@ -2862,6 +2909,8 @@ private const val PROP_NEAR = 3.2f
 
 /** Session 21: how long the Weasel holds its Smoke/Hurt frame after casting Smoke & Cloak. */
 private const val SMOKE_POSE_HOLD = 0.35f
+/** Session 26: how long a wounded hero holds the Hurt frame when not mid-attack (the white flash covers its first 0.12 s). */
+private const val HURT_POSE_HOLD = 0.24f
 
 /**
  * Session 21: vector fallback for the Weasel Skirmisher (until the sprite loads), centred on the feet at (0,0),
@@ -2912,7 +2961,7 @@ private fun underHud(x: Float, y: Float, w: Float, h: Float, hud: Collection<Rec
  * Session 8 hand-inked props. The campfire flickers between its banked and roaring frames and roars
  * when the hero comes close; the stash chest swings open on its gold for a hero at hand (a wild treasure
  * chest glows shut until looted, then falls back to the plain vector open chest); the waystone's runes
- * wake once attuned. Returns false to fall back to the vector art.
+ * wake once attuned, in a pulsing golden-azure aura. Returns false to fall back to the vector art.
  */
 private fun DrawScope.drawPropSprite(kind: NpcKind, id: SpriteId, c: Offset, u: Float, time: Float, active: Boolean, near: Boolean): Boolean {
   val lit = when (kind) {
@@ -2933,8 +2982,8 @@ private fun DrawScope.drawPropSprite(kind: NpcKind, id: SpriteId, c: Offset, u: 
       drawGlow(c + Offset(0f, -u * 0.5f), u * 0.9f, Palette.Gold, 0.25f + 0.1f * sin(time * 3.5f))
     }
     NpcKind.WAYSTONE -> {
-      shadow(c, u * 0.7f)
-      if (active) drawGlow(c + Offset(0f, -u * 1.2f), u * 1.7f, Color(0xFF5FE8FF), 0.22f + 0.08f * sin(time * 2.5f))
+      shadow(c, u * 0.8f)
+      if (active) drawRuneAura(c + Offset(0f, -u * 1.15f), u * 2.45f, time)
     }
     else -> Unit
   }

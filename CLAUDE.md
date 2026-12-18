@@ -75,6 +75,9 @@ touch screens), and named the loot pickup prompt on both platforms ("✋ Pick up
 Session 25 (`Session25Test`) fixed the boss-lair freeze on phone browsers (the camera clamp threw when a 28-tile lair was narrower
 than the view), split the Loot Filter's **Off-Hand** toggle out of Weapon (the Pack fades what the filter hides) and put a
 build-time **`v0.25 · <git hash>`** label in the title screen's top-left corner.
+Session 26 (`Session26Test`) gave the Paladin, Warlock and Guardian **4-frame sheets** like the Weasel's, split portal art into
+**three tiers** (Waystone monolith / carved stone arch / freestanding vortex) and added procedural polish: sepia contact shadows,
+stride lean, fireflies and dust, lantern halos, strike arcs, a micro screen-shake and loot pillars.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -88,7 +91,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 370 of them)
+  `shared/src/androidHostTest/kotlin`, 378 of them)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution`, then syncs
   `shared/build/dist/wasmJs/productionExecutable` minus the source map into `docs/`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -704,6 +707,32 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Balance**: `SkirmisherTraits.ATTACK_SPEED_PCT` 22, `MOVE_MULTIPLIER` 1.08, `GameEngine.VIPER_CRIT_MULTIPLIER` 1.95 (still above
   the 1.75 default crit).
 
+## Session 26: 4-frame heroes, three portal tiers, procedural polish (`Session26Test`)
+- **Hero sheets** `raw_sprites/hero_{cat_paladin,mole_warlock,bear_guardian}.png` (magenta, 1344 × 756): Idle | Run over Action | Hurt,
+  sliced to `sprite_<hero>_{idle,run,action,hurt}` (the bear keeps the name `sprite_teddy_guardian`). `heroes_sheet.png` is retired
+  (kept in `raw_sprites/`, no longer in `SHEETS`). These sheets and the two portals are **lossy WebP quality 85 with lossless alpha**
+  (`LOSSY_SHEETS`, `save_lossy`, ~8–15 KB a frame vs ~33 KB); every other sprite stays lossless and byte-identical. `DESPILL`
+  modes take the magenta cast out of thin paint: `foliage` (arch ferns), `flame` (slash trails), `glow` (the vortex).
+- **Portal tiers** (`drawNpc`, `ui/Polish.kt`): (1) `SpriteId.WAYSTONE`, the original monolith, for fast-travel waystones, now in a
+  pulsing golden-azure `drawRuneAura`; (2) `STONE_PORTAL` (`sprite_waystone_portal`, 256 px) for the permanent lair portals and their
+  antechamber Return Portals: `drawStonePortal`, ground and sparks tinted per lair, grey and barred while sealed; (3) `TOWN_PORTAL`
+  (`sprite_town_portal`, 160 px, 1.85 tiles) for temporary ones: the Golden Town Portal and both Rift exits (gold / violet),
+  `drawVortexPortal`. `SpriteId.single` = one frame under the bare name. The old vector portals remain the not-yet-loaded
+  fallback. The region gates, the crypt door and the stairs keep their own art.
+- **Poses**: `heroMotion(g)` builds the hero's `SpriteMotion`. Hurt shows through the hit flash, then up to 0.24 s after losing
+  health unless mid-attack; the bear's leap and Cyclone hold the action frame. `SpriteAnimation.strideLean` swings 3–5°, the RUN
+  frame hops higher than the standing one, a flinch rocks back 4°; vector creatures lean too.
+- **Portrait crops**: `PortraitCrop` has one entry per class (measure the face on the idle frame). `SpriteFigure(fitWidth = true)`
+  (Hero Sheet, hero-creation spotlight) centres and fits the whole idle frame, so raised weapons aren't cut off.
+- **Polish is stateless and drawing-only** (`engine/Atmosphere.kt` pure maths, `ui/Polish.kt` drawing): `Atmosphere.forEachMote` hashes at
+  most one mote per 2.6-tile cell (fireflies and pollen outdoors and in the Root-Den, dust in the Abbey, dust + embers in the
+  Coppermill, none on the Highroad or in Rifts); `ScreenShake` reads live effects and crit floats (0.035 tiles on a crit, ≤ 0.13 on
+  a boss slam) and moves `cam.center` only inside `drawWorld`; `Enemy.impactAt/impactAngle/impactCrit` (set by `damageEnemy`, not by
+  Venom ticks) drive `drawImpact`; `Enemy.sinceAction` drives `drawEnemySwing`; `lootPillarHeight` is Rare 2.9, Relic / Set 4.2 tiles.
+- **Gradients**: never build a gradient brush per shape per frame. `drawGlow`, `drawGlowOval`, `shadow` and the pillars reuse one
+  brush per colour in a 100-px unit space, placed by a transform. Headless SwiftShader fps is unchanged from v0.25 (~39 town, ~59 wild).
+- `window.froddom.state().hero.pose` (web test hook) is the sprite frame on screen.
+
 ## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
 - High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest
   region is an Act (`StoryAct` I–IV: Shadows in the Briar / Whispers Beneath the Nave / Smoke Over the Coppermill /
@@ -738,7 +767,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   bottom of the body blob, x from its lowest rows; action x is registered to the idle silhouette (head/torso
   weighted) so the body doesn't jump when the pose snaps. To add a character: add a column entry in `SHEETS`, run
   the slicer, add a `SpriteId` (with `heightTiles`, the idle body height in tiles) and map it in `SpriteId.of`.
-- Sprites exist for the 4 heroes (the Weasel with 4 frames), Elder / Quartermaster / Garrick, the campfire / stash chest / waystone props, the 4 bosses, Thornrat, Bristleboar, Rat-Knight,
+- Sprites exist for the 4 heroes (4 frames each since Session 26), Elder / Quartermaster / Garrick, the campfire / stash chest / waystone props, the 4 bosses, Thornrat, Bristleboar, Rat-Knight,
   Candle-Wraith, Gargoyle, Rat-Sapper and Cinder-Elemental. The Spittoad, Brass Automaton, Hedge-Knight,
   Owl-Magus and Dread Badger (and anything whose drawable is missing or not yet loaded) fall back to vector art.
 - `SpriteBank.load` decodes every frame (`Res.readBytes("drawable/<name>.webp").decodeToImageBitmap()`) off the main thread at ViewModel start; `drawSprite` returns false (caller

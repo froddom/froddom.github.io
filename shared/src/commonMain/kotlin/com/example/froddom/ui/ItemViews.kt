@@ -409,7 +409,7 @@ fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.Top) {
       SpriteFigure(
         SpriteId.of(hero.heroClass), Modifier.size(64.dp, 78.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x443B5A2E)),
-        feetY = 0.97f, bodyFraction = 0.9f, flourishEvery = 3.5f, flourishSecs = 0.6f,
+        feetY = 0.97f, bodyFraction = 0.9f, flourishEvery = 3.5f, flourishSecs = 0.6f, fitWidth = true,
       )
       Spacer(Modifier.width(8.dp))
       Column {

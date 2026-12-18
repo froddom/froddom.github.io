@@ -1,0 +1,151 @@
+package com.example.froddom.engine
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.sin
+
+/** Session 26: what drifts in a region's air. */
+enum class AirMood { NONE, FIREFLIES, DUST, EMBER_DUST }
+
+/** The looks of one drifting mote (see [Atmosphere.forEachMote]). */
+enum class MoteKind { FIREFLY, POLLEN, DUST, EMBER }
+
+/**
+ * Session 26: ambient motes, stateless and allocation-free. The world is split into [CELL]-tile cells holding at most one
+ * mote each; its spot, pace and blink come from a hash of the cell, so motes stay put in the world as the camera
+ * moves, cost nothing while off screen and need no update step.
+ */
+object Atmosphere {
+  const val CELL = 2.6f
+
+  fun moodOf(z: Zone): AirMood = when (z) {
+    Zone.OAKHAVEN_WATCH, Zone.BRIAR_HOLLOW, Zone.ABBEY_CAUSEWAY, Zone.ROOT_DEN -> AirMood.FIREFLIES
+    Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM -> AirMood.DUST
+    Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS -> AirMood.EMBER_DUST
+    Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.SHATTERED_RIFT -> AirMood.NONE
+  }
+
+  /** Calls [draw] with (kind, world x, world y, brightness 0..1) for every lit mote over the given world rectangle. */
+  inline fun forEachMote(
+    mood: AirMood, left: Float, top: Float, right: Float, bottom: Float, time: Float, draw: (MoteKind, Float, Float, Float) -> Unit,
+  ) {
+    if (mood == AirMood.NONE) return
+    for (iy in floor(top / CELL).toInt() - 1..floor(bottom / CELL).toInt() + 1) {
+      for (ix in floor(left / CELL).toInt() - 1..floor(right / CELL).toInt() + 1) {
+        val h = hash(ix, iy)
+        val kind = kindAt(mood, h) ?: continue
+        val glow = glow(kind, h, time)
+        if (glow > 0.02f) draw(kind, moteX(kind, ix, h, time), moteY(kind, iy, h, time), glow)
+      }
+    }
+  }
+
+  fun hash(x: Int, y: Int): Int {
+    var h = x * 73856093 xor y * 19349663
+    h = (h xor (h ushr 15)) * 1540483477
+    return h xor (h ushr 13)
+  }
+
+  /** The [k]th 8-bit slice of a cell's hash as 0..1. */
+  private fun unit(h: Int, k: Int): Float = ((h ushr (k * 8)) and 0xFF) / 255f
+
+  fun kindAt(mood: AirMood, h: Int): MoteKind? {
+    val roll = (h ushr 3) and 7
+    return when (mood) {
+      AirMood.NONE -> null
+      AirMood.FIREFLIES -> if (roll < 3) MoteKind.FIREFLY else if (roll < 6) MoteKind.POLLEN else null
+      AirMood.DUST -> if (roll < 6) MoteKind.DUST else null
+      AirMood.EMBER_DUST -> if (roll < 4) MoteKind.DUST else if (roll < 6) MoteKind.EMBER else null
+    }
+  }
+
+  /** 0..1 through a drifting mote's life; it fades in and out at the ends, so the wrap never shows. */
+  private fun life(kind: MoteKind, h: Int, time: Float): Float {
+    val rate = if (kind == MoteKind.EMBER) 0.22f else 0.09f
+    val t = time * rate * (0.7f + 0.6f * unit(h, 1)) + unit(h, 2)
+    return t - floor(t)
+  }
+
+  fun glow(kind: MoteKind, h: Int, time: Float): Float {
+    if (kind == MoteKind.FIREFLY) {
+      // A slow blink: dark for half of each cycle, swelling and dying softly through the other.
+      val b = sin(time * (0.9f + 0.8f * unit(h, 1)) + unit(h, 2) * 2f * PI.toFloat())
+      return if (b <= 0f) 0f else b * b
+    }
+    return sin(life(kind, h, time) * PI.toFloat())
+  }
+
+  fun moteX(kind: MoteKind, ix: Int, h: Int, time: Float): Float {
+    val base = (ix + unit(h, 0)) * CELL
+    val phase = unit(h, 3) * 2f * PI.toFloat()
+    return if (kind == MoteKind.FIREFLY) base + 0.8f * sin(time * 0.43f + phase) + 0.25f * sin(time * 1.3f + phase * 2f)
+    else base + 1.6f * (life(kind, h, time) - 0.5f) + 0.15f * sin(time * 0.9f + phase)
+  }
+
+  fun moteY(kind: MoteKind, iy: Int, h: Int, time: Float): Float {
+    val base = (iy + unit(h, 3)) * CELL
+    val phase = unit(h, 0) * 2f * PI.toFloat()
+    return when (kind) {
+      MoteKind.FIREFLY -> base + 0.55f * cos(time * 0.57f + phase)
+      MoteKind.EMBER -> base - 2.2f * life(kind, h, time) // sparks rise
+      MoteKind.POLLEN -> base + 0.2f * sin(time * 0.7f + phase)
+      MoteKind.DUST -> base + 0.7f * (life(kind, h, time) - 0.5f) // dust settles
+    }
+  }
+
+  /** A lantern's unsteady brightness around 1 (about 0.78..1.2); [seed] keeps neighbours out of step. */
+  fun flicker(time: Float, seed: Float): Float =
+    1f + 0.10f * sin(time * 3.1f + seed) + 0.06f * sin(time * 7.7f + seed * 2.3f) + 0.04f * sin(time * 17f + seed * 5.1f)
+}
+
+/**
+ * Session 26: the micro screen-shake, worked out afresh each frame from the effects and damage numbers already in the
+ * engine: a hair's breadth on a Critical Strike, a short thump on a boss slam nearby. Drawing only: it never
+ * touches positions, aiming or the saved camera.
+ */
+object ScreenShake {
+  const val CRIT_TIME = 0.12f
+  const val CRIT_TILES = 0.035f
+  const val SLAM_TIME = 0.32f
+  const val SLAM_TILES = 0.13f
+  /** A slam fades to nothing this far (tiles) from the hero. */
+  const val SLAM_REACH = 14f
+  /** Smaller bursts of the same effect kinds (a gargoyle's swipe, the vortex's strike) don't shake the screen. */
+  const val MIN_SLAM_RADIUS = 1.5f
+
+  private fun isSlam(fx: Fx): Boolean = fx.radius >= MIN_SLAM_RADIUS && when (fx.kind) {
+    FxKind.BOSS_SLAM, FxKind.BONE_NOVA, FxKind.SHADOW_SLAM, FxKind.JUDGEMENT, FxKind.STEAM -> true
+    else -> false
+  }
+
+  /** How hard the screen shakes right now, in tiles: the strongest source wins, so a flurry never adds up. */
+  fun strength(hero: Vec2, effects: List<Fx>, floats: List<FloatingText>): Float {
+    var s = 0f
+    for (f in floats) if (f.kind == FloatKind.CRIT && f.age < CRIT_TIME) s = maxOf(s, CRIT_TILES * (1f - f.age / CRIT_TIME))
+    for (fx in effects) {
+      if (fx.age >= SLAM_TIME || !isSlam(fx)) continue
+      val near = (1f - hero.dist(fx.pos) / SLAM_REACH).coerceIn(0f, 1f)
+      val k = 1f - fx.age / SLAM_TIME
+      s = maxOf(s, SLAM_TILES * near * k * k)
+    }
+    return s
+  }
+
+  fun offset(time: Float, strength: Float): Vec2 =
+    if (strength <= 0f) Vec2.ZERO else Vec2(sin(time * 83f), cos(time * 67f)) * strength
+}
+
+/** Session 26: an attack's slash / impact arc over its short life. */
+object StrikeArc {
+  /** How long an impact arc on a struck creature, and a creature's own melee swing, stay on screen. */
+  const val IMPACT_TIME = 0.16f
+  const val SWING_TIME = 0.18f
+
+  /** 1 → 0 with a bright start and a quick tail. */
+  fun fade(age: Float, total: Float): Float = if (age < 0f || age >= total) 0f else (1f - age / total).let { it * (2f - it) }
+
+  /** 0 → 1, fast then easing out: how far the blade has swept. */
+  fun sweep(age: Float, total: Float): Float = 1f - exp(-4f * (age / total).coerceIn(0f, 1f))
+}

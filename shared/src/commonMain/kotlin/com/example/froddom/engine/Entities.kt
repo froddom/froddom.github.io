@@ -160,6 +160,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var stunTimer = 0f
   var slowTimer = 0f
   var hitFlash = 0f
+  /** Session 26: the hero's last direct hit on it ([GameEngine.time], direction, crit), for the renderer's impact arc. */
+  var impactAt = -9f
+  var impactAngle = 0f
+  var impactCrit = false
   var wanderTarget: Vec2 = home
   var wanderTimer = 0f
   var respawnTimer = 0f

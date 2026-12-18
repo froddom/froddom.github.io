@@ -253,13 +253,21 @@ fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier, flourishEvery:
  * Session 22: the weasel's hooded head leans far forward of its feet (about 43 sheet px right of the feet anchor,
  * 125 px above it, on a 158 px body), so the shared crop pushed its face off the right edge and showed the cape
  * instead. Its crop shifts the feet left and down and zooms in slightly, putting the face at about (0.5, 0.42).
+ * Session 26: the new 4-frame heroes each get their own crop, measured the same way from the face on the idle frame.
  */
 internal data class PortraitCrop(val feetX: Float, val feetY: Float, val bodyFraction: Float) {
   companion object {
-    private val STANDARD = PortraitCrop(feetX = 0.47f, feetY = 1.5f, bodyFraction = 1.42f)
+    private val CAT = PortraitCrop(feetX = 0.415f, feetY = 1.69f, bodyFraction = 1.5f)
+    private val MOLE = PortraitCrop(feetX = 0.23f, feetY = 1.45f, bodyFraction = 1.35f)
+    private val BEAR = PortraitCrop(feetX = 0.46f, feetY = 1.755f, bodyFraction = 1.55f)
     private val WEASEL = PortraitCrop(feetX = 0.09f, feetY = 1.62f, bodyFraction = 1.52f)
 
-    fun of(c: HeroClass): PortraitCrop = if (c == HeroClass.WEASEL_SKIRMISHER) WEASEL else STANDARD
+    fun of(c: HeroClass): PortraitCrop = when (c) {
+      HeroClass.PALADIN -> CAT
+      HeroClass.WARLOCK -> MOLE
+      HeroClass.TEDDY_GUARDIAN -> BEAR
+      HeroClass.WEASEL_SKIRMISHER -> WEASEL
+    }
   }
 }
 
