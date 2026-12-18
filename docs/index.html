@@ -1,59 +1,230 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" style="background:#1E1610">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#152C1A">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1E1610">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="description" content="Froddom: a woodland action-RPG. The Android game, compiled to WebAssembly.">
+  <meta name="apple-mobile-web-app-title" content="Froddom">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="description" content="Froddom: a woodland action-RPG, the Android game in your browser.">
   <title>Froddom</title>
-  <link rel="icon" type="image/png" href="icon.png">
-  <link rel="apple-touch-icon" href="icon.png">
   <style>
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #14200F;
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1E1610;
       overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none;
-      -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-    #loading, #rotate, #unsupported { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
-      justify-content: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #2E5426 0%, #14200F 70%);
+      -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+    /* viewport-fit=cover reaches under the notch; the game itself keeps clear of it (Compose has no web insets). */
+    #froddom { position: fixed; top: env(safe-area-inset-top); bottom: 0; left: env(safe-area-inset-left);
+      right: env(safe-area-inset-right); background: #1E1610; }
+    .page { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; background: #1E1610; background: radial-gradient(circle at 50% 42%, #4A3420 0%, #2A1E14 48%, #1E1610 80%);
       color: #F3E3BC; font: 600 16px Georgia, "Noto Serif", serif; text-align: center; z-index: 10; }
-    #loading img, #rotate img { width: 96px; height: 96px; border-radius: 50%; box-shadow: 0 0 0 3px #1A1208, 0 0 24px #FFC53D66; }
-    #loading .title { font-size: 34px; font-weight: 900; color: #FFC53D; letter-spacing: 2px;
+    .page > * { margin: 7px 20px; }
+    .page img { width: 92px; height: 92px; border-radius: 50%; box-shadow: 0 0 0 3px #1A1208, 0 0 0 5px #8A6224, 0 0 34px #FFC53D77; }
+    .title { font-size: 34px; font-weight: 900; color: #FFC53D; letter-spacing: 3px;
       text-shadow: 2px 2px 0 #1A1208, -2px 2px 0 #1A1208, 2px -2px 0 #1A1208, -2px -2px 0 #1A1208; }
-    #loading .bar { width: 180px; height: 6px; border-radius: 3px; background: #1A1208; overflow: hidden; }
-    #loading .bar::after { content: ""; display: block; width: 40%; height: 100%; background: #F08A24; animation: slide 1.1s ease-in-out infinite; }
-    @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-    #rotate, #unsupported { display: none; z-index: 20; }
+    #loading { transition: opacity .45s ease-out; }
+    #loading.done { opacity: 0; pointer-events: none; }
+    #loading.done * { animation: none; }
+    .lanterns { display: flex; }
+    .lanterns i { width: 13px; height: 17px; margin: 0 9px; border-radius: 4px 4px 6px 6px; border: 2px solid #1A1208;
+      background: #FFC53D; box-shadow: 0 0 14px 3px #FFB34788; opacity: .18; animation: lantern 2.5s ease-in-out infinite; }
+    .lanterns i:nth-child(2) { animation-delay: .25s; } .lanterns i:nth-child(3) { animation-delay: .5s; }
+    .lanterns i:nth-child(4) { animation-delay: .75s; } .lanterns i:nth-child(5) { animation-delay: 1s; }
+    @keyframes lantern { 0%, 100% { opacity: .18; } 35%, 75% { opacity: 1; } }
+    .small { font-size: 13px; font-weight: 400; color: #C9B68C; max-width: 520px; line-height: 1.45; }
+    #slow, #rotate, #failed { display: none; }
+    #rotate { z-index: 20; } #failed { z-index: 30; }
+    #failed p { max-width: 540px; line-height: 1.45; }
+    #reason { font: 12px ui-monospace, Menlo, monospace; color: #E8A27A; max-width: 560px; max-height: 64px; overflow: auto;
+      word-break: break-word; -webkit-user-select: text; user-select: text; }
+    button { font: 700 15px Georgia, serif; color: #1A1208; background: #F08A24; border: 2px solid #1A1208; border-radius: 10px; padding: 8px 18px; }
     /* Froddom is a landscape game: a phone held upright gets a hint instead of a squashed HUD. */
     @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
-    #unsupported p { max-width: 460px; margin: 0 20px; line-height: 1.5; }
   </style>
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
   <script>
-    // Kotlin/Wasm needs WebAssembly GC (Chrome 119+, Firefox 120+, Safari 18.2+ / iOS 18.2+).
-    window.froddomWasmOk = (() => {
+    // Session 28: the boot guard, in old-fashioned JavaScript so that every browser can at least run this much.
+    // Two builds of the same game sit side by side: froddom.js (Kotlin/Wasm, needs WasmGC: Chrome 119+, Firefox 120+,
+    // Safari / iOS 18.2+) and froddom-js.js (plain JavaScript). The second starts by itself when WasmGC is missing, when the
+    // first fails before its first frame, or when the page was killed while starting it. The loading screen stays up until
+    // the game has drawn (ready()), and if nothing can start, the page says why.
+    // ?edition=js or ?edition=wasm forces one of them.
+    (function () {
+      var BUILD = '0.28-7320f90';
+      var started = Date.now(), done = false, dead = false, notes = [];
+      var settled = true; // false from switching builds until the new script has run: late errors still belong to the old one
+      function el(id) { return document.getElementById(id); }
+      function store(kind, key, value) {
+        try {
+          var s = window[kind];
+          if (value === undefined) return s.getItem(key);
+          if (value === null) s.removeItem(key); else s.setItem(key, value);
+        } catch (e) { /* private mode */ }
+        return null;
+      }
+      function text(e) {
+        var r = e && (e.reason || e.error || e);
+        return String((r && (r.name && r.message ? r.name + ': ' + r.message : r.message || r)) || 'unknown error').slice(0, 400);
+      }
+      function wasmGc() {
+        try { // a module with one GC struct type
+          return typeof WebAssembly === 'object' && WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 127, 0]));
+        } catch (e) { return false; }
+      }
+
+      // Phones and tablets get a canvas of at most MAX_PIXELS: an iPad's full-density one alone can cost Safari its WebGL context.
+      // Compose sizes its canvas by devicePixelRatio and scales touches by it too, so one override keeps both in step.
+      var MAX_PIXELS = 3200000;
       try {
-        return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 127, 0]));
-      } catch (e) { return false; }
+        if (window.matchMedia && matchMedia('(pointer: coarse)').matches) {
+          var real = window.devicePixelRatio || 1;
+          var fit = Math.sqrt(MAX_PIXELS / Math.max(1, screen.width * screen.height));
+          if (fit < real) {
+            var capped = Math.max(1, Math.floor(fit * 8) / 8);
+            Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return capped; } });
+          }
+        }
+      } catch (e) { /* keep the real ratio */ }
+
+      // Compose reads every font and sprite through the Cache API when there is one. On iOS that can be refused, or never
+      // answer at all, and the first frame waits for the fonts: a blank page for good. The browser's own HTTP cache is enough,
+      // so hide the API from it (and drop what older builds stored).
+      try {
+        if (window.caches) {
+          try { caches['delete']('compose_web_resources_cache').then(null, function () {}); } catch (e) { /* refused */ }
+          Object.defineProperty(window, 'caches', { configurable: true, value: undefined });
+        }
+      } catch (e) { /* keep it */ }
+
+      // iOS takes the WebGL context away under memory pressure or in the background, and the canvas then stays blank for
+      // good. Start the page again instead (leaving it saves the hero).
+      var getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type) {
+        var gl = getContext.apply(this, arguments);
+        if (gl && /webgl/.test(type) && !this.froddomWatched) {
+          this.froddomWatched = true;
+          this.addEventListener('webglcontextlost', function () {
+            if (!done) return fail('the graphics context was lost while starting');
+            var again = function () {
+              if (document.hidden) return;
+              document.removeEventListener('visibilitychange', again);
+              location.reload();
+            };
+            document.addEventListener('visibilitychange', again);
+            setTimeout(again, 400);
+          });
+        }
+        return gl;
+      };
+
+      // Which build? A leftover "starting" mark means the page was killed (out of memory) before its first frame.
+      var forced = (/[?&]edition=(js|wasm)/.exec(location.search) || [])[1];
+      var killed = (store('localStorage', 'froddom_starting') || '').split(' ');
+      killed = Date.now() - Number(killed[1] || 0) < 600000 ? killed[0] : '';
+      var edition = forced || (!wasmGc() || killed || store('sessionStorage', 'froddom_edition') === 'js' ||
+        store('localStorage', 'froddom_wasm_failed') === BUILD ? 'js' : 'wasm');
+      if (killed) notes.push(killed + ': the page was closed while starting (low memory?)');
+
+      function mark(on) { store('localStorage', 'froddom_starting', on ? edition + ' ' + Date.now() : null); }
+      window.addEventListener('pagehide', function () { mark(false); }); // an ordinary reload or tab close is no crash
+
+      function load() {
+        boot.edition = edition;
+        mark(true);
+        var s = document.createElement('script');
+        s.src = (edition === 'js' ? 'froddom-js.js' : 'froddom.js') + '?v=' + BUILD;
+        s.onload = function () { settled = true; };
+        s.onerror = function () { settled = true; fail('could not download ' + s.src.split('/').pop()); };
+        document.head.appendChild(s);
+      }
+
+      function fail(e) {
+        if (done || dead || !(settled || /froddom-js/.test((e && e.filename) || ''))) return;
+        notes.push(edition + ': ' + text(e));
+        if (edition === 'wasm' && !forced) {
+          console.warn('Froddom: the WebAssembly build did not start, switching to the JavaScript one.', text(e));
+          if (navigator.onLine !== false) store('localStorage', 'froddom_wasm_failed', BUILD);
+          edition = 'js';
+          settled = false;
+          // Nothing on the page yet: swap in place. A half-built game: start from a clean page.
+          if (!el('froddom') || !el('froddom').childNodes.length) return load();
+          store('sessionStorage', 'froddom_edition', 'js');
+          if (store('sessionStorage', 'froddom_edition') === 'js') return location.reload();
+        }
+        dead = true;
+        mark(false);
+        show();
+      }
+
+      function show() {
+        if (!el('failed')) return document.addEventListener('DOMContentLoaded', show);
+        var ios = /iP(hone|ad|od)/.test(navigator.userAgent) && /OS (\d+)_(\d+)/.exec(navigator.userAgent);
+        var gl = false;
+        try { var c = document.createElement('canvas'); gl = !!(getContext.call(c, 'webgl2') || getContext.call(c, 'webgl')); } catch (e) { /* none */ }
+        el('advice').textContent =
+          typeof WebAssembly !== 'object' ? 'WebAssembly is switched off in this browser. On iPhone, Lockdown Mode does that: allow this site in Settings › Privacy & Security › Lockdown Mode.' :
+          !gl ? 'This browser gave Froddom no WebGL graphics. Close other tabs and apps, or restart the device, and try again.' :
+          ios && Number(ios[1]) < 16 ? 'This device runs iOS ' + ios[1] + '.' + ios[2] + ', which is likely too old. Froddom wants iOS 16 or newer (18.2 or newer is best).' :
+          'Check the connection, close other tabs and try again. An up-to-date browser helps: iOS 18.2 or newer, or the latest Chrome, Edge or Firefox.';
+        el('reason').textContent = notes.join(' | ') + ' (build ' + BUILD + ')';
+        el('loading').style.display = 'none';
+        el('failed').style.display = 'flex';
+      }
+
+      var boot = window.froddomBoot = {
+        edition: edition,
+        load: load,
+        /** The game calls this once its first real frame is on screen. */
+        ready: function () {
+          if (done || dead) return;
+          done = true;
+          console.error = consoleError;
+          boot.readyAfter = Date.now() - started;
+          setTimeout(function () { mark(false); }, 4000);
+          var l = el('loading');
+          l.className += ' done';
+          setTimeout(function () { l.parentNode && l.parentNode.removeChild(l); }, 600);
+        },
+        fail: fail,
+        retry: function (js) {
+          store('localStorage', 'froddom_wasm_failed', js ? BUILD : null);
+          store('sessionStorage', 'froddom_edition', null);
+          mark(false);
+          location.href = location.pathname;
+        }
+      };
+      // Kotlin reports a crashed coroutine (the first composition, a frame) only on the console, so listen there until ready().
+      var consoleError = console.error;
+      console.error = function () {
+        consoleError.apply(console, arguments);
+        var m = text(arguments[0]);
+        if (/Exception|Error/.test(m)) fail(m);
+      };
+      function noise(m) { return /ResizeObserver loop|^Script error\.?$/.test(m); }
+      window.addEventListener('error', function (e) { if (e.message && !noise(e.message)) fail(e); });
+      window.addEventListener('unhandledrejection', fail);
+      setTimeout(function () { if (!done && !dead && el('slow')) { el('slow').style.display = 'block'; if (edition === 'js') el('switch').style.display = 'none'; } }, 25000);
     })();
   </script>
 </head>
 <body>
-  <div id="froddom" style="position: fixed; inset: 0;"></div>
-  <div id="loading"><img src="icon.png" alt=""><div class="title">FRODDOM</div><div>Lighting the campfire…</div><div class="bar"></div></div>
-  <div id="rotate"><img src="icon.png" alt=""><div>Turn your device sideways to play Froddom.</div></div>
-  <div id="unsupported"><div style="font-size:28px;color:#FFC53D">FRODDOM</div>
-    <p>This browser can't run Froddom yet: it needs WebAssembly GC. Please update to the latest Chrome, Edge, Firefox or
-      Safari (iOS / macOS 18.2 or newer).</p></div>
+  <div id="froddom"></div>
+  <div id="loading" class="page"><img src="icon.png" alt=""><div class="title">FRODDOM</div>
+    <div>Lighting the Oakhaven lanterns…</div><div class="lanterns"><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="slow" class="small">The road is long on a slow connection (about 13 MB the first time).
+      <span id="switch"><br><br><button onclick="froddomBoot.retry(true)">Try the compatibility build</button></span></div></div>
+  <div id="rotate" class="page"><img src="icon.png" alt=""><div>Turn your device sideways to play Froddom.</div></div>
+  <div id="failed" class="page"><div class="title">FRODDOM</div><p>The lanterns would not light: the game could not start here.</p>
+    <p class="small" id="advice"></p><div id="reason"></div><button onclick="froddomBoot.retry()">Try again</button></div>
+  <noscript><div class="page" style="z-index:40"><div class="title">FRODDOM</div><p>Froddom needs JavaScript. Please switch it on and reload.</p></div></noscript>
   <script>
-    if (window.froddomWasmOk) {
-      const s = document.createElement('script');
-      s.src = 'froddom.js';
-      document.head.appendChild(s);
-    } else {
-      document.getElementById('loading').remove();
-      document.getElementById('unsupported').style.display = 'flex';
-    }
+    // The canvas is re-measured on window resizes only, and iOS may move the notch inset a moment after one.
+    if (window.ResizeObserver) new ResizeObserver(function () { window.dispatchEvent(new Event('resize')); }).observe(document.getElementById('froddom'));
+    froddomBoot.load();
   </script>
 </body>
 </html>
