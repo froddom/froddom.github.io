@@ -81,6 +81,9 @@ stride lean, fireflies and dust, lantern halos, strike arcs, a micro screen-shak
 Session 27 (`Session27Test`) replaced the last geometric props with hand-inked sprites (stairs, crypt doors, sluice-gate, Rift Stone,
 shrines, rubble, tombstones, crates and barrels with splinter bursts), gave every creature a sprite in every pose, made crate
 smashing generous, drew the paths seamlessly and lays the wilds out anew on every trip out of town.
+Session 28 (`Session28Test`) gave the woods, Oakhaven's buildings, Garrick's furnace and anvil and the last five stand-in creatures
+hand-inked sprites, and rebuilt the web boot for iPhones: a loading screen that waits for the first real frame, a second **plain
+Kotlin/JS build** that starts whenever WasmGC is missing or fails, and a page that says why if nothing can start.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -88,16 +91,16 @@ Package / applicationId: `com.example.froddom`.
 - Toolchain is pinned to match `/workspace/barnabys-crossing` (the versions cached in this sandbox): Gradle 9.1.0,
   AGP 9.0.1, Kotlin 2.3.20, Compose BOM 2026.03.01, Coroutines 1.10.2, DataStore 1.3.0, JUnit 4.13.2, JDK 17,
   compile/target SDK 37, min SDK 26. Don't bump versions without checking the offline cache.
-- Modules (Session 24): `:shared` (Kotlin Multiplatform: `android` via `com.android.kotlin.multiplatform.library` + `wasmJs`) holds
+- Modules (Session 24): `:shared` (Kotlin Multiplatform: `android` via `com.android.kotlin.multiplatform.library` + `wasmJs` + its `js` fallback; both web targets share `src/webMain`) holds
   every source file, the sprites and the tests; `:app` is only `MainActivity`, the manifest, launcher icons and signing.
   Compose Multiplatform **1.11.1** is pinned on purpose: its Wasm klibs are built with Kotlin 2.3.20 (1.13 needs Kotlin 2.4) and it
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 389 of them)
+  `shared/src/androidHostTest/kotlin`, 395 of them)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
-- Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution`, then syncs
-  `shared/build/dist/wasmJs/productionExecutable` minus the source map into `docs/`, adds `.nojekyll`, keeps a `CNAME`). See
+- Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
+  both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
   "Session 24" below. The Node.js / Yarn / Binaryen downloads come from Ivy repos declared in `settings.gradle.kts` (the root
   `build.gradle.kts` stops KGP adding its own, which `FAIL_ON_PROJECT_REPOS` rejects).
 - Debug APK: `./gradlew assembleDebug`
@@ -772,7 +775,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   the slicer, add a `SpriteId` (with `heightTiles`, the idle body height in tiles) and map it in `SpriteId.of`.
 - Sprites exist for the 4 heroes (4 frames each since Session 26), Elder / Quartermaster / Garrick, the campfire / stash chest / waystone props, the 4 bosses, Thornrat, Bristleboar, Rat-Knight,
   Candle-Wraith, Gargoyle, Rat-Sapper and Cinder-Elemental. The Spittoad, Brass Automaton, Hedge-Knight,
-  Owl-Magus and Dread Badger have no sheet: since Session 27 they wear a recoloured kin sprite (`CreatureArt`). No creature has vector art.
+  Owl-Magus and Dread Badger have one-pose sprites of their own since Session 28. No creature has vector art or a recoloured stand-in.
 - `SpriteBank.load` decodes every frame (`Res.readBytes("drawable/<name>.webp").decodeToImageBitmap()`) off the main thread at ViewModel start; `drawSprite` returns false (caller
   draws vector) until then. Menus use `SpriteFigure` (title slots, creation cards, Hero Sheet, NPC dialog
   portraits, HUD portrait via `Portrait`).
@@ -801,7 +804,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   (rarity colour) / `interactMore`): `InteractButton` turns into a dark pill with a rarity-coloured rim and name, "+N more" when
   other shown items are in pickup reach (filtered gear is neither named nor counted), 112–300 dp wide, growing leftward on
   Android. NPC prompts keep the gold pill. Orbs, gold and shards are still magnet-collected, so only gear is ever named.
-- **Web edition** (`shared/src/wasmJsMain`): `web/Main.kt` mounts `FroddomApp` in `#froddom` (`ComposeViewport` replaces its
+- **Web edition** (`shared/src/webMain` since Session 28): `web/Main.kt` mounts `FroddomApp` in `#froddom` (`ComposeViewport` replaces its
   container's children, so `index.html`'s loading screen, portrait "turn sideways" hint and "needs WasmGC" note sit outside it).
   `web/WebFonts.kt` loads `composeResources/files/fonts/*.ttf` (Android's own Roboto weights, Noto Serif, Noto Sans Symbols 1/2,
   Noto Color Emoji, subset by `tools/make_web_fonts.py` from the emulator's `/system/fonts`; rerun it when new non-ASCII glyphs
@@ -841,7 +844,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Abbot flicker**: one failed `_idle.webp` request was swallowed for good, so idle poses drew vector art and action poses the sprite
   (reproduced on v0.26 by aborting that request). `SpriteBank.load` now retries missing frames (7 tries, doubling waits), `frameFor`
   stands in any loaded frame of the same sprite, and `CreatureArt.of(type)` covers every `EnemyType` (a new creature needs `artOf` or
-  a look there). Before anything has loaded, a creature is a soft dark shade.
+  a look there; the Session 27 dyes are gone, see Session 28). Before anything has loaded, a creature is a soft dark shade.
 - **Crate cleave**: `GameEngine.smash(center, radius)` is a full circle reaching `BREAK_REACH` 0.8 past the skill's radius, in line of
   sight. Every basic attack, blast, ward / hex tick, lance, dash and projectile impact uses it. A Void Bolt with no foe in reach
   aims at a crate within `CRATE_AIM_RANGE` 6. Desktop: click a crate (`ClickTarget.Smash`) to walk up and break it.
@@ -856,6 +859,33 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   stays: the slain stay slain, wounds stay, the same number of chests, shrines and crates stay used, floor loot stays. Reset Region and
   campfire rests re-roll everything. `assertReachable` (`Reachability.kt`) flood-fills 24 seeds to each Warden, lair door and gate.
 - `window.froddom.state()` also lists `crates`.
+
+## Session 28: woods, village and creature sprites, the iPhone boot fix, a JS fallback build (`Session28Test`)
+- **Slicer**: `CREATURE_PAIRS` sheets (two one-pose creatures side by side, facing left on the page, 160 px) go through `SHEETS` with
+  `poses=("idle",)`; trees, buildings, anvil and furnace through `PROP_SHEETS` with a per-cell `Prop.limit` (each cell scaled by itself).
+  `Prop.smoke` clears painted chimney smoke (the renderer puffs its own), `Prop.ground` takes the pink out of the painted turf,
+  `Sprite.fade_top` softens smoke the page cuts off, and the `"rim"` despill only touches plain page pink (lavender and berries stay).
+- **Creatures**: `CreatureArt.looks` maps each of the 16 arts to its own `SpriteId` (no dyes; Wardens and Causeway creatures still borrow
+  via `artOf`). Champion Brass Automata (Magic or Named Rare) are the **Smelter Golem** (`CreatureArt.of(enemy)`; there is no separate
+  `EnemyType`, stats are unchanged). `CreatureLook.hover` floats the Owl-Magus above its shadow.
+- **Woods and village** (`ui/VillageArt.kt`; the vector trees, cottages, stall, forge and well are deleted): `treeHeight` from the trunk
+  radius, `treeSprite` (variant 2 = golden oak), half of them mirrored, a slight sway. Buildings fade like canopies when the hero is behind them.
+- **Town layout** (`engine/World.kt`): the fire keeps the plaza's centre, so the `well` stands on the plaza just west of it (10.7, 19.8).
+  `garrick` (16.3, 22.9), `anvil` (17.3, 23.5) at his right hand (sparks in time with `strikeCycle`), `forge` = the furnace (19.7, 24.7),
+  `smithy` (18.7, 23.0) behind them, clear of the east street. New `ObstacleKind.SMITHY` / `ANVIL`.
+- **iPhone blank screen**: not reproduced on a device. v0.27 in WebKit 27 (Playwright) boots normally, but it removed its loader when
+  `main()` returned, and then stayed blank for good if (a) the **Cache API** never answered (Compose reads fonts through it and the first
+  frame waits for them), (b) the WebGL context was refused or lost, (c) the first frame threw. Fixes, all in `webMain/resources/index.html`
+  (`window.froddomBoot`, ES5 on purpose): `window.caches` is hidden from Compose; the loader goes on `froddomBoot.ready()`, called by
+  `Main.kt` after three frames of the real app; a lost context reloads the page (saves flush on `pagehide`); coarse-pointer devices cap the
+  canvas at `MAX_PIXELS` 3.2 M by overriding `devicePixelRatio`; the canvas sits inside the notch insets.
+- **Two web builds**: `froddom.js` (Wasm) and `froddom-js.js` (Kotlin/JS, +4.4 MB; both load the same hashed Skiko `.wasm`, so plain
+  WebAssembly is still needed: Lockdown Mode cannot run it). The JS one starts when WasmGC is missing, when the Wasm one fails before
+  `ready()` (remembered per build in `localStorage.froddom_wasm_failed`), or when the page was killed while starting
+  (`froddom_starting` left behind). `?edition=js` / `?edition=wasm` force one. If both fail, `#failed` shows advice and the exact error.
+  Until `ready()`, `console.error` counts as a failure too (Kotlin reports crashed coroutines only there). Saves are shared.
+- **Interop**: `webMain` code must compile for both targets: `js("...")` bodies only, `kotlinx.browser`, no `kotlin.js.JsAny`-only tricks.
+- `window.froddom.state()` foes also give `art` and `champion`; `froddomBoot.edition` tells which build runs.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

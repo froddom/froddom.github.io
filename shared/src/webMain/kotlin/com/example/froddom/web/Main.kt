@@ -1,6 +1,8 @@
 package com.example.froddom.web
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
 import com.example.froddom.data.HeroRepository
@@ -15,6 +17,7 @@ import kotlinx.browser.document
 
 /**
  * Session 24: the browser edition. The same [FroddomApp] as Android (every screen, the world renderer, the rules), with
+ * (Session 28: compiled twice from `webMain`, as Kotlin/Wasm and as the plain-JavaScript fallback; index.html picks one) and
  * saves in localStorage, Export / Import Saves on the title, desktop keyboard + mouse, and touch controls on touch screens.
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -42,11 +45,17 @@ fun main() {
   // Compose owns #froddom only: the loading screen, rotate hint and "unsupported browser" note stay plain HTML.
   ComposeViewport(document.getElementById("froddom") ?: document.body!!) {
     CompositionLocalProvider(LocalPlatform provides platform) {
-      WebFonts { FroddomTheme { FroddomApp(vm) } }
+      WebFonts {
+        FroddomTheme { FroddomApp(vm) }
+        // Session 28: the loading screen only goes once a real frame (fonts loaded, title drawn) has been presented.
+        LaunchedEffect(Unit) {
+          repeat(3) { withFrameNanos { } }
+          bootReady()
+        }
+      }
     }
   }
   installDebugHook(vm)
-  hideLoadingScreen()
 }
 
 /** `KeyboardEvent.code` → game action (layout-independent: WASD stays put on AZERTY via physical positions). */
@@ -110,4 +119,5 @@ private fun listenPageLifecycle(onHidden: () -> Unit, onBlur: () -> Unit): Unit 
   }""",
 )
 
-private fun hideLoadingScreen(): Unit = js("{ const l = document.getElementById('loading'); if (l) l.remove(); }")
+/** Tells index.html's boot guard that the game is on screen: it fades the loading screen out. */
+private fun bootReady(): Unit = js("{ if (window.froddomBoot) window.froddomBoot.ready(); }")

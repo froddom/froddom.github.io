@@ -7,7 +7,7 @@ FontFamily.Serif), and the Noto Sans Symbols / Noto Color Emoji fallbacks for th
 
 Text faces keep Latin (Basic, Latin-1, Extended-A/B), General Punctuation and every non-ASCII character found in
 shared/src/commonMain (hero names are typed by players, so Latin coverage matters). Symbol and emoji fonts keep only the
-characters the code uses. Output: shared/src/wasmJsMain/composeResources/files/fonts/*.ttf (loaded by WebFonts.kt).
+characters the code uses. Output: shared/src/webMain/composeResources/files/fonts/*.ttf (loaded by WebFonts.kt).
 
 Usage (needs fontTools; no pip in the sandbox: unzip the py3-none-any wheel and point PYTHONPATH at it):
   python3 tools/make_web_fonts.py [SRC_DIR]
@@ -26,7 +26,7 @@ from fontTools.varLib import instancer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CODE = ROOT / "shared/src/commonMain/kotlin"
-OUT = ROOT / "shared/src/wasmJsMain/composeResources/files/fonts"
+OUT = ROOT / "shared/src/webMain/composeResources/files/fonts"
 
 SOURCES = [
   "Roboto-Regular.ttf", "NotoSerif-Regular.ttf", "NotoSerif-Bold.ttf", "NotoSerif-Italic.ttf", "NotoSerif-BoldItalic.ttf",

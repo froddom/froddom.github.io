@@ -29,7 +29,7 @@ private fun snapshot(vm: GameViewModel): String {
         "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"pose\":${quote(com.example.froddom.ui.heroPose(g).name)},\"bag\":${g.hero.bag.size},\"gold\":${g.hero.gold}}",
       "\"interact\":" + (i?.let { "{\"label\":${quote(it.label)},\"more\":${(it as? Interaction.PickUp)?.more ?: 0}}" } ?: "null"),
       "\"foes\":[" + g.enemies.filter { it.alive && it.pos.dist(g.pos) < 14f }.sortedBy { it.pos.dist(g.pos) }.take(12)
-        .joinToString(",") { "{\"type\":${quote(it.type.name)},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
+        .joinToString(",") { "{\"type\":${quote(it.type.name)},\"art\":${quote(com.example.froddom.ui.CreatureArt.of(it).sprite.base)},\"champion\":${it.isChampion},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"drops\":[" + g.drops.filter { it.item != null && it.pos.dist(g.pos) < 14f }
         .joinToString(",") { "{\"name\":${quote(it.item!!.name)},\"rarity\":${quote(it.item!!.rarity.name)},\"shown\":${g.lootVisible(it)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"npcs\":[" + g.world.npcs.filter { it.pos.dist(g.pos) < 14f }

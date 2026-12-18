@@ -3,8 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 /**
  * Session 24: the whole game (domain rules, real-time engine, persistence front end and every Compose screen) as one
- * Kotlin Multiplatform module. `android` is consumed by the `:app` module (MainActivity only); `wasmJs` builds the
- * browser edition (`./gradlew :shared:wasmJsBrowserDistribution`, copied into `docs/` by `:shared:publishWebToDocs`).
+ * Kotlin Multiplatform module. `android` is consumed by the `:app` module (MainActivity only); `wasmJs` and
+ * its `js` fallback (Session 28) build the browser edition, copied into `docs/` by `:shared:publishWebToDocs`.
  */
 plugins {
   alias(libs.plugins.kotlin.multiplatform)
@@ -83,6 +83,16 @@ kotlin {
     binaries.executable()
   }
 
+  // Session 28: the same game as plain JavaScript, for browsers without WasmGC (iOS before 18.2) or whose Wasm boot fails.
+  // index.html picks the bundle; both share every line of `webMain`.
+  js(IR) {
+    outputModuleName.set("froddom-js")
+    browser {
+      commonWebpackConfig { outputFileName = "froddom-js.js" }
+    }
+    binaries.executable()
+  }
+
   sourceSets {
     // Session 25: the generated BuildInfo (version + git hash) is compiled into both targets.
     commonMain { kotlin.srcDir(generateBuildInfo) }
@@ -101,7 +111,7 @@ kotlin {
       implementation(libs.androidx.datastore.preferences)
       implementation(libs.kotlinx.coroutines.android)
     }
-    wasmJsMain.dependencies {
+    webMain.dependencies {
       implementation(libs.kotlinx.browser)
     }
     getByName("androidHostTest").dependencies {
@@ -124,14 +134,27 @@ tasks.register("testDebugUnitTest") {
   dependsOn("testAndroidHostTest")
 }
 
-/** Builds the production Wasm bundle and replaces `docs/` (GitHub Pages) with it (no source map), keeping `docs/CNAME` if present. */
+/**
+ * Builds both production bundles (Kotlin/Wasm `froddom.js`, and the Kotlin/JS fallback `froddom-js.js`, Session 28) and
+ * replaces `docs/` (GitHub Pages) with them, without source maps, keeping `docs/CNAME` if present. index.html and the
+ * sprites are the same in both, so they are copied once; `@BUILD@` becomes "0.28-<hash>", so no browser pairs a cached
+ * script with a newer page.
+ */
 tasks.register<Sync>("publishWebToDocs") {
   group = "distribution"
-  description = "Copies the wasmJs production distribution into docs/ for GitHub Pages."
-  dependsOn("wasmJsBrowserDistribution")
-  from(layout.buildDirectory.dir("dist/wasmJs/productionExecutable")) { exclude("*.map") }
+  description = "Copies the wasmJs and js production distributions into docs/ for GitHub Pages."
+  dependsOn("wasmJsBrowserDistribution", "jsBrowserDistribution")
+  duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+  val build = froddomVersion.zip(gitHash) { v, h -> "$v-$h" }.get()
+  inputs.property("build", build)
+  from(layout.buildDirectory.dir("dist/wasmJs/productionExecutable")) { exclude("*.map", "index.html") }
+  from(layout.buildDirectory.dir("dist/js/productionExecutable")) {
+    // Webpack already bundled these three; the hashed Skiko .wasm is the same file the Wasm build uses.
+    exclude("*.map", "index.html", "skiko*.mjs", "skiko.wasm", "js-reexport-symbols.mjs")
+  }
+  from(layout.projectDirectory.file("src/webMain/resources/index.html")) { filter { it.replace("@BUILD@", build) } }
   // GitHub Pages: serve the files as they are (no Jekyll pass).
-  from(layout.projectDirectory.file("src/wasmJsMain/pages/.nojekyll"))
+  from(layout.projectDirectory.file("src/webMain/pages/.nojekyll"))
   into(rootProject.layout.projectDirectory.dir("docs"))
   preserve { include("CNAME") }
 }

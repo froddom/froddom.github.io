@@ -71,9 +71,11 @@ BOSS_PX = 256  # Session 15: longest side of a boss frame
 BOSS_SHEETS = {"bosses_sheet"}
 OUT_PAD = 2  # transparent px added round a downscaled frame (LANCZOS rings a little past the art)
 # Session 26: the stone arch is a 2.5-tile prop, kept at 256 px so it stays crisp on phones; the town vortex is smaller.
-LIMITS = {"waystone_portal": BOSS_PX, "town_portal": 160}
+# Session 28: the single-pose creatures of the three "pairs" sheets are 160 px.
+CREATURE_PAIRS = {"owls_and_badgers", "coppermill_robots", "hedge_and_toad"}
+LIMITS = {"waystone_portal": BOSS_PX, "town_portal": 160, **{s: 160 for s in CREATURE_PAIRS}}
 LOSSY_QUALITY = 85  # Session 26: WebP quality of the sheets in LOSSY_SHEETS (their alpha stays lossless)
-LOSSY_SHEETS = {"hero_cat_paladin", "hero_mole_warlock", "hero_bear_guardian", "waystone_portal", "town_portal"}
+LOSSY_SHEETS = {"hero_cat_paladin", "hero_mole_warlock", "hero_bear_guardian", "waystone_portal", "town_portal", *CREATURE_PAIRS}
 LOSSY_MAX_ERROR = 10.0  # largest mean per-channel colour error (0..255) accepted over a lossy frame's solid pixels
 # Session 26: art whose rim picked up the magenta page where it was painted thin. "foliage" (the portal's ferns and
 # turf) loses the magenta excess; "flame" (the golden slash trails and sparks) has its pink turned back to warm gold.
@@ -159,6 +161,8 @@ class Sprite:
   # Session 26: where the ground line runs, as a fraction of the crop's height, for a prop painted in perspective with
   # grass and stones in front of its footing (None = the bottom of the body blob).
   feet_y: float | None = None
+  # Session 28: fades out this many px at the top, where the page cuts off painted smoke.
+  fade_top: int = 0
 
 
 # Columns left -> right. Row 0 = idle, row 1 = action.
@@ -217,6 +221,20 @@ SHEETS: dict[str, list[Sprite]] = {
     Sprite("sprite_weasel_skirmisher"),
     Sprite("sprite_weasel_skirmisher", poses=("run", "hurt")),
   ],
+  # Session 28: the last five creatures that wore recoloured kin, plus the heavy smelter automaton: one pose each, side by
+  # side, all facing left on the page. feet_x: between the feet (the toad's spit and the key arm reach far out).
+  "owls_and_badgers": [
+    Sprite("sprite_owl_magus", flip=True, feet_x=0.52, poses=("idle",)),
+    Sprite("sprite_dread_badger", flip=True, feet_x=0.45, poses=("idle",)),
+  ],
+  "coppermill_robots": [
+    Sprite("sprite_brass_automaton", flip=True, feet_x=0.38, poses=("idle",)),
+    Sprite("sprite_smelter_golem", flip=True, fade_top=56, feet_x=0.5, poses=("idle",)),
+  ],
+  "hedge_and_toad": [
+    Sprite("sprite_hedge_knight", flip=True, feet_x=0.45, poses=("idle",)),
+    Sprite("sprite_spittoad", flip=True, feet_x=0.42, poses=("idle",)),
+  ],
 }
 
 
@@ -229,6 +247,13 @@ class Prop:
   feet_y: float = 0.93
   # A gem whose halo was painted as a fade into the page: the halo is rebuilt in this colour.
   halo: tuple[int, int, int] | None = None
+  # Session 28: its own longest side in px, for a sheet whose cells are unrelated (each is then scaled by itself).
+  limit: int | None = None
+  # Session 28: a box (x0, y0, x1, y1 in cell px) of painted chimney smoke to clear (the renderer puffs its own).
+  smoke: tuple[int, int, int, int] | None = None
+  # Session 28: the share of the cell's height below which the painted ground (soft at its rim) loses its pink cast, and the
+  # page-tinted shadow on it turns into a plain dark one.
+  ground: float | None = None
 
 
 # Session 27 world props and state sprites: sheet -> (columns, rows, longest side in px, magenta clean-up, cells in reading
@@ -252,6 +277,17 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_shrine_haste", feet_y=0.94, halo=(120, 225, 255)), Prop("sprite_shrine_power", feet_y=0.94, halo=(255, 80, 60)),
     Prop("sprite_shrine_renewal", feet_y=0.94, halo=(120, 245, 130)), Prop("sprite_shrine_spent", feet_y=0.93),
   ]),
+  # Session 28: the woods and Oakhaven's buildings.
+  "woodland_trees": (2, 2, 192, "rim", [
+    Prop("sprite_tree_oak", feet_y=0.95, limit=192), Prop("sprite_tree_pine", feet_y=0.965, limit=192),
+    Prop("sprite_tree_autumn", feet_y=0.95, limit=192), Prop("sprite_bush_berry", feet_y=0.9, limit=128),
+  ]),
+  "village_buildings": (2, 2, 224, "rim", [
+    Prop("sprite_village_cottage", feet_y=0.88, smoke=(186, 0, 310, 96), ground=0.76, limit=224), Prop("sprite_village_smithy", feet_y=0.86, smoke=(306, 0, 440, 102), ground=0.7, limit=224),
+    Prop("sprite_village_stall", feet_y=0.86, limit=224), Prop("sprite_village_well", feet_y=0.86, ground=0.7, limit=224),
+  ]),
+  "smithy_anvil": (1, 1, 144, "rim", [Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
+  "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
@@ -357,6 +393,10 @@ def despill_magenta(c: tuple[int, int, int, int], mode: str) -> tuple[int, int, 
     excess = min(r, b) - g + 12
     if excess > 0:
       return (max(0, r - excess), min(255, g + excess // 4), max(0, b - excess), a)
+  elif mode == "rim":  # Session 28: only what is plainly the page (hot pink), so lavender, berries and violet stay
+    excess = min(r, b) - g
+    if excess > 24 and abs(r - b) < 70:
+      return (max(0, r - excess), min(255, g + excess // 6), max(0, b - excess), a)
   elif mode == "glow":
     excess = min(r, b) - g
     if excess > 0:
@@ -567,6 +607,13 @@ def slice_sheet(path: Path, sprites: list[Sprite], preview: Path | None) -> list
       ay = by1 - y0 + 0.5
       if sprite.warm_glow:
         crop = warm_glow(crop)
+      if sprite.fade_top:
+        ramp = crop.getchannel("A")
+        ramp.paste(0, (0, 0, crop.width, sprite.fade_top))
+        for y in range(sprite.fade_top):
+          row = crop.getchannel("A").crop((0, y, crop.width, y + 1)).point(lambda v, k=y / sprite.fade_top: round(v * k * k))
+          ramp.paste(row, (0, y))
+        crop.putalpha(ramp)
       if sprite.flip:
         crop = crop.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         ax = crop.width - ax
@@ -596,6 +643,26 @@ def rebuild_halo(cell: Image.Image, raw: Image.Image, halo: tuple[int, int, int]
   return out
 
 
+def clean_ground(cell: Image.Image, top: int) -> Image.Image:
+  """Session 28: see Prop.ground. Specks of page left in a closed gap (between a post and its brace) go too."""
+  out = cell.copy()
+  px = out.load()
+  for y in range(out.height):
+    for x in range(out.width):
+      r, g, b, a = px[x, y]
+      if not a:
+        continue
+      excess = min(r, b) - g
+      if excess > 34 and y >= top:
+        px[x, y] = (34, 26, 18, round(a * 0.4))
+      elif excess > 60:
+        px[x, y] = (0, 0, 0, 0)
+      elif excess > -14 and y >= top and r > g:
+        k = excess + 14
+        px[x, y] = (max(0, r - k // 2), min(255, g + k // 4), max(0, b - k), a)
+  return out
+
+
 def slice_props(path: Path) -> list[Frame]:
   """Session 27: cuts a world-prop sheet into its grid cells (see PROP_SHEETS); the frames share one group scale."""
   cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
@@ -619,12 +686,17 @@ def slice_props(path: Path) -> list[Frame]:
     clean = Image.new("RGBA", cell.size, (0, 0, 0, 0))
     clean.paste(cell, (0, 0), Image.frombytes("L", cell.size, bytes(mask)))
     x0, y0, x1, y1 = clean.getchannel("A").getbbox()
+    if prop.smoke:
+      clean.paste((0, 0, 0, 0), prop.smoke)
+    if prop.ground is not None:
+      clean = clean_ground(clean, round(clean.height * prop.ground))
+    x0, y0, x1, y1 = clean.getchannel("A").getbbox()
     if x0 < 2 or y0 < 2 or x1 > cell.width - 2 or y1 > cell.height - 2:
       raise SystemExit(f"{path.name}: {prop.name} crosses its grid cell")
     crop = clean.crop((x0 - 2, y0 - 2, x1 + 2, y1 + 2))
     ay = round(crop.height * prop.feet_y, 1)
     # One group per sheet (sprite = the sheet), so shrink_group scales all its cells alike.
-    frames.append(Frame(prop.name, crop.width, crop.height, round(crop.width * prop.feet_x, 1), ay, round(ay) - 2, crop, limit, path.stem, "idle", True))
+    frames.append(Frame(prop.name, crop.width, crop.height, round(crop.width * prop.feet_x, 1), ay, round(ay) - 2, crop, prop.limit or limit, prop.name if prop.limit else path.stem, "idle", True))
   return frames
 
 

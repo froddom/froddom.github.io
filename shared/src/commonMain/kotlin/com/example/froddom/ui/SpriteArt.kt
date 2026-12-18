@@ -16,7 +16,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -24,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.froddom.domain.HeroClass
+import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.ShrineKind
@@ -33,6 +33,8 @@ import com.example.froddom.engine.SpriteMotion
 import com.example.froddom.engine.SpritePose
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.example.froddom.resources.Res
@@ -58,6 +60,13 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   STONE_GARGOYLE("sprite_stone_gargoyle", 1.55f),
   RAT_SAPPER("sprite_rat_sapper", 1.1f),
   CINDER_ELEMENTAL("sprite_cinder_elemental", 1.55f),
+  // Session 28: one pose each (the squash, hop and lean of SpriteAnimation do the moving).
+  SPITTOAD("sprite_spittoad", 1.0f, single = true),
+  BRASS_AUTOMATON("sprite_brass_automaton", 1.75f, single = true),
+  SMELTER_GOLEM("sprite_smelter_golem", 1.95f, single = true),
+  HEDGE_KNIGHT("sprite_hedge_knight", 1.5f, single = true),
+  OWL_MAGUS("sprite_owl_magus", 1.25f, single = true),
+  DREAD_BADGER("sprite_dread_badger", 1.8f, single = true),
   GRIMFANG("sprite_grimfang", 2.0f),
   ABBOT_HOLLOWBONE("sprite_abbot_hollowbone", 2.3f),
   FOREMAN_IRONWHISKER("sprite_foreman_ironwhisker", 2.5f),
@@ -94,6 +103,17 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   SHRINE_POWER("sprite_shrine_power", 1.95f, single = true),
   SHRINE_RENEWAL("sprite_shrine_renewal", 1.95f, single = true),
   SHRINE_SPENT("sprite_shrine_spent", 1.61f, single = true),
+  // Session 28: the woods (drawn at a size set by each trunk's radius) and Oakhaven's buildings.
+  TREE_OAK("sprite_tree_oak", 1f, single = true),
+  TREE_PINE("sprite_tree_pine", 1f, single = true),
+  TREE_AUTUMN("sprite_tree_autumn", 1f, single = true),
+  BUSH_BERRY("sprite_bush_berry", 1f, single = true),
+  VILLAGE_COTTAGE("sprite_village_cottage", 2.3f, single = true),
+  VILLAGE_SMITHY("sprite_village_smithy", 2.2f, single = true),
+  VILLAGE_STALL("sprite_village_stall", 2.25f, single = true),
+  VILLAGE_WELL("sprite_village_well", 1.7f, single = true),
+  SMITHY_ANVIL("sprite_smithy_anvil", 0.92f, single = true),
+  SMITHY_FURNACE("sprite_smithy_furnace", 1.9f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -137,47 +157,38 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
 }
 
 /**
- * Session 27: the hand-inked art every creature wears. [tint] and [size] dress a sheet up as a creature that has none of
- * its own, so no creature ever falls back to vector art.
+ * The hand-inked art a creature wears. Session 28: every creature art has its own sheet (no recoloured stand-ins left);
+ * [hover] lifts a flier's dangling feet that many tiles off its shadow.
  */
-class CreatureLook(val sprite: SpriteId, val tint: ColorFilter? = null, val size: Float = 1f)
+class CreatureLook(val sprite: SpriteId, val hover: Float = 0f)
 
 object CreatureArt {
-  /** Recolours by luminance [keep]ing that share of the paint's own hue, then scaling each channel. */
-  private fun dye(r: Float, g: Float, b: Float, keep: Float): ColorFilter {
-    val k = 1f - keep
-    fun row(m: Float, own: Int) = FloatArray(5) { i -> if (i > 2) 0f else m * (k * LUMA[i] + (if (i == own) keep else 0f)) }
-    return ColorFilter.colorMatrix(ColorMatrix(row(r, 0) + row(g, 1) + row(b, 2) + floatArrayOf(0f, 0f, 0f, 1f, 0f)))
-  }
-  private val LUMA = floatArrayOf(0.3f, 0.59f, 0.11f)
+  private val looks: Map<EnemyType, CreatureLook> = mapOf(
+    EnemyType.BRIAR_RAT to CreatureLook(SpriteId.THORNRAT),
+    EnemyType.BRIAR_TOAD to CreatureLook(SpriteId.SPITTOAD),
+    EnemyType.BRIAR_BOAR to CreatureLook(SpriteId.BRISTLEBOAR),
+    EnemyType.GRIMFANG to CreatureLook(SpriteId.GRIMFANG),
+    EnemyType.ABBEY_RAT_KNIGHT to CreatureLook(SpriteId.RAT_KNIGHT),
+    EnemyType.CANDLE_WRAITH to CreatureLook(SpriteId.CANDLE_WRAITH),
+    EnemyType.STONE_GARGOYLE to CreatureLook(SpriteId.STONE_GARGOYLE),
+    EnemyType.ABBOT_HOLLOWBONE to CreatureLook(SpriteId.ABBOT_HOLLOWBONE),
+    EnemyType.CLOCKWORK_SAPPER to CreatureLook(SpriteId.RAT_SAPPER),
+    EnemyType.CINDER_ELEMENTAL to CreatureLook(SpriteId.CINDER_ELEMENTAL),
+    EnemyType.BRASS_AUTOMATON to CreatureLook(SpriteId.BRASS_AUTOMATON),
+    EnemyType.FOREMAN_IRONWHISKER to CreatureLook(SpriteId.FOREMAN_IRONWHISKER),
+    EnemyType.HEDGE_KNIGHT to CreatureLook(SpriteId.HEDGE_KNIGHT),
+    EnemyType.OWL_MAGUS to CreatureLook(SpriteId.OWL_MAGUS, hover = 0.35f),
+    EnemyType.DREAD_BADGER to CreatureLook(SpriteId.DREAD_BADGER),
+    EnemyType.INQUISITOR_VANE to CreatureLook(SpriteId.INQUISITOR_VANE),
+  )
+  /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
+  private val SmelterGolem = CreatureLook(SpriteId.SMELTER_GOLEM)
 
-  // A bog-green spitter, a brass statue, a knight grown over with blighted hedge, a dusk-feathered magus, a black-furred brute.
-  private val Spittoad = CreatureLook(SpriteId.THORNRAT, dye(0.9f, 1.2f, 0.55f, 0.4f), 1.05f)
-  private val Automaton = CreatureLook(SpriteId.STONE_GARGOYLE, dye(1.75f, 1.2f, 0.5f, 0.2f), 1.1f)
-  private val HedgeKnight = CreatureLook(SpriteId.RAT_KNIGHT, dye(0.85f, 1.2f, 0.75f, 0.35f), 1.15f)
-  private val OwlMagus = CreatureLook(SpriteId.INQUISITOR_VANE, dye(0.8f, 1.15f, 1.6f, 0.3f), 0.64f)
-  private val DreadBadger = CreatureLook(SpriteId.BRISTLEBOAR, dye(0.85f, 0.7f, 1.05f, 0.35f), 1.25f)
-  private val own = SpriteId.entries.associateWith { CreatureLook(it) }
+  fun of(t: EnemyType, champion: Boolean = false): CreatureLook =
+    if (champion && t.art == EnemyType.BRASS_AUTOMATON) SmelterGolem
+    else looks[t.art] ?: error("$t has no art: give it an artOf or a look") // Session28Test covers every EnemyType
 
-  fun of(t: EnemyType): CreatureLook = when (t.art) {
-    EnemyType.BRIAR_RAT -> own.getValue(SpriteId.THORNRAT)
-    EnemyType.BRIAR_TOAD -> Spittoad
-    EnemyType.BRIAR_BOAR -> own.getValue(SpriteId.BRISTLEBOAR)
-    EnemyType.GRIMFANG -> own.getValue(SpriteId.GRIMFANG)
-    EnemyType.ABBEY_RAT_KNIGHT -> own.getValue(SpriteId.RAT_KNIGHT)
-    EnemyType.CANDLE_WRAITH -> own.getValue(SpriteId.CANDLE_WRAITH)
-    EnemyType.STONE_GARGOYLE -> own.getValue(SpriteId.STONE_GARGOYLE)
-    EnemyType.ABBOT_HOLLOWBONE -> own.getValue(SpriteId.ABBOT_HOLLOWBONE)
-    EnemyType.CLOCKWORK_SAPPER -> own.getValue(SpriteId.RAT_SAPPER)
-    EnemyType.CINDER_ELEMENTAL -> own.getValue(SpriteId.CINDER_ELEMENTAL)
-    EnemyType.BRASS_AUTOMATON -> Automaton
-    EnemyType.FOREMAN_IRONWHISKER -> own.getValue(SpriteId.FOREMAN_IRONWHISKER)
-    EnemyType.HEDGE_KNIGHT -> HedgeKnight
-    EnemyType.OWL_MAGUS -> OwlMagus
-    EnemyType.DREAD_BADGER -> DreadBadger
-    EnemyType.INQUISITOR_VANE -> own.getValue(SpriteId.INQUISITOR_VANE)
-    else -> error("$t has no art: give it an artOf or a look") // CreatureArt covers every EnemyType.art (Session27Test)
-  }
+  fun of(e: Enemy): CreatureLook = of(e.type, e.isChampion)
 }
 
 /**
@@ -201,8 +212,11 @@ object SpriteBank {
       val missing = SpriteManifest.frames.keys - images.keys
       if (missing.isEmpty()) return
       if (attempt > 0) delay(500L shl (attempt - 1))
-      val loaded = withContext(Dispatchers.Default) { missing.mapNotNull { name -> decode(name)?.let { name to it } } }
-      images = images + loaded
+      // Session 28: several at a time, each batch shown as it lands, so a phone on a slow link sees the town fill in.
+      for (batch in missing.chunked(LOAD_BATCH)) {
+        val loaded = withContext(Dispatchers.Default) { batch.map { name -> async { decode(name)?.let { name to it } } }.awaitAll() }
+        images = images + loaded.filterNotNull()
+      }
     }
   }
 
@@ -211,6 +225,7 @@ object SpriteBank {
     runCatching { Res.readBytes("drawable/$name.webp").decodeToImageBitmap() }.getOrNull()
 
   private const val LOAD_ATTEMPTS = 7
+  private const val LOAD_BATCH = 12
 
   /** Session 27: the loaded frame nearest to [id]'s [pose]: its own, else the idle one, else any other of the same sprite. */
   fun frameFor(id: SpriteId, pose: SpritePose, loaded: Set<String> = images.keys): String? =

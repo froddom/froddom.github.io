@@ -90,6 +90,8 @@ enum class ObstacleKind {
   TREE, PINE, ROCK, BUSH, TENT, STALL, THORNS, COTTAGE, LANTERN, FORGE, PILLAR, GRAVESTONE, WELL,
   // Session 4: crypt/highroad rubble, the Foundry's furnaces, brass pillars and cog heaps, the Highroad's ruins.
   RUBBLE, FURNACE, BRASS_PILLAR, COG_HEAP, BROKEN_COLUMN, HEDGE,
+  // Session 28: Garrick's open-sided smithy and his anvil (FORGE is the furnace beside them).
+  SMITHY, ANVIL,
 }
 
 /** A round blocker (tree trunk, rock, cottage...). */
@@ -195,9 +197,15 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val plazaRadius = 4.6f
   /** Just north-east of the fire, so the camera frames the whole square (badges up top, the south edge below). */
   val heroSpawn = Vec2(14.2f, 18.4f)
-  val forge = Vec2(18.6f, 23.2f)
-  /** Session 18: south-east of the fire, his forge behind him to the south-east. */
-  val garrick = Vec2(17.0f, 21.9f)
+  val forge = Vec2(19.7f, 24.7f)
+  /** Session 28: the open-sided smithy behind Garrick's furnace and anvil. */
+  val smithy = Vec2(18.7f, 23.0f)
+  /** Session 28: on Garrick's right hand, where his hammer falls. */
+  val anvil = Vec2(17.3f, 23.5f)
+  /** Session 28: the village well stands on the plaza itself, west of the fire that holds its centre. */
+  val well = Vec2(10.7f, 19.8f)
+  /** Session 18: south-east of the fire. Session 28: a step south, so the smithy behind him stays off the east street. */
+  val garrick = Vec2(16.3f, 22.9f)
   /** Session 18: Bramwell's stall south-west of the fire, Bramwell in front (south) of its counter. */
   val stall = Vec2(10.3f, 22.4f)
   val quartermaster = Vec2(10.3f, 23.75f)
@@ -1204,15 +1212,17 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   private fun buildObstacles(rnd: Random): List<Obstacle> {
     val out = mutableListOf<Obstacle>()
-    // ---- Oakhaven Watch: timber-and-slate cottages, market stall, forge, well, lanterns ----
+    // ---- Oakhaven Watch: thatched cottages, market stall, smithy, well, lanterns ----
     // Session 18: pulled in around the compact plaza (Session 19: eased out with the roomier palisade).
     out += Obstacle(Vec2(6.8f, 15.6f), 1.25f, ObstacleKind.COTTAGE, 0)  // the Elder's cottage
     out += Obstacle(Vec2(5.0f, 20.2f), 1.25f, ObstacleKind.COTTAGE, 1)
     out += Obstacle(Vec2(18.6f, 15.4f), 1.25f, ObstacleKind.COTTAGE, 2)
     out += Obstacle(Vec2(6.2f, 24.4f), 1.25f, ObstacleKind.COTTAGE, 3)
     out += Obstacle(stall, 0.95f, ObstacleKind.STALL)
-    out += Obstacle(forge, 0.85f, ObstacleKind.FORGE)
-    out += Obstacle(Vec2(16.3f, 25.2f), 0.45f, ObstacleKind.WELL)
+    out += Obstacle(smithy, 1.0f, ObstacleKind.SMITHY)
+    out += Obstacle(forge, 0.6f, ObstacleKind.FORGE)
+    out += Obstacle(anvil, 0.32f, ObstacleKind.ANVIL)
+    out += Obstacle(well, 0.6f, ObstacleKind.WELL)
     lanterns.forEachIndexed { i, p -> out += Obstacle(p, 0.15f, ObstacleKind.LANTERN, i) }
     // ---- Grimfang's thorn ring, open to the west ----
     val ringCount = 26
