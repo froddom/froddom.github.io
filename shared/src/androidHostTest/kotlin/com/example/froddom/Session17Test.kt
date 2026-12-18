@@ -33,7 +33,7 @@ class Session17Test {
 
   @Test fun waystoneMenuFollowsTheCampaign() {
     assertEquals(
-      listOf(Waystone.OAKHAVEN, Waystone.ABBEY_CAUSEWAY, Waystone.SUNKEN_ABBEY, Waystone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD),
+      listOf(Waystone.OAKHAVEN, Waystone.BRIAR_CROSSING, Waystone.ABBEY_CAUSEWAY, Waystone.SUNKEN_ABBEY, Waystone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD),
       Waystone.MENU_ORDER,
     )
     assertEquals(Waystone.entries.toSet(), Waystone.MENU_ORDER.toSet())

@@ -120,6 +120,8 @@ fun GameScreen(vm: GameViewModel) {
       drawWorld(engine, cam, tm, hudRects.values)
     }
 
+    if (vm.automapOpen && state.modal == Modal.NONE && !state.paused) AutomapOverlay(vm)
+
     // Controls & HUD live inside the cutout / gesture-safe area.
     val safe = WindowInsets.safeDrawing.union(WindowInsets.systemGestures)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 4.dp)) {
@@ -147,6 +149,10 @@ fun GameScreen(vm: GameViewModel) {
         CenterTracker(hud, Modifier.align(Alignment.TopCenter).hud("tracker"))
         TopRightButtons(hud, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
       }
+      Minimap(
+        vm, Modifier.align(Alignment.TopEnd).padding(top = if (compact) 84.dp else 52.dp).hud("minimap")
+          .size(if (compact) 92.dp else 116.dp, if (compact) 54.dp else 84.dp),
+      )
       if (desktop) DesktopHotkeyBar(vm, hud, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"))
       else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
@@ -508,7 +514,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifie
         )
       }
       Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "Esc  Close / Pause").forEach {
+        listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "M / Tab  Map · Esc  Pause").forEach {
           Text(it, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         }
       }

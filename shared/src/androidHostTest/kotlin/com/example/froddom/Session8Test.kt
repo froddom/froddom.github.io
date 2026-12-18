@@ -376,34 +376,6 @@ class Session8Test {
     assertFalse(old.hasKey(SealKey.OSSUARY))
   }
 
-  @Test fun regionsAreTwiceAsBigWithSouthernWings() {
-    val w = World()
-    assertEquals(80f, w.height, 0f)
-    val wings = listOf(
-      "Bogwater Fen" to Vec2(56f, 64f),
-      "Drowned Cloister" to Vec2(World.CRYPT_X + 29f, 69f),
-      "Graveknell's reliquary" to Vec2(World.CRYPT_X + 47.5f, 68f),
-      "Flooded Cisterns" to Vec2(World.FOUNDRY_X + 26f, 69f),
-      "Overseer's Vault" to Vec2(World.FOUNDRY_X + 49f, 51f),
-      "Hedge-Maze Keep" to Vec2(World.HIGHROAD_X + 40f, 70f),
-    )
-    for ((name, p) in wings) assertFalse("$name is open floor", w.isSolidAt(p))
-  }
-
-  @Test fun waystonesStandDeepByTheBossThreshold() {
-    val w = World()
-    for ((stone, arrival, lair) in listOf(
-      Triple(Waystone.SUNKEN_ABBEY, w.cryptArrival, Lair.OSSUARY_SANCTUM),
-      Triple(Waystone.COPPERMILL_FOUNDRY, w.foundryArrival, Lair.FOREMANS_WORKS),
-      Triple(Waystone.KINGS_HIGHROAD, w.highroadArrival, Lair.INQUISITORS_COURT),
-    )) {
-      val p = w.waystonePos(stone)
-      assertTrue("$stone deep in the region", p.dist(arrival) > 30f)
-      assertTrue("$stone by the lair door", p.dist(w.lairPortal(lair)) < 11f)
-      assertEquals(lair.bossType.zone, w.zoneAt(p))
-    }
-  }
-
   // ================================================================== The quest board
 
   @Test fun thirteenQuestsFromThreeGivers() {

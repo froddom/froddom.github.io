@@ -84,6 +84,9 @@ smashing generous, drew the paths seamlessly and lays the wilds out anew on ever
 Session 28 (`Session28Test`) gave the woods, Oakhaven's buildings, Garrick's furnace and anvil and the last five stand-in creatures
 hand-inked sprites, and rebuilt the web boot for iPhones: a loading screen that waits for the first real frame, a second **plain
 Kotlin/JS build** that starts whenever WasmGC is missing or fails, and a page that says why if nothing can start.
+Session 29 (`Session29Test`, `WildernessTest`, `RegionLevelPacingTest`) rebuilt the four wild regions as **Diablo II-style wildernesses**
+(~2.5–3× the area: linked glades, side trails, a roadside waystone alcove midway, optional shrine / mini-event / side cellar), added a
+permanent **fog-of-war minimap and parchment automap** (tap, `M` or `Tab`) and locked level pacing with simulated arrival levels.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -97,7 +100,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 395 of them)
+  `shared/src/androidHostTest/kotlin`, 415 of them)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -181,7 +184,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   changes, plus on pause, `onStop` and exit to the title; stash moves save immediately. Corrupt or unknown saves
   decode to `null` (an empty stash for the stash), never crash.
 - Item ids are per-hero (`HeroState.nextItemId`); `SharedStash.withdraw` re-ids an item from the receiver's counter.
-- World: one tile grid, `WORLD_H` = 80 tiles tall (Session 8 doubled every region southwards: the Bogwater Fen below the
+- World (the region geography below is Sessions 8–28; **Session 29 replaced it**, see its section): one tile grid, `WORLD_H` = 80 tiles tall (Session 8 doubled every region southwards: the Bogwater Fen below the
   fen hedge at y = 42, the crypt's galleries / bone chapel / Drowned Cloister, the Foundry's gearworks / Overseer's
   Vault / Flooded Cisterns, the Highroad's gibbet fields / orchard / Hedge-Maze Keep). The overworld (Briar Hollow + the Oakhaven yard) spans x < `BRIAR_WIDTH` (76); the crypt is
   a separate area at x ≥ `CRYPT_X` (80), built from rectangular rooms in `World.crypt*`. The two Boss Lairs
@@ -301,7 +304,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   dies a Golden Town Portal (`NpcKind.TOWN_PORTAL` at `LairLayout.townPortal`, `World.setTownPortal`,
   `GameEngine.takeTownPortal`) opens in the arena and warps straight to Oakhaven Watch; it stays until the boss is
   back (respawn or campfire rest). Neither portal is a waystone.
-- Ancient Waystones (Session 5): only in Oakhaven Watch (attuned from the start) and in each major region from Zone 2
+- Ancient Waystones (Session 5; Session 29 moved them midway along each main road and gave Briar Hollow one): only in Oakhaven Watch (attuned from the start) and in each major region from Zone 2
   on: the Sunken Abbey, the Coppermill Foundry and the King's Highroad. Session 8 moved each region's stone deep into
   the map, within 11 tiles of its boss lair's portal (30+ tiles from the entrance), so it is earned on the way in. Briar Hollow has none
   (walk out of town through the east gate). Walking up to one attunes it; the menu warps between attuned stones
@@ -886,6 +889,36 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   Until `ready()`, `console.error` counts as a failure too (Kotlin reports crashed coroutines only there). Saves are shared.
 - **Interop**: `webMain` code must compile for both targets: `js("...")` bodies only, `kotlinx.browser`, no `kotlin.js.JsAny`-only tricks.
 - `window.froddom.state()` foes also give `art` and `champion`; `froddomBoot.edition` tells which build runs.
+
+## Session 29: wilderness regions, fog-of-war automap, pacing guardrail (`Session29Test`, `WildernessTest`, `RegionLevelPacingTest`)
+- **Maps** (`engine/Wilderness.kt`): `WildernessGen.woodland` (Briar: 5 × 6 cells, smooth trails through open woods) and `courtyards`
+  (Abbey / Foundry / Highroad: 4 × 6 cells carved into the tile grid; `organic` rounds the Highroad's). A self-avoiding walk is the main
+  road (`RegionMap.spine`): ENTRANCE → … → WAYSTONE (45% along) → … → WARDEN → GLADE → LAIR; side glades, loops and three optional dead ends
+  (SHRINE, EVENT, CELLAR) hang off it. Reachable by construction and flood-filled in `WildernessTest` for many seeds.
+- **Two seeds**: `World(seed, layoutSeed)`. `seed` picks the regions' maps and is `HeroState.mapSeed` (from the hero's name and class, never
+  changes), so automaps stay true; `layoutSeed` / `redress` re-roll camps, woods, crates and chests as before. **If the generator starts
+  drawing different maps, bump `Exploration.MAPS`** so saved automaps are dropped rather than wrong.
+- **World**: `WORLD_H` 144, `BRIAR_WIDTH` 128, crypt 132, Den 236, Sanctum 266, Foundry 296, Highroad 400, Works 504, Court 534, Causeway 566,
+  cellars 626, Rifts 660. `World.paths`, `roadAt(ix, iy)` (2 main road / 1 side trail / 0), `inGlade`, `regionMap(zone)`.
+- **Waystone sanctuaries** (`Wayside`, `World.waysides`): each region's stone stands in a round stone-paved alcove of radius 1.9 *beside* the
+  main road, never on it (3.5 tiles off Briar's trail, 4.9 off a courtyard road's middle; north of the road if it can be), with a paved step
+  to the road's edge (`WorldRenderer.drawWayside`). `ATTUNE_RADIUS` is 5.4 so passing on the road attunes it. Nothing may stand on the paving.
+- **Mini-events** (`WildEvent`, one per region): a Cursed Blight Totem or a Gilded Ambush Chest. Interacting springs a wave from its own pool
+  (`Enemy.ambusher`, led by a champion); clearing it opens a cache with a Rare+. Running off resets it, but the slain stay slain.
+- **Side cellars** (`Cellar`, four `Zone.*_CELLAR`): a 30 × 36 pocket behind `sprite_crypt_entrance` with a champion pack and a chest that always
+  holds gear. Reset with their region; not kept on the automap.
+- **Waystone.BRIAR_CROSSING** ("Briar Hollow", appended; second in `MENU_ORDER`).
+- **Fog and automap** (`engine/Automap.kt` `Fog`: 2-tile cells, sight 10; `domain/Exploration.kt`, saved as `explored=1;BRIAR:<base64url bits>;…`).
+  `ui/Automap.kt`: `AutomapPicture` is one bitmap per area, a pixel a tile; only `Fog.fresh` cells are ever painted, half-alpha on the fog's
+  edge. `Minimap` (46 tiles across) sits under the top-right buttons and registers in `hudRects`; `AutomapOverlay` takes no touches, so play goes
+  on beneath it. Landmarks show only once seen. Keys `M` / `Tab`; Esc / back closes it. **Nothing a ViewModel owns may build a Compose `Paint` /
+  `Path` eagerly**: in the Kotlin/JS build the ViewModel exists before Skiko has loaded (it crashed at boot; the paint is lazy).
+- **Culling**: obstacles live in an `ObstacleGrid` (4-tile buckets) used by collisions and drawing; creatures beyond `SLEEP_RANGE` 42 sleep.
+  Frame rate equals v0.28 (60 fps on the emulator, ~60 in the wilds on headless SwiftShader).
+- **Pacing**: 1.15–1.25× v0.28's creatures. Simulated arrival levels at the boss lairs (16 maps), main road / full clear: Den (boss 6) 4.0 / 5.0,
+  Sanctum (13) 9.0 / 11.0, Works (16) 12.3 / 15.1, Court (21) 16.9 / 20.0. v0.28's full clear gave 5.0 / 10.1 / 14.3 / 19.0.
+  Rerun `RegionLevelPacingTest` after any change to XP, spawns or the generator.
+- `window.froddom.state().map`: `open`, `explored`, `cells`, `landmarks` (with `seen`) and the main `road`.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

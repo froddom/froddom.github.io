@@ -1,6 +1,7 @@
 package com.example.froddom.web
 
 import com.example.froddom.engine.Interaction
+import com.example.froddom.engine.NpcKind
 import com.example.froddom.ui.GameViewModel
 import kotlin.math.roundToInt
 
@@ -10,6 +11,10 @@ import kotlin.math.roundToInt
  * screen coordinates in CSS px). It cannot change anything in the game.
  */
 internal fun installDebugHook(vm: GameViewModel) = exposeState { snapshot(vm) }
+
+private val LANDMARKS = setOf(
+  NpcKind.WAYSTONE, NpcKind.SHRINE, NpcKind.CELLAR_DOOR, NpcKind.LAIR_PORTAL, NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST, NpcKind.CRYPT_ENTRANCE,
+)
 
 private fun snapshot(vm: GameViewModel): String {
   val st = vm.state.value
@@ -24,6 +29,12 @@ private fun snapshot(vm: GameViewModel): String {
   )
   if (g != null) {
     val i = g.interaction()
+    val fog = g.fog()
+    parts += "\"map\":{\"open\":${vm.automapOpen},\"explored\":${fog.explored},\"cells\":${fog.cells.size}," +
+      "\"landmarks\":[" + g.world.npcs.filter { g.world.areaAt(it.pos) == fog.area && it.kind in LANDMARKS }
+        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"seen\":${fog.seenAt(it.pos)}}" } + "]," +
+      "\"road\":[" + (if (g.world.areaAt(g.pos) == g.world.overworld) g.world.trail else g.world.regionMap(g.zone)?.mainRoad.orEmpty().flatMap { it.path })
+        .joinToString(",") { "[${it.x},${it.y}]" } + "]}"
     parts += listOf(
       "\"zone\":${quote(g.zone.name)}", "\"hero\":{\"name\":${quote(g.hero.profile.name)},\"level\":${g.hero.level},\"hp\":${g.hp.roundToInt()}," +
         "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"pose\":${quote(com.example.froddom.ui.heroPose(g).name)},\"bag\":${g.hero.bag.size},\"gold\":${g.hero.gold}}",

@@ -61,7 +61,7 @@ class ZoneDressingTest {
     for (seed in 1L..25L) {
       val w = World(layoutSeed = seed)
       for (z in ZoneDressing.ZONES) {
-        assertEquals("$seed $z chests", 3, w.chests.count { w.zoneAt(it) == z }) // Session 8: 2× maps, 3 chests
+        assertEquals("$seed $z chests", World.WILD_CHESTS, w.chests.count { w.zoneAt(it) == z }) // Session 29: 3× maps, 4 chests
         assertEquals("$seed $z shrine", 1, w.dressing.shrines.count { w.zoneAt(it.second) == z })
         assertTrue("$seed $z crates", w.breakables.count { it.zone == z } >= 4)
         val site = w.dressing.eliteSites[z]
@@ -75,8 +75,8 @@ class ZoneDressingTest {
         w.slagPools.map { it.pos }
       things.forEach { p ->
         assertFalse("$seed: $p on a wall", w.isSolidAt(p))
-        assertTrue("$seed: $p in a dressed zone", w.zoneAt(p) in ZoneDressing.LAYOUT_ZONES)
-        assertTrue("$seed: $p crowds a landmark", w.fixedNpcs.none { it.pos.dist(p) < 3f })
+        assertTrue("$seed: $p in a dressed zone", w.zoneAt(p) in ZoneDressing.LAYOUT_ZONES + World.CELLAR_ZONES)
+        if (w.zoneAt(p) !in World.CELLAR_ZONES) assertTrue("$seed: $p crowds a landmark", w.fixedNpcs.none { it.pos.dist(p) < 3f })
       }
       assertTrue(w.breakables.all { b -> b.zone == w.zoneAt(b.pos) })
       val shrineNpcs = w.npcs.filter { it.kind == NpcKind.SHRINE }
@@ -108,7 +108,7 @@ class ZoneDressingTest {
       assertReachable(
         w, w.heroSpawn,
         listOf(
-          "Briar trail" to w.trail[w.trail.size * 2 / 3], "fen trail" to w.fenTrail[w.fenTrail.size / 2], "Root-Den portal" to w.lair(Lair.ROOT_DEN).returnPoint,
+          "Briar trail" to w.trail[w.trail.size * 2 / 3], "Root-Den portal" to w.lair(Lair.ROOT_DEN).returnPoint,
           "crypt door" to w.cryptReturn,
         ) + extras(Zone.BRIAR_HOLLOW),
         "seed $seed Briar",
@@ -146,7 +146,7 @@ class ZoneDressingTest {
   @Test fun restingReDressesTheZonesAndMovesTheEliteCamps() {
     val g = GameEngine(endgameHero(), seed = 5)
     val elites = g.enemies.filter { g.isElite(it) }
-    assertEquals(12, elites.size)
+    assertEquals(24, elites.size) // Session 29: four camps and four cellars
     assertTrue("elite camps are always champions", elites.all { it.isChampion })
     val layouts = mutableSetOf(fingerprint(g.world))
     val homes = mutableSetOf(elites.map { it.home })

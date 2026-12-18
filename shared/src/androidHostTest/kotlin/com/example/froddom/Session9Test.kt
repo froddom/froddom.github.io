@@ -9,6 +9,7 @@ import com.example.froddom.engine.Hit
 import com.example.froddom.engine.Lair
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.Vec2
+import com.example.froddom.engine.World
 import com.example.froddom.engine.Zone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,7 +133,7 @@ class Session9Test {
     repeat(3) {
       assertTrue(g.resetRegion(HuntRegion.BRIAR_HOLLOW))
       sites += g.world.dressing.eliteSites.getValue(Zone.BRIAR_HOLLOW)
-      assertEquals(3, g.world.chests.count { g.world.zoneAt(it) == Zone.BRIAR_HOLLOW })
+      assertEquals(World.WILD_CHESTS, g.world.chests.count { g.world.zoneAt(it) == Zone.BRIAR_HOLLOW })
       assertTrue("crate ids stay list indices", g.world.breakables.withIndex().all { (i, b) -> b.id == i })
     }
     assertTrue("the Briar's elite camp moves", sites.size > 1)

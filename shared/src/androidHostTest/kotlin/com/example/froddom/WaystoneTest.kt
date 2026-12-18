@@ -17,38 +17,39 @@ import org.junit.Test
 class WaystoneTest {
 
   /** Session 5: the town and the entrance of each major region from the Abbey on; none in Briar Hollow. */
-  @Test fun waystonesStandOnlyInTownAndAtRegionEntrances() {
+  @Test fun waystonesStandInTownAndMidwayThroughEachRegion() {
     val g = plainEngine()
     val stones = g.world.npcs.filter { it.kind == NpcKind.WAYSTONE }
-    assertEquals(5, stones.size)
+    assertEquals(6, stones.size)
     assertEquals(
       mapOf(
         Waystone.OAKHAVEN to Zone.OAKHAVEN_WATCH, Waystone.SUNKEN_ABBEY to Zone.SUNKEN_CRYPTS,
         Waystone.COPPERMILL_FOUNDRY to Zone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD to Zone.KINGS_HIGHROAD,
         Waystone.ABBEY_CAUSEWAY to Zone.ABBEY_CAUSEWAY, // Session 13: the Causeway's landing
+        Waystone.BRIAR_CROSSING to Zone.BRIAR_HOLLOW, // Session 29
       ),
       stones.associate { it.waystone!! to g.world.zoneAt(it.pos) },
     )
-    assertTrue("no stone in Briar Hollow", stones.none { g.world.zoneAt(it.pos) == Zone.BRIAR_HOLLOW })
     assertTrue("no stone in any lair", stones.none { g.world.lairAt(it.pos) != null })
     Waystone.entries.forEach { assertEquals(g.world.zoneAt(g.world.waystonePos(it)), g.world.zoneAt(g.world.waystoneArrival(it))) }
-    // Session 8: each region's stone stands deep in the map, by the boss threshold, far from the entrance.
+    // Session 29: each stone is earned on the way in, on the main road before the Wing Warden.
     for ((w, arrival, l) in listOf(
+      Triple(Waystone.BRIAR_CROSSING, g.world.heroSpawn, Lair.ROOT_DEN),
       Triple(Waystone.SUNKEN_ABBEY, g.world.cryptArrival, Lair.OSSUARY_SANCTUM),
       Triple(Waystone.COPPERMILL_FOUNDRY, g.world.foundryArrival, Lair.FOREMANS_WORKS),
       Triple(Waystone.KINGS_HIGHROAD, g.world.highroadArrival, Lair.INQUISITORS_COURT),
     )) {
-      assertTrue("$w is deep", g.world.waystonePos(w).dist(arrival) > 30f)
-      assertTrue("$w is by the lair door", g.world.waystonePos(w).dist(g.world.lairPortal(l)) < 11f)
+      assertTrue("$w is well in", g.world.waystonePos(w).dist(arrival) > 18f)
+      assertTrue("$w is not at the lair door", g.world.waystonePos(w).dist(g.world.lairPortal(l)) > 18f)
     }
   }
 
-  @Test fun briarHollowIsAWalkOutOfTown() {
+  @Test fun briarHollowsStoneIsFoundOnTheRoad() {
     val g = plainEngine()
     g.park()
     for (p in g.world.trail) g.walk(p)
     assertEquals(Zone.BRIAR_HOLLOW, g.zone)
-    assertEquals("nothing to attune along the way", setOf(Waystone.OAKHAVEN), g.hero.waystones)
+    assertEquals("attuned in passing", setOf(Waystone.OAKHAVEN, Waystone.BRIAR_CROSSING), g.hero.waystones)
     assertFalse(g.nearWaystone())
   }
 

@@ -189,6 +189,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
    * respawns on its own, drops no loot and counts for no quest.
    */
   var minion = false
+  /** Session 29: one of the mini-events' ambushers (a fixed pool, down until an event calls it). It dies and drops like anyone. */
+  var ambusher = false
+  /** Belongs to a pool that is called up, not to the wilds: never reset, re-homed, promoted or respawned with them. */
+  val pooled: Boolean get() = minion || rift || ambusher
   /** Session 8 boss mechanics: Grimfang's summon clock and HP thresholds crossed; the Abbot's ring clock. */
   var summonTimer = 0f
   val thresholdsCrossed = mutableSetOf<Int>()

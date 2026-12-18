@@ -12,14 +12,19 @@ package com.example.froddom.domain
  *
  * Session 8: each region's stone moved deep into its map, beside the forward hall before the Boss Lair,
  * so reaching and attuning it is an accomplishment (the enum names, and attunements, are unchanged).
+ *
+ * Session 29: the regions tripled in size, so each stone stands midway along the main road, and Briar Hollow has one again
+ * (under a new name, so a pre-Session-5 save's `BRIAR_HOLLOW` entry still drops out).
  */
 enum class Waystone(val displayName: String, val region: String) {
   OAKHAVEN("Oakhaven Watch", "Town square, by the Elder's lanterns"),
-  SUNKEN_ABBEY("Sunken Abbey Crypts", "The Abbot's hall, by the Ossuary Sanctum"),
-  COPPERMILL_FOUNDRY("The Coppermill Foundry", "The Foreman's gallery, by the Works"),
-  KINGS_HIGHROAD("King's Blighted Highroad", "East causeway, before the Court approach"),
+  SUNKEN_ABBEY("Sunken Abbey Crypts", "The old cloister court, midway to Graveknell's hold"),
+  COPPERMILL_FOUNDRY("The Coppermill Foundry", "The gear court, midway to the Overseer's Vault"),
+  KINGS_HIGHROAD("King's Blighted Highroad", "The milestone glade, midway to the Hedge-Maze Keep"),
   /** Session 13: the Abbey Causeway's stone, keyed to the First Waystone Key (attuned once Grimfang falls). */
   ABBEY_CAUSEWAY("The Abbey Causeway", "The pilgrims' landing, west end of the Causeway"),
+  /** Session 29: the Hollow is big enough for a stone of its own, midway to Old Thornhide. */
+  BRIAR_CROSSING("Briar Hollow", "The wanderers' glade, midway to the Bogwater Fen"),
   ;
 
   companion object {
@@ -29,11 +34,12 @@ enum class Waystone(val displayName: String, val region: String) {
      * Session 17: the order the waystone menu lists the stones, following the campaign (town, then each
      * region as it opens). The enum order stays as it was: ordinals are the waystone NPCs' ids.
      */
-    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD)
+    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, BRIAR_CROSSING, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD)
 
     /** Session 17: the creature-level band of [w]'s region (null for Oakhaven, a safe town). */
     fun levels(w: Waystone): IntRange? = when (w) {
       OAKHAVEN -> null
+      BRIAR_CROSSING -> ActPacing.ACT_I
       ABBEY_CAUSEWAY -> ActPacing.CAUSEWAY
       SUNKEN_ABBEY -> ActPacing.ACT_II
       COPPERMILL_FOUNDRY -> ActPacing.ACT_III

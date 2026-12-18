@@ -3,8 +3,11 @@ package com.example.froddom.ui
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.example.froddom.engine.Breakable
 import com.example.froddom.engine.BreakableKind
@@ -12,7 +15,6 @@ import com.example.froddom.engine.ShrineKind
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.Vec2
-import com.example.froddom.engine.WildLayout
 import com.example.froddom.engine.World
 import com.example.froddom.ui.theme.Palette
 import kotlin.math.PI
@@ -106,6 +108,36 @@ internal fun DrawScope.drawRiftStone(c: Offset, u: Float, time: Float, awake: Bo
 
 private val Violet = Color(0xFFB45CFF)
 
+/** Session 29: the Cursed Blight Totem: a leaning carved trunk, thorned, its three faces lit violet from within. */
+internal fun DrawScope.drawBlightTotem(c: Offset, u: Float, time: Float, awake: Boolean) {
+  val pulse = 0.5f + 0.5f * sin(time * (if (awake) 7f else 2.1f))
+  shadow(c, u * 0.75f, u * 0.32f)
+  drawGlowOval(c, u * 1.5f, u * 0.6f, Violet, 0.28f + 0.16f * pulse)
+  for (i in 0 until 9) drawThornSpike(c + Offset(0f, -u * 0.05f), u * (0.75f + 0.12f * (i % 3)), -PI.toFloat() * (0.06f + 0.11f * i), Color(0xFF4A2A4E))
+  val jitter = if (awake) sin(time * 41f) * u * 0.03f else 0f
+  for (k in 0 until 3) {
+    // Three stacked heads, each a touch narrower and off true.
+    val w = u * (0.43f - 0.05f * k)
+    val h = u * 0.66f
+    val x = c.x + jitter + u * 0.05f * (if (k % 2 == 0) -1 else 1)
+    val y = c.y - u * 0.02f - k * u * 0.6f
+    val face = Path().apply {
+      moveTo(x - w, y); lineTo(x - w * 1.1f, y - h * 0.55f); lineTo(x - w * 0.85f, y - h); lineTo(x + w * 0.85f, y - h)
+      lineTo(x + w * 1.12f, y - h * 0.5f); lineTo(x + w, y); close()
+    }
+    drawPath(face, Color(listOf(0xFF5A3F35, 0xFF634539, 0xFF6C4C3E)[k]))
+    val side = Path().apply { moveTo(x + w * 0.35f, y); lineTo(x + w * 0.4f, y - h); lineTo(x + w * 0.85f, y - h); lineTo(x + w * 1.12f, y - h * 0.5f); lineTo(x + w, y); close() }
+    drawPath(side, Color(0x44200E1C))
+    drawPath(face, Palette.Ink, style = Stroke(u * 0.055f, join = StrokeJoin.Round))
+    val light = Color(0xFFD79BFF).copy(alpha = 0.65f + 0.35f * pulse)
+    for (s in listOf(-1f, 1f)) drawLine(light, Offset(x + s * w * 0.62f, y - h * 0.74f), Offset(x + s * w * 0.2f, y - h * 0.58f), u * 0.085f, StrokeCap.Round)
+    drawLine(light, Offset(x - w * 0.4f, y - h * 0.25f), Offset(x + w * 0.4f, y - h * 0.25f), u * 0.07f, StrokeCap.Round)
+    drawLine(Palette.Ink, Offset(x, y - h * 0.52f), Offset(x, y - h * 0.38f), u * 0.05f, StrokeCap.Round)
+  }
+  for (s in listOf(-1f, 1f)) drawThornSpike(c + Offset(s * u * 0.18f + jitter, -u * 1.8f), u * 0.55f, -PI.toFloat() / 2f + s * 0.45f, Color(0xFF6A3A6A))
+  drawGlow(c + Offset(0f, -u), u * (1.3f + 0.2f * pulse), Violet, if (awake) 0.45f else 0.22f)
+}
+
 /** A Combat Shrine: its gem's light hangs about it until it is prayed at; then the grey orb. */
 internal fun DrawScope.drawShrine(c: Offset, u: Float, time: Float, kind: ShrineKind, active: Boolean) {
   shadow(c, u * 0.75f, u * 0.32f)
@@ -137,13 +169,13 @@ internal fun visibleRuns(points: List<Vec2>, world: World, cam: Camera): List<Li
 /** A pebble or a grass tuft straddling a path's edge. */
 private class Trim(val pos: Vec2, val pebble: Boolean, val size: Float, val shade: Int)
 
-private var trimOf: WildLayout? = null
+private var trimOf: World? = null
 private var trims: List<Trim> = emptyList()
 
-/** Pebbles and tufts scattered along both edges of every path, clear of the junctions; laid once per layout. */
+/** Pebbles and tufts scattered along both edges of every path, clear of the junctions; laid once per world (its paths never move). */
 private fun trimFor(world: World): List<Trim> {
-  if (trimOf === world.layout) return trims
-  val paths = listOf(world.trail, world.northRoad, world.fenTrail)
+  if (trimOf === world) return trims
+  val paths = world.paths
   val rnd = kotlin.random.Random(world.trail.hashCode())
   trims = buildList {
     paths.forEachIndexed { pi, path ->
@@ -166,7 +198,7 @@ private fun trimFor(world: World): List<Trim> {
       }
     }
   }
-  trimOf = world.layout
+  trimOf = world
   return trims
 }
 

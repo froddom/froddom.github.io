@@ -35,7 +35,11 @@ data class HeroState(
   val rift: RiftState = RiftState(),
   /** Session 14: the Loot Filter pane's settings (replaces Session 8's "Hide Normal Gear"). */
   val lootFilter: LootFilter = LootFilter(),
+  /** Session 29: what the automap has uncovered of each wild region. */
+  val exploration: Exploration = Exploration(),
 ) {
+  /** Session 29: picks this hero's own maps of the wild regions: the same every time they are played, so the automap stays true. */
+  val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)
   /** The Major Keystones the hero has allocated. */

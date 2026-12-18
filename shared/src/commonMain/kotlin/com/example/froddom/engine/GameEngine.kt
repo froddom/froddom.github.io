@@ -45,6 +45,7 @@ import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Stats
 import com.example.froddom.domain.Waystone
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -76,9 +77,7 @@ sealed interface GameEvent {
 /** What the context button would do right now. */
 sealed interface Interaction {
   val label: String
-  data class WithNpc(val npc: Npc) : Interaction {
-    override val label: String get() = npc.kind.prompt
-  }
+  data class WithNpc(val npc: Npc, override val label: String = npc.kind.prompt) : Interaction
   /**
    * Session 24: names the nearest item ("Pick up Fang-Dirk"); [more] counts the other shown items also within reach,
    * which the button adds as "+N more" (each press picks up the nearest one).
@@ -222,6 +221,7 @@ class GameEngine(
   private val minionStart = eliteStart + world.eliteSlots.size
   private val cloneStart = minionStart + MINION_POOL
   private val riftStart = cloneStart + VANE_CLONE_POOL
+  private val ambushStart = riftStart + RIFT_POOL + 1
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -233,7 +233,14 @@ class GameEngine(
         rift = true
         riftGuardian = i == RIFT_POOL
       }
-    }
+    } +
+    List(WildEvent.POOL) { i -> dormant(Enemy(ambushStart + i, EnemyType.BRIAR_RAT, world.events.first().pos)).apply { ambusher = true } }
+  /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
+  val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
+  /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
+  private val fogs = HashMap<Area, Fog>()
+  private val mapped = HashMap<ResetArea, Fog>()
+  private var fogTimer = 0f
   private fun dormant(e: Enemy): Enemy = e.apply { hp = 0f; state = AiState.DEAD }
   fun isElite(e: Enemy): Boolean = e.id in eliteStart until minionStart
   /** Grimfang's summoned Thornrats that are up right now. */
@@ -340,7 +347,7 @@ class GameEngine(
    */
   private fun relay(area: ResetArea) {
     val wild = ZoneDressing.LAYOUT_ZONES.firstOrNull { resetAreaOf(it) == area } ?: return
-    val locals = enemies.filter { !it.minion && !it.rift && world.zoneAt(it.home) == wild }
+    val locals = enemies.filter { !it.pooled && world.zoneAt(it.home) == wild }
     val opened = openedChests.count { world.zoneAt(world.chests[it]) == wild }
     val prayed = usedShrines.count { world.zoneAt(world.dressing.shrines[it].second) == wild }
     val smashed = world.breakables.count { it.zone == wild && it.broken }
@@ -373,8 +380,8 @@ class GameEngine(
    */
   private fun rollChampions(list: List<Enemy>) {
     // Session 8: the Wing Wardens are always Named Rares, under their own names (Session 13: and Gatekeeper Vesper).
-    list.filter { it.type.alwaysNamed && !it.rift }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
-    Champions.roll(list.filter { !it.rift && !it.type.alwaysNamed }, championOdds, championRandom)
+    list.filter { it.type.alwaysNamed && !it.pooled }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
+    Champions.roll(list.filter { !it.pooled && !it.type.alwaysNamed }, championOdds, championRandom)
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -410,7 +417,30 @@ class GameEngine(
   fun markSaved() { dirty = false; stashDirty = false }
 
   /** Hero state with the loot id counter folded in, ready to persist. */
-  fun saveState(): HeroState = hero.copy(nextItemId = loot.nextId)
+  fun saveState(): HeroState =
+    hero.copy(nextItemId = loot.nextId, exploration = mapped.entries.fold(hero.exploration) { ex, (area, fog) -> ex.with(area, fog.cells) })
+
+  // =====================================================================================
+  // Session 29: the automap
+  // =====================================================================================
+
+  /** The automap of the area the hero is in. */
+  fun fog(): Fog {
+    val area = world.areaAt(pos)
+    return fogs.getOrPut(area) {
+      // Only the wild regions are remembered (a lair and a cellar are small, a Rift is never the same twice).
+      val region = if (zone == Zone.OAKHAVEN_WATCH) ResetArea.BRIAR else if (zone.mapped) resetAreaOf(zone) else null
+      if (region == null) Fog(area) else Fog(area).let { blank -> Fog(area, hero.exploration.cells(region, blank.cells.size)) }.also { mapped[region] = it }
+    }
+  }
+
+  /** Lifts the fog around the hero, a few times a second. */
+  private fun explore(dt: Float) {
+    fogTimer -= dt
+    if (fogTimer > 0f) return
+    fogTimer = FOG_TICK
+    if (fog().reveal(pos) && zone.mapped) dirty = true
+  }
 
   // =====================================================================================
   // Frame update
@@ -450,7 +480,7 @@ class GameEngine(
     updateCyclone(dt)
     if (attackHeld) useSkill(SkillSlot.ATTACK)
 
-    for (e in enemies) updateEnemy(e, dt)
+    for (e in enemies) if (!asleep(e)) updateEnemy(e, dt)
     separateEnemies()
     updateProjectiles(dt)
     updateHexFields(dt)
@@ -464,8 +494,14 @@ class GameEngine(
     attuneNearbyWaystones()
     updateLairs()
     updateRift()
+    updateEvents()
     freshenWilds()
+    explore(dt)
   }
+
+  /** Session 29: an idle, unhurt creature far from the hero does nothing at all, so a region three times the size costs no more. */
+  private fun asleep(e: Enemy): Boolean =
+    e.alive && e.state == AiState.IDLE && e.hp >= e.maxHp && (abs(e.pos.x - pos.x) > SLEEP_RANGE || abs(e.pos.y - pos.y) > SLEEP_RANGE)
 
   /** The hero's current run speed: gear and passives, Swift Scavenger haste, and Chill. */
   fun heroMoveSpeed(): Float {
@@ -990,10 +1026,11 @@ class GameEngine(
     val drop = inReach.minByOrNull { it.pos.dist(pos) }
     if (drop != null) return Interaction.PickUp(drop, more = inReach.size - 1)
     val npc = world.npcs.filter {
-      it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines)
+      it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&
+        eventOf(it)?.let { e -> e.stage == EventStage.ACTIVE || e.stage == EventStage.LOOTED } != true
     }
       .minByOrNull { it.pos.dist(pos) }
-    return npc?.let { Interaction.WithNpc(it) }
+    return npc?.let { if (eventOf(it)?.stage == EventStage.CLEARED) Interaction.WithNpc(it, "Open") else Interaction.WithNpc(it) }
   }
 
   fun interact() {
@@ -1017,6 +1054,9 @@ class GameEngine(
           events += GameEvent.Toast("The pilgrims' road carries you home to Oakhaven Watch.")
         }
         NpcKind.ABBEY_POSTERN -> enterPostern()
+        NpcKind.CELLAR_DOOR -> teleport(world.cellars[i.npc.id].arrival)
+        NpcKind.CELLAR_EXIT -> teleport(world.cellarReturn(world.cellars[i.npc.id]))
+        NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> eventOf(i.npc)?.let { if (it.stage == EventStage.CLEARED) openCache(it) else springEvent(it) }
         NpcKind.RIFT_STONE -> if (Rifts.unlocked(hero)) {
           // Session 15: the stone opens on the tier this hero picked last (or their highest).
           if (riftPlan == null) planRift(Rifts.defaultTier(hero))
@@ -1029,6 +1069,71 @@ class GameEngine(
       }
       null -> Unit
     }
+  }
+
+  // =====================================================================================
+  // Session 29: the side clearings' mini-events
+  // =====================================================================================
+
+  fun eventOf(npc: Npc): WildEvent? =
+    if (npc.kind == NpcKind.BLIGHT_TOTEM || npc.kind == NpcKind.GILDED_CHEST) wildEvents[npc.id] else null
+
+  private val ambushers: List<Enemy> get() = enemies.subList(ambushStart, ambushStart + WildEvent.POOL)
+
+  /** The totem is cleansed, or the gilded lid lifted: everything lying in wait for that comes out at once. */
+  private fun springEvent(ev: WildEvent) {
+    if (ev.stage != EventStage.DORMANT) return
+    dismissAmbush()
+    ev.stage = EventStage.ACTIVE
+    val at = ev.npc.pos
+    ev.left.forEachIndexed { i, type ->
+      val e = ambushers[i]
+      e.type = type
+      e.home = world.resolve(at + Vec2.fromAngle(i * 2f * PI.toFloat() / ev.left.size + 0.6f, AMBUSH_RADIUS), type.radius)
+      e.reset()
+      val leads = i == 0 && championOdds != ChampionOdds.NONE
+      e.promote(if (leads) MonsterRank.MAGIC else MonsterRank.NORMAL, if (leads) Champions.rollMods(championRandom, 1) else emptyList())
+      e.hp = e.maxHp
+      e.state = AiState.CHASE
+      e.attackTimer = 0.9f + i * 0.2f
+      effects += Fx(if (ev.totem) FxKind.SHADOW_STEP else FxKind.DEATH_PUFF, e.pos, 0f, 1.1f, 0.6f)
+    }
+    float(if (ev.totem) "The blight fights back!" else "Ambush!", at + Vec2(0f, -2f), FloatKind.INFO, 1.6f)
+    events += GameEvent.Toast(if (ev.totem) "The totem cracks, and the blight in it takes shape. Put it down!" else "The chest was bait. Ambush!")
+  }
+
+  /** Watches the running event: cleared once its wave is down; lost for now if the hero leaves it behind (or wakes up in town). */
+  private fun updateEvents() {
+    val ev = wildEvents.firstOrNull { it.stage == EventStage.ACTIVE } ?: return
+    val up = ambushers.filter { it.alive }
+    ev.left = up.map { it.type }
+    when {
+      up.isEmpty() -> {
+        ev.stage = EventStage.CLEARED
+        effects += Fx(FxKind.HEAL, ev.npc.pos, 0f, 1.6f, 0.8f)
+        float(if (ev.totem) "Cleansed!" else "The way is clear!", ev.npc.pos + Vec2(0f, -2f), FloatKind.GOLD, 1.6f)
+        events += GameEvent.Toast(if (ev.totem) "The totem crumbles and leaves a chest behind." else "The ambush is broken. The gilded chest is yours.")
+      }
+      pos.dist(ev.npc.pos) > EVENT_LEASH -> {
+        dismissAmbush()
+        ev.stage = EventStage.DORMANT
+      }
+    }
+  }
+
+  private fun dismissAmbush() = ambushers.forEach { if (it.alive) dormant(it) }
+
+  /** The prize: a Rare, something Magic or better, orbs and gold at the region's level. */
+  private fun openCache(ev: WildEvent) {
+    ev.stage = EventStage.LOOTED
+    val lvl = chestLevel(ev.region)
+    val at = ev.npc.pos + Vec2(0f, 0.9f)
+    dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.RARE, magicFind = magicFind()), at + Vec2(-0.7f, 0.5f))
+    if (random.nextFloat() < 0.5f) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
+    dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(0f, 0.3f))
+    dropGold(lvl * 4 + random.nextInt(lvl * 4), at + Vec2(0f, 0.8f))
+    effects += Fx(FxKind.HEAL, ev.npc.pos, 0f, 1.0f, 0.5f)
+    float("Treasure!", ev.npc.pos + Vec2(0f, -1.2f), FloatKind.GOLD, 1.2f)
   }
 
   /** Through the crypt door, if the Briar Hollow quest has opened it. */
@@ -1503,7 +1608,7 @@ class GameEngine(
   }
   private var slagTick = 0f
 
-  private fun chestLevel(z: Zone): Int = if (z == Zone.BRIAR_HOLLOW) 4 else (z.levels.first + z.levels.last) / 2
+  private fun chestLevel(z: Zone): Int = if (huntRegionOf(z) == HuntRegion.BRIAR_HOLLOW) 4 else (z.levels.first + z.levels.last) / 2
 
   private fun openChest(npc: Npc) {
     if (!openedChests.add(npc.id)) return
@@ -1511,8 +1616,9 @@ class GameEngine(
     val lvl = chestLevel(z)
     val at = npc.pos + Vec2(0f, 0.9f)
     repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-0.6f + i * 1.2f, 0.2f)) }
-    dropGold(if (z == Zone.BRIAR_HOLLOW) 8 + random.nextInt(15) else lvl * 3 + random.nextInt(lvl * 4), at + Vec2(0f, 0.5f))
-    if (random.nextFloat() < 0.5f) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
+    dropGold(if (huntRegionOf(z) == HuntRegion.BRIAR_HOLLOW) 8 + random.nextInt(15) else lvl * 3 + random.nextInt(lvl * 4), at + Vec2(0f, 0.5f))
+    // Session 29: a cellar's chest, with champions standing over it, is never without gear.
+    if (random.nextFloat() < 0.5f || world.cellars.any { it.zone == z }) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
     effects += Fx(FxKind.HEAL, npc.pos, 0f, 1.0f, 0.5f)
     float("Treasure!", npc.pos + Vec2(0f, -1.2f), FloatKind.GOLD, 1.2f)
   }
@@ -1603,6 +1709,7 @@ class GameEngine(
     setHero(Rifts.select(hero, plan.tier))
     val layout = RiftGen.generate(plan.seed, World.RIFT_X.toInt())
     world.buildRift(layout.rooms, plan.biome)
+    fogs.remove(world.riftBox)
     val goal = spawnRiftPacks(plan, layout)
     riftRun = RiftRun(plan, layout, goal)
     riftPlan = null
@@ -1895,7 +2002,7 @@ class GameEngine(
     }
     val inRegion = { p: Vec2 -> resetAreaOf(world.zoneAt(p)) == area }
     if (area == ResetArea.BRIAR) dismissMinions()
-    val back = enemies.filter { !it.minion && !it.rift && inRegion(it.home) }
+    val back = enemies.filter { !it.pooled && inRegion(it.home) }
     ZoneDressing.LAYOUT_ZONES.firstOrNull { resetAreaOf(it) == area }?.let { redressZone(it) }
     for (e in back) {
       rehome(e)
@@ -1903,6 +2010,12 @@ class GameEngine(
     }
     rollChampions(back)
     Lair.entries.filter { resetAreaOf(it.zone) == area }.forEach { resetLair(it); world.setTownPortal(it, false) }
+    // Session 29: its cellar is stocked again and its mini-event lies in wait again.
+    world.cellars.filter { resetAreaOf(it.zone) == area }.forEach { c ->
+      openedChests.removeAll { world.zoneAt(world.chests[it]) == c.zone }
+      world.breakables.forEach { if (it.zone == c.zone) it.broken = false }
+    }
+    wildEvents.filter { resetAreaOf(it.region) == area }.forEach { if (it.stage == EventStage.ACTIVE) dismissAmbush(); it.reset() }
     drops.removeAll { inRegion(it.pos) }
     hazards.removeAll { inRegion(it.pos) }
     if (inRegion(pos)) pos = world.resolve(pos, HERO_RADIUS)
@@ -1916,13 +2029,15 @@ class GameEngine(
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
     setHero(hero.copy(flask = hero.flask.refill()))
-    enemies.forEach { if (!it.minion && !it.rift) it.reset() }
+    enemies.forEach { if (!it.pooled) it.reset() }
     dismissMinions()
     redressZones()
-    rollChampions(enemies.filter { !it.rift && !it.minion })
+    rollChampions(enemies.filter { !it.pooled })
     Lair.entries.forEach { resetLair(it); world.setTownPortal(it, false) }
     openedChests.clear()
     usedShrines.clear()
+    dismissAmbush()
+    wildEvents.forEach { it.reset() }
     projectiles.clear()
     hexFields.clear()
     wards.clear()
@@ -2239,7 +2354,7 @@ class GameEngine(
     pos = world.heroSpawn
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
-    enemies.forEach { if (!it.minion && !it.rift && (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE)) it.reset() }
+    enemies.forEach { if (!it.pooled && (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE)) it.reset() }
     Lair.entries.forEach { resetLair(it) }
     hexFields.clear()
     zone = world.zoneAt(pos)
@@ -2627,7 +2742,7 @@ class GameEngine(
 
   private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
-      if (e.minion || e.rift) return // pooled summons only come back when called; Rift creatures die with their Rift
+      if (e.pooled) return // pooled summons only come back when called; Rift creatures die with their Rift
       // Session 9: a region's clock only runs while the hero is in it, so a town trip (to sell, salvage or
       // stash) doesn't repopulate it. Only [resetRegion], a campfire rest or a death brings everyone back.
       if (regionOfHome(e) != heroRegion()) return
@@ -2935,7 +3050,7 @@ class GameEngine(
   private fun slam(e: Enemy, kind: AttackKind): Float = CombatEngine.bossSlamHit(kind, e.level)
 
   private fun separateEnemies() {
-    val live = enemies.filter { it.alive && !it.veiled }
+    val live = enemies.filter { it.alive && !it.veiled && abs(it.pos.x - pos.x) <= SLEEP_RANGE && abs(it.pos.y - pos.y) <= SLEEP_RANGE }
     for (i in live.indices) for (j in i + 1 until live.size) {
       val a = live[i]
       val b = live[j]
@@ -3136,7 +3251,7 @@ class GameEngine(
     const val MAX_FLOATS = 40
     const val MAX_HAZARDS = 60
     const val HAZARD_TICK = 0.5f
-    const val ATTUNE_RADIUS = 3.0f
+    const val ATTUNE_RADIUS = 5.4f // Session 29: passing by on the road is near enough: the stones stand beside it now.
     // Session 3 drop odds (Set chances cut by ~60% in Session 6)
     const val ORB_CHANCE = 0.04f
     const val CRYPT_ORB_CHANCE = 0.07f
@@ -3148,6 +3263,12 @@ class GameEngine(
     const val BOSS_SET_CHANCE = 0.08f
     // Session 4
     const val DANGER_RADIUS = 13f
+    // ---- Session 29 ----
+    const val FOG_TICK = 0.2f
+    const val SLEEP_RANGE = 42f
+    const val AMBUSH_RADIUS = 3.4f
+    /** Run this far from a mini-event and it settles down again (the slain stay slain). */
+    const val EVENT_LEASH = 20f
     const val BREAKABLE_GOLD_CHANCE = 0.65f
     const val BREAKABLE_ORB_CHANCE = 0.06f
     const val BREAKABLE_ITEM_CHANCE = 0.1f
@@ -3276,10 +3397,10 @@ class GameEngine(
     /** The Act each region (and its Boss Lair) belongs to. */
     fun actOf(z: Zone): StoryAct? = when (z) {
       // Session 13: the Causeway is Act I's epilogue (it resets and persists with Briar Hollow).
-      Zone.BRIAR_HOLLOW, Zone.ROOT_DEN, Zone.ABBEY_CAUSEWAY -> StoryAct.I
-      Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM -> StoryAct.II
-      Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS -> StoryAct.III
-      Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT -> StoryAct.IV
+      Zone.BRIAR_HOLLOW, Zone.ROOT_DEN, Zone.ABBEY_CAUSEWAY, Zone.BRIAR_CELLAR -> StoryAct.I
+      Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM, Zone.ABBEY_CELLAR -> StoryAct.II
+      Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
+      Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
       Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT -> null
     }
 

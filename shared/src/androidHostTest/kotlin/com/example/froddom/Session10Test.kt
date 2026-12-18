@@ -92,18 +92,18 @@ class Session10Test {
     assertEquals(knight.xp, g.killXp(knight))
   }
 
-  /** A full Act I (every Briar creature incl. elites and the Warden, Thornrats, the quest and its 3 side quests) ends at Lv 4–5. */
+  /** A full Act I (every Briar creature incl. elites and the Warden, Thornrats, the quest and its 3 side quests) ends at Lv 5–6 (Session 29: with its cellar; was 4–5). */
   @Test fun aFullActOneEndsAroundLevelFive() {
     for (seed in listOf(1L, 7L, 42L)) {
       val g = GameEngine(hero(), seed = seed)
       var h = hero()
-      g.enemies.filter { it.type.zone == Zone.BRIAR_HOLLOW && !it.minion }.sortedBy { it.level }.forEach {
+      g.enemies.filter { it.type.zone == Zone.BRIAR_HOLLOW && !it.pooled }.sortedBy { it.level }.forEach {
         h = h.gainXp((it.xp * CombatEngine.xpScale(it.level)).let { x -> Math.round(x) }).first
       }
       repeat(8) { h = h.gainXp(Math.round(EnemyType.BRIAR_RAT.xp * CombatEngine.xpScale(2) / 2)).first }
       listOf(QuestState.REWARD_XP, SideQuest.SCOUT_TAGS.rewardXp, SideQuest.SUPPLY_CRATES.rewardXp, SideQuest.CHAMPION_BOUNTY.rewardXp)
         .forEach { h = h.gainXp(it).first }
-      assertTrue("seed $seed: Lv ${h.level}", h.level in 4..5)
+      assertTrue("seed $seed: Lv ${h.level}", h.level in 5..6)
     }
   }
 

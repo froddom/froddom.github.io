@@ -48,6 +48,7 @@ object SaveCodec {
     appendLine("side=${QuestBoard.encode(s.sideQuests)}")
     appendLine("tally=${s.ledger.encode()}")
     appendLine("causeway=${s.causewayQuest.encode()}")
+    appendLine("explored=${s.exploration.encode()}")
     appendLine("rift=${s.rift.encode()}")
     appendLine("filters=${s.lootFilter.encode()}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
@@ -102,6 +103,7 @@ object SaveCodec {
       sideQuests = QuestBoard.decode(kv["side"]),
       ledger = QuestLedger.decode(kv["tally"]),
       causewayQuest = CausewayQuestState.decode(kv["causeway"]),
+      exploration = Exploration.decode(kv["explored"]),
       rift = RiftState.decode(kv["rift"]),
       lootFilter = LootFilter.decode(kv["filters"]),
     )

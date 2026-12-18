@@ -53,7 +53,7 @@ enum class Screen { LOADING, TITLE, CREATION, GAME }
 enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER }
 
 /** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J and Esc). */
-enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, ESCAPE }
+enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, MAP, ESCAPE }
 
 /** Session 24: what a desktop mouse click asked for: a foe to attack, someone or something to use, an item to pick up. */
 private sealed interface ClickTarget {
@@ -179,6 +179,14 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
    * compact hotkey bar and lets the world canvas take clicks. The web sets it from the pointer type; Android leaves it off.
    */
   var desktopControls by mutableStateOf(false)
+  /** Session 29: the big parchment automap is laid over the world (which plays on beneath it). */
+  var automapOpen by mutableStateOf(false)
+    private set
+  /** The picture the minimap and the big automap share (each fresh cell is painted once). */
+  internal val automap = AutomapPicture()
+  fun toggleAutomap() {
+    automapOpen = !automapOpen && engine != null
+  }
   /** Session 24: the world camera as last drawn (screen ↔ world for the web's read-only `window.froddom.state()`). */
   internal var camera: Camera? = null
   private val heldKeys = mutableSetOf<GameKey>()
@@ -233,7 +241,11 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
   }
 
   private fun startGame(slot: Int, hero: HeroState) {
-    engine = GameEngine(hero, seed = kotlin.random.Random.nextLong(), initialStash = _state.value.stash)
+    // Session 29: the hero's own maps, with a fresh layout of camps, woods and crates for this session.
+    engine = GameEngine(
+      hero, com.example.froddom.engine.World(hero.mapSeed), seed = kotlin.random.Random.nextLong(), initialStash = _state.value.stash,
+    )
+    automapOpen = false
     lastFrameNanos = 0L
     stick = Vec2.ZERO
     attackHeld = false
@@ -403,12 +415,14 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
       GameKey.PASSIVES -> toggleDrawer(DrawerTab.PASSIVES)
       GameKey.QUESTS -> toggleDrawer(DrawerTab.QUEST)
       GameKey.CHRONICLE -> toggleDrawer(DrawerTab.CHRONICLE)
+      GameKey.MAP -> if (_state.value.modal == Modal.NONE && !_state.value.paused) toggleAutomap()
       GameKey.ESCAPE -> {
         // Esc closes the open dialog, else toggles the pause menu (its Exit button leaves to the title).
         val st = _state.value
         when {
           st.modal != Modal.NONE -> closeModal()
           st.paused -> resume()
+          automapOpen -> toggleAutomap()
           else -> pause()
         }
       }
@@ -570,6 +584,7 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
     when {
       s.modal != Modal.NONE -> closeModal()
       s.exitArmed -> return true
+      automapOpen && !s.paused -> toggleAutomap()
       else -> {
         pause()
         _state.update { it.copy(exitArmed = true) }

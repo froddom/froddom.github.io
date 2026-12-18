@@ -27,6 +27,9 @@ import com.example.froddom.domain.QuestGiver
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.Enemy
+import com.example.froddom.engine.EventStage
+import com.example.froddom.engine.Wayside
+import com.example.froddom.engine.WildEvent
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.FloatKind
 import com.example.froddom.engine.FxKind
@@ -110,6 +113,10 @@ class Camera {
 private val GrassA = Color(0xFF4E7A35)
 private val GrassB = Color(0xFF557F39)
 private val GrassC = Color(0xFF486F31)
+/** Session 29: the sunnier grass of a glade. */
+private val GladeA = Color(0xFF678D3F)
+private val GladeB = Color(0xFF6E9443)
+private val GladeC = Color(0xFF60853B)
 private val YardA = Color(0xFF9C7A4C)
 private val YardB = Color(0xFF94724A)
 private val Blight = Color(0xFF4A3A4F)
@@ -169,6 +176,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     drawPalisade(g.world, cam, ink)
     drawLanternPools(g.world.lanterns, cam, g.time)
   }
+  for (w in g.world.waysides) if (g.world.areaAt(w.stone) == heroArea) drawWayside(w, cam)
 
   // Ground-level effects: hex runes, telegraphs, loot
   for (h in g.hexFields) {
@@ -261,7 +269,10 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   val badges = townBadges(g.hero)
   val cryptOpen = g.hero.cryptUnlocked
   val bodies = ArrayList<Pair<Float, DrawScope.() -> Unit>>(128)
-  for (o in g.world.obstacles) if (cam.visible(o.pos, 4f)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos) }
+  // Session 29: the obstacle grid hands over only the trunks and stones on screen, however large the region.
+  g.world.grid.forNear(cam.center.x, cam.center.y, cam.width / u / 2f + 4f, cam.height / u / 2f + 4f) { o ->
+    if (cam.visible(o.pos, 4f)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos) }
+  }
   // Session 27: a broken heap lies flat, so whoever stands on it is drawn over it.
   for (b in g.world.breakables) if (cam.visible(b.pos)) bodies += (if (b.broken) b.pos.y - 0.5f else b.pos.y) to { drawBreakable(b, cam.s(b.pos), u, g.time) }
   for ((idx, n) in g.world.npcs.withIndex()) {
@@ -272,6 +283,11 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     // Town folk turn to face the hero when they are near.
     val faceRight = if (g.pos.dist(n.pos) < 7f) g.pos.x >= n.pos.x else true
     val near = !g.heroDead && g.pos.dist(n.pos) < PROP_NEAR
+    val event = g.eventOf(n)
+    if (event != null) {
+      bodies += n.pos.y to { drawWildEvent(event, cam.s(n.pos), u, ink, g.time) }
+      continue
+    }
     bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, cryptOpen, active, variant, greet, faceRight, near) }
   }
   if (!inCrypt && cam.visible(Vec2(g.world.campfire.x, g.world.hub.top))) {
@@ -301,6 +317,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     if (!cam.visible(n.pos) || g.world.areaAt(n.pos) != heroArea) continue
     if (n.kind == NpcKind.TREASURE_CHEST && n.id in g.openedChests) continue
     if (n.kind == NpcKind.SHRINE && n.id in g.usedShrines) continue
+    val event = g.eventOf(n)
+    if (event?.stage == EventStage.LOOTED) continue
     val label = when (n.kind) {
       NpcKind.ELDER -> "Elder Aldous"
       NpcKind.QUARTERMASTER -> "Quartermaster"
@@ -323,11 +341,16 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.ABBEY_POSTERN -> if (npcActive(g, n)) "Abbey Postern · Sunken Abbey" else "Abbey Postern (barred)"
       NpcKind.RIFT_STONE -> if (npcActive(g, n)) "Rift Stone · Shattered Crown Rifts" else "Rift Stone (dormant)"
       NpcKind.RIFT_EXIT -> if (n.id == 1) "Portal · Oakhaven Watch" else "Rift Portal · Leave"
+      NpcKind.CELLAR_DOOR -> g.world.cellars[n.id].zone.displayName
+      NpcKind.CELLAR_EXIT -> "To " + g.world.cellars[n.id].region.displayName
+      NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) "Cleansed Cache" else "Cursed Blight Totem"
+      NpcKind.GILDED_CHEST -> "Gilded Chest"
     }
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
       NpcKind.SHRINE -> Color(n.shrine!!.color)
-      NpcKind.TOWN_PORTAL -> Palette.Gold
+      NpcKind.TOWN_PORTAL, NpcKind.GILDED_CHEST -> Palette.Gold
+      NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) Palette.Gold else Color(0xFFD9A8FF)
       else -> Palette.Parchment
     }
     val style = TextStyle(color = plateColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = MedievalFont)
@@ -336,16 +359,17 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val lift = when (n.kind) {
       NpcKind.ELDER -> 2.3f
       NpcKind.HIGHROAD_GATE -> 3.6f
-      NpcKind.CRYPT_ENTRANCE, NpcKind.ABBEY_POSTERN -> 3.2f
+      NpcKind.CRYPT_ENTRANCE, NpcKind.ABBEY_POSTERN, NpcKind.CELLAR_DOOR -> 3.2f
+      NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) 1.3f else 2.5f
       NpcKind.FOUNDRY_GATE -> 3.3f
       NpcKind.SHRINE -> 2.2f
-      NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT -> 2.55f
+      NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> 2.55f
       NpcKind.BLACKSMITH -> 2.0f
       NpcKind.WAYSTONE -> 2.6f
       NpcKind.LAIR_PORTAL -> 2.6f
       NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT -> 2.25f
       NpcKind.LAIR_EXIT -> 2.3f
-      NpcKind.TREASURE_CHEST -> 1.3f
+      NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
       else -> 1.75f
     }
     // Kept fully on screen, so a portal by a lair's edge (where the camera clamps) still shows its whole name.
@@ -526,6 +550,7 @@ private fun DrawScope.drawGround(world: World, cam: Camera) {
       world.inHubInterior(p) -> if (h and 1 == 0) YardA else YardB
       p.dist(world.bossArena) < world.bossArenaRadius -> Blight
       p.dist(world.cryptDoor) < 3.2f -> if (h and 1 == 0) Color(0xFF5E6A4A) else Color(0xFF586444)
+      world.inGlade(ix, iy) -> when ((h ushr 3) % 3) { 0 -> GladeA; 1 -> GladeB; else -> GladeC }
       else -> when ((h ushr 3) % 3) { 0 -> GrassA; 1 -> GrassB; else -> GrassC }
     }
     val tl = Offset(cam.sx(ix.toFloat()), cam.sy(iy.toFloat()))
@@ -556,7 +581,7 @@ private fun polyline(points: List<Vec2>, cam: Camera): Path = Path().apply {
  */
 private fun DrawScope.drawTrail(world: World, cam: Camera) {
   val u = cam.unit
-  val paths = listOf(world.trail, world.northRoad, world.fenTrail).flatMap { visibleRuns(it, world, cam) }.map { polyline(it, cam) }
+  val paths = world.paths.flatMap { visibleRuns(it, world, cam) }.map { polyline(it, cam) }
   val stroke = { w: Float -> Stroke(u * w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round) }
   for ((width, color) in TrailLayers) for (path in paths) drawPath(path, color, style = stroke(width))
   drawPathTrim(world, cam)
@@ -594,17 +619,7 @@ private fun DrawScope.drawTownCobbles(world: World, cam: Camera) {
     for (path in streets) drawPath(path, color, style = Stroke(u * w, cap = StrokeCap.Butt, join = round, pathEffect = effect))
     drawCircle(color, (radius + extra) * u, c)
   }
-  fun sett(p: Vec2, seed: Int, angle: Float) {
-    if (!cam.visible(p, 1f)) return
-    val shade = if ((hash(seed, 17) ushr 4) % 3 == 0) Color(0xFFA39A88) else Color(0xFFB3AA96)
-    val at = cam.s(p)
-    rotate(angle * 180f / PI.toFloat(), at) {
-      drawRoundRect(
-        shade, at - Offset(u * 0.17f, u * 0.13f), Size(u * 0.34f, u * 0.26f),
-        androidx.compose.ui.geometry.CornerRadius(u * 0.08f),
-      )
-    }
-  }
+  fun sett(p: Vec2, seed: Int, angle: Float) = drawSett(cam, p, seed, angle)
   // Spoke setts, only outside the disc.
   for ((si, street) in world.hubPaths.withIndex()) {
     for (i in 0 until street.size - 1) {
@@ -645,6 +660,52 @@ private fun DrawScope.drawTownCobbles(world: World, cam: Camera) {
   drawCircle(Color(0xFF6E6658), u * 1.0f, c)
   drawCircle(Color(0xFF9A9282), u * 0.92f, c)
   drawCircle(Color(0xFF3A342C), u * 1.0f, c, style = Stroke(u * 0.05f))
+}
+
+/** One cobble of the plaza or of a waystone's alcove, turned to [angle]. */
+private fun DrawScope.drawSett(cam: Camera, p: Vec2, seed: Int, angle: Float, mossy: Boolean = false) {
+  if (!cam.visible(p, 1f)) return
+  val u = cam.unit
+  val roll = hash(seed, 17) ushr 4
+  val shade = if (mossy && roll % 7 == 0) Color(0xFF7F8C62) else if (roll % 3 == 0) Color(0xFFA39A88) else Color(0xFFB3AA96)
+  val at = cam.s(p)
+  rotate(angle * 180f / PI.toFloat(), at) {
+    drawRoundRect(shade, at - Offset(u * 0.17f, u * 0.13f), Size(u * 0.34f, u * 0.26f), androidx.compose.ui.geometry.CornerRadius(u * 0.08f))
+  }
+}
+
+/** Session 29: a waystone's roadside sanctuary: a round, mossy stone-paved alcove with a kerb, and its paved step up from the road. */
+private fun DrawScope.drawWayside(w: Wayside, cam: Camera) {
+  if (!cam.visible(w.stone, 6f)) return
+  val u = cam.unit
+  val c = cam.s(w.stone)
+  val foot = cam.s(w.foot)
+  val r = Wayside.RADIUS
+  for ((extra, color) in listOf(0.2f to Color(0xFF3A342C), 0.14f to Color(0xFF77705F), -0.08f to Color(0xFF3F3930), -0.12f to Color(0xFF7C7565))) {
+    drawLine(color, c, foot, (1.5f + extra * 2f) * u)
+    drawCircle(color, (r + extra) * u, c)
+  }
+  val dir = (w.foot - w.stone).normalized()
+  val side = Vec2(-dir.y, dir.x)
+  val turn = kotlin.math.atan2(side.y, side.x)
+  var t = r + 0.06f
+  var row = 0
+  val len = w.stone.dist(w.foot)
+  while (t < len - 0.1f) {
+    for (k in -1..1) drawSett(cam, w.stone + dir * t + side * (k * 0.42f), row * 31 + k, turn, mossy = true)
+    t += 0.32f
+    row++
+  }
+  var ring = 0.5f
+  while (ring < r - 0.15f) {
+    val n = (2f * PI.toFloat() * ring / 0.4f).toInt()
+    for (k in 0 until n) {
+      val a = (k + (row % 2) * 0.5f) / n * 2f * PI.toFloat()
+      drawSett(cam, w.stone + Vec2(cos(a) * ring, sin(a) * ring), row * 97 + k, a + PI.toFloat() / 2f, mossy = true)
+    }
+    ring += 0.32f
+    row++
+  }
 }
 
 private fun DrawScope.drawPalisade(world: World, cam: Camera, ink: Stroke) {
@@ -854,7 +915,10 @@ fun DrawScope.drawNpc(
     NpcKind.BLACKSMITH -> drawGarrick(c, u, ink, time, greet)
     NpcKind.CRYPT_ENTRANCE -> drawCryptEntrance(c, u, time, cryptOpen)
     NpcKind.ABBEY_POSTERN -> drawCryptEntrance(c, u, time, active)
-    NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT -> drawExitStairs(c, u, time)
+    NpcKind.CELLAR_DOOR -> drawCryptEntrance(c, u, time, open = true)
+    // Session 29: their art follows their event's stage (see [drawWildEvent]).
+    NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> Unit
+    NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> drawExitStairs(c, u, time)
     NpcKind.RIFT_STONE -> drawRiftStone(c, u, time, active)
     NpcKind.RIFT_EXIT -> if (variant == 1) drawTownPortal(c, u, ink, time) else drawRiftPortal(c, u, ink, time)
     NpcKind.FOUNDRY_GATE -> drawSluiceGate(c, u, time, active)
@@ -1593,6 +1657,7 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
     drawRect(if ((ix + iy) % 2 == 0) pal.flag1 else pal.flag2, tl, sz)
     // Two flagstones per tile, offset every other row, with mortar seams.
     drawRect(pal.mortar, tl, Size(u, u), style = Stroke(u * 0.04f))
+    if (world.roadAt(ix, iy) == 2) drawRect(WornFlags, tl, sz)
     val mid = if (iy % 2 == 0) 0.5f else 0.25f
     drawLine(pal.mortar, Offset(tl.x + u * mid, tl.y), Offset(tl.x + u * mid, tl.y + u), u * 0.035f)
     if (zone == Zone.OSSUARY_SANCTUM && (h ushr 4) % 9 == 0) {
@@ -1644,8 +1709,9 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
  */
 private fun DrawScope.drawHighroadTile(world: World, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float) {
   if (world.isCryptFloor(ix, iy)) {
-    val causeway = iy in 17..22
-    if (causeway) {
+    // Session 29: the King's road is cobbled wherever it winds; a side trail only keeps the odd stone.
+    val road = if (world.zoneAt(Vec2(ix + 0.5f, iy + 0.5f)) == Zone.KINGS_HIGHROAD) world.roadAt(ix, iy) else if (iy in 17..22) 2 else 0
+    if (road == 2 || road == 1 && (h ushr 7) % 5 < 2) {
       drawRect(if ((ix + iy) % 2 == 0) Color(0xFF8E8A7E) else Color(0xFF969284), tl, sz)
       drawRect(Color(0xFF5E5A50), tl, Size(u, u), style = Stroke(u * 0.04f))
       if ((h ushr 5) % 6 == 0) drawCircle(Color(0xFF4A6A3A), u * 0.12f, tl + Offset(u * 0.3f, u * 0.7f)) // weeds between stones
@@ -1667,6 +1733,9 @@ private fun DrawScope.drawHighroadTile(world: World, ix: Int, iy: Int, h: Int, t
   if ((h ushr 8) % 5 == 0) drawCircle(Color(0xFF8A5AAA), u * 0.07f, tl + Offset(u * 0.3f, u * 0.3f))
   if (!world.isSolidTile(ix, iy + 1)) drawLine(Palette.Ink, Offset(tl.x, tl.y + u), Offset(tl.x + u, tl.y + u), u * 0.05f)
 }
+
+/** Session 29: the main road through a dungeon region, its flagstones worn pale by all those feet. */
+private val WornFlags = Color(0x1CFFE9C4)
 
 /** Iron brackets and flames on the torch-lit wall faces. */
 private fun DrawScope.drawTorches(world: World, cam: Camera, time: Float) {
@@ -2155,6 +2224,16 @@ private fun DrawScope.drawPropSprite(kind: NpcKind, id: SpriteId, c: Offset, u: 
   val f = SpriteFrame(if (lit) SpritePose.ACTION else SpritePose.IDLE, facingRight = true, scaleY = breathe)
   val sizeMul = if (kind == NpcKind.TREASURE_CHEST) 0.8f else 1f
   return drawSprite(id, f, c, u, sizeMul)
+}
+
+/** Session 29: a side clearing's mini-event as it stands: the blighted totem, the gilded bait, or the cache they leave. */
+private fun DrawScope.drawWildEvent(ev: WildEvent, c: Offset, u: Float, ink: Stroke, time: Float) {
+  if (ev.totem && ev.stage != EventStage.CLEARED && ev.stage != EventStage.LOOTED) {
+    drawBlightTotem(c, u, time, awake = ev.stage == EventStage.ACTIVE)
+    return
+  }
+  if (ev.stage != EventStage.LOOTED) drawGlow(c + Offset(0f, -u * 0.45f), u * 1.5f, Palette.Gold, 0.3f + 0.1f * sin(time * 2.6f))
+  drawNpc(NpcKind.TREASURE_CHEST, c, u, ink, time, active = ev.stage != EventStage.LOOTED)
 }
 
 /** A side quest's token on the ground (scout tag, cursed censer, ember core, toll ledger). */

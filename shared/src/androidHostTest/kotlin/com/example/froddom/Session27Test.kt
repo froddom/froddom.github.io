@@ -120,26 +120,26 @@ class Session27Test {
 
   // ---------------------------------------------------------------- layouts
 
-  @Test fun everyLayoutBendsThePathsAndMovesTheCampsButNeverTheLandmarks() {
+  @Test fun everyLayoutMovesTheWoodsAndTheCampsButNeverThePathsOrLandmarks() {
     val worlds = (1L..8L).map { World(layoutSeed = it) }
     val first = worlds.first()
-    for (pick in listOf<(World) -> Any>({ it.trail }, { it.fenTrail }, { it.northRoad }, { it.layout.forest }, { it.layout.homes })) {
+    for (pick in listOf<(World) -> Any>({ it.layout.forest }, { it.layout.homes })) {
       assertEquals(8, worlds.map(pick).toSet().size)
     }
     for (w in worlds) {
       assertEquals(first.fixedNpcs, w.fixedNpcs)
       assertEquals(first.fixedObstacles, w.fixedObstacles)
-      assertEquals(first.trail.last(), w.trail.last())
-      assertEquals(first.northRoad.last(), w.northRoad.last())
+      // Session 29: the paths belong to the hero's map, so the automap stays true.
+      assertEquals(first.paths, w.paths)
       w.spawns.forEachIndexed { i, s ->
         val home = w.spawnHome(i)
         assertEquals("${s.type}", w.zoneAt(s.pos), w.zoneAt(home))
         assertFalse("${s.type} stands in a wall", w.isSolidAt(home))
         if (s.type.isBoss || s.type.alwaysNamed) assertEquals("${s.type} keeps its post", s.pos, home)
       }
-      // The hedge gap follows the fen trail, and no tree grows on any path.
-      assertTrue(w.fenTrail.filter { it.y in 41f..43f }.all { it.x in w.fenGap })
-      for (p in w.trail + w.fenTrail + w.northRoad) {
+      // The hedge is open at every trail that crosses it, and no tree grows on any path.
+      assertTrue(w.paths.flatten().filter { kotlin.math.abs(it.y - w.fenHedgeY) < 1f }.all { p -> w.fenGaps.any { p.x in it } })
+      for (p in w.paths.flatten().filterNot { w.inHubYard(it) }) {
         assertTrue("a tree on the path at $p", w.layout.forest.none { it.pos.dist(p) < it.radius + 0.9f })
       }
       // Whatever can be seen from Oakhaven's square is the same in every layout.
@@ -153,7 +153,6 @@ class Session27Test {
   @Test fun theSameSeedGivesTheSameLayout() {
     val a = World(layoutSeed = 42)
     val b = World(layoutSeed = 9).also { it.redress(42) }
-    assertEquals(a.trail, b.trail)
     assertEquals(a.layout.forest, b.layout.forest)
     assertEquals(a.layout.homes, b.layout.homes)
   }
@@ -164,7 +163,7 @@ class Session27Test {
     g.placeHero(Vec2(29f, 20.5f))
     g.enemies.forEach { it.stunTimer = 9999f }
     g.idle(2)
-    val trail = w.trail
+    val woods = w.layout.forest
     val abbey = w.obstacles.filter { w.zoneAt(it.pos) == Zone.SUNKEN_CRYPTS }
     val rats = g.enemies.filter { it.type == EnemyType.BRIAR_RAT && !it.minion }.take(4)
     rats.forEach { r -> g.damageEnemy(r, com.example.froddom.engine.Hit(99999f, false), lifeOnHit = false) }
@@ -174,17 +173,17 @@ class Session27Test {
     // At the gate nothing changes yet: the Hollow is in plain view.
     g.placeHero(Vec2(20f, 20f))
     g.idle(5)
-    assertEquals(trail, w.trail)
+    assertEquals(woods, w.layout.forest)
     g.walk(w.heroSpawn)
     g.idle(2)
-    assertNotEquals("back in the square, the next trip is laid out", trail, w.trail)
+    assertNotEquals("back in the square, the next trip is laid out", woods, w.layout.forest)
     assertTrue("the slain stay slain", rats.none { it.alive })
     assertEquals("wounds stay", 20f, hurt.hp, 0.01f)
     assertEquals("smashed crates are not refilled", 3, w.breakables.count { it.zone == Zone.BRIAR_HOLLOW && it.broken })
     assertEquals("an area not visited is left alone", abbey, w.obstacles.filter { w.zoneAt(it.pos) == Zone.SUNKEN_CRYPTS })
-    val second = w.trail
+    val second = w.layout.forest
     g.idle(60)
-    assertEquals("and only once per trip", second, w.trail)
+    assertEquals("and only once per trip", second, w.layout.forest)
   }
 
   @Test fun afterTripsAndResetsTheWardensKeyAndTheBossDoorStayWithinReach() {
