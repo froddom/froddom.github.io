@@ -39,6 +39,8 @@ enum class EnemyType(
   private val artOf: EnemyType? = null,
   /** Session 13: a named mini-boss (Gatekeeper Vesper): always a Named Rare, like the Wardens, but holds no key. */
   val miniBoss: Boolean = false,
+  /** Session 35: one of the four ultra-rare Woodland Wanderers ([Wanderers]). */
+  val isWanderer: Boolean = false,
 ) {
   BRIAR_RAT("Briar Thornrat", 34, 5, 3.4f, 0.36f, 6.5f, 0.95f, 1.1f, 0.3f, 12, 0.2f, 2, Zone.BRIAR_HOLLOW),
   BRIAR_TOAD("Briar Spittoad", 26, 7, 2.2f, 0.42f, 8.5f, 6.0f, 2.1f, 0.5f, 15, 0.25f, 3, Zone.BRIAR_HOLLOW, ranged = true),
@@ -100,6 +102,14 @@ enum class EnemyType(
    * each Rift re-forms the pool into its biome's creatures, and a collapsed Rift turns them back into this.
    */
   RIFT_SHADE("Rift Shade", 300, 30, 3f, 0.5f, 8f, 1.2f, 1.4f, 0.5f, 0, 0f, 20, Zone.SHATTERED_RIFT, artOf = CANDLE_WRAITH),
+
+  // ---- Session 35: the Woodland Wanderers, one ultra-rare visitor per Quest region ----
+  GILDED_NIFFLER_MOLE("Gilded Niffler-Mole", 260, 11, 3.0f, 0.55f, 6.5f, 1.15f, 1.5f, 0.45f, 130, 1f, 5, Zone.BRIAR_HOLLOW, isWanderer = true),
+  LUNAR_SILKMOTH(
+    "Lunar Silkmoth", 700, 26, 2.8f, 0.5f, 9f, 6.5f, 1.8f, 0.5f, 380, 1f, 11, Zone.SUNKEN_CRYPTS, ranged = true, armour = 30, isWanderer = true,
+  ),
+  CLOCKWORK_RELIC_SCARAB("Clockwork Relic-Scarab", 1100, 42, 3.0f, 0.62f, 7f, 1.3f, 1.35f, 0.45f, 650, 1f, 15, Zone.COPPERMILL_FOUNDRY, armour = 130, isWanderer = true),
+  MOSS_STAG_BEETLE("Ancient Moss-Stag Beetle", 2100, 64, 2.2f, 0.78f, 6.5f, 1.5f, 2.3f, 0.75f, 1150, 1f, 19, Zone.KINGS_HIGHROAD, armour = 260, isWanderer = true),
   ;
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
@@ -195,7 +205,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   /** Session 29: one of the mini-events' ambushers (a fixed pool, down until an event calls it). It dies and drops like anyone. */
   var ambusher = false
   /** Belongs to a pool that is called up, not to the wilds: never reset, re-homed, promoted or respawned with them. */
-  val pooled: Boolean get() = minion || rift || ambusher
+  val pooled: Boolean get() = minion || rift || ambusher || isWanderer
+  /** Session 35: a Woodland Wanderer (a pool of four, away until their region's roll brings them). */
+  val isWanderer: Boolean get() = type.isWanderer
   /** Session 8 boss mechanics: Grimfang's summon clock and HP thresholds crossed; the Abbot's ring clock. */
   var summonTimer = 0f
   val thresholdsCrossed = mutableSetOf<Int>()
@@ -257,7 +269,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
    * (and Wing Warden) always does, even at full health; a plain creature once wounded. Bosses use the
    * HUD's boss bar instead.
    */
-  val showsHealthBar: Boolean get() = alive && !type.isBoss && (isChampion || hp < maxHp)
+  val showsHealthBar: Boolean get() = alive && !type.isBoss && (isChampion || isWanderer || hp < maxHp)
   /** What the nameplate and boss bar say. */
   val displayName: String
     get() = title ?: if (rank == MonsterRank.MAGIC && mods.isNotEmpty()) "${mods.first().displayName} ${type.displayName}" else type.displayName

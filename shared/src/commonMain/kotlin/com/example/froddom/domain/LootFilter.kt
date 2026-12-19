@@ -71,7 +71,7 @@ data class LootFilter(
 
   /** Whether gear [item] is shown to a [heroClass] hero. */
   fun shows(item: Item, heroClass: HeroClass): Boolean {
-    if (item.rarity.handcrafted) return true
+    if (item.rarity.handcrafted || item.isRareBase) return true // Session 35: nor can it hide a Wanderer's trophy
     val preferred = ClassBases.isPreferred(item, heroClass)
     if (classBases != ClassBaseMode.OFF && preferred) return true
     if (item.rarity < minRarity.floor) return false

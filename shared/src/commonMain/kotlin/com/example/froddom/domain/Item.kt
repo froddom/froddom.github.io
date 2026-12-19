@@ -107,6 +107,8 @@ data class Item(
     get() = if (StarterKit.isStarter(this)) 1 else requiredLevelFor(itemLevel, rarity, LootGenerator.baseOf(this)?.tier ?: 1)
   val sellPrice: Int get() = (4 + itemLevel * 2) * rarity.valueMultiplier
   val buyPrice: Int get() = sellPrice * 4
+  /** Session 35: made on a Woodland Wanderer's own base (tagged "Rare Base" wherever it is shown). */
+  val isRareBase: Boolean get() = LootGenerator.isWandererBase(baseName)
   /** The Set this item belongs to, if it is a Set piece. */
   val set: ItemSet? get() = if (rarity == Rarity.SET) ItemSet.ofPiece(name) else null
 }

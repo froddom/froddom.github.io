@@ -156,8 +156,9 @@ object SaveCodec {
 
   private fun statsFromString(s: String): Stats {
     val v = s.split(",").map { it.toInt() }
-    fun at(i: Int) = v.getOrElse(i) { 0 } // Session 1–2 saves have 11 values (no Block Chance); pre-Session 13 saves 12; pre-Session 14 saves 15
-    return Stats(at(0), at(1), at(2), at(3), at(4), at(5), at(6), at(7), at(8), at(9), at(10), at(11), at(12), at(13), at(14), at(15), at(16), at(17), at(18))
+    fun at(i: Int) = v.getOrElse(i) { 0 } // Session 1–2 saves have 11 values (no Block Chance); pre-Session 13 saves 12; pre-Session 14 saves 15; pre-Session 35 saves 19
+    return Stats(at(0), at(1), at(2), at(3), at(4), at(5), at(6), at(7), at(8), at(9), at(10), at(11), at(12), at(13), at(14), at(15), at(16), at(17), at(18),
+      at(19), at(20), at(21), at(22), at(23))
   }
 
   private fun esc(s: String) = s.replace("%", "%25").replace(";", "%3B").replace("\n", "%0A").replace(",", "%2C")

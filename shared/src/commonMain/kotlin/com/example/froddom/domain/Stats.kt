@@ -32,6 +32,15 @@ data class Stats(
   val shadowDamagePct: Int = 0,
   val heavyHitPct: Int = 0,
   val evasionPct: Int = 0,
+  /**
+   * Session 35 (the Woodland Wanderers' bases): gear shares in things only keystones and shrines gave before: magic find, the
+   * currency pickup radius, how long a Combat Shrine blesses, steady Life regeneration a second, and a % on the hero's total armour.
+   */
+  val magicFindPct: Int = 0,
+  val pickupRadiusPct: Int = 0,
+  val shrineDurationPct: Int = 0,
+  val lifeRegen: Int = 0,
+  val armourPct: Int = 0,
 ) {
   operator fun plus(o: Stats) = Stats(
     maxHp + o.maxHp, maxMana + o.maxMana, armour + o.armour, flatDamage + o.flatDamage,
@@ -39,7 +48,8 @@ data class Stats(
     castSpeedPct + o.castSpeedPct, critChance + o.critChance, moveSpeedPct + o.moveSpeedPct, lifeOnHit + o.lifeOnHit,
     blockChance + o.blockChance, damageReductionPct + o.damageReductionPct, cooldownReductionPct + o.cooldownReductionPct,
     findPct + o.findPct, holyDamagePct + o.holyDamagePct, shadowDamagePct + o.shadowDamagePct, heavyHitPct + o.heavyHitPct,
-    evasionPct + o.evasionPct,
+    evasionPct + o.evasionPct, magicFindPct + o.magicFindPct, pickupRadiusPct + o.pickupRadiusPct,
+    shrineDurationPct + o.shrineDurationPct, lifeRegen + o.lifeRegen, armourPct + o.armourPct,
   )
 
   operator fun minus(o: Stats) = Stats(
@@ -48,7 +58,8 @@ data class Stats(
     castSpeedPct - o.castSpeedPct, critChance - o.critChance, moveSpeedPct - o.moveSpeedPct, lifeOnHit - o.lifeOnHit,
     blockChance - o.blockChance, damageReductionPct - o.damageReductionPct, cooldownReductionPct - o.cooldownReductionPct,
     findPct - o.findPct, holyDamagePct - o.holyDamagePct, shadowDamagePct - o.shadowDamagePct, heavyHitPct - o.heavyHitPct,
-    evasionPct - o.evasionPct,
+    evasionPct - o.evasionPct, magicFindPct - o.magicFindPct, pickupRadiusPct - o.pickupRadiusPct,
+    shrineDurationPct - o.shrineDurationPct, lifeRegen - o.lifeRegen, armourPct - o.armourPct,
   )
 
   /** Applies [f] to every stat value. */
@@ -56,6 +67,7 @@ data class Stats(
     f(maxHp), f(maxMana), f(armour), f(flatDamage), f(damagePct), f(spellPowerPct), f(attackSpeedPct), f(castSpeedPct),
     f(critChance), f(moveSpeedPct), f(lifeOnHit), f(blockChance), f(damageReductionPct), f(cooldownReductionPct), f(findPct),
     f(holyDamagePct), f(shadowDamagePct), f(heavyHitPct), f(evasionPct),
+    f(magicFindPct), f(pickupRadiusPct), f(shrineDurationPct), f(lifeRegen), f(armourPct),
   )
 
   /** Every value grown by [pct] percent, rounded (Session 4 Tempering). */
@@ -96,6 +108,12 @@ enum class StatKind(val label: String, val percent: Boolean, val of: (Stats) -> 
   SHADOW_DAMAGE("Shadow Damage", true, { it.shadowDamagePct }),
   HEAVY_HIT("Cleave & Heavy Hit Damage", true, { it.heavyHitPct }),
   EVASION("Evasion", true, { it.evasionPct }),
+  /** Session 35; appended after EVASION (older saved stat strings read the missing values as 0). */
+  MAGIC_FIND("Magic Find", true, { it.magicFindPct }),
+  PICKUP_RADIUS("Gold Pickup Radius", true, { it.pickupRadiusPct }),
+  SHRINE_DURATION("Shrine Duration", true, { it.shrineDurationPct }),
+  LIFE_REGEN("Life Regen/sec", false, { it.lifeRegen }),
+  ARMOUR_PCT("Armour", true, { it.armourPct }),
 }
 
 data class StatLine(val kind: StatKind, val value: Int) {

@@ -98,6 +98,8 @@ Session 33 (`Session33Test`) grew the King's Highroad's walls as hand-inked **he
 blighted briars near the corruption), put flowering bushes and blighted briars in the woods, and added a saved **Sound Volume** slider.
 Session 34 (`Session34Test`) gave the four Wing Wardens **bespoke sprites** (stoat, raven, clockwork rat, badger), dressed Gatekeeper Vesper and the Named Rares of the Causeway and
 the Rifts in them, stood every elite in a **golden-crimson ring**, and fixed the Causeway's west end losing its floor.
+Session 35 (`Session35Test`) added four ultra-rare **Woodland Wanderers** (5% per freshly laid out region, in a side glade, in a ring of starlight), the **Rare Bases** only
+they drop (teal tag) and the Journal's illustrated **Bestiary** tab.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -111,7 +113,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 471 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 486 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -1014,6 +1016,23 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Causeway floor**: the Session 33 hedge litter is one path over the whole screen, drawn if any visible tile was hedge ground. At the Causeway's west end the view's edge column lies in Vane's Court, so it
   buried the floor. `World.isHedgeGround(ix, iy, view)` only counts tiles of the area in view. Regions are 0 tiles apart: any per-tile check near an edge must compare areas.
 - `window.froddom.state()` foes also give `elite`.
+
+## Session 35: Woodland Wanderers, Rare Bases, the Bestiary (`Session35Test`)
+- **Wanderers** (`engine/Wanderers.kt`, `EnemyType.isWanderer`): Gilded Niffler-Mole (Briar, Lv 5), Lunar Silkmoth (Abbey, 11, ranged, hovers), Clockwork Relic-Scarab (Foundry, 15), Ancient Moss-Stag
+  Beetle (Highroad, 19). A pool of four at the end of `GameEngine.enemies` (`pooled`, so respawns, champion rolls and `RegionLevelPacingTest` never see them). `rollWanderer` gives each a `Wanderers.CHANCE` 5%
+  on engine start, a campfire rest and its region's Reset Region, all on `wandererRandom` (`seed * 113 + 61`), so other streams are unchanged. A trip to town (`relay`) does not roll again: it only moves a living
+  one to another glade, wounds kept. Deaths send it home; a slain one stays slain. `Wanderers.spot` picks a side glade (a `GLADE` site off the `spine`) and open ground away from the camps. Tests
+  force or forbid them with `GameEngine(wandererChance = 1f / 0f)`.
+- **Rare Bases** (`LootGenerator.WANDERER_BASES`, kept out of `BASES` so `roll`, `rollBase` and the shop cannot pick one; made only by `rollWandererBase`; `Item.isRareBase`): 40% from the matching Wanderer, Magic or (40%)
+  Rare, iLvl = its level + 2, fixed implicits. Gilded Dowsing Satchel (off-hand), Moon-Silk Cowl (head), Filigree Chrono-Bracers (**ring slot**: there is no glove slot), Amber-Root Carapace (chest). Rares keep the base in
+  their name. The Loot Filter always shows them.
+- **Five stats appended** to `Stats` / `StatKind` (24 saved values; older saves read 0): `magicFindPct` (`magicFind()`), `pickupRadiusPct` (pickup reach and magnet), `shrineDurationPct` (`blessingSeconds()`), `lifeRegen` (`regen`, never
+  pauses), `armourPct` (applied to total armour in `Progression.stats`). The mechanics existed; gear could not give them before.
+- **Look**: `StarTeal` (`Polish.kt`), `drawStarlightRing`, `drawRareBaseSparkles`, `drawRareBaseTag`; teal plate, bars, toasts (`GameEvent.Starlight`) and tile frames.
+- **Bestiary** (`engine/Bestiary.kt`, `ui/BestiaryViews.kt`, `DrawerTab.BESTIARY`, key `N`): 28 pages. Nothing new is saved: kills come from `QuestLedger.allKills` = `creatureKills` + `riftKills` (`F:` in `tally=`, Bestiary only, no quest credit), and
+  old saves' boss flags and Seal Keys count as one kill. A new `EnemyType` needs a page (tested) unless it is a summon.
+- **Slicer**: `Prop.haze` clears paint fainter than that alpha and every loose speck (the moth's painted glow).
+- `window.froddom.state()` also gives `wanderers` (everywhere, with world x / y) and `rareBase` on drops.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

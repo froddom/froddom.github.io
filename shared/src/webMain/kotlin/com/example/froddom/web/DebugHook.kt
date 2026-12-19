@@ -44,10 +44,11 @@ private fun snapshot(vm: GameViewModel): String {
       "\"zone\":${quote(g.zone.name)}", "\"hero\":{\"name\":${quote(g.hero.profile.name)},\"level\":${g.hero.level},\"hp\":${g.hp.roundToInt()}," +
         "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"pose\":${quote(com.example.froddom.ui.heroPose(g).name)},\"bag\":${g.hero.bag.size},\"gold\":${g.hero.gold}}",
       "\"interact\":" + (i?.let { "{\"label\":${quote(it.label)},\"more\":${(it as? Interaction.PickUp)?.more ?: 0}}" } ?: "null"),
+      "\"wanderers\":[" + g.wanderers().joinToString(",") { "{\"type\":${quote(it.type.name)},\"zone\":${quote(it.type.zone.name)},\"x\":${it.pos.x},\"y\":${it.pos.y}}" } + "]",
       "\"foes\":[" + g.enemies.filter { it.alive && it.pos.dist(g.pos) < 14f }.sortedBy { it.pos.dist(g.pos) }.take(12)
         .joinToString(",") { "{\"type\":${quote(it.type.name)},\"art\":${quote(com.example.froddom.ui.CreatureArt.of(it).sprite.base)},\"champion\":${it.isChampion},\"elite\":${it.isElite},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"drops\":[" + g.drops.filter { it.item != null && it.pos.dist(g.pos) < 14f }
-        .joinToString(",") { "{\"name\":${quote(it.item!!.name)},\"rarity\":${quote(it.item!!.rarity.name)},\"shown\":${g.lootVisible(it)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
+        .joinToString(",") { "{\"name\":${quote(it.item!!.name)},\"rarity\":${quote(it.item!!.rarity.name)},\"rareBase\":${it.item!!.isRareBase},\"shown\":${g.lootVisible(it)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"npcs\":[" + g.world.npcs.filter { it.pos.dist(g.pos) < 14f }
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"crates\":[" + g.world.breakables.filter { it.pos.dist(g.pos) < 14f }

@@ -28,7 +28,7 @@ import org.junit.Test
 
 /** Session 4: Zone 3 (the Coppermill Foundry) and Zone 4 (King's Blighted Highroad). */
 class NewRegionsTest {
-  private fun creatures(z: Zone) = EnemyType.entries.filter { it.zone == z }
+  private fun creatures(z: Zone) = EnemyType.entries.filter { it.zone == z && !it.isWanderer } // Session 35: the rare visitors have their own test
 
   @Test fun theNewRegionsHaveTheirCreaturesAndLevelBands() {
     assertEquals(

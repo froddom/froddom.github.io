@@ -73,6 +73,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   WARDEN_ABBEY("sprite_warden_abbey", 1.6f, single = true),
   WARDEN_FOUNDRY("sprite_warden_foundry", 1.7f, single = true),
   WARDEN_HIGHROAD("sprite_warden_highroad", 1.65f, single = true),
+  // Session 35: the Woodland Wanderers, one pose each (the moth hovers).
+  WANDERER_MOLE("sprite_wanderer_mole", 1.6f, single = true),
+  WANDERER_MOTH("sprite_wanderer_moth", 1.5f, single = true),
+  WANDERER_SCARAB("sprite_wanderer_scarab", 1.45f, single = true),
+  WANDERER_STAG("sprite_wanderer_stag", 1.75f, single = true),
   GRIMFANG("sprite_grimfang", 2.0f),
   ABBOT_HOLLOWBONE("sprite_abbot_hollowbone", 2.3f),
   FOREMAN_IRONWHISKER("sprite_foreman_ironwhisker", 2.5f),
@@ -212,6 +217,10 @@ object CreatureArt {
     EnemyType.COGSWORTH_WARDEN to CreatureLook(SpriteId.WARDEN_FOUNDRY),
     EnemyType.BRIARMAW_WARDEN to CreatureLook(SpriteId.WARDEN_HIGHROAD),
     EnemyType.GATEKEEPER_VESPER to CreatureLook(SpriteId.WARDEN_ABBEY),
+    EnemyType.GILDED_NIFFLER_MOLE to CreatureLook(SpriteId.WANDERER_MOLE),
+    EnemyType.LUNAR_SILKMOTH to CreatureLook(SpriteId.WANDERER_MOTH, hover = 0.5f),
+    EnemyType.CLOCKWORK_RELIC_SCARAB to CreatureLook(SpriteId.WANDERER_SCARAB),
+    EnemyType.MOSS_STAG_BEETLE to CreatureLook(SpriteId.WANDERER_STAG),
   )
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
   private val SmelterGolem = CreatureLook(SpriteId.SMELTER_GOLEM)

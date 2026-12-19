@@ -206,6 +206,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
         DrawerTab.PASSIVES -> PassiveTab(vm, hero)
         DrawerTab.QUEST -> QuestTab(hero)
         DrawerTab.CHRONICLE -> ChronicleTab(hero)
+        DrawerTab.BESTIARY -> BestiaryTab(hero)
       }
     }
   }
@@ -320,6 +321,11 @@ private fun nodeGlyph(n: PassiveNode): String = when (n.bonus.lines().firstOrNul
   StatKind.SHADOW_DAMAGE -> "SD"
   StatKind.HEAVY_HIT -> "HH"
   StatKind.EVASION -> "EV"
+  StatKind.MAGIC_FIND -> "MF"
+  StatKind.PICKUP_RADIUS -> "PR"
+  StatKind.SHRINE_DURATION -> "SH"
+  StatKind.LIFE_REGEN -> "LR"
+  StatKind.ARMOUR_PCT -> "A%"
   null -> ""
 }
 

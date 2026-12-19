@@ -52,7 +52,8 @@ import com.example.froddom.ui.theme.Palette
 /** A square gear tile: rarity-coloured frame, slot glyph, item level. Empty slots show a faded glyph. */
 @Composable
 fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
-  val frame = item?.let { Color(it.rarity.color) } ?: Color(0xFF6B5A40)
+  val rareBase = item?.isRareBase == true
+  val frame = if (rareBase) StarTeal else item?.let { Color(it.rarity.color) } ?: Color(0xFF6B5A40)
   val shape = RoundedCornerShape(8.dp)
   Box(
     modifier.size(size).clip(shape).background(if (selected) Color(0xFF5A4020) else Color(0xFF2A1C10))
@@ -65,6 +66,12 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
       Text(
         "+${item.temper}", Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp), color = Palette.Ember, fontSize = 9.sp,
         lineHeight = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+      )
+    }
+    if (rareBase) {
+      Text(
+        "✦", Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 2.dp), color = StarTeal, fontSize = 10.sp, lineHeight = 11.sp,
+        fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
     }
     if (item != null) {
@@ -122,6 +129,17 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
       lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
     val base = LootGenerator.baseOf(item)
+    // Session 35: a Woodland Wanderer's trophy, tagged in starlight teal.
+    if (base != null && item.isRareBase) {
+      Text(
+        "✦ RARE BASE", Modifier.padding(vertical = 2.dp).clip(RoundedCornerShape(5.dp)).background(StarTeal).padding(horizontal = 6.dp, vertical = 1.dp),
+        color = Color(0xFF08201E), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+      )
+      Text(
+        "Left only by the ${base.wanderer}", color = StarTeal, fontSize = 10.sp, lineHeight = 12.sp, fontStyle = FontStyle.Italic, maxLines = 1,
+        softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
     if (base != null) {
       Text(
         (if (base.signature) "Signature base" else "Tier ${base.tier} base") + (if (item.name != base.name) " · ${base.name}" else ""),
@@ -395,7 +413,7 @@ fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
     add("+% Damage" to "${if (s.damagePct >= 0) "+" else ""}${s.damagePct}%")
     if (caster || s.spellPowerPct != 0) add("Spell Power" to "+${s.spellPowerPct}%")
     StatKind.entries.forEach { k ->
-      if (k == StatKind.FLAT_DAMAGE || k == StatKind.DAMAGE_PCT || k == StatKind.SPELL_POWER) return@forEach
+      if (k == StatKind.FLAT_DAMAGE || k == StatKind.DAMAGE_PCT || k == StatKind.SPELL_POWER || k == StatKind.ARMOUR_PCT) return@forEach // the last is already in Armour
       val v = k.of(s)
       if (v != 0 || k == StatKind.MAX_HP || k == StatKind.MAX_MANA || k == StatKind.ARMOUR) {
         add(k.label to (if (k.percent) "$v%" else "$v"))

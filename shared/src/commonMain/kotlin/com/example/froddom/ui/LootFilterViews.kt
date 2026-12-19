@@ -142,10 +142,10 @@ fun LootFilterDialog(vm: GameViewModel) {
             }
           }
           FilterRow("Always Shown") {
-            listOf("Set" to Color(Rarity.SET.color), "Relic" to Color(Rarity.RELIC.color), "Crafting Orbs" to Color(0xFF7FE6FF))
+            listOf("Set" to Color(Rarity.SET.color), "Relic" to Color(Rarity.RELIC.color), "Crafting Orbs" to Color(0xFF7FE6FF), "Quest Items" to Color(0xFFE8C9A0))
               .let { SafeRow(it) }
             Spacer(Modifier.height(3.dp))
-            SafeRow(listOf("Forge Shards" to Color(0xFF9FD8FF), "Gold" to FilterGold, "Quest Items" to Color(0xFFE8C9A0)))
+            SafeRow(listOf("Rare Bases" to StarTeal, "Forge Shards" to Color(0xFF9FD8FF), "Gold" to FilterGold))
           }
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {

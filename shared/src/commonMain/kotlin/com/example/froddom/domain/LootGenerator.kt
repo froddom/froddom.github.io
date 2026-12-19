@@ -17,6 +17,8 @@ data class ItemBase(
   val flavor: String = "",
   /** Session 14: the classes whose preferred base this is ([ClassBases]); empty for plain bases. */
   val classes: Set<HeroClass> = emptySet(),
+  /** Session 35: the Woodland Wanderer (a creature's display name) that alone drops this base; empty for every other base. */
+  val wanderer: String = "",
   val implicit: (Int) -> Stats,
 ) {
   /** Session 14: a class-flavored signature base (Sun-Scepter, Bramble-Staff, ..., Shadow Hood). */
@@ -72,6 +74,15 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     // in the crafting-base pool beside the best plain tier.
     val top = eligible.filter { !it.signature }.maxOfOrNull { it.tier } ?: eligible.maxOf { it.tier }
     return build(eligible.filter { it.tier == top || it.signature }.random(random), Rarity.NORMAL, level)
+  }
+
+  /**
+   * Session 35: the trophy a Woodland Wanderer may drop: its own base [name] ([WANDERER_BASES]), Magic or (40%) Rare, with that rarity's
+   * ordinary affixes. The one way such a base is ever made: [roll], [rollBase] and the shop only draw from [BASES].
+   */
+  fun rollWandererBase(name: String, itemLevel: Int): Item {
+    val base = WANDERER_BASES.first { it.name == name }
+    return build(base, if (random.nextFloat() < WANDERER_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, itemLevel.coerceAtLeast(1))
   }
 
   /** A green Set piece: a random piece of [set] (or of any set), its fixed affixes rolled for [itemLevel]. */
@@ -136,6 +147,9 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   fun pickAffixType(exclude: Collection<AffixType>): AffixType? =
     AffixType.ROLLABLE.filter { it !in exclude }.takeIf { it.isNotEmpty() }?.random(random)
 
+  /** A Rare's name; a Wanderer's trophy keeps its base in it ("Gloom Moon-Silk Cowl"). */
+  fun rareName(baseName: String): String = if (isWandererBase(baseName)) "${RARE_FIRST.random(random)} $baseName" else rareName()
+
   fun rareName(): String = "${RARE_FIRST.random(random)} ${RARE_SECOND.random(random)}"
 
   /** Base + per-level growth (Session 8: ×[AFFIX_SCALE]), ±25% spread, and Relics roll 50% higher. */
@@ -157,7 +171,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   private fun nameFor(baseName: String, rarity: Rarity, affixes: List<Affix>): String = when (rarity) {
     Rarity.NORMAL -> baseName
     Rarity.MAGIC -> magicName(baseName, affixes)
-    Rarity.RARE -> rareName()
+    Rarity.RARE -> rareName(baseName)
     Rarity.RELIC -> RELIC_NAMES.random(random)
     Rarity.SET -> baseName
   }
@@ -300,7 +314,23 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     /** Session 14: the item level the class-flavored signature bases start dropping at. */
     const val SIGNATURE_LEVEL = 4
 
-    private val baseByName = BASES.associateBy { it.name }
+    /**
+     * Session 35: the Woodland Wanderers' own bases, one each. Kept out of [BASES], so no creature, chest, boss or shop can roll one:
+     * only [rollWandererBase] makes them. Their utility implicits are the same at every item level.
+     */
+    val WANDERER_BASES = listOf(
+      ItemBase("Gilded Dowsing Satchel", Slot.OFF_HAND, 2, TIER2_LEVEL, wanderer = "Gilded Niffler-Mole") { Stats(magicFindPct = 22, pickupRadiusPct = 30) },
+      ItemBase("Moon-Silk Cowl", Slot.HEAD, 2, TIER2_LEVEL, wanderer = "Lunar Silkmoth") { Stats(moveSpeedPct = 15, shrineDurationPct = 25) },
+      // Froddom has no glove slot: the bracers are clasped on in the ring's place.
+      ItemBase("Filigree Chrono-Bracers", Slot.RING, 3, TIER3_LEVEL, wanderer = "Clockwork Relic-Scarab") { Stats(cooldownReductionPct = 14, magicFindPct = 15) },
+      ItemBase("Amber-Root Carapace", Slot.CHEST, 3, TIER3_LEVEL, wanderer = "Ancient Moss-Stag Beetle") { Stats(armourPct = 18, lifeRegen = 5) },
+    )
+    /** How often a Wanderer's trophy is Rare rather than Magic. */
+    const val WANDERER_RARE_CHANCE = 0.4f
+    private val wandererNames = WANDERER_BASES.map { it.name }.toSet()
+    fun isWandererBase(baseName: String): Boolean = baseName in wandererNames
+
+    private val baseByName = (BASES + WANDERER_BASES).associateBy { it.name }
 
     fun base(name: String): ItemBase? = baseByName[name]
 

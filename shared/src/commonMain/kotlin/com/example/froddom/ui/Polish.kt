@@ -274,6 +274,39 @@ internal fun DrawScope.drawEliteRing(c: Offset, rx: Float, u: Float, time: Float
 
 private const val RING_SQUASH = 0.44f
 
+/** Session 35: the Woodland Wanderers' colour: their ring, plates and bars, and the tag on the bases only they leave. */
+internal val StarTeal = Color(0xFF74F2E4)
+private val StarWhite = Color(0xFFF2FFFD)
+
+/** A four-pointed star of half-width [r]. */
+private fun DrawScope.drawSparkle(c: Offset, r: Float, color: Color, alpha: Float) {
+  val w = r * 0.22f
+  drawLine(color, c - Offset(0f, r), c + Offset(0f, r), w, StrokeCap.Round, alpha = alpha)
+  drawLine(color, c - Offset(r * 0.7f, 0f), c + Offset(r * 0.7f, 0f), w, StrokeCap.Round, alpha = alpha)
+}
+
+/** Session 35: the faint ring of starlight a Woodland Wanderer stands in, with sparkles that kindle and fade about it. */
+internal fun DrawScope.drawStarlightRing(c: Offset, rx: Float, u: Float, time: Float) {
+  val pulse = 0.5f + 0.5f * sin(time * 1.8f)
+  val ry = rx * RING_SQUASH
+  drawGlowOval(c, rx * 1.5f, ry * 1.5f, StarTeal, 0.3f + 0.12f * pulse)
+  drawOval(StarTeal, Offset(c.x - rx, c.y - ry), Size(rx * 2f, ry * 2f), alpha = 0.4f + 0.2f * pulse, style = Stroke(u * 0.035f))
+  for (k in 0 until 6) {
+    val q = (time * 0.35f + k * 0.37f).let { it - kotlin.math.floor(it) }
+    val a = k * 2.4f + time * 0.25f
+    val p = c + Offset(cos(a) * rx * 1.05f, sin(a) * ry * 1.05f - u * 0.9f * q)
+    drawSparkle(p, u * 0.11f, StarWhite, sin(q * PI.toFloat()) * 0.9f)
+  }
+}
+
+/** The starlight over a dropped Rare Base: three sparkles circling the top of its pillar. */
+internal fun DrawScope.drawRareBaseSparkles(c: Offset, u: Float, time: Float) {
+  for (k in 0 until 3) {
+    val a = time * 1.4f + k * 2.1f
+    drawSparkle(c + Offset(cos(a) * u * 0.5f, sin(a) * u * 0.2f - u * (0.55f + 0.2f * k)), u * 0.13f, StarWhite, 0.55f + 0.45f * sin(time * 3f + k * 2f))
+  }
+}
+
 /** Sparks in [tint] spiralling into the middle of an ellipse [rx] by [ry]. */
 private fun DrawScope.drawIndrawnSparks(mid: Offset, rx: Float, ry: Float, u: Float, time: Float, tint: Color) {
   for (k in 0 until 6) {

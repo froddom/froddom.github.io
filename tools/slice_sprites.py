@@ -267,6 +267,8 @@ class Prop:
   # light (see warm_glow), a puff of steam loses its pink cast and thins where the page showed through.
   halo_box: tuple[int, int, int, int] | None = None
   steam_box: tuple[int, int, int, int] | None = None
+  # Session 35: clear paint fainter than this alpha (0-255) and every loose speck, for a body painted inside a ragged haze.
+  haze: int = 0
 
 
 # Session 27 world props and state sprites: sheet -> (columns, rows, longest side in px, magenta clean-up, cells in reading
@@ -329,6 +331,14 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   "wing_wardens": (2, 2, 176, "rim", [
     Prop("sprite_warden_briar", feet_x=0.5, feet_y=0.94, limit=176), Prop("sprite_warden_abbey", feet_x=0.46, feet_y=0.95, limit=176, flip=True, halo_box=(40, 285, 170, 440)),
     Prop("sprite_warden_foundry", feet_x=0.43, feet_y=0.94, limit=176, steam_box=(30, 0, 200, 110)), Prop("sprite_warden_highroad", feet_x=0.45, feet_y=0.94, limit=176, flip=True),
+  ]),
+  # Session 35: the four Woodland Wanderers, one pose each. The moth loses the haze painted round it (the game draws its
+  # starlight); the mole's lantern keeps a warm halo. feet_y = between the feet (the moth's is the foot of its tail: it hovers).
+  "rare_wanderers": (2, 2, 160, "rim", [
+    Prop("sprite_wanderer_mole", feet_x=0.5, feet_y=0.95, limit=160, halo_box=(350, 215, 511, 400)),
+    Prop("sprite_wanderer_moth", feet_x=0.5, feet_y=0.97, limit=160, despill="glow", haze=150),
+    Prop("sprite_wanderer_scarab", feet_x=0.52, feet_y=0.86, limit=160),
+    Prop("sprite_wanderer_stag", feet_x=0.45, feet_y=0.88, limit=160, flip=True, despill="foliage"),
   ]),
   "smithy_anvil": (1, 1, 144, "rim", [Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
@@ -744,10 +754,14 @@ def slice_props(path: Path) -> list[Frame]:
         cell.paste(clean_up(cell.crop(region)), region[:2])
     if prop.halo:
       cell = rebuild_halo(cell, raw.crop(box), prop.halo)
+    if prop.haze:
+      cell.putalpha(cell.getchannel("A").point(lambda v, k=prop.haze: v if v >= k else 0))
     alpha = cell.getchannel("A").tobytes()
     kept = [k for k in components(alpha, cell.width, cell.height) if len(k) >= MIN_SATELLITE_PX]
     if not kept:
       raise SystemExit(f"{path.name}: cell {n} is empty")
+    if prop.haze:
+      kept = kept[:1]  # components come largest first
     mask = bytearray(cell.width * cell.height)
     for comp in kept:
       for i in comp:

@@ -29,8 +29,8 @@ import org.junit.Test
 
 class SunkenAbbeyTest {
 
-  private val crypt = EnemyType.entries.filter { it.zone == Zone.SUNKEN_CRYPTS }
-  private val briar = EnemyType.entries.filter { it.zone == Zone.BRIAR_HOLLOW }
+  private val crypt = EnemyType.entries.filter { it.zone == Zone.SUNKEN_CRYPTS && !it.isWanderer } // Session 35: not the rare visitor
+  private val briar = EnemyType.entries.filter { it.zone == Zone.BRIAR_HOLLOW && !it.isWanderer }
 
   private fun veteran(level: Int = 10) = HeroState(
     HeroProfile.create("Barnaby", HeroClass.PALADIN), level = level, quest = QuestState(QuestStage.COMPLETE, 10, true),

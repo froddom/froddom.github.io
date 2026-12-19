@@ -389,7 +389,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
     if (boss != null) {
       Spacer(Modifier.height(4.dp))
       Text(
-        hud.bossName.orEmpty(), color = if (hud.bossIsRare) Color(0xFFFFD23A) else Color(0xFFFF8C1A), fontFamily = MedievalFont,
+        hud.bossName.orEmpty(), color = if (hud.bossIsWanderer) StarTeal else if (hud.bossIsRare) Color(0xFFFFD23A) else Color(0xFFFF8C1A), fontFamily = MedievalFont,
         fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       if (hud.bossMods != null) {
@@ -398,7 +398,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
           softWrap = false, overflow = TextOverflow.Ellipsis,
         )
       }
-      StatBar(boss, 100, if (hud.bossIsRare) Color(0xFFC89A1A) else Color(0xFF9B3AB0), null, 8, Modifier.widthIn(max = 240.dp))
+      StatBar(boss, 100, if (hud.bossIsWanderer) Color(0xFF2FA89C) else if (hud.bossIsRare) Color(0xFFC89A1A) else Color(0xFF9B3AB0), null, 8, Modifier.widthIn(max = 240.dp))
     }
   }
 }
@@ -564,7 +564,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifie
       // Session 30: the hero's own way home, and back.
       Slot("T") { ActionButton("🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, enabled = inCombat, onPress = vm::openTownPortal) }
       Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "M / Tab  Map · Esc  Pause").forEach {
+        listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "N  Bestiary · M  Map · Esc  Pause").forEach {
           Text(it, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         }
       }

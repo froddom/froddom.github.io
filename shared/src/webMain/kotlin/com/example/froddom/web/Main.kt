@@ -81,6 +81,7 @@ internal fun keyFor(code: String): GameKey? = when (code) {
   "KeyK", "KeyP" -> GameKey.PASSIVES
   "KeyL" -> GameKey.QUESTS
   "KeyJ" -> GameKey.CHRONICLE
+  "KeyN" -> GameKey.BESTIARY
   "KeyM", "Tab" -> GameKey.MAP
   "Escape" -> GameKey.ESCAPE
   else -> null

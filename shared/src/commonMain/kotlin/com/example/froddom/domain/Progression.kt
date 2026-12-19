@@ -1,5 +1,7 @@
 package com.example.froddom.domain
 
+import kotlin.math.roundToInt
+
 /** XP curve and level-derived stats. */
 object Progression {
   const val MAX_LEVEL = 25
@@ -22,6 +24,8 @@ object Progression {
       armour = heroClass.armourPerLevel * (level - 1),
       flatDamage = level - 1,
     )
-    return heroClass.baseStats + growth + equipment.stats + PassiveTree.bonus(passives)
+    val total = heroClass.baseStats + growth + equipment.stats + PassiveTree.bonus(passives)
+    // Session 35: the Amber-Root Carapace thickens all the armour the hero has, wherever it comes from.
+    return if (total.armourPct == 0) total else total.copy(armour = total.armour + (total.armour * total.armourPct / 100f).roundToInt())
   }
 }

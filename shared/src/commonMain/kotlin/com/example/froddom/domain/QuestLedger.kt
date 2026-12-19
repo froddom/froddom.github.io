@@ -23,10 +23,15 @@ data class QuestLedger(
   val crafts: Int = 0,
   /** Quest tokens picked up per token quest. */
   val tokens: Map<SideQuest, Int> = emptyMap(),
+  /** Session 35: kills inside Shattered Crown Rifts, by creature. They count for the Bestiary and for nothing else. */
+  val riftKills: Map<String, Int> = emptyMap(),
 ) {
   fun kills(region: HuntRegion): Int = regionKills[region] ?: 0
   fun bossSlain(region: HuntRegion): Boolean = (bossKills[region] ?: 0) > 0
   fun kills(creature: String): Int = creatureKills[creature] ?: 0
+  /** Every [creature] ever slain, in the wilds or in a Rift (the Bestiary's count). */
+  fun allKills(creature: String): Int = kills(creature) + (riftKills[creature] ?: 0)
+  fun onRiftKill(creature: String): QuestLedger = copy(riftKills = riftKills.bump(creature))
   fun tokens(q: SideQuest): Int = tokens[q] ?: 0
   fun crates(region: HuntRegion): Int = crates[region] ?: 0
 
@@ -65,6 +70,7 @@ data class QuestLedger(
     regionKills.forEach { (r, n) -> add("R:${r.name}:$n") }
     bossKills.forEach { (r, n) -> add("B:${r.name}:$n") }
     creatureKills.entries.sortedBy { it.key }.forEach { (c, n) -> add("C:$c:$n") }
+    riftKills.entries.sortedBy { it.key }.forEach { (c, n) -> add("F:$c:$n") }
     crates.forEach { (r, n) -> add("X:${r.name}:$n") }
     tokens.forEach { (q, n) -> add("T:${q.name}:$n") }
     if (championKills > 0) add("champ::$championKills")
@@ -86,6 +92,7 @@ data class QuestLedger(
           "B" -> region?.let { l.copy(bossKills = l.bossKills + (it to n)) } ?: l
           "X" -> region?.let { l.copy(crates = l.crates + (it to n)) } ?: l
           "C" -> if (p[1].isNotEmpty()) l.copy(creatureKills = l.creatureKills + (p[1] to n)) else l
+          "F" -> if (p[1].isNotEmpty()) l.copy(riftKills = l.riftKills + (p[1] to n)) else l
           "T" -> SideQuest.entries.firstOrNull { it.name == p[1] }?.let { l.copy(tokens = l.tokens + (it to n)) } ?: l
           "champ" -> l.copy(championKills = n)
           "named" -> l.copy(namedRareKills = n)

@@ -59,6 +59,10 @@ sealed interface GameEvent {
   /** Session 7: the first time the hero walks into the region of the Act in play. */
   data class ActIntro(val act: StoryAct) : GameEvent
   data class Toast(val text: String) : GameEvent
+  /** Session 35: the first [type] this hero has slain: its Bestiary page is inked in. */
+  data class BestiaryPage(val type: EnemyType) : GameEvent
+  /** Session 35: a Woodland Wanderer is in sight, or has left its exclusive base behind (shown in starlight teal). */
+  data class Starlight(val text: String) : GameEvent
   data class OpenNpc(val kind: NpcKind) : GameEvent
   data class LootPicked(val item: Item) : GameEvent
   data object HeroDied : GameEvent
@@ -100,6 +104,8 @@ class GameEngine(
   initialStash: SharedStash = SharedStash(),
   /** Magic-pack / Named-Rare odds; tests that need plain creatures pass [ChampionOdds.NONE]. */
   val championOdds: ChampionOdds = ChampionOdds.DEFAULT,
+  /** Session 35: the odds of each region's Woodland Wanderer per layout (tests pass 0 or 1). */
+  val wandererChance: Float = Wanderers.CHANCE,
 ) {
   private val random = Random(seed)
   /** Champion rolls draw from their own stream, so they never shift combat or loot rolls. */
@@ -114,6 +120,8 @@ class GameEngine(
   private val bossRandom = Random(seed * 97 + 41)
   /** Session 13: Shattered Crown Rift plans, layouts, packs and Rift loot roll here. */
   private val riftRandom = Random(seed * 89 + 3)
+  /** Session 35: the Woodland Wanderers' visits, glades and spoils roll here, so every other stream is unchanged. */
+  private val wandererRandom = Random(seed * 113 + 61)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -222,6 +230,7 @@ class GameEngine(
   private val cloneStart = minionStart + MINION_POOL
   private val riftStart = cloneStart + VANE_CLONE_POOL
   private val ambushStart = riftStart + RIFT_POOL + 1
+  private val wandererStart = ambushStart + WildEvent.POOL
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -234,7 +243,8 @@ class GameEngine(
         riftGuardian = i == RIFT_POOL
       }
     } +
-    List(WildEvent.POOL) { i -> dormant(Enemy(ambushStart + i, EnemyType.BRIAR_RAT, world.events.first().pos)).apply { ambusher = true } }
+    List(WildEvent.POOL) { i -> dormant(Enemy(ambushStart + i, EnemyType.BRIAR_RAT, world.events.first().pos)).apply { ambusher = true } } +
+    Wanderers.BY_ZONE.entries.mapIndexed { i, (z, type) -> dormant(Enemy(wandererStart + i, type, Wanderers.glades(world, z).first().center)) }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -301,6 +311,9 @@ class GameEngine(
     private set
   private var nextDropId = 1
 
+  /** Session 35: the Wanderers the hero has already been told of ([noticeWanderers]). */
+  private val noticed = mutableSetOf<Int>()
+
   /** Session 27: the areas walked since their layout was last rolled (see [freshenWilds]). */
   private val trodden = mutableSetOf<ResetArea>()
 
@@ -315,6 +328,7 @@ class GameEngine(
     world.redress(layoutRandom.nextLong())
     trodden.clear()
     for (e in enemies) if (rehome(e)) e.reset()
+    Wanderers.BY_ZONE.keys.forEach { rollWanderer(it) }
   }
 
   /** Session 27: gives [e] its home under the current layout; false for creatures of the pools (they have none). */
@@ -325,6 +339,58 @@ class GameEngine(
       else -> return false
     }
     return true
+  }
+
+  // ---- Session 35: the Woodland Wanderers ----
+
+  /** The Woodland Wanderers about right now (usually none). */
+  fun wanderers(): List<Enemy> = enemies.subList(wandererStart, enemies.size).filter { it.alive }
+  private fun wandererOf(z: Zone): Enemy? = Wanderers.BY_ZONE.keys.indexOf(z).takeIf { it >= 0 }?.let { enemies[wandererStart + it] }
+
+  /** A region freshly laid out: whoever was there has moved on, and [wandererChance] of the time its Wanderer comes by. */
+  private fun rollWanderer(z: Zone) {
+    val e = wandererOf(z) ?: return
+    dormant(e)
+    noticed -= e.id
+    if (wandererRandom.nextFloat() < wandererChance) settleWanderer(e, z)
+  }
+
+  private fun settleWanderer(e: Enemy, z: Zone) {
+    val homes = enemies.filter { !it.pooled && world.zoneAt(it.home) == z }.map { it.home }
+    e.home = Wanderers.spot(world, z, e.type, homes, wandererRandom) ?: return
+    e.reset()
+  }
+
+  /** The first time the hero lays eyes on a Wanderer, a word of starlight says so. */
+  private fun noticeWanderers() {
+    for (i in wandererStart until enemies.size) {
+      val e = enemies[i]
+      if (!e.alive || e.id in noticed || e.pos.dist(pos) > Wanderers.NOTICE_RANGE || !world.lineOfSight(pos, e.pos)) continue
+      noticed += e.id
+      events += GameEvent.Starlight("✦ A Woodland Wanderer: the ${e.type.displayName}!")
+      cue(SoundCue.SHRINE)
+    }
+  }
+
+  /**
+   * A Wanderer's spoils: [Wanderers.BASE_CHANCE] of the time its exclusive base, two levels above it; otherwise something Magic or better.
+   * Always a purse (the Niffler-Mole's sack is three times as full), an orb and, past Briar Hollow, Forge Shards.
+   */
+  private fun dropWandererSpoils(e: Enemy, mf: Int) {
+    val lvl = e.type.level + 2
+    if (wandererRandom.nextFloat() < Wanderers.BASE_CHANCE) {
+      val item = loot.rollWandererBase(Wanderers.baseOf(e.type).name, lvl)
+      dropItem(item, e.pos + Vec2(0f, 0.5f))
+      float("RARE BASE!", e.pos + Vec2(0f, -1.7f), FloatKind.INFO, 2f)
+      events += GameEvent.Starlight("✦ Rare Base! ${item.baseName}")
+      cue(SoundCue.LOOT)
+    } else {
+      dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0f, 0.5f))
+    }
+    val purse = e.type.level * 6 + wandererRandom.nextInt(e.type.level * 4)
+    dropGold(if (e.type == EnemyType.GILDED_NIFFLER_MOLE) purse * 3 else purse, e.pos + Vec2(0.7f, 0.2f))
+    if (e.type.zone != Zone.BRIAR_HOLLOW) dropShards(e.type.level / 2 + wandererRandom.nextInt(5), e.pos + Vec2(-0.7f, 0.2f))
+    dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.4f, -0.5f))
   }
 
   // ---- Session 27: every trip out of town finds the wilds laid out anew ----
@@ -368,6 +434,12 @@ class GameEngine(
       e.reset()
       e.hp = wounds
     }
+    // Session 35: a Wanderer still about only moves to another glade (no new roll: a walk home and back is not a fresh region).
+    wandererOf(wild)?.takeIf { it.alive }?.let { e ->
+      val wounds = e.hp
+      settleWanderer(e, wild)
+      e.hp = wounds
+    }
     for (d in drops) if (world.zoneAt(d.pos) == wild) d.pos = world.resolve(d.pos, HERO_RADIUS)
   }
 
@@ -409,7 +481,7 @@ class GameEngine(
   /** The foe whose health bar the HUD should show: a boss or Named Rare that is engaged, alive and close by. */
   fun engagedBoss(): Enemy? = enemies.filter {
     val sealedIn = (it.type.isBoss && world.lairAt(it.pos)?.let { l -> world.isSealed(l) } == true) || it.riftGuardian
-    (it.type.isBoss || it.rank == MonsterRank.RARE) && it.alive && (it.hp < it.maxHp || sealedIn) && it.pos.dist(pos) < 14f &&
+    (it.type.isBoss || it.rank == MonsterRank.RARE || it.isWanderer) && it.alive && (it.hp < it.maxHp || sealedIn) && it.pos.dist(pos) < 14f &&
       world.zoneAt(it.pos) == zone
   }.minByOrNull { if (it.type.isBoss) 0f else it.pos.dist(pos) }
 
@@ -502,6 +574,7 @@ class GameEngine(
     updateHeroPortal()
     updateRift()
     updateEvents()
+    noticeWanderers()
     freshenWilds()
     explore(dt)
   }
@@ -604,7 +677,7 @@ class GameEngine(
       zone.safe -> stats.maxHp * 0.03f
       sinceHurt > 5f -> 1f
       else -> 0f
-    }
+    } + stats.lifeRegen // Session 35: the Amber-Root Carapace mends without pause
     hp = (hp + perSec * dt).coerceAtMost(stats.maxHp.toFloat())
   }
 
@@ -1656,12 +1729,15 @@ class GameEngine(
     val kind = npc.shrine ?: return
     if (!usedShrines.add(npc.id)) return
     blessing = kind
-    blessingTimer = Blessing.SECONDS
+    blessingTimer = blessingSeconds()
     effects += Fx(FxKind.SHRINE, npc.pos, 0f, 1.6f, 0.8f)
     cue(SoundCue.SHRINE)
     float(kind.displayName, npc.pos + Vec2(0f, -1.6f), FloatKind.INFO, 1.6f)
-    events += GameEvent.Toast("${kind.displayName}: ${kind.description} for ${Blessing.SECONDS.toInt()} s.")
+    events += GameEvent.Toast("${kind.displayName}: ${kind.description} for ${blessingSeconds().roundToInt()} s.")
   }
+
+  /** How long a Combat Shrine blesses: Session 35's Shrine Duration (the Moon-Silk Cowl) draws it out. */
+  fun blessingSeconds(): Float = Blessing.SECONDS * (1f + stats.shrineDurationPct / 100f)
 
   /**
    * Smashes every intact crate or barrel within [radius] + [BREAK_REACH] of [center] that no wall hides. Session 27: always
@@ -1930,7 +2006,7 @@ class GameEngine(
 
   /** A Rift creature falls: progress, XP, loot at the Rift's item level, and (the Guardian) the Rift's prize. */
   private fun killRiftCreature(e: Enemy, xp: Int) {
-    setHero(hero.copy(flask = hero.flask.onKill(boss = e.riftGuardian)))
+    setHero(hero.copy(flask = hero.flask.onKill(boss = e.riftGuardian), ledger = hero.ledger.onRiftKill(e.type.name)))
     gainXp(xp)
     val r = riftRun ?: return
     val mf = magicFind()
@@ -2108,6 +2184,7 @@ class GameEngine(
       e.reset()
     }
     rollChampions(back)
+    Wanderers.BY_ZONE.keys.filter { resetAreaOf(it) == area }.forEach { rollWanderer(it) }
     Lair.entries.filter { resetAreaOf(it.zone) == area }.forEach { resetLair(it); world.setTownPortal(it, false) }
     // Session 29: its cellar is stocked again and its mini-event lies in wait again.
     world.cellars.filter { resetAreaOf(it.zone) == area }.forEach { c ->
@@ -2459,6 +2536,7 @@ class GameEngine(
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
     enemies.forEach { if (!it.pooled && (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE)) it.reset() }
+    wanderers().forEach { it.reset() } // Session 35: a living Wanderer goes back to its glade; a slain one stays slain
     Lair.entries.forEach { resetLair(it) }
     hexFields.clear()
     zone = world.zoneAt(pos)
@@ -2521,15 +2599,16 @@ class GameEngine(
    */
   fun killXp(e: Enemy): Int = (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) 1f else packXp(e.type))).roundToInt().coerceAtLeast(1)
 
-  /** Magic find from gear-less sources: the Swift Scavenger keystone. */
-  private fun magicFind(): Int =
-    (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_MAGIC_FIND else 0) + blessed(ShrineKind.FORTUNE, Blessing.FORTUNE_MAGIC_FIND) +
+  /** Magic find: the Swift Scavenger keystone, a Shrine of Fortune, a Rift's modifiers and (Session 35) the Wanderers' trophies. */
+  internal fun magicFind(): Int =
+    stats.magicFindPct + (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_MAGIC_FIND else 0) + blessed(ShrineKind.FORTUNE, Blessing.FORTUNE_MAGIC_FIND) +
       // Session 13: a Rift's "+50% Loot & Relic Rarity" (and an Empower) while inside it.
       (riftRun?.takeIf { zone == Zone.SHATTERED_RIFT }?.let { r ->
         (if (r.plan.has(RiftModifier.LOOT_RARITY)) RiftModifier.LOOT_MAGIC_FIND else 0) + (if (r.plan.empowered) EMPOWER_MAGIC_FIND else 0)
       } ?: 0)
 
   private fun kill(e: Enemy) {
+    val newPage = !e.minion && Bestiary.of(e.type) != null && !Bestiary.discovered(hero, e.type)
     e.hp = 0f
     e.state = AiState.DEAD
     e.pendingAttack = null
@@ -2543,6 +2622,7 @@ class GameEngine(
       hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, Champions.NOVA_FUSE, e.damage * Champions.NOVA_DAMAGE, e.level)
     }
     if (hero.has(Keystone.SWIFT_SCAVENGER)) hasteTimer = Keystone.SCAVENGER_HASTE_SECONDS
+    if (newPage) events += GameEvent.BestiaryPage(e.type)
     if (e.rift) {
       killRiftCreature(e, xp)
       return
@@ -2594,6 +2674,7 @@ class GameEngine(
     dropQuestTokens(e)
 
     when {
+      e.isWanderer -> dropWandererSpoils(e, mf)
       e.type.isBoss && e.type != EnemyType.GRIMFANG -> {
         // The Abbot, the Foreman and the Inquisitor: loot at their own level, scaled gold and shards.
         val lvl = e.type.level
@@ -2783,10 +2864,13 @@ class GameEngine(
 
   /** How close gold, shards and orbs must be to be picked up (Swift Scavenger widens it). */
   fun currencyPickupRadius(): Float =
-    GOLD_PICKUP_RADIUS * (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_PICKUP else 1f)
+    GOLD_PICKUP_RADIUS * (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_PICKUP else 1f) * pickupScale()
+
+  /** Session 35: Gold Pickup Radius (the Gilded Dowsing Satchel) widens both the reach and the magnet. */
+  private fun pickupScale(): Float = 1f + stats.pickupRadiusPct / 100f
 
   /** Session 8 Auto-Currency Magnet: how far away gold, shards, orbs and quest tokens start drifting in. */
-  fun magnetRadius(): Float = MAGNET_RADIUS * (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_PICKUP else 1f)
+  fun magnetRadius(): Float = MAGNET_RADIUS * (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_PICKUP else 1f) * pickupScale()
 
   /**
    * Gold, Forge Shards, Crafting Orbs and quest tokens are vacuumed up: within [magnetRadius] they fly
@@ -3087,6 +3171,9 @@ class GameEngine(
     EnemyType.CINDER_ELEMENTAL, EnemyType.OWL_MAGUS -> AttackKind.WISP
     EnemyType.HEDGE_KNIGHT, EnemyType.FOREMAN_IRONWHISKER, EnemyType.INQUISITOR_VANE -> AttackKind.SLASH
     EnemyType.DREAD_BADGER -> AttackKind.GORE
+    EnemyType.LUNAR_SILKMOTH -> AttackKind.WISP
+    EnemyType.CLOCKWORK_RELIC_SCARAB -> AttackKind.SLASH
+    EnemyType.MOSS_STAG_BEETLE -> AttackKind.GORE
     else -> AttackKind.BITE
   }
 
@@ -3529,7 +3616,7 @@ class GameEngine(
     const val PATROL_PACE = 0.45f
 
     /** [CombatEngine.WILD_PACK_XP] for the common creatures of the four wild regions; bosses, Wardens and the Causeway pay in full. */
-    fun packXp(t: EnemyType): Float = if (t.zone in ZoneDressing.ZONES && !t.isBoss && !t.isWarden && t != EnemyType.VANE_SHADOW) CombatEngine.WILD_PACK_XP else 1f
+    fun packXp(t: EnemyType): Float = if (t.zone in ZoneDressing.ZONES && !t.isBoss && !t.isWarden && !t.isWanderer && t != EnemyType.VANE_SHADOW) CombatEngine.WILD_PACK_XP else 1f
 
     /** Which creatures a side quest's kills (or tokens) come from. */
     fun killTargets(q: SideQuest): Set<EnemyType> = KILL_TARGETS.getValue(q)

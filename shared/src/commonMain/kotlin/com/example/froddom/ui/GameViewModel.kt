@@ -54,8 +54,8 @@ enum class Screen { LOADING, TITLE, CREATION, GAME }
 /** Session 14: [LOOT_FILTER] is the Loot Filter pane (from the HUD's 🔍 button or the Bag's filter chip). */
 enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER }
 
-/** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J and Esc). */
-enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, MAP, ESCAPE }
+/** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J, N and Esc). */
+enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, BESTIARY, MAP, ESCAPE }
 
 /** Session 24: what a desktop mouse click asked for: a foe to attack, someone or something to use, an item to pick up. */
 private sealed interface ClickTarget {
@@ -65,7 +65,10 @@ private sealed interface ClickTarget {
   data class Loot(val drop: LootDrop) : ClickTarget
 }
 
-enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest"), CHRONICLE("Chronicle") }
+/** Session 35: [StarTeal] as a toast colour. */
+private const val STARLIGHT = 0xFF74F2E4
+
+enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest"), CHRONICLE("Chronicle"), BESTIARY("Bestiary") }
 
 data class Toast(val text: String, val color: Long = 0xFFF3E3BC, val id: Long)
 
@@ -121,6 +124,8 @@ data class HudState(
   val bossHpPct: Int? = null,
   /** The tracked foe is a Named Rare champion (gold bar) rather than a boss. */
   val bossIsRare: Boolean = false,
+  /** Session 35: the bar shows a Woodland Wanderer (starlight teal). */
+  val bossIsWanderer: Boolean = false,
   val bossMods: String? = null,
   val dead: Boolean = false,
   /** Standing on the Paladin's Sanctuary Ward. */
@@ -370,8 +375,8 @@ class GameViewModel(
       unspentPoints = h.unspentPoints,
       lootFilterOn = h.lootFilter.active,
       interactLabel = interaction?.label,
-      interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.rarity?.color,
-      interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.name,
+      interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) STARLIGHT else it.rarity.color },
+      interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) "✦ ${it.name}" else it.name },
       interactMore = (interaction as? Interaction.PickUp)?.more ?: 0,
       zone = g.zone,
       quest = h.quest,
@@ -379,6 +384,7 @@ class GameViewModel(
       bossName = boss?.displayName,
       bossHpPct = boss?.let { (it.hp * 100 / it.maxHp).roundToInt().coerceAtLeast(1) },
       bossIsRare = boss?.rank == MonsterRank.RARE,
+      bossIsWanderer = boss?.isWanderer == true,
       bossMods = boss?.takeIf { it.mods.isNotEmpty() }?.mods?.joinToString(" · ") { it.displayName },
       dead = g.heroDead,
       warded = g.inWard(),
@@ -412,7 +418,10 @@ class GameViewModel(
         is GameEvent.ActIntro -> showBanner(e.act.bannerTitle, e.act.bannerLine)
         is GameEvent.Banner -> showBanner(e.title, e.sub)
         is GameEvent.Toast -> toast(e.text)
-        is GameEvent.LootPicked -> toast("Picked up ${e.item.name}", e.item.rarity.color)
+        is GameEvent.LootPicked ->
+          if (e.item.isRareBase) toast("✦ Rare Base: ${e.item.name}", STARLIGHT) else toast("Picked up ${e.item.name}", e.item.rarity.color)
+        is GameEvent.Starlight -> toast(e.text, STARLIGHT)
+        is GameEvent.BestiaryPage -> toast("Bestiary: a page on the ${e.type.displayName.substringBefore(',')} is inked in.", 0xFFE8C9A0)
         is GameEvent.OpenNpc -> {
           stick = Vec2.ZERO
           attackHeld = false
@@ -462,6 +471,7 @@ class GameViewModel(
       GameKey.PASSIVES -> toggleDrawer(DrawerTab.PASSIVES)
       GameKey.QUESTS -> toggleDrawer(DrawerTab.QUEST)
       GameKey.CHRONICLE -> toggleDrawer(DrawerTab.CHRONICLE)
+      GameKey.BESTIARY -> toggleDrawer(DrawerTab.BESTIARY)
       GameKey.MAP -> if (_state.value.modal == Modal.NONE && !_state.value.paused) toggleAutomap()
       GameKey.ESCAPE -> {
         // Esc closes the open dialog, else toggles the pause menu (its Exit button leaves to the title).

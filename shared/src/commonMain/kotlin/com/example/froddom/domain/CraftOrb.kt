@@ -130,7 +130,7 @@ object OrbCrafting {
       CraftOrb.REGAL -> {
         val type = loot.pickAffixType(item.affixes.map { it.type })
         val extra = listOfNotNull(type?.let { loot.rollAffix(it, item.itemLevel, Rarity.RARE) })
-        item.copy(rarity = Rarity.RARE, affixes = item.affixes + extra, name = loot.rareName())
+        item.copy(rarity = Rarity.RARE, affixes = item.affixes + extra, name = loot.rareName(base))
       }
       CraftOrb.CHAOS -> {
         val count = loot.nextInt(Rarity.RARE.minAffixes, Rarity.RARE.maxAffixes + 1)

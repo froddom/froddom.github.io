@@ -264,8 +264,10 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       for (i in 0 until 3) drawCircle(Palette.Gold, u * 0.12f, c + Offset((i - 1) * u * 0.12f, -i * u * 0.04f))
       drawCircle(Palette.Ink, u * 0.12f, c, style = Stroke(u * 0.03f))
     } else {
-      val col = Color(d.item.rarity.color)
-      val pillar = lootPillarHeight(d.item.rarity)
+      // Session 35: a Woodland Wanderer's base stands in starlight, as tall as a Relic, whatever its rarity.
+      val rareBase = d.item.isRareBase
+      val col = if (rareBase) StarTeal else Color(d.item.rarity.color)
+      val pillar = if (rareBase) lootPillarHeight(com.example.froddom.domain.Rarity.RELIC) else lootPillarHeight(d.item.rarity)
       if (pillar > 0f) {
         drawLootPillar(c, u, col, pillar, d.age, g.time + d.id)
       } else {
@@ -273,6 +275,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
         drawRect(col.copy(alpha = beam * 0.5f), Offset(c.x - u * 0.08f, c.y - u * 1.6f), Size(u * 0.16f, u * 1.6f))
       }
       drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
+      if (rareBase) drawRareBaseSparkles(c, u, g.time + d.id)
       // Session 14 Loot Filter: the hero's preferred class base wears a pulsing gold star over its beam.
       if (g.lootHighlighted(d)) drawClassBaseStar(c + Offset(0f, -u * 1.85f), u * 0.26f, g.time + d.id)
     }
@@ -328,7 +331,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   for (e in g.enemies) if (e.showsHealthBar && !e.veiled && cam.visible(e.pos)) drawEnemyHealthBar(e, cam)
   // Champion name plates: gold for Named Rares, blue for Magic packs, with their modifiers.
   // Session 8: world-space labels sit under the HUD layer, so any that would overlap a HUD panel are skipped.
-  for (e in g.enemies) if (e.alive && !e.veiled && e.isChampion && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
+  for (e in g.enemies) if (e.alive && !e.veiled && (e.isChampion || e.isWanderer) && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
+  // Session 35: the "Rare Base" tag over a Wanderer's trophy on the ground.
+  for (d in g.drops) if (d.item?.isRareBase == true && cam.visible(d.pos)) drawRareBaseTag(d.item, cam.s(d.pos), cam.unit, tm, hudRects)
 
   // NPC name plates. Session 18: badges are placed after every plate (the compact square packs plates close).
   val plateRects = ArrayList<Rect>()
@@ -451,6 +456,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
         drawRect(Color(0xFFD9C2FF), Offset(c.x - p.radius * u * 0.7f, c.y - p.radius * u * 0.7f), Size(p.radius * u * 1.4f, p.radius * u * 1.4f))
       }
       drawCircle(Color(0xFF4A1A6A), p.radius * u * 0.35f, c)
+    } else if (src == EnemyType.LUNAR_SILKMOTH) {
+      drawGlow(c, p.radius * u * 3.2f, StarTeal, 0.55f)
+      drawCircle(Color(0xFFF2FFFD), p.radius * u * 0.6f, c)
     } else if (src == EnemyType.INQUISITOR_VANE) {
       drawGlow(c, p.radius * u * 2.6f, Palette.Gold, 0.5f)
       drawCircle(Color(0xFFFFF3C0), p.radius * u * 0.8f, c)
@@ -1072,7 +1080,8 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   // Session 13: Vane's Shadow Clones: a translucent violet double wreathed in smoke.
   if (clone) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.4f, Color(0xFF9B3ACF), 0.55f)
   if (e.riftGuardian) drawCircle(Color(0x55C77DFF), r * (2.2f + 0.15f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.6f))
-  if (e.isElite) drawEliteRing(c, maxOf(r * 1.5f, stance * 1.2f), u, e.animTime)
+  if (e.isWanderer) drawStarlightRing(c, u * sprite.heightTiles * 0.62f, u, e.animTime)
+  else if (e.isElite) drawEliteRing(c, maxOf(r * 1.5f, stance * 1.2f), u, e.animTime)
   else if (e.isChampion) {
     val aura = Color(e.rank.color)
     val pulse = 1f + 0.08f * sin(e.animTime * 5f)
@@ -1089,7 +1098,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   val sizeMul = enemySizeMul(e)
   // Session 28: a flier beats up and down above its shadow.
   val feet = if (look.hover > 0f) c - Offset(0f, u * (look.hover + 0.07f * sin(e.animTime * 4f + e.id))) else c
-  val flashColor = if (e.type.isBoss || e.isChampion) Palette.Gold else if (clone) Color(0xFFC77DFF) else Color.White
+  val flashColor = if (e.type.isBoss || e.isChampion) Palette.Gold else if (e.isWanderer) StarTeal else if (clone) Color(0xFFC77DFF) else Color.White
   // Session 27: never vector art. Until the first frame of a creature has loaded it is a smoky shade of its size.
   if (!drawSprite(sprite, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f)) {
     val h = u * sprite.heightTiles * sizeMul
@@ -1149,12 +1158,12 @@ private fun healthBarY(e: Enemy, cam: Camera): Float = cam.s(e.pos).y - enemyTop
 private fun DrawScope.drawEnemyHealthBar(e: Enemy, cam: Camera) {
   val u = cam.unit
   val c = cam.s(e.pos)
-  val w = u * (if (e.rank == MonsterRank.RARE || e.type.isWarden) 1.3f else if (e.isChampion) 1.1f else 0.9f)
+  val w = u * (if (e.rank == MonsterRank.RARE || e.type.isWarden || e.isWanderer) 1.3f else if (e.isChampion) 1.1f else 0.9f)
   val h = u * (if (e.isChampion) 0.15f else 0.12f)
   val bar = Offset(c.x - w / 2f, healthBarY(e, cam))
   drawRect(Palette.Ink, bar - Offset(2f, 2f), Size(w + 4f, h + 4f))
   drawRect(Color(0xFF5A1010), bar, Size(w, h))
-  drawRect(if (e.isChampion) Color(e.rank.color) else Palette.Blood, bar, Size(w * (e.hp / e.maxHp).coerceIn(0f, 1f), h))
+  drawRect(if (e.isWanderer) StarTeal else if (e.isChampion) Color(e.rank.color) else Palette.Blood, bar, Size(w * (e.hp / e.maxHp).coerceIn(0f, 1f), h))
 }
 
 /** What the hero is doing this frame, for the sprite (Session 26: shared with the web edition's read-only test hook). */
@@ -1932,10 +1941,10 @@ private fun DrawScope.drawChampionPlate(e: com.example.froddom.engine.Enemy, cam
   val u = cam.unit
   val c = cam.s(e.pos)
   val r = e.type.radius * u
-  val color = Color(e.rank.color)
-  val nameStyle = TextStyle(color = color, fontSize = (if (e.rank == MonsterRank.RARE) 12 else 10).sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont)
+  val color = if (e.isWanderer) StarTeal else Color(e.rank.color)
+  val nameStyle = TextStyle(color = color, fontSize = (if (e.rank == MonsterRank.RARE || e.isWanderer) 12 else 10).sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont)
   val name = tm.measure(e.displayName, nameStyle, softWrap = false, maxLines = 1)
-  val modsText = if (e.rank == MonsterRank.RARE) e.mods.joinToString(" · ") { it.displayName } else ""
+  val modsText = if (e.isWanderer) "Woodland Wanderer" else if (e.rank == MonsterRank.RARE) e.mods.joinToString(" · ") { it.displayName } else ""
   val modsLayout = if (modsText.isEmpty()) null else tm.measure(modsText, TextStyle(color = Color(0xFFE8DCC0), fontSize = 9.sp, fontWeight = FontWeight.Bold), softWrap = false, maxLines = 1)
   val barTop = healthBarY(e, cam) - 2f
   val h = name.size.height + (modsLayout?.size?.height ?: 0)
@@ -1946,6 +1955,22 @@ private fun DrawScope.drawChampionPlate(e: com.example.froddom.engine.Enemy, cam
   drawRoundRect(color.copy(alpha = 0.7f), tl - Offset(5f, 2f), Size(w + 10f, h + 4f), androidx.compose.ui.geometry.CornerRadius(6f, 6f), style = Stroke(1.5f))
   drawText(name, topLeft = Offset(c.x - name.size.width / 2f, tl.y))
   if (modsLayout != null) drawText(modsLayout, topLeft = Offset(c.x - modsLayout.size.width / 2f, tl.y + name.size.height))
+}
+
+/** Session 35: "✦ RARE BASE" over the base's own name, in a teal-rimmed plate above the drop. */
+private fun DrawScope.drawRareBaseTag(item: com.example.froddom.domain.Item, c: Offset, u: Float, tm: TextMeasurer, hudRects: Collection<Rect>) {
+  val tag = tm.measure("✦ RARE BASE", TextStyle(color = Color(0xFF08201E), fontSize = 9.sp, fontWeight = FontWeight.Black), softWrap = false, maxLines = 1)
+  val name = tm.measure(item.baseName, TextStyle(color = StarTeal, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)
+  val w = maxOf(tag.size.width, name.size.width) + 12f
+  val h = (tag.size.height + name.size.height).toFloat()
+  val tl = Offset(c.x - w / 2f, c.y - u * 1.35f - h)
+  if (underHud(tl.x, tl.y, w, h, hudRects)) return
+  val corner = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
+  drawRoundRect(Color(0xE60A1A1A), tl, Size(w, h), corner)
+  drawRoundRect(StarTeal, tl, Size(w, tag.size.height.toFloat()), corner)
+  drawRoundRect(StarTeal, tl, Size(w, h), corner, style = Stroke(1.5f))
+  drawText(tag, topLeft = Offset(c.x - tag.size.width / 2f, tl.y))
+  drawText(name, topLeft = Offset(c.x - name.size.width / 2f, tl.y + tag.size.height))
 }
 
 private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
