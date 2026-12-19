@@ -254,6 +254,8 @@ class Prop:
   # Session 28: the share of the cell's height below which the painted ground (soft at its rim) loses its pink cast, and the
   # page-tinted shadow on it turns into a plain dark one.
   ground: float | None = None
+  # Session 31: the cell itself (x0, y0, x1, y1 in sheet px), for art that reaches over the middle of its sheet.
+  box: tuple[int, int, int, int] | None = None
 
 
 # Session 27 world props and state sprites: sheet -> (columns, rows, longest side in px, magenta clean-up, cells in reading
@@ -285,6 +287,17 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   "village_buildings": (2, 2, 224, "rim", [
     Prop("sprite_village_cottage", feet_y=0.88, smoke=(186, 0, 310, 96), ground=0.76, limit=224), Prop("sprite_village_smithy", feet_y=0.86, smoke=(306, 0, 440, 102), ground=0.7, limit=224),
     Prop("sprite_village_stall", feet_y=0.86, limit=224), Prop("sprite_village_well", feet_y=0.86, ground=0.7, limit=224),
+  ]),
+  # Session 31: Oakhaven's palisade. feet_y = the bottom of the stone footing. The sheet's fourth cell, an angled gatehouse,
+  # is not cut: town_gates has one for each wall.
+  "town_palisade": (2, 2, 176, "wood", [
+    Prop("sprite_palisade_h", feet_y=0.985, limit=160, box=(0, 0, 550, 552)),
+    Prop("sprite_palisade_v", feet_y=0.985, limit=160, box=(550, 0, 864, 590)),
+    Prop("sprite_palisade_tower", feet_y=0.975, limit=176, box=(495, 552, 864, 1152)),
+  ]),
+  # The gatehouses: seen from the front (north wall) and edge-on (east wall; its feet are the front of its stone pier, on the wall's line).
+  "town_gates": (2, 1, 224, "wood", [
+    Prop("sprite_palisade_gate_n", feet_y=0.99, limit=224), Prop("sprite_palisade_gate_e", feet_x=0.447, feet_y=0.864, limit=224),
   ]),
   "smithy_anvil": (1, 1, 144, "rim", [Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
@@ -672,9 +685,10 @@ def slice_props(path: Path) -> list[Frame]:
   frames = []
   for n, prop in enumerate(cells):
     c, r = n % cols, n // cols
-    cell = keyed.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch)))
+    box = prop.box or (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
+    cell = keyed.crop(box)
     if prop.halo:
-      cell = rebuild_halo(cell, raw.crop((round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))), prop.halo)
+      cell = rebuild_halo(cell, raw.crop(box), prop.halo)
     alpha = cell.getchannel("A").tobytes()
     kept = [k for k in components(alpha, cell.width, cell.height) if len(k) >= MIN_SATELLITE_PX]
     if not kept:
@@ -751,7 +765,7 @@ def verify(frame: Frame, key: tuple[int, int, int] = (255, 0, 255)) -> list[str]
   if img.mode != "RGBA":
     problems.append(f"mode {img.mode}")
   w, h = img.size
-  if w < 40 or h < 40 or w > 700 or h > 400:
+  if w < 32 or h < 40 or w > 700 or h > 400:
     problems.append(f"odd size {w}x{h}")
   if max(w, h) > frame.limit:
     problems.append(f"{w}x{h} is over its {frame.limit} px limit")

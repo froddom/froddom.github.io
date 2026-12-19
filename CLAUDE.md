@@ -90,6 +90,8 @@ permanent **fog-of-war minimap and parchment automap** (tap, `M` or `Tab`) and l
 Session 30 (`Session30Test`) added a Diablo II-style **two-way Town Portal** (Portal button / `T`, a Return Portal in the square back to the
 exact spot), filled Briar Hollow's empty pockets with **solid thickets**, made every trail **meander**, mirrored the exit stairs, fades smashed
 heaps, roams ~35% more packs at 0.82× XP, framed the campaign as **"Act I: The Oakhaven March (Quests I–IV)"** and fixed Space opening the Pack.
+Session 31 (`Session31Test`) walled Oakhaven Watch with a hand-inked **timber palisade** (corner watchtowers, a gatehouse over each road)
+and pushed the woods back so no crown reaches the walls.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -103,7 +105,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 431 of them)
+  `shared/src/androidHostTest/kotlin`, 436 of them)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -944,6 +946,19 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Props**: `World.leadsWest(npc)` mirrors `drawExitStairs`. `Breakable.heapAlpha(time)`: 0.25 s burst, 2 s heap, 0.5 s fade.
 - **Space and focus** (web): a clicked HUD button kept the focus, so Space pressed it again and opened the Pack. `listenKeys` now stops game keys
   (`stopPropagation`) before Compose sees them, and HUD buttons and the minimap use `focusProperties { canFocus = false }`. Give any new HUD `clickable` the latter.
+
+## Session 31: Oakhaven's timber palisade, gatehouses, tree clearance (`Session31Test`)
+- **`engine/Palisade.kt`** (`World.palisade`) lays out everything: `PalisadePiece`s (`PalisadePart` ROW / COLUMN / TOWER / GATE_N / GATE_E with their
+  drawn extents in tiles, which must match the sprites: tested) and the `walls` that stop bodies (footings 0.6 thick, tower feet, the main gate's pier).
+  Each piece is its own y-sorted body (`drawPalisadePiece` in `VillageArt.kt`); one that hides the hero fades. The vector fence and arch are gone.
+- **Gates**: the North Gate's arch is 1.44 tiles wide at x 12.5. The east gatehouse is edge-on and stands *on* the wall's line (x 21): the street
+  passes under its roof through the opening y 18.3–21.1, the wall's north part ends behind the roof, and the south part's first section lies over
+  the stub painted on the sprite, so there is no gap. `World.gateTop` / `gateBottom` / `northGateLeft` / `northGateRight` no longer exist.
+- **Tree clearance**: `Palisade.crowdedBy(obstacle)` compares the whole crown (`Obstacle.drawn()`, `treeHeight()`, now in the engine) with the town and every
+  piece plus `BUFFER` 0.6. The edge trees, the home woods and `thicketWoods` all ask it; the thicket mask is open grass round the walls.
+  The generator's maps did not change (`Exploration.MAPS` stays 2).
+- **Sprites**: `town_palisade.png` (h 160, v 160, tower 176 px) and `town_gates.png` (`sprite_palisade_gate_n` / `_e`, 224 px); the angled gatehouse in
+  `town_palisade.png` is not cut. `Prop.box` gives a cell its own rectangle when art crosses the sheet's middle. Use the `"wood"` despill: `"rim"` leaves pink between stakes.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

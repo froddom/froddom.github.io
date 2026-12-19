@@ -57,6 +57,7 @@ import com.example.froddom.engine.Telegraph
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
 import com.example.froddom.engine.Zone
+import com.example.froddom.engine.treeHeight
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 import kotlin.math.PI
@@ -183,7 +184,6 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (inCrypt) drawTorches(g.world, cam, g.time)
   if (onOverworld) {
     drawTrail(g.world, cam)
-    drawPalisade(g.world, cam, ink)
     drawLanternPools(g.world.lanterns, cam, g.time)
   }
   for (w in g.world.waysides) if (g.world.areaAt(w.stone) == heroArea) drawWayside(w, cam)
@@ -300,9 +300,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     }
     bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, cryptOpen, active, variant, greet, faceRight, near, mirror = g.world.leadsWest(n)) }
   }
-  if (!inCrypt && cam.visible(Vec2(g.world.campfire.x, g.world.hub.top))) {
-    bodies += (g.world.hub.top + 0.3f) to { drawNorthGateArch(g.world, cam, ink) }
-  }
+  // Session 31: the palisade, piece by piece, so bodies pass behind and in front of it (the east gatehouse is the tallest, 4.9 tiles).
+  if (onOverworld) for (p in g.world.palisade.pieces) if (cam.visible(p.feet, 5.5f)) bodies += p.sort to { drawPalisadePiece(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
   for (e in g.enemies) if (e.alive && !e.veiled && cam.visible(e.pos)) bodies += e.pos.y to { drawEnemy(e, cam, g.isHunted(e)) }
   if (!g.heroDead) bodies += g.pos.y to { drawHero(g, cam, ink) }
   bodies.sortBy { it.first }
@@ -744,44 +743,6 @@ private fun DrawScope.drawWayside(w: Wayside, cam: Camera) {
   }
 }
 
-private fun DrawScope.drawPalisade(world: World, cam: Camera, ink: Stroke) {
-  val u = cam.unit
-  for (w in world.walls) {
-    val tl = Offset(cam.sx(w.left), cam.sy(w.top))
-    val size = Size((w.right - w.left) * u, (w.bottom - w.top) * u)
-    if (tl.x > cam.width || tl.y > cam.height || tl.x + size.width < 0 || tl.y + size.height < 0) continue
-    drawRect(Log, tl, size)
-    val horizontal = size.width > size.height
-    val step = u * 0.45f
-    if (horizontal) {
-      var x = tl.x
-      while (x < tl.x + size.width) {
-        drawLine(LogDark, Offset(x, tl.y), Offset(x, tl.y + size.height), u * 0.05f)
-        val tip = Path().apply { moveTo(x, tl.y); lineTo(x + step / 2f, tl.y - u * 0.35f); lineTo(x + step, tl.y); close() }
-        drawPath(tip, Log)
-        drawPath(tip, Palette.Ink, style = Stroke(u * 0.04f))
-        x += step
-      }
-    } else {
-      var y = tl.y
-      while (y < tl.y + size.height) {
-        drawLine(LogDark, Offset(tl.x, y), Offset(tl.x + size.width, y), u * 0.05f)
-        y += step
-      }
-    }
-    drawRect(Palette.Ink, tl, size, style = ink)
-  }
-  // Gate posts + banner
-  val gx = world.hub.right
-  for (gy in listOf(world.gateTop, world.gateBottom)) {
-    val c = cam.s(Vec2(gx, gy))
-    drawRect(LogDark, Offset(c.x - u * 0.35f, c.y - u * 1.1f), Size(u * 0.7f, u * 1.3f))
-    drawRect(Palette.Ink, Offset(c.x - u * 0.35f, c.y - u * 1.1f), Size(u * 0.7f, u * 1.3f), style = ink)
-    drawRect(Color(0xFFB8322A), Offset(c.x - u * 0.25f, c.y - u * 1.0f), Size(u * 0.5f, u * 0.7f))
-    drawCircle(Palette.Gold, u * 0.12f, Offset(c.x, c.y - u * 0.7f))
-  }
-}
-
 private fun DrawScope.drawTelegraph(t: Telegraph, cam: Camera) {
   val u = cam.unit
   val fill = Color(0xFFE0302A).copy(alpha = 0.18f + 0.3f * t.progress)
@@ -840,7 +801,7 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
   val r = o.radius * u
   // Fade whatever would hide the hero standing behind (north of) it: a canopy, a roof, a pillar.
   val (hideW, hideH) = when (o.kind) {
-    ObstacleKind.TREE, ObstacleKind.PINE -> treeHeight(o).let { (if (o.kind == ObstacleKind.PINE) it * 0.33f else it * 0.5f) to it }
+    ObstacleKind.TREE, ObstacleKind.PINE -> o.treeHeight().let { (if (o.kind == ObstacleKind.PINE) it * 0.33f else it * 0.5f) to it }
     ObstacleKind.COTTAGE, ObstacleKind.SMITHY -> 1.75f to 2.5f
     ObstacleKind.STALL -> 1.5f to 2.3f
     ObstacleKind.WELL, ObstacleKind.FORGE -> 0.95f to 1.9f
@@ -1838,44 +1799,6 @@ private fun DrawScope.drawLanternPost(c: Offset, u: Float, ink: Stroke, time: Fl
   val hood = Path().apply { moveTo(lamp.x - u * 0.16f, lamp.y - u * 0.1f); lineTo(lamp.x, lamp.y - u * 0.22f); lineTo(lamp.x + u * 0.16f, lamp.y - u * 0.1f); close() }
   drawPath(hood, iron)
   drawPath(hood, Palette.Ink, style = Stroke(u * 0.03f))
-}
-
-private fun DrawScope.drawNorthGateArch(world: World, cam: Camera, ink: Stroke) {
-  val u = cam.unit
-  // Carved stone posts, y-sorted with the arch so a hero north of the gate passes behind them.
-  for (gx in listOf(world.northGateLeft, world.northGateRight)) {
-    val c = cam.s(Vec2(gx, world.hub.top))
-    val tl = Offset(c.x - u * 0.42f, c.y - u * 1.9f)
-    drawRect(Color(0xFF8D8A84), tl, Size(u * 0.84f, u * 2.3f))
-    for (k in 1..3) drawLine(Color(0xFF6A6660), Offset(tl.x, tl.y + k * u * 0.55f), Offset(tl.x + u * 0.84f, tl.y + k * u * 0.55f), u * 0.04f)
-    drawRect(Color(0xFFA8A49C), Offset(tl.x + u * 0.08f, tl.y + u * 0.08f), Size(u * 0.12f, u * 2.1f))
-    drawRect(Palette.Ink, tl, Size(u * 0.84f, u * 2.3f), style = ink)
-  }
-  val l = cam.s(Vec2(world.northGateLeft - 0.42f, world.hub.top))
-  val r = cam.s(Vec2(world.northGateRight + 0.42f, world.hub.top))
-  val top = l.y - u * 2.6f
-  val arch = Path().apply {
-    moveTo(l.x, top + u * 0.7f); quadraticTo((l.x + r.x) / 2f, top - u * 0.45f, r.x, top + u * 0.7f)
-    lineTo(r.x, top + u * 0.15f); quadraticTo((l.x + r.x) / 2f, top - u * 1.0f, l.x, top + u * 0.15f); close()
-  }
-  drawPath(arch, Color(0xFF9A968E))
-  drawPath(arch, Palette.Ink, style = ink)
-  // Keystone with a carved acorn
-  val k = Offset((l.x + r.x) / 2f, top - u * 0.25f)
-  drawRect(Color(0xFFB4AFA6), k - Offset(u * 0.25f, u * 0.28f), Size(u * 0.5f, u * 0.6f))
-  drawRect(Palette.Ink, k - Offset(u * 0.25f, u * 0.28f), Size(u * 0.5f, u * 0.6f), style = Stroke(u * 0.035f))
-  drawOval(Color(0xFF8A6A3A), Offset(k.x - u * 0.1f, k.y - u * 0.08f), Size(u * 0.2f, u * 0.26f))
-  drawArc(Color(0xFF5A4022), 180f, 180f, true, Offset(k.x - u * 0.13f, k.y - u * 0.16f), Size(u * 0.26f, u * 0.18f))
-  // Hanging banners
-  for (x in listOf(l.x + u * 0.42f, r.x - u * 0.42f)) {
-    val banner = Path().apply {
-      moveTo(x - u * 0.2f, top + u * 0.4f); lineTo(x + u * 0.2f, top + u * 0.4f); lineTo(x + u * 0.2f, top + u * 1.2f)
-      lineTo(x, top + u * 1.0f); lineTo(x - u * 0.2f, top + u * 1.2f); close()
-    }
-    drawPath(banner, Color(0xFF2E5426))
-    drawPath(banner, Palette.Ink, style = Stroke(u * 0.03f))
-    drawCircle(Palette.Gold, u * 0.06f, Offset(x, top + u * 0.7f))
-  }
 }
 
 /** The iron-banded Shared Stash Chest, lid ajar with a gleam of gold. */

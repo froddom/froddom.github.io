@@ -158,7 +158,7 @@ class Session18Test {
     }
     // Both gates are reachable from the square.
     val eastGate = Vec2(world.hub.right - 0.6f, world.campfire.y)
-    val northGate = Vec2((world.northGateLeft + world.northGateRight) / 2f, world.hub.top + 0.6f)
+    val northGate = Vec2(world.palisade.northGate.feet.x, world.hub.top + 0.6f)
     for (gate in listOf(eastGate, northGate)) assertTrue("gate at $gate", seen.any { at(it).dist(gate) < 0.4f })
   }
 }

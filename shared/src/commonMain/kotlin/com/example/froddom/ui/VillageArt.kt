@@ -5,8 +5,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.example.froddom.engine.Obstacle
 import com.example.froddom.engine.ObstacleKind
+import com.example.froddom.engine.PalisadePart
+import com.example.froddom.engine.PalisadePiece
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
+import com.example.froddom.engine.Vec2
+import com.example.froddom.engine.treeHeight
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -16,9 +20,6 @@ import kotlin.math.sin
  * Session 28: the hand-inked woods (oak, pine, golden oak, berry bush) and Oakhaven's buildings (cottages, the smithy with its
  * furnace and anvil, Bramwell's stall, the well). Offsets below are in tiles from a sprite's feet, measured on the sheets.
  */
-
-/** How tall an oak or a pine stands, in tiles: thicker trunks carry taller trees. */
-internal fun treeHeight(o: Obstacle): Float = if (o.kind == ObstacleKind.PINE) 1.5f + o.radius * 2.8f else 1.3f + o.radius * 2.6f
 
 /** Which tree grows from a trunk: pines, green oaks, and one oak in three turned golden. */
 internal fun treeSprite(o: Obstacle): SpriteId = when {
@@ -31,7 +32,7 @@ internal fun treeSprite(o: Obstacle): SpriteId = when {
 private fun mirrored(o: Obstacle) = (o.pos.x * 7.3f + o.pos.y * 3.1f).toInt() % 2 == 0
 
 internal fun DrawScope.drawTree(o: Obstacle, c: Offset, u: Float, time: Float, alpha: Float) {
-  val h = treeHeight(o)
+  val h = o.treeHeight()
   shadow(c, u * h * 0.36f, u * h * 0.13f)
   val sway = 0.55f * sin(time * 0.9f + o.pos.x * 1.7f + o.pos.y)
   drawSprite(treeSprite(o), SpriteFrame(SpritePose.IDLE, facingRight = !mirrored(o), tiltDeg = sway), c, u, h, alpha = alpha)
@@ -121,6 +122,41 @@ internal fun DrawScope.drawWell(c: Offset, u: Float, time: Float, alpha: Float) 
   drawGlowOval(c + Offset(u * (0.04f + 0.16f * cos(t)), -u * (0.56f - 0.04f * sin(t))), u * 0.16f, u * 0.05f, Color(0xFFE6FBFF), (0.4f + 0.25f * sin(time * 2.3f)) * alpha)
 }
 
+/** A piece of Oakhaven's palisade. Whatever stands between the hero and the eye fades; the gatehouses' and towers' lanterns are lit. */
+internal fun DrawScope.drawPalisadePiece(p: PalisadePiece, c: Offset, u: Float, time: Float, hero: Vec2?) {
+  val hides = hero != null && hero.y < p.feet.y && hero.y > p.drawn.top && hero.x > p.drawn.left - 0.3f && hero.x < p.drawn.right + 0.3f
+  val phase = p.feet.x * 0.7f + p.feet.y
+  when (p.part) {
+    PalisadePart.ROW -> {
+      drawGlowOval(c, u * 1.2f, u * 0.26f, Footing, 0.5f)
+      drawSprite(SpriteId.PALISADE_H, Plain, c, u, alpha = if (hides) 0.6f else 1f)
+    }
+    PalisadePart.COLUMN -> {
+      drawGlowOval(c + Offset(0f, -u * 0.6f), u * 0.5f, u * 1f, Footing, 0.4f)
+      drawSprite(SpriteId.PALISADE_V, Plain, c, u)
+    }
+    PalisadePart.TOWER -> {
+      val alpha = if (hides) 0.45f else 1f
+      shadow(c, u * 1.3f, u * 0.4f)
+      drawSprite(SpriteId.PALISADE_TOWER, Plain, c, u, alpha = alpha)
+      drawGlow(c + Offset(u * 0.35f, -u * 2.1f), u * 0.5f, WindowLight, 0.42f * alpha * flicker(time * 0.6f + phase))
+    }
+    PalisadePart.GATE_N -> {
+      val alpha = if (hides) 0.45f else 1f
+      for (side in listOf(-1f, 1f)) shadow(c + Offset(side * u * 1.35f, 0f), u * 0.85f, u * 0.24f)
+      drawSprite(SpriteId.PALISADE_GATE_N, Plain, c, u, alpha = alpha)
+      drawGlow(c + Offset(0f, -u * 1.69f), u * 0.75f, WindowLight, 0.5f * alpha * flicker(time * 0.6f + phase))
+    }
+    PalisadePart.GATE_E -> {
+      val alpha = if (hides) 0.4f else 1f
+      shadow(c + Offset(0f, -u * 0.1f), u * 0.95f, u * 0.4f)
+      drawSprite(SpriteId.PALISADE_GATE_E, Plain, c, u, alpha = alpha)
+      drawGlow(c + Offset(-u * 0.7f, -u * 1.48f), u * 0.6f, WindowLight, 0.5f * alpha * flicker(time * 0.6f + phase))
+    }
+  }
+}
+
+private val Footing = Color(0xFF20180E)
 private val Plain = SpriteFrame(SpritePose.IDLE, facingRight = true)
 private val WindowLight = Color(0xFFFFC25E)
 private val HearthLight = Color(0xFFFF8A2E)

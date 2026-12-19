@@ -114,6 +114,12 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   VILLAGE_WELL("sprite_village_well", 1.7f, single = true),
   SMITHY_ANVIL("sprite_smithy_anvil", 0.92f, single = true),
   SMITHY_FURNACE("sprite_smithy_furnace", 1.9f, single = true),
+  // Session 31: the palisade (heights: PalisadePart).
+  PALISADE_H("sprite_palisade_h", 1.55f, single = true),
+  PALISADE_V("sprite_palisade_v", 2.45f, single = true),
+  PALISADE_TOWER("sprite_palisade_tower", 3.4f, single = true),
+  PALISADE_GATE_N("sprite_palisade_gate_n", 3.87f, single = true),
+  PALISADE_GATE_E("sprite_palisade_gate_e", 4.85f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {

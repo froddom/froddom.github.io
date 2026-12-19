@@ -220,14 +220,13 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /**
    * Session 18: a compact village square ringed around the Healing Campfire, so every NPC, quest badge and
    * landmark is on screen at spawn and a few steps from the fire. Session 19 gave it breathing room (18 × 14
-   * tiles, was 16 × 12). The east gate still opens onto the Hollow trail at y 17.2–22.8; the North Gate sits on
+   * tiles, was 16 × 12). The east gate opens onto the Hollow trail (y 18.3–21.1); the North Gate sits on
    * the plaza's north spoke.
    */
   val hub = Wall(3f, 12.5f, 21f, 26.5f)
-  val gateTop = 17.2f
-  val gateBottom = 22.8f
-  val northGateLeft = 11.1f
-  val northGateRight = 13.9f
+  /** Session 31: the timber palisade, its corner watchtowers and the two gatehouses. */
+  val palisade = Palisade(hub, northGateX = 12.5f, eastGateTop = 18.3f)
+  val walls: List<Wall> get() = palisade.walls
   val campfire = Vec2(13f, 20f)
   /** The round cobbled plaza's radius around the campfire (Session 18: 3.9; Session 19: 4.6). */
   val plazaRadius = 4.6f
@@ -462,18 +461,6 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +
     cellars.map { Npc(NpcKind.CELLAR_DOOR, cellarDoor(it), it.index) } + cellars.map { Npc(NpcKind.CELLAR_EXIT, it.exit, it.index) } + events
 
-  val walls: List<Wall> = run {
-    val t = 0.5f
-    listOf(
-      Wall(hub.left, hub.top - t, northGateLeft, hub.top + t),
-      Wall(northGateRight, hub.top - t, hub.right + t, hub.top + t),
-      Wall(hub.left, hub.bottom - t, hub.right + t, hub.bottom + t),
-      Wall(hub.left - t, hub.top, hub.left + t, hub.bottom),
-      Wall(hub.right - t, hub.top, hub.right + t, gateTop),
-      Wall(hub.right - t, gateBottom, hub.right + t, hub.bottom),
-    )
-  }
-
   /**
    * Session 29: the Hollow's main road, from Oakhaven's plaza out of the east gate and past the waystone and Old Thornhide to the
    * thorn ring; the old Watch road from the North Gate to the crypt door; and every side trail. Fixed for a hero, like the map.
@@ -528,10 +515,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       val p = Vec2(x + 0.5f, y + 0.5f)
       // The ragged edge: two slow waves, -1..1.
       val rag = 0.5f * sin(p.x * 0.37f + p.y * 0.21f + seed) + 0.5f * sin(p.y * 0.46f - p.x * 0.29f + seed * 2f)
+      // Session 31: open grass all round the palisade, as far as the trees keep off it (see Palisade.crowdedBy).
+      if (p.x < hub.right + 4f && p.y in (hub.top - 4.5f)..(hub.bottom + 4.5f)) return true
       if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2) return pathGap(p) < 2.6f
       return pathGap(p) < 4.7f + 1.3f * rag || briarMap.sites.any { it.center.dist(p) < it.halfW + 1.9f + 1.4f * rag } ||
-        briarMap.wayside.stone.dist(p) < 4.2f || cryptDoor.dist(p) < 6.5f ||
-        (p.x in (hub.left - 2f)..(hub.right + 3f) && p.y in (hub.top - 2f)..(hub.bottom + 3.5f))
+        briarMap.wayside.stone.dist(p) < 4.2f || cryptDoor.dist(p) < 6.5f
     }
     val solid = Array(w) { x -> BooleanArray(h) { y -> !open(x, y) } }
     /** The tiles joined to ([x], [y]) that are as solid as it is. */
@@ -570,7 +558,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   )
 
   val lanterns: List<Vec2> = listOf(
-    Vec2(11.0f, 13.4f), Vec2(14.2f, 13.4f), Vec2(20.0f, 18.6f), Vec2(20.0f, 21.4f), Vec2(17.8f, 25.6f),
+    Vec2(11.0f, 13.4f), Vec2(14.2f, 13.4f), Vec2(20.0f, 18.6f), Vec2(17.8f, 25.6f),
     Vec2(9.0f, 25.6f),
   )
 
@@ -666,7 +654,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       if ((-1..1).any { dx -> (-1..1).any { dy -> standing[key(p.x + dx * 4f, p.y + dy * 4f)]?.any { it.pos.dist(p) < apart } == true } }) continue
       val stand = sin(p.x * 0.13f + p.y * 0.07f + seed) + sin(p.y * 0.17f - p.x * 0.05f + seed * 3f) + rnd.nextFloat() * 1.2f - 0.6f
       val kind = if (bush) ObstacleKind.BUSH else if (stand > 0.35f) ObstacleKind.PINE else ObstacleKind.TREE
-      out += Obstacle(p, r, kind, if (stand < -1f) 2 else rnd.nextInt(if (rnd.nextInt(6) == 0) 3 else 2)).also(::plant)
+      val o = Obstacle(p, r, kind, if (stand < -1f) 2 else rnd.nextInt(if (rnd.nextInt(6) == 0) 3 else 2))
+      if (!palisade.crowdedBy(o)) out += o.also(::plant)
     }
     out
   }
@@ -1495,7 +1484,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     fun spot(p: Vec2, r: Float, gap: Float) = out.none { abs(it.pos.y - p.y) < 3f && it.pos.dist(p) < it.radius + r + gap }
     fun edgeTree(p: Vec2, r: Float) {
       if (p.y < 4f && p.x in (cryptDoor.x - 3f)..(cryptDoor.x + 3f)) return // keep the crypt door's backdrop clear
-      if (!nearPath(p, 2.2f) && spot(p, r, 0.3f)) out += tree(p, r, rnd.nextInt(8), rnd.nextInt(3))
+      if (!nearPath(p, 2.2f) && spot(p, r, 0.3f)) tree(p, r, rnd.nextInt(8), rnd.nextInt(3)).let { if (!palisade.crowdedBy(it)) out += it }
     }
     // Session 29: old ruins: a broken ring of columns about the waystone and in every fourth glade.
     briarMap.sites.forEachIndexed { i, s ->
@@ -1526,7 +1515,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       if (p.x in (hub.left - 1.5f)..(hub.right + 2.5f) && p.y in (hub.top - 1.5f)..(hub.bottom + 1.5f)) return@repeat
       if (rnd.nextFloat() > 0.16f || p.y < 3f || p.x < 3f || !openWoodland(p)) return@repeat
       val r = 0.45f + rnd.nextFloat() * 0.35f
-      if (!isSolidAt(p) && spot(p, r, 0.5f)) out += tree(p, r, rnd.nextInt(10), rnd.nextInt(3))
+      if (!isSolidAt(p) && spot(p, r, 0.5f)) tree(p, r, rnd.nextInt(10), rnd.nextInt(3)).let { if (!palisade.crowdedBy(it)) out += it }
     }
     return out
   }
