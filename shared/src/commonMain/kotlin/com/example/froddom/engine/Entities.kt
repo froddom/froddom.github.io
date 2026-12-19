@@ -263,13 +263,15 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   val cooldownMultiplier: Float get() = if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_COOLDOWN else 1f
   val isChampion: Boolean get() = rank != MonsterRank.NORMAL
   /** Session 34: a high-threat encounter (Wing Warden, Gatekeeper Vesper, any Named Rare): it stands in a golden-crimson ring. */
-  val isElite: Boolean get() = rank == MonsterRank.RARE && !type.isBoss && !minion
+  val isElite: Boolean get() = (rank == MonsterRank.RARE || type.alwaysNamed) && !type.isBoss && !minion
+  /** Session 36: does it carry a floating name tag? Champions, Wanderers and, whatever their rank, the Wing Wardens and Vesper. */
+  val showsNameTag: Boolean get() = alive && (isChampion || isWanderer || type.alwaysNamed)
   /**
    * Session 11: does this creature wear an overhead health bar? Every living Magic and Named Rare champion
    * (and Wing Warden) always does, even at full health; a plain creature once wounded. Bosses use the
    * HUD's boss bar instead.
    */
-  val showsHealthBar: Boolean get() = alive && !type.isBoss && (isChampion || isWanderer || hp < maxHp)
+  val showsHealthBar: Boolean get() = alive && !type.isBoss && (showsNameTag || hp < maxHp)
   /** What the nameplate and boss bar say. */
   val displayName: String
     get() = title ?: if (rank == MonsterRank.MAGIC && mods.isNotEmpty()) "${mods.first().displayName} ${type.displayName}" else type.displayName

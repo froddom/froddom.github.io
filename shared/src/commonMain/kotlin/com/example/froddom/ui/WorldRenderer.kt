@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -328,10 +329,11 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     if (e.alive && !e.veiled) drawEnemySwing(e, g, cam)
     drawImpact(e, g.time, cam)
   }
-  for (e in g.enemies) if (e.showsHealthBar && !e.veiled && cam.visible(e.pos)) drawEnemyHealthBar(e, cam)
+  for (e in g.enemies) if (e.showsHealthBar && !e.veiled && cam.visible(e.pos)) drawEnemyHealthBar(e, cam, eliteLabelShift(e, cam, tm, hudRects))
   // Champion name plates: gold for Named Rares, blue for Magic packs, with their modifiers.
-  // Session 8: world-space labels sit under the HUD layer, so any that would overlap a HUD panel are skipped.
-  for (e in g.enemies) if (e.alive && !e.veiled && (e.isChampion || e.isWanderer) && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
+  // Session 8: world-space labels sit under the HUD layer, so any that would overlap a HUD panel are skipped
+  // (Session 36: an elite's tag and bar step clear of it instead).
+  for (e in g.enemies) if (e.showsNameTag && !e.veiled && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
   // Session 35: the "Rare Base" tag over a Wanderer's trophy on the ground.
   for (d in g.drops) if (d.item?.isRareBase == true && cam.visible(d.pos)) drawRareBaseTag(d.item, cam.s(d.pos), cam.unit, tm, hudRects)
 
@@ -1155,12 +1157,12 @@ private fun healthBarY(e: Enemy, cam: Camera): Float = cam.s(e.pos).y - enemyTop
  * or a wall drawn later in the y-sort can't hide them, and the champion name plate sits above the bar
  * (it used to be placed from the creature's radius, over the top of a tall sprite's bar).
  */
-private fun DrawScope.drawEnemyHealthBar(e: Enemy, cam: Camera) {
+private fun DrawScope.drawEnemyHealthBar(e: Enemy, cam: Camera, shift: Offset) {
   val u = cam.unit
   val c = cam.s(e.pos)
   val w = u * (if (e.rank == MonsterRank.RARE || e.type.isWarden || e.isWanderer) 1.3f else if (e.isChampion) 1.1f else 0.9f)
   val h = u * (if (e.isChampion) 0.15f else 0.12f)
-  val bar = Offset(c.x - w / 2f, healthBarY(e, cam))
+  val bar = Offset(c.x - w / 2f, healthBarY(e, cam)) + shift
   drawRect(Palette.Ink, bar - Offset(2f, 2f), Size(w + 4f, h + 4f))
   drawRect(Color(0xFF5A1010), bar, Size(w, h))
   drawRect(if (e.isWanderer) StarTeal else if (e.isChampion) Color(e.rank.color) else Palette.Blood, bar, Size(w * (e.hp / e.maxHp).coerceIn(0f, 1f), h))
@@ -1936,11 +1938,11 @@ private fun DrawScope.drawShardCrystal(c: Offset, s: Float, time: Float) {
 // Session 3: champions, hazards, orbs, waystones, chests, lair portals
 // =====================================================================================
 
-/** Name and modifiers floating over a champion: "Snotwhisker the Molten" / "Molten · Vampiric". */
-private fun DrawScope.drawChampionPlate(e: com.example.froddom.engine.Enemy, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
-  val u = cam.unit
+/** A champion's name plate, measured: its text and where it hangs, just above the health bar. */
+private class ChampionPlate(val color: Color, val name: TextLayoutResult, val mods: TextLayoutResult?, val box: Rect)
+
+private fun championPlate(e: Enemy, cam: Camera, tm: TextMeasurer): ChampionPlate {
   val c = cam.s(e.pos)
-  val r = e.type.radius * u
   val color = if (e.isWanderer) StarTeal else Color(e.rank.color)
   val nameStyle = TextStyle(color = color, fontSize = (if (e.rank == MonsterRank.RARE || e.isWanderer) 12 else 10).sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont)
   val name = tm.measure(e.displayName, nameStyle, softWrap = false, maxLines = 1)
@@ -1949,12 +1951,30 @@ private fun DrawScope.drawChampionPlate(e: com.example.froddom.engine.Enemy, cam
   val barTop = healthBarY(e, cam) - 2f
   val h = name.size.height + (modsLayout?.size?.height ?: 0)
   val w = maxOf(name.size.width, modsLayout?.size?.width ?: 0)
-  val tl = Offset(c.x - w / 2f, barTop - h - u * 0.08f)
-  if (underHud(tl.x - 5f, tl.y - 2f, w + 10f, h + 4f, hudRects)) return
-  drawRoundRect(Color(0xCC120C06), tl - Offset(5f, 2f), Size(w + 10f, h + 4f), androidx.compose.ui.geometry.CornerRadius(6f, 6f))
-  drawRoundRect(color.copy(alpha = 0.7f), tl - Offset(5f, 2f), Size(w + 10f, h + 4f), androidx.compose.ui.geometry.CornerRadius(6f, 6f), style = Stroke(1.5f))
-  drawText(name, topLeft = Offset(c.x - name.size.width / 2f, tl.y))
-  if (modsLayout != null) drawText(modsLayout, topLeft = Offset(c.x - modsLayout.size.width / 2f, tl.y + name.size.height))
+  return ChampionPlate(color, name, modsLayout, Rect(Offset(c.x - w / 2f - 5f, barTop - h - cam.unit * 0.08f - 2f), Size(w + 10f, h + 4f)))
+}
+
+/**
+ * Session 36: how far an elite's name tag and health bar move, together, to stay clear of the HUD panels. Other champions' plates are
+ * skipped there, which used to leave a Wing Warden nameless (Briarmaw's is the longest name, so he lost his most often).
+ */
+private fun DrawScope.eliteLabelShift(e: Enemy, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>): Offset {
+  val feet = cam.s(e.pos)
+  if (!e.isElite || feet.x !in 0f..size.width || feet.y < 0f || healthBarY(e, cam) > size.height) return Offset.Zero
+  val plate = championPlate(e, cam, tm).box
+  return HudClearance.shift(plate.copy(bottom = healthBarY(e, cam) + cam.unit * 0.15f + 2f), hudRects, Rect(Offset.Zero, size))
+}
+
+/** Name and modifiers floating over a champion: "Snotwhisker the Molten" / "Molten · Vampiric". */
+private fun DrawScope.drawChampionPlate(e: Enemy, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
+  val plate = championPlate(e, cam, tm)
+  val box = plate.box.translate(eliteLabelShift(e, cam, tm, hudRects))
+  if (!e.isElite && underHud(box.left, box.top, box.width, box.height, hudRects)) return
+  val corner = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
+  drawRoundRect(Color(0xCC120C06), box.topLeft, box.size, corner)
+  drawRoundRect(plate.color.copy(alpha = 0.7f), box.topLeft, box.size, corner, style = Stroke(1.5f))
+  drawText(plate.name, topLeft = Offset(box.center.x - plate.name.size.width / 2f, box.top + 2f))
+  if (plate.mods != null) drawText(plate.mods, topLeft = Offset(box.center.x - plate.mods.size.width / 2f, box.top + 2f + plate.name.size.height))
 }
 
 /** Session 35: "✦ RARE BASE" over the base's own name, in a teal-rimmed plate above the drop. */

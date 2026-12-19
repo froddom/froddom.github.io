@@ -39,7 +39,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -242,21 +246,48 @@ private fun DrawScope.drawHeroArrow(p: Offset, r: Float, facing: Float) = rotate
   drawInked(Path().apply { moveTo(p.x + r * 1.1f, p.y); lineTo(p.x - r * 0.8f, p.y - r * 0.8f); lineTo(p.x - r * 0.35f, p.y); lineTo(p.x - r * 0.8f, p.y + r * 0.8f); close() }, r, Palette.Gold)
 }
 
-/** The minimap: a window on the automap around the hero. Tap it for the big one. */
+/**
+ * The minimap: a window on the automap around the hero. Tap it for the big one. Session 36: the world shows through it, and the
+ * button in its corner folds it away to a "Map" tab (and back); [modifier] places whichever is there.
+ */
 @Composable
-internal fun Minimap(vm: GameViewModel, modifier: Modifier) {
+internal fun Minimap(vm: GameViewModel, width: Dp, height: Dp, modifier: Modifier) {
   val g = vm.engine ?: return
   val pic = vm.automap
-  Box(
-    modifier.clip(RoundedCornerShape(10.dp)).background(Shroud).border(2.dp, if (vm.automapOpen) Palette.Gold else Palette.Ink, RoundedCornerShape(10.dp))
-      .focusProperties { canFocus = false }.clickable(onClick = vm::toggleAutomap),
-  ) {
-    Canvas(Modifier.fillMaxSize()) {
-      @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
-      val scale = size.width / MINIMAP_TILES
-      val c = g.fog().area.clampView(g.pos, size.width / scale / 2f, size.height / scale / 2f)
-      drawAutomap(g, pic, Rect(Offset.Zero, size), c, scale, 3.6.dp.toPx())
+  if (!vm.settings.minimap) {
+    MinimapToggle("Map", "Show the minimap", vm::toggleMinimap, modifier)
+    return
+  }
+  Box(modifier) {
+    Box(
+      Modifier.size(width, height).graphicsLayer { alpha = MINIMAP_ALPHA }.clip(RoundedCornerShape(10.dp)).background(Shroud.copy(alpha = 1f)).border(2.dp, if (vm.automapOpen) Palette.Gold else Palette.Ink, RoundedCornerShape(10.dp))
+        .focusProperties { canFocus = false }.clickable(onClick = vm::toggleAutomap),
+    ) {
+      Canvas(Modifier.fillMaxSize()) {
+        @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
+        val scale = size.width / MINIMAP_TILES
+        val c = g.fog().area.clampView(g.pos, size.width / scale / 2f, size.height / scale / 2f)
+        drawAutomap(g, pic, Rect(Offset.Zero, size), c, scale, 3.6.dp.toPx())
+      }
     }
+    MinimapToggle("−", "Hide the minimap", vm::toggleMinimap, Modifier.align(Alignment.TopEnd))
+  }
+}
+
+/** Session 36: the minimap's opacity: portals, loot and foes behind it stay visible. */
+internal const val MINIMAP_ALPHA = 0.68f
+
+@Composable
+private fun MinimapToggle(label: String, what: String, onClick: () -> Unit, modifier: Modifier) {
+  // The touch area is a little larger than the button drawn in it.
+  Box(
+    modifier.semantics { contentDescription = what }.focusProperties { canFocus = false }.clickable(onClick = onClick).padding(start = 8.dp, bottom = 8.dp),
+  ) {
+    Text(
+      label, color = Palette.Parchment, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+      modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Palette.Leather).border(1.5.dp, Palette.Ink, RoundedCornerShape(7.dp))
+        .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
   }
 }
 

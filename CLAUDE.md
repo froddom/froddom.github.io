@@ -100,6 +100,8 @@ Session 34 (`Session34Test`) gave the four Wing Wardens **bespoke sprites** (sto
 the Rifts in them, stood every elite in a **golden-crimson ring**, and fixed the Causeway's west end losing its floor.
 Session 35 (`Session35Test`) added four ultra-rare **Woodland Wanderers** (5% per freshly laid out region, in a side glade, in a ring of starlight), the **Rare Bases** only
 they drop (teal tag) and the Journal's illustrated **Bestiary** tab.
+Session 36 (`Session36Test`) made the corner minimap see-through and foldable, gave the zone tracker its own slot in the top bar on every screen, closed the Highroad
+waystone's dais and kept every elite's name tag clear of the HUD.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -113,7 +115,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 486 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 490 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -976,7 +978,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   slag pools, lair barriers, effects, and the not-yet-loaded stand-ins for NPCs.
 - **Braziers**: `World.torches` are still wall tiles; the brazier stands at `brazierFeet(t)`, y-sorted, not solid, never within 1.9 tiles of a fixed NPC. Town lantern
   posts (`ObstacleKind.LANTERN`) are braziers too. Rifts generate neither pillars nor torches.
-- **Waystone steps** (`World.waysideSteps`): null in the Abbey and Foundry (paved wall to wall: a round dais with a closed, mossy kerb); in Briar Hollow and on the Highroad
+- **Waystone steps** (`World.waysideSteps`): null in the Abbey and Foundry (paved wall to wall: a round dais with a closed, mossy kerb); on the Highroad too since Session 36; in Briar Hollow
   the end point on the nearest main road, at most `Wayside.MAX_STEP` past the kerb.
 - **Labels**: `StoryAct.shortHeading` is gone; `automapTitle(zone)`; the drawer says "Quest II · …". `noStringOnScreenCallsARegionAnAct` scans the sources for "Act I–IV".
 - **Sound**: the engine queues `SoundCue`s in `GameEngine.cues` (at most one of each; drained by `GameViewModel.onFrame`), `audio/SoundEngine` mutes, rate-limits and varies
@@ -1033,6 +1035,15 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   old saves' boss flags and Seal Keys count as one kill. A new `EnemyType` needs a page (tested) unless it is a summon.
 - **Slicer**: `Prop.haze` clears paint fainter than that alpha and every loose speck (the moth's painted glow).
 - `window.froddom.state()` also gives `wanderers` (everywhere, with world x / y) and `rareBase` on drops.
+
+## Session 36: HUD polish, the Highroad's closed dais, elite tags (`Session36Test`)
+- **Minimap** (`ui/Automap.kt`): drawn at `MINIMAP_ALPHA` 0.68 over an opaque shroud. The `−` button in its corner folds it to a `Map` tab (`GameSettings.minimap`, `vm.toggleMinimap`), saved with
+  the device's settings as `map:off` (nothing is written while it is open). `M` / `Tab` still open the big automap while it is folded.
+- **Top bar**: one Row on every width (compact phones only get smaller panels): hero panel, tracker in a `weight(1f)` slot, purse and buttons. The quest line is measured first, so when room is short the
+  region's name ellipsizes; a Rift's title and modifiers share the slot.
+- **Waystone steps**: `World.waysideSteps` is now only ever non-null in Briar Hollow.
+- **Elite tags**: name plates that would touch a HUD panel are skipped, which left Briarmaw (the longest name) without one. An elite's plate and health bar now move together by `HudClearance.shift` (the smallest
+  move that is clear of every panel and inside the view). `Enemy.showsNameTag` and `isElite` hold for Wardens and Vesper whatever their rank. Magic packs, Wanderers and NPCs keep the old rule.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

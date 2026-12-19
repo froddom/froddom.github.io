@@ -202,6 +202,8 @@ class GameViewModel(
     saveSettings()
     sound.play(com.example.froddom.engine.SoundCue.COIN)
   }
+  /** Session 36: the corner minimap's "−" / "Map" button. */
+  fun toggleMinimap() = applySettings(settings.toggleMinimap())
   fun setScreenShake(on: Boolean) = applySettings(settings.copy(screenShake = on))
 
   private fun applySettings(next: GameSettings) {

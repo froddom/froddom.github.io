@@ -136,8 +136,7 @@ fun GameScreen(vm: GameViewModel) {
     val safe = WindowInsets.safeDrawing.union(WindowInsets.systemGestures)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 4.dp)) {
       val hud = vm.hud
-      // Session 9: on a narrow landscape phone (< 720 dp, e.g. 640 × 360 dp) the top bar becomes a Row, so the
-      // tracker gets exactly the gap between the hero panel and the buttons instead of overlapping them.
+      // Session 9: a narrow landscape phone (< 720 dp, e.g. 640 × 360 dp) gets smaller panels.
       val compact = maxWidth < COMPACT_HUD_WIDTH
       val desktop = vm.desktopControls
       if (!desktop) {
@@ -146,22 +145,17 @@ fun GameScreen(vm: GameViewModel) {
           modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
         )
       }
-      if (compact) {
-        Row(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
-          HeroPanel(hud, Modifier.hud("hero"), compact = true)
-          Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.TopCenter) {
-            CenterTracker(hud, Modifier.hud("tracker"), compact = true)
-          }
-          TopRightButtons(hud, vm.settings.audible, onMute = vm::toggleMute, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = true)
+      // Session 36: one Row on every screen, so the tracker gets exactly the gap between the hero panel and the purse.
+      Row(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+        HeroPanel(hud, Modifier.hud("hero"), compact)
+        Box(Modifier.weight(1f).padding(horizontal = if (compact) 4.dp else 8.dp), contentAlignment = Alignment.TopCenter) {
+          CenterTracker(hud, Modifier.hud("tracker"), compact)
         }
-      } else {
-        HeroPanel(hud, Modifier.align(Alignment.TopStart).hud("hero"))
-        CenterTracker(hud, Modifier.align(Alignment.TopCenter).hud("tracker"))
-        TopRightButtons(hud, vm.settings.audible, onMute = vm::toggleMute, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
+        TopRightButtons(hud, vm.settings.audible, onMute = vm::toggleMute, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = compact)
       }
       Minimap(
-        vm, Modifier.align(Alignment.TopEnd).padding(top = if (compact) 84.dp else 52.dp).hud("minimap")
-          .size(if (compact) 92.dp else 116.dp, if (compact) 54.dp else 84.dp),
+        vm, if (compact) 92.dp else 116.dp, if (compact) 54.dp else 84.dp,
+        Modifier.align(Alignment.TopEnd).padding(top = if (compact) 84.dp else 52.dp).hud("minimap"),
       )
       if (desktop) DesktopHotkeyBar(vm, hud, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"))
       else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
@@ -307,7 +301,7 @@ private fun regionLine(hud: HudState): String {
 
 @Composable
 private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = false) {
-  Column(modifier.widthIn(max = 300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+  Column(modifier.widthIn(max = 380.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val q = hud.quest
     val a = hud.abbeyQuest
     val cw = hud.causewayQuest
@@ -348,7 +342,8 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
         )
         Text(
           "  ·  $sub", color = Palette.Parchment, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
-          overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+          // Session 36: the quest line is kept whole and the region's name gives way (a Rift's two halves share the slot).
+          overflow = TextOverflow.Ellipsis, modifier = if (rift != null) Modifier.weight(1f, fill = false) else Modifier,
         )
       }
       if (rift != null) {

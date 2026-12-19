@@ -4,8 +4,8 @@ import kotlin.math.roundToInt
 
 /**
  * Session 32: the player's own switches, shared by every hero (they belong to the device, not to a save slot, so Export Saves
- * leaves them out). Stored under [KEY] in the save store as `sfx:on,shake:off,vol:80`; a switch that is
- * missing or unreadable is ON, a volume [DEFAULT_VOLUME].
+ * leaves them out). Stored under [KEY] in the save store as `sfx:on,shake:off,vol:80` (plus `map:off` while the corner
+ * minimap is folded away); a switch that is missing or unreadable is ON, a volume [DEFAULT_VOLUME].
  */
 data class GameSettings(
   /** Sound effects, and on phones the haptic taps that go with them. */
@@ -14,6 +14,8 @@ data class GameSettings(
   val screenShake: Boolean = true,
   /** Session 33: how loud the sound effects are, 0..1. Set it through [withVolume]; muting leaves it alone. */
   val soundVolume: Float = DEFAULT_VOLUME,
+  /** Session 36: the corner minimap is open; folded away, only its "Map" button is left. */
+  val minimap: Boolean = true,
 ) {
   /** [soundVolume] in whole percent, as shown and stored. */
   val volumePercent: Int get() = (clampVolume(soundVolume) * 100f).roundToInt()
@@ -28,7 +30,10 @@ data class GameSettings(
   /** The HUD's speaker button: mutes, or brings back the volume that was set (the default if that was zero). */
   fun toggleMute(): GameSettings = if (audible) copy(sound = false) else copy(sound = true, soundVolume = if (volumePercent > 0) soundVolume else DEFAULT_VOLUME)
 
-  fun encode(): String = "sfx:${word(sound)},shake:${word(screenShake)},vol:$volumePercent"
+  /** Session 36: the minimap's corner button: folds it away, or brings it back. */
+  fun toggleMinimap(): GameSettings = copy(minimap = !minimap)
+
+  fun encode(): String = "sfx:${word(sound)},shake:${word(screenShake)},vol:$volumePercent" + if (minimap) "" else ",map:off"
 
   companion object {
     const val KEY = "settings"
@@ -41,7 +46,7 @@ data class GameSettings(
 
     fun decode(text: String?): GameSettings {
       val parts = text.orEmpty().split(',').mapNotNull { p -> p.split(':').takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
-      return GameSettings(sound = parts["sfx"] != "off", screenShake = parts["shake"] != "off")
+      return GameSettings(sound = parts["sfx"] != "off", screenShake = parts["shake"] != "off", minimap = parts["map"] != "off")
         .withVolume(parts["vol"]?.toIntOrNull()?.let { it / 100f } ?: DEFAULT_VOLUME)
     }
   }

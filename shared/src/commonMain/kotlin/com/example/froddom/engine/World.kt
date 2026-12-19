@@ -613,33 +613,24 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   /**
    * Session 32: where each [waysides] step meets its road, or null for a dais that stands alone. A step is only laid where it leads
-   * somewhere you can see: straight from the kerb onto the Hollow's dirt trail or the Highroad's cobbles, whichever bit is nearest. The
-   * Abbey and the Foundry are flagged from wall to wall, so there the stone has its round dais and nothing else.
+   * somewhere you can see: straight from the kerb onto the nearest bit of the Hollow's dirt trail. The courtyard regions (the Abbey, the
+   * Foundry and, since Session 36, the Highroad) give the stone its closed round dais and nothing else.
    */
   val waysideSteps: List<Vec2?> = waysides.map(::stepFrom)
 
   private fun stepFrom(w: Wayside): Vec2? {
     val reach = Wayside.RADIUS + Wayside.MAX_STEP
-    if (w.stone.x < BRIAR_WIDTH) {
-      var best: Vec2? = null
-      for (path in paths) for (i in 0 until path.size - 1) {
-        val (a, b) = path[i] to path[i + 1]
-        val len = a.dist(b)
-        for (k in 0..4) (a + (b - a).normalized() * (len * k / 4f)).let { if (best == null || it.dist(w.stone) < best!!.dist(w.stone)) best = it }
-      }
-      val road = best ?: return null
-      // A little way in from the dirt's edge, so the last cobbles lie on the trail.
-      val end = road + (w.stone - road).normalized() * (Wayside.DIRT_HALF * WildPaths.width(road) - 0.2f)
-      return end.takeIf { it.dist(w.stone) in Wayside.RADIUS..reach }
-    }
-    if (zoneAt(w.stone) != Zone.KINGS_HIGHROAD) return null
-    val r = reach.toInt() + 1
+    if (w.stone.x >= BRIAR_WIDTH) return null
     var best: Vec2? = null
-    for (iy in w.stone.y.toInt() - r..w.stone.y.toInt() + r) for (ix in w.stone.x.toInt() - r..w.stone.x.toInt() + r) {
-      val p = Vec2(ix + 0.5f, iy + 0.5f)
-      if (roadAt(ix, iy) == 2 && p.dist(w.stone) < (best?.dist(w.stone) ?: reach) && lineOfSight(w.stone, p)) best = p
+    for (path in paths) for (i in 0 until path.size - 1) {
+      val (a, b) = path[i] to path[i + 1]
+      val len = a.dist(b)
+      for (k in 0..4) (a + (b - a).normalized() * (len * k / 4f)).let { if (best == null || it.dist(w.stone) < best!!.dist(w.stone)) best = it }
     }
-    return best?.takeIf { it.dist(w.stone) >= Wayside.RADIUS }
+    val road = best ?: return null
+    // A little way in from the dirt's edge, so the last cobbles lie on the trail.
+    val end = road + (w.stone - road).normalized() * (Wayside.DIRT_HALF * WildPaths.width(road) - 0.2f)
+    return end.takeIf { it.dist(w.stone) in Wayside.RADIUS..reach }
   }
 
   /**

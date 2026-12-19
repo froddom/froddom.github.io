@@ -114,20 +114,18 @@ class Session32Test {
       w.waysides.forEachIndexed { i, side ->
         val step = w.waysideSteps[i]
         when (val z = w.zoneAt(side.stone)) {
-          Zone.SUNKEN_CRYPTS, Zone.COPPERMILL_FOUNDRY -> assertNull("$z is paved: no step to nowhere", step)
+          Zone.SUNKEN_CRYPTS, Zone.COPPERMILL_FOUNDRY, Zone.KINGS_HIGHROAD -> assertNull("$z: a closed dais, no step", step)
           else -> if (step != null) {
             laid++
             assertTrue("$z seed $seed: past the kerb", step.dist(side.stone) >= Wayside.RADIUS)
             assertTrue("$z seed $seed: short", step.dist(side.stone) <= Wayside.RADIUS + Wayside.MAX_STEP)
-            if (z == Zone.BRIAR_HOLLOW) {
-              val middle = w.paths.flatMap { p -> p.zipWithNext().flatMap { (a, b) -> (0..8).map { a + (b - a) * (it / 8f) } } }.minBy { it.dist(step) }
-              assertTrue("$z seed $seed: it ends on the dirt", middle.dist(step) < Wayside.DIRT_HALF * com.example.froddom.engine.WildPaths.width(middle))
-            } else assertEquals("$z seed $seed: it ends on the cobbles", 2, w.roadAt(step.x.toInt(), step.y.toInt()))
+            val middle = w.paths.flatMap { p -> p.zipWithNext().flatMap { (a, b) -> (0..8).map { a + (b - a) * (it / 8f) } } }.minBy { it.dist(step) }
+            assertTrue("$z seed $seed: it ends on the dirt", middle.dist(step) < Wayside.DIRT_HALF * com.example.froddom.engine.WildPaths.width(middle))
           }
         }
       }
     }
-    assertTrue("the Hollow's and the Highroad's stones are joined to their roads ($laid of 80)", laid >= 76)
+    assertTrue("the Hollow's stones are joined to their trails ($laid of 40)", laid >= 38)
   }
 
   // ---- 3. Quest I–IV ----
