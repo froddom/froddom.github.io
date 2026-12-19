@@ -31,6 +31,7 @@ import com.example.froddom.engine.SpriteAnimation
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpriteMotion
 import com.example.froddom.engine.SpritePose
+import com.example.froddom.engine.Zone
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -67,6 +68,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   HEDGE_KNIGHT("sprite_hedge_knight", 1.5f, single = true),
   OWL_MAGUS("sprite_owl_magus", 1.25f, single = true),
   DREAD_BADGER("sprite_dread_badger", 1.8f, single = true),
+  // Session 34: the Wing Wardens, one pose each, before their 1.35x (the Foundry's height takes in his chimney's steam).
+  WARDEN_BRIAR("sprite_warden_briar", 1.45f, single = true),
+  WARDEN_ABBEY("sprite_warden_abbey", 1.6f, single = true),
+  WARDEN_FOUNDRY("sprite_warden_foundry", 1.7f, single = true),
+  WARDEN_HIGHROAD("sprite_warden_highroad", 1.65f, single = true),
   GRIMFANG("sprite_grimfang", 2.0f),
   ABBOT_HOLLOWBONE("sprite_abbot_hollowbone", 2.3f),
   FOREMAN_IRONWHISKER("sprite_foreman_ironwhisker", 2.5f),
@@ -200,15 +206,37 @@ object CreatureArt {
     EnemyType.OWL_MAGUS to CreatureLook(SpriteId.OWL_MAGUS, hover = 0.35f),
     EnemyType.DREAD_BADGER to CreatureLook(SpriteId.DREAD_BADGER),
     EnemyType.INQUISITOR_VANE to CreatureLook(SpriteId.INQUISITOR_VANE),
+    // Session 34: the key-bearers no longer borrow their kin's art; Vesper, the Abbey's gatekeeper, wears its raven's mail.
+    EnemyType.THORNHIDE_WARDEN to CreatureLook(SpriteId.WARDEN_BRIAR),
+    EnemyType.GRAVEKNELL_WARDEN to CreatureLook(SpriteId.WARDEN_ABBEY),
+    EnemyType.COGSWORTH_WARDEN to CreatureLook(SpriteId.WARDEN_FOUNDRY),
+    EnemyType.BRIARMAW_WARDEN to CreatureLook(SpriteId.WARDEN_HIGHROAD),
+    EnemyType.GATEKEEPER_VESPER to CreatureLook(SpriteId.WARDEN_ABBEY),
   )
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
   private val SmelterGolem = CreatureLook(SpriteId.SMELTER_GOLEM)
 
   fun of(t: EnemyType, champion: Boolean = false): CreatureLook =
     if (champion && t.art == EnemyType.BRASS_AUTOMATON) SmelterGolem
-    else looks[t.art] ?: error("$t has no art: give it an artOf or a look") // Session28Test covers every EnemyType
+    else looks[t] ?: looks[t.art] ?: error("$t has no art: give it an artOf or a look") // Session28Test covers every EnemyType
 
-  fun of(e: Enemy): CreatureLook = of(e.type, e.isChampion)
+  /** Session 34: the Wing Warden whose look suits the Named Rares of [zone]'s creatures. */
+  fun wardenOf(zone: Zone): EnemyType? = when (zone) {
+    Zone.BRIAR_HOLLOW, Zone.ABBEY_CAUSEWAY -> EnemyType.THORNHIDE_WARDEN
+    Zone.SUNKEN_CRYPTS -> EnemyType.GRAVEKNELL_WARDEN
+    Zone.COPPERMILL_FOUNDRY -> EnemyType.COGSWORTH_WARDEN
+    Zone.KINGS_HIGHROAD -> EnemyType.BRIARMAW_WARDEN
+    else -> null
+  }
+
+  /**
+   * What [e] looks like. Session 34: a Named Rare on the Abbey Causeway or in a Shattered Crown Rift wears the Warden's
+   * look of its creatures' region. In the four quest regions that look is kept for the key-bearer itself.
+   */
+  fun of(e: Enemy): CreatureLook {
+    val elite = e.isElite && !e.type.alwaysNamed && (e.rift || e.type.zone == Zone.ABBEY_CAUSEWAY)
+    return of((if (elite) wardenOf(e.type.zone) else null) ?: e.type, e.isChampion)
+  }
 }
 
 /**

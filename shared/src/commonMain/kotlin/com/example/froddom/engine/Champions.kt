@@ -2,7 +2,7 @@ package com.example.froddom.engine
 
 import kotlin.random.Random
 
-/** Champion tiers: Magic packs (blue aura) and Named Rares (gold aura). */
+/** Champion tiers: Magic packs (blue aura) and Named Rares (golden-crimson ring, Session 34). */
 enum class MonsterRank(val displayName: String, val hpMultiplier: Float, val damageMultiplier: Float, val xpMultiplier: Float, val color: Long) {
   NORMAL("Normal", 1f, 1f, 1f, 0xFFFFFFFF),
   MAGIC("Magic", 1.7f, 1.2f, 2.2f, 0xFF6FA8FF),

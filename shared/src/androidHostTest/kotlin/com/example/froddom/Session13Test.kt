@@ -107,7 +107,7 @@ class Session13Test {
     assertEquals(MonsterRank.RARE, vesper.rank)
     assertEquals("Gatekeeper Vesper", vesper.displayName)
     assertTrue(vesper.home.dist(w.postern) < 4f)
-    assertEquals(EnemyType.ABBEY_RAT_KNIGHT, EnemyType.GATEKEEPER_VESPER.art)
+    assertEquals(EnemyType.ABBEY_RAT_KNIGHT, EnemyType.GATEKEEPER_VESPER.art)  // her kin; Session 34 gave her a look of her own
     // Everything is reachable on foot from the landing: every creature, the postern and the waystone.
     val reach = reachable(w, w.causewayArrival)
     creatures.forEach { assertTrue("${it.type} at ${it.home} is reachable", key(it.home) in reach) }

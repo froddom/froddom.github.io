@@ -109,7 +109,10 @@ enum class EnemyType(
   val isWarden: Boolean get() = wardenKey != null
   /** Always rolled as a Named Rare under its own name: the Wing Wardens and the Session 13 mini-bosses. */
   val alwaysNamed: Boolean get() = isWarden || miniBoss
-  /** Which creature's art (sprite and vector) this one wears; itself for everything but the Wardens. */
+  /**
+   * The creature this one is kin to: it attacks like it, counts as it for token quests and, unless CreatureArt gives it a
+   * look of its own (Session 34: the Wardens and Vesper), wears its sprite. Itself for most.
+   */
   val art: EnemyType get() = artOf ?: this
 }
 
@@ -247,6 +250,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   val speedMultiplier: Float get() = (if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_MOVE else 1f) * riftSpeedMul
   val cooldownMultiplier: Float get() = if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_COOLDOWN else 1f
   val isChampion: Boolean get() = rank != MonsterRank.NORMAL
+  /** Session 34: a high-threat encounter (Wing Warden, Gatekeeper Vesper, any Named Rare): it stands in a golden-crimson ring. */
+  val isElite: Boolean get() = rank == MonsterRank.RARE && !type.isBoss && !minion
   /**
    * Session 11: does this creature wear an overhead health bar? Every living Magic and Named Rare champion
    * (and Wing Warden) always does, even at full health; a plain creature once wounded. Bosses use the

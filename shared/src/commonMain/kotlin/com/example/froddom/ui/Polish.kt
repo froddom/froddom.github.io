@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.example.froddom.domain.Rarity
 import com.example.froddom.engine.Atmosphere
@@ -249,6 +250,29 @@ internal fun DrawScope.drawRuneAura(mid: Offset, h: Float, time: Float) {
   drawGlow(mid, h * (0.62f + 0.04f * pulse), RuneAzure, 0.26f + 0.12f * pulse)
   drawGlow(mid + Offset(0f, -h * 0.12f), h * (0.74f - 0.04f * pulse), RuneGold, 0.30f - 0.12f * pulse)
 }
+
+private val EliteGold = Color(0xFFFFC94A)
+private val EliteCrimson = Color(0xFFC0303A)
+
+/**
+ * Session 34: the ring a high-threat creature ([com.example.froddom.engine.Enemy.isElite]) stands in: crimson light on the
+ * ground, a crimson rim and a fine gold one inside it with four gold glints going round.
+ */
+internal fun DrawScope.drawEliteRing(c: Offset, rx: Float, u: Float, time: Float) {
+  val pulse = 0.5f + 0.5f * sin(time * 3f)
+  val out = rx * (1f + 0.04f * pulse)
+  val ry = out * RING_SQUASH
+  drawGlowOval(c, out * 1.35f, ry * 1.35f, EliteCrimson, 0.5f + 0.15f * pulse)
+  drawOval(EliteCrimson, Offset(c.x - out, c.y - ry), Size(out * 2f, ry * 2f), alpha = 0.85f, style = Stroke(u * 0.06f))
+  val inner = out - u * 0.08f
+  drawOval(EliteGold, Offset(c.x - inner, c.y - inner * RING_SQUASH), Size(inner * 2f, inner * 2f * RING_SQUASH), alpha = 0.6f + 0.3f * pulse, style = Stroke(u * 0.03f))
+  for (k in 0 until 4) {
+    val a = time * 0.9f + k * PI.toFloat() / 2f
+    drawCircle(EliteGold, u * 0.055f, c + Offset(cos(a) * out, sin(a) * ry))
+  }
+}
+
+private const val RING_SQUASH = 0.44f
 
 /** Sparks in [tint] spiralling into the middle of an ellipse [rx] by [ry]. */
 private fun DrawScope.drawIndrawnSparks(mid: Offset, rx: Float, ry: Float, u: Float, time: Float, tint: Color) {

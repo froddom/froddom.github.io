@@ -261,6 +261,12 @@ class Prop:
   # Session 32: an open fire's painted halo becomes translucent orange light (see warm_glow), and everything above this share
   # of the cell's height is treated so (the stone and iron below keep their colours).
   fire: float | None = None
+  # Session 34: mirror the cut frame so a creature faces right (feet_x is a share of the mirrored frame).
+  flip: bool = False
+  # Session 34: boxes (x0, y0, x1, y1 in cell px) whose light was painted as a fade into the page: a lamp's halo turns into warm
+  # light (see warm_glow), a puff of steam loses its pink cast and thins where the page showed through.
+  halo_box: tuple[int, int, int, int] | None = None
+  steam_box: tuple[int, int, int, int] | None = None
 
 
 # Session 27 world props and state sprites: sheet -> (columns, rows, longest side in px, magenta clean-up, cells in reading
@@ -318,6 +324,11 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   "highroad_hedges_angled": (2, 2, 160, "foliage", [
     Prop("sprite_hedge_diag_a", feet_x=0.56, feet_y=0.83, limit=160, box=(0, 0, 672, 395)), Prop("sprite_hedge_diag_b", feet_x=0.56, feet_y=0.83, limit=160, box=(672, 0, 1344, 395)),
     Prop("sprite_hedge_blight", feet_y=0.84, limit=144, box=(0, 395, 672, 756), despill="rim"), Prop("sprite_hedge_post_angled", feet_x=0.5, feet_y=0.84, limit=144, box=(672, 395, 1344, 756)),
+  ]),
+  # Session 34: the four Wing Wardens, one pose each. feet_x / feet_y = between the feet (tails, blades and the censer reach far out).
+  "wing_wardens": (2, 2, 176, "rim", [
+    Prop("sprite_warden_briar", feet_x=0.5, feet_y=0.94, limit=176), Prop("sprite_warden_abbey", feet_x=0.46, feet_y=0.95, limit=176, flip=True, halo_box=(40, 285, 170, 440)),
+    Prop("sprite_warden_foundry", feet_x=0.43, feet_y=0.94, limit=176, steam_box=(30, 0, 200, 110)), Prop("sprite_warden_highroad", feet_x=0.45, feet_y=0.94, limit=176, flip=True),
   ]),
   "smithy_anvil": (1, 1, 144, "rim", [Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
@@ -696,6 +707,20 @@ def clean_ground(cell: Image.Image, top: int) -> Image.Image:
   return out
 
 
+def clean_steam(img: Image.Image) -> Image.Image:
+  """Session 34: see Prop.steam_box. Only pixels that lean pink change, so a copper pipe in the box keeps its colour."""
+  out = img.copy()
+  px = out.load()
+  for y in range(out.height):
+    for x in range(out.width):
+      r, g, b, a = px[x, y]
+      excess = min(r, b) - g
+      if a and excess > -4:
+        v = (r + 2 * g + b) // 4
+        px[x, y] = (v, round(v * 0.98), round(v * 0.94), round(a * max(0.3, 1 - max(0, excess) / 110)))
+  return out
+
+
 def slice_props(path: Path) -> list[Frame]:
   """Session 27: cuts a world-prop sheet into its grid cells (see PROP_SHEETS); the frames share one group scale."""
   cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
@@ -714,6 +739,9 @@ def slice_props(path: Path) -> list[Frame]:
     if prop.fire is not None:
       top = round(cell.height * prop.fire)
       cell.paste(warm_glow(cell.crop((0, 0, cell.width, top))), (0, 0))
+    for region, clean_up in ((prop.halo_box, warm_glow), (prop.steam_box, clean_steam)):
+      if region:
+        cell.paste(clean_up(cell.crop(region)), region[:2])
     if prop.halo:
       cell = rebuild_halo(cell, raw.crop(box), prop.halo)
     alpha = cell.getchannel("A").tobytes()
@@ -735,6 +763,8 @@ def slice_props(path: Path) -> list[Frame]:
     if x0 < 2 or y0 < 2 or x1 > cell.width - 2 or y1 > cell.height - 2:
       raise SystemExit(f"{path.name}: {prop.name} crosses its grid cell")
     crop = clean.crop((x0 - 2, y0 - 2, x1 + 2, y1 + 2))
+    if prop.flip:
+      crop = crop.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     ay = round(crop.height * prop.feet_y, 1)
     # One group per sheet (sprite = the sheet), so shrink_group scales all its cells alike.
     frames.append(Frame(prop.name, crop.width, crop.height, round(crop.width * prop.feet_x, 1), ay, round(ay) - 2, crop, prop.limit or limit, prop.name if prop.limit else path.stem, "idle", True))

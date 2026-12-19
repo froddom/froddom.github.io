@@ -96,6 +96,8 @@ Session 32 (`Session32Test`) replaced the last geometric pillars, torches and pr
 road, called every region a Quest (only the campaign is an Act) and added **synthesized sound effects, haptics, directional screen shake and callouts** with Sound / Screen Shake switches.
 Session 33 (`Session33Test`) grew the King's Highroad's walls as hand-inked **hedgerows** (level, upright and slanting runs, stone posts at lane mouths,
 blighted briars near the corruption), put flowering bushes and blighted briars in the woods, and added a saved **Sound Volume** slider.
+Session 34 (`Session34Test`) gave the four Wing Wardens **bespoke sprites** (stoat, raven, clockwork rat, badger), dressed Gatekeeper Vesper and the Named Rares of the Causeway and
+the Rifts in them, stood every elite in a **golden-crimson ring**, and fixed the Causeway's west end losing its floor.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -109,7 +111,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 466 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 471 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -999,6 +1001,19 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Sound Volume**: `GameSettings.soundVolume` (0..1, default 0.8; set it with `withVolume`, which clamps and rounds to whole percent), `effectiveGain` (0 while muted), `audible`. `SoundEngine.apply(settings)`;
   `gain` scales the volume handed to `SoundOutput.play`, so SoundPool and WebAudio's GainNode both follow it. The slider applies while dragged and saves on release
   (`vm.setSoundVolume(v, done)`). The HUD speaker is `vm.toggleMute()`: it keeps the level, and a level of zero comes back at 80%. Haptics follow the Sound switch, not the volume.
+
+## Session 34: bespoke Wing Wardens, the elite ring (`Session34Test`)
+- **Sprites**: `raw_sprites/wing_wardens.png` (2 × 2) → `sprite_warden_{briar,abbey,foundry,highroad}` (176 px, quality 85) through `PROP_SHEETS`, since each cell is its own
+  one-pose character. New `Prop` fields: `flip` (the raven and the badger face left on the sheet; `feet_x` is measured after the flip), `halo_box` (the censer's pink halo → warm light) and
+  `steam_box` (the chimney's steam loses its pink).
+- **Who wears them** (`CreatureArt`): `looks` is asked for the type itself before its kin (`EnemyType.art`). Thornhide, Graveknell, Cogsworth and Briarmaw have one each and Gatekeeper Vesper wears the
+  Abbey's, a size smaller (×1.2, Wardens ×1.35). `CreatureArt.of(enemy)` also gives a Named Rare of the Causeway or of a Rift the Warden of its creatures' region (`wardenOf(zone)`; Causeway → Briar's). In the four
+  quest regions Named Rares keep their own art, so there only the key-bearer looks like a Warden. **Never change `artOf` for a look**: `EnemyType.art` also decides attacks and token-quest credit.
+- **Elite ring**: `Enemy.isElite` (rank RARE, not a boss or a summon) → `drawEliteRing` (`Polish.kt`): crimson light and rim, a fine gold inner ring, four circling glints. It replaces the Wardens' red disc and
+  the Named Rares' gold oval; Magic packs keep the blue one. The Seal Key glyph hangs to the right of the health bar, which used to cover it.
+- **Causeway floor**: the Session 33 hedge litter is one path over the whole screen, drawn if any visible tile was hedge ground. At the Causeway's west end the view's edge column lies in Vane's Court, so it
+  buried the floor. `World.isHedgeGround(ix, iy, view)` only counts tiles of the area in view. Regions are 0 tiles apart: any per-tile check near an edge must compare areas.
+- `window.froddom.state()` foes also give `elite`.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

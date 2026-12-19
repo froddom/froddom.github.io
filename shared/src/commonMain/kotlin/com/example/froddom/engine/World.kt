@@ -976,6 +976,16 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     else -> Zone.BRIAR_HOLLOW
   }
 
+  /**
+   * Is this tile the litter under the Highroad's hedges, seen from [view]? Session 34: only for a view of the Highroad or
+   * Vane's Court. The Causeway's west end borders the Court, and a stray tile of it there buried the Causeway's whole floor.
+   */
+  fun isHedgeGround(ix: Int, iy: Int, view: Area): Boolean {
+    val p = Vec2(ix + 0.5f, iy + 0.5f)
+    val zone = zoneAt(p)
+    return (zone == Zone.KINGS_HIGHROAD || zone == Zone.INQUISITORS_COURT) && areaAt(p) == view && !isCryptFloor(ix, iy)
+  }
+
   fun areaAt(p: Vec2): Area = when {
     p.x >= RIFT_X -> riftBox
     p.x >= CELLAR_X -> cellars[(p.y / Cellar.H).toInt().coerceIn(0, cellars.lastIndex)].area

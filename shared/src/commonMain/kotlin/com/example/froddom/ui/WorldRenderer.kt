@@ -565,14 +565,14 @@ private fun DrawScope.drawGround(world: World, cam: Camera) {
   drawRect(GrassA)
   val hems = ArrayList<Offset>(128)
   var hedged = false
+  val view = world.areaAt(cam.center)
   val sprigs = ArrayList<Offset>(256)
   for (ix in x0 until x1) for (iy in y0 until y1) {
     val h = hash(ix, iy)
     val p = Vec2(ix + 0.5f, iy + 0.5f)
     if (ix >= World.BRIAR_WIDTH.toInt()) {
       drawCryptTile(world, ix, iy, h, cam)
-      val zone = world.zoneAt(p)
-      if ((zone == Zone.KINGS_HIGHROAD || zone == Zone.INQUISITORS_COURT) && !world.isCryptFloor(ix, iy)) {
+      if (world.isHedgeGround(ix, iy, view)) {
         hedged = true
         if ((h ushr 5) % 3 == 0) {
           val at = cam.s(Vec2(ix + 0.2f + (h ushr 9) % 60 / 100f, iy + 0.3f + (h ushr 14) % 60 / 100f))
@@ -1056,29 +1056,30 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   val c = cam.s(e.pos)
   val r = e.type.radius * u
   val right = cos(e.facing) >= 0f
-  shadow(c, r * 1.25f * enemySizeMul(e))
+  val look = CreatureArt.of(e)
+  val sprite = look.sprite
+  // Session 34: an elite's shadow and ring are as wide as its stance, however small the creature whose place it takes.
+  val stance = if (e.isElite) u * sprite.heightTiles * enemySizeMul(e) * 0.3f else 0f
+  shadow(c, maxOf(r * 1.25f * enemySizeMul(e), stance))
   // Session 7 Blighted Hunt: the hunted region's creatures seep violet blight.
   if (hunted) drawOval(Color(0x559B3ACF), Offset(c.x - r * 1.5f, c.y - r * 0.6f), Size(r * 3f, r * 1.2f))
   if (e.type == EnemyType.GRIMFANG) drawCircle(Color(0x449BD14A), r * (1.8f + 0.1f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.3f))
   if (e.type == EnemyType.ABBOT_HOLLOWBONE) drawCircle(Color(0x449B5ACF), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   if (e.type == EnemyType.FOREMAN_IRONWHISKER) drawCircle(Color(0x44FF8A2A), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   if (e.type == EnemyType.INQUISITOR_VANE) drawCircle(Color(0x44FFE08A), r * (2.0f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.8f))
-  // Session 8: a Wing Warden carries its Lair Seal Key, glinting over a dark crimson aura.
-  if (e.type.isWarden) drawCircle(Color(0x44C0303A), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   val clone = e.type == EnemyType.VANE_SHADOW
   if (e.minion && !clone) drawOval(Color(0x449BD14A), Offset(c.x - r * 1.2f, c.y - r * 0.45f), Size(r * 2.4f, r * 0.9f))
   // Session 13: Vane's Shadow Clones: a translucent violet double wreathed in smoke.
   if (clone) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.4f, Color(0xFF9B3ACF), 0.55f)
   if (e.riftGuardian) drawCircle(Color(0x55C77DFF), r * (2.2f + 0.15f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.6f))
-  if (e.isChampion) {
+  if (e.isElite) drawEliteRing(c, maxOf(r * 1.5f, stance * 1.2f), u, e.animTime)
+  else if (e.isChampion) {
     val aura = Color(e.rank.color)
     val pulse = 1f + 0.08f * sin(e.animTime * 5f)
     drawOval(aura.copy(alpha = 0.28f), Offset(c.x - r * 1.6f * pulse, c.y - r * 0.7f * pulse), Size(r * 3.2f * pulse, r * 1.4f * pulse))
     drawOval(aura, Offset(c.x - r * 1.6f * pulse, c.y - r * 0.7f * pulse), Size(r * 3.2f * pulse, r * 1.4f * pulse), style = Stroke(u * 0.05f))
     drawCircle(aura.copy(alpha = 0.16f), r * 1.7f, c + Offset(0f, -r * 0.7f))
   }
-  val look = CreatureArt.of(e)
-  val sprite = look.sprite
   // Dormant gargoyles and automata hold still as statues: no breathing until something wakes them.
   val dormant = (e.type == EnemyType.STONE_GARGOYLE || e.type == EnemyType.BRASS_AUTOMATON) && e.state == AiState.IDLE
   val motion = SpriteMotion(
@@ -1095,9 +1096,10 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
     drawGlowOval(c + Offset(0f, -h * 0.5f), h * 0.45f, h * 0.6f, Color(0xFF1E1208), 0.85f)
   }
   if (clone) drawOval(Color(0x449B3ACF), Offset(c.x - r * 1.1f, c.y - u * sprite.heightTiles * sizeMul), Size(r * 2.2f, u * sprite.heightTiles * sizeMul))
+  // Session 8: a Wing Warden carries its Lair Seal Key.
   if (e.type.isWarden) {
     val key = e.type.wardenKey!!
-    val kp = c + Offset(u * 0.55f, -u * sprite.heightTiles * sizeMul + sin(e.animTime * 3f) * u * 0.06f)
+    val kp = c + Offset(u * 0.95f, -u * (sprite.heightTiles * sizeMul - 0.2f) + sin(e.animTime * 3f) * u * 0.06f)
     drawSealKeyGlyph(kp, u * 0.22f, key)
   }
   val top = u * (sprite.heightTiles * sizeMul + look.hover)
@@ -1122,7 +1124,8 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
 /** Session 11: the creature's size multiplier and the screen height (px) of its drawn top above its feet. */
 private fun enemySizeMul(e: Enemy): Float = when {
   e.riftGuardian -> 1.25f
-  e.type.alwaysNamed -> 1.35f
+  e.type.isWarden -> 1.35f
+  e.type.alwaysNamed -> 1.2f // Session 34: Vesper, in the Abbey Warden's mail, stands a size below Graveknell
   e.type == EnemyType.VANE_SHADOW -> 0.9f
   e.minion -> 0.85f
   e.rank == MonsterRank.RARE -> 1.18f
