@@ -309,6 +309,16 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_pillar_abbey", feet_y=0.91, limit=160), Prop("sprite_pillar_ruined", feet_y=0.85, limit=144),
     Prop("sprite_brazier", feet_y=0.87, limit=128, despill="rim", fire=0.5), Prop("sprite_pillar_foundry", feet_y=0.88, limit=160),
   ]),
+  # Session 33: the Highroad's hedgerows. feet_y = the foot of the front face (for the angled ones, at the middle of its slanting
+  # base line). Both angled stretches rise to the right; the renderer mirrors them for the other way.
+  "highroad_hedges": (2, 2, 160, "foliage", [
+    Prop("sprite_hedge_h", feet_y=0.97, limit=160), Prop("sprite_hedge_v", feet_y=0.98, limit=160, box=(700, 0, 1344, 420)),
+    Prop("sprite_hedge_bush", feet_y=0.93, limit=144), Prop("sprite_hedge_post", feet_y=0.97, limit=144, box=(700, 420, 1344, 756)),
+  ]),
+  "highroad_hedges_angled": (2, 2, 160, "foliage", [
+    Prop("sprite_hedge_diag_a", feet_x=0.56, feet_y=0.83, limit=160, box=(0, 0, 672, 395)), Prop("sprite_hedge_diag_b", feet_x=0.56, feet_y=0.83, limit=160, box=(672, 0, 1344, 395)),
+    Prop("sprite_hedge_blight", feet_y=0.84, limit=144, box=(0, 395, 672, 756), despill="rim"), Prop("sprite_hedge_post_angled", feet_x=0.5, feet_y=0.84, limit=144, box=(672, 395, 1344, 756)),
+  ]),
   "smithy_anvil": (1, 1, 144, "rim", [Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }

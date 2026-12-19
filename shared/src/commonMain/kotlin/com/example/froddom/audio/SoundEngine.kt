@@ -1,5 +1,6 @@
 package com.example.froddom.audio
 
+import com.example.froddom.domain.GameSettings
 import com.example.froddom.engine.Haptic
 import com.example.froddom.engine.SoundCue
 import kotlin.random.Random
@@ -40,6 +41,18 @@ class SoundEngine(private val out: SoundOutput = SilentOutput, private val now: 
       if (on) out.wake() else out.silence()
     }
 
+  /** Session 33: the player's volume, 0..1. Both platforms' playback (SoundPool's volume, WebAudio's gain) is scaled by [gain]. */
+  var volume: Float = GameSettings.DEFAULT_VOLUME
+    set(v) { field = GameSettings.clampVolume(v) }
+  /** What every cue's own volume is multiplied by: 0 while muted. */
+  val gain: Float get() = if (enabled) volume else 0f
+
+  /** Takes on the player's [s]ettings. */
+  fun apply(s: GameSettings) {
+    volume = s.soundVolume
+    enabled = s.sound
+  }
+
   private val last = FloatArray(SoundCue.entries.size) { -100f }
   private val random = Random(32)
   /** How many sounds have actually been started (for tests and the web's read-only state hook). */
@@ -55,7 +68,8 @@ class SoundEngine(private val out: SoundOutput = SilentOutput, private val now: 
     if (t - last[cue.ordinal] < cue.gap) return false
     last[cue.ordinal] = t
     val rate = if (cue in VARIED) 0.94f + random.nextFloat() * 0.12f else 1f
-    out.play(cue, cue.volume, rate)
+    // At volume zero only the haptics are left.
+    if (gain > 0f) out.play(cue, cue.volume * gain, rate)
     cue.haptic?.let(out::buzz)
     started++
     lastCue = cue

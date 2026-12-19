@@ -256,14 +256,14 @@ class Session32Test {
       vm.setSound(false)
       vm.setScreenShake(false)
       assertFalse(sound.enabled)
-      assertEquals("sfx:off,shake:off", store.map[GameSettings.KEY])
+      assertEquals("sfx:off,shake:off,vol:80", store.map[GameSettings.KEY])
       // The next launch.
       val again = SoundEngine(Recorder())
       val vm2 = GameViewModel(HeroRepository(store), again)
       assertFalse(vm2.settings.sound || vm2.settings.screenShake || again.enabled)
       vm2.setSound(true)
       assertTrue(again.enabled)
-      assertEquals("sfx:on,shake:off", store.map[GameSettings.KEY])
+      assertEquals("sfx:on,shake:off,vol:80", store.map[GameSettings.KEY])
     } finally {
       Dispatchers.resetMain()
     }

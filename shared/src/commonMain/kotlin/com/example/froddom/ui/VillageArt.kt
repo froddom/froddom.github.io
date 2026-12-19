@@ -38,8 +38,12 @@ internal fun DrawScope.drawTree(o: Obstacle, c: Offset, u: Float, time: Float, a
   drawSprite(treeSprite(o), SpriteFrame(SpritePose.IDLE, facingRight = !mirrored(o), tiltDeg = sway), c, u, h, alpha = alpha)
 }
 
-internal fun DrawScope.drawBush(o: Obstacle, c: Offset, u: Float) =
-  drawProp(SpriteId.BUSH_BERRY, c, u, u * o.radius * 1.5f, sizeMul = o.radius * 1.75f, mirror = mirrored(o))
+/** A woodland bush: in berry, or (Session 33, two in five) a round flowering one. */
+internal fun DrawScope.drawBush(o: Obstacle, c: Offset, u: Float) {
+  val flowering = ((o.pos.x * 5.1f + o.pos.y * 11.3f).toInt() * 31 ushr 2) % 5 < 2
+  if (flowering) drawProp(SpriteId.HEDGE_BUSH, c, u, u * o.radius * 1.4f, sizeMul = o.radius / 0.56f, mirror = mirrored(o))
+  else drawProp(SpriteId.BUSH_BERRY, c, u, u * o.radius * 1.5f, sizeMul = o.radius * 1.75f, mirror = mirrored(o))
+}
 
 /** Lazy puffs of chimney smoke rising from [at]. */
 private fun DrawScope.drawSmoke(at: Offset, u: Float, time: Float, seed: Float, alpha: Float) {

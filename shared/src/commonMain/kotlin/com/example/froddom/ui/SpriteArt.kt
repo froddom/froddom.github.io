@@ -119,6 +119,15 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   PILLAR_RUINED("sprite_pillar_ruined", 1.85f, single = true),
   PILLAR_FOUNDRY("sprite_pillar_foundry", 2.55f, single = true),
   BRAZIER("sprite_brazier", 1.3f, single = true),
+  // Session 33: the hedgerows (HedgePart), all at one scale of about 60 sheet px a tile; the round bush is drawn finer.
+  HEDGE_H("sprite_hedge_h", 1.2f, single = true),
+  HEDGE_V("sprite_hedge_v", 2.05f, single = true),
+  HEDGE_DIAG_A("sprite_hedge_diag_a", 1.52f, single = true),
+  HEDGE_DIAG_B("sprite_hedge_diag_b", 1.7f, single = true),
+  HEDGE_BUSH("sprite_hedge_bush", 1.27f, single = true),
+  HEDGE_BLIGHT("sprite_hedge_blight", 1.23f, single = true),
+  HEDGE_POST("sprite_hedge_post", 1.34f, single = true),
+  HEDGE_POST_ANGLED("sprite_hedge_post_angled", 1.46f, single = true),
   // Session 31: the palisade (heights: PalisadePart).
   PALISADE_H("sprite_palisade_h", 1.55f, single = true),
   PALISADE_V("sprite_palisade_v", 2.45f, single = true),

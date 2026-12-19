@@ -176,7 +176,7 @@ class GameViewModel(
   var heroVersion by mutableLongStateOf(0L)
     private set
 
-  /** Session 32: the Sound (SFX) and Screen Shake switches, shared by every hero and saved the moment they change. */
+  /** Session 32: the Sound (SFX) and Screen Shake switches (Session 33: and the Sound Volume), shared by every hero and saved the moment they change. */
   var settings by mutableStateOf(GameSettings())
     private set
 
@@ -184,13 +184,31 @@ class GameViewModel(
     applySettings(settings.copy(sound = on))
     if (on) sound.play(com.example.froddom.engine.SoundCue.COIN) // so the switch is heard to work
   }
+  /** Session 33: the HUD's speaker button. */
+  fun toggleMute() {
+    applySettings(settings.toggleMute())
+    sound.play(com.example.froddom.engine.SoundCue.COIN)
+  }
+  /** Session 33: the volume slider: heard at once while dragging, saved (and sampled) once it is let go ([done]). */
+  fun setSoundVolume(v: Float, done: Boolean = true) {
+    settings = settings.withVolume(v)
+    sound.apply(settings)
+    if (!done) return
+    saveSettings()
+    sound.play(com.example.froddom.engine.SoundCue.COIN)
+  }
   fun setScreenShake(on: Boolean) = applySettings(settings.copy(screenShake = on))
 
   private fun applySettings(next: GameSettings) {
     if (next == settings) return
     settings = next
-    sound.enabled = next.sound
-    viewModelScope.launch { repo.saveSettings(next) }
+    sound.apply(next)
+    saveSettings()
+  }
+
+  private fun saveSettings() {
+    val now = settings
+    viewModelScope.launch { repo.saveSettings(now) }
   }
 
   override fun onCleared() = sound.release()
@@ -237,7 +255,7 @@ class GameViewModel(
     viewModelScope.launch {
       val snap = repo.load()
       settings = snap.settings
-      sound.enabled = snap.settings.sound
+      sound.apply(snap.settings)
       _state.update { it.copy(screen = if (it.screen == Screen.LOADING) Screen.TITLE else it.screen, slots = snap.slots, stash = snap.stash) }
     }
   }

@@ -995,6 +995,16 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Inside the palisade, counting the gateways (the safe zone). */
   fun inHubYard(p: Vec2) = p.x in (hub.left - 0.8f)..(hub.right + 0.8f) && p.y in (hub.top - 0.8f)..(hub.bottom + 0.8f)
 
+  /** Session 33: the hedgerows drawn along the Highroad's and the Court's walls (laid when first seen: they follow the hero's map, which never changes). */
+  val hedgerows: Hedgerows by lazy { Hedgerows(this) }
+
+  /** Does the hedge clump or briar [o] weep violet sap: Grimfang's and Thornhide's thorns mostly, the Highroad's near its corruption, few elsewhere. */
+  fun blighted(o: Obstacle): Boolean = when {
+    o.kind == ObstacleKind.THORNS -> o.variant != 1
+    o.pos.x >= HIGHROAD_X -> hedgerows.bushAt(o.pos) == HedgePart.BLIGHT
+    else -> o.pos.dist(bossArena) < BLIGHT_CREEP || o.pos.dist(wardenHollow) < BLIGHT_CREEP
+  }
+
   /** Is tile ([ix], [iy]) solid rock / hedge (or a sealed lair gate)? In the overworld, only the dense thickets are (Session 30). */
   fun isSolidTile(ix: Int, iy: Int): Boolean {
     if (iy < 0 || iy >= height.toInt() || ix < 0 || ix >= width.toInt()) return true
@@ -1184,7 +1194,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     val woods = Area(25f, 3f, BRIAR_WIDTH - 3f, height - 3f)
     return listOf(
       wildRecipe(
-        Zone.BRIAR_HOLLOW, listOf(ObstacleKind.ROCK, ObstacleKind.BUSH, ObstacleKind.TREE, ObstacleKind.RUBBLE), clusters = 20, breakables = 26,
+        Zone.BRIAR_HOLLOW, listOf(ObstacleKind.ROCK, ObstacleKind.BUSH, ObstacleKind.TREE, ObstacleKind.RUBBLE, ObstacleKind.HEDGE), clusters = 23, breakables = 26,
         entrance = Vec2(hub.right, 20f), spurs = paths + listOf(listOf(Vec2(22f, 20f), Vec2(26f, 20f))), woods = List(5) { woods },
       ),
       wildRecipe(
@@ -1571,6 +1581,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     /** Session 4: the Coppermill Foundry, King's Blighted Highroad, and their two Boss Lairs. */
     const val FOUNDRY_X = 296f
     const val FOUNDRY_W = REGION_W
+    /** Session 33: hedge clumps this near Grimfang's ring or Thornhide's hollow are blighted. */
+    const val BLIGHT_CREEP = 16f
     const val HIGHROAD_X = 400f
     const val HIGHROAD_W = REGION_W
     const val WORKS_X = 504f

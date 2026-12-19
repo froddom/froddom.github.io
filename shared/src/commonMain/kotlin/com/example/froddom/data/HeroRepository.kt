@@ -46,7 +46,7 @@ class HeroRepository(private val store: SaveStore) {
     store.write(changes)
   }
 
-  /** Session 32: the Sound and Screen Shake switches. */
+  /** Session 32: the Sound and Screen Shake switches and the Sound Volume. */
   suspend fun saveSettings(settings: GameSettings) {
     store.write(mapOf(GameSettings.KEY to settings.encode()))
   }

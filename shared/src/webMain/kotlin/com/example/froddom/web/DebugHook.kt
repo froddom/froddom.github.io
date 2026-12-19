@@ -25,7 +25,7 @@ private fun snapshot(vm: GameViewModel): String {
   val parts = mutableListOf(
     "\"screen\":${quote(st.screen.name)}", "\"modal\":${quote(st.modal.name)}", "\"paused\":${st.paused}",
     "\"desktopControls\":${vm.desktopControls}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}", "\"slots\":[${st.slots.joinToString(",") { h -> h?.profile?.name?.let(::quote) ?: "null" }}]",
-    "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake}}",
+    "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake},\"volume\":${vm.settings.volumePercent}}",
     "\"audio\":{\"context\":${quote(com.example.froddom.audio.PlatformSoundOutput.contextState())},\"started\":${vm.sound.started},\"last\":${vm.sound.lastCue?.name?.let(::quote) ?: "null"}}",
     "\"toasts\":[${st.toasts.joinToString(",") { quote(it.text) }}]",
   )

@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.example.froddom.engine.Atmosphere
 import com.example.froddom.engine.Breakable
 import com.example.froddom.engine.BreakableKind
+import com.example.froddom.engine.HedgePart
+import com.example.froddom.engine.HedgePiece
 import com.example.froddom.engine.Obstacle
 import com.example.froddom.engine.ObstacleKind
 import com.example.froddom.engine.ShrineKind
@@ -56,7 +58,7 @@ internal fun DrawScope.drawBreakable(b: Breakable, c: Offset, u: Float, time: Fl
   }
 }
 
-/** The creeping rot of the Highroad and Grimfang's thorns: a berry bush gone dark and violet. */
+/** The Blight Totem's stone, gone dark and violet. */
 private val BlightTint = ColorFilter.tint(Color(0xFF8F6C9E), BlendMode.Modulate)
 /** Rust and furnace soot over plain rubble, for the Coppermill's scrap. */
 private val RustTint = ColorFilter.tint(Color(0xFFD69A6E), BlendMode.Modulate)
@@ -77,12 +79,52 @@ internal fun DrawScope.drawStandingStone(o: Obstacle, c: Offset, u: Float, alpha
   drawProp(id, c, u, u * 0.82f * size, sizeMul = size, mirror = (o.pos.x * 3f).toInt() % 2 == 1, alpha = alpha)
 }
 
-/** A blighted briar: thorn rings, hedge clumps. */
-internal fun DrawScope.drawBlightedBriar(o: Obstacle, c: Offset, u: Float) {
-  shadow(c, o.radius * u * 1.3f)
-  val big = o.radius * 1.75f
-  drawSprite(SpriteId.BUSH_BERRY, if (((o.pos.x + o.pos.y) * 5f).toInt() % 2 == 0) Still else Mirrored, c + Offset(0f, o.radius * u * 0.25f), u, big, colorFilter = BlightTint)
+/** Session 33: a loose round hedge clump: in flower, or a thorny tangle weeping violet sap where the land is [blighted]. */
+internal fun DrawScope.drawHedgeClump(o: Obstacle, c: Offset, u: Float, time: Float, blighted: Boolean) {
+  val mirror = ((o.pos.x + o.pos.y) * 5f).toInt() % 2 == 0
+  shadow(c, o.radius * u * 1.45f)
+  val feet = c + Offset(0f, o.radius * u * 0.3f)
+  // The clump's width follows its body: the bush is about as wide as it is tall, the briar nearly twice.
+  if (blighted) drawBlight(feet, u, time, mirror, o.radius / 0.66f, o.pos.x) else drawSprite(SpriteId.HEDGE_BUSH, if (mirror) Mirrored else Still, feet, u, o.radius / 0.52f)
 }
+
+/** A blighted briar, its sap breathing a faint violet light. */
+private fun DrawScope.drawBlight(feet: Offset, u: Float, time: Float, mirror: Boolean, size: Float, seed: Float, colorFilter: ColorFilter? = null) {
+  drawSprite(SpriteId.HEDGE_BLIGHT, if (mirror) Mirrored else Still, feet, u, size, colorFilter = colorFilter)
+  drawGlowOval(feet + Offset(0f, -u * 0.42f * size), u * 0.95f * size, u * 0.45f * size, Violet, 0.13f + 0.07f * sin(time * 1.7f + seed))
+}
+
+/** The thicket behind the hedgerows, in their shade. */
+private val DeepShade = ColorFilter.tint(Color(0xFF8C9C86), BlendMode.Modulate)
+
+/** Session 33: one piece of the Highroad's hedgerows. A hedge the [hero] stands behind thins out. */
+internal fun DrawScope.drawHedge(p: HedgePiece, c: Offset, u: Float, time: Float, hero: Vec2?) {
+  val frame = if (p.mirror) Mirrored else Still
+  if (p.deep) {
+    if (p.part == HedgePart.BLIGHT) drawBlight(c, u, time, p.mirror, 0.9f, p.feet.x, DeepShade)
+    else drawSprite(SpriteId.HEDGE_BUSH, frame, c, u, 1.05f, colorFilter = DeepShade)
+    return
+  }
+  val hides = hero != null && p.part != HedgePart.COLUMN && hero.y < p.feet.y - 0.2f && hero.y > p.feet.y - 1.35f && abs(hero.x - p.feet.x) < 1.2f
+  val alpha = if (hides) 0.6f else 1f
+  when (p.part) {
+    HedgePart.COLUMN -> drawGlowOval(c + Offset(0f, -u * 0.7f), u * 0.75f, u * 1.1f, HedgeShade, 0.4f)
+    HedgePart.BUSH, HedgePart.BLIGHT -> shadow(c, u * 0.8f, u * 0.3f)
+    else -> drawGlowOval(c + Offset(0f, -u * 0.08f), u * 1.5f, u * 0.42f, HedgeShade, 0.5f)
+  }
+  when (p.part) {
+    HedgePart.ROW -> drawSprite(SpriteId.HEDGE_H, frame, c, u, alpha = alpha)
+    HedgePart.COLUMN -> drawSprite(SpriteId.HEDGE_V, frame, c, u)
+    HedgePart.SLANT_A -> drawSprite(SpriteId.HEDGE_DIAG_A, frame, c, u, alpha = alpha)
+    HedgePart.SLANT_B -> drawSprite(SpriteId.HEDGE_DIAG_B, frame, c, u, alpha = alpha)
+    HedgePart.BUSH -> drawSprite(SpriteId.HEDGE_BUSH, frame, c, u, 1.08f, alpha = alpha)
+    HedgePart.BLIGHT -> drawBlight(c, u, time, p.mirror, 1f, p.feet.x)
+    HedgePart.POST -> drawSprite(SpriteId.HEDGE_POST, frame, c, u, alpha = alpha)
+    HedgePart.POST_SLANT -> drawSprite(SpriteId.HEDGE_POST_ANGLED, frame, c, u, alpha = alpha)
+  }
+}
+
+private val HedgeShade = Color(0xFF10180C)
 
 /** A heap of rusted scrap. */
 internal fun DrawScope.drawCogHeap(c: Offset, u: Float, radius: Float, variant: Int) {
@@ -209,7 +251,7 @@ internal fun DrawScope.drawBlightTotem(c: Offset, u: Float, time: Float, awake: 
   val jitter = Offset(if (awake) sin(time * 41f) * u * 0.03f else 0f, 0f)
   drawSprite(SpriteId.RIFT_STONE_DORMANT, Mirrored, c + jitter, u, 0.82f, colorFilter = BlightTint)
   drawSprite(SpriteId.RIFT_STONE_ACTIVE, Mirrored, c + jitter, u, 0.82f, alpha = (if (awake) 0.55f else 0.25f) + 0.25f * pulse)
-  for (side in listOf(-1f, 1f)) drawSprite(SpriteId.BUSH_BERRY, if (side < 0f) Still else Mirrored, c + Offset(side * u * 0.62f, u * 0.2f), u, 0.62f, colorFilter = BlightTint)
+  for (side in listOf(-1f, 1f)) drawBlight(c + Offset(side * u * 0.7f, u * 0.2f), u, time, side > 0f, 0.6f, side)
   drawGlow(c + Offset(0f, -u), u * (1.3f + 0.2f * pulse), Violet, if (awake) 0.45f else 0.22f)
 }
 

@@ -24,8 +24,6 @@ private val BrassDark = Color(0xFF8A6224)
 private val Iron = Color(0xFF55545A)
 private val Ember = Color(0xFFFF8A2A)
 private val Blighted = Color(0xFF6A4A7A)
-private val HedgeGreen = Color(0xFF2E4A26)
-private val HedgeDark = Color(0xFF1E3318)
 
 // ---------------------------------------------------------------- creatures
 

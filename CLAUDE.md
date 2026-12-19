@@ -94,6 +94,8 @@ Session 31 (`Session31Test`) walled Oakhaven Watch with a hand-inked **timber pa
 and pushed the woods back so no crown reaches the walls.
 Session 32 (`Session32Test`) replaced the last geometric pillars, torches and props with hand-inked ones, laid waystone steps only where they reach a
 road, called every region a Quest (only the campaign is an Act) and added **synthesized sound effects, haptics, directional screen shake and callouts** with Sound / Screen Shake switches.
+Session 33 (`Session33Test`) grew the King's Highroad's walls as hand-inked **hedgerows** (level, upright and slanting runs, stone posts at lane mouths,
+blighted briars near the corruption), put flowering bushes and blighted briars in the woods, and added a saved **Sound Volume** slider.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -107,7 +109,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 454 of them)
+  `shared/src/androidHostTest/kotlin`, 466 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -966,7 +968,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Props**: `raw_sprites/pillars_and_braziers.png` → `sprite_pillar_{abbey,ruined,foundry}`, `sprite_brazier` (`Prop.fire` warms the flames' share of a cell).
   `pillarSprite(o)` (`PropArt.kt`) picks by kind and a position hash: BRASS_PILLAR = foundry, PILLAR ⅓ and BROKEN_COLUMN ⅔ ruined. Also re-mapped: ROCK and
   COG_HEAP → rubble (rust tint), FURNACE → the smithy's, THORNS / HEDGE → dark berry bushes, the Highroad gate → the sluice-gate between two columns, Blight Totem →
-  tinted Rift Stone, looted chest → the open stash chest in grey. `ObstacleKind.TENT` is gone. Still drawn in code: terrain tiles (the Highroad's hedge walls too),
+  tinted Rift Stone, looted chest → the open stash chest in grey. `ObstacleKind.TENT` is gone. Still drawn in code: terrain tiles (the Highroad's hedge walls became sprites in Session 33),
   slag pools, lair barriers, effects, and the not-yet-loaded stand-ins for NPCs.
 - **Braziers**: `World.torches` are still wall tiles; the brazier stands at `brazierFeet(t)`, y-sorted, not solid, never within 1.9 tiles of a fixed NPC. Town lantern
   posts (`ObstacleKind.LANTERN`) are braziers too. Rifts generate neither pillars nor torches.
@@ -977,12 +979,26 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   pitch, `audio/SfxSynth` renders every cue (pure, seeded, 22 050 Hz). `expect class PlatformSoundOutput`: Android SoundPool over WAVs in `cacheDir/sfx` + Vibrator
   (`SoundCue.haptic`); web (one actual in `webMain` for both builds) WebAudio, whose AudioContext is created only inside a real user gesture and never while muted. The default
   `SoundEngine()` is silent (tests). New sound = a `SoundCue` + a branch in `SfxSynth.render` + a `cue(...)` call.
-- **Settings** (`domain/GameSettings`, store key `settings` = `sfx:on,shake:on`): per device, not per hero, not in Export Saves. Pause menu switches and the HUD's speaker
+- **Settings** (`domain/GameSettings`, store key `settings` = `sfx:on,shake:on,vol:80`): per device, not per hero, not in Export Saves. Pause menu switches and the HUD's speaker
   button under the purse. Haptics follow the Sound switch.
 - **Shake** (`ScreenShake.current(enabled, …)`): kicks along the blow (`FloatingText.angle`), away from a slam, up on a level-up; ≤ `MAX_TILES` 0.16; exactly `Vec2.ZERO` when off.
 - **Callouts**: `FloatingText` owns its arc, fade and pop (`pos` / `alpha` / `scale`, from `origin` and `age`). Lanes: CRIT! above the damage number, +XP below it, LEVEL UP!
   over the hero. CRIT! and DODGE are throttled (`CALLOUT_GAP`).
 - `window.froddom.state()` also gives `settings`, `audio` (context, started, last), `floats` and `shakeOffset`.
+
+## Session 33: hedgerows on the King's Highroad, Sound Volume (`Session33Test`)
+- **Sprites**: `raw_sprites/highroad_hedges.png` and `highroad_hedges_angled.png` → `sprite_hedge_{h,v,diag_a,diag_b}` (160 px) and `sprite_hedge_{bush,blight,post,post_angled}`
+  (144 px). Both slanting pieces rise to the right on the sheet; the renderer mirrors them. The cells need `Prop.box` (art crosses the sheet's middle line).
+- **`engine/Hedgerow.kt`** (`World.hedgerows`, lazy, drawing only: the tiles alone stop bodies). `Hedgerows` traces the outline of the floor in the Highroad and Vane's Court,
+  straightens it (Douglas–Peucker, `TOLERANCE` 0.66; `runs` have the floor on their right) and plants each `Run` by slope: ROW (level), SLANT_A / B, COLUMN (upright).
+  Corners get a BUSH; hedges that jut out beside the main road, the exit stairs, Vane's door or in his Court end in a POST / POST_SLANT. `bushAt` makes half of the bushes BLIGHT near the Warden,
+  event and lair sites (`nearCorruption`), one in ten elsewhere. `HedgePiece.sort`, not its feet, is its row: a hedge with open ground in front sorts behind all who stand there.
+  `deep` pieces are shaded bushes in the thicket behind.
+- **Ground**: `drawGround` fills everything outside the straightened outline with dark litter as one even-odd path (no per-tile circles); tile corners beyond it are grass.
+- **Clumps**: `ObstacleKind.HEDGE` / `THORNS` → `drawHedgeClump` (bush or briar by `World.blighted(o)`); HEDGE also grows in Briar Hollow's clearings, and two in five `BUSH`es are the flowering one.
+- **Sound Volume**: `GameSettings.soundVolume` (0..1, default 0.8; set it with `withVolume`, which clamps and rounds to whole percent), `effectiveGain` (0 while muted), `audible`. `SoundEngine.apply(settings)`;
+  `gain` scales the volume handed to `SoundOutput.play`, so SoundPool and WebAudio's GainNode both follow it. The slider applies while dragged and saves on release
+  (`vm.setSoundVolume(v, done)`). The HUD speaker is `vm.toggleMute()`: it keeps the level, and a level of zero comes back at 80%. Haptics follow the Sound switch, not the volume.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

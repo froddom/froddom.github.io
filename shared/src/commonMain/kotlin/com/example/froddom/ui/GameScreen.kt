@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,12 +152,12 @@ fun GameScreen(vm: GameViewModel) {
           Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.TopCenter) {
             CenterTracker(hud, Modifier.hud("tracker"), compact = true)
           }
-          TopRightButtons(hud, vm.settings.sound, onMute = { vm.setSound(!vm.settings.sound) }, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = true)
+          TopRightButtons(hud, vm.settings.audible, onMute = vm::toggleMute, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = true)
         }
       } else {
         HeroPanel(hud, Modifier.align(Alignment.TopStart).hud("hero"))
         CenterTracker(hud, Modifier.align(Alignment.TopCenter).hud("tracker"))
-        TopRightButtons(hud, vm.settings.sound, onMute = { vm.setSound(!vm.settings.sound) }, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
+        TopRightButtons(hud, vm.settings.audible, onMute = vm::toggleMute, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
       }
       Minimap(
         vm, Modifier.align(Alignment.TopEnd).padding(top = if (compact) 84.dp else 52.dp).hud("minimap")
@@ -190,7 +191,7 @@ fun GameScreen(vm: GameViewModel) {
       Modal.LOOT_FILTER -> LootFilterDialog(vm)
       Modal.NONE -> Unit
     }
-    if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onResume = vm::resume, onExit = vm::exitToTitle)
+    if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onVolume = vm::setSoundVolume, onResume = vm::resume, onExit = vm::exitToTitle)
   }
 }
 
@@ -690,7 +691,7 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 
 @Composable
 private fun PauseOverlay(
-  exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+  exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit, onResume: () -> Unit, onExit: () -> Unit,
 ) {
   BoxWithConstraints(
     Modifier.fillMaxSize().background(Color(0xAA000000)).pointerInput(Unit) { /* swallow touches */ awaitPointerEventScope { while (true) awaitPointerEvent() } },
@@ -709,6 +710,7 @@ private fun PauseOverlay(
         SettingToggle("Sound (SFX)", settings.sound, onSound)
         SettingToggle("Screen Shake", settings.screenShake, onShake)
       }
+      VolumeSlider(settings, onVolume)
       ParchmentButton("Save & Return to Title", onExit)
       if (exitArmed) {
         Text(
@@ -717,6 +719,57 @@ private fun PauseOverlay(
         )
       }
     }
+  }
+}
+
+/** Session 33: the Sound Volume, 0–100%: tap or drag anywhere along the groove. Greyed while muted, but still settable. */
+@Composable
+private fun VolumeSlider(settings: GameSettings, onVolume: (Float, Boolean) -> Unit) {
+  val shape = RoundedCornerShape(10.dp)
+  val change by rememberUpdatedState(onVolume)
+  Row(
+    Modifier.width(330.dp).clip(shape).background(Palette.ParchmentDark).border(2.dp, Palette.Ink, shape).padding(horizontal = 10.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      "Sound Volume", color = Palette.Ink, fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp,
+      maxLines = 1, softWrap = false,
+    )
+    val level = settings.volumePercent / 100f
+    Canvas(
+      Modifier.weight(1f).height(34.dp).pointerInput(Unit) {
+        val knob = 9.dp.toPx()
+        fun at(x: Float) = ((x - knob) / (size.width - 2 * knob)).coerceIn(0f, 1f)
+        awaitEachGesture {
+          val down = awaitFirstDown()
+          down.consume()
+          var v = at(down.position.x)
+          change(v, false)
+          while (true) {
+            val p = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            p.consume()
+            if (!p.pressed) break
+            v = at(p.position.x)
+            change(v, false)
+          }
+          change(v, true)
+        }
+      },
+    ) {
+      val knob = 9.dp.toPx()
+      val y = size.height / 2f
+      val x = knob + (size.width - 2 * knob) * level
+      val end = Offset(size.width - knob, y)
+      drawLine(Palette.Ink, Offset(knob, y), end, 10.dp.toPx(), StrokeCap.Round)
+      drawLine(Color(0xFF6A5A48), Offset(knob, y), end, 6.dp.toPx(), StrokeCap.Round)
+      if (level > 0f) drawLine(if (settings.sound) Palette.Gold else Color(0xFF9A8C74), Offset(knob, y), Offset(x, y), 6.dp.toPx(), StrokeCap.Round)
+      drawCircle(Palette.Ink, knob, Offset(x, y))
+      drawCircle(if (settings.sound) Palette.Gold else Color(0xFFB5A88E), knob - 2.dp.toPx(), Offset(x, y))
+    }
+    Text(
+      "${settings.volumePercent}%", color = Palette.Ink, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
+      textAlign = TextAlign.End, modifier = Modifier.width(38.dp),
+    )
   }
 }
 

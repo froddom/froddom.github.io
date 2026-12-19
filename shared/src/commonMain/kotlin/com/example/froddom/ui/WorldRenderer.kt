@@ -9,8 +9,10 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -284,7 +286,11 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   val bodies = ArrayList<Pair<Float, DrawScope.() -> Unit>>(128)
   // Session 29: the obstacle grid hands over only the trunks and stones on screen, however large the region.
   g.world.grid.forNear(cam.center.x, cam.center.y, cam.width / u / 2f + 4f, cam.height / u / 2f + 4f) { o ->
-    if (cam.visible(o.pos, 4f)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos) }
+    if (cam.visible(o.pos, 4f)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos, (o.kind == ObstacleKind.HEDGE || o.kind == ObstacleKind.THORNS) && g.world.blighted(o)) }
+  }
+  // Session 33: the hedgerows along the King's Highroad and round Vane's Court.
+  if (g.zone == Zone.KINGS_HIGHROAD || g.zone == Zone.INQUISITORS_COURT) {
+    for (p in g.world.hedgerows.pieces) if (cam.visible(p.feet, 2.5f)) bodies += p.sort to { drawHedge(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
   }
   // Session 32: the braziers along the walls.
   if (inCrypt) for (t in g.world.torches) if (cam.visible(t)) g.world.brazierFeet(t).let { at -> bodies += at.y to { drawBrazier(cam.s(at), u, g.time, t.x) } }
@@ -558,11 +564,21 @@ private fun DrawScope.drawGround(world: World, cam: Camera) {
   val y1 = ceil(cam.center.y + halfH).toInt().coerceAtMost(world.height.toInt())
   drawRect(GrassA)
   val hems = ArrayList<Offset>(128)
+  var hedged = false
+  val sprigs = ArrayList<Offset>(256)
   for (ix in x0 until x1) for (iy in y0 until y1) {
     val h = hash(ix, iy)
     val p = Vec2(ix + 0.5f, iy + 0.5f)
     if (ix >= World.BRIAR_WIDTH.toInt()) {
       drawCryptTile(world, ix, iy, h, cam)
+      val zone = world.zoneAt(p)
+      if ((zone == Zone.KINGS_HIGHROAD || zone == Zone.INQUISITORS_COURT) && !world.isCryptFloor(ix, iy)) {
+        hedged = true
+        if ((h ushr 5) % 3 == 0) {
+          val at = cam.s(Vec2(ix + 0.2f + (h ushr 9) % 60 / 100f, iy + 0.3f + (h ushr 14) % 60 / 100f))
+          for (k in -1..1) { sprigs += at; sprigs += at + Offset(k * u * 0.09f, -u * (0.17f - 0.04f * abs(k))) }
+        }
+      }
       continue
     }
     if (p.dist(world.bossArena) < 1.6f) {
@@ -598,6 +614,20 @@ private fun DrawScope.drawGround(world: World, cam: Camera) {
         drawLine(tuft, Offset(fx, fy), Offset(fx + u * 0.06f, fy - u * 0.16f), u * 0.035f)
       }
     }
+  }
+  if (hedged) {
+    // Session 33: the shady litter under and behind the Highroad's hedges: everything outside the straightened outline of its floor.
+    val litter = Path().apply {
+      fillType = PathFillType.EvenOdd
+      addRect(Rect(-u, -u, size.width + u, size.height + u))
+      for (loop in world.hedgerows.runs) {
+        loop.forEachIndexed { i, r -> cam.s(r.a).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+        close()
+      }
+    }
+    drawPath(litter, HedgeFloor)
+    drawPath(litter, HedgeFloor.copy(alpha = 0.3f), style = Stroke(u * 0.5f, join = StrokeJoin.Round))
+    drawPoints(sprigs, PointMode.Lines, HedgeSprig, u * 0.035f)
   }
   drawPoints(hems, PointMode.Points, ThicketHem, u * 2.1f, StrokeCap.Round)
   drawPoints(hems, PointMode.Points, ThicketA, u * 1.5f, StrokeCap.Round)
@@ -819,7 +849,7 @@ private fun DrawScope.drawThorn(p: Offset, len: Float, angle: Float) {
   drawPath(path, Palette.Ink, style = Stroke(len * 0.08f))
 }
 
-private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: Float, hero: Vec2?) {
+private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: Float, hero: Vec2?, blighted: Boolean) {
   val u = cam.unit
   val c = cam.s(o.pos)
   val r = o.radius * u
@@ -848,8 +878,7 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
     ObstacleKind.RUBBLE -> drawProp(SpriteId.RUBBLE, c, u, r * 1.7f, sizeMul = o.radius / 0.42f, mirror = o.variant % 2 == 1)
     ObstacleKind.FURNACE -> drawFurnace(o, c, u, time, canopyAlpha)
     ObstacleKind.COG_HEAP -> drawCogHeap(c, u, o.radius, o.variant)
-    ObstacleKind.HEDGE -> drawBlightedBriar(o, c, u)
-    ObstacleKind.THORNS -> drawBlightedBriar(o, c, u)
+    ObstacleKind.HEDGE, ObstacleKind.THORNS -> drawHedgeClump(o, c, u, time, blighted)
   }
 }
 
@@ -1696,8 +1725,8 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
 }
 
 /**
- * King's Highroad tiles (outdoor): a cobbled causeway band through blighted grass, with the hedge
- * walls drawn as a dark, thorny thicket.
+ * King's Highroad tiles (outdoor): a cobbled causeway band through blighted grass, and the dark ground
+ * the hedgerows grow from.
  */
 private fun DrawScope.drawHighroadTile(world: World, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float) {
   if (world.isCryptFloor(ix, iy)) {
@@ -1716,15 +1745,15 @@ private fun DrawScope.drawHighroadTile(world: World, ix: Int, iy: Int, h: Int, t
         else drawLine(Color(0xFF3A4428), Offset(fx, fy), Offset(fx + u * 0.05f, fy - u * 0.16f), u * 0.035f)
       }
     }
-    if (world.isSolidTile(ix, iy - 1)) drawRect(Color(0x55000000), tl, Size(u + 1f, u * 0.3f))
     return
   }
-  drawRect(Color(0xFF1A2A16), tl, sz)
-  val b = (h ushr 4) % 3
-  drawCircle(if (b == 0) Color(0xFF2E4A26) else Color(0xFF26401F), u * 0.55f, tl + Offset(u * 0.5f, u * 0.45f))
-  if ((h ushr 8) % 5 == 0) drawCircle(Color(0xFF8A5AAA), u * 0.07f, tl + Offset(u * 0.3f, u * 0.3f))
-  if (!world.isSolidTile(ix, iy + 1)) drawLine(Palette.Ink, Offset(tl.x, tl.y + u), Offset(tl.x + u, tl.y + u), u * 0.05f)
+  // Session 33: the hedgerows themselves are sprites (Hedgerows), and drawGround lays the dark litter beneath them. A tile corner
+  // that peeps out past the straightened hedge is plain grass.
+  drawRect(Color(0xFF4E5838), tl, sz)
 }
+
+private val HedgeFloor = Color(0xFF1C2B17)
+private val HedgeSprig = Color(0xFF2C4122)
 
 /** Session 29: the main road through a dungeon region, its flagstones worn pale by all those feet. */
 private val WornFlags = Color(0x1CFFE9C4)
