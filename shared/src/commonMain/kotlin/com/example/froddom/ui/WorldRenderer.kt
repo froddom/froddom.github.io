@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -26,9 +27,11 @@ import com.example.froddom.domain.QuestBadges
 import com.example.froddom.domain.QuestGiver
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.engine.AiState
+import com.example.froddom.engine.Breakable
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EventStage
 import com.example.froddom.engine.Wayside
+import com.example.froddom.engine.WildPaths
 import com.example.froddom.engine.WildEvent
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.FloatKind
@@ -123,6 +126,13 @@ private val Blight = Color(0xFF4A3A4F)
 private val Dirt = Color(0xFFA8844E)
 /** Session 27: the paths' layers, widest first: trodden grass, the inked edge, dirt, the worn middle. */
 private val TrailLayers = listOf(2.3f to Color(0xFF5A6A33), 2.02f to Color(0xFF6E5430), 1.78f to Dirt, 0.95f to Color(0xFFB08C56))
+/** Session 30: the dark leaf-litter under the dense thickets. */
+private val ThicketA = Color(0xFF2E4423)
+private val ThicketB = Color(0xFF2A3F21)
+/** Opaque, so overlapping dabs leave no rings. */
+private val ThicketHem = Color(0xFF3C5A2B)
+private val ThicketC = Color(0xFF324826)
+private val ReturnBlue = Color(0xFF6FB8FF)
 private val Log = Color(0xFF7A5230)
 private val LogDark = Color(0xFF4E321B)
 
@@ -274,7 +284,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     if (cam.visible(o.pos, 4f)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos) }
   }
   // Session 27: a broken heap lies flat, so whoever stands on it is drawn over it.
-  for (b in g.world.breakables) if (cam.visible(b.pos)) bodies += (if (b.broken) b.pos.y - 0.5f else b.pos.y) to { drawBreakable(b, cam.s(b.pos), u, g.time) }
+  for (b in g.world.breakables) if (cam.visible(b.pos) && (!b.broken || b.heapAlpha(g.time) > 0f || g.time - b.brokenAt < Breakable.BURST_SECONDS)) bodies += (if (b.broken) b.pos.y - 0.5f else b.pos.y) to { drawBreakable(b, cam.s(b.pos), u, g.time) }
   for ((idx, n) in g.world.npcs.withIndex()) {
     if (!cam.visible(n.pos) || g.world.areaAt(n.pos) != heroArea) continue
     val active = npcActive(g, n)
@@ -288,7 +298,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       bodies += n.pos.y to { drawWildEvent(event, cam.s(n.pos), u, ink, g.time) }
       continue
     }
-    bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, cryptOpen, active, variant, greet, faceRight, near) }
+    bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, cryptOpen, active, variant, greet, faceRight, near, mirror = g.world.leadsWest(n)) }
   }
   if (!inCrypt && cam.visible(Vec2(g.world.campfire.x, g.world.hub.top))) {
     bodies += (g.world.hub.top + 0.3f) to { drawNorthGateArch(g.world, cam, ink) }
@@ -332,6 +342,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.LAIR_PORTAL -> n.lair!!.portalName + (if (npcActive(g, n)) "" else " (sealed)")
       NpcKind.LAIR_EXIT -> "Return Portal · " + n.lair!!.bossType.zone.displayName + (if (npcActive(g, n)) "" else " (dark)")
       NpcKind.TOWN_PORTAL -> "Town Portal · Oakhaven Watch"
+      NpcKind.FIELD_PORTAL -> "Town Portal · Oakhaven Watch"
+      NpcKind.RETURN_PORTAL -> "Return Portal · " + g.world.returnPortalTo?.let { g.world.zoneAt(it).displayName }.orEmpty()
       NpcKind.FOUNDRY_GATE -> if (g.hero.foundryUnlocked) "Coppermill Foundry" else "Sluice-Gate (chained)"
       NpcKind.FOUNDRY_EXIT -> "To the Sunken Abbey"
       NpcKind.HIGHROAD_GATE -> if (g.hero.highroadUnlocked) "King's Highroad" else "Highroad Gate (barred)"
@@ -348,6 +360,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     }
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
+      NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> Color(0xFFA9D4FF)
       NpcKind.SHRINE -> Color(n.shrine!!.color)
       NpcKind.TOWN_PORTAL, NpcKind.GILDED_CHEST -> Palette.Gold
       NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) Palette.Gold else Color(0xFFD9A8FF)
@@ -367,7 +380,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.BLACKSMITH -> 2.0f
       NpcKind.WAYSTONE -> 2.6f
       NpcKind.LAIR_PORTAL -> 2.6f
-      NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT -> 2.25f
+      NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> 2.25f
       NpcKind.LAIR_EXIT -> 2.3f
       NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
       else -> 1.75f
@@ -534,6 +547,7 @@ private fun DrawScope.drawGround(world: World, cam: Camera) {
   val y0 = floor(cam.center.y - halfH).toInt().coerceAtLeast(0)
   val y1 = ceil(cam.center.y + halfH).toInt().coerceAtMost(world.height.toInt())
   drawRect(GrassA)
+  val hems = ArrayList<Offset>(128)
   for (ix in x0 until x1) for (iy in y0 until y1) {
     val h = hash(ix, iy)
     val p = Vec2(ix + 0.5f, iy + 0.5f)
@@ -550,11 +564,17 @@ private fun DrawScope.drawGround(world: World, cam: Camera) {
       world.inHubInterior(p) -> if (h and 1 == 0) YardA else YardB
       p.dist(world.bossArena) < world.bossArenaRadius -> Blight
       p.dist(world.cryptDoor) < 3.2f -> if (h and 1 == 0) Color(0xFF5E6A4A) else Color(0xFF586444)
+      world.deepThicket(ix, iy) -> when ((h ushr 3) % 3) { 0 -> ThicketA; 1 -> ThicketB; else -> ThicketC }
       world.inGlade(ix, iy) -> when ((h ushr 3) % 3) { 0 -> GladeA; 1 -> GladeB; else -> GladeC }
       else -> when ((h ushr 3) % 3) { 0 -> GrassA; 1 -> GrassB; else -> GrassC }
     }
     val tl = Offset(cam.sx(ix.toFloat()), cam.sy(iy.toFloat()))
     drawRect(color, tl, Size(u + 1f, u + 1f))
+    if (world.inThicket(ix, iy)) {
+      // Session 30: a rounded, uneven hem of leaf-litter, so the thicket's floor shows no tiles.
+      if (!world.deepThicket(ix, iy)) hems += Offset(tl.x + u * (0.35f + (h ushr 9) % 30 / 100f), tl.y + u * (0.35f + (h ushr 14) % 30 / 100f))
+      continue
+    }
     if (!world.inHubInterior(p) && (h ushr 6) % 5 == 0) {
       // grass tuft or flower
       val fx = tl.x + ((h ushr 9) % 80) / 100f * u + u * 0.1f
@@ -569,10 +589,23 @@ private fun DrawScope.drawGround(world: World, cam: Camera) {
       }
     }
   }
+  drawPoints(hems, PointMode.Points, ThicketHem, u * 2.1f, StrokeCap.Round)
+  drawPoints(hems, PointMode.Points, ThicketA, u * 1.5f, StrokeCap.Round)
 }
 
 private fun polyline(points: List<Vec2>, cam: Camera): Path = Path().apply {
   points.forEachIndexed { i, p -> if (i == 0) moveTo(cam.sx(p.x), cam.sy(p.y)) else lineTo(cam.sx(p.x), cam.sy(p.y)) }
+}
+
+/** Session 30: a trail's layer as one filled band, [half] tiles to each side times the trail's own changing [WildPaths.width]. */
+private fun ribbon(points: List<Vec2>, half: Float, cam: Camera): Path = Path().apply {
+  val sides = points.indices.map { i ->
+    val dir = (points[minOf(i + 1, points.lastIndex)] - points[maxOf(i - 1, 0)]).normalized()
+    Vec2(-dir.y, dir.x) * (half * WildPaths.width(points[i]))
+  }
+  points.forEachIndexed { i, p -> (p + sides[i]).let { if (i == 0) moveTo(cam.sx(it.x), cam.sy(it.y)) else lineTo(cam.sx(it.x), cam.sy(it.y)) } }
+  for (i in points.indices.reversed()) (points[i] - sides[i]).let { lineTo(cam.sx(it.x), cam.sy(it.y)) }
+  close()
 }
 
 /**
@@ -581,9 +614,12 @@ private fun polyline(points: List<Vec2>, cam: Camera): Path = Path().apply {
  */
 private fun DrawScope.drawTrail(world: World, cam: Camera) {
   val u = cam.unit
-  val paths = world.paths.flatMap { visibleRuns(it, world, cam) }.map { polyline(it, cam) }
-  val stroke = { w: Float -> Stroke(u * w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round) }
-  for ((width, color) in TrailLayers) for (path in paths) drawPath(path, color, style = stroke(width))
+  val runs = world.paths.flatMap { visibleRuns(it, world, cam) }
+  for ((width, color) in TrailLayers) for (run in runs) {
+    drawPath(ribbon(run, width / 2f, cam), color)
+    // Rounded ends, where a side trail melts into the road or a glade.
+    for (end in listOf(run.first(), run.last())) drawCircle(color, u * width / 2f * WildPaths.width(end), cam.s(end))
+  }
   drawPathTrim(world, cam)
   // Session 18: Oakhaven's round cobbled plaza around the Healing Campfire, with the street spokes joining it.
   // Every layer is painted for the spokes and the disc together (all kerbs, then all mortar, then all fills),
@@ -881,7 +917,7 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
 
 fun DrawScope.drawNpc(
   kind: NpcKind, c: Offset, u: Float, ink: Stroke, time: Float, cryptOpen: Boolean = true,
-  active: Boolean = true, variant: Int = 0, greet: Float = 99f, faceRight: Boolean = true, near: Boolean = false,
+  active: Boolean = true, variant: Int = 0, greet: Float = 99f, faceRight: Boolean = true, near: Boolean = false, mirror: Boolean = false,
 ) {
   // Session 8: the hand-inked props, whose two frames are states (fire banked / roaring, chest shut /
   // open on its gold, waystone dormant / awake).
@@ -911,6 +947,8 @@ fun DrawScope.drawNpc(
     NpcKind.LAIR_PORTAL -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = true)
     NpcKind.LAIR_EXIT -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = false)
     NpcKind.TOWN_PORTAL -> drawTownPortal(c, u, ink, time)
+    // Session 30: the hero's own pair, in Diablo II's blue.
+    NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> if (!drawVortexPortal(c, u, time, ReturnBlue)) drawTownPortal(c, u, ink, time)
     NpcKind.STASH -> drawStashChest(c, u, ink, time)
     NpcKind.BLACKSMITH -> drawGarrick(c, u, ink, time, greet)
     NpcKind.CRYPT_ENTRANCE -> drawCryptEntrance(c, u, time, cryptOpen)
@@ -918,7 +956,7 @@ fun DrawScope.drawNpc(
     NpcKind.CELLAR_DOOR -> drawCryptEntrance(c, u, time, open = true)
     // Session 29: their art follows their event's stage (see [drawWildEvent]).
     NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> Unit
-    NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> drawExitStairs(c, u, time)
+    NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> drawExitStairs(c, u, time, mirror)
     NpcKind.RIFT_STONE -> drawRiftStone(c, u, time, active)
     NpcKind.RIFT_EXIT -> if (variant == 1) drawTownPortal(c, u, ink, time) else drawRiftPortal(c, u, ink, time)
     NpcKind.FOUNDRY_GATE -> drawSluiceGate(c, u, time, active)

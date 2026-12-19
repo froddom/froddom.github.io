@@ -95,7 +95,7 @@ class Session6Test {
     assertTrue(near is Interaction.WithNpc && near.npc.kind == NpcKind.TOWN_PORTAL)
     g.interact()
     assertEquals(Zone.OAKHAVEN_WATCH, g.zone)
-    assertTrue(g.pos.dist(g.world.waystoneArrival(Waystone.OAKHAVEN)) < 0.6f)
+    assertTrue("beside the way back (Session 30)", g.pos.dist(g.world.returnPortalArrival) < 0.6f)
     assertFalse("the boss stays dead behind you", g.boss.alive)
   }
 

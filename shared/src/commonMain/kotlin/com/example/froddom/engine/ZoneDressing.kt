@@ -33,10 +33,22 @@ class Breakable(val id: Int, val pos: Vec2, val kind: BreakableKind, val zone: Z
   /** Session 27: the engine time it burst at (the renderer plays the splinter burst before the broken heap). */
   var brokenAt = -9f
 
+  /**
+   * Session 30: how solid the broken heap looks at engine [time]: it settles in as the splinters fly clear, lies [HEAP_SECONDS],
+   * then fades out over [HEAP_FADE], so it never hides what fell out of it. 0 before it breaks and once it is gone.
+   */
+  fun heapAlpha(time: Float): Float {
+    if (!broken) return 0f
+    val t = time - brokenAt
+    return if (t < BURST_SECONDS) ((t / BURST_SECONDS - 0.45f) / 0.55f).coerceIn(0f, 1f) else (1f - (t - BURST_SECONDS - HEAP_SECONDS) / HEAP_FADE).coerceIn(0f, 1f)
+  }
+
   companion object {
     const val RADIUS = 0.36f
     /** Seconds the splinter-burst frame shows before the broken heap. */
     const val BURST_SECONDS = 0.25f
+    const val HEAP_SECONDS = 2f
+    const val HEAP_FADE = 0.5f
   }
 }
 

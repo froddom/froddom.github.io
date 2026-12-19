@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -121,6 +122,7 @@ internal class AutomapPicture {
         w.inHubYard(p) -> Wall
         iy * TILE_ROW + ix in thorns -> Thorn
         w.roadAt(ix, iy) > 0 -> Road
+        w.inThicket(ix, iy) -> Thicket
         w.inGlade(ix, iy) -> Glade
         else -> Woods
       }
@@ -133,6 +135,7 @@ internal class AutomapPicture {
   private companion object {
     const val TILE_ROW = 1000
     val Woods = Color(0xFF566B38)
+    val Thicket = Color(0xFF2F4224)
     val Glade = Color(0xFF82974F)
     val Road = Color(0xFFF0D59C)
     val Floor = Color(0xFFAE9A76)
@@ -180,6 +183,7 @@ private fun DrawScope.drawLandmark(g: GameEngine, n: Npc, p: Offset, r: Float) {
     NpcKind.CRYPT_ENTRANCE, NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_GATE, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_GATE, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT,
     NpcKind.ABBEY_POSTERN, NpcKind.CELLAR_EXIT, NpcKind.LAIR_EXIT, NpcKind.RIFT_EXIT, NpcKind.TOWN_PORTAL,
     -> drawDoorMark(p, r * 0.9f, Color(0xFFF3E3BC))
+    NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> drawDoorMark(p, r, Color(0xFF6FB8FF))
     NpcKind.CAMPFIRE -> drawDot(p, r * 0.6f, Color(0xFFFF9A3A))
     else -> Unit
   }
@@ -245,7 +249,7 @@ internal fun Minimap(vm: GameViewModel, modifier: Modifier) {
   val pic = vm.automap
   Box(
     modifier.clip(RoundedCornerShape(10.dp)).background(Shroud).border(2.dp, if (vm.automapOpen) Palette.Gold else Palette.Ink, RoundedCornerShape(10.dp))
-      .clickable(onClick = vm::toggleAutomap),
+      .focusProperties { canFocus = false }.clickable(onClick = vm::toggleAutomap),
   ) {
     Canvas(Modifier.fillMaxSize()) {
       @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
@@ -275,7 +279,8 @@ internal fun AutomapOverlay(vm: GameViewModel) {
     ) {
       val zone = vm.hud.zone
       Text(
-        if (zone == Zone.OAKHAVEN_WATCH) "Oakhaven Watch · Briar Hollow" else zone.displayName, color = Palette.Ink, fontFamily = MedievalFont,
+        // Session 30: every region's map is a sheet of the one Act's.
+        GameEngine.actOf(zone)?.let { "Act I · ${it.numeral} · ${zone.displayName}" } ?: if (zone == Zone.OAKHAVEN_WATCH) "Act I · Oakhaven Watch & Briar Hollow" else zone.displayName, color = Palette.Ink, fontFamily = MedievalFont,
         fontWeight = FontWeight.Black, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false,
       )
       Box(Modifier.weight(1f).fillMaxWidth().padding(top = 3.dp)) {

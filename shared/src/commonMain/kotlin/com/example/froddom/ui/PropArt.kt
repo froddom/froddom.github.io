@@ -15,6 +15,7 @@ import com.example.froddom.engine.ShrineKind
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.Vec2
+import com.example.froddom.engine.WildPaths
 import com.example.froddom.engine.World
 import com.example.froddom.ui.theme.Palette
 import kotlin.math.PI
@@ -35,7 +36,7 @@ internal fun DrawScope.drawProp(id: SpriteId, c: Offset, u: Float, shadowRx: Flo
   drawSprite(id, if (mirror) Mirrored else Still, c, u, sizeMul, alpha = alpha)
 }
 
-/** A crate or barrel: intact, bursting into splinters for [Breakable.BURST_SECONDS], then a heap that stays. */
+/** A crate or barrel: intact, bursting into splinters for [Breakable.BURST_SECONDS], then a heap that fades away ([Breakable.heapAlpha]). */
 internal fun DrawScope.drawBreakable(b: Breakable, c: Offset, u: Float, time: Float) {
   val barrel = b.kind == BreakableKind.BARREL
   val mirror = b.id % 2 == 1
@@ -44,21 +45,21 @@ internal fun DrawScope.drawBreakable(b: Breakable, c: Offset, u: Float, time: Fl
     return
   }
   val p = ((time - b.brokenAt) / Breakable.BURST_SECONDS).coerceIn(0f, 1f)
-  // The heap settles in as the splinters fly clear.
-  val heap = ((p - 0.45f) / 0.55f).coerceIn(0f, 1f)
+  val heap = b.heapAlpha(time)
   if (heap > 0f) drawProp(if (barrel) SpriteId.BARREL_BROKEN else SpriteId.CRATE_BROKEN, c, u, u * 0.5f, 0.9f, mirror, heap)
   if (p < 1f) {
     drawSprite(if (barrel) SpriteId.BARREL_BURST else SpriteId.CRATE_BURST, if (mirror) Mirrored else Still, c, u, 1f + 0.7f * p, alpha = 1f - p * p * 0.7f)
   }
 }
 
-/** A region's way out: the cobbled stair under its timber arch, its two lanterns flickering. */
-internal fun DrawScope.drawExitStairs(c: Offset, u: Float, time: Float) {
+/** A region's way out: the cobbled stair under its timber arch, its two lanterns flickering. It climbs to the right, or left when [mirror]ed. */
+internal fun DrawScope.drawExitStairs(c: Offset, u: Float, time: Float, mirror: Boolean) {
+  val side = if (mirror) -1f else 1f
   shadow(c, u * 1.5f, u * 0.6f)
-  drawSprite(SpriteId.EXIT_STAIRS, Still, c, u)
+  drawSprite(SpriteId.EXIT_STAIRS, if (mirror) Mirrored else Still, c, u)
   val f = 0.3f + 0.05f * sin(time * 8.3f)
-  drawGlow(c + Offset(-u * 0.42f, -u * 1.55f), u * 0.6f, Color(0xFFFFC25E), f)
-  drawGlow(c + Offset(u * 0.46f, -u * 1.02f), u * 0.6f, Color(0xFFFFC25E), f)
+  drawGlow(c + Offset(-u * 0.42f * side, -u * 1.55f), u * 0.6f, Color(0xFFFFC25E), f)
+  drawGlow(c + Offset(u * 0.46f * side, -u * 1.02f), u * 0.6f, Color(0xFFFFC25E), f)
 }
 
 /** The gabled crypt doorway: a violet gloom inside while [open], blighted thorns across it while not. */
@@ -188,7 +189,8 @@ private fun trimFor(world: World): List<Trim> {
           for (side in listOf(-1f, 1f)) {
             if (rnd.nextFloat() < 0.28f) continue
             val off = side * (0.86f + rnd.nextFloat() * 0.24f)
-            val p = a + dir * (t + rnd.nextFloat() * 0.3f) + Vec2(-dir.y, dir.x) * off
+            val on = a + dir * (t + rnd.nextFloat() * 0.3f)
+            val p = on + Vec2(-dir.y, dir.x) * (off * WildPaths.width(on))
             val onRoad = paths.withIndex().any { (k, q) -> k != pi && q.any { abs(it.x - p.x) < 1.7f && it.dist(p) < 1.7f } }
             if (onRoad || world.inHubYard(p)) continue
             add(Trim(p, rnd.nextFloat() < 0.4f, 0.7f + rnd.nextFloat() * 0.6f, rnd.nextInt(3)))

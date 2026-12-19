@@ -128,7 +128,7 @@ class Session7Test {
     assertTrue("Vane" in elderDialogue(hero().copy(quest = done.copy(stage = QuestStage.READY_TO_TURN_IN))))
     assertTrue("Garrick" in elderDialogue(legend()))
     assertTrue("hunt" in elderDialogue(legend().copy(story = StoryState(crownReforged = true))))
-    assertEquals("Act II — Whispers Beneath the Nave", Chronicle.elderHeading(hero().copy(quest = done)))
+    assertEquals("Act I: The Oakhaven March · Quest II — Whispers Beneath the Nave", Chronicle.elderHeading(hero().copy(quest = done)))
   }
 
   @Test fun storyAndHuntSurviveTheSaveAndOldSavesDefault() {

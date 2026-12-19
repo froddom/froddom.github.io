@@ -8,6 +8,7 @@ import com.example.froddom.domain.Waystone
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
@@ -165,6 +166,10 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   /** A side clearing's mini-event: cleansing the totem, or springing the chest, calls an ambush; its cache opens once that falls. */
   BLIGHT_TOTEM("Cursed Blight Totem", "Cleanse", 0.5f),
   GILDED_CHEST("Gilded Chest", "Open", 0.45f),
+  // ---- Session 30 ----
+  /** The Town Portal the hero opened out in the wilds, and its other end in Oakhaven, back to where they left. */
+  FIELD_PORTAL("Town Portal", "To Town", 0.55f),
+  RETURN_PORTAL("Return Portal", "Return", 0.55f),
 }
 
 /**
@@ -265,9 +270,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private fun northGate(m: RegionMap): Vec2 {
     val i = m.spine.last()
     val hall = m.sites[i]
-    val from = m.links.first { it.b == i }.let { m.sites[it.a] }
-    // When the road comes in through the north wall, the gate stands beside it.
-    return Vec2(hall.center.x + (if (from.row < hall.row) 5.5f else 0f), hall.top + 0.9f)
+    val road = m.links.first { it.b == i }
+    // When the road comes in through the north wall, the gate stands beside it, on the side it keeps off (Session 30: it winds).
+    val dx = if (m.sites[road.a].row >= hall.row) 0f
+    else if (road.path.minByOrNull { abs(it.y - hall.top) }!!.x > hall.center.x) -5.5f else 5.5f
+    return Vec2(hall.center.x + dx, hall.top + 0.9f)
   }
   val cryptArrival = arrival(abbeyMap)
   val cryptStairs = stairs(abbeyMap)
@@ -353,9 +360,35 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     if (changed || moved) rebuildNpcs()
   }
 
+  /** Session 30: does way out [n] stand on its area's west side? Its stair then climbs left, toward that border. */
+  fun leadsWest(n: Npc): Boolean = areaAt(n.pos).let { n.pos.x < (it.left + it.right) / 2f }
+
+  // ---- Session 30: the hero's own Town Portal: its end out in the wilds, and the Return Portal it leaves in the square ----
+  /** In the open north-east of the plaza, a few steps from the waystone where a hero coming home is set down. */
+  val returnPortalSpot = Vec2(16.7f, 18.2f)
+  /** Where a portal sets the hero down at home: at its other end, out of the campfire's reach (a rest would close it). */
+  val returnPortalArrival = returnPortalSpot + Vec2(0f, 1.2f)
+  /** Where the portal the hero opened in the field stands (null: none; a slain boss's Golden Portal is the lair's own). */
+  var fieldPortal: Vec2? = null
+    private set
+  /** Where Oakhaven's Return Portal leads, or null while there is none. */
+  var returnPortalTo: Vec2? = null
+    private set
+
+  fun setHeroPortal(field: Vec2?, returnTo: Vec2?) {
+    if (field == fieldPortal && returnTo == returnPortalTo) return
+    val moved = field != fieldPortal || (returnTo == null) != (returnPortalTo == null)
+    fieldPortal = field
+    returnPortalTo = returnTo
+    if (moved) rebuildNpcs()
+  }
+
+  private fun heroPortalNpcs(): List<Npc> =
+    listOfNotNull(fieldPortal?.let { Npc(NpcKind.FIELD_PORTAL, it) }, returnPortalTo?.let { Npc(NpcKind.RETURN_PORTAL, returnPortalSpot) })
+
   /** Fixed NPCs, the dressing's chests and shrines, open Town Portals and the Rift's portals. */
   private fun rebuildNpcs() {
-    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs() + riftExits
+    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs() + heroPortalNpcs() + riftExits
   }
 
   // ---- Session 13: the Shattered Crown Rift box ----
@@ -484,6 +517,50 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     pathField[floor(p.x).toInt().coerceIn(0, pathField.lastIndex)][floor(p.y).toInt().coerceIn(0, WORLD_H.toInt() - 1)]
 
   /**
+   * Session 30: the Hollow's dense thickets: every tile that is neither near a trail nor part of a glade is solid woodland, so the
+   * open ground is one winding shape with nothing empty to wander into. Part of the hero's map, like the trails (the trees in
+   * it are [thicketWoods]).
+   */
+  private val thicket: Array<BooleanArray> = run {
+    val w = BRIAR_WIDTH.toInt()
+    val h = WORLD_H.toInt()
+    fun open(x: Int, y: Int): Boolean {
+      val p = Vec2(x + 0.5f, y + 0.5f)
+      // The ragged edge: two slow waves, -1..1.
+      val rag = 0.5f * sin(p.x * 0.37f + p.y * 0.21f + seed) + 0.5f * sin(p.y * 0.46f - p.x * 0.29f + seed * 2f)
+      if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2) return pathGap(p) < 2.6f
+      return pathGap(p) < 4.7f + 1.3f * rag || briarMap.sites.any { it.center.dist(p) < it.halfW + 1.9f + 1.4f * rag } ||
+        briarMap.wayside.stone.dist(p) < 4.2f || cryptDoor.dist(p) < 6.5f ||
+        (p.x in (hub.left - 2f)..(hub.right + 3f) && p.y in (hub.top - 2f)..(hub.bottom + 3.5f))
+    }
+    val solid = Array(w) { x -> BooleanArray(h) { y -> !open(x, y) } }
+    /** The tiles joined to ([x], [y]) that are as solid as it is. */
+    fun patch(x: Int, y: Int, seen: Array<BooleanArray>): List<Pair<Int, Int>> {
+      val out = mutableListOf(x to y)
+      seen[x][y] = true
+      var i = 0
+      while (i < out.size) {
+        val (cx, cy) = out[i++]
+        for ((nx, ny) in listOf(cx + 1 to cy, cx - 1 to cy, cx to cy + 1, cx to cy - 1)) {
+          if (nx in 0 until w && ny in 0 until h && !seen[nx][ny] && solid[nx][ny] == solid[x][y]) { seen[nx][ny] = true; out += nx to ny }
+        }
+      }
+      return out
+    }
+    // Clumps of a few tiles are no thicket; open pockets no trail reaches are filled in.
+    Array(w) { BooleanArray(h) }.let { seen ->
+      for (x in 0 until w) for (y in 0 until h) if (solid[x][y] && !seen[x][y]) patch(x, y, seen).let { if (it.size < 14) it.forEach { (a, b) -> solid[a][b] = false } }
+    }
+    val reached = Array(w) { BooleanArray(h) }.also { patch(22, 20, it) }
+    for (x in 0 until w) for (y in 0 until h) if (!reached[x][y]) solid[x][y] = true
+    solid
+  }
+  /** Is overworld tile ([ix], [iy]) solid woodland? */
+  fun inThicket(ix: Int, iy: Int): Boolean = ix in thicket.indices && iy in 0 until WORLD_H.toInt() && thicket[ix][iy]
+  /** Solid woodland with no open ground within a step: nothing but the crowns of its trees is ever seen there. */
+  fun deepThicket(ix: Int, iy: Int): Boolean = (-1..1).all { dx -> (-1..1).all { dy -> inThicket(ix + dx, iy + dy) || ix + dx !in thicket.indices || iy + dy !in 0 until WORLD_H.toInt() } }
+
+  /**
    * Cobblestone spokes inside the town walls (polylines). Session 18: the one street runs from the east gate
    * into the round plaza and out through the North Gate; the renderer draws it under the plaza disc, so
    * nothing crosses at the fire.
@@ -527,12 +604,12 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** The tile-grid regions' paved ways: 2 on a main road, 1 on a side trail, 0 off them (the Highroad's cobbles, the automap's lines). */
   private val paving: Array<ByteArray> = Array((HIGHROAD_X + HIGHROAD_W - CRYPT_X).toInt()) { ByteArray(height.toInt()) }.also { pave ->
     for (m in listOf(abbeyMap, foundryMap, highroadMap)) for (l in m.links) {
-      val half = if (l.main) 2 else 1
       val mark: Byte = if (l.main) 2 else 1
       l.path.zipWithNext { a, b ->
-        for (x in minOf(a.x, b.x).toInt() - half until maxOf(a.x, b.x).toInt() + half) for (y in minOf(a.y, b.y).toInt() - half until maxOf(a.y, b.y).toInt() + half) {
+        val half = (if (l.main) 2f else 1.1f) * WildPaths.width((a + b) * 0.5f)
+        for (x in floor(minOf(a.x, b.x) - half).toInt()..floor(maxOf(a.x, b.x) + half).toInt()) for (y in floor(minOf(a.y, b.y) - half).toInt()..floor(maxOf(a.y, b.y) + half).toInt()) {
           val col = pave[x - CRYPT_X.toInt()]
-          if (col[y] < mark) col[y] = mark
+          if (col[y] < mark && CombatEngine.distToSegment(Vec2(x + 0.5f, y + 0.5f), a, b) <= half) col[y] = mark
         }
       }
     }
@@ -541,7 +618,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Is tile ([ix], [iy]) on a region's road or side trail (any ground)? 2 main road, 1 side trail, 0 neither. */
   fun roadAt(ix: Int, iy: Int): Int {
     if (iy !in 0 until height.toInt() || ix < 0) return 0
-    if (ix < BRIAR_WIDTH.toInt()) return if (pathField[ix][iy] < 1f) 2 else 0
+    if (ix < BRIAR_WIDTH.toInt()) return if (pathField[ix][iy] < WildPaths.width(Vec2(ix + 0.5f, iy + 0.5f))) 2 else 0
     val x = ix - CRYPT_X.toInt()
     return if (x in paving.indices) paving[x][iy].toInt() else 0
   }
@@ -568,13 +645,47 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val fixedObstacles: List<Obstacle> = buildObstacles(Random(seed))
 
   /**
-   * Session 29: a creature camp of the wild regions: who stands in it, and which glade it calls home (its [site] in the region's
-   * map). [first] is its first creature's index in [spawns].
+   * Session 30: the trees of the [thicket]s, fixed like them: close-set trunks and berry bushes all along their edge, big crowns
+   * touching behind it. Stands of pine, oak and golden oak run into each other.
    */
-  private class Camp(val zone: Zone, val types: List<EnemyType>) {
+  val thicketWoods: List<Obstacle> = run {
+    val rnd = Random(seed * 31L + 17L)
+    val out = mutableListOf<Obstacle>()
+    val standing = HashMap<Int, MutableList<Obstacle>>()
+    fun key(x: Float, y: Float) = (x / 4f).toInt() * 100 + (y / 4f).toInt()
+    fun plant(o: Obstacle) { standing.getOrPut(key(o.pos.x, o.pos.y)) { mutableListOf() } += o }
+    fixedObstacles.forEach { if (it.pos.x < BRIAR_WIDTH) plant(it) }
+    val tiles = thicket.indices.flatMap { x -> thicket[x].indices.filter { thicket[x][it] }.map { x to it } }.shuffled(rnd)
+    // The edge first, so it is always closed.
+    for ((x, y) in tiles.sortedBy { (x, y) -> deepThicket(x, y) }) {
+      val deep = deepThicket(x, y)
+      val p = Vec2(x + 0.5f + (rnd.nextFloat() - 0.5f) * 0.6f, y + 0.5f + (rnd.nextFloat() - 0.5f) * 0.6f)
+      val bush = !deep && rnd.nextFloat() < 0.28f
+      val r = if (deep) 0.74f + rnd.nextFloat() * 0.2f else if (bush) 0.46f + rnd.nextFloat() * 0.12f else 0.5f + rnd.nextFloat() * 0.26f
+      val apart = if (deep) 1.5f else 1.05f
+      if ((-1..1).any { dx -> (-1..1).any { dy -> standing[key(p.x + dx * 4f, p.y + dy * 4f)]?.any { it.pos.dist(p) < apart } == true } }) continue
+      val stand = sin(p.x * 0.13f + p.y * 0.07f + seed) + sin(p.y * 0.17f - p.x * 0.05f + seed * 3f) + rnd.nextFloat() * 1.2f - 0.6f
+      val kind = if (bush) ObstacleKind.BUSH else if (stand > 0.35f) ObstacleKind.PINE else ObstacleKind.TREE
+      out += Obstacle(p, r, kind, if (stand < -1f) 2 else rnd.nextInt(if (rnd.nextInt(6) == 0) 3 else 2)).also(::plant)
+    }
+    out
+  }
+
+  /**
+   * Session 29: a creature camp of the wild regions: who stands in it, and which glade it calls home (its [site] in the region's
+   * map). [first] is its first creature's index in [spawns]. Session 30: a trail patrol has a [beat] instead, the trail it
+   * walks, and clearing guards take the glades the other camps leave empty.
+   */
+  private class Camp(val zone: Zone, val types: List<EnemyType>, val patrol: Boolean = false, val guard: Boolean = false) {
     var first = 0
     lateinit var site: Site
+    var beat: List<Vec2>? = null
   }
+  /** Session 30: the trail spawn [i] patrols, or null for everyone who keeps to their camp. */
+  fun beatOf(i: Int): List<Vec2>? = beats[i]
+  private val beats = HashMap<Int, List<Vec2>>()
+  /** How many creature packs roam [zone] (Session 30: camps, clearing guards and patrols). */
+  fun packs(zone: Zone): Int = wildCamps.count { it.zone == zone }
 
   private val wildCamps: List<Camp>
   val spawns: List<SpawnPoint>
@@ -636,6 +747,25 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     camp(Zone.SUNKEN_CRYPTS, knight, wraith); camp(Zone.SUNKEN_CRYPTS, knight); camp(Zone.SUNKEN_CRYPTS, wraith)
     camp(Zone.COPPERMILL_FOUNDRY, sapper, cinder); camp(Zone.COPPERMILL_FOUNDRY, sapper); camp(Zone.COPPERMILL_FOUNDRY, cinder)
     camp(Zone.KINGS_HIGHROAD, hedge); camp(Zone.KINGS_HIGHROAD, owl); camp(Zone.KINGS_HIGHROAD, hedge); camp(Zone.KINGS_HIGHROAD, badger)
+    // Session 30: about a third more packs: patrols that walk the trails between the glades, and more guards in the clearings.
+    fun patrol(z: Zone, vararg t: EnemyType) { all += Camp(z, t.toList(), patrol = true) to null }
+    fun guard(z: Zone, vararg t: EnemyType) { all += Camp(z, t.toList(), guard = true) to null }
+    with(Zone.BRIAR_HOLLOW) {
+      patrol(this, rat, rat); patrol(this, rat, toad); patrol(this, rat, rat, toad)
+      guard(this, boar, rat); guard(this, toad, toad); guard(this, rat, rat, rat)
+    }
+    with(Zone.SUNKEN_CRYPTS) {
+      patrol(this, knight, knight); patrol(this, knight); patrol(this, wraith, knight); patrol(this, wraith)
+      guard(this, knight, wraith); guard(this, gargoyle); guard(this, knight, knight); guard(this, wraith)
+    }
+    with(Zone.COPPERMILL_FOUNDRY) {
+      patrol(this, sapper, sapper); patrol(this, sapper); patrol(this, cinder, sapper); patrol(this, cinder)
+      guard(this, sapper, cinder); guard(this, brass); guard(this, sapper, sapper); guard(this, cinder)
+    }
+    with(Zone.KINGS_HIGHROAD) {
+      patrol(this, hedge, hedge); patrol(this, owl); patrol(this, hedge); patrol(this, hedge, owl); patrol(this, hedge)
+      guard(this, badger); guard(this, owl); guard(this, hedge); guard(this, owl); guard(this, badger); guard(this, hedge)
+    }
     wildCamps = all.mapNotNull { it.first }
     settleCamps()
     var next = 0
@@ -644,6 +774,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     spawns = all.flatMap { (c, p) ->
       if (c == null) listOf(p!!) else {
         c.first = next
+        c.beat?.let { for (i in c.types.indices) beats[next + i] = it }
         placeWildCamp(c, rnd, settled).also { settled += it }.mapIndexed { i, at -> SpawnPoint(c.types[i], at) }
       }.also { next += it.size }
     }
@@ -651,14 +782,27 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   /** Deals each region's camps out over its glades: the weaker the pack, the nearer the entrance, with the main road getting the most. */
   private fun settleCamps() {
-    for ((zone, camps) in wildCamps.groupBy { it.zone }) {
+    for ((zone, all) in wildCamps.groupBy { it.zone }) {
       val map = regionMap(zone)!!
+      val camps = all.filter { !it.patrol && !it.guard }
+      // The patrols: spread along the main road, every third one on a side trail between two glades.
+      val aside = map.links.filter { l -> !l.main && !map.sites[l.a].role.optional && !map.sites[l.b].role.optional }
+      val walks = all.filter { it.patrol }
+      walks.forEachIndexed { i, c ->
+        c.beat = (if (i % 3 == 2 && aside.isNotEmpty()) aside[i * 7 % aside.size] else map.mainRoad.let { it[1 + i * (it.size - 2) / walks.size] }).path
+      }
       val glades = map.sites.indices.filter { map.sites[it].role == SiteRole.GLADE || (zone == Zone.BRIAR_HOLLOW && map.sites[it].role == SiteRole.ENTRANCE) }
         .sortedBy { map.depth[it] * 100 + it }
         // Two camps on the main road for each one off it, so a hero who never strays still arrives at the lair ready for it.
         .flatMap { i -> List(if (i in map.spine) 2 else 1) { i } }
-      val ranked = camps.withIndex().sortedBy { (i, c) -> c.types.map { it.level }.average() * 6.0 + i * 12.0 / camps.size }.map { it.value }
-      ranked.forEachIndexed { i, c -> c.site = map.sites[glades[i * glades.size / ranked.size]] }
+      // The weakest by the entrance, the strongest deep in.
+      fun settle(list: List<Camp>, at: List<Int>) = list.withIndex().sortedBy { (i, c) -> c.types.map { it.level }.average() * 6.0 + i * 12.0 / list.size }
+        .forEachIndexed { i, (_, c) -> c.site = map.sites[at[i * at.size / list.size]] }
+      settle(camps, glades)
+      val guards = all.filter { it.guard }
+      val taken = camps.map { it.site }.toSet()
+      val empty = glades.distinct().filter { map.sites[it] !in taken }
+      settle(guards, empty + (if (empty.size < guards.size) glades.distinct().filter { it !in empty }.let { g -> List(guards.size - empty.size) { g[it * g.size / (guards.size - empty.size)] } } else emptyList()))
     }
   }
 
@@ -721,7 +865,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   var dressing: ZoneDressing = generateDressing(layoutSeed)
     private set
   /** Fixed obstacles plus the dressing's clusters. */
-  var obstacles: List<Obstacle> = fixedObstacles + layout.forest + dressing.obstacles
+  var obstacles: List<Obstacle> = fixedObstacles + thicketWoods + layout.forest + dressing.obstacles
     private set(value) {
       field = value
       grid = ObstacleGrid(width, height, value)
@@ -741,7 +885,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun redress(layoutSeed: Long) {
     layout = rollLayout(layoutSeed, null, null)
     dressing = generateDressing(layoutSeed)
-    obstacles = fixedObstacles + layout.forest + dressing.obstacles
+    obstacles = fixedObstacles + thicketWoods + layout.forest + dressing.obstacles
     rebuildNpcs()
   }
 
@@ -776,7 +920,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       old.slagPools.filter { kept(it.pos) } + fresh.slagPools,
       old.eliteSites + fresh.eliteSites,
     )
-    obstacles = fixedObstacles + layout.forest + dressing.obstacles
+    obstacles = fixedObstacles + thicketWoods + layout.forest + dressing.obstacles
     rebuildNpcs()
     return RedressResult(chestIds, shrineIds)
   }
@@ -825,10 +969,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Inside the palisade, counting the gateways (the safe zone). */
   fun inHubYard(p: Vec2) = p.x in (hub.left - 0.8f)..(hub.right + 0.8f) && p.y in (hub.top - 0.8f)..(hub.bottom + 0.8f)
 
-  /** Is tile-grid tile ([ix], [iy]) solid rock / hedge (or a sealed lair gate)? The overworld has no solid tiles. */
+  /** Is tile ([ix], [iy]) solid rock / hedge (or a sealed lair gate)? In the overworld, only the dense thickets are (Session 30). */
   fun isSolidTile(ix: Int, iy: Int): Boolean {
     if (iy < 0 || iy >= height.toInt() || ix < 0 || ix >= width.toInt()) return true
-    if (ix < BRIAR_WIDTH.toInt()) return false
+    if (ix < BRIAR_WIDTH.toInt()) return thicket[ix][iy]
     if (sealed.isNotEmpty() && sealed.any { lair(it).isGateTile(ix, iy) }) return true
     return !dungeonFloor[ix - BRIAR_WIDTH.toInt()][iy]
   }
@@ -843,9 +987,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun blocksProjectile(p: Vec2): Boolean =
     isSolidAt(p) || grid.anyNear(p.x, p.y, ObstacleGrid.MAX_RADIUS) { it.kind != ObstacleKind.BUSH && it.kind != ObstacleKind.LANTERN && it.kind != ObstacleKind.HEDGE && it.pos.dist(p) < it.radius }
 
-  /** No wall between [a] and [b] (sampled every 0.25 tiles). Always true in the overworld. */
+  /** No wall or thicket between [a] and [b] (sampled every 0.25 tiles). */
   fun lineOfSight(a: Vec2, b: Vec2): Boolean {
-    if (a.x < BRIAR_WIDTH && b.x < BRIAR_WIDTH) return true
     val d = b - a
     val steps = (d.length / 0.25f).toInt().coerceAtLeast(1)
     for (i in 1 until steps) if (isSolidAt(a + d * (i.toFloat() / steps))) return false
@@ -913,14 +1056,12 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
         val pushed = pushOutOfBox(x, y, radius, w.left, w.top, w.right, w.bottom)
         if (pushed != null) { x = pushed.x; y = pushed.y }
       }
-      if (x + radius >= BRIAR_WIDTH - 1f) {
-        val cx = floor(x).toInt()
-        val cy = floor(y).toInt()
-        for (ix in cx - 1..cx + 1) for (iy in cy - 1..cy + 1) {
-          if (!isSolidTile(ix, iy)) continue
-          val pushed = pushOutOfBox(x, y, radius, ix.toFloat(), iy.toFloat(), ix + 1f, iy + 1f)
-          if (pushed != null) { x = pushed.x; y = pushed.y }
-        }
+      val cx = floor(x).toInt()
+      val cy = floor(y).toInt()
+      for (ix in cx - 1..cx + 1) for (iy in cy - 1..cy + 1) {
+        if (!isSolidTile(ix, iy)) continue
+        val pushed = pushOutOfBox(x, y, radius, ix.toFloat(), iy.toFloat(), ix + 1f, iy + 1f)
+        if (pushed != null) { x = pushed.x; y = pushed.y }
       }
     }
     x = x.coerceIn(0.8f + radius, width - 0.8f - radius)
@@ -1070,7 +1211,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   /** Session 29: a stand for [camp] somewhere in its own glade: its first creature in the middle, the rest in a ring about it. */
   private fun placeWildCamp(camp: Camp, rnd: Random, settled: List<Vec2>): List<Vec2> {
-    val site = camp.site
+    val beat = camp.beat
+    val site = if (beat == null) camp.site else null
     fun fits(p: Vec2, rad: Float, apart: Float): Boolean {
       if (arrivals.any { it.dist(p) < CAMP_CLEARANCE }) return false
       for (dx in listOf(-rad - 0.3f, rad + 0.3f)) for (dy in listOf(-rad - 0.3f, rad + 0.3f)) if (isSolidAt(p + Vec2(dx, dy))) return false
@@ -1078,12 +1220,14 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       return fixedObstacles.none { it.pos.dist(p) < it.radius + rad + 0.3f }
     }
     for (apart in listOf(CAMP_REACH + 0.3f, 3.2f, 2f, 1.2f)) repeat(60) {
-      val c = site.center + Vec2((rnd.nextFloat() * 2f - 1f) * (site.halfW - 1.5f), (rnd.nextFloat() * 2f - 1f) * (site.halfH - 1.5f))
+      // A patrol starts out somewhere along the middle of its trail.
+      val c = if (site == null) beat!![(beat.lastIndex * (0.3f + 0.4f * rnd.nextFloat())).toInt()] + Vec2(rnd.nextFloat() - 0.5f, rnd.nextFloat() - 0.5f)
+      else site.center + Vec2((rnd.nextFloat() * 2f - 1f) * (site.halfW - 1.5f), (rnd.nextFloat() * 2f - 1f) * (site.halfH - 1.5f))
       val turn = rnd.nextFloat() * 6.2832f
       val spots = camp.types.indices.map { i -> if (i == 0) c else c + Vec2.fromAngle(turn + i * 6.2832f / (camp.types.size - 1).coerceAtLeast(1), 1.6f) }
       if (spots.indices.all { fits(spots[it], camp.types[it].radius, apart) }) return spots
     }
-    return camp.types.indices.map { site.center + Vec2(it * 1.1f - 1f, 1.5f) }
+    return camp.types.indices.map { (site?.center ?: beat!![beat.size / 2]) + Vec2(it * 1.1f - 1f, 1.5f) }
   }
 
   /** A new stand for one of the Causeway's camps, turned about its middle, anywhere in its own room. */
@@ -1118,7 +1262,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     // The Bogwater Fen's thorn hedge, open only where a trail crosses it.
     var hx = 1.5f
     while (hx < BRIAR_WIDTH - 1.5f) {
-      if (fenGaps.none { hx in it }) out += Obstacle(Vec2(hx, fenHedgeY + (if ((hx * 3).toInt() % 2 == 0) 0.25f else -0.25f)), 0.72f, ObstacleKind.THORNS, (hx * 7).toInt() % 3)
+      if (fenGaps.none { hx in it } && !deepThicket(hx.toInt(), fenHedgeY.toInt())) out += Obstacle(Vec2(hx, fenHedgeY + (if ((hx * 3).toInt() % 2 == 0) 0.25f else -0.25f)), 0.72f, ObstacleKind.THORNS, (hx * 7).toInt() % 3)
       hx += 1.25f
     }
     val groves = List(26) { Vec2(rnd.nextFloat() * BRIAR_WIDTH, rnd.nextFloat() * height) to 3.5f + rnd.nextFloat() * 4f }
@@ -1140,7 +1284,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       val r = 0.45f + rnd.nextFloat() * 0.35f
       val roll = rnd.nextInt(10)
       val variant = rnd.nextInt(3)
-      if (!kept || (p.x < WildPaths.HOME_X && p.y < WildPaths.HOME_Y) || !openWoodland(p)) return@repeat
+      if (!kept || (p.x < WildPaths.HOME_X && p.y < WildPaths.HOME_Y) || !openWoodland(p) || isSolidAt(p)) return@repeat
       if (camped.any { it.dist(p) < 3.2f }) return@repeat
       for (dx in -1..1) for (dy in -1..1) if (standing[key(p.x + dx * 4f, p.y + dy * 4f)]?.any { it.pos.dist(p) < it.radius + r + 1f } == true) return@repeat
       out += tree(p, r, roll, variant).also(::plant)
@@ -1175,7 +1319,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     /** Everything placed so far (centre, radius), to keep things apart. */
     val placed = mutableListOf<Pair<Vec2, Float>>()
     val landmarks = fixedNpcs.map { it.pos } + Waystone.entries.map { waystoneArrival(it) }
-    val woods = ObstacleGrid(width, height, fixedObstacles + layout.forest)
+    val woods = ObstacleGrid(width, height, fixedObstacles + thicketWoods + layout.forest)
 
     for (r in recipes()) {
       if (only != null && r.zone != only) continue
@@ -1310,7 +1454,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       if (i % every != 0 || s.role == SiteRole.ENTRANCE || s.role == SiteRole.CELLAR) return@forEachIndexed
       for ((k, d) in listOf(Vec2(-1f, -1f), Vec2(1f, -1f), Vec2(-1f, 1f), Vec2(1f, 1f)).withIndex()) {
         val p = s.center + Vec2(d.x * (s.halfW - 2.4f), d.y * (s.halfH - 2.4f))
-        if (m.links.none { distToPath(p, it.path) < 2.6f } && fixedNpcs.none { it.pos.dist(p) < 2.4f }) place(p, i * 4 + k)
+        if (m.links.none { distToPath(p, it.path) < 2.6f } && m.wayside.stone.dist(p) >= Wayside.RADIUS + 1.3f && fixedNpcs.none { it.pos.dist(p) < 2.4f }) place(p, i * 4 + k)
       }
     }
     corners(abbeyMap, 1) { p, i -> out += Obstacle(p, if (i % 3 == 0) 0.6f else 0.55f, ObstacleKind.PILLAR, i) }
@@ -1382,7 +1526,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       if (p.x in (hub.left - 1.5f)..(hub.right + 2.5f) && p.y in (hub.top - 1.5f)..(hub.bottom + 1.5f)) return@repeat
       if (rnd.nextFloat() > 0.16f || p.y < 3f || p.x < 3f || !openWoodland(p)) return@repeat
       val r = 0.45f + rnd.nextFloat() * 0.35f
-      if (spot(p, r, 0.5f)) out += tree(p, r, rnd.nextInt(10), rnd.nextInt(3))
+      if (!isSolidAt(p) && spot(p, r, 0.5f)) out += tree(p, r, rnd.nextInt(10), rnd.nextInt(3))
     }
     return out
   }
@@ -1417,7 +1561,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     /** The cellars' zones, by region index ([ZoneDressing.ZONES] order). */
     val CELLAR_ZONES = listOf(Zone.BRIAR_CELLAR, Zone.ABBEY_CELLAR, Zone.FOUNDRY_CELLAR, Zone.HIGHROAD_CELLAR)
     const val WILD_CHESTS = 4
-    private const val PATH_FIELD = 4f
+    private const val PATH_FIELD = 7f
     private const val FEN_GAP_HALF = 2.4f
     private const val CAMP_CLEARANCE = 8f
 

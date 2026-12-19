@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CausewayQuestState
 import com.example.froddom.domain.Rifts
@@ -124,10 +125,10 @@ fun ElderDialog(vm: GameViewModel) {
             maxLines = 1, softWrap = false,
           )
           Spacer(Modifier.width(10.dp))
-          // Session 7: which Act of "The Crown of the Hollow King" the hero is in.
+          // Session 7: where the hero is in the story. Session 30: the Act and its quest wrap onto a second line.
           Text(
-            Chronicle.elderHeading(hero), fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Palette.Ember,
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            Chronicle.elderHeading(hero), fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp, color = Palette.Ember,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
           )
         }
         Spacer(Modifier.height(4.dp))
@@ -878,7 +879,7 @@ fun WaystoneDialog(vm: GameViewModel) {
             lineHeight = 21.sp, maxLines = 1, softWrap = false,
           )
           Text(
-            "Oakhaven and the depths of each region hold a stone. Touch the runes to travel.", color = Color(0xFFB8D0D6),
+            "${StoryAct.MARCH} (${StoryAct.QUESTS}). Touch the runes to travel.", color = Color(0xFFB8D0D6),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
         }
@@ -916,7 +917,7 @@ fun WaystoneDialog(vm: GameViewModel) {
               }
             }
             Text(
-              if (attuned) w.region else "Undiscovered: walk up to this waystone to attune it.", color = Color(0xFFB8D0D6), fontSize = 10.sp,
+              listOfNotNull(Waystone.quest(w), if (attuned) w.region else "Undiscovered: walk up to this waystone to attune it.").joinToString(" · "), color = Color(0xFFB8D0D6), fontSize = 10.sp,
               lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             )
           }
@@ -946,7 +947,7 @@ private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.Ga
     lineHeight = 16.sp, maxLines = 1, softWrap = false,
   )
   Text(
-    "Cleared regions stay cleared. Reset one for a fresh layout and every foe back (loot left there is lost).",
+    "Reset one for a fresh layout and every foe back. Its loot is lost, and your Town Portal closes.",
     color = Color(0xFFB8D0D6), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
   )
   Spacer(Modifier.height(4.dp))

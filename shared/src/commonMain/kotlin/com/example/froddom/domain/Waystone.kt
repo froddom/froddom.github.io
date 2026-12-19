@@ -46,6 +46,16 @@ enum class Waystone(val displayName: String, val region: String) {
       KINGS_HIGHROAD -> ActPacing.ACT_IV
     }
 
+    /** Session 30: which quest of "Act I: The Oakhaven March" [w]'s region belongs to (null for Oakhaven). */
+    fun quest(w: Waystone): String? = when (w) {
+      OAKHAVEN -> null
+      BRIAR_CROSSING -> StoryAct.I.numeral
+      ABBEY_CAUSEWAY -> "Road to ${StoryAct.II.numeral}"
+      SUNKEN_ABBEY -> StoryAct.II.numeral
+      COPPERMILL_FOUNDRY -> StoryAct.III.numeral
+      KINGS_HIGHROAD -> StoryAct.IV.numeral
+    }
+
     fun decode(s: String?): Set<Waystone> =
       DEFAULT + s.orEmpty().split(",").mapNotNull { id -> entries.firstOrNull { it.name == id } }
 

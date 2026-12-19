@@ -26,7 +26,7 @@ data class Exploration(val seen: Map<ResetArea, String> = emptyMap()) {
 
   companion object {
     /** Bump when [com.example.froddom.engine.WildernessGen] starts drawing different maps: old automaps no longer fit. */
-    const val MAPS = 1
+    const val MAPS = 2 // Session 30: winding trails
     private val BITS = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
 
     fun decode(s: String?): Exploration {

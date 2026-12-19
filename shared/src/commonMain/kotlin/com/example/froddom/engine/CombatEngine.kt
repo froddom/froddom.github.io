@@ -144,6 +144,9 @@ object CombatEngine {
   const val EARLY_XP_CREATURE_LEVEL = 6 // Session 11: the Abbey now opens at Lv 7, so only Act I is trimmed
   const val EARLY_CREATURE_XP = 0.65f
 
+  /** Session 30: a third more packs roam the wild regions, so each of their creatures is worth a little less: heroes still reach every lair on level. */
+  const val WILD_PACK_XP = 0.82f
+
   /** Multiplier on the XP a creature of [enemyLevel] is worth. */
   fun xpScale(enemyLevel: Int): Float = if (enemyLevel <= EARLY_XP_CREATURE_LEVEL) EARLY_CREATURE_XP else 1f
 

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.ActPacing
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.BagSelection
@@ -486,7 +487,7 @@ private fun QuestTab(hero: HeroState) {
   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     SectionBox(Modifier.weight(1f).fillMaxHeight()) {
       Column(Modifier.verticalScroll(rememberScrollState())) {
-        SectionTitle("Main Quests · The Crown of the Hollow King")
+        SectionTitle("${StoryAct.MARCH} · ${StoryAct.QUESTS}")
         Spacer(Modifier.height(4.dp))
         QuestBlock(
           "I. ${QuestState.TITLE}", "Area level ${ActPacing.ACT_I.first}–${ActPacing.ACT_I.last} · Briar Hollow", status(null, q.stage, "Complete. Oakhaven is grateful."),
@@ -542,6 +543,12 @@ private fun QuestTab(hero: HeroState) {
             else "Through the gate at the far end of the Foundry. Briarmaw holds the Hedge-Maze Keep at the road's southern end.",
           )
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+          if (Rifts.unlocked(hero)) "Endgame · ${StoryAct.ENDGAME}: open at the Rift Stone, up to Tier ${Rifts.maxTier(hero)}."
+          else "Then the endgame · ${StoryAct.ENDGAME}: reforge the Sun-Seed Crown to open them.",
+          color = Color(0xFFC9A0FF), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+        )
       }
     }
     SectionBox(Modifier.weight(1f).fillMaxHeight()) {
@@ -626,7 +633,7 @@ private fun ChronicleTab(hero: HeroState) {
   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     SectionBox(Modifier.width(306.dp).fillMaxHeight()) {
       Column(Modifier.verticalScroll(rememberScrollState())) {
-        SectionTitle("The Crown of the Hollow King")
+        SectionTitle(StoryAct.MARCH)
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           CrownShard.entries.forEach { s ->
@@ -665,7 +672,7 @@ private fun ChronicleTab(hero: HeroState) {
             )
             Column {
               Text(
-                "${act.numeral.removePrefix("Act ")}. ${act.title}", color = if (now) Palette.Gold else if (done) Palette.Good else Palette.Parchment, fontFamily = MedievalFont,
+                "${act.numeral.removePrefix("Quest ")}. ${act.title}", color = if (now) Palette.Gold else if (done) Palette.Good else Palette.Parchment, fontFamily = MedievalFont,
                 fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
               )
               Text(

@@ -49,7 +49,7 @@ class RegionLevelPacingTest {
         kill(wild(z))
         kill(wild(cellars[act]))
         val ev = g.wildEvents[act]
-        ev.wave.forEachIndexed { i, t -> gain((t.xp * CombatEngine.xpScale(t.level) * (if (i == 0) MonsterRank.MAGIC.xpMultiplier else 1f)).roundToInt()) }
+        ev.wave.forEachIndexed { i, t -> gain((t.xp * CombatEngine.xpScale(t.level) * GameEngine.packXp(t) * (if (i == 0) MonsterRank.MAGIC.xpMultiplier else 1f)).roundToInt()) }
         // The side quests done on the way; the bounties come in with their region's.
         SideQuest.entries.filter { it.region == sideRegions[act] }.forEach { gain(it.rewardXp) }
       } else {
@@ -97,13 +97,13 @@ class RegionLevelPacingTest {
   }
 
   @Test
-  fun theWildsHoldAboutAFifthMoreCreaturesNotThreeTimesAsMany() {
+  fun theWildsHoldAQuarterMoreCreaturesThanInSession29() {
     val w = World()
-    // v0.28's counts: every spawn and elite of the region, its boss aside.
-    val old = mapOf(Zone.BRIAR_HOLLOW to 41, Zone.SUNKEN_CRYPTS to 35, Zone.COPPERMILL_FOUNDRY to 34, Zone.KINGS_HIGHROAD to 34)
+    // v0.29's counts: every spawn and elite of the region, its boss aside (the packs, a third more, are in Session30Test).
+    val old = mapOf(Zone.BRIAR_HOLLOW to 48, Zone.SUNKEN_CRYPTS to 42, Zone.COPPERMILL_FOUNDRY to 41, Zone.KINGS_HIGHROAD to 41)
     for ((i, z) in ZoneDressing.ZONES.withIndex()) {
       val n = w.spawns.count { w.zoneAt(it.pos) == z } + w.eliteSlots.count { it.zone == z || it.zone == World.CELLAR_ZONES[i] }
-      assertTrue("$z: $n creatures", n / old.getValue(z).toFloat() in 1.15f..1.25f)
+      assertTrue("$z: $n creatures", n / old.getValue(z).toFloat() in 1.22f..1.4f)
     }
     assertEquals(22, w.spawns.count { w.zoneAt(it.pos) == Zone.ABBEY_CAUSEWAY })
   }

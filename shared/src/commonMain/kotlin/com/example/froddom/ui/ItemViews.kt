@@ -419,9 +419,9 @@ fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
           maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
         Text(
-          // Session 10: the Act heading wraps onto a second line instead of clipping.
-          Chronicle.currentAct(hero)?.heading ?: "The Crown remade", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
-          maxLines = 2, overflow = TextOverflow.Ellipsis,
+          // Session 10: the Act heading wraps instead of clipping.
+          Chronicle.currentAct(hero)?.fullHeading ?: "The Crown remade", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
+          maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
       }
     }

@@ -18,6 +18,7 @@ import com.example.froddom.engine.Hit
 import com.example.froddom.engine.MonsterMod
 import com.example.froddom.engine.MonsterRank
 import com.example.froddom.engine.Zone
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -88,8 +89,9 @@ class Session10Test {
     val g = plainEngine(hero())
     val rat = g.enemies.first { it.type == EnemyType.BRIAR_RAT }
     val knight = g.enemies.first { it.type == EnemyType.ABBEY_RAT_KNIGHT }
-    assertEquals(8, g.killXp(rat)) // 12 × 0.65
-    assertEquals(knight.xp, g.killXp(knight))
+    // Session 30: a third more packs, each creature worth a little less.
+    assertEquals(6, g.killXp(rat)) // 12 × 0.65 × 0.82
+    assertEquals((knight.xp * CombatEngine.WILD_PACK_XP).roundToInt(), g.killXp(knight))
   }
 
   /** A full Act I (every Briar creature incl. elites and the Warden, Thornrats, the quest and its 3 side quests) ends at Lv 5–6 (Session 29: with its cellar; was 4–5). */

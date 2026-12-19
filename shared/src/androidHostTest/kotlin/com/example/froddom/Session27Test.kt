@@ -71,7 +71,9 @@ class Session27Test {
     val g = plainEngine(endgameHero(heroClass = c), seed)
     val spot = g.world.breakables.filter { it.zone == Zone.BRIAR_HOLLOW }.firstNotNullOf { b ->
       (0 until 16).map { b.pos + Vec2.fromAngle(it * 0.3927f, gap) }
-        .firstOrNull { p -> g.world.resolve(p, GameEngine.HERO_RADIUS).dist(p) < 0.01f }?.let { b to it }
+        
+        // A clear lane between the two: no trunk to stop a bolt (Session 30's thickets crowd the glades).
+        .firstOrNull { p -> g.world.resolve(p, GameEngine.HERO_RADIUS).dist(p) < 0.01f && (0..20).none { k -> g.world.blocksProjectile(p + (b.pos - p) * (k / 20f)) } }?.let { b to it }
     }
     g.placeHero(spot.second)
     g.enemies.forEach { it.pos = Vec2(3f, 76f); it.stunTimer = 999f }

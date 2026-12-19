@@ -53,7 +53,7 @@ enum class Screen { LOADING, TITLE, CREATION, GAME }
 enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER }
 
 /** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J and Esc). */
-enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, MAP, ESCAPE }
+enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, MAP, ESCAPE }
 
 /** Session 24: what a desktop mouse click asked for: a foe to attack, someone or something to use, an item to pick up. */
 private sealed interface ClickTarget {
@@ -363,7 +363,7 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
             toast("Danger: ${e.zone.displayName} is Lv ${e.zone.levels.first}+. You are Lv ${g.hero.level}.", 0xFFE0453A)
           }
         }
-        is GameEvent.ActIntro -> showBanner(e.act.heading, e.act.intro)
+        is GameEvent.ActIntro -> showBanner(e.act.bannerTitle, e.act.bannerLine)
         is GameEvent.Banner -> showBanner(e.title, e.sub)
         is GameEvent.Toast -> toast(e.text)
         is GameEvent.LootPicked -> toast("Picked up ${e.item.name}", e.item.rarity.color)
@@ -411,6 +411,7 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
       GameKey.INTERACT -> interact()
       GameKey.LOOT -> if (canAct() && engine?.interaction() is Interaction.PickUp) interact()
       GameKey.FLASK -> drinkFlask()
+      GameKey.PORTAL -> openTownPortal()
       GameKey.PACK, GameKey.HERO_SHEET -> toggleDrawer(DrawerTab.GEAR)
       GameKey.PASSIVES -> toggleDrawer(DrawerTab.PASSIVES)
       GameKey.QUESTS -> toggleDrawer(DrawerTab.QUEST)
@@ -543,6 +544,7 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
 
   fun useSkill(slot: SkillSlot) { if (canAct()) engine?.useSkill(slot) }
   fun drinkFlask() { if (canAct()) engine?.drinkFlask() }
+  fun openTownPortal() { if (canAct()) engine?.openTownPortal() }
   fun interact() { if (canAct()) engine?.interact() }
   private fun canAct() = _state.value.let { !it.paused && it.modal == Modal.NONE }
 

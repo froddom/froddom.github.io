@@ -88,6 +88,8 @@ object WildernessGen {
   const val BRIAR_CELL_H = 22
   private const val BRIAR_LEFT = 4
   private const val BRIAR_TOP = 9
+  /** Curve samples per stretch of a trail. */
+  private const val STEPS = 5
 
   private class Plan(val cells: List<Pair<Int, Int>>, val roles: List<SiteRole>, val spine: List<Int>, val links: List<Triple<Int, Int, Boolean>>)
 
@@ -97,8 +99,9 @@ object WildernessGen {
     val plan = plan(rnd, COLS, ROWS, start = 0 to rnd.nextInt(2), blocked = emptySet(), spineLength = 9..11, side = 4..6) { c, r -> c == COLS - 1 && r >= 1 }
     val sites = plan.cells.mapIndexed { i, (c, r) ->
       val role = plan.roles[i]
-      val cx = originX + LEFT + c * CELL_W + CELL_W / 2 + (if (role == SiteRole.ENTRANCE) 0 else rnd.nextInt(-1, 2))
-      val cy = TOP + r * CELL_H + CELL_H / 2 + rnd.nextInt(-1, 2)
+      val off = if (organic) 1 else 2
+      val cx = originX + LEFT + c * CELL_W + CELL_W / 2 + (if (role == SiteRole.ENTRANCE) 0 else rnd.nextInt(-off, off + 1))
+      val cy = TOP + r * CELL_H + CELL_H / 2 + rnd.nextInt(-2, 3)
       val (w, h) = when (role) {
         SiteRole.ENTRANCE -> 14 to 12
         SiteRole.LAIR -> 16 to 18
@@ -115,11 +118,8 @@ object WildernessGen {
       }
       Site(role, c, r, Vec2(cx.toFloat(), cy.toFloat()), w / 2f, h / 2f, rooms)
     }
-    val links = plan.links.map { (a, b, main) ->
-      val path = elbow(rnd, sites[a], sites[b])
-      val dead = sites[a].role.optional || sites[b].role.optional
-      val width = if (main) 6 else if (dead) 4 else 5
-      Link(a, b, path, main, path.zipWithNext { p, q -> leg(p, q, width) })
+    val links = trails(rnd, plan, sites, sway = if (organic) 4f else 3.4f) { a, b, main, path ->
+      carve(path, if (main) 3f else if (sites[a].role.optional || sites[b].role.optional) 2f else 2.5f)
     }
     val wayside = wayside(sites, links, clear = 4.9f, roadHalf = 2.8f)
     // Its alcove is carved into the courtyard's wall (a rounded one in the Highroad's hedges).
@@ -141,7 +141,8 @@ object WildernessGen {
     val plan = plan(rnd, BRIAR_COLS, ROWS, start = 1 to 0, blocked = setOf(0 to 0), spineLength = 10..12, side = 8..10) { c, r -> c >= 3 && r >= 2 }
     val sites = plan.cells.mapIndexed { i, (c, r) ->
       val role = plan.roles[i]
-      val j = if (role == SiteRole.ENTRANCE) 0f else 1.5f
+      // Session 30: well off the grid, so neither glades nor trails line up.
+      val j = if (role == SiteRole.ENTRANCE) 0f else 3f
       val center = Vec2(
         BRIAR_LEFT + (c + 0.5f) * CELL_W + (rnd.nextFloat() * 2f - 1f) * j, BRIAR_TOP + (r + 0.5f) * BRIAR_CELL_H + (rnd.nextFloat() * 2f - 1f) * j,
       )
@@ -152,14 +153,23 @@ object WildernessGen {
       }
       Site(role, c, r, center, half, half, emptyList())
     }
-    val links = plan.links.map { (a, b, main) ->
-      val p = sites[a].center
-      val q = sites[b].center
-      val side = (q - p).normalized().let { Vec2(-it.y, it.x) }
-      val mid = (p + q) * 0.5f + side * ((rnd.nextFloat() * 2f - 1f) * 3.2f)
-      Link(a, b, WildPaths.smooth(listOf(p, mid, q)), main, emptyList())
-    }
+    val links = trails(rnd, plan, sites, sway = 4.6f) { _, _, _, _ -> emptyList() }
     return RegionMap(sites, links, plan.spine, wayside(sites, links, clear = 3.5f, roadHalf = 1.05f))
+  }
+
+  /**
+   * Session 30: every link as a meandering trail. The main road is smoothed as one curve from the entrance to the lair, so it
+   * sweeps through its glades instead of turning a corner in each.
+   */
+  private fun trails(rnd: Random, plan: Plan, sites: List<Site>, sway: Float, floor: (Int, Int, Boolean, List<Vec2>) -> List<IntArray>): List<Link> {
+    val ways = plan.links.map { (a, b, _) -> WildPaths.meander(rnd, sites[a].center, sites[b].center, sway) }
+    val main = plan.links.indices.filter { plan.links[it].third }
+    val road = WildPaths.smooth(listOf(ways[main.first()].first()) + main.flatMap { ways[it].drop(1) }, STEPS)
+    val leg = WildPaths.LEGS * STEPS
+    return plan.links.mapIndexed { i, (a, b, isMain) ->
+      val path = if (isMain) main.indexOf(i).let { road.subList(it * leg, it * leg + leg + 1) } else WildPaths.smooth(ways[i], STEPS)
+      Link(a, b, path, isMain, floor(a, b, isMain, path))
+    }
   }
 
   /** The spot nearest the waystone glade's middle that is [clear] tiles off the centre line of every trail, north of the road if it can be. */
@@ -234,25 +244,21 @@ object WildernessGen {
     return Plan(cells, roles, (0 until length).toList(), links)
   }
 
-  /** A trail between two neighbouring courtyards: out along the shared axis, a jog at the cells' border, and on. */
-  private fun elbow(rnd: Random, a: Site, b: Site): List<Vec2> {
-    val p = a.center
-    val q = b.center
-    val bend = 0.5f + (rnd.nextFloat() - 0.5f) * 0.15f
-    return if (a.row == b.row) {
-      val x = floor(p.x + (q.x - p.x) * bend)
-      listOf(p, Vec2(x, p.y), Vec2(x, q.y), q)
-    } else {
-      val y = floor(p.y + (q.y - p.y) * bend)
-      listOf(p, Vec2(p.x, y), Vec2(q.x, y), q)
+  /** Session 30: the floor of a winding passage: every tile within [half] (times the trail's own [WildPaths.width]) of [path], row by row. */
+  private fun carve(path: List<Vec2>, half: Float): List<IntArray> {
+    val tiles = HashSet<Pair<Int, Int>>()
+    path.zipWithNext { a, b ->
+      val h = maxOf(1.8f, half * WildPaths.width((a + b) * 0.5f))
+      for (x in floor(minOf(a.x, b.x) - h).toInt()..floor(maxOf(a.x, b.x) + h).toInt()) for (y in floor(minOf(a.y, b.y) - h).toInt()..floor(maxOf(a.y, b.y) + h).toInt()) {
+        val p = Vec2(x + 0.5f, y + 0.5f)
+        if (closest(p, a, b).dist(p) <= h) tiles += x to y
+      }
     }
-  }
-
-  private fun leg(p: Vec2, q: Vec2, width: Int): IntArray {
-    val lo = width / 2
-    return intArrayOf(
-      minOf(p.x, q.x).toInt() - lo, minOf(p.y, q.y).toInt() - lo, maxOf(p.x, q.x).toInt() - lo + width, maxOf(p.y, q.y).toInt() - lo + width,
-    )
+    val rooms = mutableListOf<IntArray>()
+    for ((y, row) in tiles.groupBy({ it.second }, { it.first })) {
+      for (x in row.sorted()) rooms.lastOrNull()?.takeIf { it[1] == y && it[2] == x }?.let { it[2] = x + 1 } ?: rooms.add(intArrayOf(x, y, x + 1, y + 1))
+    }
+    return rooms
   }
 
   /** One or two side bays, so a courtyard is not a plain box. They stay a tile and a half inside its cell. */

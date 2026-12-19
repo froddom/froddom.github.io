@@ -87,6 +87,9 @@ Kotlin/JS build** that starts whenever WasmGC is missing or fails, and a page th
 Session 29 (`Session29Test`, `WildernessTest`, `RegionLevelPacingTest`) rebuilt the four wild regions as **Diablo II-style wildernesses**
 (~2.5–3× the area: linked glades, side trails, a roadside waystone alcove midway, optional shrine / mini-event / side cellar), added a
 permanent **fog-of-war minimap and parchment automap** (tap, `M` or `Tab`) and locked level pacing with simulated arrival levels.
+Session 30 (`Session30Test`) added a Diablo II-style **two-way Town Portal** (Portal button / `T`, a Return Portal in the square back to the
+exact spot), filled Briar Hollow's empty pockets with **solid thickets**, made every trail **meander**, mirrored the exit stairs, fades smashed
+heaps, roams ~35% more packs at 0.82× XP, framed the campaign as **"Act I: The Oakhaven March (Quests I–IV)"** and fixed Space opening the Pack.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -100,7 +103,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 415 of them)
+  `shared/src/androidHostTest/kotlin`, 431 of them)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -822,7 +825,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   mouse click or key → desktop). Desktop hides the thumbstick and round cluster for `DesktopHotkeyBar` (bottom centre, skills with
   cooldown sweeps and key captions, the context button above it with its E / F key; registered in `hudRects` so world plates avoid
   it). Keys (`web/Main.kt keyFor`, by `KeyboardEvent.code`): WASD / arrows move (8-way), Space / 1 attack (held), 2 / 3 / 4 skills,
-  E interact, F pick up, Q flask, I or C Hero & Bag, K Passive Web, L Quests, J Chronicle, Esc closes a dialog else toggles pause.
+  E interact, F pick up, Q flask, T Town Portal, I or C Hero & Bag, K Passive Web, L Quests, J Chronicle, Esc closes a dialog else toggles pause.
   Mouse (`pointerDown/Drag/Up`): click a foe to walk into reach and attack until it falls, an NPC / portal / chest to walk up and use
   it, shown gear to walk over and pick it up, the ground to walk there (hold to steer). An order nobody can reach drops after 6 s.
 - **Read-only test hook**: `window.froddom.state()` returns screen, modal, zone, hero, the prompt, nearby foes / NPCs / drops with
@@ -842,7 +845,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Props**: `PROP_SHEETS` in `tools/slice_sprites.py` (grid cells, one scale per sheet, lossy q85, interior magenta keyed) → 19
   single-frame `SpriteId`s, drawn by `ui/PropArt.kt` on `shadow()` contact shadows. A sealed `LAIR_PORTAL` / `LAIR_EXIT` is the empty
   arch. The Rift Stone is lit while `Rifts.unlocked` (a Rift is only open while the hero is inside it). Gems: Haste cyan, Smiting crimson,
-  Fortune emerald, spent grey (`SpriteId.shrine`). `Breakable.brokenAt` plays `_burst` for 0.25 s, then the `_broken` heap stays (not solid).
+  Fortune emerald, spent grey (`SpriteId.shrine`). `Breakable.brokenAt` plays `_burst` for 0.25 s, then the `_broken` heap lies (not solid) and fades (Session 30).
   The Highroad gate is still vector art. `sprite_rat_sapper` is worn by the Clockwork Rat-Sapper and Overseer Cogsworth.
 - **Abbot flicker**: one failed `_idle.webp` request was swallowed for good, so idle poses drew vector art and action poses the sprite
   (reproduced on v0.26 by aborting that request). `SpriteBank.load` now retries missing frames (7 tries, doubling waits), `frameFor`
@@ -915,10 +918,32 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   `Path` eagerly**: in the Kotlin/JS build the ViewModel exists before Skiko has loaded (it crashed at boot; the paint is lazy).
 - **Culling**: obstacles live in an `ObstacleGrid` (4-tile buckets) used by collisions and drawing; creatures beyond `SLEEP_RANGE` 42 sleep.
   Frame rate equals v0.28 (60 fps on the emulator, ~60 in the wilds on headless SwiftShader).
-- **Pacing**: 1.15–1.25× v0.28's creatures. Simulated arrival levels at the boss lairs (16 maps), main road / full clear: Den (boss 6) 4.0 / 5.0,
+- **Pacing** (Session 30 changed the counts and XP, see there): 1.15–1.25× v0.28's creatures. Simulated arrival levels at the boss lairs (16 maps), main road / full clear: Den (boss 6) 4.0 / 5.0,
   Sanctum (13) 9.0 / 11.0, Works (16) 12.3 / 15.1, Court (21) 16.9 / 20.0. v0.28's full clear gave 5.0 / 10.1 / 14.3 / 19.0.
   Rerun `RegionLevelPacingTest` after any change to XP, spawns or the generator.
 - `window.froddom.state().map`: `open`, `explored`, `cells`, `landmarks` (with `seen`) and the main `road`.
+
+## Session 30: two-way Town Portal, thickets, winding trails, more packs, one Act (`Session30Test`)
+- **Town Portal** (`GameEngine.openTownPortal`, `takeFieldPortal`, `takeReturnPortal`; `World.setHeroPortal`): free, cast in any wild region, cellar
+  or unsealed lair (`townPortalBlocker`: not in town, a Rift, or a sealed arena). Field end `NpcKind.FIELD_PORTAL`, town end
+  `RETURN_PORTAL` at `World.returnPortalSpot` (16.7, 18.2), blue `drawVortexPortal`. `World.returnPortalTo` is the hero's exact `pos` on stepping
+  in; a slain boss's Golden Town Portal sets it too. Both ends stay open after use. They close on any Reset Region, a campfire rest, a
+  new portal elsewhere, or when the boss of the arena it leads into is alive again (`updateHeroPortal`). Not saved. Portals arrive at
+  `returnPortalArrival`, out of the campfire's reach (its Rest prompt would close the portal). The region it leads to is not
+  re-laid by `freshenWilds` meanwhile. Waystones, the Causeway road and Rift exits leave no Return Portal.
+- **Thickets** (`World.inThicket` / `deepThicket` / `thicketWoods`): a per-hero tile mask of the overworld, open only near paths, glades, the town and the
+  crypt door, flood-filled so no open pocket is unreachable. `isSolidTile`, `lineOfSight` and `resolve` now apply in the overworld too.
+  The other regions' voids were always solid rock / hedge.
+- **Trails** (`WildPaths.meander`, `WildernessGen.trails` / `carve`): midpoint displacement, then Catmull-Rom; the main road is one curve. `WildPaths.width(p)`
+  (0.72–1.28) is the only source of width for collision, paint (`ribbon`) and automap. `Exploration.MAPS` is 2, so v0.29 automaps restart.
+- **Packs**: 22 / 32 / 31 / 43 camps (were 16 / 24 / 23 / 32), appended at the end of the spawns: `patrol`s walk their trail (`World.beatOf`, `PATROL_*`), `guard`s
+  take the glades left empty. `CombatEngine.WILD_PACK_XP` 0.82 via `GameEngine.packXp` (four wild regions' common creatures only). Arrival
+  levels, main road / full clear: Den 4.0 / 5.0, Sanctum 9.0 / 11.0, Works 12.6 / 15.1, Court 17.1 / 20.0.
+- **Act framing**: `StoryAct` keeps its enum names (saved), but each is now a Quest of `StoryAct.MARCH`: `numeral` "Quest II", `heading`, `shortHeading`
+  (title slots), `fullHeading` (Elder, Hero Sheet), `bannerTitle` / `bannerLine`; `Waystone.quest(w)`. Older sections say "Act II–IV" for Quests II–IV.
+- **Props**: `World.leadsWest(npc)` mirrors `drawExitStairs`. `Breakable.heapAlpha(time)`: 0.25 s burst, 2 s heap, 0.5 s fade.
+- **Space and focus** (web): a clicked HUD button kept the focus, so Space pressed it again and opened the Pack. `listenKeys` now stops game keys
+  (`stopPropagation`) before Compose sees them, and HUD buttons and the minimap use `focusProperties { canFocus = false }`. Give any new HUD `clickable` the latter.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

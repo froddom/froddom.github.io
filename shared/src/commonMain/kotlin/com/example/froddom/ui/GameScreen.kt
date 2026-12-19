@@ -43,6 +43,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -435,7 +436,8 @@ private fun HudIconButton(icon: String, badge: String?, onClick: () -> Unit) {
   Box(Modifier.size(46.dp)) {
     Box(
       Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Leather).border(2.dp, Palette.Ink, RoundedCornerShape(10.dp))
-        .clickable(onClick = onClick),
+        // Session 30: never keeps the keyboard focus after a click, so no key can press it again mid-fight.
+        .focusProperties { canFocus = false }.clickable(onClick = onClick),
       contentAlignment = Alignment.Center,
     ) { Text(icon, fontSize = 20.sp, maxLines = 1, softWrap = false) }
     if (badge != null) {
@@ -513,6 +515,8 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifie
           onPress = vm::drinkFlask,
         )
       }
+      // Session 30: the hero's own way home, and back.
+      Slot("T") { ActionButton("🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, enabled = inCombat, onPress = vm::openTownPortal) }
       Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "M / Tab  Map · Esc  Pause").forEach {
           Text(it, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -560,6 +564,13 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) 
       Modifier.align(Alignment.BottomEnd).offset(x = (-172).dp, y = (-4).dp),
       enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), onPress = vm::drinkFlask,
     )
+    // Session 30: opens the Town Portal, out in the wilds only.
+    if (inCombat) {
+      ActionButton(
+        "🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, Modifier.align(Alignment.BottomEnd).offset(x = (-238).dp, y = (-4).dp),
+        onPress = vm::openTownPortal,
+      )
+    }
     val label = hud.interactLabel
     if (label != null) {
       InteractButton(

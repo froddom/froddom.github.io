@@ -9,6 +9,9 @@ import kotlin.math.roundToInt
  * realm. Each of the four quest regions is one Act; the shards come from the last three bosses, and
  * Garrick reforges the Crown once all three are home, which opens the repeatable Blighted Hunts.
  *
+ * Session 30: the four regions together are the campaign's one Act, "Act I: The Oakhaven March" ([MARCH]), and each [StoryAct] is
+ * one of its Quests I–IV; the endgame's Shattered Crown Rifts follow it. (The enum keeps its name: saves persist it.)
+ *
  * Story progress is mostly derived from the quest states (so pre-Session 7 saves slot straight in);
  * only the Act intros already shown, the reforged Crown and the Blighted Hunts are stored, as
  * [StoryState] (save keys `story=` / `hunt=`).
@@ -22,25 +25,39 @@ enum class StoryAct(
   val intro: String,
 ) {
   I(
-    "Act I", "Shadows in the Briar", "Briar Hollow", "Grimfang the Blighted Stoat",
+    "Quest I", "Shadows in the Briar", "Briar Hollow", "Grimfang the Blighted Stoat",
     "The thorns have teeth again. Something carried rot into the Hollow, and it wore a Watch-seal.",
   ),
   II(
-    "Act II", "Whispers Beneath the Nave", "Sunken Abbey Crypts", "Abbot Hollowbone",
+    "Quest II", "Whispers Beneath the Nave", "Sunken Abbey Crypts", "Abbot Hollowbone",
     "Under the drowned nave the candles burn backwards, and the dead keep vigil over a stolen shard.",
   ),
   III(
-    "Act III", "Smoke Over the Coppermill", "The Coppermill Foundry", "Foreman Ironwhisker",
+    "Quest III", "Smoke Over the Coppermill", "The Coppermill Foundry", "Foreman Ironwhisker",
     "The furnaces never sleep now. Vane's war-engines march out of the smoke, one gear at a time.",
   ),
   IV(
-    "Act IV", "March on the Blighted Highroad", "King's Blighted Highroad", "High Inquisitor Vane",
+    "Quest IV", "March on the Blighted Highroad", "King's Blighted Highroad", "High Inquisitor Vane",
     "The King's own road runs black to the Inquisitor's Court. At its end waits the last shard, and Vane.",
   ),
   ;
 
-  /** "Act II — Whispers Beneath the Nave". */
+  /** "Quest II — Whispers Beneath the Nave". */
   val heading: String get() = "$numeral — $title"
+  /** "Act I · Quest II — Whispers Beneath the Nave". */
+  val shortHeading: String get() = "Act I · $heading"
+  /** "Act I: The Oakhaven March · Quest II — Whispers Beneath the Nave". */
+  val fullHeading: String get() = "$MARCH · $heading"
+
+  /** The intro banner's title and line: the first quest opens the Act itself. */
+  val bannerTitle: String get() = if (this == I) MARCH else heading
+  val bannerLine: String get() = if (this == I) "$heading. $intro" else intro
+
+  companion object {
+    const val MARCH = "Act I: The Oakhaven March"
+    const val QUESTS = "Quests I–IV"
+    const val ENDGAME = "Shattered Crown Rifts"
+  }
 }
 
 /** The three Cursed Shards of the Sun-Seed Crown, one per boss from Act II on. */
@@ -212,9 +229,9 @@ object Chronicle {
   fun shouldIntro(h: HeroState, act: StoryAct): Boolean = act == currentAct(h) && act !in h.story.introsSeen
 
   /** Elder Aldous's framing line for the dialog header. */
-  fun elderHeading(h: HeroState): String = currentAct(h)?.heading ?: when {
+  fun elderHeading(h: HeroState): String = currentAct(h)?.fullHeading ?: when {
     canReforge(h) -> "Epilogue — The Crown Remade"
-    huntsUnlocked(h) -> "Endgame — The Shattered Crown Rifts"
+    huntsUnlocked(h) -> "Endgame — ${StoryAct.ENDGAME}"
     else -> "Epilogue — The Crown Remade"
   }
 

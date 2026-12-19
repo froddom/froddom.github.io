@@ -336,8 +336,11 @@ class GameEngine(
       return
     }
     if (trodden.isEmpty() || pos.x > FRESHEN_MAX_X || pos.y < FRESHEN_MIN_Y) return
-    trodden.forEach { relay(it) }
-    trodden.clear()
+    // Session 30: a region a Town Portal still leads back to is kept just as it was left, until that portal is gone.
+    val held = world.returnPortalTo?.let { resetAreaOf(world.zoneAt(it)) }
+    val due = trodden.filter { it != held }
+    due.forEach { relay(it) }
+    trodden -= due.toSet()
   }
 
   /**
@@ -493,6 +496,7 @@ class GameEngine(
     pickUpCurrency(dt)
     attuneNearbyWaystones()
     updateLairs()
+    updateHeroPortal()
     updateRift()
     updateEvents()
     freshenWilds()
@@ -1044,6 +1048,8 @@ class GameEngine(
         NpcKind.LAIR_PORTAL -> enterLair(i.npc.lair!!)
         NpcKind.LAIR_EXIT -> leaveLair(i.npc.lair!!)
         NpcKind.TOWN_PORTAL -> takeTownPortal(i.npc.lair!!)
+        NpcKind.FIELD_PORTAL -> takeFieldPortal()
+        NpcKind.RETURN_PORTAL -> takeReturnPortal()
         NpcKind.FOUNDRY_GATE -> enterFoundry()
         NpcKind.FOUNDRY_EXIT -> teleport(world.foundryReturn)
         NpcKind.HIGHROAD_GATE -> enterHighroad()
@@ -1242,13 +1248,87 @@ class GameEngine(
 
   /**
    * The Golden Town Portal that opens in the arena when the boss dies: straight home to Oakhaven Watch.
-   * Only while it is open and the hero stands beside it.
+   * Only while it is open and the hero stands beside it. Session 30: it leaves a Return Portal in the square, back to this spot.
    */
   fun takeTownPortal(lair: Lair): Boolean {
     if (heroDead || !world.townPortalOpen(lair) || world.townPortalPos(lair).dist(pos) > TALK_RADIUS + 0.3f) return false
-    teleport(world.waystoneArrival(Waystone.OAKHAVEN))
-    events += GameEvent.Toast("The Golden Town Portal carries you home to Oakhaven Watch.")
+    world.setHeroPortal(null, pos)
+    teleport(world.returnPortalArrival)
+    events += GameEvent.Toast("The Golden Town Portal carries you home. Its Return Portal stays open by the waystone.")
     return true
+  }
+
+  // =====================================================================================
+  // Session 30: the hero's own Town Portal, open both ways (Diablo II)
+  // =====================================================================================
+
+  /** Why the hero can't open a Town Portal here, or null if they can. */
+  fun townPortalBlocker(): String? = when {
+    heroDead -> "Not now."
+    zone == Zone.OAKHAVEN_WATCH -> "You are home already. Town Portals are opened out in the wilds."
+    zone == Zone.SHATTERED_RIFT -> "No Town Portal holds inside a Rift. Leave by its own portal."
+    world.lairAt(pos)?.let { world.isSealed(it) } == true -> "The seal on the arena smothers the portal. Win the fight first."
+    else -> null
+  }
+
+  /**
+   * Opens a Town Portal beside the hero, and its other end in Oakhaven's square. There is only ever one: opening it here closes
+   * the one before. It stays, both ways, until the next one is opened or a region is reset.
+   */
+  fun openTownPortal(): Boolean {
+    townPortalBlocker()?.let { events += GameEvent.Toast(it); return false }
+    val start = facing
+    // As near as it fits, in reach, but with its feet clear of the hero and of any doorway or chest.
+    val spot = (0 until 3).firstNotNullOfOrNull { ring ->
+      val r = 1.35f + ring * 0.25f
+      (0 until PORTAL_ANGLES).map { i -> pos + Vec2.fromAngle(start + (i + 1) / 2 * (if (i % 2 == 0) 1 else -1) * (2f * PI.toFloat() / PORTAL_ANGLES), r) }
+        .firstOrNull { c ->
+          !world.isSolidAt(c) && world.zoneAt(c) == zone && world.resolve(c, PORTAL_BODY).dist(c) < 0.05f && world.lineOfSight(pos, c) &&
+            world.npcs.none { it.kind != NpcKind.FIELD_PORTAL && it.pos.dist(c) < 1.6f }
+        }
+    } ?: run {
+      events += GameEvent.Toast("There is no room for a Town Portal here. Step into the open.")
+      return false
+    }
+    world.setHeroPortal(spot, pos)
+    effects += Fx(FxKind.BLINK, spot, 0f, 1.4f, 0.5f)
+    events += GameEvent.Toast("A Town Portal opens to Oakhaven Watch. It stays open both ways.")
+    return true
+  }
+
+  /** Home through the hero's own portal. The Return Portal leads to wherever they stood on stepping in. */
+  fun takeFieldPortal(): Boolean {
+    val at = world.fieldPortal ?: return false
+    if (heroDead || at.dist(pos) > TALK_RADIUS + 0.3f) return false
+    world.setHeroPortal(at, pos)
+    teleport(world.returnPortalArrival)
+    events += GameEvent.Toast("Home to Oakhaven Watch. The Return Portal by the waystone leads back.")
+    return true
+  }
+
+  /** Back through Oakhaven's Return Portal to the very spot the hero left from. Both ends stay open. */
+  fun takeReturnPortal(): Boolean {
+    val to = world.returnPortalTo ?: return false
+    if (heroDead || world.returnPortalSpot.dist(pos) > TALK_RADIUS + 0.3f) return false
+    teleport(to)
+    events += GameEvent.Toast("The Return Portal sets you down where you left.")
+    return true
+  }
+
+  /** Closes the hero's portal at both ends; true if there was one. */
+  private fun closeHeroPortal(): Boolean {
+    if (world.returnPortalTo == null) return false
+    world.setHeroPortal(null, null)
+    return true
+  }
+
+  /** A portal into an arena whose boss has come back (a death wakes every foe) would drop the hero into a sealed fight: it closes. */
+  private fun updateHeroPortal() {
+    val to = world.returnPortalTo ?: return
+    val lair = world.lairAt(to) ?: return
+    if (world.lair(lair).inArena(to) && bossOf(lair).alive && closeHeroPortal()) {
+      events += GameEvent.Toast("${bossOf(lair).type.displayName} stirs again, and the Return Portal fades.")
+    }
   }
 
   /** Ancient Waystone fast travel; the hero must be standing at a waystone. */
@@ -2018,6 +2098,7 @@ class GameEngine(
     wildEvents.filter { resetAreaOf(it.region) == area }.forEach { if (it.stage == EventStage.ACTIVE) dismissAmbush(); it.reset() }
     drops.removeAll { inRegion(it.pos) }
     hazards.removeAll { inRegion(it.pos) }
+    closeHeroPortal()
     if (inRegion(pos)) pos = world.resolve(pos, HERO_RADIUS)
     effects += Fx(FxKind.BLINK, pos, facing, 1.4f, 0.5f)
     events += GameEvent.Toast("The waystone hums: ${area.areaName} stirs anew. Fresh paths, and every foe returns.")
@@ -2031,6 +2112,8 @@ class GameEngine(
     setHero(hero.copy(flask = hero.flask.refill()))
     enemies.forEach { if (!it.pooled) it.reset() }
     dismissMinions()
+    // Session 30: a rest resets every region, so the way back into one closes too.
+    val portalClosed = closeHeroPortal()
     redressZones()
     rollChampions(enemies.filter { !it.pooled })
     Lair.entries.forEach { resetLair(it); world.setTownPortal(it, false) }
@@ -2044,7 +2127,7 @@ class GameEngine(
     smokes.clear()
     restockShop()
     effects += Fx(FxKind.HEAL, pos, 0f, 1.5f, 0.8f)
-    events += GameEvent.Toast("You rest by the fire. Wounds mended, flask refilled; the wilds stir again.")
+    events += GameEvent.Toast("You rest by the fire. Wounds mended, flask refilled; the wilds stir again" + (if (portalClosed) ", and your portal fades." else "."))
   }
 
   // ---- Menu actions (called from the drawers) ----
@@ -2400,8 +2483,11 @@ class GameEngine(
     if (e.hp <= 0f) kill(e)
   }
 
-  /** XP for slaying [e]: its rank-scaled XP, trimmed for Act I creatures (Session 10, [CombatEngine.xpScale]). */
-  fun killXp(e: Enemy): Int = (e.xp * CombatEngine.xpScale(e.level)).roundToInt().coerceAtLeast(1)
+  /**
+   * XP for slaying [e]: its rank-scaled XP, trimmed for the first region's creatures (Session 10, [CombatEngine.xpScale]) and, since
+   * Session 30's extra packs, for every common creature of the four wild regions ([CombatEngine.WILD_PACK_XP]).
+   */
+  fun killXp(e: Enemy): Int = (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) 1f else packXp(e.type))).roundToInt().coerceAtLeast(1)
 
   /** Magic find from gear-less sources: the Swift Scavenger keystone. */
   private fun magicFind(): Int =
@@ -2740,6 +2826,17 @@ class GameEngine(
     e.moving = e.alive && e.pos.dist(before) > 0.02f * dt
   }
 
+  /**
+   * Session 30: where a trail patrol is headed just now: a point of its trail within [PATROL_REACH] of its home, the same one for the
+   * whole pack and a new one every [PATROL_SECONDS]. Null for everyone who keeps to a camp.
+   */
+  private fun patrolStop(e: Enemy): Vec2? {
+    val beat = (if (e.id < eliteStart) world.beatOf(e.id) else null) ?: return null
+    val stretch = beat.filter { it.dist(e.home) < PATROL_REACH }.ifEmpty { return null }
+    // There and back again: the far end of the stretch, then the near one.
+    return if ((time / PATROL_SECONDS).toInt() % 2 == 0) stretch.last() else stretch.first()
+  }
+
   private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
       if (e.pooled) return // pooled summons only come back when called; Rift creatures die with their Rift
@@ -2789,11 +2886,11 @@ class GameEngine(
           e.wanderTimer -= dt
           if (e.wanderTimer <= 0f) {
             e.wanderTimer = 2f + random.nextFloat() * 3f
-            e.wanderTarget = e.home + Vec2((random.nextFloat() - 0.5f) * 3f, (random.nextFloat() - 0.5f) * 3f)
+            e.wanderTarget = (patrolStop(e) ?: e.home) + Vec2((random.nextFloat() - 0.5f) * 3f, (random.nextFloat() - 0.5f) * 3f)
           }
           val d = e.wanderTarget - e.pos
           if (d.length > 0.2f) {
-            e.pos += d.normalized() * (speed * 0.35f * dt)
+            e.pos += d.normalized() * (speed * (if (e.id < eliteStart && world.beatOf(e.id) != null) PATROL_PACE else 0.35f) * dt)
             e.facing = d.angle
           }
         }
@@ -3377,6 +3474,14 @@ class GameEngine(
 
     /** Odds of a parody Relic from a Rift Guardian: 17% at Tier 1, +2% per tier, ≤ 45%, +10% Empowered (vs ~1‰ in the wild). */
     fun guardianParodyChance(plan: RiftPlan): Float = (0.15f + 0.02f * plan.tier).coerceAtMost(0.45f) + (if (plan.empowered) 0.1f else 0f)
+
+    /** Session 30: how far along its trail a patrol walks from home, how long each way, and its pace. */
+    const val PATROL_REACH = 6.5f
+    const val PATROL_SECONDS = 9f
+    const val PATROL_PACE = 0.45f
+
+    /** [CombatEngine.WILD_PACK_XP] for the common creatures of the four wild regions; bosses, Wardens and the Causeway pay in full. */
+    fun packXp(t: EnemyType): Float = if (t.zone in ZoneDressing.ZONES && !t.isBoss && !t.isWarden && t != EnemyType.VANE_SHADOW) CombatEngine.WILD_PACK_XP else 1f
 
     /** Which creatures a side quest's kills (or tokens) come from. */
     fun killTargets(q: SideQuest): Set<EnemyType> = KILL_TARGETS.getValue(q)

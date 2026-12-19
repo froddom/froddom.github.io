@@ -71,6 +71,7 @@ internal fun keyFor(code: String): GameKey? = when (code) {
   "KeyE" -> GameKey.INTERACT
   "KeyF" -> GameKey.LOOT
   "KeyQ" -> GameKey.FLASK
+  "KeyT" -> GameKey.PORTAL
   "KeyI", "KeyB" -> GameKey.PACK
   "KeyC" -> GameKey.HERO_SHEET
   "KeyK", "KeyP" -> GameKey.PASSIVES
@@ -83,7 +84,8 @@ internal fun keyFor(code: String): GameKey? = when (code) {
 
 /**
  * Key events, captured on the window. [onKey] returns true to preventDefault (game keys while playing, so Space never
- * scrolls). Typing into a text field (the hero name) never reaches the game.
+ * scrolls) and to keep the event from Compose: a button clicked earlier keeps the focus, and Space (the basic attack) would
+ * press it again (Session 30: it opened the Pack). Typing into a text field (the hero name) never reaches the game.
  */
 private fun listenKeys(onKey: (code: String, down: Boolean, repeat: Boolean) -> Boolean): Unit = js(
   """{
@@ -91,7 +93,7 @@ private fun listenKeys(onKey: (code: String, down: Boolean, repeat: Boolean) -> 
     const handler = (down) => (e) => {
       if (down && typing(e.target)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (onKey(e.code, down, e.repeat)) e.preventDefault();
+      if (onKey(e.code, down, e.repeat)) { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener('keydown', handler(true), true);
     window.addEventListener('keyup', handler(false), true);
