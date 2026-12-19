@@ -44,10 +44,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -57,11 +61,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CausewayQuestState
+import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.RegionQuest
@@ -118,7 +126,7 @@ fun GameScreen(vm: GameViewModel) {
     Canvas(Modifier.fillMaxSize().then(worldInput)) {
       @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
       cam.follow(engine.pos, engine.world, size, engine.time)
-      drawWorld(engine, cam, tm, hudRects.values)
+      drawWorld(engine, cam, tm, hudRects.values, shake = vm.settings.screenShake)
     }
 
     if (vm.automapOpen && state.modal == Modal.NONE && !state.paused) AutomapOverlay(vm)
@@ -143,12 +151,12 @@ fun GameScreen(vm: GameViewModel) {
           Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.TopCenter) {
             CenterTracker(hud, Modifier.hud("tracker"), compact = true)
           }
-          TopRightButtons(hud, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = true)
+          TopRightButtons(hud, vm.settings.sound, onMute = { vm.setSound(!vm.settings.sound) }, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = true)
         }
       } else {
         HeroPanel(hud, Modifier.align(Alignment.TopStart).hud("hero"))
         CenterTracker(hud, Modifier.align(Alignment.TopCenter).hud("tracker"))
-        TopRightButtons(hud, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
+        TopRightButtons(hud, vm.settings.sound, onMute = { vm.setSound(!vm.settings.sound) }, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.align(Alignment.TopEnd).hud("buttons"))
       }
       Minimap(
         vm, Modifier.align(Alignment.TopEnd).padding(top = if (compact) 84.dp else 52.dp).hud("minimap")
@@ -182,7 +190,7 @@ fun GameScreen(vm: GameViewModel) {
       Modal.LOOT_FILTER -> LootFilterDialog(vm)
       Modal.NONE -> Unit
     }
-    if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, onResume = vm::resume, onExit = vm::exitToTitle)
+    if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onResume = vm::resume, onExit = vm::exitToTitle)
   }
 }
 
@@ -402,7 +410,8 @@ private val COMPACT_HUD_WIDTH = 720.dp
 
 @Composable
 private fun TopRightButtons(
-  hud: HudState, onBag: () -> Unit, onFilter: () -> Unit, onPause: () -> Unit, modifier: Modifier, compact: Boolean = false,
+  hud: HudState, sound: Boolean, onMute: () -> Unit, onBag: () -> Unit, onFilter: () -> Unit, onPause: () -> Unit, modifier: Modifier,
+  compact: Boolean = false,
 ) {
   val purse = @Composable {
     Box(
@@ -421,12 +430,48 @@ private fun TopRightButtons(
     // Session 14: on compact phones the purse sits above the three buttons, so the tracker keeps its width.
     Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { buttons() }
-      purse()
+      // Session 32: the quick mute shares the purse's line, so the row above keeps its width.
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        purse()
+        MuteButton(sound, 26.dp, onMute)
+      }
     }
   } else {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      purse()
+    Row(modifier, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      // Session 32: the quick mute hangs under the purse, so the zone tracker keeps its width.
+      Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        purse()
+        MuteButton(sound, 28.dp, onMute)
+      }
       buttons()
+    }
+  }
+}
+
+/** Session 32: the HUD's quick mute: a speaker with its sound waves, or crossed out. Drawn, so it needs no emoji in the web fonts. */
+@Composable
+private fun MuteButton(sound: Boolean, height: Dp, onClick: () -> Unit) {
+  Canvas(
+    Modifier.size(44.dp, height).clip(RoundedCornerShape(10.dp)).background(if (sound) Palette.Leather else Color(0xFF3A2A22))
+      .border(2.dp, Palette.Ink, RoundedCornerShape(10.dp))
+      .semantics { contentDescription = if (sound) "Mute sound" else "Unmute sound" }
+      .focusProperties { canFocus = false }.clickable(onClick = onClick),
+  ) {
+    val s = minOf(size.height * 0.62f, 24.dp.toPx())
+    val l = center.x - s * 0.5f
+    val col = if (sound) Palette.Parchment else Palette.ParchmentDark.copy(alpha = 0.8f)
+    val speaker = Path().apply {
+      moveTo(l, center.y - s * 0.17f); lineTo(l + s * 0.2f, center.y - s * 0.17f); lineTo(l + s * 0.5f, center.y - s * 0.45f)
+      lineTo(l + s * 0.5f, center.y + s * 0.45f); lineTo(l + s * 0.2f, center.y + s * 0.17f); lineTo(l, center.y + s * 0.17f); close()
+    }
+    drawPath(speaker, col)
+    val line = s * 0.1f
+    if (sound) {
+      for (r in listOf(0.22f, 0.42f)) drawArc(
+        col, -48f, 96f, false, Offset(l + s * (0.56f - r), center.y - s * r), Size(s * r * 2f, s * r * 2f), style = Stroke(line, cap = StrokeCap.Round),
+      )
+    } else {
+      for (d in listOf(-1f, 1f)) drawLine(Color(0xFFFF6A4A), Offset(l + s * 0.64f, center.y - d * s * 0.2f), Offset(l + s * 1.04f, center.y + d * s * 0.2f), line * 1.2f, StrokeCap.Round)
     }
   }
 }
@@ -644,7 +689,9 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 }
 
 @Composable
-private fun PauseOverlay(exitArmed: Boolean, onResume: () -> Unit, onExit: () -> Unit) {
+private fun PauseOverlay(
+  exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+) {
   BoxWithConstraints(
     Modifier.fillMaxSize().background(Color(0xAA000000)).pointerInput(Unit) { /* swallow touches */ awaitPointerEventScope { while (true) awaitPointerEvent() } },
     contentAlignment = Alignment.Center,
@@ -657,6 +704,11 @@ private fun PauseOverlay(exitArmed: Boolean, onResume: () -> Unit, onExit: () ->
     ) {
       Text("Paused", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 28.sp, color = Palette.Ink, maxLines = 1, softWrap = false)
       ParchmentButton("Resume", onResume, primary = true)
+      // Session 32: the options, for every hero on this device.
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingToggle("Sound (SFX)", settings.sound, onSound)
+        SettingToggle("Screen Shake", settings.screenShake, onShake)
+      }
       ParchmentButton("Save & Return to Title", onExit)
       if (exitArmed) {
         Text(
@@ -665,5 +717,25 @@ private fun PauseOverlay(exitArmed: Boolean, onResume: () -> Unit, onExit: () ->
         )
       }
     }
+  }
+}
+
+/** Session 32: one of the Pause menu's switches: its name and a brass ON / grey OFF tab. */
+@Composable
+private fun SettingToggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+  val shape = RoundedCornerShape(10.dp)
+  Row(
+    Modifier.clip(shape).background(Palette.ParchmentDark).border(2.dp, Palette.Ink, shape).clickable { onChange(!on) }.padding(horizontal = 10.dp, vertical = 7.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      label, color = Palette.Ink, fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp,
+      maxLines = 1, softWrap = false,
+    )
+    Text(
+      if (on) "ON" else "OFF", color = if (on) Palette.Ink else Palette.Parchment, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 15.sp,
+      maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+      modifier = Modifier.width(38.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Palette.Gold else Color(0xFF6A5A48)).padding(vertical = 1.dp),
+    )
   }
 }

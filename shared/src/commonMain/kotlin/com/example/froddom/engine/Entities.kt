@@ -410,10 +410,52 @@ class Fx(val kind: FxKind, val pos: Vec2, val angle: Float, val radius: Float, v
   val progress: Float get() = (age / duration).coerceIn(0f, 1f)
 }
 
-enum class FloatKind { DAMAGE, CRIT, HURT, HEAL, XP, GOLD, INFO, SHARDS, SHIELD, ORB, VENOM }
+enum class FloatKind {
+  DAMAGE, CRIT, HURT, HEAL, XP, GOLD, INFO, SHARDS, SHIELD, ORB, VENOM,
+  // Session 32 combat callouts: "CRIT!", "DODGE" and "LEVEL UP!" ("BLOCKED" is a SHIELD float).
+  CALLOUT, DODGE, LEVEL;
 
-class FloatingText(val text: String, var pos: Vec2, val kind: FloatKind, val duration: Float = 1.0f) {
+  /** Blows are tossed up and fall back a little; everything else just floats upward. */
+  val tossed: Boolean get() = this == DAMAGE || this == CRIT || this == HURT || this == VENOM || this == CALLOUT
+  /** Inked twice over, so the word reads at a glance. */
+  val shouted: Boolean get() = this == CRIT || this == CALLOUT || this == DODGE || this == LEVEL
+}
+
+/**
+ * A number or word over the fray. Session 32: its path, fade and pop all follow from [age] alone: it leaves [origin] fast, arcs
+ * over toward [drift] (tiles sideways by the end) and fades through the last stretch of its [duration]. [angle] is the way the
+ * blow behind it was going (radians; NaN when there is none), which the screen-shake kicks along.
+ */
+class FloatingText(
+  val text: String, val origin: Vec2, val kind: FloatKind, val duration: Float = 1.0f, val drift: Float = 0f, val angle: Float = Float.NaN,
+) {
   var age = 0f
+  val progress: Float get() = (age / duration).coerceIn(0f, 1f)
+  val done: Boolean get() = age >= duration
+
+  val pos: Vec2 get() {
+    val p = progress
+    val up = if (kind.tossed) ((p - PEAK) / PEAK).let { 1f - it * it } else 1f - (1f - p) * (1f - p)
+    return origin + Vec2(drift * p, -RISE * up)
+  }
+
+  /** Solid for the first [FADE_FROM] of its life, then a smooth fade to nothing. */
+  val alpha: Float get() = if (progress <= FADE_FROM) 1f else 1f - ((progress - FADE_FROM) / (1f - FADE_FROM)).let { it * it * (3f - 2f * it) }
+
+  /** Crits and callouts land oversized and snap down to size. */
+  val scale: Float get() {
+    val pop = when (kind) { FloatKind.CRIT -> 0.45f; FloatKind.CALLOUT, FloatKind.LEVEL -> 0.7f; else -> return 1f }
+    val k = (1f - age / POP_TIME).coerceIn(0f, 1f)
+    return 1f + pop * k * k
+  }
+
+  companion object {
+    const val RISE = 0.95f
+    /** When a tossed number is at its highest, as a share of its life. */
+    const val PEAK = 0.62f
+    const val FADE_FROM = 0.5f
+    const val POP_TIME = 0.16f
+  }
 }
 
 /**

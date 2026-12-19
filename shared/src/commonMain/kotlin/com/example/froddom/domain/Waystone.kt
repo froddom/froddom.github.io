@@ -17,7 +17,7 @@ package com.example.froddom.domain
  * (under a new name, so a pre-Session-5 save's `BRIAR_HOLLOW` entry still drops out).
  */
 enum class Waystone(val displayName: String, val region: String) {
-  OAKHAVEN("Oakhaven Watch", "Town square, by the Elder's lanterns"),
+  OAKHAVEN("Oakhaven Watch", "Town square, by the Elder's braziers"),
   SUNKEN_ABBEY("Sunken Abbey Crypts", "The old cloister court, midway to Graveknell's hold"),
   COPPERMILL_FOUNDRY("The Coppermill Foundry", "The gear court, midway to the Overseer's Vault"),
   KINGS_HIGHROAD("King's Blighted Highroad", "The milestone glade, midway to the Hedge-Maze Keep"),

@@ -40,6 +40,10 @@ class Link(val a: Int, val b: Int, val path: List<Vec2>, val main: Boolean, val 
 class Wayside(val stone: Vec2, val foot: Vec2) {
   companion object {
     const val RADIUS = 1.9f
+    /** Session 32: the longest paved step from the kerb to a road; anything further is no road of this stone's. */
+    const val MAX_STEP = 4f
+    /** Half the width of a trail's bare dirt (see [WildPaths.width]). */
+    const val DIRT_HALF = 0.89f
   }
 }
 

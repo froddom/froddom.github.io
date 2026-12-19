@@ -5,6 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
+import com.example.froddom.audio.PlatformSoundOutput
+import com.example.froddom.audio.SoundEngine
 import com.example.froddom.data.HeroRepository
 import com.example.froddom.ui.FroddomApp
 import com.example.froddom.ui.GameKey
@@ -23,7 +25,9 @@ import kotlinx.browser.document
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
   val store = LocalStorageSaveStore()
-  val vm = GameViewModel(HeroRepository(store))
+  lateinit var vm: GameViewModel
+  // Session 32: the audio device is opened by the first click, tap or key, and never while the game is muted.
+  vm = GameViewModel(HeroRepository(store), SoundEngine(PlatformSoundOutput { vm.settings.sound }))
   val platform = PlatformHost(saveTransfer = WebSaveTransfer(store))
 
   listenPointerKind { desktop -> if (vm.desktopControls != desktop) vm.desktopControls = desktop }

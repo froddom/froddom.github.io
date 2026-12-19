@@ -3,14 +3,18 @@ package com.example.froddom.ui
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.example.froddom.engine.Atmosphere
 import com.example.froddom.engine.Breakable
 import com.example.froddom.engine.BreakableKind
+import com.example.froddom.engine.Obstacle
+import com.example.froddom.engine.ObstacleKind
 import com.example.froddom.engine.ShrineKind
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
@@ -50,6 +54,94 @@ internal fun DrawScope.drawBreakable(b: Breakable, c: Offset, u: Float, time: Fl
   if (p < 1f) {
     drawSprite(if (barrel) SpriteId.BARREL_BURST else SpriteId.CRATE_BURST, if (mirror) Mirrored else Still, c, u, 1f + 0.7f * p, alpha = 1f - p * p * 0.7f)
   }
+}
+
+/** The creeping rot of the Highroad and Grimfang's thorns: a berry bush gone dark and violet. */
+private val BlightTint = ColorFilter.tint(Color(0xFF8F6C9E), BlendMode.Modulate)
+/** Rust and furnace soot over plain rubble, for the Coppermill's scrap. */
+private val RustTint = ColorFilter.tint(Color(0xFFD69A6E), BlendMode.Modulate)
+
+/** Session 32: what a standing column looks like: riveted iron in the Coppermill, whole or broken limestone everywhere else. */
+internal fun pillarSprite(o: Obstacle): SpriteId {
+  if (o.kind == ObstacleKind.BRASS_PILLAR) return SpriteId.PILLAR_FOUNDRY
+  // By the spot it stands on, so the mix looks natural and never changes: a third of the Abbey's are down, two thirds of the ruins'.
+  val roll = ((o.pos.x * 7.3f + o.pos.y * 13.7f).toInt() * 31 ushr 2) % 9
+  val broken = if (o.kind == ObstacleKind.BROKEN_COLUMN) roll < 6 else roll < 3
+  return if (broken) SpriteId.PILLAR_RUINED else SpriteId.PILLAR_ABBEY
+}
+
+internal fun DrawScope.drawStandingStone(o: Obstacle, c: Offset, u: Float, alpha: Float) {
+  val id = pillarSprite(o)
+  // The art's footing fits the body: a radius of 0.55 is its natural size.
+  val size = (o.radius / 0.55f).coerceIn(0.9f, 1.12f)
+  drawProp(id, c, u, u * 0.82f * size, sizeMul = size, mirror = (o.pos.x * 3f).toInt() % 2 == 1, alpha = alpha)
+}
+
+/** A blighted briar: thorn rings, hedge clumps. */
+internal fun DrawScope.drawBlightedBriar(o: Obstacle, c: Offset, u: Float) {
+  shadow(c, o.radius * u * 1.3f)
+  val big = o.radius * 1.75f
+  drawSprite(SpriteId.BUSH_BERRY, if (((o.pos.x + o.pos.y) * 5f).toInt() % 2 == 0) Still else Mirrored, c + Offset(0f, o.radius * u * 0.25f), u, big, colorFilter = BlightTint)
+}
+
+/** A heap of rusted scrap. */
+internal fun DrawScope.drawCogHeap(c: Offset, u: Float, radius: Float, variant: Int) {
+  shadow(c, radius * u * 1.7f)
+  drawSprite(SpriteId.RUBBLE, if (variant % 2 == 0) Still else Mirrored, c, u, radius / 0.42f, colorFilter = RustTint)
+}
+
+/** One of the Coppermill's furnaces: the smithy's, its mouth breathing light. */
+internal fun DrawScope.drawFurnace(o: Obstacle, c: Offset, u: Float, time: Float, alpha: Float) {
+  val k = o.radius / 0.8f
+  val heat = Atmosphere.flicker(time, o.pos.x)
+  drawGlowOval(c + Offset(u * 0.25f * k, u * 0.1f), u * 1.6f * k, u * 0.65f * k, FireLight, 0.3f * heat)
+  shadow(c, u * 0.95f * k, u * 0.36f * k, alpha)
+  drawSprite(SpriteId.SMITHY_FURNACE, Still, c, u, k, alpha = alpha)
+  drawGlow(c + Offset(u * 0.24f * k, -u * 0.62f * k), u * 0.95f * k, FireLight, 0.36f * heat * alpha)
+}
+
+private val FireLight = Color(0xFFFF9A3A)
+private val FireCore = Color(0xFFFFE0A0)
+/** How high the flames of a brazier burn over its feet, in tiles. */
+private const val FLAME_LIFT = 0.82f
+
+/** Session 32: an iron brazier on its stone foot, its flames breathing and throwing the odd spark. [seed] keeps neighbours out of step. */
+internal fun DrawScope.drawBrazier(c: Offset, u: Float, time: Float, seed: Float) {
+  shadow(c, u * 0.56f, u * 0.26f)
+  val f = Atmosphere.flicker(time, seed)
+  drawSprite(SpriteId.BRAZIER, Still, c, u)
+  val fire = c + Offset(0f, -u * FLAME_LIFT)
+  drawGlow(fire, u * 0.42f * f, FireCore, 0.42f * f)
+  for (k in 0 until 3) {
+    val p = (time * 0.55f + seed * 0.37f + k / 3f).let { it - kotlin.math.floor(it) }
+    drawCircle(Color(0xFFFFB347), u * 0.028f, fire + Offset(u * 0.2f * sin(k * 2.4f + p * 5f + seed), -u * 0.95f * p), alpha = (1f - p) * 0.85f)
+  }
+}
+
+/** The warm, unsteady light about a brazier's flames ([reach] tiles), drawn over the bodies (and through the crypts' gloom). */
+internal fun DrawScope.drawBrazierHalo(c: Offset, u: Float, time: Float, seed: Float, reach: Float) {
+  val f = Atmosphere.flicker(time, seed)
+  drawGlow(c + Offset(0f, -u * FLAME_LIFT), u * reach * f, FireLight, 0.27f * f)
+}
+
+/** The pools of firelight the underground braziers throw on the flagstones. */
+internal fun DrawScope.drawBrazierPools(world: World, cam: Camera, time: Float) {
+  val u = cam.unit
+  for (t in world.torches) if (cam.visible(t)) {
+    val f = Atmosphere.flicker(time, t.x)
+    drawGlowOval(cam.s(world.brazierFeet(t)), u * 1.9f * f, u * 1.0f * f, FireLight, 0.3f * f)
+  }
+}
+
+/**
+ * The King's Highroad gate, between two columns of the old royal arch: barred with chained iron until its quest opens it, then raised,
+ * the Highroad's blight-light beyond.
+ */
+internal fun DrawScope.drawHighroadGate(c: Offset, u: Float, time: Float, open: Boolean) {
+  for (side in listOf(-1f, 1f)) drawProp(if (side < 0f) SpriteId.PILLAR_ABBEY else SpriteId.PILLAR_RUINED, c + Offset(side * u * 1.75f, -u * 0.12f), u, u * 0.8f)
+  shadow(c, u * 1.5f, u * 0.4f)
+  drawSprite(if (open) SpriteId.SLUICE_GATE_OPEN else SpriteId.SLUICE_GATE_CHAINED, Mirrored, c, u)
+  if (open) drawGlow(c + Offset(0f, -u * 1.1f), u * 1.2f, Color(0xFFB07CFF), 0.34f + 0.08f * sin(time * 2.5f))
 }
 
 /** A region's way out: the cobbled stair under its timber arch, its two lanterns flickering. It climbs to the right, or left when [mirror]ed. */
@@ -109,33 +201,15 @@ internal fun DrawScope.drawRiftStone(c: Offset, u: Float, time: Float, awake: Bo
 
 private val Violet = Color(0xFFB45CFF)
 
-/** Session 29: the Cursed Blight Totem: a leaning carved trunk, thorned, its three faces lit violet from within. */
+/** Session 29: the Cursed Blight Totem: a cracked standing stone ringed with thorns, violet light bleeding out of it (Session 32: hand-inked). */
 internal fun DrawScope.drawBlightTotem(c: Offset, u: Float, time: Float, awake: Boolean) {
   val pulse = 0.5f + 0.5f * sin(time * (if (awake) 7f else 2.1f))
-  shadow(c, u * 0.75f, u * 0.32f)
+  shadow(c, u * 0.85f, u * 0.36f)
   drawGlowOval(c, u * 1.5f, u * 0.6f, Violet, 0.28f + 0.16f * pulse)
-  for (i in 0 until 9) drawThornSpike(c + Offset(0f, -u * 0.05f), u * (0.75f + 0.12f * (i % 3)), -PI.toFloat() * (0.06f + 0.11f * i), Color(0xFF4A2A4E))
-  val jitter = if (awake) sin(time * 41f) * u * 0.03f else 0f
-  for (k in 0 until 3) {
-    // Three stacked heads, each a touch narrower and off true.
-    val w = u * (0.43f - 0.05f * k)
-    val h = u * 0.66f
-    val x = c.x + jitter + u * 0.05f * (if (k % 2 == 0) -1 else 1)
-    val y = c.y - u * 0.02f - k * u * 0.6f
-    val face = Path().apply {
-      moveTo(x - w, y); lineTo(x - w * 1.1f, y - h * 0.55f); lineTo(x - w * 0.85f, y - h); lineTo(x + w * 0.85f, y - h)
-      lineTo(x + w * 1.12f, y - h * 0.5f); lineTo(x + w, y); close()
-    }
-    drawPath(face, Color(listOf(0xFF5A3F35, 0xFF634539, 0xFF6C4C3E)[k]))
-    val side = Path().apply { moveTo(x + w * 0.35f, y); lineTo(x + w * 0.4f, y - h); lineTo(x + w * 0.85f, y - h); lineTo(x + w * 1.12f, y - h * 0.5f); lineTo(x + w, y); close() }
-    drawPath(side, Color(0x44200E1C))
-    drawPath(face, Palette.Ink, style = Stroke(u * 0.055f, join = StrokeJoin.Round))
-    val light = Color(0xFFD79BFF).copy(alpha = 0.65f + 0.35f * pulse)
-    for (s in listOf(-1f, 1f)) drawLine(light, Offset(x + s * w * 0.62f, y - h * 0.74f), Offset(x + s * w * 0.2f, y - h * 0.58f), u * 0.085f, StrokeCap.Round)
-    drawLine(light, Offset(x - w * 0.4f, y - h * 0.25f), Offset(x + w * 0.4f, y - h * 0.25f), u * 0.07f, StrokeCap.Round)
-    drawLine(Palette.Ink, Offset(x, y - h * 0.52f), Offset(x, y - h * 0.38f), u * 0.05f, StrokeCap.Round)
-  }
-  for (s in listOf(-1f, 1f)) drawThornSpike(c + Offset(s * u * 0.18f + jitter, -u * 1.8f), u * 0.55f, -PI.toFloat() / 2f + s * 0.45f, Color(0xFF6A3A6A))
+  val jitter = Offset(if (awake) sin(time * 41f) * u * 0.03f else 0f, 0f)
+  drawSprite(SpriteId.RIFT_STONE_DORMANT, Mirrored, c + jitter, u, 0.82f, colorFilter = BlightTint)
+  drawSprite(SpriteId.RIFT_STONE_ACTIVE, Mirrored, c + jitter, u, 0.82f, alpha = (if (awake) 0.55f else 0.25f) + 0.25f * pulse)
+  for (side in listOf(-1f, 1f)) drawSprite(SpriteId.BUSH_BERRY, if (side < 0f) Still else Mirrored, c + Offset(side * u * 0.62f, u * 0.2f), u, 0.62f, colorFilter = BlightTint)
   drawGlow(c + Offset(0f, -u), u * (1.3f + 0.2f * pulse), Violet, if (awake) 0.45f else 0.22f)
 }
 

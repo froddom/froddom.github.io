@@ -44,8 +44,6 @@ enum class StoryAct(
 
   /** "Quest II — Whispers Beneath the Nave". */
   val heading: String get() = "$numeral — $title"
-  /** "Act I · Quest II — Whispers Beneath the Nave". */
-  val shortHeading: String get() = "Act I · $heading"
   /** "Act I: The Oakhaven March · Quest II — Whispers Beneath the Nave". */
   val fullHeading: String get() = "$MARCH · $heading"
 

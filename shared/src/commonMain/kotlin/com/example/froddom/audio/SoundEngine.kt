@@ -1,0 +1,76 @@
+package com.example.froddom.audio
+
+import com.example.froddom.engine.Haptic
+import com.example.froddom.engine.SoundCue
+import kotlin.random.Random
+import kotlin.time.TimeSource
+
+/** Session 32: where sounds and haptic taps go on this platform. Nothing in it may throw: a phone without sound still plays. */
+interface SoundOutput {
+  /** Starts [cue] at [volume] (0..1), [rate] times its natural pitch. Silently does nothing if it can't (yet). */
+  fun play(cue: SoundCue, volume: Float, rate: Float)
+  fun buzz(haptic: Haptic) {}
+  /** Cuts off whatever is sounding. */
+  fun silence() {}
+  /** The player switched sound on (during a tap or key press, so a browser lets audio start). */
+  fun wake() {}
+  fun release() {}
+}
+
+/** No sound at all: unit tests, previews. */
+object SilentOutput : SoundOutput {
+  override fun play(cue: SoundCue, volume: Float, rate: Float) = Unit
+}
+
+/**
+ * Session 32: the platform's real output, playing what [SfxSynth] renders: SoundPool and the Vibrator on Android (its constructor
+ * takes a Context), WebAudio in both browser builds.
+ */
+expect class PlatformSoundOutput : SoundOutput
+
+/**
+ * Session 32: the game's sound effects. Takes the engine's [SoundCue]s, keeps each from stuttering ([SoundCue.gap]), varies the
+ * pitch of the busy ones a little and passes them on to [out]. While not [enabled] nothing at all reaches [out].
+ */
+class SoundEngine(private val out: SoundOutput = SilentOutput, private val now: () -> Float = clock()) {
+  var enabled: Boolean = true
+    set(on) {
+      if (field == on) return
+      field = on
+      if (on) out.wake() else out.silence()
+    }
+
+  private val last = FloatArray(SoundCue.entries.size) { -100f }
+  private val random = Random(32)
+  /** How many sounds have actually been started (for tests and the web's read-only state hook). */
+  var started = 0
+    private set
+  var lastCue: SoundCue? = null
+    private set
+
+  /** Plays [cue]; false if muted or if the same cue only just sounded. */
+  fun play(cue: SoundCue): Boolean {
+    if (!enabled) return false
+    val t = now()
+    if (t - last[cue.ordinal] < cue.gap) return false
+    last[cue.ordinal] = t
+    val rate = if (cue in VARIED) 0.94f + random.nextFloat() * 0.12f else 1f
+    out.play(cue, cue.volume, rate)
+    cue.haptic?.let(out::buzz)
+    started++
+    lastCue = cue
+    return true
+  }
+
+  fun release() = out.release()
+
+  companion object {
+    /** Heard over and over: never twice at quite the same pitch. The tunes always stay in tune. */
+    private val VARIED = setOf(SoundCue.SWING, SoundCue.LOOSE, SoundCue.HIT, SoundCue.SPELL, SoundCue.CRIT, SoundCue.SPLINTER, SoundCue.COIN)
+
+    private fun clock(): () -> Float {
+      val start = TimeSource.Monotonic.markNow()
+      return { start.elapsedNow().inWholeMilliseconds / 1000f }
+    }
+  }
+}

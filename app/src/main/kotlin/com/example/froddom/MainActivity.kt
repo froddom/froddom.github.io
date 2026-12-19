@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.froddom.audio.PlatformSoundOutput
+import com.example.froddom.audio.SoundEngine
 import com.example.froddom.data.DataStoreSaveStore
 import com.example.froddom.ui.FroddomApp
 import com.example.froddom.ui.GameViewModel
@@ -22,7 +24,7 @@ import com.example.froddom.ui.theme.FroddomTheme
 class MainActivity : ComponentActivity() {
   // Session 24: the game lives in the multiplatform :shared module; Android supplies the DataStore-backed saves.
   private val vm: GameViewModel by viewModels {
-    viewModelFactory { initializer { GameViewModel(DataStoreSaveStore.repository(applicationContext)) } }
+    viewModelFactory { initializer { GameViewModel(DataStoreSaveStore.repository(applicationContext), SoundEngine(PlatformSoundOutput(applicationContext))) } }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {

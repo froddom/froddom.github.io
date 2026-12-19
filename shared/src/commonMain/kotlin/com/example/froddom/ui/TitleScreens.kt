@@ -288,7 +288,7 @@ private fun SlotCard(
 
 private fun slotQuestLine(hero: HeroState): String {
   // Session 7: the slot shows where the hero stands in "The Crown of the Hollow King".
-  Chronicle.currentAct(hero)?.let { return it.shortHeading }
+  Chronicle.currentAct(hero)?.let { return it.heading }
   return when {
     hero.story.hunt != null -> "Blighted Hunt · Tier ${hero.story.hunt.tier}"
     hero.story.crownReforged -> "Rift Tier ${com.example.froddom.domain.Rifts.maxTier(hero)} · ${com.example.froddom.domain.StoryAct.ENDGAME}"

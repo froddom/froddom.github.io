@@ -260,6 +260,10 @@ internal fun Minimap(vm: GameViewModel, modifier: Modifier) {
   }
 }
 
+/** Session 32: the automap's heading: "Quest II · Sunken Abbey Crypts" (the square shares its sheet with Quest I's Hollow). */
+internal fun automapTitle(zone: Zone): String =
+  GameEngine.actOf(zone)?.let { "${it.numeral} · ${zone.displayName}" } ?: if (zone == Zone.OAKHAVEN_WATCH) "Oakhaven Watch & Briar Hollow" else zone.displayName
+
 /** How many tiles the minimap shows across. */
 private const val MINIMAP_TILES = 46f
 
@@ -279,8 +283,7 @@ internal fun AutomapOverlay(vm: GameViewModel) {
     ) {
       val zone = vm.hud.zone
       Text(
-        // Session 30: every region's map is a sheet of the one Act's.
-        GameEngine.actOf(zone)?.let { "Act I · ${it.numeral} · ${zone.displayName}" } ?: if (zone == Zone.OAKHAVEN_WATCH) "Act I · Oakhaven Watch & Briar Hollow" else zone.displayName, color = Palette.Ink, fontFamily = MedievalFont,
+        automapTitle(zone), color = Palette.Ink, fontFamily = MedievalFont,
         fontWeight = FontWeight.Black, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false,
       )
       Box(Modifier.weight(1f).fillMaxWidth().padding(top = 3.dp)) {

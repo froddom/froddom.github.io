@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PointMode
@@ -148,10 +150,11 @@ private fun hash(x: Int, y: Int): Int {
  * boss lair on a wide phone browser), the camera centres on the area; the margins beyond it are painted dark and
  * everything else is clipped to the area, so the neighbouring lair never shows through.
  */
-fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect> = emptyList()) {
+fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect> = emptyList(), shake: Boolean = true) {
   // Session 26: the micro screen-shake nudges the camera for this frame's drawing only (follow and taps never see it).
   val still = cam.center
-  cam.center = still + ScreenShake.offset(g.time, ScreenShake.strength(g.pos, g.effects, g.floats))
+  // Session 32: exactly zero with the Screen Shake option off.
+  cam.center = still + ScreenShake.current(shake, g.time, g.pos, g.effects, g.floats)
   drawWorldAt(g, cam, tm, hudRects)
   cam.center = still
 }
@@ -181,12 +184,12 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   val inCrypt = g.zone.underground
   val onOverworld = g.world.areaAt(g.pos) == g.world.overworld
   drawGround(g.world, cam)
-  if (inCrypt) drawTorches(g.world, cam, g.time)
+  if (inCrypt) drawBrazierPools(g.world, cam, g.time)
   if (onOverworld) {
     drawTrail(g.world, cam)
     drawLanternPools(g.world.lanterns, cam, g.time)
   }
-  for (w in g.world.waysides) if (g.world.areaAt(w.stone) == heroArea) drawWayside(w, cam)
+  g.world.waysides.forEachIndexed { i, w -> if (g.world.areaAt(w.stone) == heroArea) drawWayside(w.stone, g.world.waysideSteps[i], cam) }
 
   // Ground-level effects: hex runes, telegraphs, loot
   for (h in g.hexFields) {
@@ -283,6 +286,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   g.world.grid.forNear(cam.center.x, cam.center.y, cam.width / u / 2f + 4f, cam.height / u / 2f + 4f) { o ->
     if (cam.visible(o.pos, 4f)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos) }
   }
+  // Session 32: the braziers along the walls.
+  if (inCrypt) for (t in g.world.torches) if (cam.visible(t)) g.world.brazierFeet(t).let { at -> bodies += at.y to { drawBrazier(cam.s(at), u, g.time, t.x) } }
   // Session 27: a broken heap lies flat, so whoever stands on it is drawn over it.
   for (b in g.world.breakables) if (cam.visible(b.pos) && (!b.broken || b.heapAlpha(g.time) > 0f || g.time - b.brokenAt < Breakable.BURST_SECONDS)) bodies += (if (b.broken) b.pos.y - 0.5f else b.pos.y) to { drawBreakable(b, cam.s(b.pos), u, g.time) }
   for ((idx, n) in g.world.npcs.withIndex()) {
@@ -507,14 +512,13 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     )
     for (t in g.world.torches) {
       if (!cam.visible(t)) continue
-      drawGlow(cam.s(t) + Offset(0f, -u * 0.25f), u * 2.6f, Color(0xFFFF9A3A), 0.28f + 0.05f * sin(g.time * 9f + t.x * 3f))
+      drawBrazierHalo(cam.s(g.world.brazierFeet(t)), u, g.time, t.x, 2.6f)
     }
   }
 
   // Floating damage numbers & labels
   for (f in g.floats) {
     if (!cam.visible(f.pos)) continue
-    val alpha = (1f - f.age / f.duration).coerceIn(0f, 1f)
     val (color, size) = when (f.kind) {
       FloatKind.DAMAGE -> Color.White to 15
       FloatKind.CRIT -> Palette.Gold to 20
@@ -527,13 +531,20 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       FloatKind.SHIELD -> Color(0xFF9FD8FF) to 14
       FloatKind.ORB -> Color(0xFFFFE9A8) to 13
       FloatKind.VENOM -> Color(0xFF9BE04A) to 13
+      FloatKind.CALLOUT -> Color(0xFFFF9A2E) to 18
+      FloatKind.DODGE -> Color(0xFFBDF5E6) to 15
+      FloatKind.LEVEL -> Color(0xFFFFE07A) to 27
     }
-    val style = TextStyle(color = color.copy(alpha = alpha), fontSize = size.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont)
-    val layout = tm.measure(f.text, style, softWrap = false, maxLines = 1)
+    // Session 32: one text layout per word (the fade and the pop are applied while drawing, so nothing is measured again).
+    val layout = tm.measure(f.text, TextStyle(fontSize = size.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)
     val c = cam.s(f.pos)
     val tl = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f)
-    drawText(tm, f.text, tl + Offset(2f, 2f), style.copy(color = Color.Black.copy(alpha = alpha * 0.8f)), softWrap = false, maxLines = 1)
-    drawText(layout, topLeft = tl)
+    val ink = size * density * 0.11f
+    scale(f.scale, f.scale, pivot = c) {
+      drawText(layout, Color.Black, tl + Offset(ink, ink), alpha = f.alpha * 0.85f)
+      if (f.kind.shouted) drawText(layout, Palette.Ink, tl + Offset(-ink * 0.8f, 0f), alpha = f.alpha * 0.85f)
+      drawText(layout, color, tl, alpha = f.alpha)
+    }
   }
 }
 
@@ -709,34 +720,47 @@ private fun DrawScope.drawSett(cam: Camera, p: Vec2, seed: Int, angle: Float, mo
   }
 }
 
-/** Session 29: a waystone's roadside sanctuary: a round, mossy stone-paved alcove with a kerb, and its paved step up from the road. */
-private fun DrawScope.drawWayside(w: Wayside, cam: Camera) {
-  if (!cam.visible(w.stone, 6f)) return
+/**
+ * Session 29: a waystone's roadside sanctuary: a round, mossy stone-paved dais with a kerb. Session 32: the paved [step] is laid only
+ * where it runs onto a road you can see (`World.waysideSteps`); without one the kerb closes all the way round.
+ */
+private fun DrawScope.drawWayside(stone: Vec2, step: Vec2?, cam: Camera) {
+  if (!cam.visible(stone, 6f)) return
   val u = cam.unit
-  val c = cam.s(w.stone)
-  val foot = cam.s(w.foot)
+  val c = cam.s(stone)
   val r = Wayside.RADIUS
+  if (step == null) shadow(c + Offset(0f, u * 0.14f), (r + 0.5f) * u, (r + 0.42f) * u, 0.6f)
   for ((extra, color) in listOf(0.2f to Color(0xFF3A342C), 0.14f to Color(0xFF77705F), -0.08f to Color(0xFF3F3930), -0.12f to Color(0xFF7C7565))) {
-    drawLine(color, c, foot, (1.5f + extra * 2f) * u)
+    if (step != null) drawLine(color, c, cam.s(step), (1.5f + extra * 2f) * u)
     drawCircle(color, (r + extra) * u, c)
   }
-  val dir = (w.foot - w.stone).normalized()
-  val side = Vec2(-dir.y, dir.x)
-  val turn = kotlin.math.atan2(side.y, side.x)
-  var t = r + 0.06f
   var row = 0
-  val len = w.stone.dist(w.foot)
-  while (t < len - 0.1f) {
-    for (k in -1..1) drawSett(cam, w.stone + dir * t + side * (k * 0.42f), row * 31 + k, turn, mossy = true)
-    t += 0.32f
-    row++
+  if (step != null) {
+    val dir = (step - stone).normalized()
+    val side = Vec2(-dir.y, dir.x)
+    val turn = kotlin.math.atan2(side.y, side.x)
+    val len = stone.dist(step)
+    var t = r + 0.06f
+    while (t < len - 0.1f) {
+      for (k in -1..1) drawSett(cam, stone + dir * t + side * (k * 0.42f), row * 31 + k, turn, mossy = true)
+      t += 0.32f
+      row++
+    }
+  } else {
+    // Moss creeping over the kerb where no feet ever wear it away.
+    for (k in 0 until 11) {
+      val h = hash(k, stone.x.toInt())
+      val a = (k + ((h ushr 4) % 10) / 10f) / 11f * 2f * PI.toFloat()
+      val at = cam.s(stone + Vec2.fromAngle(a, r + 0.1f))
+      drawOval(Color(if (k % 2 == 0) 0xFF5E7042 else 0xFF6F8050), at - Offset(u * 0.17f, u * 0.09f), Size(u * 0.34f, u * 0.18f), alpha = 0.8f)
+    }
   }
   var ring = 0.5f
   while (ring < r - 0.15f) {
     val n = (2f * PI.toFloat() * ring / 0.4f).toInt()
     for (k in 0 until n) {
       val a = (k + (row % 2) * 0.5f) / n * 2f * PI.toFloat()
-      drawSett(cam, w.stone + Vec2(cos(a) * ring, sin(a) * ring), row * 97 + k, a + PI.toFloat() / 2f, mossy = true)
+      drawSett(cam, stone + Vec2(cos(a) * ring, sin(a) * ring), row * 97 + k, a + PI.toFloat() / 2f, mossy = true)
     }
     ring += 0.32f
     row++
@@ -810,53 +834,22 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
   val canopyAlpha = if (hero != null && hero.y < o.pos.y && hero.y > o.pos.y - hideH && abs(hero.x - o.pos.x) < hideW) 0.4f else 1f
   when (o.kind) {
     ObstacleKind.TREE, ObstacleKind.PINE -> drawTree(o, c, u, time, canopyAlpha)
-    ObstacleKind.ROCK -> {
-      shadow(c, r * 1.1f)
-      val path = Path().apply {
-        moveTo(c.x - r, c.y); lineTo(c.x - r * 0.7f, c.y - r * 0.9f); lineTo(c.x + r * 0.2f, c.y - r * 1.1f)
-        lineTo(c.x + r, c.y - r * 0.4f); lineTo(c.x + r * 0.9f, c.y + r * 0.2f); close()
-      }
-      drawPath(path, Color(0xFF8A8F94))
-      drawLine(Color(0xFFB4B9BE), Offset(c.x - r * 0.5f, c.y - r * 0.7f), Offset(c.x + r * 0.1f, c.y - r * 0.9f), u * 0.06f)
-      drawPath(path, Palette.Ink, style = ink)
-    }
+    ObstacleKind.ROCK -> drawProp(SpriteId.RUBBLE, c, u, r * 1.7f, sizeMul = o.radius / 0.42f, mirror = o.variant % 2 == 1)
     ObstacleKind.BUSH -> drawBush(o, c, u)
-    ObstacleKind.TENT -> {
-      shadow(c, r * 1.3f)
-      val colors = listOf(Color(0xFFB8322A), Color(0xFF2B5DA8), Color(0xFF3B7F31))
-      val tent = Path().apply { moveTo(c.x - r * 1.2f, c.y + r * 0.4f); lineTo(c.x, c.y - r * 1.4f); lineTo(c.x + r * 1.2f, c.y + r * 0.4f); close() }
-      drawPath(tent, Palette.Parchment)
-      val stripe = Path().apply { moveTo(c.x - r * 0.4f, c.y + r * 0.4f); lineTo(c.x, c.y - r * 1.4f); lineTo(c.x + r * 0.4f, c.y + r * 0.4f); close() }
-      drawPath(stripe, colors[o.variant % 3])
-      val door = Path().apply { moveTo(c.x - r * 0.25f, c.y + r * 0.4f); lineTo(c.x, c.y - r * 0.3f); lineTo(c.x + r * 0.25f, c.y + r * 0.4f); close() }
-      drawPath(door, Color(0xFF2A1A0C))
-      drawPath(tent, Palette.Ink, style = ink)
-      drawLine(Palette.Ink, Offset(c.x, c.y - r * 1.4f), Offset(c.x, c.y - r * 1.9f), u * 0.05f)
-      drawRect(colors[(o.variant + 1) % 3], Offset(c.x, c.y - r * 1.9f), Size(r * 0.45f, r * 0.28f))
-    }
     ObstacleKind.STALL -> drawStall(c, u, time, canopyAlpha)
     ObstacleKind.COTTAGE -> drawCottage(c, u, time, o.variant, canopyAlpha)
-    ObstacleKind.LANTERN -> drawLanternPost(c, u, ink, time + o.variant)
+    ObstacleKind.LANTERN -> drawBrazier(c, u, time, o.pos.x * 1.7f + o.pos.y)
     ObstacleKind.SMITHY -> drawSmithy(c, u, time, canopyAlpha)
     ObstacleKind.FORGE -> drawSmithyFurnace(c, u, time, canopyAlpha)
     ObstacleKind.ANVIL -> drawAnvil(c, u, time)
-    ObstacleKind.PILLAR -> drawPillar(c, r, u, ink, canopyAlpha)
+    ObstacleKind.PILLAR, ObstacleKind.BROKEN_COLUMN, ObstacleKind.BRASS_PILLAR -> drawStandingStone(o, c, u, canopyAlpha)
     ObstacleKind.GRAVESTONE -> drawProp(SpriteId.TOMBSTONE, c, u, r * 1.5f, sizeMul = o.radius / 0.3f, mirror = o.variant % 2 == 1)
     ObstacleKind.WELL -> drawWell(c, u, time, canopyAlpha)
     ObstacleKind.RUBBLE -> drawProp(SpriteId.RUBBLE, c, u, r * 1.7f, sizeMul = o.radius / 0.42f, mirror = o.variant % 2 == 1)
-    ObstacleKind.FURNACE -> drawFurnace(c, r, u, ink, time)
-    ObstacleKind.BRASS_PILLAR -> drawBrassPillar(c, r, u, ink, canopyAlpha)
-    ObstacleKind.COG_HEAP -> drawCogHeap(c, r, u, ink, o.variant)
-    ObstacleKind.BROKEN_COLUMN -> drawBrokenColumn(c, r, u, ink, o.variant)
-    ObstacleKind.HEDGE -> drawHedgeClump(c, r, u, time)
-    ObstacleKind.THORNS -> {
-      shadow(c, r * 1.1f)
-      drawCircle(Color(0xFF3A2440), r * 0.8f, c + Offset(0f, -r * 0.3f))
-      for (i in 0 until 7) {
-        val a = -PI.toFloat() / 2f + (i - 3) * 0.45f + sin(time * 1.5f + o.variant + i) * 0.05f
-        drawThorn(c + Offset(0f, -r * 0.3f), r * 1.2f, a)
-      }
-    }
+    ObstacleKind.FURNACE -> drawFurnace(o, c, u, time, canopyAlpha)
+    ObstacleKind.COG_HEAP -> drawCogHeap(c, u, o.radius, o.variant)
+    ObstacleKind.HEDGE -> drawBlightedBriar(o, c, u)
+    ObstacleKind.THORNS -> drawBlightedBriar(o, c, u)
   }
 }
 
@@ -921,7 +914,7 @@ fun DrawScope.drawNpc(
     NpcKind.RIFT_STONE -> drawRiftStone(c, u, time, active)
     NpcKind.RIFT_EXIT -> if (variant == 1) drawTownPortal(c, u, ink, time) else drawRiftPortal(c, u, ink, time)
     NpcKind.FOUNDRY_GATE -> drawSluiceGate(c, u, time, active)
-    NpcKind.HIGHROAD_GATE -> drawHighroadGate(c, u, ink, time, active)
+    NpcKind.HIGHROAD_GATE -> drawHighroadGate(c, u, time, active)
     NpcKind.SHRINE -> drawShrine(c, u, time, ShrineKind.entries[variant], active)
     NpcKind.CAMPFIRE -> {
       drawCircle(Color(0x44FFB347), u * (1.1f + 0.08f * sin(time * 7f)), c)
@@ -1736,70 +1729,9 @@ private fun DrawScope.drawHighroadTile(world: World, ix: Int, iy: Int, h: Int, t
 /** Session 29: the main road through a dungeon region, its flagstones worn pale by all those feet. */
 private val WornFlags = Color(0x1CFFE9C4)
 
-/** Iron brackets and flames on the torch-lit wall faces. */
-private fun DrawScope.drawTorches(world: World, cam: Camera, time: Float) {
-  val u = cam.unit
-  for (t in world.torches) {
-    if (!cam.visible(t)) continue
-    val c = cam.s(t)
-    drawLine(Color(0xFF2A2420), c + Offset(-u * 0.12f, u * 0.05f), c + Offset(u * 0.12f, u * 0.05f), u * 0.06f)
-    drawLine(Color(0xFF5A4030), c + Offset(0f, u * 0.08f), c + Offset(0f, -u * 0.22f), u * 0.09f)
-    drawFlame(c + Offset(0f, -u * 0.2f), u * 0.42f, time + t.x)
-  }
-}
-
-internal fun DrawScope.drawPillar(c: Offset, r: Float, u: Float, ink: Stroke, alpha: Float) {
-  shadow(c, r * 1.3f)
-  val w = r * 1.4f
-  val hgt = u * 2.6f
-  drawRect(Color(0xFF6E6876), Offset(c.x - r * 1.0f, c.y - r * 0.55f), Size(r * 2f, r * 0.7f), alpha = alpha)
-  drawRect(Palette.Ink, Offset(c.x - r * 1.0f, c.y - r * 0.55f), Size(r * 2f, r * 0.7f), style = ink, alpha = alpha)
-  drawRect(Color(0xFF857E8C), Offset(c.x - w / 2f, c.y - hgt), Size(w, hgt - r * 0.5f), alpha = alpha)
-  for (k in 0 until 3) {
-    val x = c.x - w / 2f + w * (0.25f + k * 0.25f)
-    drawLine(Color(0xFF6A6472), Offset(x, c.y - hgt + r * 0.4f), Offset(x, c.y - r * 0.6f), u * 0.04f, alpha = alpha)
-  }
-  drawRect(Color(0xFFA49CAA), Offset(c.x - w / 2f + u * 0.05f, c.y - hgt), Size(u * 0.08f, hgt - r * 0.5f), alpha = alpha)
-  drawRect(Palette.Ink, Offset(c.x - w / 2f, c.y - hgt), Size(w, hgt - r * 0.5f), style = ink, alpha = alpha)
-  drawRect(Color(0xFF7A7482), Offset(c.x - r * 1.0f, c.y - hgt - r * 0.45f), Size(r * 2f, r * 0.5f), alpha = alpha)
-  drawRect(Palette.Ink, Offset(c.x - r * 1.0f, c.y - hgt - r * 0.45f), Size(r * 2f, r * 0.5f), style = ink, alpha = alpha)
-}
-
 // =====================================================================================
 // Oakhaven Watch
 // =====================================================================================
-
-/** Session 8 lantern post: a stone plinth, an inked iron post with a scrolled bracket and a caged lantern. */
-private fun DrawScope.drawLanternPost(c: Offset, u: Float, ink: Stroke, time: Float) {
-  shadow(c, u * 0.3f)
-  val iron = Color(0xFF2E2620)
-  drawRoundRect(Color(0xFF8E887C), c - Offset(u * 0.17f, u * 0.16f), Size(u * 0.34f, u * 0.2f), androidx.compose.ui.geometry.CornerRadius(u * 0.04f))
-  drawRoundRect(Palette.Ink, c - Offset(u * 0.17f, u * 0.16f), Size(u * 0.34f, u * 0.2f), androidx.compose.ui.geometry.CornerRadius(u * 0.04f), style = Stroke(u * 0.03f))
-  drawLine(Palette.Ink, c + Offset(0f, -u * 0.12f), c + Offset(0f, -u * 1.42f), u * 0.13f)
-  drawLine(iron, c + Offset(0f, -u * 0.12f), c + Offset(0f, -u * 1.42f), u * 0.08f)
-  drawCircle(iron, u * 0.07f, c + Offset(0f, -u * 1.45f))
-  // Scrolled bracket.
-  val arm = Path().apply {
-    moveTo(c.x, c.y - u * 1.3f); quadraticTo(c.x + u * 0.2f, c.y - u * 1.42f, c.x + u * 0.32f, c.y - u * 1.3f)
-    moveTo(c.x, c.y - u * 1.08f); quadraticTo(c.x + u * 0.16f, c.y - u * 1.12f, c.x + u * 0.12f, c.y - u * 1.26f)
-  }
-  drawPath(arm, iron, style = Stroke(u * 0.05f, cap = StrokeCap.Round))
-  val lamp = c + Offset(u * 0.32f, -u * 1.1f)
-  val flick = 0.55f + 0.08f * sin(time * 4f) + 0.05f * sin(time * 11.3f)
-  drawGlow(lamp, u * 0.85f, Color(0xFFFFD57A), flick)
-  drawLine(iron, lamp + Offset(0f, -u * 0.2f), lamp + Offset(0f, -u * 0.13f), u * 0.03f)
-  val cage = Path().apply {
-    moveTo(lamp.x - u * 0.12f, lamp.y - u * 0.1f); lineTo(lamp.x + u * 0.12f, lamp.y - u * 0.1f)
-    lineTo(lamp.x + u * 0.09f, lamp.y + u * 0.14f); lineTo(lamp.x - u * 0.09f, lamp.y + u * 0.14f); close()
-  }
-  drawPath(cage, Color(0xFFFFE08A))
-  drawCircle(Color(0xFFFFFFFF).copy(alpha = 0.7f), u * 0.04f, lamp + Offset(0f, u * 0.02f))
-  drawLine(iron, lamp + Offset(0f, -u * 0.1f), lamp + Offset(0f, u * 0.14f), u * 0.025f)
-  drawPath(cage, Palette.Ink, style = Stroke(u * 0.035f))
-  val hood = Path().apply { moveTo(lamp.x - u * 0.16f, lamp.y - u * 0.1f); lineTo(lamp.x, lamp.y - u * 0.22f); lineTo(lamp.x + u * 0.16f, lamp.y - u * 0.1f); close() }
-  drawPath(hood, iron)
-  drawPath(hood, Palette.Ink, style = Stroke(u * 0.03f))
-}
 
 /** The iron-banded Shared Stash Chest, lid ajar with a gleam of gold. */
 private fun DrawScope.drawStashChest(c: Offset, u: Float, ink: Stroke, time: Float) {
@@ -2154,14 +2086,14 @@ private fun underHud(x: Float, y: Float, w: Float, h: Float, hud: Collection<Rec
 /**
  * Session 8 hand-inked props. The campfire flickers between its banked and roaring frames and roars
  * when the hero comes close; the stash chest swings open on its gold for a hero at hand (a wild treasure
- * chest glows shut until looted, then falls back to the plain vector open chest); the waystone's runes
+ * chest glows shut until looted, then stands open and grey); the waystone's runes
  * wake once attuned, in a pulsing golden-azure aura. Returns false to fall back to the vector art.
  */
 private fun DrawScope.drawPropSprite(kind: NpcKind, id: SpriteId, c: Offset, u: Float, time: Float, active: Boolean, near: Boolean): Boolean {
   val lit = when (kind) {
     NpcKind.CAMPFIRE -> near || (sin(time * 5.3f) + sin(time * 8.9f + 1.3f)) > 0.9f
     NpcKind.STASH -> near
-    NpcKind.TREASURE_CHEST -> if (!active) return false else false
+    NpcKind.TREASURE_CHEST -> !active // Session 32: once looted it stands open, its gold gone dull and grey
     NpcKind.WAYSTONE -> active
     else -> false
   }
@@ -2173,7 +2105,7 @@ private fun DrawScope.drawPropSprite(kind: NpcKind, id: SpriteId, c: Offset, u: 
     NpcKind.STASH -> shadow(c, u * 0.6f)
     NpcKind.TREASURE_CHEST -> {
       shadow(c, u * 0.5f)
-      drawGlow(c + Offset(0f, -u * 0.5f), u * 0.9f, Palette.Gold, 0.25f + 0.1f * sin(time * 3.5f))
+      if (active) drawGlow(c + Offset(0f, -u * 0.5f), u * 0.9f, Palette.Gold, 0.25f + 0.1f * sin(time * 3.5f))
     }
     NpcKind.WAYSTONE -> {
       shadow(c, u * 0.8f)
@@ -2184,8 +2116,13 @@ private fun DrawScope.drawPropSprite(kind: NpcKind, id: SpriteId, c: Offset, u: 
   val breathe = if (kind == NpcKind.CAMPFIRE) 1f + 0.015f * sin(time * 9f) else 1f
   val f = SpriteFrame(if (lit) SpritePose.ACTION else SpritePose.IDLE, facingRight = true, scaleY = breathe)
   val sizeMul = if (kind == NpcKind.TREASURE_CHEST) 0.8f else 1f
-  return drawSprite(id, f, c, u, sizeMul)
+  return drawSprite(id, f, c, u, sizeMul, colorFilter = if (kind == NpcKind.TREASURE_CHEST && !active) LootedTint else null)
 }
+
+/** An emptied chest: drained of colour and in shadow. */
+private val LootedTint = ColorFilter.colorMatrix(
+  ColorMatrix().apply { setToSaturation(0.15f); for (row in 0..2) for (col in 0..2) this[row, col] = this[row, col] * 0.55f },
+)
 
 /** Session 29: a side clearing's mini-event as it stands: the blighted totem, the gilded bait, or the cache they leave. */
 private fun DrawScope.drawWildEvent(ev: WildEvent, c: Offset, u: Float, ink: Stroke, time: Float) {

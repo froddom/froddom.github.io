@@ -6,11 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.froddom.audio.SoundEngine
 import com.example.froddom.data.HeroRepository
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.ForgeAction
+import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
@@ -153,7 +155,11 @@ data class RiftHud(
  * canvas re-reads the engine whenever [frameTick] changes; the HUD reads [hud]; screens and modals
  * read [state]. Progress is saved through [HeroRepository] (DataStore on Android, localStorage on the web) whenever the hero changes (throttled) and on exit.
  */
-class GameViewModel(private val repo: HeroRepository) : ViewModel() {
+class GameViewModel(
+  private val repo: HeroRepository,
+  /** Session 32: the platform's sound (silent unless an entry point passes a real one: tests stay quiet). */
+  internal val sound: SoundEngine = SoundEngine(),
+) : ViewModel() {
 
   private val _state = MutableStateFlow(AppState())
   val state: StateFlow<AppState> = _state.asStateFlow()
@@ -169,6 +175,25 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
   /** Bumped when the hero's bag/gear/passives change, so drawers re-read [GameEngine.hero]. */
   var heroVersion by mutableLongStateOf(0L)
     private set
+
+  /** Session 32: the Sound (SFX) and Screen Shake switches, shared by every hero and saved the moment they change. */
+  var settings by mutableStateOf(GameSettings())
+    private set
+
+  fun setSound(on: Boolean) {
+    applySettings(settings.copy(sound = on))
+    if (on) sound.play(com.example.froddom.engine.SoundCue.COIN) // so the switch is heard to work
+  }
+  fun setScreenShake(on: Boolean) = applySettings(settings.copy(screenShake = on))
+
+  private fun applySettings(next: GameSettings) {
+    if (next == settings) return
+    settings = next
+    sound.enabled = next.sound
+    viewModelScope.launch { repo.saveSettings(next) }
+  }
+
+  override fun onCleared() = sound.release()
 
   // Touch input, written by the controls.
   var stick: Vec2 = Vec2.ZERO
@@ -211,6 +236,8 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
   fun reloadSaves() {
     viewModelScope.launch {
       val snap = repo.load()
+      settings = snap.settings
+      sound.enabled = snap.settings.sound
       _state.update { it.copy(screen = if (it.screen == Screen.LOADING) Screen.TITLE else it.screen, slots = snap.slots, stash = snap.stash) }
     }
   }
@@ -286,6 +313,7 @@ class GameViewModel(private val repo: HeroRepository) : ViewModel() {
       g.update(dt, move, attackHeld || keyAttack || attack)
     }
     drainEvents(g)
+    while (g.cues.isNotEmpty()) sound.play(g.cues.removeFirst())
     if (g.hero !== lastHero) {
       lastHero = g.hero
       heroVersion++

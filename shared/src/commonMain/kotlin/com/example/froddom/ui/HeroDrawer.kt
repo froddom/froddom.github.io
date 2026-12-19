@@ -490,7 +490,7 @@ private fun QuestTab(hero: HeroState) {
         SectionTitle("${StoryAct.MARCH} · ${StoryAct.QUESTS}")
         Spacer(Modifier.height(4.dp))
         QuestBlock(
-          "I. ${QuestState.TITLE}", "Area level ${ActPacing.ACT_I.first}–${ActPacing.ACT_I.last} · Briar Hollow", status(null, q.stage, "Complete. Oakhaven is grateful."),
+          "${StoryAct.I.numeral} · ${QuestState.TITLE}", "Area level ${ActPacing.ACT_I.first}–${ActPacing.ACT_I.last} · Briar Hollow", status(null, q.stage, "Complete. Oakhaven is grateful."),
           listOf(
             "Defeat Briar creatures (${q.briarKills}/${QuestState.REQUIRED_KILLS})" to (q.briarKills >= QuestState.REQUIRED_KILLS),
             keyLine(SealKey.ROOT_DEN),
@@ -503,7 +503,7 @@ private fun QuestTab(hero: HeroState) {
         // Session 13: the bridge quest between Act I and the Sunken Abbey.
         val cw = hero.causewayQuest
         QuestBlock(
-          "I½. ${com.example.froddom.domain.CausewayQuestState.TITLE}",
+          "Road to ${StoryAct.II.numeral} · ${com.example.froddom.domain.CausewayQuestState.TITLE}",
           "Area level ${ActPacing.CAUSEWAY.first}–${ActPacing.CAUSEWAY.last} · The Abbey Causeway",
           status(if (q.stage != QuestStage.COMPLETE) QuestState.TITLE else null, cw.stage, "Complete. The postern stands open."),
           listOf(
@@ -516,7 +516,7 @@ private fun QuestTab(hero: HeroState) {
         )
         Spacer(Modifier.height(10.dp))
         QuestBlock(
-          "II. ${AbbeyQuestState.TITLE}", "Area level ${ActPacing.ACT_II.first}–${ActPacing.ACT_II.last} · Sunken Abbey Crypts",
+          "${StoryAct.II.numeral} · ${AbbeyQuestState.TITLE}", "Area level ${ActPacing.ACT_II.first}–${ActPacing.ACT_II.last} · Sunken Abbey Crypts",
           status(if (q.stage != QuestStage.COMPLETE) QuestState.TITLE else null, a.stage, "Complete. The Abbey's bells are silent."),
           listOf(
             "Destroy crypt creatures (${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS})" to (a.cryptKills >= AbbeyQuestState.REQUIRED_KILLS),
@@ -531,7 +531,7 @@ private fun QuestTab(hero: HeroState) {
           val prev = if (rq == RegionQuest.FOUNDRY) AbbeyQuestState.TITLE else RegionQuest.FOUNDRY.title
           Spacer(Modifier.height(10.dp))
           QuestBlock(
-            "${if (i == 0) "III" else "IV"}. ${rq.title}", "Area level ${rq.areaLevels.first}–${rq.areaLevels.last} · ${rq.regionName}",
+            "${(if (i == 0) StoryAct.III else StoryAct.IV).numeral} · ${rq.title}", "Area level ${rq.areaLevels.first}–${rq.areaLevels.last} · ${rq.regionName}",
             status(if (hero.regionQuestOffered(rq)) null else prev, st.stage, "Complete. ${rq.regionName} is free."),
             listOf(
               "Destroy ${rq.creatureNoun} (${st.kills}/${rq.requiredKills})" to (st.kills >= rq.requiredKills),
@@ -672,7 +672,7 @@ private fun ChronicleTab(hero: HeroState) {
             )
             Column {
               Text(
-                "${act.numeral.removePrefix("Quest ")}. ${act.title}", color = if (now) Palette.Gold else if (done) Palette.Good else Palette.Parchment, fontFamily = MedievalFont,
+                act.heading, color = if (now) Palette.Gold else if (done) Palette.Good else Palette.Parchment, fontFamily = MedievalFont,
                 fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
               )
               Text(

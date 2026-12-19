@@ -1,12 +1,13 @@
 package com.example.froddom.data
 
+import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.SaveCodec
 import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.SharedStash
 
 /** Everything on the title screen: the six save slots and the shared stash chest. */
-data class SaveSnapshot(val slots: List<HeroState?>, val stash: SharedStash)
+data class SaveSnapshot(val slots: List<HeroState?>, val stash: SharedStash, val settings: GameSettings = GameSettings())
 
 /**
  * Session 24: the platform's string key-value store behind [HeroRepository]. Android keeps the Preferences DataStore
@@ -35,7 +36,7 @@ class HeroRepository(private val store: SaveStore) {
   suspend fun load(): SaveSnapshot {
     store.update { SaveSlots.migrationEdits(it) }
     val map = store.readAll()
-    return SaveSnapshot(SaveSlots.slots(map), SaveSlots.stash(map))
+    return SaveSnapshot(SaveSlots.slots(map), SaveSlots.stash(map), GameSettings.decode(map[GameSettings.KEY]))
   }
 
   /** Saves [hero] into [slot], and the stash with it when given (one atomic write). */
@@ -43,6 +44,11 @@ class HeroRepository(private val store: SaveStore) {
     val changes = mutableMapOf<String, String?>(SaveSlots.slotKey(slot) to SaveCodec.encode(hero))
     if (stash != null) changes[SaveSlots.STASH_KEY] = SaveCodec.encodeStash(stash)
     store.write(changes)
+  }
+
+  /** Session 32: the Sound and Screen Shake switches. */
+  suspend fun saveSettings(settings: GameSettings) {
+    store.write(mapOf(GameSettings.KEY to settings.encode()))
   }
 
   suspend fun deleteSlot(slot: Int) {

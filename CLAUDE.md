@@ -92,6 +92,8 @@ exact spot), filled Briar Hollow's empty pockets with **solid thickets**, made e
 heaps, roams ~35% more packs at 0.82× XP, framed the campaign as **"Act I: The Oakhaven March (Quests I–IV)"** and fixed Space opening the Pack.
 Session 31 (`Session31Test`) walled Oakhaven Watch with a hand-inked **timber palisade** (corner watchtowers, a gatehouse over each road)
 and pushed the woods back so no crown reaches the walls.
+Session 32 (`Session32Test`) replaced the last geometric pillars, torches and props with hand-inked ones, laid waystone steps only where they reach a
+road, called every region a Quest (only the campaign is an Act) and added **synthesized sound effects, haptics, directional screen shake and callouts** with Sound / Screen Shake switches.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -105,7 +107,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 436 of them)
+  `shared/src/androidHostTest/kotlin`, 454 of them)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -848,7 +850,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   single-frame `SpriteId`s, drawn by `ui/PropArt.kt` on `shadow()` contact shadows. A sealed `LAIR_PORTAL` / `LAIR_EXIT` is the empty
   arch. The Rift Stone is lit while `Rifts.unlocked` (a Rift is only open while the hero is inside it). Gems: Haste cyan, Smiting crimson,
   Fortune emerald, spent grey (`SpriteId.shrine`). `Breakable.brokenAt` plays `_burst` for 0.25 s, then the `_broken` heap lies (not solid) and fades (Session 30).
-  The Highroad gate is still vector art. `sprite_rat_sapper` is worn by the Clockwork Rat-Sapper and Overseer Cogsworth.
+  `sprite_rat_sapper` is worn by the Clockwork Rat-Sapper and Overseer Cogsworth.
 - **Abbot flicker**: one failed `_idle.webp` request was swallowed for good, so idle poses drew vector art and action poses the sprite
   (reproduced on v0.26 by aborting that request). `SpriteBank.load` now retries missing frames (7 tries, doubling waits), `frameFor`
   stands in any loaded frame of the same sprite, and `CreatureArt.of(type)` covers every `EnemyType` (a new creature needs `artOf` or
@@ -959,6 +961,28 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   The generator's maps did not change (`Exploration.MAPS` stays 2).
 - **Sprites**: `town_palisade.png` (h 160, v 160, tower 176 px) and `town_gates.png` (`sprite_palisade_gate_n` / `_e`, 224 px); the angled gatehouse in
   `town_palisade.png` is not cut. `Prop.box` gives a cell its own rectangle when art crosses the sheet's middle. Use the `"wood"` despill: `"rim"` leaves pink between stakes.
+
+## Session 32: pillars & braziers, honest waystone steps, sound, haptics, shake, callouts (`Session32Test`)
+- **Props**: `raw_sprites/pillars_and_braziers.png` → `sprite_pillar_{abbey,ruined,foundry}`, `sprite_brazier` (`Prop.fire` warms the flames' share of a cell).
+  `pillarSprite(o)` (`PropArt.kt`) picks by kind and a position hash: BRASS_PILLAR = foundry, PILLAR ⅓ and BROKEN_COLUMN ⅔ ruined. Also re-mapped: ROCK and
+  COG_HEAP → rubble (rust tint), FURNACE → the smithy's, THORNS / HEDGE → dark berry bushes, the Highroad gate → the sluice-gate between two columns, Blight Totem →
+  tinted Rift Stone, looted chest → the open stash chest in grey. `ObstacleKind.TENT` is gone. Still drawn in code: terrain tiles (the Highroad's hedge walls too),
+  slag pools, lair barriers, effects, and the not-yet-loaded stand-ins for NPCs.
+- **Braziers**: `World.torches` are still wall tiles; the brazier stands at `brazierFeet(t)`, y-sorted, not solid, never within 1.9 tiles of a fixed NPC. Town lantern
+  posts (`ObstacleKind.LANTERN`) are braziers too. Rifts generate neither pillars nor torches.
+- **Waystone steps** (`World.waysideSteps`): null in the Abbey and Foundry (paved wall to wall: a round dais with a closed, mossy kerb); in Briar Hollow and on the Highroad
+  the end point on the nearest main road, at most `Wayside.MAX_STEP` past the kerb.
+- **Labels**: `StoryAct.shortHeading` is gone; `automapTitle(zone)`; the drawer says "Quest II · …". `noStringOnScreenCallsARegionAnAct` scans the sources for "Act I–IV".
+- **Sound**: the engine queues `SoundCue`s in `GameEngine.cues` (at most one of each; drained by `GameViewModel.onFrame`), `audio/SoundEngine` mutes, rate-limits and varies
+  pitch, `audio/SfxSynth` renders every cue (pure, seeded, 22 050 Hz). `expect class PlatformSoundOutput`: Android SoundPool over WAVs in `cacheDir/sfx` + Vibrator
+  (`SoundCue.haptic`); web (one actual in `webMain` for both builds) WebAudio, whose AudioContext is created only inside a real user gesture and never while muted. The default
+  `SoundEngine()` is silent (tests). New sound = a `SoundCue` + a branch in `SfxSynth.render` + a `cue(...)` call.
+- **Settings** (`domain/GameSettings`, store key `settings` = `sfx:on,shake:on`): per device, not per hero, not in Export Saves. Pause menu switches and the HUD's speaker
+  button under the purse. Haptics follow the Sound switch.
+- **Shake** (`ScreenShake.current(enabled, …)`): kicks along the blow (`FloatingText.angle`), away from a slam, up on a level-up; ≤ `MAX_TILES` 0.16; exactly `Vec2.ZERO` when off.
+- **Callouts**: `FloatingText` owns its arc, fade and pop (`pos` / `alpha` / `scale`, from `origin` and `age`). Lanes: CRIT! above the damage number, +XP below it, LEVEL UP!
+  over the hero. CRIT! and DODGE are throttled (`CALLOUT_GAP`).
+- `window.froddom.state()` also gives `settings`, `audio` (context, started, last), `floats` and `shakeOffset`.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

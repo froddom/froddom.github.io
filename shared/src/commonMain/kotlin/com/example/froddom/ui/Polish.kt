@@ -107,21 +107,21 @@ internal fun DrawScope.drawAtmosphere(g: GameEngine, cam: Camera) {
 
 private val LampLight = Color(0xFFFFC25E)
 
-/** Oakhaven's lanterns: the flickering pool each throws on the ground (drawn under the bodies). */
+/** Oakhaven's braziers (Session 32; lantern posts before): the flickering pool each throws on the ground (drawn under the bodies). */
 internal fun DrawScope.drawLanternPools(lanterns: List<Vec2>, cam: Camera, time: Float) {
   val u = cam.unit
   for (l in lanterns) if (cam.visible(l)) {
     val f = Atmosphere.flicker(time, l.x * 1.7f + l.y)
-    drawGlowOval(cam.s(l) + Offset(u * 0.2f, 0f), u * 2.5f * f, u * 1.35f * f, LampLight, 0.34f * f)
+    drawGlowOval(cam.s(l), u * 2.5f * f, u * 1.35f * f, LampLight, 0.34f * f)
   }
 }
 
-/** ... and the warm halo round each lamp (drawn over the bodies, so folk walking past are lit by it). */
+/** ... and the warm halo round each fire (drawn over the bodies, so folk walking past are lit by it). */
 internal fun DrawScope.drawLanternHalos(lanterns: List<Vec2>, cam: Camera, time: Float) {
   val u = cam.unit
   for (l in lanterns) if (cam.visible(l)) {
     val f = Atmosphere.flicker(time, l.x * 1.7f + l.y)
-    val lamp = cam.s(l) + Offset(u * 0.32f, -u * 1.08f)
+    val lamp = cam.s(l) + Offset(0f, -u * 0.85f)
     drawGlow(lamp, u * 1.5f * f, LampLight, 0.26f * f)
     drawGlow(lamp, u * 0.55f, Color(0xFFFFE9B0), 0.4f * f)
   }

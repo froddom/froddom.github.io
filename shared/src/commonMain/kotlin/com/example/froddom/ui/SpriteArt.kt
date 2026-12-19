@@ -114,6 +114,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   VILLAGE_WELL("sprite_village_well", 1.7f, single = true),
   SMITHY_ANVIL("sprite_smithy_anvil", 0.92f, single = true),
   SMITHY_FURNACE("sprite_smithy_furnace", 1.9f, single = true),
+  // Session 32: standing stonework, the Foundry's columns and the fire braziers. The ruin's pixels keep the whole pillar's scale.
+  PILLAR_ABBEY("sprite_pillar_abbey", 2.5f, single = true),
+  PILLAR_RUINED("sprite_pillar_ruined", 1.85f, single = true),
+  PILLAR_FOUNDRY("sprite_pillar_foundry", 2.55f, single = true),
+  BRAZIER("sprite_brazier", 1.3f, single = true),
   // Session 31: the palisade (heights: PalisadePart).
   PALISADE_H("sprite_palisade_h", 1.55f, single = true),
   PALISADE_V("sprite_palisade_v", 2.45f, single = true),

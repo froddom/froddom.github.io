@@ -256,6 +256,11 @@ class Prop:
   ground: float | None = None
   # Session 31: the cell itself (x0, y0, x1, y1 in sheet px), for art that reaches over the middle of its sheet.
   box: tuple[int, int, int, int] | None = None
+  # Session 32: this cell's own magenta clean-up, where one sheet mixes mossy stone and open fire (None = the sheet's).
+  despill: str | None = None
+  # Session 32: an open fire's painted halo becomes translucent orange light (see warm_glow), and everything above this share
+  # of the cell's height is treated so (the stone and iron below keep their colours).
+  fire: float | None = None
 
 
 # Session 27 world props and state sprites: sheet -> (columns, rows, longest side in px, magenta clean-up, cells in reading
@@ -298,6 +303,11 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   # The gatehouses: seen from the front (north wall) and edge-on (east wall; its feet are the front of its stone pier, on the wall's line).
   "town_gates": (2, 1, 224, "wood", [
     Prop("sprite_palisade_gate_n", feet_y=0.99, limit=224), Prop("sprite_palisade_gate_e", feet_x=0.447, feet_y=0.864, limit=224),
+  ]),
+  # Session 32: the standing stonework and ironwork, and the fire brazier. feet_y = the middle of each base's footprint.
+  "pillars_and_braziers": (2, 2, 160, "foliage", [
+    Prop("sprite_pillar_abbey", feet_y=0.91, limit=160), Prop("sprite_pillar_ruined", feet_y=0.85, limit=144),
+    Prop("sprite_brazier", feet_y=0.87, limit=128, despill="rim", fire=0.5), Prop("sprite_pillar_foundry", feet_y=0.88, limit=160),
   ]),
   "smithy_anvil": (1, 1, 144, "rim", [Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
@@ -680,13 +690,20 @@ def slice_props(path: Path) -> list[Frame]:
   """Session 27: cuts a world-prop sheet into its grid cells (see PROP_SHEETS); the frames share one group scale."""
   cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
   raw = Image.open(path).convert("RGB")
-  keyed = key_out(raw, despill)
+  pages = {despill: key_out(raw, despill)}
+  for p in cells:
+    if p.despill and p.despill not in pages:
+      pages[p.despill] = key_out(raw, p.despill)
+  keyed = pages[despill]
   cw, ch = keyed.width / cols, keyed.height / rows
   frames = []
   for n, prop in enumerate(cells):
     c, r = n % cols, n // cols
     box = prop.box or (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
-    cell = keyed.crop(box)
+    cell = pages[prop.despill or despill].crop(box)
+    if prop.fire is not None:
+      top = round(cell.height * prop.fire)
+      cell.paste(warm_glow(cell.crop((0, 0, cell.width, top))), (0, 0))
     if prop.halo:
       cell = rebuild_halo(cell, raw.crop(box), prop.halo)
     alpha = cell.getchannel("A").tobytes()

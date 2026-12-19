@@ -289,6 +289,9 @@ class GameEngine(
   var zone: Zone = world.zoneAt(pos)
     private set
   val events = ArrayDeque<GameEvent>()
+  /** Session 32: the sounds this frame calls for, drained by the UI like [events]. One of each at most, so it never grows. */
+  val cues = ArrayDeque<SoundCue>()
+  private fun cue(c: SoundCue) { if (c !in cues) cues += c }
 
   /** True when [hero] changed since the last [markSaved]. */
   var dirty = false
@@ -608,8 +611,8 @@ class GameEngine(
   private fun ageEffects(dt: Float) {
     effects.forEach { it.age += dt }
     effects.removeAll { it.age >= it.duration }
-    floats.forEach { it.age += dt; it.pos = it.pos + Vec2(0f, -0.9f * dt) }
-    floats.removeAll { it.age >= it.duration }
+    floats.forEach { it.age += dt }
+    floats.removeAll { it.done }
     drops.forEach { it.age += dt }
     for (e in enemies) {
       e.animTime += dt
@@ -681,7 +684,15 @@ class GameEngine(
     return CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random, tag, critMultiplier, forced)
   }
 
+  /** What a skill sounds like as it leaves the hero (its blows sound for themselves as they land). */
+  private fun soundOf(skill: Skill): SoundCue = when (skill) {
+    Skill.VOID_BOLT, Skill.FAN_OF_THORNS -> SoundCue.LOOSE
+    Skill.JUDGMENT_LANCE, Skill.SANCTUARY_WARD, Skill.BRAMBLE_HEX, Skill.SOUL_SIPHON, Skill.BURROW_BLINK, Skill.STUFFING_ROAR, Skill.SMOKE_AND_CLOAK -> SoundCue.SPELL
+    else -> SoundCue.SWING
+  }
+
   private fun perform(skill: Skill) {
+    cue(soundOf(skill))
     when (skill) {
       Skill.SUNBEAM_SLASH -> sunbeamSlash()
       Skill.JUDGMENT_LANCE -> judgmentLance()
@@ -1020,6 +1031,7 @@ class GameEngine(
     setHero(hero.copy(flask = f))
     healHero(stats.maxHp * Flask.HEAL_FRACTION)
     effects += Fx(FxKind.HEAL, pos, 0f, 1.2f, 0.6f)
+    cue(SoundCue.GULP)
     return true
   }
 
@@ -1292,6 +1304,7 @@ class GameEngine(
     }
     world.setHeroPortal(spot, pos)
     effects += Fx(FxKind.BLINK, spot, 0f, 1.4f, 0.5f)
+    cue(SoundCue.PORTAL)
     events += GameEvent.Toast("A Town Portal opens to Oakhaven Watch. It stays open both ways.")
     return true
   }
@@ -1351,6 +1364,7 @@ class GameEngine(
       val w = n.waystone ?: continue
       if (w !in hero.waystones && n.pos.dist(pos) < ATTUNE_RADIUS) {
         setHero(hero.attune(w))
+        cue(SoundCue.SHRINE)
         float("Waystone attuned!", n.pos + Vec2(0f, -1.6f), FloatKind.INFO, 1.4f)
         events += GameEvent.WaystoneAttuned(w)
       }
@@ -1644,6 +1658,7 @@ class GameEngine(
     blessing = kind
     blessingTimer = Blessing.SECONDS
     effects += Fx(FxKind.SHRINE, npc.pos, 0f, 1.6f, 0.8f)
+    cue(SoundCue.SHRINE)
     float(kind.displayName, npc.pos + Vec2(0f, -1.6f), FloatKind.INFO, 1.6f)
     events += GameEvent.Toast("${kind.displayName}: ${kind.description} for ${Blessing.SECONDS.toInt()} s.")
   }
@@ -1668,6 +1683,7 @@ class GameEngine(
     b.broken = true
     b.brokenAt = time
     effects += Fx(FxKind.SMASH, b.pos, 0f, 0.7f, 0.4f)
+    cue(SoundCue.SPLINTER)
     val lvl = b.zone.levels.first + random.nextInt(b.zone.levels.last - b.zone.levels.first + 1)
     if (random.nextFloat() < BREAKABLE_GOLD_CHANCE) dropGold(1 + lvl + random.nextInt(lvl * 2 + 4), b.pos + Vec2(0.2f, 0.3f))
     if (random.nextFloat() < BREAKABLE_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) dropOrb(OrbCrafting.randomOrb(loot), b.pos + Vec2(-0.3f, 0.2f))
@@ -1721,6 +1737,7 @@ class GameEngine(
     smokes.clear()
     hazards.clear()
     effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
+    cue(SoundCue.PORTAL)
     val z = world.zoneAt(pos)
     if (z != zone) enterZone(z)
   }
@@ -1735,6 +1752,7 @@ class GameEngine(
     drops.remove(drop)
     setHero(next)
     events += GameEvent.LootPicked(item)
+    cue(if (item.rarity >= Rarity.RARE) SoundCue.LOOT else SoundCue.COIN)
   }
 
   // =====================================================================================
@@ -1924,6 +1942,7 @@ class GameEngine(
       setHero(Rifts.complete(hero, r.plan.tier, r.plan.empowered))
       world.setRiftExits(r.layout.entrance + Vec2(-1.8f, 0f), portalSpot(e.pos))
       events += GameEvent.BossSlain(e.type)
+      cue(SoundCue.BOSS_DOWN)
       events += GameEvent.Banner("Rift Tier ${r.plan.tier} closed!", "Rift Tier ${Rifts.maxTier(hero)} is open · a portal home shimmers")
       return
     }
@@ -2339,6 +2358,8 @@ class GameEngine(
       mana = stats.maxMana.toFloat()
       effects += Fx(FxKind.LEVEL_UP, pos, 0f, 2f, 1.2f)
       events += GameEvent.LevelUp(hero.level)
+      floats += FloatingText("LEVEL UP!", pos + Vec2(0f, -2.6f), FloatKind.LEVEL, 1.9f)
+      cue(SoundCue.LEVEL_UP)
     }
   }
 
@@ -2359,7 +2380,7 @@ class GameEngine(
     if (heroDead) return
     val raw = rawHit * CombatEngine.gapDamageTaken(level, hero.level) * blightOf(source)
     if (invulnTimer > 0f) {
-      float("Dodge", pos, FloatKind.INFO)
+      float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
       return
     }
     // Session 14: Evasion (Shadow Hood) slips a creature's blow entirely (never a boss's or a floor hazard's, so the
@@ -2367,14 +2388,14 @@ class GameEngine(
     // Session 21: the Weasel's skill buffs add to it (evasionChance), still never against bosses.
     val evasion = evasionChance()
     if (evasion > 0 && source != null && !source.type.isBoss && random.nextInt(100) < evasion) {
-      float("Evade", pos + Vec2(0f, -0.5f), FloatKind.INFO)
+      float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
       return
     }
     sinceCombat = 0f
     hurtFlash = SpriteAnimation.FLASH_TIME
     gainRage(RAGE_ON_HURT + (RAGE_HURT_SCALE * raw / stats.maxHp.coerceAtLeast(1)).coerceAtMost(RAGE_HURT_CAP))
     if (stats.blockChance > 0 && random.nextInt(100) < stats.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK)) {
-      float("Block", pos + Vec2(0f, -0.5f), FloatKind.SHIELD)
+      float("BLOCKED", pos + Vec2(0f, -0.5f), FloatKind.SHIELD)
       if (hero.has(Keystone.RIGHTEOUS_BULWARK)) {
         healHero(stats.maxHp * Keystone.BULWARK_HEAL)
         if (source != null && source.alive) damageEnemy(source, Hit(raw, false), lifeOnHit = false)
@@ -2478,7 +2499,18 @@ class GameEngine(
     // Session 6: no leash immunity. A creature struck on its way home turns to fight while within its leash.
     if (e.state == AiState.IDLE || (e.state == AiState.RETURN && e.pos.dist(e.home) < leashOf(e))) e.state = AiState.CHASE
     val label = amount.roundToInt().coerceAtLeast(1).toString()
-    float(if (hit.crit) "$label!" else label, e.pos + Vec2(0f, -0.7f), if (hit.crit) FloatKind.CRIT else if (venom) FloatKind.VENOM else FloatKind.DAMAGE)
+    val way = (e.pos - pos).angle
+    val drift = if (venom) 0f else if (e.pos.x >= pos.x) 0.55f else -0.55f // knocked away from the hero
+    float(
+      if (hit.crit) "$label!" else label, e.pos + Vec2(0f, -0.7f),
+      if (hit.crit) FloatKind.CRIT else if (venom) FloatKind.VENOM else FloatKind.DAMAGE, drift = drift, angle = way,
+    )
+    if (hit.crit && time - critCalledAt >= CALLOUT_GAP) {
+      // One shout per flurry: a cleave that crits five times still reads as one "CRIT!".
+      critCalledAt = time
+      floats += FloatingText("CRIT!", e.pos + Vec2(0f, -1.75f), FloatKind.CALLOUT, 0.9f, drift)
+    }
+    if (!venom) cue(if (hit.crit) SoundCue.CRIT else if (hero.heroClass.isCaster) SoundCue.SPELL else SoundCue.HIT)
     if (lifeOnHit && stats.lifeOnHit > 0) hp = (hp + stats.lifeOnHit).coerceAtMost(stats.maxHp.toFloat())
     if (e.hp <= 0f) kill(e)
   }
@@ -2505,7 +2537,8 @@ class GameEngine(
     if (e.type == EnemyType.INQUISITOR_VANE) dismissMinions(EnemyType.VANE_SHADOW)
     effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, e.type.radius * 2f, 0.5f)
     val xp = killXp(e)
-    float("+$xp XP", e.pos + Vec2(0f, -1.2f), FloatKind.XP, 1.3f)
+    // Below the damage numbers and their shouts, so the last blow and its reward never print over each other.
+    float("+$xp XP", e.pos + Vec2(0f, 0.45f), FloatKind.XP, 1.3f)
     if (e.has(MonsterMod.MOLTEN)) {
       hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, Champions.NOVA_FUSE, e.damage * Champions.NOVA_DAMAGE, e.level)
     }
@@ -2573,6 +2606,7 @@ class GameEngine(
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(e.type.level), e.pos + Vec2(-1.2f, -0.4f))
         openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
+        cue(SoundCue.BOSS_DOWN)
       }
       e.type.isBoss -> {
         dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.RARE, magicFind = 10 + mf), e.pos + Vec2(-0.6f, 0.2f))
@@ -2583,6 +2617,7 @@ class GameEngine(
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(BOSS_ITEM_LEVEL), e.pos + Vec2(-1.1f, -0.4f))
         openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
+        cue(SoundCue.BOSS_DOWN)
       }
       else -> {
         dropChampionLoot(e, mf)
@@ -2687,7 +2722,9 @@ class GameEngine(
   }
 
   internal fun dropItem(item: Item, at: Vec2) {
-    drops += LootDrop(nextDropId++, at, item)
+    val drop = LootDrop(nextDropId++, at, item)
+    drops += drop
+    if (item.rarity >= Rarity.RARE && lootVisible(drop)) cue(SoundCue.LOOT)
   }
 
   internal fun dropGold(amount: Int, at: Vec2) {
@@ -2775,6 +2812,7 @@ class GameEngine(
       if (d.orb != null) next = next.copy(orbs = next.orbs.add(d.orb))
       if (d.token != null) next = QuestBoard.advance(next.copy(ledger = next.ledger.onToken(d.token))) { it == d.token }
       setHero(next)
+      cue(SoundCue.COIN)
       if (d.gold > 0) float("+${d.gold} gold", d.pos, FloatKind.GOLD)
       if (d.shards > 0) float("+${d.shards} shards", d.pos + Vec2(0f, -0.4f), FloatKind.SHARDS)
       if (d.orb != null) float("+${d.orb.displayName}", d.pos + Vec2(0f, -0.7f), FloatKind.ORB, 1.3f)
@@ -2807,9 +2845,17 @@ class GameEngine(
     if (next !== hero) setHero(next)
   }
 
-  private fun float(text: String, at: Vec2, kind: FloatKind, duration: Float = 0.9f) {
+  /** When the last "CRIT!" went up, and the last DODGE (standing in a floor hazard mid-dash would stack them). */
+  private var critCalledAt = -9f
+  private var dodgedAt = -9f
+
+  private fun float(text: String, at: Vec2, kind: FloatKind, duration: Float = 0.9f, drift: Float = 0f, angle: Float = Float.NaN) {
     val jitter = Vec2((random.nextFloat() - 0.5f) * 0.5f, 0f)
-    floats += FloatingText(text, at + jitter, kind, duration)
+    if (kind == FloatKind.DODGE) {
+      if (time - dodgedAt < CALLOUT_GAP) return
+      dodgedAt = time
+    }
+    floats += FloatingText(text, at + jitter, kind, duration, drift, angle)
     if (floats.size > MAX_FLOATS) floats.removeAt(0)
   }
 
@@ -3346,6 +3392,8 @@ class GameEngine(
     const val BOSS_ITEM_LEVEL = 6
     const val CRYPT_SHARD_CHANCE = 0.3f
     const val MAX_FLOATS = 40
+    /** Least time (s) between two "CRIT!" or two "DODGE" callouts. */
+    const val CALLOUT_GAP = 0.3f
     const val MAX_HAZARDS = 60
     const val HAZARD_TICK = 0.5f
     const val ATTUNE_RADIUS = 5.4f // Session 29: passing by on the road is near enough: the stones stand beside it now.

@@ -25,6 +25,8 @@ private fun snapshot(vm: GameViewModel): String {
   val parts = mutableListOf(
     "\"screen\":${quote(st.screen.name)}", "\"modal\":${quote(st.modal.name)}", "\"paused\":${st.paused}",
     "\"desktopControls\":${vm.desktopControls}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}", "\"slots\":[${st.slots.joinToString(",") { h -> h?.profile?.name?.let(::quote) ?: "null" }}]",
+    "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake}}",
+    "\"audio\":{\"context\":${quote(com.example.froddom.audio.PlatformSoundOutput.contextState())},\"started\":${vm.sound.started},\"last\":${vm.sound.lastCue?.name?.let(::quote) ?: "null"}}",
     "\"toasts\":[${st.toasts.joinToString(",") { quote(it.text) }}]",
   )
   if (g != null) {
@@ -35,6 +37,9 @@ private fun snapshot(vm: GameViewModel): String {
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"seen\":${fog.seenAt(it.pos)}}" } + "]," +
       "\"road\":[" + (if (g.world.areaAt(g.pos) == g.world.overworld) g.world.trail else g.world.regionMap(g.zone)?.mainRoad.orEmpty().flatMap { it.path })
         .joinToString(",") { "[${it.x},${it.y}]" } + "]}"
+    val shake = com.example.froddom.engine.ScreenShake.current(vm.settings.screenShake, g.time, g.pos, g.effects, g.floats)
+    parts += "\"shakeOffset\":[${shake.x},${shake.y}]"
+    parts += "\"floats\":[" + g.floats.joinToString(",") { "{\"text\":${quote(it.text)},\"kind\":${quote(it.kind.name)},\"age\":${it.age},\"alpha\":${it.alpha}}" } + "]"
     parts += listOf(
       "\"zone\":${quote(g.zone.name)}", "\"hero\":{\"name\":${quote(g.hero.profile.name)},\"level\":${g.hero.level},\"hp\":${g.hp.roundToInt()}," +
         "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"pose\":${quote(com.example.froddom.ui.heroPose(g).name)},\"bag\":${g.hero.bag.size},\"gold\":${g.hero.gold}}",

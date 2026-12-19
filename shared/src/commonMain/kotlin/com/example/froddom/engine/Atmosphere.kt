@@ -103,38 +103,72 @@ object Atmosphere {
 /**
  * Session 26: the micro screen-shake, worked out afresh each frame from the effects and damage numbers already in the
  * engine: a hair's breadth on a Critical Strike, a short thump on a boss slam nearby. Drawing only: it never
- * touches positions, aiming or the saved camera.
+ * touches positions, aiming or the saved camera. Session 32: each jolt has a direction (along the blow, away from the slam, up on
+ * a level-up), and the player can switch the lot off ([current] is then exactly zero).
  */
 object ScreenShake {
-  const val CRIT_TIME = 0.12f
-  const val CRIT_TILES = 0.035f
+  const val CRIT_TIME = 0.14f
+  const val CRIT_TILES = 0.055f
   const val SLAM_TIME = 0.32f
-  const val SLAM_TILES = 0.13f
+  const val SLAM_TILES = 0.15f
+  const val LEVEL_TIME = 0.4f
+  const val LEVEL_TILES = 0.08f
   /** A slam fades to nothing this far (tiles) from the hero. */
   const val SLAM_REACH = 14f
   /** Smaller bursts of the same effect kinds (a gargoyle's swipe, the vortex's strike) don't shake the screen. */
   const val MIN_SLAM_RADIUS = 1.5f
+  /** No frame is ever drawn further than this (tiles) off true. */
+  const val MAX_TILES = 0.16f
+
+  /** One source of shaking: how hard (tiles), which way it kicks (radians, NaN for no particular way) and how long ago. */
+  class Jolt(val strength: Float, val angle: Float, val age: Float)
 
   private fun isSlam(fx: Fx): Boolean = fx.radius >= MIN_SLAM_RADIUS && when (fx.kind) {
     FxKind.BOSS_SLAM, FxKind.BONE_NOVA, FxKind.SHADOW_SLAM, FxKind.JUDGEMENT, FxKind.STEAM -> true
     else -> false
   }
 
-  /** How hard the screen shakes right now, in tiles: the strongest source wins, so a flurry never adds up. */
-  fun strength(hero: Vec2, effects: List<Fx>, floats: List<FloatingText>): Float {
-    var s = 0f
-    for (f in floats) if (f.kind == FloatKind.CRIT && f.age < CRIT_TIME) s = maxOf(s, CRIT_TILES * (1f - f.age / CRIT_TIME))
-    for (fx in effects) {
-      if (fx.age >= SLAM_TIME || !isSlam(fx)) continue
-      val near = (1f - hero.dist(fx.pos) / SLAM_REACH).coerceIn(0f, 1f)
-      val k = 1f - fx.age / SLAM_TIME
-      s = maxOf(s, SLAM_TILES * near * k * k)
+  /** The strongest thing shaking the screen right now; a flurry never adds up. */
+  fun jolt(hero: Vec2, effects: List<Fx>, floats: List<FloatingText>): Jolt? {
+    var best = 0f
+    var angle = Float.NaN
+    var age = 0f
+    for (f in floats) {
+      if (f.kind != FloatKind.CRIT || f.age >= CRIT_TIME) continue
+      val s = CRIT_TILES * (1f - f.age / CRIT_TIME)
+      if (s > best) { best = s; angle = f.angle; age = f.age }
     }
-    return s
+    for (fx in effects) {
+      val s = when {
+        fx.kind == FxKind.LEVEL_UP && fx.age < LEVEL_TIME -> (1f - fx.age / LEVEL_TIME).let { LEVEL_TILES * it * it }
+        fx.age < SLAM_TIME && isSlam(fx) -> (1f - fx.age / SLAM_TIME).let { SLAM_TILES * (1f - hero.dist(fx.pos) / SLAM_REACH).coerceIn(0f, 1f) * it * it }
+        else -> 0f
+      }
+      if (s > best) { best = s; angle = if (fx.kind == FxKind.LEVEL_UP) -PI.toFloat() / 2f else (hero - fx.pos).angle; age = fx.age }
+    }
+    return if (best > 0f) Jolt(best, angle, age) else null
   }
 
+  /** How hard the screen shakes right now, in tiles. */
+  fun strength(hero: Vec2, effects: List<Fx>, floats: List<FloatingText>): Float = jolt(hero, effects, floats)?.strength ?: 0f
+
+  /** A trembling of [strength] tiles with no particular direction. */
   fun offset(time: Float, strength: Float): Vec2 =
     if (strength <= 0f) Vec2.ZERO else Vec2(sin(time * 83f), cos(time * 67f)) * strength
+
+  /** [j]'s nudge: first a kick along its angle, then a few quick swings back and forth over it as it dies down. */
+  fun offset(time: Float, j: Jolt): Vec2 {
+    if (j.angle.isNaN()) return offset(time, j.strength * 0.7f)
+    val along = Vec2.fromAngle(j.angle)
+    return along * (j.strength * cos(j.age * 52f)) + Vec2(-along.y, along.x) * (j.strength * 0.25f * sin(time * 67f))
+  }
+
+  /** This frame's camera nudge: exactly zero with the Screen Shake option off, and never beyond [MAX_TILES]. */
+  fun current(enabled: Boolean, time: Float, hero: Vec2, effects: List<Fx>, floats: List<FloatingText>): Vec2 {
+    if (!enabled) return Vec2.ZERO
+    val o = offset(time, jolt(hero, effects, floats) ?: return Vec2.ZERO)
+    return if (o.length > MAX_TILES) o * (MAX_TILES / o.length) else o
+  }
 }
 
 /** Session 26: an attack's slash / impact arc over its short life. */
