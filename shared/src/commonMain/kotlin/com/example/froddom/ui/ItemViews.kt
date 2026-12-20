@@ -40,6 +40,7 @@ import com.example.froddom.domain.ForgingPotential
 import com.example.froddom.domain.ItemSet
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.ParodyRelic
+import com.example.froddom.domain.UniquePower
 import androidx.compose.ui.text.font.FontStyle
 import com.example.froddom.domain.OrbPouch
 import com.example.froddom.domain.Rarity
@@ -167,6 +168,7 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
         Text("(you are Lv ${hero.level})", color = Palette.Bad, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
       }
     }
+    item.power?.let { UniquePowerBlock(item, it) }
     if (item.temper > 0) {
       Text(
         "Tempered +${item.temper}/${Blacksmith.maxTemper(item)} · +${item.temper * Blacksmith.TEMPER_PCT_PER_RANK}% stats", color = Palette.Ember,
@@ -224,7 +226,10 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
         fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
       )
       val delta = hero.deltaIfEquipped(item).lines()
-      if (delta.isEmpty()) StatText("No change", Palette.ParchmentDark)
+      // Session 38: a Unique's power matters more than its numbers, so say when the swap would give one up.
+      val lost = hero.powers - hero.equipment.equip(item).first.powers
+      lost.forEach { StatText("Loses ${it.title}", Palette.Bad) }
+      if (delta.isEmpty() && lost.isEmpty()) StatText("No change", Palette.ParchmentDark)
       delta.forEach { StatText(it.text, if (it.value > 0) Palette.Good else Palette.Bad) }
     }
   }
@@ -292,15 +297,53 @@ fun SetBlock(set: ItemSet, hero: HeroState) {
   }
 }
 
-/** "🌰3 🌿1 🟠0 ✳2 ✦0": the orb pouch at a glance. */
+/**
+ * Session 38: the orb pouch as a grid of equal pills on two rows (four, then three), each an orb's icon and count. It was one row,
+ * which ran off the Orb Bench's right edge once there were six orbs. [compact] is the Pack's slimmer version.
+ */
 @Composable
-fun OrbPouchRow(orbs: OrbPouch, sizeSp: Int = 12, modifier: Modifier = Modifier) {
-  Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-    CraftOrb.entries.forEach { o ->
-      Text(
-        "${o.icon}${orbs[o]}", color = if (orbs[o] > 0) Color(o.color) else Palette.ParchmentDark, fontSize = sizeSp.sp,
-        fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
-      )
+fun OrbPouchGrid(orbs: OrbPouch, modifier: Modifier = Modifier, compact: Boolean = false) {
+  val perRow = (CraftOrb.entries.size + 1) / 2
+  val shape = RoundedCornerShape(7.dp)
+  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp)) {
+    CraftOrb.entries.chunked(perRow).forEach { row ->
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)) {
+        row.forEach { o ->
+          val n = orbs[o]
+          val held = n > 0
+          Row(
+            Modifier.weight(1f).clip(shape).background(Color(0xFF3A2814)).border(1.dp, if (held) Color(o.color).copy(alpha = 0.7f) else Color(0xFF5A4A34), shape)
+              .padding(vertical = if (compact) 2.dp else 5.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(o.icon, color = Color(o.color).copy(alpha = if (held) 1f else 0.5f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(2.dp))
+            Text(
+              if (n > 999) "999+" else "$n", color = if (held) Palette.Parchment else Palette.ParchmentDark, fontSize = if (n > 99) 9.sp else 12.sp, lineHeight = 15.sp,
+              fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+            )
+          }
+        }
+        // The short row keeps the same columns.
+        if (row.size < perRow) Spacer(Modifier.weight((perRow - row.size).toFloat()))
+      }
+    }
+  }
+}
+
+/** Session 38: a Unique's rule-breaking power, in amber: the first thing its card says after who can wear it. */
+@Composable
+private fun UniquePowerBlock(item: Item, power: UniquePower) {
+  val amber = Color(0xFFFFB84A)
+  val shape = RoundedCornerShape(6.dp)
+  Column(
+    Modifier.padding(top = 4.dp).fillMaxWidth().clip(shape).background(Color(0xFF33200A)).border(1.dp, amber.copy(alpha = 0.7f), shape)
+      .padding(horizontal = 6.dp, vertical = 4.dp),
+  ) {
+    Text("★ ${power.title}", color = amber, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp)
+    Text(power.description, color = Color(0xFFFFDFA6), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
+    if (item.uniqueMinLevel > 0) {
+      Text("Unique · drops from iLvl ${item.uniqueMinLevel}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
     }
   }
 }

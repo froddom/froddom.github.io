@@ -264,20 +264,23 @@ fun elderDialogue(hero: HeroState): String {
   }
 }
 
-/** The 3-charge Healing Flask; kills refill it ([KILLS_PER_CHARGE] kills per charge). */
+/**
+ * The Healing Flask: 3 charges, or 4 with Session 38's "+1 Max Flask Charge" Uniques, so whatever fills it takes the hero's
+ * [HeroState.maxFlask]. Kills refill it ([KILLS_PER_CHARGE] kills per charge).
+ */
 data class Flask(val charges: Int = MAX_CHARGES, val killProgress: Int = 0) {
-  val isFull: Boolean get() = charges >= MAX_CHARGES
+  fun isFull(max: Int = MAX_CHARGES): Boolean = charges >= max
 
   fun drink(): Flask? = if (charges > 0) copy(charges = charges - 1) else null
 
-  fun onKill(boss: Boolean = false): Flask {
-    if (isFull) return copy(killProgress = 0)
-    if (boss) return Flask(MAX_CHARGES, 0)
+  fun onKill(boss: Boolean = false, max: Int = MAX_CHARGES): Flask {
+    if (isFull(max)) return copy(killProgress = 0)
+    if (boss) return refill(max)
     val progress = killProgress + 1
     return if (progress >= KILLS_PER_CHARGE) Flask(charges + 1, 0) else copy(killProgress = progress)
   }
 
-  fun refill(): Flask = Flask(MAX_CHARGES, 0)
+  fun refill(max: Int = MAX_CHARGES): Flask = Flask(max, 0)
 
   companion object {
     const val MAX_CHARGES = 3

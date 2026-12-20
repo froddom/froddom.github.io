@@ -121,6 +121,8 @@ fun ActionButton(
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
   badge: String? = null,
+  /** Session 38: filled pips out of a total, on a dark strip over the button's lower rim (the flask's charges). */
+  pips: Pair<Int, Int>? = null,
   onPress: () -> Unit = {},
   onHold: ((Boolean) -> Unit)? = null,
 ) {
@@ -170,6 +172,14 @@ fun ActionButton(
         contentAlignment = Alignment.Center,
       ) {
         Text(badge, fontSize = 12.sp, lineHeight = 13.sp, color = Palette.Ink, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+      }
+    }
+    if (pips != null) {
+      Row(
+        Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).clip(CircleShape).background(Palette.Ink).padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        repeat(pips.second) { i -> Box(Modifier.size(6.dp).clip(CircleShape).background(if (i < pips.first) Color(0xFFFF5A52) else Color(0xFF5A4A44))) }
       }
     }
   }

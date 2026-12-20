@@ -49,7 +49,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     val rarity = maxOf(rollRarity(magicFind), minRarity)
     val level = itemLevel.coerceAtLeast(1)
     if (parodies && rarity == Rarity.RELIC && level >= ParodyRelic.MIN_ITEM_LEVEL && random.nextInt(ParodyRelic.POOL_ODDS) == 0) {
-      ParodyRelic.forSlot(slot).takeIf { it.isNotEmpty() }?.let { return parodyRelic(it.random(random), level) }
+      ParodyRelic.eligible(slot, level).takeIf { it.isNotEmpty() }?.let { return parodyRelic(it.random(random), level) }
     }
     val base = basesFor(level, slot).random(random)
     return build(base, rarity, level)
@@ -105,15 +105,16 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   }
 
   /**
-   * Rarity odds before magic find: 60% Normal, ~28% Magic, ~11.4% Rare and a 0.6% Relic. Never Set.
+   * Rarity odds before magic find: 60% Normal, ~28% Magic, ~11.85% Rare and a 0.15% Relic. Never Set.
    * Session 6: Relics are a separate per-mille roll that magic find only nudges ([relicPerMille]),
    * instead of the bottom of the 0–99 roll that magic find used to push straight into Relic
-   * (a boss's +20 magic find made 22% of its drops Relics; now under 1%).
+   * (a boss's +20 magic find made 22% of its drops Relics; now under 1%). Session 38 quarters them: of the rolls that used to
+   * be Relics one in four still is, at any magic find, and the other three are Rares. Every other roll comes out as it did.
    */
   fun rollRarity(magicFind: Int = 0): Rarity {
-    val roll = random.nextInt(1000)
-    if (roll < relicPerMille(magicFind)) return Rarity.RELIC
-    val r = roll / 10 - magicFind
+    val roll = random.nextInt(RARITY_ROLL)
+    if (roll < relicWeight(magicFind)) return Rarity.RELIC
+    val r = roll % 1000 / 10 - magicFind
     return when {
       r < 12 -> Rarity.RARE
       r < 40 -> Rarity.MAGIC
@@ -126,7 +127,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     val affixes = rollAffixes(count, level, rarity)
     return Item(
       id = nextId++,
-      name = nameFor(base.name, rarity, affixes),
+      name = nameFor(base, rarity, affixes, level),
       slot = base.slot,
       rarity = rarity,
       itemLevel = level,
@@ -168,12 +169,13 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   private fun basesFor(level: Int, slot: Slot?): List<ItemBase> =
     BASES.filter { it.minLevel <= level && (slot == null || it.slot == slot) }
 
-  private fun nameFor(baseName: String, rarity: Rarity, affixes: List<Affix>): String = when (rarity) {
-    Rarity.NORMAL -> baseName
-    Rarity.MAGIC -> magicName(baseName, affixes)
-    Rarity.RARE -> rareName(baseName)
-    Rarity.RELIC -> RELIC_NAMES.random(random)
-    Rarity.SET -> baseName
+  private fun nameFor(base: ItemBase, rarity: Rarity, affixes: List<Affix>, level: Int): String = when (rarity) {
+    Rarity.NORMAL -> base.name
+    Rarity.MAGIC -> magicName(base.name, affixes)
+    Rarity.RARE -> rareName(base.name)
+    // Session 38: a Relic is one of the named legends that drop at this level and are made for this slot.
+    Rarity.RELIC -> RelicLegend.eligible(base.slot, level).random(random).displayName
+    Rarity.SET -> base.name
   }
 
   companion object {
@@ -216,14 +218,16 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       return 1f - CORE_AFFIX_CUT * (1f - t)
     }
 
-    /** Session 6: base Relic odds per thousand rolls (was 2% = 20‰ before magic find). */
-    const val RELIC_PER_MILLE = 6
-    /** Every [RELIC_MF_STEP] points of magic find add one more [RELIC_PER_MILLE] (so +40 MF doubles it). */
+    /** Base Relic odds out of [RARITY_ROLL]: 0.15% (Session 38; 0.6% since Session 6, 2% before it). */
+    const val RELIC_WEIGHT = 6
+    /** The rarity die. It was 1000 until Session 38: four times the sides quarters the Relics. */
+    const val RARITY_ROLL = 4000
+    /** Every [RELIC_MF_STEP] points of magic find add one more [RELIC_WEIGHT] (so +40 MF doubles it). */
     const val RELIC_MF_STEP = 40f
 
-    /** Relic odds per thousand rarity rolls at [magicFind]. */
-    fun relicPerMille(magicFind: Int): Int =
-      (RELIC_PER_MILLE * (1f + magicFind.coerceAtLeast(0) / RELIC_MF_STEP)).roundToInt()
+    /** Relic odds out of [RARITY_ROLL] at [magicFind]. */
+    fun relicWeight(magicFind: Int): Int =
+      (RELIC_WEIGHT * (1f + magicFind.coerceAtLeast(0) / RELIC_MF_STEP)).roundToInt()
 
     /** Item levels at which tier 2 and tier 3 bases start dropping. */
     const val TIER2_LEVEL = 6
@@ -369,9 +373,5 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
     private val RARE_FIRST = listOf("Briar", "Gloom", "Mossy", "Hollow", "Blight", "Dusk", "Bramble", "Ember", "Rook", "Thistle")
     private val RARE_SECOND = listOf("Bite", "Ward", "Fang", "Whisper", "Grip", "Hymn", "Mantle", "Spur", "Coil", "Song")
-    private val RELIC_NAMES = listOf(
-      "Marmalade's Last Stand", "Aldous's Oath", "The Old Burrow King", "Crown of the Hollow Oak",
-      "Moonwhisker", "The Thousand Thorns", "Sunpaw Reliquary", "Grimfang's Bane",
-    )
   }
 }

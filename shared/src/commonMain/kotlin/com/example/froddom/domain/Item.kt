@@ -102,9 +102,21 @@ data class Item(
   /** The item's own stats before Tempering. */
   val rawStats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })
   val stats: Stats get() = rawStats.scaledPct(temper * Blacksmith.TEMPER_PCT_PER_RANK)
-  /** The hero level needed to equip this (Session 4): see [requiredLevelFor]. */
+  /**
+   * Session 38: the lowest item level this Unique drops at (0 for everything else), and its rule-breaking power, if it has one. The
+   * reforged Sun-Seed Crown is handed over, never dropped.
+   */
+  val uniqueMinLevel: Int get() = ParodyRelic.of(this)?.minItemLevel ?: RelicLegend.of(this)?.minItemLevel ?: 0
+  val power: UniquePower?
+    get() = ParodyRelic.of(this)?.power ?: RelicLegend.of(this)?.power
+      ?: UniquePower.EXTRA_FLASK.takeIf { rarity == Rarity.RELIC && name == Chronicle.CROWN_NAME }
+  /**
+   * The hero level needed to equip this (Session 4): see [requiredLevelFor]. Session 38: never below what its Unique's lowest drop asks,
+   * which holds back copies found at a lower level before that gate existed.
+   */
   val requiredLevel: Int
-    get() = if (StarterKit.isStarter(this)) 1 else requiredLevelFor(itemLevel, rarity, LootGenerator.baseOf(this)?.tier ?: 1)
+    get() = if (StarterKit.isStarter(this)) 1
+    else maxOf(requiredLevelFor(itemLevel, rarity, LootGenerator.baseOf(this)?.tier ?: 1), uniqueMinLevel - 1)
   val sellPrice: Int get() = (4 + itemLevel * 2) * rarity.valueMultiplier
   val buyPrice: Int get() = sellPrice * 4
   /** Session 35: made on a Woodland Wanderer's own base (tagged "Rare Base" wherever it is shown). */
@@ -136,6 +148,8 @@ const val TIER3_REQUIREMENT = 9
 data class Equipment(val items: Map<Slot, Item> = emptyMap()) {
   operator fun get(slot: Slot): Item? = items[slot]
   val stats: Stats get() = Stats.sum(items.values.map { it.stats }) + ItemSet.bonus(this)
+  /** Session 38: the powers of the Uniques worn. */
+  val powers: Set<UniquePower> get() = items.values.mapNotNull { it.power }.toSet()
 
   /** How many pieces of [set] are worn. */
   fun piecesOf(set: ItemSet): Int = items.values.count { it.set == set }

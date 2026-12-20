@@ -42,6 +42,9 @@ data class HeroState(
   val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF
   val heroClass: HeroClass get() = profile.heroClass
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)
+  /** Session 38: the Unique powers at work, and how many charges the Healing Flask holds with them. */
+  val powers: Set<UniquePower> get() = equipment.powers
+  val maxFlask: Int get() = Flask.MAX_CHARGES + if (UniquePower.EXTRA_FLASK in powers) 1 else 0
   /** The Major Keystones the hero has allocated. */
   val keystones: Set<Keystone> get() = PassiveTree.keystones(passives)
   fun has(k: Keystone): Boolean = k.nodeId in passives

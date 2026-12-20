@@ -1,7 +1,7 @@
 package com.example.froddom.domain
 
 /**
- * The five Woodland Crafting Orbs (PoE-style currency). Dropped by creatures (champions most of
+ * The seven Woodland Crafting Orbs (PoE-style currency). Dropped by creatures (champions most of
  * all), found in treasure chests, or bought from Garrick for Forge Shards ([shardPrice]).
  * [dropWeight] is the relative chance of each orb when one drops (out of 100). Session 5 scarcity
  * curve: Transmutation and Alteration stay plentiful for rolling Magic bases, Regal is uncommon, Chaos
@@ -26,6 +26,11 @@ enum class CraftOrb(
    * level. Works on Magic, Rare, Set and Relic items (the only orb a handcrafted piece accepts).
    */
   MOONSTONE("Moonstone of Refinement", "☾", 0xFFBFD8FF, "Rerolls every affix value within its [min–max] range; keeps the affixes.", 30, 3),
+  /**
+   * Session 38: the gamble that saves a Rare with three great affixes and one bad one. Its weight is 0 because common creatures and
+   * crates never drop it: elites, chests, bosses and Rifts roll for it on their own ([OrbCrafting.UNMAKING_RARE] and the others).
+   */
+  UNMAKING("Orb of Unmaking", "❂", 0xFFFF7A86, "Removes 1 random affix from a Magic or Rare item.", 40, 0),
 }
 
 /**
@@ -98,6 +103,11 @@ object OrbCrafting {
       item.affixes.isEmpty() -> "Nothing to refine: this item has no affixes."
       else -> null
     }
+    CraftOrb.UNMAKING -> when {
+      item.rarity != Rarity.MAGIC && item.rarity != Rarity.RARE -> "Unmaking only works on Magic and Rare items."
+      item.affixes.isEmpty() -> "Nothing to unmake: this item has no affixes."
+      else -> null
+    }
     CraftOrb.TRANSMUTATION -> if (item.rarity != Rarity.NORMAL) "Transmutation needs a Normal (white) item." else null
     CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) items." else null
     CraftOrb.REGAL -> if (item.rarity != Rarity.MAGIC) "Regal only upgrades Magic (blue) items." else null
@@ -141,6 +151,11 @@ object OrbCrafting {
         item.copy(affixes = item.affixes + loot.rollAffix(type, item.itemLevel, Rarity.RARE))
       }
       CraftOrb.MOONSTONE -> refine(item, loot)
+      CraftOrb.UNMAKING -> {
+        val gone = loot.nextInt(0, item.affixes.size)
+        val left = item.affixes.filterIndexed { i, _ -> i != gone }
+        item.copy(affixes = left, name = if (item.rarity == Rarity.MAGIC) LootGenerator.magicName(base, left) else item.name)
+      }
     }
   }
 
@@ -169,6 +184,13 @@ object OrbCrafting {
   /** Session 5: odds of a bonus Starlight Exalt from a Named Rare champion and from a boss. */
   const val RARE_EXALT_CHANCE = 0.06f
   const val BOSS_EXALT_CHANCE = 0.25f
+
+  /** Session 38: odds of an Orb of Unmaking from a Magic champion, a Named Rare, a chest or cache, a boss, and a Rift Guardian. */
+  const val UNMAKING_MAGIC = 0.03f
+  const val UNMAKING_RARE = 0.10f
+  const val UNMAKING_CHEST = 0.08f
+  const val UNMAKING_BOSS = 0.25f
+  const val UNMAKING_GUARDIAN = 0.35f
 
   /** Rolls the trophy Exalt a Named Rare (or, with [boss], a boss) may drop on top of its orbs. */
   fun trophyExalt(loot: LootGenerator, boss: Boolean): Boolean =

@@ -235,6 +235,16 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       drawLine(Palette.Gold.copy(alpha = a), p - Offset(u * 0.15f, u * 0.06f), p + Offset(u * 0.15f, -u * 0.06f), u * 0.07f)
     }
   }
+  // Session 38: an Ember-Step's trail: little fires along the way the hero went, guttering out together.
+  for (t in g.embers) {
+    val fade = (t.timeLeft / 0.8f).coerceIn(0f, 1f)
+    val n = (t.from.dist(t.to) / 0.6f).toInt()
+    for (i in 0..n) {
+      val c = cam.s(if (n == 0) t.to else t.from + (t.to - t.from) * (i.toFloat() / n))
+      drawCircle(Color(0xFFFF7A1A).copy(alpha = 0.22f * fade), u * GameEngine.EMBER_WIDTH * 0.35f, c)
+      drawFlame(c + Offset(0f, u * 0.12f), u * (0.45f + 0.12f * ((i * 7) % 3)) * (0.4f + 0.6f * fade), g.time + i * 0.7f)
+    }
+  }
   for (p in g.world.slagPools) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
   // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out, so it is drawn whenever it exists.
   for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || cam.visible(h.pos)) drawHazard(h, cam, g.time)
@@ -492,6 +502,19 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
         drawPath(blade, Color(0xFF2B1E16), style = Stroke(u * 0.025f))
         drawLine(Color(0xFF5A3A1E), c - Offset(l * 0.1f, 0f), c - Offset(l * 0.6f, 0f), u * 0.09f, StrokeCap.Round)
         drawCircle(Color(0xFF9BE04A), u * 0.05f, c + Offset(l * 0.55f, 0f))
+      }
+    } else if (p.kind == ProjectileKind.SHOCKWAVE) {
+      // Session 38: Twin Volley's melee wave: three amber ripples, the last one nearly spent.
+      val deg = degrees(p.vel.angle.toDouble()).toFloat()
+      drawGlow(c, p.radius * u * 1.8f, Color(0xFFFFB84A), 0.35f)
+      val back = Offset(p.vel.x, p.vel.y) / p.vel.length * (u * 0.28f)
+      for (k in 0 until 3) {
+        val rr = p.radius * u * (1.5f - 0.3f * k)
+        val at = c - back * k.toFloat()
+        drawArc(
+          Color(0xFFFFC868).copy(alpha = 0.95f - 0.3f * k), deg - 55f, 110f, false, Offset(at.x - rr, at.y - rr), Size(rr * 2, rr * 2),
+          style = Stroke(u * (0.16f - 0.04f * k), cap = StrokeCap.Round),
+        )
       }
     } else if (p.kind == ProjectileKind.CRESCENT) {
       // The Paladin's golden crescent wave: a bright sickle of light, convex side forward.

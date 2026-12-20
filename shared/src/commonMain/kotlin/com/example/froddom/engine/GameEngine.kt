@@ -3,6 +3,7 @@ package com.example.froddom.engine
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CausewayQuestState
 import com.example.froddom.domain.ParodyRelic
+import com.example.froddom.domain.UniquePower
 import com.example.froddom.domain.RiftBiome
 import com.example.froddom.domain.RiftModifier
 import com.example.froddom.domain.RiftPlan
@@ -122,11 +123,16 @@ class GameEngine(
   private val riftRandom = Random(seed * 89 + 3)
   /** Session 35: the Woodland Wanderers' visits, glades and spoils roll here, so every other stream is unchanged. */
   private val wandererRandom = Random(seed * 113 + 61)
+  /** Session 38: Orbs of Unmaking roll here, so every other drop comes out as before. */
+  private val unmakingRandom = Random(seed * 127 + 83)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
     private set
   var stats: Stats = initial.stats
+    private set
+  /** Session 38: the powers of the Uniques worn, kept up by [setHero]. */
+  var powers: Set<UniquePower> = initial.powers
     private set
   /** The Shared Stash Chest; the ViewModel persists it whenever [stashDirty] is set. */
   var stash: SharedStash = initialStash
@@ -203,6 +209,13 @@ class GameEngine(
   /** Swift Scavenger's post-kill haste. */
   var hasteTimer = 0f
     private set
+  /** Session 38: Wind-Stride's Haste, Twin Volley's count of basic attacks, and time toward Passive Flask Recharge's next charge. */
+  var windTimer = 0f
+    private set
+  private var basicAttacks = 0
+  private var flaskTimer = 0f
+  /** The Ember-Step trail still being drawn out behind a dash. */
+  private var laying: EmberTrail? = null
   /** Session 21 (Weasel Skirmisher): Shadow-Step Lunge's and Smoke & Cloak's Evasion buffs, and the sure crit. */
   var lungeEvasionTimer = 0f
     private set
@@ -268,6 +281,8 @@ class GameEngine(
   val wards = mutableListOf<SanctuaryWard>()
   /** Session 21: the Weasel's Smoke & Cloak clouds (at most one). */
   val smokes = mutableListOf<SmokeCloud>()
+  /** Session 38: burning Ember-Step trails. */
+  val embers = mutableListOf<EmberTrail>()
   val effects = mutableListOf<Fx>()
   val floats = mutableListOf<FloatingText>()
   val drops = mutableListOf<LootDrop>()
@@ -281,6 +296,7 @@ class GameEngine(
   private val projectilePass = ArrayList<Projectile>()
   private val hexPass = ArrayList<HexField>()
   private val wardPass = ArrayList<SanctuaryWard>()
+  private val emberPass = ArrayList<EmberTrail>()
 
   /** Runs [action] over a snapshot of [list] held in [buffer] (see [hazardPass]). */
   private inline fun <T> forEachSnapshot(list: List<T>, buffer: ArrayList<T>, action: (T) -> Unit) {
@@ -540,6 +556,7 @@ class GameEngine(
     if (shieldTimer <= 0f) shield = 0f
     chillTimer = (chillTimer - dt).coerceAtLeast(0f)
     hasteTimer = (hasteTimer - dt).coerceAtLeast(0f)
+    windTimer = (windTimer - dt).coerceAtLeast(0f)
     lungeEvasionTimer = (lungeEvasionTimer - dt).coerceAtLeast(0f)
     cloakTimer = (cloakTimer - dt).coerceAtLeast(0f)
     sinceSmoke += dt
@@ -554,6 +571,7 @@ class GameEngine(
 
     moveHero(dt, move)
     regen(dt)
+    updateFlask(dt)
     updateRage(dt)
     updateCyclone(dt)
     if (attackHeld) useSkill(SkillSlot.ATTACK)
@@ -563,6 +581,7 @@ class GameEngine(
     updateProjectiles(dt)
     updateHexFields(dt)
     updateWards(dt)
+    updateEmbers(dt)
     updateSmokes(dt)
     updateVenom(dt)
     updateHazards(dt)
@@ -585,7 +604,7 @@ class GameEngine(
 
   /** The hero's current run speed: gear and passives, Swift Scavenger haste, and Chill. */
   fun heroMoveSpeed(): Float {
-    val haste = (if (hasteTimer > 0f) Keystone.SCAVENGER_HASTE_PCT else 0) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT)
+    val haste = (if (hasteTimer > 0f) Keystone.SCAVENGER_HASTE_PCT else 0) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT) + windHaste()
     val chill = if (chillTimer > 0f) MonsterMod.CHILL_SLOW else 1f
     return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill
   }
@@ -722,7 +741,7 @@ class GameEngine(
     mana -= cost
     val cd = when (slot) {
       SkillSlot.ATTACK -> CombatEngine.attackInterval(
-        skill.cooldown, (if (hero.heroClass.isCaster) stats.castSpeedPct else stats.attackSpeedPct) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT),
+        skill.cooldown, (if (hero.heroClass.isCaster) stats.castSpeedPct else stats.attackSpeedPct) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT) + windHaste(),
       )
       // Session 13: Cooldown Reduction (Harlequin's Nightcap) shortens the skills, never the basic attack.
       else -> skill.cooldown * (1f - stats.cooldownReductionPct.coerceIn(0, MAX_COOLDOWN_REDUCTION) / 100f)
@@ -730,8 +749,89 @@ class GameEngine(
     cooldowns[slot.ordinal] = cd
     cooldownTotals[slot.ordinal] = cd
     sinceAction = 0f
+    val from = pos
     perform(skill)
+    if (slot == SkillSlot.ATTACK) countAttack() else if (slot == SkillSlot.DASH) stride(from)
     return true
+  }
+
+  // ---- Session 38: Unique powers ----
+
+  fun has(p: UniquePower): Boolean = p in powers
+
+  private fun windHaste(): Int = if (windTimer > 0f) WIND_HASTE_PCT else 0
+
+  /** Attacks Pierce also lengthens and widens the melee swings: a swing's reach (or arc) with it. */
+  private fun swing(size: Float): Float = if (has(UniquePower.ATTACKS_PIERCE)) size * PIERCE_SWING else size
+
+  /** Twin Volley: every [TWIN_EVERY]th basic attack looses a second Void Bolt alongside the first or, in melee, a shockwave. */
+  private fun countAttack() {
+    if (!has(UniquePower.TWIN_VOLLEY)) { basicAttacks = 0; return }
+    if (++basicAttacks % TWIN_EVERY != 0) return
+    val ahead = Vec2.fromAngle(facing)
+    projectiles += if (hero.heroClass.isCaster) voidBolt(pos + ahead * 0.5f + Vec2(-ahead.y, ahead.x) * TWIN_OFFSET) else {
+      val h = hit(SHOCKWAVE_DAMAGE)
+      Projectile(
+        pos + ahead * 0.5f, ahead * SHOCKWAVE_SPEED, SHOCKWAVE_RANGE, SHOCKWAVE_RADIUS, h.amount, fromHero = true, crit = h.crit,
+        kind = ProjectileKind.SHOCKWAVE, ramps = has(UniquePower.ATTACKS_PIERCE),
+      )
+    }
+  }
+
+  private fun voidBolt(at: Vec2): Projectile {
+    val h = hit(1f, DamageTag.SHADOW)
+    return Projectile(at, Vec2.fromAngle(facing, BOLT_SPEED), BOLT_RANGE, 0.3f, h.amount, fromHero = true, crit = h.crit, ramps = has(UniquePower.ATTACKS_PIERCE))
+  }
+
+  /** Wind-Stride and Ember-Step answer the movement skill that has just left [from] (a blink has already landed, a dash is under way). */
+  private fun stride(from: Vec2) {
+    if (has(UniquePower.WIND_STRIDE)) {
+      windTimer = WIND_SECONDS
+      float("Wind-Stride!", pos, FloatKind.INFO)
+    }
+    if (has(UniquePower.EMBER_STEP) && !zone.safe) {
+      // Straight from the maths, not [hit]: the embers never crit, nor use up Smoke & Cloak's sure one.
+      val h = CombatEngine.heroHit(stats.copy(critChance = 0), hero.heroClass, hero.heroClass.baseDamage, EMBER_DAMAGE, random)
+      laying = EmberTrail(from, pos, EMBER_SECONDS, h.amount).also { embers += it }
+    }
+  }
+
+  private fun updateEmbers(dt: Float) {
+    laying?.let {
+      it.to = pos
+      if (dashTimer <= 0f) laying = null
+    }
+    forEachSnapshot(embers, emberPass) { t ->
+      t.timeLeft -= dt
+      t.tickTimer -= dt
+      if (t.tickTimer > 0f) return@forEachSnapshot
+      t.tickTimer = EMBER_TICK
+      for (e in liveEnemies()) {
+        if (CombatEngine.distToSegment(e.pos, t.from, t.to) <= EMBER_WIDTH / 2f + e.type.radius) damageEnemy(e, Hit(t.tickDamage, false), lifeOnHit = false)
+      }
+    }
+    embers.removeAll { it.timeLeft <= 0f }
+  }
+
+  private fun clearEmbers() {
+    embers.clear()
+    laying = null
+  }
+
+  /** Passive Flask Recharge: a charge for every [FLASK_RECHARGE_SECONDS] spent fighting (the clock waits while the fighting stops). */
+  private fun updateFlask(dt: Float) {
+    if (!has(UniquePower.FLASK_RECHARGE) || hero.flask.isFull(hero.maxFlask)) { flaskTimer = 0f; return }
+    if (zone.safe || sinceCombat > FLASK_COMBAT_WINDOW) return
+    flaskTimer += dt
+    if (flaskTimer < FLASK_RECHARGE_SECONDS) return
+    flaskTimer = 0f
+    setHero(hero.copy(flask = hero.flask.copy(charges = hero.flask.charges + 1)))
+    float("+1 Flask", pos + Vec2(0f, -0.9f), FloatKind.HEAL)
+  }
+
+  /** Session 38: an Orb of Unmaking at [chance]. */
+  private fun dropUnmaking(chance: Float, at: Vec2) {
+    if (unmakingRandom.nextFloat() < chance) dropOrb(CraftOrb.UNMAKING, at)
   }
 
   private fun aimAt(range: Float): Enemy? {
@@ -780,11 +880,7 @@ class GameEngine(
         // Session 27: with no foe in reach, the bolt seeks the nearest crate; whatever is at arm's length bursts anyway.
         if (aimAt(BOLT_RANGE) == null) nearestBreakable(CRATE_AIM_RANGE)?.let { facing = (it.pos - pos).angle }
         smash(pos, CASTER_SMASH_RADIUS)
-        val h = hit(1f, DamageTag.SHADOW)
-        projectiles += Projectile(
-          pos + Vec2.fromAngle(facing, 0.5f), Vec2.fromAngle(facing, BOLT_SPEED), BOLT_RANGE, 0.3f,
-          h.amount, fromHero = true, crit = h.crit,
-        )
+        projectiles += voidBolt(pos + Vec2.fromAngle(facing, 0.5f))
       }
       Skill.BRAMBLE_HEX -> {
         val target = aimAt(HEX_CAST_RANGE)
@@ -811,12 +907,13 @@ class GameEngine(
         effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
       }
       Skill.HEAVY_PAW_SMASH -> {
-        aimAt(SMASH_RADIUS + 1.2f)
-        effects += Fx(FxKind.BASH, pos, facing, SMASH_RADIUS, 0.28f)
-        smash(pos, SMASH_RADIUS)
+        val reach = swing(SMASH_RADIUS)
+        aimAt(reach + 1.2f)
+        effects += Fx(FxKind.BASH, pos, facing, reach, 0.28f)
+        smash(pos, reach)
         var struck = 0
         for (e in liveEnemies()) {
-          if (CombatEngine.inArc(pos, facing, e.pos, SMASH_RADIUS, SMASH_ARC, e.type.radius)) {
+          if (CombatEngine.inArc(pos, facing, e.pos, reach, swing(SMASH_ARC), e.type.radius)) {
             damageEnemy(e, hit(1.15f, DamageTag.HEAVY), lifeOnHit = true)
             struck++
             if (e.alive && !e.type.isBoss) e.pos = world.resolve(e.pos + (e.pos - pos).normalized() * SMASH_KNOCKBACK, e.type.radius)
@@ -849,11 +946,12 @@ class GameEngine(
    * ×[VIPER_CRIT_MULTIPLIER] and has a [VENOM_CHANCE] chance to add a Venom stack.
    */
   private fun viperSlash() {
-    aimAt(VIPER_RADIUS + 1.2f)
-    effects += Fx(FxKind.VIPER, pos, facing, VIPER_RADIUS, 0.2f)
-    smash(pos, VIPER_RADIUS)
+    val reach = swing(VIPER_RADIUS)
+    aimAt(reach + 1.2f)
+    effects += Fx(FxKind.VIPER, pos, facing, reach, 0.2f)
+    smash(pos, reach)
     for (e in liveEnemies()) {
-      if (!CombatEngine.inArc(pos, facing, e.pos, VIPER_RADIUS, VIPER_ARC, e.type.radius)) continue
+      if (!CombatEngine.inArc(pos, facing, e.pos, reach, swing(VIPER_ARC), e.type.radius)) continue
       repeat(VIPER_STRIKES) {
         if (!e.alive) return@repeat
         val h = hit(VIPER_STRIKE, critMultiplier = VIPER_CRIT_MULTIPLIER)
@@ -863,7 +961,7 @@ class GameEngine(
     }
   }
 
-  /** Fan of Thorns: five poisoned briar-knives in a cone; each stops at the first creature, poisoning and slowing it. */
+  /** Fan of Thorns: five poisoned briar-knives in a cone; each stops at the first creature (unless Attacks Pierce), poisoning and slowing it. */
   private fun fanOfThorns() {
     aimAt(FAN_RANGE)
     val step = FAN_SPREAD / (FAN_KNIVES - 1)
@@ -872,7 +970,8 @@ class GameEngine(
       val h = hit(FAN_DAMAGE)
       projectiles += Projectile(
         pos + Vec2.fromAngle(a, 0.5f), Vec2.fromAngle(a, FAN_SPEED), FAN_RANGE, FAN_RADIUS, h.amount, fromHero = true, crit = h.crit,
-        kind = ProjectileKind.THORN_KNIFE, pierce = false, venomDps = h.amount * VENOM_SHARE, slowFactor = FAN_SLOW,
+        kind = ProjectileKind.THORN_KNIFE, pierce = has(UniquePower.ATTACKS_PIERCE), venomDps = h.amount * VENOM_SHARE, slowFactor = FAN_SLOW,
+        ramps = has(UniquePower.ATTACKS_PIERCE),
       )
     }
   }
@@ -981,11 +1080,12 @@ class GameEngine(
     lastSlashTime = time
     val finisher = comboStep == 2
     comboStep = (comboStep + 1) % 3
-    aimAt(SLASH_RADIUS + 1.2f)
-    effects += Fx(FxKind.CLEAVE, pos, facing, SLASH_RADIUS, if (finisher) 0.3f else 0.2f)
-    smash(pos, SLASH_RADIUS)
+    val reach = swing(SLASH_RADIUS)
+    aimAt(reach + 1.2f)
+    effects += Fx(FxKind.CLEAVE, pos, facing, reach, if (finisher) 0.3f else 0.2f)
+    smash(pos, reach)
     for (e in liveEnemies()) {
-      if (CombatEngine.inArc(pos, facing, e.pos, SLASH_RADIUS, SLASH_ARC, e.type.radius)) {
+      if (CombatEngine.inArc(pos, facing, e.pos, reach, swing(SLASH_ARC), e.type.radius)) {
         damageEnemy(e, hit(if (finisher) SLASH_FINISHER else SLASH_HIT), lifeOnHit = true)
       }
     }
@@ -993,7 +1093,7 @@ class GameEngine(
       val h = hit(CRESCENT_DAMAGE, DamageTag.HOLY)
       projectiles += Projectile(
         pos + Vec2.fromAngle(facing, 0.6f), Vec2.fromAngle(facing, CRESCENT_SPEED), CRESCENT_RANGE, CRESCENT_RADIUS,
-        h.amount, fromHero = true, crit = h.crit, kind = ProjectileKind.CRESCENT,
+        h.amount, fromHero = true, crit = h.crit, kind = ProjectileKind.CRESCENT, ramps = has(UniquePower.ATTACKS_PIERCE),
       )
     }
   }
@@ -1222,6 +1322,7 @@ class GameEngine(
     dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.RARE, magicFind = magicFind()), at + Vec2(-0.7f, 0.5f))
     if (random.nextFloat() < 0.5f) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
     dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(0f, 0.3f))
+    dropUnmaking(OrbCrafting.UNMAKING_CHEST, at + Vec2(-0.2f, 0.9f))
     dropGold(lvl * 4 + random.nextInt(lvl * 4), at + Vec2(0f, 0.8f))
     effects += Fx(FxKind.HEAL, ev.npc.pos, 0f, 1.0f, 0.5f)
     float("Treasure!", ev.npc.pos + Vec2(0f, -1.2f), FloatKind.GOLD, 1.2f)
@@ -1652,6 +1753,25 @@ class GameEngine(
     return v.pos
   }
 
+  /**
+   * Session 38: where a Shadow Clone steps out: [CLONE_DISTANCE] from Vane at [angle], or as near to that as there is open floor both in
+   * his sight and walkable from where he stands (Session 37's rule for his own steps). Ground the hero can see too comes first.
+   * Boxed in on every side, it steps out of Vane himself.
+   */
+  internal fun cloneSpot(v: Enemy, angle: Float, radius: Float): Vec2 {
+    var hidden: Vec2? = null
+    for (dist in floatArrayOf(CLONE_DISTANCE, CLONE_DISTANCE * 0.6f)) for (k in 0 until CLONE_ANGLES) {
+      val turn = (k + 1) / 2 * (if (k % 2 == 0) 1 else -1)
+      val aim = v.pos + Vec2.fromAngle(angle + turn * 2f * PI.toFloat() / CLONE_ANGLES, dist)
+      if (world.isSolidAt(aim)) continue
+      val p = world.resolve(aim, radius)
+      if (!world.lineOfSight(v.pos, p) || !world.walkable(v.pos, p)) continue
+      if (world.lineOfSight(p, pos)) return p
+      if (hidden == null) hidden = p
+    }
+    return hidden ?: v.pos
+  }
+
   /** Raises up to [count] Shadow Clones beside Vane (internal so tests can call it). Returns how many came. */
   internal fun summonClones(v: Enemy, count: Int): Int {
     val free = enemies.filter { it.minion && !it.alive && it.type == EnemyType.VANE_SHADOW }.take(count)
@@ -1659,7 +1779,7 @@ class GameEngine(
       c.home = v.pos
       c.reset()
       c.riftLevel = if (v.riftGuardian) v.level else 0
-      c.pos = world.resolve(v.pos + Vec2.fromAngle(bossRandom.nextFloat() * 2f * PI.toFloat() + i * PI.toFloat(), 2.2f), c.type.radius)
+      c.pos = cloneSpot(v, bossRandom.nextFloat() * 2f * PI.toFloat() + i * PI.toFloat(), c.type.radius)
       c.hp = c.maxHp
       c.state = AiState.CHASE
       c.attackTimer = 1.0f + i * 0.6f
@@ -1793,6 +1913,7 @@ class GameEngine(
     val at = npc.pos + Vec2(0f, 0.9f)
     repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-0.6f + i * 1.2f, 0.2f)) }
     dropGold(if (huntRegionOf(z) == HuntRegion.BRIAR_HOLLOW) 8 + random.nextInt(15) else lvl * 3 + random.nextInt(lvl * 4), at + Vec2(0f, 0.5f))
+    dropUnmaking(OrbCrafting.UNMAKING_CHEST, at + Vec2(-0.2f, 0.7f))
     // Session 29: a cellar's chest, with champions standing over it, is never without gear.
     if (random.nextFloat() < 0.5f || world.cellars.any { it.zone == z }) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
     effects += Fx(FxKind.HEAL, npc.pos, 0f, 1.0f, 0.5f)
@@ -1811,6 +1932,7 @@ class GameEngine(
     dashTimer = 0f
     leaping = false
     cycloneTimer = 0f
+    clearEmbers()
     projectiles.clear()
     hexFields.clear()
     wards.clear()
@@ -2010,7 +2132,7 @@ class GameEngine(
 
   /** A Rift creature falls: progress, XP, loot at the Rift's item level, and (the Guardian) the Rift's prize. */
   private fun killRiftCreature(e: Enemy, xp: Int) {
-    setHero(hero.copy(flask = hero.flask.onKill(boss = e.riftGuardian), ledger = hero.ledger.onRiftKill(e.type.name)))
+    setHero(hero.copy(flask = hero.flask.onKill(boss = e.riftGuardian, max = hero.maxFlask), ledger = hero.ledger.onRiftKill(e.type.name)))
     gainXp(xp)
     val r = riftRun ?: return
     val mf = magicFind()
@@ -2033,12 +2155,14 @@ class GameEngine(
       MonsterRank.RARE -> {
         repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { riftOrb(r, e.pos + Vec2(-0.5f + it, -0.5f), champion = true) }
         if (OrbCrafting.trophyExalt(loot, boss = false)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
+        dropUnmaking(OrbCrafting.UNMAKING_RARE, e.pos + Vec2(0f, -0.9f))
         dropItem(loot.rollBase(itemLvl + 1), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(loot.roll(itemLevel = itemLvl + 1, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.MAGIC -> {
         if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) riftOrb(r, e.pos + Vec2(0.5f, -0.3f), champion = true)
+        dropUnmaking(OrbCrafting.UNMAKING_MAGIC, e.pos + Vec2(0f, -0.9f))
         if (random.nextFloat() < MAGIC_BASE_CHANCE * qty) dropItem(loot.rollBase(itemLvl), e.pos + Vec2(-0.5f, -0.3f))
       }
       MonsterRank.NORMAL -> {
@@ -2094,6 +2218,7 @@ class GameEngine(
     if (random.nextFloat() < GUARDIAN_MOONSTONE + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.MOONSTONE, at + Vec2(1.5f, 1.0f))
     if (random.nextFloat() < GUARDIAN_CHAOS + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.CHAOS, at + Vec2(1.8f, 0.2f))
     if (random.nextFloat() < GUARDIAN_EXALT + (if (emp) EMPOWER_ORB_BONUS / 2f else 0f)) dropOrb(CraftOrb.EXALT, at + Vec2(-1.8f, 0.2f))
+    dropUnmaking(OrbCrafting.UNMAKING_GUARDIAN + (if (emp) EMPOWER_ORB_BONUS else 0f), at + Vec2(-1.5f, 1.0f))
     dropGold(e.level * 14 + random.nextInt(e.level * 8), at + Vec2(0f, 1.0f))
     dropShards(masteryScaled(6 + r.plan.tier * 2 + random.nextInt(6), qty), at + Vec2(0.5f, -0.4f))
   }
@@ -2209,7 +2334,7 @@ class GameEngine(
   fun rest() {
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
-    setHero(hero.copy(flask = hero.flask.refill()))
+    setHero(hero.copy(flask = hero.flask.refill(hero.maxFlask)))
     enemies.forEach { if (!it.pooled) it.reset() }
     dismissMinions()
     // Session 30: a rest resets every region, so the way back into one closes too.
@@ -2423,8 +2548,11 @@ class GameEngine(
 
   private fun setHero(next: HeroState) {
     val oldMaxHp = stats.maxHp
-    hero = next
+    // Session 38: a charge the flask no longer holds (the +1 Max Flask Charge taken off) is spilt; putting it on only makes room.
+    val room = next.maxFlask
+    hero = if (next.flask.charges > room) next.copy(flask = next.flask.copy(charges = room)) else next
     stats = next.stats
+    powers = next.powers
     if (stats.maxHp > oldMaxHp) hp += (stats.maxHp - oldMaxHp)
     hp = hp.coerceAtMost(stats.maxHp.toFloat())
     mana = mana.coerceAtMost(stats.maxMana.toFloat())
@@ -2527,6 +2655,8 @@ class GameEngine(
       lungeEvasionTimer = 0f
       cloakTimer = 0f
       sureCrit = false
+      windTimer = 0f
+      clearEmbers()
       val lost = hero.gold / 10
       setHero(hero.copy(gold = hero.gold - lost))
       events += GameEvent.HeroDied
@@ -2633,13 +2763,13 @@ class GameEngine(
     }
     if (e.minion) {
       // Grimfang's summons: a little XP and a flask tick, but no loot and no quest credit.
-      setHero(hero.copy(flask = hero.flask.onKill()))
+      setHero(hero.copy(flask = hero.flask.onKill(max = hero.maxFlask)))
       gainXp(xp / 2)
       return
     }
     if (e.type == EnemyType.GRIMFANG) dismissMinions(EnemyType.BRIAR_RAT)
     var next = hero.copy(
-      flask = hero.flask.onKill(boss = e.type.isBoss),
+      flask = hero.flask.onKill(boss = e.type.isBoss, max = hero.maxFlask),
       // Session 12: lifetime tallies, kept whether or not a quest is running.
       ledger = hero.ledger.onKill(huntRegionOf(e.type.zone), e.type.name, e.type.isBoss, e.isChampion, e.rank == MonsterRank.RARE),
     )
@@ -2688,6 +2818,7 @@ class GameEngine(
         dropShards(lvl / 2 + random.nextInt(6), e.pos + Vec2(0.4f, -0.5f))
         repeat(OrbCrafting.scaledCount(loot, 3, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.4f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.2f, -0.4f))
+        dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -0.9f))
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(e.type.level), e.pos + Vec2(-1.2f, -0.4f))
         openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
@@ -2699,6 +2830,7 @@ class GameEngine(
         dropGold(60 + random.nextInt(50), e.pos + Vec2(0f, 0.8f))
         repeat(OrbCrafting.scaledCount(loot, 2, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, 1.3f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.1f, -0.4f))
+        dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -0.9f))
         if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(BOSS_ITEM_LEVEL), e.pos + Vec2(-1.1f, -0.4f))
         openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
@@ -2773,12 +2905,14 @@ class GameEngine(
     when (e.rank) {
       MonsterRank.MAGIC -> {
         if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.5f, -0.3f))
+        dropUnmaking(OrbCrafting.UNMAKING_MAGIC, e.pos + Vec2(0f, -0.9f))
         if (random.nextFloat() < MAGIC_BASE_CHANCE) dropItem(loot.rollBase(lvl + 1), e.pos + Vec2(-0.5f, -0.3f))
         if (random.nextFloat() < MAGIC_SET_CHANCE) dropItem(loot.rollSetItem(lvl + 1), e.pos + Vec2(0f, -0.7f))
       }
       MonsterRank.RARE -> {
         repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, -0.5f)) }
         if (OrbCrafting.trophyExalt(loot, boss = false)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
+        dropUnmaking(OrbCrafting.UNMAKING_RARE, e.pos + Vec2(0f, -0.9f))
         dropItem(loot.rollBase(lvl + 2), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(loot.roll(itemLevel = lvl + 2, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
         if (random.nextFloat() < RARE_SET_CHANCE) dropItem(loot.rollSetItem(lvl + 2), e.pos + Vec2(0f, 0.9f))
@@ -3318,8 +3452,9 @@ class GameEngine(
         for (e in enemies) {
           if (!e.alive || e.id in p.hitIds || p.dead) continue
           if (e.pos.dist(p.pos) <= e.type.radius + p.radius) {
+            val through = if (p.ramps) minOf(p.hitIds.size, PIERCE_RAMP_FOES) else 0
             p.hitIds += e.id
-            damageEnemy(e, Hit(p.damage, p.crit), lifeOnHit = true)
+            damageEnemy(e, Hit(p.damage * (1f + PIERCE_RAMP * through), p.crit), lifeOnHit = true)
             smash(p.pos, p.radius) // Session 27: the impact takes the crates beside the creature with it
             // Session 21: the Weasel's briar-knives poison and slow, and stop at the first creature.
             if (e.alive && p.venomDps > 0f) applyVenom(e, p.venomDps)
@@ -3546,6 +3681,29 @@ class GameEngine(
     val CLONE_THRESHOLDS = listOf(65, 35)
     const val CLONES_PER_THRESHOLD = 2
     const val VANE_CLONE_POOL = 4
+    const val CLONE_DISTANCE = 2.2f
+    const val CLONE_ANGLES = 12
+    // ---- Session 38: Unique powers ([UniquePower]) ----
+    /** Attacks Pierce: melee reach and arc, and a projectile's extra damage per foe passed through, up to this many foes. */
+    const val PIERCE_SWING = 1.3f
+    const val PIERCE_RAMP = 0.2f
+    const val PIERCE_RAMP_FOES = 3
+    const val TWIN_EVERY = 3
+    /** The second bolt flies this far to the side of the first: near enough that both strike the same foe. */
+    const val TWIN_OFFSET = 0.5f
+    const val SHOCKWAVE_DAMAGE = 0.8f
+    const val SHOCKWAVE_SPEED = 10f
+    const val SHOCKWAVE_RANGE = 5.5f
+    const val SHOCKWAVE_RADIUS = 0.6f
+    const val WIND_SECONDS = 2f
+    const val WIND_HASTE_PCT = 30
+    const val EMBER_SECONDS = 3f
+    const val EMBER_TICK = 0.5f
+    const val EMBER_DAMAGE = 0.35f
+    const val EMBER_WIDTH = 1.6f
+    const val FLASK_RECHARGE_SECONDS = 8f
+    /** Recharge counts as "in combat" until this long after the last blow dealt or taken. */
+    const val FLASK_COMBAT_WINDOW = 3f
     /** Caps on the parody Relics' Cooldown Reduction and Damage Reduction. */
     const val MAX_COOLDOWN_REDUCTION = 40
     const val MAX_DAMAGE_REDUCTION = 50
@@ -3608,11 +3766,14 @@ class GameEngine(
     const val GUARDIAN_EXALT = 0.2f
     const val EMPOWER_ORB_BONUS = 0.25f
 
-    /** Odds of a bonus Relic from a Rift Guardian: 14% at Tier 1, +2% per tier, ≤ 40%, +15% Empowered. */
-    fun guardianRelicChance(plan: RiftPlan): Float = (0.12f + 0.02f * plan.tier).coerceAtMost(0.4f) + (if (plan.empowered) 0.15f else 0f)
+    /** Session 38: a Rift Guardian's Uniques are a quarter as likely as they were, like every other Relic roll. */
+    const val GUARDIAN_UNIQUE_SCALE = 0.25f
 
-    /** Odds of a parody Relic from a Rift Guardian: 17% at Tier 1, +2% per tier, ≤ 45%, +10% Empowered (vs ~1‰ in the wild). */
-    fun guardianParodyChance(plan: RiftPlan): Float = (0.15f + 0.02f * plan.tier).coerceAtMost(0.45f) + (if (plan.empowered) 0.1f else 0f)
+    /** Odds of a bonus Relic from a Rift Guardian: 3.5% at Tier 1, +0.5% per tier, ≤ 10%, +3.75% Empowered. */
+    fun guardianRelicChance(plan: RiftPlan): Float = GUARDIAN_UNIQUE_SCALE * ((0.12f + 0.02f * plan.tier).coerceAtMost(0.4f) + (if (plan.empowered) 0.15f else 0f))
+
+    /** Odds of a parody Relic from a Rift Guardian: 4.25% at Tier 1, +0.5% per tier, ≤ 11.25%, +2.5% Empowered. */
+    fun guardianParodyChance(plan: RiftPlan): Float = GUARDIAN_UNIQUE_SCALE * ((0.15f + 0.02f * plan.tier).coerceAtMost(0.45f) + (if (plan.empowered) 0.1f else 0f))
 
     /** Session 30: how far along its trail a patrol walks from home, how long each way, and its pace. */
     const val PATROL_REACH = 6.5f

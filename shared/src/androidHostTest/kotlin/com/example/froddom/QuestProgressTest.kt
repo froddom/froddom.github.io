@@ -68,7 +68,7 @@ class QuestProgressTest {
     repeat(Flask.KILLS_PER_CHARGE) { f = f.onKill() }
     assertEquals(2, f.charges)
     f = f.onKill(boss = true)
-    assertTrue(f.isFull)
+    assertTrue(f.isFull())
     assertFalse(Flask(0).drink() != null)
   }
 }

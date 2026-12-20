@@ -103,6 +103,8 @@ they drop (teal tag) and the Journal's illustrated **Bestiary** tab.
 Session 36 (`Session36Test`) made the corner minimap see-through and foldable, gave the zone tracker its own slot in the top bar on every screen, closed the Highroad
 waystone's dais and kept every elite's name tag clear of the HUD.
 Session 37 (`Session37Test`) stopped Vane's Shadow-Step from blinking through walls.
+Session 38 (`Session38Test`) gave every Unique (Relic) a **rule-breaking power** and a lowest item level, made them drop a quarter as often, added the **Orb of Unmaking**
+(strikes out one random affix), put the orb pouch on two rows, and kept Vane's Shadow Clones on his side of the wall.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -116,7 +118,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 492 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 511 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -286,8 +288,8 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   1.2× (`Champions.NOVA_DAMAGE`/`TRAIL_DAMAGE`/`ORB_DAMAGE`), Foundry slag pools 72/s. Boss rings are unchanged; the
   Foreman (5880 HP) and Vane (9975 HP) got a 5% HP bump.
 - Loot: 7 slots (incl. Head) × Normal / Magic / Rare / Relic / Set, 9 affix types scaled by item level. Session 6
-  rarity (`LootGenerator.rollRarity`, one `nextInt(1000)` draw): Relic first at `relicPerMille(mf)` = 6‰ × (1 + MF/40)
-  (a boss's +20 MF ≈ 0.9%, was 22%), then Rare / Magic / Normal from the same roll as before. Every item
+  rarity (`LootGenerator.rollRarity`, one `nextInt(1000)` draw): Relic first at 6‰ × (1 + MF/40) (Session 38: a quarter of that, `relicWeight(mf)` out of `RARITY_ROLL` 4000;
+  a boss's +20 MF ≈ 0.23%), then Rare / Magic / Normal from the same roll as before. Every item
   has a base (2 per slot per tier; Tier 2 from iLvl 6, Tier 3 from iLvl 11) whose implicit scales with iLvl:
   shields +Block Chance (hero block capped at 60%), wands +Cast Speed, boots +Move Speed. Grimfang always drops a
   Rare+ item. Selling only works in Oakhaven Watch.
@@ -517,7 +519,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   ×1.3 / ×1.25). Kills add 1 / 3 / 8 progress points; the goal is 70% of all points. At 100% the **Rift Guardian** (the last pool
   slot, the biome's boss type, `RIFT_GUARDIAN_HP` 5200 table HP +8%/tier) appears ~4.5 tiles from the hero with that boss's
   mechanic (charge / Ossuary rings / Scrap-Vortex / Shadow-Step + clones) and the HUD boss bar. Its death: Rare+ and Magic+ at
-  `Rifts.itemLevel` (20 + tier − 1, ≤ 40), a bonus Relic (`guardianRelicChance`), a parody Relic (`guardianParodyChance`, 17% at
+  `Rifts.itemLevel` (20 + tier − 1, ≤ 40), a bonus Relic (`guardianRelicChance`), a parody Relic (`guardianParodyChance`, 17% (Session 38: 4.25%) at
   T1 +2%/tier), boosted endgame orbs (`OrbCrafting.boostedOrb`, + Moonstone / Chaos / Exalt rolls; more when Empowered), gold
   and shards, `Rifts.complete` (tier + 1) and a victory `RIFT_EXIT` portal (id 1) home. The entrance `RIFT_EXIT` (id 0) abandons
   it. Leaving (`leaveRift`/any teleport out) or dying collapses the Rift (`collapseRift`: pool back to dormant shades, floor loot
@@ -526,7 +528,7 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   pays; `QuestBadges` counts only a running hunt), his endgame lines point to the Rift Stone, and the title card shows the Rift Tier.
 - **Parody Relics** (`domain/ParodyRelic.kt`): The Stone of Gordon (ring: skill damage, crit, Gold & Shard Find, mana), Harlequin's
   Nightcap (helm: damage reduction, Max HP, cooldown reduction, mana), Wind-Up Burrito (off-hand: attack/cast speed, flat damage),
-  String of Whiskers (amulet: life on hit, damage reduction, armour), with flavor text in the tooltip. Any Relic roll at iLvl ≥ 8
+  String of Whiskers (amulet: life on hit, damage reduction, armour), with flavor text in the tooltip. Any Relic roll at iLvl ≥ 8 (Session 38: each has its own `minItemLevel`, 10–20)
   is one 1 time in `POOL_ODDS` 6 (`LootGenerator.roll(parodies = true)`; the Sun-Seed Crown passes `false`); their values are
   ×1.25 Relic rolls. Their unique lines are `AffixType.unique` (`SKILL_DAMAGE`, `DAMAGE_REDUCTION`, `COOLDOWN_REDUCTION`,
   `TREASURE_FIND`), never rolled on other gear (`AffixType.ROLLABLE`). New stats (`Stats.damageReductionPct` (capped 50% in
@@ -1049,6 +1051,21 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 ## Session 37: Shadow-Step stays on this side of the wall (`Session37Test`)
 - `GameEngine.stepDestination` (Vane, in his Court or as a Rift Guardian) only takes a spot that is in the hero's line of sight and `World.walkable` (tile flood fill) from where he stands; with
   none in 40 tries he reappears in place. Generated Rifts are fully connected, so the flood fill alone would not stop a blink into the next passage: keep the sight check. Any new creature teleport needs both.
+
+## Session 38: Unique powers, the Orb of Unmaking, the two-row orb pouch (`Session38Test`)
+- **"Unique" = the Relic rarity** (enum name, saves and labels still say Relic). `domain/UniquePower.kt`: `RelicLegend` is the old list of eight Relic names, now each with a
+  `power`, a `minItemLevel` and the `slots` it is made for (Marmalade's Last Stand fits every slot from iLvl 1, so a Relic roll never comes up empty); the parody Relics have the same two
+  fields and the Sun-Seed Crown holds +1 flask. `Item.power` goes by the item's **name**, so old Relics gained theirs; `requiredLevel` is never below `uniqueMinLevel − 1`.
+- **Powers** (`HeroState.powers`, cached as `GameEngine.powers`, a set: the same power twice counts once): Attacks Pierce (iLvl 17+; Fan knives pierce, every hero projectile hits +20% per foe passed, up to
+  +60%, since Void Bolts and crescents always pierced; basic melee swings ×1.3 reach and arc), +1 Max Flask Charge, Passive Flask Recharge (8 s of fighting, `updateFlask`), Twin Volley (every 3rd basic attack: a second
+  Void Bolt, or a `SHOCKWAVE`), Ember-Step (`EmberTrail` behind any movement skill), Wind-Stride (`windTimer`). New power = an enum entry, a legend that carries it and a `has(...)` check.
+- **Flask**: capacity is `HeroState.maxFlask`; pass it to `Flask.onKill` / `refill` / `isFull`. `setHero` spills a charge over capacity. `ActionButton(pips = …)` draws the charges.
+- **Odds**: the rarity die has 4000 sides, so three in four former Relics are Rares and every other seeded roll is unchanged. Rift Guardian bonus Uniques × `GUARDIAN_UNIQUE_SCALE` 0.25.
+  Quest, Hunt and Crown Relics are still guaranteed.
+- **Orb of Unmaking** (`CraftOrb.UNMAKING`, ◆40, heavy craft): Magic and Rare only. `dropWeight` 0: `dropUnmaking` rolls it on its own stream for Magic champions 3%, Named Rares 10%, chests and caches 8%, bosses 25%,
+  Rift Guardians 35% (+25% Empowered). There are **seven** orbs, so `OrbPouchGrid` (Orb Bench and Pack) is 4 + 3.
+- **Shadow Clones**: `GameEngine.cloneSpot` wants open floor in Vane's sight and walkable from him, in the hero's sight too if there is any.
+- `window.froddom.state().hero` also gives `flask` ([charges, capacity]) and `powers`.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

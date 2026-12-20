@@ -42,7 +42,7 @@ private fun snapshot(vm: GameViewModel): String {
     parts += "\"floats\":[" + g.floats.joinToString(",") { "{\"text\":${quote(it.text)},\"kind\":${quote(it.kind.name)},\"age\":${it.age},\"alpha\":${it.alpha}}" } + "]"
     parts += listOf(
       "\"zone\":${quote(g.zone.name)}", "\"hero\":{\"name\":${quote(g.hero.profile.name)},\"level\":${g.hero.level},\"hp\":${g.hp.roundToInt()}," +
-        "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"pose\":${quote(com.example.froddom.ui.heroPose(g).name)},\"bag\":${g.hero.bag.size},\"gold\":${g.hero.gold}}",
+        "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"pose\":${quote(com.example.froddom.ui.heroPose(g).name)},\"bag\":${g.hero.bag.size},\"flask\":[${g.hero.flask.charges},${g.hero.maxFlask}],\"powers\":[${g.powers.joinToString(",") { quote(it.name) }}],\"gold\":${g.hero.gold}}",
       "\"interact\":" + (i?.let { "{\"label\":${quote(it.label)},\"more\":${(it as? Interaction.PickUp)?.more ?: 0}}" } ?: "null"),
       "\"wanderers\":[" + g.wanderers().joinToString(",") { "{\"type\":${quote(it.type.name)},\"zone\":${quote(it.type.zone.name)},\"x\":${it.pos.x},\"y\":${it.pos.y}}" } + "]",
       "\"foes\":[" + g.enemies.filter { it.alive && it.pos.dist(g.pos) < 14f }.sortedBy { it.pos.dist(g.pos) }.take(12)

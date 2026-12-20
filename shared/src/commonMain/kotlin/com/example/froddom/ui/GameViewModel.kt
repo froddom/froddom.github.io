@@ -109,6 +109,8 @@ data class HudState(
   val gold: Int = 0,
   val shards: Int = 0,
   val flaskCharges: Int = 3,
+  /** Session 38: 4 with a "+1 Max Flask Charge" Unique. */
+  val flaskMax: Int = 3,
   val unspentPoints: Int = 0,
   /** Session 14: whether the Loot Filter hides anything (the HUD's 🔍 button shows "On"). */
   val lootFilterOn: Boolean = false,
@@ -374,6 +376,7 @@ class GameViewModel(
       gold = h.gold,
       shards = h.forgeShards,
       flaskCharges = h.flask.charges,
+      flaskMax = h.maxFlask,
       unspentPoints = h.unspentPoints,
       lootFilterOn = h.lootFilter.active,
       interactLabel = interaction?.label,

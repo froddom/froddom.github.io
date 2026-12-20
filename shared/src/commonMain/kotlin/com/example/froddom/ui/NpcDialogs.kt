@@ -458,14 +458,15 @@ fun BlacksmithDialog(vm: GameViewModel) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
           if (selected == null && bench) {
             SectionTitle("The Orb Bench")
+            Spacer(Modifier.height(4.dp))
+            OrbPouchGrid(hero.orbs) // above the advice, so both rows are in view on the smallest phones
+            Spacer(Modifier.height(6.dp))
             Text(
               "Slot an item, then slam orbs into it one at a time. Hunt high item-level Normal bases (Tier 3 from iLvl 11): " +
                 "Transmute → Alter until it's good → Regal → Exalt. Chaos rerolls a Rare from scratch; a Moonstone " +
-                "rerolls every value within the [min–max] beside it.",
+                "rerolls every value within the [min–max] beside it, and an Orb of Unmaking strikes out one affix at random.",
               color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
             )
-            Spacer(Modifier.height(6.dp))
-            OrbPouchRow(hero.orbs, 14)
           } else if (selected == null) {
             SectionTitle("The Anvil")
             Text(

@@ -552,7 +552,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifie
       }
       Slot("Q") {
         ActionButton(
-          "⚱", "Flask", 46.dp, Color(0xFFA0282A), { 0f }, enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(),
+          "⚱", "Flask", 46.dp, Color(0xFFA0282A), { 0f }, enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), pips = hud.flaskCharges to hud.flaskMax,
           onPress = vm::drinkFlask,
         )
       }
@@ -603,7 +603,7 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) 
     ActionButton(
       "⚱", "Flask", 54.dp, Color(0xFFA0282A), { 0f },
       Modifier.align(Alignment.BottomEnd).offset(x = (-172).dp, y = (-4).dp),
-      enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), onPress = vm::drinkFlask,
+      enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), pips = hud.flaskCharges to hud.flaskMax, onPress = vm::drinkFlask,
     )
     // Session 30: opens the Town Portal, out in the wilds only.
     if (inCombat) {

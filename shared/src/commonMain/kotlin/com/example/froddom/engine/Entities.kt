@@ -366,7 +366,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
 }
 
 /** What a projectile looks like (Session 6: the Paladin's golden crescent wave; Session 21: the Weasel's briar-knives). */
-enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE }
+/** Session 38: [SHOCKWAVE] is Twin Volley's melee wave. */
+enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE, SHOCKWAVE }
 
 class Projectile(
   var pos: Vec2,
@@ -383,6 +384,8 @@ class Projectile(
   /** Session 21: Venom damage per stack per second it applies on hit (0 = none), and the slow multiplier (1 = none). */
   val venomDps: Float = 0f,
   val slowFactor: Float = 1f,
+  /** Session 38 (Attacks Pierce): it hits [GameEngine.PIERCE_RAMP] harder for every foe already passed through. */
+  val ramps: Boolean = false,
 ) {
   val hitIds = mutableSetOf<Int>()
   var dead = false
@@ -409,6 +412,12 @@ class SanctuaryWard(val pos: Vec2, val radius: Float, var timeLeft: Float, val t
 class SmokeCloud(val pos: Vec2, val radius: Float, var timeLeft: Float) {
   val total = timeLeft
   fun contains(p: Vec2, margin: Float = 0f) = pos.dist(p) <= radius + margin
+}
+
+/** Session 38: an Ember-Step's burning trail, from where the movement skill began to where it has got to. */
+class EmberTrail(val from: Vec2, var to: Vec2, var timeLeft: Float, val tickDamage: Float) {
+  val total = timeLeft
+  var tickTimer = 0f
 }
 
 enum class FxKind {

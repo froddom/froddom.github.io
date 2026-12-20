@@ -483,14 +483,14 @@ class Session6Test {
     val n = 200_000
     val plain = List(n) { gen.rollRarity() }
     val relic = plain.count { it == Rarity.RELIC } / n.toFloat()
-    assertTrue("~0.6% Relic (was 2%): $relic", relic in 0.0045f..0.0075f)
+    assertTrue("~0.15% Relic (Session 38; was 0.6%, and 2% before that): $relic", relic in 0.001f..0.002f)
     val rare = plain.count { it == Rarity.RARE } / n.toFloat()
     assertTrue("Rares about as common as before: $rare", rare in 0.10f..0.13f)
     assertTrue(plain.none { it == Rarity.SET })
     // A boss's +20 magic find used to make 22% of its drops Relics; now under 1%.
     val boss = List(n) { gen.rollRarity(magicFind = 20) }.count { it == Rarity.RELIC } / n.toFloat()
-    assertTrue("boss Relic odds: $boss", boss < 0.011f)
-    assertEquals(9, LootGenerator.relicPerMille(20))
+    assertTrue("boss Relic odds: $boss", boss < 0.003f)
+    assertEquals(9, LootGenerator.relicWeight(20))
     // Set pieces: every source cut by ~60%.
     assertTrue(GameEngine.SET_CHANCE <= 0.003f)
     assertTrue(GameEngine.MAGIC_SET_CHANCE <= 0.012f)

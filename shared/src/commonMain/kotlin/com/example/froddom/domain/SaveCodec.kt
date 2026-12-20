@@ -75,13 +75,13 @@ object SaveCodec {
     }
     val heroClass = HeroClass.fromId(kv["class"]) ?: return null
     val profile = HeroProfile.create(unesc(kv["name"] ?: ""), heroClass)
-    val flask = kv["flask"]?.split(",")?.let { Flask(it[0].toInt().coerceIn(0, Flask.MAX_CHARGES), it[1].toInt()) } ?: Flask()
+    val flask = kv["flask"]?.split(",")?.let { Flask(it[0].toInt().coerceIn(0, Flask.MAX_CHARGES + 1), it[1].toInt()) } ?: Flask()
     val quest = kv["quest"]?.split(",")?.let { QuestState(QuestStage.valueOf(it[0]), it[1].toInt(), it[2].toBoolean()) } ?: QuestState()
     val quest2 = kv["quest2"]?.split(",")?.let { AbbeyQuestState(QuestStage.valueOf(it[0]), it[1].toInt(), it[2].toBoolean()) }
       ?: AbbeyQuestState()
     val level = (kv["level"]?.toInt() ?: 1).coerceIn(1, Progression.MAX_LEVEL)
     val passives = kv["passives"].orEmpty().split(",").filter { PassiveTree.node(it) != null }.toSet()
-    HeroState(
+    val hero = HeroState(
       profile = profile,
       level = level,
       xp = kv["xp"]?.toInt() ?: 0,
@@ -107,6 +107,7 @@ object SaveCodec {
       rift = RiftState.decode(kv["rift"]),
       lootFilter = LootFilter.decode(kv["filters"]),
     )
+    hero.copy(flask = flask.copy(charges = minOf(flask.charges, hero.maxFlask)))
   }.getOrNull()
 
   private const val STASH_VERSION = "stash1"

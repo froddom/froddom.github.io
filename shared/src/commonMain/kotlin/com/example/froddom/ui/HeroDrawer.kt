@@ -244,7 +244,8 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
         Spacer(Modifier.height(4.dp))
       }
       Spacer(Modifier.weight(1f))
-      OrbPouchRow(hero.orbs, 11)
+      OrbPouchGrid(hero.orbs, compact = true)
+      Spacer(Modifier.height(3.dp))
       Text(
         "Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}", color = Palette.ParchmentDark, fontSize = 11.sp, maxLines = 1, softWrap = false,
       )
