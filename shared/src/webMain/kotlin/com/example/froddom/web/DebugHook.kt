@@ -53,8 +53,10 @@ private fun snapshot(vm: GameViewModel): String {
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       // Session 39: the timed floor traps near the hero, which side cellars are Trial Gauntlets, Vane's phase and the hazards in play.
       "\"traps\":[" + g.world.traps.filter { it.center.dist(g.pos) < 24f }
-        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"phase\":${quote(it.phaseAt(g.time).name)},\"x\":${it.center.x},\"y\":${it.center.y},\"box\":[${it.box.left},${it.box.top},${it.box.right},${it.box.bottom}],\"screen\":${scr(it.center.x, it.center.y)}}" } + "]",
-      "\"trials\":[" + g.world.cellars.joinToString(",") { "{\"zone\":${quote(it.zone.name)},\"trial\":${g.world.isTrial(it)}}" } + "]",
+        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"phase\":${quote(it.phaseAt(g.time).name)},\"pattern\":${quote(it.pattern?.name ?: "")},\"row\":${it.row},\"col\":${it.col},\"x\":${it.center.x},\"y\":${it.center.y},\"box\":[${it.box.left},${it.box.top},${it.box.right},${it.box.bottom}],\"screen\":${scr(it.center.x, it.center.y)}}" } + "]",
+      "\"trials\":[" + g.world.cellars.joinToString(",") { "{\"zone\":${quote(it.zone.name)},\"trial\":${g.world.isTrial(it)},\"pattern\":${quote(g.world.trialPattern(it).name)}}" } + "]",
+      // Session 41: a Guillotine Cleaver's Bleed.
+      "\"bleed\":{\"seconds\":${g.bleedTimer},\"perSecond\":${g.bleedPerSecond}}",
       "\"vane\":" + g.inquisitor.let { v -> "{\"alive\":${v.alive},\"hp\":${v.hp.roundToInt()},\"maxHp\":${v.maxHp.roundToInt()},\"phase\":${g.vanePhase(v)},\"ward\":${v.wardUp},\"stunned\":${v.stunTimer > 0f},\"acolytes\":${g.liveAcolytes().size},\"mirrors\":${g.liveMirrors().size},\"x\":${v.pos.x},\"y\":${v.pos.y}}" },
       "\"hazards\":[" + g.hazards.joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"age\":${it.age}}" } + "]",
       "\"crates\":[" + g.world.breakables.filter { it.pos.dist(g.pos) < 14f }

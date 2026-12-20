@@ -346,6 +346,12 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_pool_molten", feet_y=0.55, limit=160, despill="rim", fire=0.3), Prop("sprite_grate_ember", feet_y=0.5, limit=160, despill="rim"),
     Prop("sprite_pool_blight", feet_y=0.58, limit=160), Prop("sprite_pool_void", feet_y=0.55, limit=160, despill="violet"),
   ]),
+  # Session 41: the Trial traps, seen from above like the pools. The three spike-grate states share one scale (and feet at the middle
+  # of the plate) so a state swap never jumps; the Guillotine Cleaver is cut at its own 160 px, its feet on the blade's lower edge.
+  "trial_traps": (2, 2, 160, "foliage", [
+    Prop("sprite_trap_spikes_retracted", feet_y=0.5), Prop("sprite_trap_spikes_warn", feet_y=0.5),
+    Prop("sprite_trap_spikes_extended", feet_y=0.5), Prop("sprite_trap_cleaver", feet_y=0.92, limit=160),
+  ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }

@@ -40,11 +40,11 @@ class Session40Test {
     assertEquals(SpriteId.GRATE_EMBER, HazardArt.of(TrapKind.FIRE_JET))
     assertEquals(SpriteId.POOL_MOLTEN, HazardArt.SLAG_DRESSING)
     assertEquals(SpriteId.POOL_BLIGHT, HazardArt.BOG)
-    // The telegraphs that are rings, waves or flames keep their code-drawn art, as do the spike grates.
+    // The telegraphs that are rings, waves or flames keep their code-drawn art (Session 41 inked the spike grates).
     for (k in listOf(HazardKind.BONE_RING, HazardKind.SCRAP_RING, HazardKind.VOID_WAVE, HazardKind.FLAME_TRAIL, HazardKind.MOLTEN_NOVA, HazardKind.ARCANE_ORB)) {
       assertNull("$k", HazardArt.of(k))
     }
-    assertNull(HazardArt.of(TrapKind.SPIKES))
+    assertEquals(SpriteId.TRAP_SPIKES_RETRACTED, HazardArt.of(TrapKind.SPIKES))
   }
 
   @Test fun theFourHazardSpritesAreSlicedWithTheirManifestEntries() {

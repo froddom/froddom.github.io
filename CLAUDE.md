@@ -112,6 +112,10 @@ main-path drops, capped item levels at **iLvl 25** and added three Tier 5+ **Rif
 Session 40 (`Session40Test`) gave the ground hazards hand-inked sprites (molten slag pools, ember grates under the fire jets, blight bog
 puddles, Vane's void rune circles), a compact name label over every plain creature whose health bar shows, and replaced the synthesized
 tunes with short, low-passed **foley** at a lower mix.
+Session 41 (`Session41Test`) inked the spike grates (retracted / tremor / extended) and added the **Giant Guillotine Cleaver** (a 0.75 s
+telegraph, a 0.6 s slam, a 3 s movement **Bleed** the flask stanches), and replaced the trap strips with two PoE Labyrinth patterns: a
+**travelling-wave bridge** on the Causeway (now two tiles wide) and an **alternating checkerboard plaza** with three guards in Vane's Court,
+the Trial cellars alternating between the two.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -125,7 +129,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 539 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 547 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -1165,3 +1169,36 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   `build/generated/buildinfo/commonMain/kotlin` (a `commonMain` source dir, so both targets get it). `TitleScreen` shows
   `BuildInfo.LABEL` at 10 sp, 60% parchment, top-left under the safe-drawing insets.
 
+## Session 41: inked Trial traps, the Guillotine Cleaver, two Labyrinth patterns (`Session41Test`)
+- **Sprites**: `raw_sprites/trial_traps.png` (2 × 2, `PROP_SHEETS["trial_traps"]`, 160 px, quality 85, `"foliage"` despill) → `sprite_trap_spikes_retracted` /
+  `_warn` / `_extended` (one shared scale, feet mid-plate: a state swap never jumps) and `sprite_trap_cleaver` (its own 160 px, feet on the blade's lower edge).
+  `SpriteId.TRAP_SPIKES_*` / `TRAP_CLEAVER`. `HazardArt.spikes(phase)` picks the grate's state; `HazardArt.of(TrapKind.SPIKES)` is now the retracted grate (it was null).
+- **Grates** (`TrapArt.drawInkedGrate`): a trap box is cut into squares along its longer side and each is stretched over by `HazardArt.drawDecalRect`: the
+  tremor shivers with an amber → red rim, raised spikes pop, keep a faint red wash (readable on a phone) and sink back over the beat's last 12%. The code-drawn
+  grate remains the not-yet-loaded stand-in.
+- **`FloorTrap`** gained `timing: TrapTiming` (its own safe / warn / active seconds; defaults from `Traps.timing(kind)`), `pattern: TrapPattern?`, `row`, `col`. Every
+  pattern keeps the 4 s `Traps.BEAT`.
+- **Pattern A, `TRAVELING_WAVE`** (`Traps.travelingWave`): row i's offset is −i × `WAVE_ROW_DELAY` 0.5 s with `WAVE_TIMING` 1.0 safe / 0.7 tremor / 2.3 up, so exactly
+  `WAVE_POCKET_ROWS` 2 consecutive rows are safe and that pocket moves one row forward every half second (`waveOpens(i)`); the row behind it trembles, the rows ahead
+  are up. The Causeway's east bridge room is now **two tiles wide** (causeway-local y 19–21, `Traps.BRIDGE_TOP/BOTTOM`), with `BRIDGE_ROWS` 7 rows of 0.95 tiles
+  from x 38.3 and a cleaver at its east end (`cleaverAfterWave`: at rest from the moment the pocket reaches the last row until the next wave starts).
+- **Pattern B, `CHECKERBOARD`** (`Traps.checkerboard`): even squares ((row + col) % 2 == 0) keep the default spike beat, odd ones run `CHECKER_SHIFT` 2.0 s behind: one
+  parity is always safe and the other's tremor starts exactly as it goes safe. Vane's Court (`LairLayout.rooms` is lair-specific now) narrows from its hall
+  (lair-local x 1–5) into a 4 × 4 plaza (x 5–9, y 18–22, `Traps.PLAZA_*`), then the gate corridor with a cleaver slot at x 9.1–9.9. **Three guards** (two Hedge-Knights
+  and an Owl-Magus, `World.courtGuardSpots`) are fixed spawns appended last in `World.spawns`; `NewRegionsTest` excludes them from the Highroad. The plaza's south hedge
+  (`hidesCourtPlaza`) is left out, since it hid the last row, and a low stone kerb (`drawPlazaKerb`) marks that edge.
+- **Trial cellars** (`Traps.cellarGauntlet(c, level, pattern)`): 7 wave rows or a 5 × 4 checkerboard across the 5-wide back passage (the passage's full width, not two
+  tiles), and a cleaver over the vault's threshold either way. `World.setTrial(c, true)` takes the other pattern each fresh Trial layout (`Traps.cellarPattern`, starting
+  from the cellar's index), so a cellar alternates and one layout mixes both. No random stream is drawn for it. `World.trialPattern(c)`. Never in Rifts.
+- **Fire jets** are no longer laid anywhere (the enum, timing and drawing stay; `World.addTestTrap` lays one for `Session39Test`).
+- **Guillotine Cleaver** (`TrapKind.CLEAVER`, appended): `CLEAVER_REST` 2.65 s hanging, `CLEAVER_TELEGRAPH` 0.75 s winched up, `CLEAVER_IMPACT` 0.6 s slammed down. It strikes once
+  per beat for `CLEAVER_SHARE` 0.22 × `referenceHeroHp(level)` (armour applies; a dash dodges the cut and the Bleed) and is heard within `CLEAVER_EARSHOT` 11 tiles
+  (`SoundCue.SPLINTER`). Drawing: `drawCleaverSlot` (a riveted iron slot and groove, the blade's drop-shadow deepening in telegraph, a red wash, sparks and grit on impact)
+  and `drawCleaverBlade` as a body sorted at the slot's south edge, at `cleaverHeight(t, time)` (rest 1.1, raised 2.1, down in 0.07 s). Over an upright slot (a west → east
+  way through) the blade is sheared and narrowed so its edge follows the slot; a wide cellar slot gets two blades.
+- **Bleed** (`GameEngine.bleedTimer` / `bleedPerSecond` / `bleeding`, `updateBleed`): `BLEED_SECONDS` 3 s; `BLEED_SHARE` 0.06 × reference HP (× the level-gap factor) per second,
+  building up only on frames the hero moves (`walking`, dashes too) and taken every `BLEED_TICK` 0.25 s past armour. Standing still stops it; `drinkFlask` stanches it at once
+  (and may be drunk at full health while bleeding). Death and a lethal tick go through `heroFalls()` (pulled out of `hurtHero`). Blood drips trail a moving, bleeding hero.
+- **Layout streams**: the narrower bridge changes how many draws the Causeway camps take, so seeded Briar woods changed. `Session33Test`'s hedge-clump check is now
+  "each world some, the four average ≥ 4" (about one seed in ten lays fewer than 4). `RegionLevelPacingTest` is unchanged.
+- `window.froddom.state()` traps also give `pattern`, `row`, `col`; `trials` give `pattern`; `bleed` gives `seconds` and `perSecond`.

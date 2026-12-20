@@ -135,6 +135,12 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   GRATE_EMBER("sprite_grate_ember", 1f, single = true),
   POOL_BLIGHT("sprite_pool_blight", 1f, single = true),
   POOL_VOID("sprite_pool_void", 1f, single = true),
+  // Session 41: the Trial traps (raw_sprites/trial_traps.png): the spike grate's three states and the Guillotine Cleaver's blade.
+  // The grates lie flat and are stretched over their square (drawDecalRect); the blade hangs on its chains over its slot.
+  TRAP_SPIKES_RETRACTED("sprite_trap_spikes_retracted", 1f, single = true),
+  TRAP_SPIKES_WARN("sprite_trap_spikes_warn", 1f, single = true),
+  TRAP_SPIKES_EXTENDED("sprite_trap_spikes_extended", 1f, single = true),
+  TRAP_CLEAVER("sprite_trap_cleaver", 1f, single = true),
   // Session 33: the hedgerows (HedgePart), all at one scale of about 60 sheet px a tile; the round bush is drawn finer.
   HEDGE_H("sprite_hedge_h", 1.2f, single = true),
   HEDGE_V("sprite_hedge_v", 2.05f, single = true),

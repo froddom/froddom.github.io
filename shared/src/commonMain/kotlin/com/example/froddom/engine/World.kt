@@ -90,8 +90,16 @@ class LairLayout(val lair: Lair, val originX: Float, val returnPoint: Vec2) {
   /** Past the corridor and into the arena (the gate can close behind the hero without touching them). */
   fun inArena(p: Vec2) = p.x >= originX + ARENA_ENTRY && p.x < originX + LAIR_W
 
-  /** Lair-local tile rooms [left, right) × [top, bottom). */
-  val rooms: List<IntArray> = listOf(
+  /**
+   * Lair-local tile rooms [left, right) × [top, bottom). Session 41: the Inquisitor's Court's antechamber narrows to a 4 × 4 stone
+   * plaza (x 5–9, y 18–22) before the gate corridor, so its checkerboard of spike grates ([Traps.courtGauntlet]) cannot be walked round.
+   */
+  val rooms: List<IntArray> = if (lair == Lair.INQUISITORS_COURT) listOf(
+    intArrayOf(1, 15, 5, 25),   // antechamber hall
+    intArrayOf(5, 18, 9, 22),   // the checkerboard plaza
+    intArrayOf(9, 19, 12, 21),  // gate corridor (the Guillotine Cleaver's slot)
+    intArrayOf(12, 11, 27, 29), // arena
+  ) else listOf(
     intArrayOf(1, 15, 9, 25),   // antechamber
     intArrayOf(9, 19, 12, 21),  // gate corridor
     intArrayOf(12, 11, 27, 29), // arena
@@ -334,10 +342,18 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   // ---- Session 39: timed floor traps ----
   /** Which side cellars ([cellars] index) are laid out as Trial Gauntlets just now (the engine rolls them with each layout). */
   private val trials = BooleanArray(ZoneDressing.ZONES.size)
+  /** Session 41: how many Trial layouts each cellar has had, which alternates its pattern ([Traps.cellarPattern]). */
+  private val trialLayouts = IntArray(ZoneDressing.ZONES.size)
+  private val patterns = Array(ZoneDressing.ZONES.size) { Traps.cellarPattern(it, 0) }
   fun isTrial(c: Cellar): Boolean = trials[c.index]
+  /** Session 41: the Labyrinth pattern of [c]'s gauntlet (meaningful while it is a Trial). */
+  fun trialPattern(c: Cellar): TrapPattern = patterns[c.index]
+  /** Lays [c] out as a Trial Gauntlet or not; each fresh Trial layout takes the other pattern from the last one. */
   fun setTrial(c: Cellar, on: Boolean) {
-    if (trials[c.index] == on) return
+    val pattern = if (on) Traps.cellarPattern(c.index, trialLayouts[c.index]++) else patterns[c.index]
+    if (trials[c.index] == on && patterns[c.index] == pattern) return
     trials[c.index] = on
+    patterns[c.index] = pattern
     trapCache = null
   }
   /** The fixed gauntlets: the Abbey Causeway's east bridge and the Inquisitor's Court antechamber. Never any in a Rift. */
@@ -345,10 +361,13 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Traps.causewayGauntlet(CAUSEWAY_X, ActPacing.CAUSEWAY.last) + Traps.courtGauntlet(COURT_X, ActPacing.bossLevel(StoryAct.IV))
   }
   private fun buildTraps(): List<FloorTrap> =
-    fixedTraps + cellars.filter { trials[it.index] }.flatMap { Traps.cellarGauntlet(it, it.zone.levels.last) }
+    fixedTraps + cellars.filter { trials[it.index] }.flatMap { Traps.cellarGauntlet(it, it.zone.levels.last, patterns[it.index]) }
   private var trapCache: List<FloorTrap>? = null
+  /** Session 41: traps laid by hand (tests only: the fire jets no longer appear in any layout). */
+  private val extraTraps = ArrayList<FloorTrap>()
+  internal fun addTestTrap(t: FloorTrap) { extraTraps += t; trapCache = null }
   /** Every timed floor trap in the world now. */
-  val traps: List<FloorTrap> get() = trapCache ?: buildTraps().also { trapCache = it }
+  val traps: List<FloorTrap> get() = trapCache ?: (buildTraps() + extraTraps).also { trapCache = it }
   fun trapsIn(z: Zone): List<FloorTrap> = traps.filter { zoneAt(it.center) == z }
 
   // ---- Boss Lairs ----
@@ -601,7 +620,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     intArrayOf(27, 3, 35, 8),    // north mire
     intArrayOf(29, 32, 33, 38),  // fen stair
     intArrayOf(20, 38, 42, 50),  // the sunken fen
-    intArrayOf(38, 18, 46, 22),  // east bridge
+    intArrayOf(38, 19, 46, 21),  // east bridge (Session 41: two tiles wide, the travelling-wave track)
     intArrayOf(46, 11, 55, 29),  // the gatehouse yard
   )
 
@@ -810,6 +829,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       patrol(this, hedge, hedge); patrol(this, owl); patrol(this, hedge); patrol(this, hedge, owl); patrol(this, hedge)
       guard(this, badger); guard(this, owl); guard(this, hedge); guard(this, owl); guard(this, badger); guard(this, hedge)
     }
+    // Session 41: the Inquisitor's guard, two Hedge-Knights and an Owl-Magus on the Court's checkerboard plaza (fixed, appended last).
+    for (p in courtGuardSpots) at(if (p == courtGuardSpots.last()) owl else hedge, p)
     wildCamps = all.mapNotNull { it.first }
     settleCamps()
     var next = 0
@@ -849,6 +870,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       settle(guards, empty + (if (empty.size < guards.size) glades.distinct().filter { it !in empty }.let { g -> List(guards.size - empty.size) { g[it * g.size / (guards.size - empty.size)] } } else emptyList()))
     }
   }
+
+  /** Session 41: where the Inquisitor's guards stand on the Court's checkerboard plaza ([Traps.courtGauntlet]). */
+  val courtGuardSpots: List<Vec2> get() = COURT_X.let { x -> listOf(Vec2(x + 6.5f, 18.6f), Vec2(x + 7.5f, 21.4f), Vec2(x + 8.5f, 19.5f)) }
 
   private fun causewaySpawns(): List<SpawnPoint> = listOf(
     // West bridge

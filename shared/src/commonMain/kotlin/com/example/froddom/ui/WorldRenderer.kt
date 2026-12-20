@@ -318,7 +318,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   }
   // Session 33: the hedgerows along the King's Highroad and round Vane's Court.
   if (g.zone == Zone.KINGS_HIGHROAD || g.zone == Zone.INQUISITORS_COURT) {
-    for (p in g.world.hedgerows.pieces) if (cam.visible(p.feet, 2.5f)) bodies += p.sort to { drawHedge(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
+    for (p in g.world.hedgerows.pieces) if (cam.visible(p.feet, 2.5f) && !hidesCourtPlaza(p)) bodies += p.sort to { drawHedge(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
   }
   // Session 39: the braziers that feed the fire-jet traps.
   trapBodies(g, cam, bodies)

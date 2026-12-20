@@ -62,7 +62,8 @@ class NewRegionsTest {
     val w = World()
     RegionQuest.entries.forEach { q ->
       val z = if (q == RegionQuest.FOUNDRY) Zone.COPPERMILL_FOUNDRY else Zone.KINGS_HIGHROAD
-      val minions = w.spawns.filter { it.type.zone == z && !it.type.isBoss }
+      // Session 41: the Inquisitor's guards (Highroad creatures) stand on the Court's plaza, not on the Highroad.
+      val minions = w.spawns.filter { it.type.zone == z && !it.type.isBoss && it.pos !in w.courtGuardSpots }
       assertTrue("${q.title}: ${minions.size}", minions.size >= q.requiredKills)
       minions.forEach { assertEquals(z, w.zoneAt(it.pos)) }
     }

@@ -26,6 +26,7 @@ import com.example.froddom.engine.Hit
 import com.example.froddom.engine.Lair
 import com.example.froddom.engine.SoundCue
 import com.example.froddom.engine.TrapKind
+import com.example.froddom.engine.TrapPattern
 import com.example.froddom.engine.TrapPhase
 import com.example.froddom.engine.Traps
 import com.example.froddom.engine.Vec2
@@ -349,8 +350,11 @@ class Session39Test {
   }
 
   @Test fun aFireJetBurnsInTicksOnlyWhileItFlames() {
+    // Session 41: the gauntlets no longer lay fire jets (the Labyrinth patterns replaced the strips), so one is laid here by hand.
     val g = onCauseway()
-    val t = g.world.trapsIn(Zone.ABBEY_CAUSEWAY).first { it.kind == TrapKind.FIRE_JET }
+    val spot = g.world.causewayArrival + Vec2(3f, 0f)
+    val t = FloorTrap(TrapKind.FIRE_JET, Area(spot.x - 1f, spot.y - 1f, spot.x + 1f, spot.y + 1f), 0f, 6)
+    g.world.addTestTrap(t)
     g.placeHero(Vec2(t.box.left - 2f, t.center.y))
     g.waitFor(t, TrapPhase.SAFE)
     g.waitFor(t, TrapPhase.ACTIVE)
@@ -397,7 +401,8 @@ class Session39Test {
   @Test fun theCausewayGauntletIsTheOnlyWayToTheGatekeeper() {
     val w = World()
     val traps = w.trapsIn(Zone.ABBEY_CAUSEWAY)
-    assertTrue("spikes and fire: ${traps.map { it.kind }}", traps.count { it.kind == TrapKind.SPIKES } >= 2 && traps.count { it.kind == TrapKind.FIRE_JET } >= 2)
+    // Session 41: a travelling wave of spike rows and a Guillotine Cleaver at the bridge's end.
+    assertTrue("spikes and a cleaver: ${traps.map { it.kind }}", traps.count { it.kind == TrapKind.SPIKES } >= 2 && traps.count { it.kind == TrapKind.CLEAVER } == 1)
     val door = w.postern + Vec2(-1f, 0f)
     assertTrue(reaches(w, w.causewayArrival, door, traps, blockTraps = false))
     assertFalse("mandatory: no way round", reaches(w, w.causewayArrival, door, traps, blockTraps = true))
@@ -444,8 +449,9 @@ class Session39Test {
     for (c in on.world.cellars) {
       assertTrue(on.world.isTrial(c))
       val traps = on.world.trapsIn(c.zone)
-      assertEquals(3, traps.size)
-      assertTrue(traps.any { it.kind == TrapKind.FIRE_JET } && traps.any { it.kind == TrapKind.SPIKES })
+      // Session 41: a travelling wave (7 rows) or a 5 × 4 checkerboard, and a Guillotine Cleaver over the vault's threshold.
+      assertEquals(if (on.world.trialPattern(c) == TrapPattern.TRAVELING_WAVE) 8 else 21, traps.size)
+      assertTrue(traps.count { it.kind == TrapKind.CLEAVER } == 1 && traps.any { it.kind == TrapKind.SPIKES })
       assertTrue(reaches(on.world, c.arrival, c.chest + Vec2(0f, 1.2f), traps, blockTraps = false))
       assertFalse("they guard the back chamber", reaches(on.world, c.arrival, c.chest + Vec2(0f, 1.2f), traps, blockTraps = true))
     }

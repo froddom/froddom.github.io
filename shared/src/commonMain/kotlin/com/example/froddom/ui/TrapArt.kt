@@ -16,14 +16,24 @@ import com.example.froddom.engine.TrapKind
 import com.example.froddom.engine.TrapPhase
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.VoidWave
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.example.froddom.engine.HedgePiece
+import com.example.froddom.engine.SpritePose
+import com.example.froddom.engine.Traps
+import com.example.froddom.engine.World
+import com.example.froddom.engine.Zone
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
 /*
  * Session 39: the timed floor traps and Vane's new telegraphs, all drawn in code from the Abbey's iron and the Foundry's fire (no new
- * sprites): spike grates, fire-jet lanes (their braziers are the Session 32 sprite), Sanctified Judgment Circles, Void-Lantern
+ * sprites; Session 41 inks the spike grates and adds the Guillotine Cleaver from raw_sprites/trial_traps.png): spike grates, fire-jet lanes (their braziers are the Session 32 sprite), Sanctified Judgment Circles, Void-Lantern
  * Waves, the Blight-Shield Ward and the Acolytes' channelling beams.
  */
 
@@ -48,15 +58,64 @@ internal fun DrawScope.drawTraps(g: GameEngine, cam: Camera) {
   for (t in g.world.traps) {
     if (!cam.visible(t.center, max(t.box.right - t.box.left, t.box.bottom - t.box.top) / 2f + 2f)) continue
     when (t.kind) {
-      TrapKind.SPIKES -> drawSpikeGrate(t, cam, g.time)
+      TrapKind.SPIKES -> if (!drawInkedGrate(t, cam, g.time)) drawSpikeGrate(t, cam, g.time)
       TrapKind.FIRE_JET -> drawFireLane(t, cam, g.time)
+      TrapKind.CLEAVER -> drawCleaverSlot(t, cam, g.time)
     }
+  }
+  if (g.zone == Zone.INQUISITORS_COURT) drawPlazaKerb(cam)
+  // Session 41: a bleeding hero leaves drops of blood behind (only while moving, when the Bleed bites).
+  if (g.bleeding && !g.heroDead && g.walking) {
+    val u = cam.unit
+    for (k in 0 until 3) {
+      val f = (g.time * 2.2f + k / 3f) % 1f
+      val at = cam.s(g.pos) + Offset(sin(k * 2.4f + g.time) * u * 0.25f, u * 0.12f - u * 0.6f * (1f - f))
+      drawCircle(BloodRed, u * 0.05f * (1f - f * 0.4f), at, alpha = 0.9f)
+    }
+  }
+}
+
+private val BloodRed = Color(0xFF8E1414)
+
+/**
+ * Session 41: the hedge along the south edge of the Court's checkerboard plaza would stand in front of its last row of grates and
+ * hide it (the plaza is only four tiles deep), so it is left out and a low stone kerb ([drawPlazaKerb]) marks that edge instead.
+ */
+internal fun hidesCourtPlaza(p: HedgePiece): Boolean {
+  if (p.deep) return false
+  val left = World.COURT_X + Traps.PLAZA_LEFT
+  val south = Traps.PLAZA_TOP + Traps.PLAZA_SIZE
+  return p.feet.x > left - 0.3f && p.feet.x < left + Traps.PLAZA_SIZE + 0.6f && p.feet.y > south - 0.45f && p.feet.y < south + 0.9f
+}
+
+private val KerbStone = Color(0xFF8D877C)
+private val KerbShade = Color(0xFF4E4A44)
+
+/** The low stone kerb along the south edge of the Court's plaza, in place of the hedge ([hidesCourtPlaza]). */
+private fun DrawScope.drawPlazaKerb(cam: Camera) {
+  val u = cam.unit
+  val left = World.COURT_X + Traps.PLAZA_LEFT
+  val y = Traps.PLAZA_TOP + Traps.PLAZA_SIZE
+  val a = cam.s(Vec2(left - 0.05f, y))
+  val b = cam.s(Vec2(left + Traps.PLAZA_SIZE + 0.15f, y))
+  if (!cam.visible(Vec2(left + Traps.PLAZA_SIZE / 2f, y), Traps.PLAZA_SIZE.toFloat())) return
+  drawRect(KerbShade, Offset(a.x, a.y), Size(b.x - a.x, u * 0.34f))
+  drawRect(KerbStone, Offset(a.x, a.y), Size(b.x - a.x, u * 0.2f))
+  var x = a.x
+  while (x < b.x) {
+    drawLine(KerbShade, Offset(x, a.y), Offset(x, a.y + u * 0.2f), u * 0.03f)
+    x += u * 0.55f
   }
 }
 
 /** The braziers that feed the fire jets, as y-sorted bodies (the Session 32 sprite; it roars while the jet runs). */
 internal fun trapBodies(g: GameEngine, cam: Camera, into: MutableList<Pair<Float, DrawScope.() -> Unit>>) {
   for (t in g.world.traps) {
+    // Session 41: a Guillotine Cleaver's blade hangs over its slot as a body, sorted at the slot's south edge.
+    if (t.kind == TrapKind.CLEAVER) {
+      if (cam.visible(t.center, 3f)) into += t.box.bottom to { drawCleaverBlade(t, cam, g.time) }
+      continue
+    }
     val n = t.nozzle ?: continue
     if (!cam.visible(n)) continue
     into += n.y to { drawBrazier(cam.s(n), cam.unit, g.time * (if (t.phaseAt(g.time) == TrapPhase.ACTIVE) 2.2f else 1f), n.x) }
@@ -151,6 +210,208 @@ private fun DrawScope.drawFireLane(t: FloorTrap, cam: Camera, time: Float) {
         if (f > reach) break
         drawFlame(along(f, sin(i * 1.7f + time * 9f) * u * 0.12f) + Offset(0f, u * 0.25f), u * (0.75f + 0.2f * sin(time * 11f + i)) * fade, time + i * 0.37f)
       }
+    }
+  }
+}
+
+// ============================================================== Session 41: inked grates and the Guillotine Cleaver
+
+/**
+ * A spike grate from raw_sprites/trial_traps.png: its box is cut into squares along its longer side (one per tile on a checkerboard
+ * square, two across a bridge row, five across a cellar's), each drawn in the phase's state: retracted, the cracked tremor plate
+ * (shivering, an amber rim warming to red), then the barbed spikes, which punch up with a small pop and sink back as the beat ends.
+ * Returns false, drawing nothing, until the frames have loaded (the code-drawn grate stands in).
+ */
+private fun DrawScope.drawInkedGrate(t: FloorTrap, cam: Camera, time: Float): Boolean {
+  val phase = t.phaseAt(time)
+  val p = t.phaseProgress(time)
+  val u = cam.unit
+  val tl = cam.s(Vec2(t.box.left, t.box.top))
+  val br = cam.s(Vec2(t.box.right, t.box.bottom))
+  val w = br.x - tl.x
+  val h = br.y - tl.y
+  val across = w >= h
+  val n = (if (across) w / h else h / w).let { kotlin.math.round(it).toInt().coerceAtLeast(1) }
+  val cw = if (across) w / n else w
+  val ch = if (across) h else h / n
+  // A tremor shivers the plate; spikes that spring give it a short pop.
+  val shake = if (phase == TrapPhase.WARNING) Offset(sin(time * 70f + t.col * 1.3f) * u * 0.03f * (0.4f + p), 0f) else Offset.Zero
+  val pop = if (phase == TrapPhase.ACTIVE && p < 0.12f) 1f + 0.06f * sin(p / 0.12f * PI.toFloat()) else 1f
+  val sinking = phase == TrapPhase.ACTIVE && p > 0.88f
+  val sprite = HazardArt.spikes(phase)
+  for (k in 0 until n) {
+    val cell = if (across) Offset(tl.x + k * cw, tl.y) else Offset(tl.x, tl.y + k * ch)
+    val grow = Size(cw * pop * 1.03f, ch * pop * 1.03f)
+    val at = cell + shake - Offset((grow.width - cw) / 2f, (grow.height - ch) / 2f)
+    if (sinking) {
+      // The spikes sink back into the plate over the beat's last moments.
+      val f = ((p - 0.88f) / 0.12f).coerceIn(0f, 1f)
+      if (!drawDecalRect(SpriteId.TRAP_SPIKES_RETRACTED, at, grow)) return false
+      drawDecalRect(sprite, at, grow, 1f - f)
+    } else if (!drawDecalRect(sprite, at, grow)) return false
+  }
+  when (phase) {
+    TrapPhase.WARNING -> {
+      val rim = lerp(WarnAmber, WarnRed, p)
+      drawRect(rim.copy(alpha = 0.18f + 0.22f * p), tl + shake, Size(w, h))
+      drawRect(rim.copy(alpha = 0.85f), tl + shake, Size(w, h), style = Stroke(u * (0.05f + 0.05f * p)))
+    }
+    // A flash as they spring, then a faint red wash while they stay up, so raised spikes read at a glance on a small screen.
+    TrapPhase.ACTIVE -> drawRect(WarnRed.copy(alpha = if (p < 0.25f) 0.12f + 0.23f * (1f - p / 0.25f) else if (sinking) 0.12f * (1f - (p - 0.88f) / 0.12f) else 0.12f), tl, Size(w, h))
+    TrapPhase.SAFE -> Unit
+  }
+  return true
+}
+
+private val SlotIron = Color(0xFF1B1A1D)
+private val SlotRim = Color(0xFF55505A)
+private val SlotRivet = Color(0xFF8A8290)
+private val BladeShadow = Color(0xFF07050A)
+
+/** Whether a cleaver's slot runs north–south on screen (across a west → east way through) rather than east–west. */
+private fun FloorTrap.slotUpright(): Boolean = height > width
+
+/**
+ * How high a cleaver's blade hangs above its slot (tiles) at [time]: at rest 1.1 tiles up; through the 0.75 s telegraph it is
+ * winched up to 2.1 (easing out, so it hangs there a moment); the impact drops it onto the slot in the first 0.07 s and holds it
+ * there; the next rest lifts it back over half a second.
+ */
+internal fun cleaverHeight(t: FloorTrap, time: Float): Float {
+  val p = t.phaseProgress(time)
+  return when (t.phaseAt(time)) {
+    TrapPhase.SAFE -> {
+      val s = p * t.timing.safe
+      if (s < CLEAVER_LIFT) CLEAVER_REST_HEIGHT * smooth(s / CLEAVER_LIFT) else CLEAVER_REST_HEIGHT
+    }
+    TrapPhase.WARNING -> CLEAVER_REST_HEIGHT + (CLEAVER_RAISED - CLEAVER_REST_HEIGHT) * (1f - (1f - p) * (1f - p))
+    TrapPhase.ACTIVE -> {
+      val s = p * t.timing.active
+      if (s < CLEAVER_FALL) CLEAVER_RAISED * (1f - (s / CLEAVER_FALL) * (s / CLEAVER_FALL)) else 0f
+    }
+  }
+}
+
+internal const val CLEAVER_REST_HEIGHT = 1.1f
+internal const val CLEAVER_RAISED = 2.1f
+internal const val CLEAVER_FALL = 0.07f
+private const val CLEAVER_LIFT = 0.5f
+
+private fun smooth(x: Float): Float = x.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+
+/**
+ * The cleaver's ground layer: a dark iron track slot with a riveted rim and a groove, the blade's drop-shadow on it (deepening and
+ * tightening as the blade is winched up in telegraph, a red warning wash over the slot), and on impact a burst of sparks and grit.
+ */
+private fun DrawScope.drawCleaverSlot(t: FloorTrap, cam: Camera, time: Float) {
+  val u = cam.unit
+  val phase = t.phaseAt(time)
+  val p = t.phaseProgress(time)
+  val tl = cam.s(Vec2(t.box.left, t.box.top))
+  val br = cam.s(Vec2(t.box.right, t.box.bottom))
+  val size = Size(br.x - tl.x, br.y - tl.y)
+  val c = Offset((tl.x + br.x) / 2f, (tl.y + br.y) / 2f)
+  val upright = t.slotUpright()
+  drawRect(SlotIron, tl, size)
+  drawRect(SlotRim, tl, size, style = Stroke(u * 0.07f))
+  // The groove the blade's edge lands in.
+  if (upright) drawLine(Color.Black, Offset(c.x, tl.y + u * 0.1f), Offset(c.x, br.y - u * 0.1f), u * 0.12f)
+  else drawLine(Color.Black, Offset(tl.x + u * 0.1f, c.y), Offset(br.x - u * 0.1f, c.y), u * 0.12f)
+  // Rivets down both rims.
+  val long = if (upright) size.height else size.width
+  val n = (long / (u * 0.45f)).toInt().coerceIn(2, 16)
+  for (i in 0..n) {
+    val f = i / n.toFloat()
+    val a = if (upright) Offset(tl.x + u * 0.1f, tl.y + size.height * f) else Offset(tl.x + size.width * f, tl.y + u * 0.1f)
+    val b = if (upright) Offset(br.x - u * 0.1f, tl.y + size.height * f) else Offset(tl.x + size.width * f, br.y - u * 0.1f)
+    drawCircle(SlotRivet, u * 0.035f, a)
+    drawCircle(SlotRivet, u * 0.035f, b)
+  }
+  // The blade's shadow: a soft bar along the slot, darkest just before the drop.
+  val height = cleaverHeight(t, time)
+  val dark = when (phase) {
+    TrapPhase.SAFE -> 0.28f
+    TrapPhase.WARNING -> 0.3f + 0.4f * p
+    TrapPhase.ACTIVE -> 0.75f
+  }
+  val spread = 1f + 0.18f * height
+  val sw = (if (upright) u * 0.55f else size.width * 0.92f) * spread
+  val sh = (if (upright) size.height * 0.92f else u * 0.55f) * spread
+  drawOval(BladeShadow.copy(alpha = dark), Offset(c.x - sw / 2f, c.y - sh / 2f), Size(sw, sh))
+  if (phase == TrapPhase.WARNING) {
+    val pulse = 0.5f + 0.5f * sin(time * 18f)
+    drawRect(WarnRed.copy(alpha = (0.12f + 0.25f * p) * (0.7f + 0.3f * pulse)), tl, size)
+    drawRect(WarnAmber.copy(alpha = 0.8f), tl, size, style = Stroke(u * 0.06f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.22f, u * 0.16f), time * u * 2.5f)))
+  }
+  if (phase == TrapPhase.ACTIVE) {
+    val s = p * t.timing.active
+    if (s >= CLEAVER_FALL && s < CLEAVER_FALL + 0.3f) {
+      val f = (s - CLEAVER_FALL) / 0.3f
+      for (k in 0 until 10) {
+        val along = (k / 9f - 0.5f) * (if (upright) size.height else size.width) * 0.9f
+        val base = if (upright) Offset(c.x, c.y + along) else Offset(c.x + along, c.y)
+        val dir = if (k % 2 == 0) 1f else -1f
+        val spark = base + (if (upright) Offset(dir * u * 0.9f * f, -u * 0.5f * f * (1f - f)) else Offset(sin(k * 2.1f) * u * 0.3f * f, -u * 0.9f * f * (1f - f) + dir * u * 0.25f * f))
+        drawCircle(Color(0xFFFFE6A0), u * 0.045f * (1f - f), spark)
+      }
+      drawGlowOval(c, sw * 0.6f, sh * 0.6f, Color(0xFFB8A890), 0.35f * (1f - f))
+    }
+  }
+}
+
+/**
+ * The cleaver's blade on its chains, as a body: [cleaverHeight] above the slot, swaying a hair at rest and shivering in telegraph.
+ * Over an upright slot (a west → east way through) it is drawn sheared and narrowed, its edge running along the slot as if seen
+ * from the side; over a level slot it hangs face-on (a wide cellar slot gets two blades side by side).
+ */
+private fun DrawScope.drawCleaverBlade(t: FloorTrap, cam: Camera, time: Float) {
+  val name = SpriteId.TRAP_CLEAVER.frameName(SpritePose.IDLE)
+  val img = SpriteBank.images[name]
+  val meta = SpriteManifest.frames[name]
+  val u = cam.unit
+  val phase = t.phaseAt(time)
+  val c = cam.s(t.center)
+  val height = cleaverHeight(t, time)
+  val shiver = when (phase) {
+    TrapPhase.WARNING -> sin(time * 55f) * u * 0.03f
+    TrapPhase.SAFE -> sin(time * 1.3f + t.center.x) * u * 0.02f
+    TrapPhase.ACTIVE -> 0f
+  }
+  val upright = t.slotUpright()
+  val long = (if (upright) t.height else t.width) * u
+  val blades = if (upright) 1 else kotlin.math.round(t.width / 2.4f).toInt().coerceAtLeast(1)
+  if (img == null || meta == null) {
+    // Not loaded yet: a plain steel slab on two lines of chain.
+    val bw = if (upright) u * 0.35f else long / blades * 0.9f
+    for (k in 0 until blades) {
+      val x = if (upright) c.x else c.x - long / 2f + long * (k + 0.5f) / blades
+      val y = c.y - height * u
+      drawLine(SlotRivet, Offset(x - bw * 0.3f, y - u * 3f), Offset(x - bw * 0.3f, y - u * 0.8f), u * 0.04f)
+      drawLine(SlotRivet, Offset(x + bw * 0.3f, y - u * 3f), Offset(x + bw * 0.3f, y - u * 0.8f), u * 0.04f)
+      drawRect(Color(0xFFB8B4BC), Offset(x - bw / 2f, y - u * 0.8f), Size(bw, u * 0.8f))
+    }
+    return
+  }
+  for (k in 0 until blades) {
+    val foot = if (upright) Offset(c.x + shiver, c.y - height * u)
+    else Offset(c.x - long / 2f + long * (k + 0.5f) / blades + shiver, c.y - height * u)
+    val width = if (upright) long * 1.05f else long / blades * 1.02f
+    val s = width / meta.width
+    withTransform({
+      translate(foot.x, foot.y)
+      if (upright) {
+        // Shear the blade so its edge follows the slot from top to bottom, and narrow it: it hangs edge-on to the camera.
+        val m = androidx.compose.ui.graphics.Matrix()
+        m.values[androidx.compose.ui.graphics.Matrix.ScaleX] = 0.38f
+        m.values[androidx.compose.ui.graphics.Matrix.SkewY] = 0.92f
+        transform(m)
+      }
+    }) {
+      drawImage(
+        img, IntOffset.Zero, IntSize(meta.width, meta.height),
+        IntOffset((-meta.anchorX * s).roundToInt(), (-meta.anchorY * s).roundToInt()),
+        IntSize((meta.width * s).roundToInt().coerceAtLeast(1), (meta.height * s).roundToInt().coerceAtLeast(1)),
+        filterQuality = FilterQuality.Medium,
+      )
     }
   }
 }

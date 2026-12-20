@@ -45,7 +45,16 @@ object HazardArt {
 
   fun of(kind: TrapKind): SpriteId? = when (kind) {
     TrapKind.FIRE_JET -> SpriteId.GRATE_EMBER
-    TrapKind.SPIKES -> null
+    // Session 41: the spike grate at rest (see [spikes] for its other states) and the Guillotine Cleaver's blade.
+    TrapKind.SPIKES -> SpriteId.TRAP_SPIKES_RETRACTED
+    TrapKind.CLEAVER -> SpriteId.TRAP_CLEAVER
+  }
+
+  /** Session 41: the spike grate's sprite in each phase: retracted at rest, the tremor's cracked plate, then the barbed spikes. */
+  fun spikes(phase: TrapPhase): SpriteId = when (phase) {
+    TrapPhase.SAFE -> SpriteId.TRAP_SPIKES_RETRACTED
+    TrapPhase.WARNING -> SpriteId.TRAP_SPIKES_WARN
+    TrapPhase.ACTIVE -> SpriteId.TRAP_SPIKES_EXTENDED
   }
 
   /** How wide a pool is drawn for a hazard of radius [r] tiles: the painted rim reaches a little past the burning middle. */
@@ -79,6 +88,23 @@ internal fun DrawScope.drawDecal(id: SpriteId, c: Offset, width: Float, alpha: F
       alpha = alpha.coerceIn(0f, 1f), colorFilter = colorFilter, blendMode = blendMode, filterQuality = FilterQuality.Medium,
     )
   }
+  return true
+}
+
+/**
+ * Session 41: draws [id]'s single frame stretched over the rectangle [topLeft] + [size] (px), for the flat spike grates, whose square
+ * art is laid on squares and, along a travelling-wave track, slightly oblong rows. Returns false while the frame is not loaded.
+ */
+internal fun DrawScope.drawDecalRect(id: SpriteId, topLeft: Offset, size: Size, alpha: Float = 1f): Boolean {
+  val name = id.frameName(SpritePose.IDLE)
+  val img = SpriteBank.images[name] ?: return false
+  val meta = SpriteManifest.frames[name] ?: return false
+  drawImage(
+    img, IntOffset.Zero, IntSize(meta.width, meta.height),
+    IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
+    IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+    alpha = alpha.coerceIn(0f, 1f), filterQuality = FilterQuality.Medium,
+  )
   return true
 }
 

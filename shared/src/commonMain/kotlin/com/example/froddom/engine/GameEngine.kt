@@ -218,6 +218,18 @@ class GameEngine(
   /** Session 39: slowed by a spike grate ([Traps.SPIKE_SLOW]) until this runs out. */
   var trapSlowTimer = 0f
     private set
+  /**
+   * Session 41: a Guillotine Cleaver's Bleed: while [bleedTimer] runs, every second the hero spends moving costs [bleedPerSecond]
+   * (taken every [Traps.BLEED_TICK] s, past armour). Standing still stops the bleeding; a sip of the Healing Flask stanches it.
+   */
+  var bleedTimer = 0f
+    private set
+  var bleedPerSecond = 0f
+    private set
+  private var bleedPending = 0f
+  private var bleedTick = 0f
+  /** Session 41: which beat each cleaver (by index in [World.traps]) last slammed in, for its sound. */
+  private val cleaverSlams = HashMap<Int, Long>()
   /** Which beat each spike grate (by index in [World.traps]) last struck the hero in, and the fire jets' shared burn clock. */
   private val trapStruck = HashMap<Int, Long>()
   private var fireTick = 0f
@@ -601,6 +613,7 @@ class GameEngine(
     greetNpcs(dt)
 
     moveHero(dt, move)
+    updateBleed(dt)
     regen(dt)
     updateFlask(dt)
     updateRage(dt)
@@ -1226,7 +1239,8 @@ class GameEngine(
 
   fun drinkFlask(): Boolean {
     if (heroDead) return false
-    if (hp >= stats.maxHp) {
+    // Session 41: a bleeding hero may always drink: the flask stanches a Guillotine Cleaver's Bleed.
+    if (hp >= stats.maxHp && bleedTimer <= 0f) {
       float("Full health", pos, FloatKind.INFO)
       return false
     }
@@ -1235,6 +1249,10 @@ class GameEngine(
       return false
     }
     setHero(hero.copy(flask = f))
+    if (bleedTimer > 0f) {
+      stanchBleed()
+      float("Bleeding stanched", pos + Vec2(0f, -1.3f), FloatKind.INFO, 1.0f)
+    }
     healHero(stats.maxHp * Flask.HEAL_FRACTION)
     effects += Fx(FxKind.HEAL, pos, 0f, 1.2f, 0.6f)
     cue(SoundCue.GULP)
@@ -1688,10 +1706,63 @@ class GameEngine(
           burned = true
           hurtHero(Traps.hit(TrapKind.FIRE_JET, t.level), null, t.level)
         }
+        TrapKind.CLEAVER -> {
+          // Session 41: the blade slams once per beat; a dash under it dodges both the cut and the Bleed.
+          val beat = t.beatIndex(time)
+          if (trapStruck[i] == beat) return@forEachIndexed
+          trapStruck[i] = beat
+          val dodged = invulnTimer > 0f
+          effects += Fx(FxKind.SMASH, pos, 0f, 1.0f, 0.35f)
+          hurtHero(Traps.hit(TrapKind.CLEAVER, t.level), null, t.level)
+          if (!dodged && !heroDead) startBleed(t.level)
+        }
       }
     }
     if (burned) fireTick = Traps.FIRE_TICK
+    // Session 41: a cleaver within earshot thuds onto its iron slot as it falls.
+    world.traps.forEachIndexed { i, t ->
+      if (t.kind != TrapKind.CLEAVER || t.phaseAt(time) != TrapPhase.ACTIVE || t.center.dist(pos) > CLEAVER_EARSHOT) return@forEachIndexed
+      val beat = t.beatIndex(time)
+      if (cleaverSlams[i] == beat) return@forEachIndexed
+      cleaverSlams[i] = beat
+      cue(SoundCue.SPLINTER)
+    }
   }
+
+  /** Session 41: a Guillotine Cleaver's cut opens a fresh [Traps.BLEED_SECONDS] s Bleed scaled to the trap's [level]. */
+  private fun startBleed(level: Int) {
+    bleedTimer = Traps.BLEED_SECONDS
+    bleedPerSecond = Traps.bleedPerSecond(level) * CombatEngine.gapDamageTaken(level, hero.level)
+    bleedTick = Traps.BLEED_TICK
+    float("Bleeding!", pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
+  }
+
+  private fun stanchBleed() {
+    bleedTimer = 0f
+    bleedPerSecond = 0f
+    bleedPending = 0f
+  }
+
+  /** While bleeding, damage builds up only on frames the hero moves (walking or dashing), and is taken every [Traps.BLEED_TICK] s. */
+  private fun updateBleed(dt: Float) {
+    if (bleedTimer <= 0f) return
+    bleedTimer = (bleedTimer - dt).coerceAtLeast(0f)
+    if (walking) bleedPending += bleedPerSecond * dt
+    bleedTick -= dt
+    if ((bleedTick <= 0f || bleedTimer <= 0f) && bleedPending > 0f) {
+      bleedTick = Traps.BLEED_TICK
+      val dmg = bleedPending
+      bleedPending = 0f
+      hp -= dmg
+      sinceHurt = 0f
+      float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0.25f, -0.4f), FloatKind.HURT)
+      if (hp <= 0f) heroFalls()
+    }
+    if (bleedTimer <= 0f) stanchBleed()
+  }
+
+  /** Session 41: is the hero bleeding from a Guillotine Cleaver? */
+  val bleeding: Boolean get() = bleedTimer > 0f
 
   /** Foreman Ironwhisker's Scrap-Vortex rings in play. */
   fun scrapRings(): List<Hazard> = hazards.filter { it.kind == HazardKind.SCRAP_RING }
@@ -2914,7 +2985,12 @@ class GameEngine(
       source.hp = (source.hp + dmg * MonsterMod.VAMPIRIC_LEECH).coerceAtMost(source.maxHp)
     }
     float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0f, -0.5f), FloatKind.HURT)
-    if (hp <= 0f) {
+    if (hp <= 0f) heroFalls()
+  }
+
+  /** The hero's HP has run out: the death and everything it clears (Session 41: pulled out of [hurtHero] for the Bleed). */
+  private fun heroFalls() {
+    run {
       hp = 0f
       deadTimer = RESPAWN_DELAY
       projectiles.forEach { it.dead = true } // a projectile loop may be mid-pass (see forEachSnapshot)
@@ -2931,6 +3007,8 @@ class GameEngine(
       cloakTimer = 0f
       sureCrit = false
       windTimer = 0f
+      stanchBleed()
+      trapSlowTimer = 0f
       clearEmbers()
       val lost = hero.gold / 10
       setHero(hero.copy(gold = hero.gold - lost))
@@ -3802,6 +3880,8 @@ class GameEngine(
 
   companion object {
     const val HERO_RADIUS = 0.4f
+    /** Session 41: a Guillotine Cleaver this close to the hero is heard slamming. */
+    const val CLEAVER_EARSHOT = 11f
     // Session 27: generous crate smashing: past every swing, blast and impact by this much (tiles) ...
     const val BREAK_REACH = 0.8f
     /** ... past a projectile's own body in flight, and within this of a caster throwing a basic bolt. */
