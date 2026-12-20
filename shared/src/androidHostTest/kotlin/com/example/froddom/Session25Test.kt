@@ -76,6 +76,7 @@ class Session25Test {
         var t = 0f
         // The frame the portal is taken (a long camera jump) and a walk across the antechamber into the arena.
         repeat(240) { i ->
+          g.hp = g.stats.maxHp.toFloat() // Session 39: Vane's Acolytes open fire on the seal; this test is about the camera
           g.update(1 / 60f, if (i < 200) Vec2(1f, 0f) else Vec2.ZERO, attackHeld = false)
           t += 1 / 60f
           cam.follow(g.pos, g.world, size, t) // threw IllegalArgumentException ("empty range") before Session 25

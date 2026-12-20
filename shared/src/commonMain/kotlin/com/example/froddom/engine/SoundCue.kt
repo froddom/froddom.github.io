@@ -25,4 +25,6 @@ enum class SoundCue(val volume: Float, val gap: Float, val haptic: Haptic? = nul
   GULP(0.6f, 0.2f),
   LEVEL_UP(0.75f, 0.8f, Haptic.SWELL),
   BOSS_DOWN(0.85f, 1.5f, Haptic.QUAKE),
+  /** Session 39: an Ancient Waystone attuning or carrying the hero: two airy harp notes (it used to borrow the shrine's drone). */
+  WAYSTONE(0.42f, 0.4f),
 }

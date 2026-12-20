@@ -296,31 +296,8 @@ class Session13Test {
     assertTrue("he steps 2+ times in 22 s: $steps", steps >= 2)
   }
 
-  @Test fun vaneSplitsIntoTwoShadowClonesAtSixtyFiveAndThirtyFivePercent() {
-    val (g, v) = inTheCourt()
-    v.stepTimer = 999f // no steps during this test
-    assertEquals(0, g.liveClones().size)
-    v.hp = v.maxHp * 0.66f
-    g.frames(1)
-    assertEquals(0, g.liveClones().size)
-    v.hp = v.maxHp * 0.64f
-    g.frames(1)
-    val first = g.liveClones()
-    assertEquals(2, first.size)
-    assertTrue("clones are much frailer than Vane", first.all { it.maxHp < v.maxHp * 0.15f })
-    assertTrue("and hit softer", first.all { it.damage < v.damage })
-    assertTrue(first.all { it.type.ranged && it.minion })
-    v.hp = v.maxHp * 0.34f
-    g.frames(1)
-    assertEquals(4, g.liveClones().size)
-    // They stay until slain: one falls, three remain; no more come at the same threshold.
-    g.slay(g.liveClones().first())
-    g.frames(30)
-    assertEquals(3, g.liveClones().size)
-    // Vane's death takes the rest with him.
-    g.slay(v)
-    assertEquals(0, g.liveClones().size)
-  }
+  // Session 39 retired the 65% / 35% Shadow Clones: the Court fight is now three phases (Acolyte ward, Judgment Circles and
+  // Void-Lantern Waves, Mirror Projections). See Session39Test.
 
   // ============================================================== 4. Shattered Crown Rifts
 
@@ -361,7 +338,7 @@ class Session13Test {
     assertEquals(4, Rifts.maxTier(h.copy(story = h.story.copy(huntsCompleted = 3))))
     assertNotNull("empowering costs shards", Rifts.blocker(h.copy(forgeShards = 3), 1, true))
     assertEquals(20, Rifts.itemLevel(1))
-    assertTrue(Rifts.itemLevel(10) >= 29)
+    assertEquals("Session 39: item levels stop at 25", 25, Rifts.itemLevel(10))
   }
 
   @Test fun riftLayoutsAreProceduralAndFullyConnected() {

@@ -135,9 +135,9 @@ object Rifts {
   const val MASTERY_BONUS_CAP = 100
   const val MIN_MODS = 2
   const val MAX_MODS = 3
-  /** Rift creatures and drops never pass these. */
+  /** Rift creatures and drops never pass these. Session 39: drops stop at the game's endgame ceiling ([LootGenerator.MAX_ITEM_LEVEL], 25). */
   const val MAX_MONSTER_LEVEL = 99
-  const val MAX_ITEM_LEVEL = 40
+  const val MAX_ITEM_LEVEL = LootGenerator.MAX_ITEM_LEVEL
 
   fun unlocked(h: HeroState): Boolean = h.story.crownReforged
 
@@ -163,7 +163,8 @@ object Rifts {
   fun masteryQuantity(h: HeroState): Float = 1f + masteryBonusPct(h) / 100f
 
   fun monsterLevel(tier: Int): Int = (19 + tier).coerceAtMost(MAX_MONSTER_LEVEL)
-  fun itemLevel(tier: Int): Int = (19 + tier).coerceIn(20, MAX_ITEM_LEVEL)
+  /** Session 39: iLvl 20 at Tier 1, then 21 / 22 / 23, and the iLvl 25 ceiling from Tier [LootGenerator.RIFT_BASE_TIER] on. */
+  fun itemLevel(tier: Int): Int = (20 + (tier.coerceAtLeast(1) - 1) * 5 / 4).coerceIn(20, MAX_ITEM_LEVEL)
 
   /** A fresh Rift at [tier]: random biome and 2–3 distinct modifiers. */
   fun roll(tier: Int, random: Random): RiftPlan {

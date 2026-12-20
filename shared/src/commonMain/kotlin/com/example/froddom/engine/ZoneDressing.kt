@@ -73,5 +73,8 @@ object Blessing {
   const val FORTUNE_MAGIC_FIND = 60
 }
 
-/** A slot in a zone's elite camp: a fixed creature type standing at [offset] from the camp's (moving) site. */
-data class EliteSlot(val zone: Zone, val type: EnemyType, val offset: Vec2)
+/**
+ * A slot in a zone's elite camp: a fixed creature type standing at [offset] from the camp's (moving) site. Session 39: a side cellar
+ * holds two champion packs; [pack] 1 is the second (in its south alcove), rolled as a band of its own.
+ */
+data class EliteSlot(val zone: Zone, val type: EnemyType, val offset: Vec2, val pack: Int = 0)

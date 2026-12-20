@@ -110,6 +110,17 @@ enum class EnemyType(
   ),
   CLOCKWORK_RELIC_SCARAB("Clockwork Relic-Scarab", 1100, 42, 3.0f, 0.62f, 7f, 1.3f, 1.35f, 0.45f, 650, 1f, 15, Zone.COPPERMILL_FOUNDRY, armour = 130, isWanderer = true),
   MOSS_STAG_BEETLE("Ancient Moss-Stag Beetle", 2100, 64, 2.2f, 0.78f, 6.5f, 1.5f, 2.3f, 0.75f, 1150, 1f, 19, Zone.KINGS_HIGHROAD, armour = 260, isWanderer = true),
+
+  // ---- Session 39: High Inquisitor Vane's court (summons: no loot, no quest credit, no Bestiary page) ----
+  /**
+   * One of the three robed Inquisitor Acolytes who channel Vane's Blight-Shield Ward from the corners of his Court in Phase 1. They
+   * stand their ground (speed 0) and cast slow bolts; slay all three and the ward shatters, stunning Vane.
+   */
+  INQUISITOR_ACOLYTE(
+    "Inquisitor Acolyte", 820, 30, 0f, 0.5f, 30f, 11f, 2.8f, 0.6f, 300, 0f, 20, Zone.KINGS_HIGHROAD, ranged = true, armour = 40, artOf = OWL_MAGUS,
+  ),
+  /** One of Vane's two stationary Mirror Projections (Phase 3, and a Rift Guardian Vane's Twin Mirrors): slow criss-crossing bolts. */
+  VANE_MIRROR("Mirror Projection", 1100, 30, 0f, 0.8f, 40f, 40f, 2.6f, 0.4f, 300, 0f, 20, Zone.KINGS_HIGHROAD, ranged = true, armour = 60, artOf = INQUISITOR_VANE),
   ;
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
@@ -221,6 +232,22 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var veilTimer = 0f
   var veilTarget: Vec2 = Vec2.ZERO
 
+  // ---- Session 39: High Inquisitor Vane's three phases ([GameEngine.vanePhase]) ----
+  /** His Blight-Shield Ward (Phase 1, his Court only): halves every hit and holds him at 65% until the Acolytes fall. */
+  var wardUp = false
+  /** The Acolytes have been called this fight; the phase last announced; the Mirror Projections have come. */
+  var acolytesCalled = false
+  var phaseSeen = 0
+  var mirrorsCalled = false
+  /** Seconds to the next Sanctified Judgment Circles and Void-Lantern Wave. */
+  var circleTimer = 0f
+  var waveTimer = 0f
+  /** Movement multiplier (Vane's Phase 3 haste). */
+  var hasteMul = 1f
+  /** Session 39: a side-cellar creature's extra levels ([Cellar.LEVEL_BONUS]); its HP, damage and drops scale with them. */
+  var levelBonus = 0
+  val inCellar: Boolean get() = levelBonus > 0
+
   // ---- Session 13: Shattered Crown Rift creatures (a fixed pool, re-formed for every Rift) ----
   /** One of the Rift pool: never respawns, never counts for quests, collapses with its Rift. */
   var rift = false
@@ -245,13 +272,24 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
 
   val alive: Boolean get() = state != AiState.DEAD
   /** Level for Level-Gap scaling: the creature's area level (Session 13: its Rift level inside a Rift). */
-  val level: Int get() = if (riftLevel > 0) riftLevel else type.level
+  val level: Int get() = if (riftLevel > 0) riftLevel else type.level + levelBonus
   val enraged: Boolean get() = type.isBoss && hp < maxHp * 0.5f
   val maxHp: Float
-    get() = (if (riftLevel > 0) type.baseHp * CombatEngine.levelHpScale(riftLevel) * riftHpMul else type.maxHp.toFloat()) * rank.hpMultiplier
+    get() = (
+      when {
+        riftLevel > 0 -> type.baseHp * CombatEngine.levelHpScale(riftLevel) * riftHpMul
+        levelBonus > 0 -> type.baseHp * CombatEngine.levelHpScale(type.level + levelBonus)
+        else -> type.maxHp.toFloat()
+      }
+      ) * rank.hpMultiplier
   val damage: Float
-    get() = (if (riftLevel > 0) type.baseDamage * CombatEngine.levelDamageScale(riftLevel) * riftDamageMul else type.damage.toFloat()) *
-      rank.damageMultiplier
+    get() = (
+      when {
+        riftLevel > 0 -> type.baseDamage * CombatEngine.levelDamageScale(riftLevel) * riftDamageMul
+        levelBonus > 0 -> type.baseDamage * CombatEngine.levelDamageScale(type.level + levelBonus)
+        else -> type.damage.toFloat()
+      }
+      ) * rank.damageMultiplier
   /** Rift creatures give [RIFT_XP_PER_LEVEL] × their Rift level (a Guardian ×[RIFT_GUARDIAN_XP]) instead of their table XP. */
   val xp: Int
     get() = ((if (riftLevel > 0) RIFT_XP_PER_LEVEL * riftLevel * (if (riftGuardian) RIFT_GUARDIAN_XP else 1f) else type.xp.toFloat()) *
@@ -327,6 +365,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f; calmTimer = 0f
     summonTimer = 0f; ringTimer = 0f; vortexCasts = 0; thresholdsCrossed.clear()
     chargeTimer = Float.NaN; stepTimer = Float.NaN; veilTimer = 0f
+    wardUp = false; acolytesCalled = false; phaseSeen = 0; mirrorsCalled = false; circleTimer = 0f; waveTimer = 0f; hasteMul = 1f
     clearVenom()
   }
 
@@ -505,7 +544,11 @@ class LootDrop(
  * [SCRAP_RING]: Foreman Ironwhisker's Collapsing Scrap-Vortex ([ScrapVortex]), centred where he cast
  * it, its first safe gap at [Hazard.angle]; [Hazard.tick] flags that it has already struck.
  */
-enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL, BONE_RING, SCRAP_RING }
+enum class HazardKind {
+  FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL, BONE_RING, SCRAP_RING,
+  // Session 39: Vane's Sanctified Judgment Circles (a 1.5 s glow, then they erupt) and Void-Lantern Waves (a lantern-line sweeping his Court).
+  JUDGMENT_CIRCLE, VOID_WAVE,
+}
 
 /**
  * A champion's ground hazard. A [HazardKind.FLAME_TRAIL] patch burns [damage] per second while the
@@ -514,7 +557,11 @@ enum class HazardKind { FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL, BONE_RI
  * [Champions.ORB_PULSE] seconds; a [HazardKind.SLAG_POOL] (Foreman Ironwhisker's barrage) burns like a
  * flame trail. [level] is the caster's level, for Level-Gap scaling.
  */
-class Hazard(val kind: HazardKind, var pos: Vec2, val radius: Float, var timeLeft: Float, val damage: Float, val level: Int = 0, val angle: Float = 0f) {
+class Hazard(
+  val kind: HazardKind, var pos: Vec2, val radius: Float, var timeLeft: Float, val damage: Float, val level: Int = 0, val angle: Float = 0f,
+  /** Session 39: a [HazardKind.VOID_WAVE]'s sweep. */
+  val sweep: VoidWave.Sweep? = null,
+) {
   val age: Float get() = total - timeLeft
   val total = timeLeft
   var tick = 0f

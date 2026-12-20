@@ -146,7 +146,7 @@ class ZoneDressingTest {
   @Test fun restingReDressesTheZonesAndMovesTheEliteCamps() {
     val g = GameEngine(endgameHero(), seed = 5)
     val elites = g.enemies.filter { g.isElite(it) }
-    assertEquals(24, elites.size) // Session 29: four camps and four cellars
+    assertEquals(36, elites.size) // Session 29: four camps and four cellars; Session 39: a second pack in each cellar
     assertTrue("elite camps are always champions", elites.all { it.isChampion })
     val layouts = mutableSetOf(fingerprint(g.world))
     val homes = mutableSetOf(elites.map { it.home })

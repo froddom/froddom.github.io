@@ -117,7 +117,7 @@ class Session29Test {
       g.interact()
       assertEquals(c.zone, g.zone)
       val pack = g.enemies.filter { g.world.zoneAt(it.home) == c.zone }
-      assertEquals(3, pack.size)
+      assertEquals(6, pack.size) // Session 39: a second pack by the back chamber
       assertTrue(pack.all { it.isChampion && it.type.zone == c.region })
       assertEquals(1, g.world.chests.count { g.world.zoneAt(it) == c.zone })
       g.placeHero(c.exit + Vec2(1f, 0f))

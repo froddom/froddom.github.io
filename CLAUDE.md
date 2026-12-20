@@ -105,6 +105,10 @@ waystone's dais and kept every elite's name tag clear of the HUD.
 Session 37 (`Session37Test`) stopped Vane's Shadow-Step from blinking through walls.
 Session 38 (`Session38Test`) gave every Unique (Relic) a **rule-breaking power** and a lowest item level, made them drop a quarter as often, added the **Orb of Unmaking**
 (strikes out one random affix), put the orb pouch on two rows, and kept Vane's Shadow Clones on his side of the wall.
+Session 39 (`Session39Test`) warmed the hit thump and gave waystones a two-note chime, rebuilt **High Inquisitor Vane** as a three-phase fight (Acolyte
+Blight-Shield Ward → Judgment Circles + Void-Lantern Waves → quickened Vane + Mirror Projections), added code-drawn **timed floor traps** (a mandatory
+gauntlet on the Causeway's east bridge and in Vane's antechamber, Trial Gauntlet cellars), made the side cellars bigger, deeper and richer, trimmed
+main-path drops, capped item levels at **iLvl 25** and added three Tier 5+ **Rift Bases**.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -118,7 +122,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 511 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 531 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -1066,6 +1070,48 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   Rift Guardians 35% (+25% Empowered). There are **seven** orbs, so `OrbPouchGrid` (Orb Bench and Pack) is 4 + 3.
 - **Shadow Clones**: `GameEngine.cloneSpot` wants open floor in Vane's sight and walkable from him, in the hero's sight too if there is any.
 - `window.froddom.state().hero` also gives `flask` ([charges, capacity]) and `powers`.
+
+## Session 39: sound polish, Vane's three phases, timed traps, richer cellars, the iLvl 25 ceiling, Rift Bases (`Session39Test`)
+- **Sound** (`audio/SfxSynth`): `HIT` is a 0.16 s damped thump (two falling low tones and dark noise, no ring). New `SoundCue.WAYSTONE` (appended): an airy E5 → B5
+  pluck with a soft shimmer, played on attuning and on waystone travel (`teleport(to, sound)`); shrines keep `SHRINE`.
+- **Where**: the paste placed Vane "in the Abbey Causeway"; he lives in the Inquisitor's Court (Highroad). The fight is in the Court, the mandatory gauntlet is on the
+  Causeway's east bridge (the only way to Gatekeeper Vesper and the postern), and a second gauntlet guards the Court's antechamber, so the approach to Vane is trapped too.
+- **Vane** (`GameEngine.updateVane`, `vanePhase(v)`; Enemy fields `wardUp`, `acolytesCalled`, `phaseSeen`, `mirrorsCalled`, `circleTimer`, `waveTimer`, `hasteMul`, all
+  cleared by `reset()`). A pool of `COURT_POOL` 5 minions follows the clone pool (`courtStart`; `riftStart` moved after it): 3 `INQUISITOR_ACOLYTE` + 2 `VANE_MIRROR`
+  (appended `EnemyType`s, speed 0, ranged, art borrowed from the Owl-Magus / Vane; `separateEnemies` never pushes speed-0 bodies; no Bestiary page, like the clones).
+  1. Phase 1 (≥ 65% or warded): the seal calls the Acolytes (`callAcolytes`, `ACOLYTE_SPOTS`). While `wardUp`, hits on him are ×`WARD_DAMAGE_TAKEN` 0.5 and he is held at
+     65% (`damageEnemy`). The last Acolyte's death `shatterWard`s: stun `WARD_STUN` 2.5 s, toast. Shadow-Steps as before.
+  2. Phase 2 (65–30%): `castJudgmentCircles` (`CIRCLES` 4, the first under the hero, radius 2.1, `CIRCLE_FUSE` 1.5 s glow then one eruption at 0.55 × the Judgement slam,
+     `HazardKind.JUDGMENT_CIRCLE`) every 4.6 s, and `castVoidWave` every `WAVE_INTERVAL` 7.5 s (first after 3.5 s, never two at once): `engine/VoidWave` (a wall-to-wall
+     lantern line from a random side, 1.1 s fuse, 4.2 tiles/s, two 2.6-wide safe gaps; `VoidWave.sweeps` tests the band swept each frame), `HazardKind.VOID_WAVE`.
+  3. Phase 3 (< 30%): `hasteMul` ×1.35, no more Shadow-Steps, circles every 6.5 s, and `summonMirrors`: two stationary Mirror Projections by the west and east walls
+     that fire 3-bolt fans of slow SHADOW bolts (3.6 tiles/s), staggered so they criss-cross.
+  - **Rift Guardian Vane**: no Acolytes or ward and no waves; Shadow-Step, 3 circles every 6 s (first after 3 s), and his two Mirrors below 50% (`mirrorSpot`: open floor in
+    the hero's sight, walkable from Vane). The Session 13 threshold Shadow Clones are retired (`summonClones` / `cloneSpot` remain). `dismissVaneSummons()` clears all three kinds.
+  - The boss bar reads "High Inquisitor Vane · Warded" / "· Phase N" (`GameViewModel`).
+- **Traps** (`engine/Traps.kt`: `FloorTrap(kind, box, offset, level, nozzle)`, `TrapPhase` SAFE / WARNING / ACTIVE, `beatIndex`): spike grates 2.0 s safe → 0.7 s tremor →
+  1.3 s up (one strike per beat of 0.16 × `referenceHeroHp(level)`, then ×`SPIKE_SLOW` 0.55 move speed for 1.1 s; a dash's invulnerability dodges both); fire jets 2.0 s idle
+  → 0.8 s amber charge → 1.2 s flame (0.07 × reference HP every 0.3 s). `GameEngine.updateTraps` runs after the hazards; traps hurt only the hero, never in Rifts.
+  `World.traps` / `trapsIn(zone)`: `Traps.causewayGauntlet` (spikes, fire, spikes, fire across the east bridge, Causeway level 6), `courtGauntlet` (spikes + fire across the
+  Court's antechamber, Vane's level) and `cellarGauntlet` for Trial cellars. Drawn by `ui/TrapArt.kt` (iron grates and steel spikes, scorched lanes with sparks and
+  `drawFlame`, braziers from the Session 32 sprite as y-sorted bodies via `trapBodies`), plus the circles, waves, the ward bubble and the Acolytes' channel beams. No new PNGs.
+- **Side cellars** (`Cellar`): rooms grew from 306 to 414 floor tiles (`floorTiles`, `OLD_FLOOR_TILES`) in the same 30 × 36 box, the vault at the back (north) behind the
+  `gauntlet` passage. Cellar zones are their region's band +2 (`cellarBand`, `Cellar.LEVEL_BONUS`; `Enemy.levelBonus` / `inCellar` lift level, HP and damage). A second champion
+  pack (`EliteSlot.pack` 1 → `champions2`) is appended after the old elite slots (36 in all). Each cellar is a **Trial Gauntlet** with `Traps.TRIAL_CHANCE` 0.35 on its own
+  `trialRandom` (`seed * 139 + 47`; `GameEngine(trialChance = …)` forces it in tests), rolled with the layout and on its region's reset: three trap rows across the back
+  passage guard the vault. Loot: cellar creatures ×`CELLAR_DROP_SCALE` 2.0 gear / orb / Set odds and +`CELLAR_MAGIC_FIND` 25, items at +2 iLvl; the vault chest adds a
+  hoard (`dropCellarHoard`: a Rare+, 1–2 orbs, shards; a Trial adds a second Rare+ and an orb). Cellar kills give ×`CELLAR_XP` 0.5 XP, so a full clear still arrives where
+  v0.38 did (`RegionLevelPacingTest`: Works 15.1, Court 20.0).
+- **Main path**: common creatures outside cellars and Rifts drop gear, orbs and Sets at ×`MAIN_PATH_DROP_SCALE` 0.65 (`GameEngine.dropScale(e)`); champions, bosses, chests
+  and Rifts are unchanged.
+- **iLvl ceiling**: `LootGenerator.MAX_ITEM_LEVEL` 25 is the one constant (`capped()` in every roll; `Rifts.MAX_ITEM_LEVEL` and `GameEngine.MAX_LOOT_LEVEL` read it).
+  `Rifts.itemLevel(t)` = 20 + (t − 1) × 5 / 4: T1 20 … T5+ 25.
+- **Rift Bases** (`LootGenerator.RIFT_BASES`, `ItemBase.rift`, `Item.isRiftBase`; kept out of `BASES`, so `roll`, `rollBase` and the shop never make one): Opaline Signet (ring:
+  +14% damage, +10% magic find), Crown-Guard Greathelm (head: +22% armour, +35 Max HP), Phantom-Weave Cloak (chest: +14% evasion, +12% move speed), always iLvl 25, Magic
+  or (40%) Rare. Only from Tier 5+ Rifts (`RIFT_BASE_TIER`): a Guardian at `riftBaseChance` 30% (+15% Empowered), a Rift Named Rare at 5%, on `riftBaseRandom`
+  (`seed * 151 + 19`). Violet `RiftViolet` pillar, "✦ RIFT BASE" plate and tile, tooltip "Found only in Shattered Crown Rifts · Tier 5+", violet pickup toast. The Loot
+  Filter always shows them.
+- `window.froddom.state()` also gives `traps` (near the hero, with `phase`), `trials`, `vane` (phase, ward, acolytes, mirrors), `hazards` and `riftBase` on drops.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

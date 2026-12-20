@@ -19,6 +19,8 @@ data class ItemBase(
   val classes: Set<HeroClass> = emptySet(),
   /** Session 35: the Woodland Wanderer (a creature's display name) that alone drops this base; empty for every other base. */
   val wanderer: String = "",
+  /** Session 39: a Rift Base ([LootGenerator.RIFT_BASES]): only Shattered Crown Rifts of Tier [LootGenerator.RIFT_BASE_TIER]+ drop it. */
+  val rift: Boolean = false,
   val implicit: (Int) -> Stats,
 ) {
   /** Session 14: a class-flavored signature base (Sun-Scepter, Bramble-Staff, ..., Shadow Hood). */
@@ -47,7 +49,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
    */
   fun roll(itemLevel: Int, minRarity: Rarity = Rarity.NORMAL, slot: Slot? = null, magicFind: Int = 0, parodies: Boolean = true): Item {
     val rarity = maxOf(rollRarity(magicFind), minRarity)
-    val level = itemLevel.coerceAtLeast(1)
+    val level = capped(itemLevel)
     if (parodies && rarity == Rarity.RELIC && level >= ParodyRelic.MIN_ITEM_LEVEL && random.nextInt(ParodyRelic.POOL_ODDS) == 0) {
       ParodyRelic.eligible(slot, level).takeIf { it.isNotEmpty() }?.let { return parodyRelic(it.random(random), level) }
     }
@@ -57,7 +59,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   /** Session 13: one of the parody Relics at [itemLevel]: its fixed lines rolled in the Relic range, boosted. */
   fun parodyRelic(relic: ParodyRelic, itemLevel: Int): Item {
-    val level = itemLevel.coerceAtLeast(1)
+    val level = capped(itemLevel)
     val base = BASES.first { it.name == relic.baseName }
     val affixes = relic.affixes.map { t -> Affix(t, ParodyRelic.boosted(rollValue(t, level, Rarity.RELIC))) }
     return Item(nextId++, relic.displayName, relic.slot, Rarity.RELIC, level, base.implicit(level), affixes, base.name)
@@ -68,7 +70,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
    * Champions drop these a couple of levels above the area.
    */
   fun rollBase(itemLevel: Int, slot: Slot? = null): Item {
-    val level = itemLevel.coerceAtLeast(1)
+    val level = capped(itemLevel)
     val eligible = basesFor(level, slot)
     // Session 14: the class-flavored signature bases scale with item level instead of tiers, so they stay
     // in the crafting-base pool beside the best plain tier.
@@ -82,20 +84,29 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
    */
   fun rollWandererBase(name: String, itemLevel: Int): Item {
     val base = WANDERER_BASES.first { it.name == name }
-    return build(base, if (random.nextFloat() < WANDERER_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, itemLevel.coerceAtLeast(1))
+    return build(base, if (random.nextFloat() < WANDERER_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, capped(itemLevel))
+  }
+
+  /**
+   * Session 39: one of the three Rift Bases ([RIFT_BASES], or the one named [name]), Magic or ([RIFT_BASE_RARE_CHANCE]) Rare, always at the
+   * endgame ceiling [MAX_ITEM_LEVEL]. Only a Shattered Crown Rift of Tier [RIFT_BASE_TIER]+ calls this: [roll], [rollBase] and the shop never can.
+   */
+  fun rollRiftBase(name: String? = null): Item {
+    val base = name?.let { n -> RIFT_BASES.first { it.name == n } } ?: RIFT_BASES.random(random)
+    return build(base, if (random.nextFloat() < RIFT_BASE_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, MAX_ITEM_LEVEL)
   }
 
   /** A green Set piece: a random piece of [set] (or of any set), its fixed affixes rolled for [itemLevel]. */
   fun rollSetItem(itemLevel: Int, set: ItemSet? = null): Item {
     // Session 21: the endgame sets (Night-Weasel's Whisper) join the pool only from their item level, so
     // early seeded set rolls are unchanged.
-    val s = set ?: ItemSet.droppableAt(itemLevel).random(random)
+    val s = set ?: ItemSet.droppableAt(capped(itemLevel)).random(random)
     val piece = s.pieces.random(random)
     return setItem(piece, itemLevel)
   }
 
   fun setItem(piece: SetPiece, itemLevel: Int): Item {
-    val level = itemLevel.coerceAtLeast(1)
+    val level = capped(itemLevel)
     val base = BASES.first { it.name == piece.baseName }
     val affixes = piece.affixes.map { t ->
       val v = (affixMid(t, level) * AFFIX_SCALE * coreAffixScale(t, level) * ItemSet.AFFIX_BOOST * (0.9f + random.nextFloat() * 0.2f)).roundToInt().coerceAtLeast(1)
@@ -149,7 +160,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     AffixType.ROLLABLE.filter { it !in exclude }.takeIf { it.isNotEmpty() }?.random(random)
 
   /** A Rare's name; a Wanderer's trophy keeps its base in it ("Gloom Moon-Silk Cowl"). */
-  fun rareName(baseName: String): String = if (isWandererBase(baseName)) "${RARE_FIRST.random(random)} $baseName" else rareName()
+  fun rareName(baseName: String): String = if (isWandererBase(baseName) || isRiftBase(baseName)) "${RARE_FIRST.random(random)} $baseName" else rareName()
 
   fun rareName(): String = "${RARE_FIRST.random(random)} ${RARE_SECOND.random(random)}"
 
@@ -179,6 +190,15 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   }
 
   companion object {
+    /**
+     * Session 39: the endgame item-level ceiling. Nothing drops (or is made) above it: Rifts reach it at Tier [RIFT_BASE_TIER], and crafted
+     * iLvl 25 gear stays the best there is. Raise it here when a new Act raises the bar; everything else reads this one constant.
+     */
+    const val MAX_ITEM_LEVEL = 25
+
+    /** [itemLevel] held within 1..[MAX_ITEM_LEVEL]. */
+    fun capped(itemLevel: Int): Int = itemLevel.coerceIn(1, MAX_ITEM_LEVEL)
+
     /** "Keen Oak Cudgel of the Hare": first affix as prefix, second as suffix. */
     fun magicName(baseName: String, affixes: List<Affix>): String = buildString {
       val first = affixes.getOrNull(0)
@@ -334,7 +354,23 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     private val wandererNames = WANDERER_BASES.map { it.name }.toSet()
     fun isWandererBase(baseName: String): Boolean = baseName in wandererNames
 
-    private val baseByName = (BASES + WANDERER_BASES).associateBy { it.name }
+    /**
+     * Session 39: the three Rift Bases, kept out of [BASES] like the Wanderers' (no creature, chest, boss or shop outside a Rift can roll one).
+     * Their strong implicits are fixed at every item level, and they always drop at the iLvl [MAX_ITEM_LEVEL] ceiling.
+     */
+    val RIFT_BASES = listOf(
+      ItemBase("Opaline Signet", Slot.RING, 3, MAX_ITEM_LEVEL, rift = true) { Stats(damagePct = 14, magicFindPct = 10) },
+      ItemBase("Crown-Guard Greathelm", Slot.HEAD, 3, MAX_ITEM_LEVEL, rift = true) { Stats(armourPct = 22, maxHp = 35) },
+      // Froddom has no cloak slot: the cloak is worn as body armour.
+      ItemBase("Phantom-Weave Cloak", Slot.CHEST, 3, MAX_ITEM_LEVEL, rift = true) { Stats(evasionPct = 14, moveSpeedPct = 12) },
+    )
+    /** The lowest Rift Tier whose Guardian and Named Rares can drop a Rift Base, and how often one is Rare rather than Magic. */
+    const val RIFT_BASE_TIER = 5
+    const val RIFT_BASE_RARE_CHANCE = 0.4f
+    private val riftNames = RIFT_BASES.map { it.name }.toSet()
+    fun isRiftBase(baseName: String): Boolean = baseName in riftNames
+
+    private val baseByName = (BASES + WANDERER_BASES + RIFT_BASES).associateBy { it.name }
 
     fun base(name: String): ItemBase? = baseByName[name]
 

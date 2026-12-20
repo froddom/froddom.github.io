@@ -246,8 +246,11 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     }
   }
   for (p in g.world.slagPools) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
-  // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out, so it is drawn whenever it exists.
-  for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || cam.visible(h.pos)) drawHazard(h, cam, g.time)
+  // Session 39: the timed floor traps.
+  drawTraps(g, cam)
+  // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out (Session 39: a Void-Lantern Wave spans the Court), so they are drawn whenever they exist.
+  for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || h.kind == HazardKind.VOID_WAVE || cam.visible(h.pos)) drawHazard(h, cam, g.time)
+  drawVaneWard(g, cam)
   for (e in g.enemies) {
     if (e.veiled) {
       // Session 13: Vane's 0.5 s Shadow-Step arrival: a violet ring closing on the spot he will step out of.
@@ -275,10 +278,11 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       for (i in 0 until 3) drawCircle(Palette.Gold, u * 0.12f, c + Offset((i - 1) * u * 0.12f, -i * u * 0.04f))
       drawCircle(Palette.Ink, u * 0.12f, c, style = Stroke(u * 0.03f))
     } else {
-      // Session 35: a Woodland Wanderer's base stands in starlight, as tall as a Relic, whatever its rarity.
+      // Session 35: a Woodland Wanderer's base stands in starlight, as tall as a Relic, whatever its rarity (Session 39: a Rift Base in violet).
       val rareBase = d.item.isRareBase
-      val col = if (rareBase) StarTeal else Color(d.item.rarity.color)
-      val pillar = if (rareBase) lootPillarHeight(com.example.froddom.domain.Rarity.RELIC) else lootPillarHeight(d.item.rarity)
+      val riftBase = d.item.isRiftBase
+      val col = if (rareBase) StarTeal else if (riftBase) RiftViolet else Color(d.item.rarity.color)
+      val pillar = if (rareBase || riftBase) lootPillarHeight(com.example.froddom.domain.Rarity.RELIC) else lootPillarHeight(d.item.rarity)
       if (pillar > 0f) {
         drawLootPillar(c, u, col, pillar, d.age, g.time + d.id)
       } else {
@@ -306,6 +310,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (g.zone == Zone.KINGS_HIGHROAD || g.zone == Zone.INQUISITORS_COURT) {
     for (p in g.world.hedgerows.pieces) if (cam.visible(p.feet, 2.5f)) bodies += p.sort to { drawHedge(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
   }
+  // Session 39: the braziers that feed the fire-jet traps.
+  trapBodies(g, cam, bodies)
   // Session 32: the braziers along the walls.
   if (inCrypt) for (t in g.world.torches) if (cam.visible(t)) g.world.brazierFeet(t).let { at -> bodies += at.y to { drawBrazier(cam.s(at), u, g.time, t.x) } }
   // Session 27: a broken heap lies flat, so whoever stands on it is drawn over it.
@@ -345,7 +351,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   // (Session 36: an elite's tag and bar step clear of it instead).
   for (e in g.enemies) if (e.showsNameTag && !e.veiled && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
   // Session 35: the "Rare Base" tag over a Wanderer's trophy on the ground.
-  for (d in g.drops) if (d.item?.isRareBase == true && cam.visible(d.pos)) drawRareBaseTag(d.item, cam.s(d.pos), cam.unit, tm, hudRects)
+  for (d in g.drops) if ((d.item?.isRareBase == true || d.item?.isRiftBase == true) && cam.visible(d.pos)) drawRareBaseTag(d.item, cam.s(d.pos), cam.unit, tm, hudRects)
 
   // NPC name plates. Session 18: badges are placed after every plate (the compact square packs plates close).
   val plateRects = ArrayList<Rect>()
@@ -1100,8 +1106,8 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   if (e.type == EnemyType.ABBOT_HOLLOWBONE) drawCircle(Color(0x449B5ACF), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   if (e.type == EnemyType.FOREMAN_IRONWHISKER) drawCircle(Color(0x44FF8A2A), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   if (e.type == EnemyType.INQUISITOR_VANE) drawCircle(Color(0x44FFE08A), r * (2.0f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.8f))
-  val clone = e.type == EnemyType.VANE_SHADOW
-  if (e.minion && !clone) drawOval(Color(0x449BD14A), Offset(c.x - r * 1.2f, c.y - r * 0.45f), Size(r * 2.4f, r * 0.9f))
+  val clone = isVaneDouble(e)
+  if (e.minion && !clone && e.type != EnemyType.INQUISITOR_ACOLYTE) drawOval(Color(0x449BD14A), Offset(c.x - r * 1.2f, c.y - r * 0.45f), Size(r * 2.4f, r * 0.9f))
   // Session 13: Vane's Shadow Clones: a translucent violet double wreathed in smoke.
   if (clone) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.4f, Color(0xFF9B3ACF), 0.55f)
   if (e.riftGuardian) drawCircle(Color(0x55C77DFF), r * (2.2f + 0.15f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.6f))
@@ -1161,6 +1167,8 @@ private fun enemySizeMul(e: Enemy): Float = when {
   e.type.isWarden -> 1.35f
   e.type.alwaysNamed -> 1.2f // Session 34: Vesper, in the Abbey Warden's mail, stands a size below Graveknell
   e.type == EnemyType.VANE_SHADOW -> 0.9f
+  e.type == EnemyType.VANE_MIRROR -> 1.05f
+  e.type == EnemyType.INQUISITOR_ACOLYTE -> 1.05f
   e.minion -> 0.85f
   e.rank == MonsterRank.RARE -> 1.18f
   e.rank == MonsterRank.MAGIC -> 1.08f
@@ -2002,16 +2010,18 @@ private fun DrawScope.drawChampionPlate(e: Enemy, cam: Camera, tm: TextMeasurer,
 
 /** Session 35: "✦ RARE BASE" over the base's own name, in a teal-rimmed plate above the drop. */
 private fun DrawScope.drawRareBaseTag(item: com.example.froddom.domain.Item, c: Offset, u: Float, tm: TextMeasurer, hudRects: Collection<Rect>) {
-  val tag = tm.measure("✦ RARE BASE", TextStyle(color = Color(0xFF08201E), fontSize = 9.sp, fontWeight = FontWeight.Black), softWrap = false, maxLines = 1)
-  val name = tm.measure(item.baseName, TextStyle(color = StarTeal, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)
+  // Session 39: a Rift Base wears the same plate in Rift violet.
+  val accent = if (item.isRiftBase) RiftViolet else StarTeal
+  val tag = tm.measure(if (item.isRiftBase) "✦ RIFT BASE" else "✦ RARE BASE", TextStyle(color = Color(0xFF08201E), fontSize = 9.sp, fontWeight = FontWeight.Black), softWrap = false, maxLines = 1)
+  val name = tm.measure(item.baseName, TextStyle(color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)
   val w = maxOf(tag.size.width, name.size.width) + 12f
   val h = (tag.size.height + name.size.height).toFloat()
   val tl = Offset(c.x - w / 2f, c.y - u * 1.35f - h)
   if (underHud(tl.x, tl.y, w, h, hudRects)) return
   val corner = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
   drawRoundRect(Color(0xE60A1A1A), tl, Size(w, h), corner)
-  drawRoundRect(StarTeal, tl, Size(w, tag.size.height.toFloat()), corner)
-  drawRoundRect(StarTeal, tl, Size(w, h), corner, style = Stroke(1.5f))
+  drawRoundRect(accent, tl, Size(w, tag.size.height.toFloat()), corner)
+  drawRoundRect(accent, tl, Size(w, h), corner, style = Stroke(1.5f))
   drawText(tag, topLeft = Offset(c.x - tag.size.width / 2f, tl.y))
   drawText(name, topLeft = Offset(c.x - name.size.width / 2f, tl.y + tag.size.height))
 }
@@ -2022,6 +2032,8 @@ private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
   val r = h.radius * u
   when (h.kind) {
     HazardKind.SCRAP_RING -> drawScrapVortex(h, cam, time)
+    HazardKind.JUDGMENT_CIRCLE -> drawJudgmentCircle(h, cam, time)
+    HazardKind.VOID_WAVE -> drawVoidWave(h, cam, time)
     HazardKind.BONE_RING -> {
       // Session 8 Ossuary ring: a violet circle swells for the fuse, bursts white-hot, then fades.
       val age = h.total - h.timeLeft

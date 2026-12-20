@@ -48,9 +48,15 @@ private fun snapshot(vm: GameViewModel): String {
       "\"foes\":[" + g.enemies.filter { it.alive && it.pos.dist(g.pos) < 14f }.sortedBy { it.pos.dist(g.pos) }.take(12)
         .joinToString(",") { "{\"type\":${quote(it.type.name)},\"art\":${quote(com.example.froddom.ui.CreatureArt.of(it).sprite.base)},\"champion\":${it.isChampion},\"elite\":${it.isElite},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"drops\":[" + g.drops.filter { it.item != null && it.pos.dist(g.pos) < 14f }
-        .joinToString(",") { "{\"name\":${quote(it.item!!.name)},\"rarity\":${quote(it.item!!.rarity.name)},\"rareBase\":${it.item!!.isRareBase},\"shown\":${g.lootVisible(it)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
+        .joinToString(",") { "{\"name\":${quote(it.item!!.name)},\"rarity\":${quote(it.item!!.rarity.name)},\"rareBase\":${it.item!!.isRareBase},\"riftBase\":${it.item!!.isRiftBase},\"shown\":${g.lootVisible(it)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"npcs\":[" + g.world.npcs.filter { it.pos.dist(g.pos) < 14f }
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
+      // Session 39: the timed floor traps near the hero, which side cellars are Trial Gauntlets, Vane's phase and the hazards in play.
+      "\"traps\":[" + g.world.traps.filter { it.center.dist(g.pos) < 24f }
+        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"phase\":${quote(it.phaseAt(g.time).name)},\"x\":${it.center.x},\"y\":${it.center.y},\"box\":[${it.box.left},${it.box.top},${it.box.right},${it.box.bottom}],\"screen\":${scr(it.center.x, it.center.y)}}" } + "]",
+      "\"trials\":[" + g.world.cellars.joinToString(",") { "{\"zone\":${quote(it.zone.name)},\"trial\":${g.world.isTrial(it)}}" } + "]",
+      "\"vane\":" + g.inquisitor.let { v -> "{\"alive\":${v.alive},\"hp\":${v.hp.roundToInt()},\"maxHp\":${v.maxHp.roundToInt()},\"phase\":${g.vanePhase(v)},\"ward\":${v.wardUp},\"stunned\":${v.stunTimer > 0f},\"acolytes\":${g.liveAcolytes().size},\"mirrors\":${g.liveMirrors().size},\"x\":${v.pos.x},\"y\":${v.pos.y}}" },
+      "\"hazards\":[" + g.hazards.joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"age\":${it.age}}" } + "]",
       "\"crates\":[" + g.world.breakables.filter { it.pos.dist(g.pos) < 14f }
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"broken\":${it.broken},\"x\":${it.pos.x},\"y\":${it.pos.y},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
     )

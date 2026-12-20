@@ -31,15 +31,22 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   /** Session 13: a procedural Shattered Crown Rift (its real level comes from the Rift Tier). */
   SHATTERED_RIFT("Shattered Crown Rift", false, levels = 20..20),
   /** Session 29: the optional side cellar of each wild region ([Cellar]). */
-  BRIAR_CELLAR("The Rootbound Cellar", false, underground = true, levels = ActPacing.ACT_I),
-  ABBEY_CELLAR("The Forgotten Reliquary", false, underground = true, levels = ActPacing.ACT_II),
-  FOUNDRY_CELLAR("The Rusted Undercroft", false, underground = true, levels = ActPacing.ACT_III),
-  HIGHROAD_CELLAR("The Hangman's Crypt", false, underground = true, levels = ActPacing.ACT_IV),
+  // Session 39: "Pit-style" side rooms, two levels above their region.
+  BRIAR_CELLAR("The Rootbound Cellar", false, underground = true, levels = cellarBand(ActPacing.ACT_I)),
+  ABBEY_CELLAR("The Forgotten Reliquary", false, underground = true, levels = cellarBand(ActPacing.ACT_II)),
+  FOUNDRY_CELLAR("The Rusted Undercroft", false, underground = true, levels = cellarBand(ActPacing.ACT_III)),
+  HIGHROAD_CELLAR("The Hangman's Crypt", false, underground = true, levels = cellarBand(ActPacing.ACT_IV)),
   ;
+
+  /** Session 39: one of the four side cellars. */
+  val isCellar: Boolean get() = name.endsWith("_CELLAR")
 
   /** Session 29: does the hero keep this zone's automap for good (the wild regions and the town they walk out of)? */
   val mapped: Boolean get() = this in ZoneDressing.LAYOUT_ZONES || this == OAKHAVEN_WATCH
 }
+
+/** Session 39: a side cellar's level band, [Cellar.LEVEL_BONUS] above its region's. */
+private fun cellarBand(r: IntRange): IntRange = (r.first + Cellar.LEVEL_BONUS)..(r.last + Cellar.LEVEL_BONUS)
 
 /**
  * The Boss Lairs: sealed arenas each holding one boss, reached through a portal at the end of
@@ -323,6 +330,26 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val events: List<Npc> = ZoneDressing.ZONES.mapIndexed { i, z ->
     Npc(if ((i + seed).mod(2) == 0) NpcKind.BLIGHT_TOTEM else NpcKind.GILDED_CHEST, regionMap(z)!!.site(SiteRole.EVENT).center, i)
   }
+
+  // ---- Session 39: timed floor traps ----
+  /** Which side cellars ([cellars] index) are laid out as Trial Gauntlets just now (the engine rolls them with each layout). */
+  private val trials = BooleanArray(ZoneDressing.ZONES.size)
+  fun isTrial(c: Cellar): Boolean = trials[c.index]
+  fun setTrial(c: Cellar, on: Boolean) {
+    if (trials[c.index] == on) return
+    trials[c.index] = on
+    trapCache = null
+  }
+  /** The fixed gauntlets: the Abbey Causeway's east bridge and the Inquisitor's Court antechamber. Never any in a Rift. */
+  private val fixedTraps: List<FloorTrap> by lazy {
+    Traps.causewayGauntlet(CAUSEWAY_X, ActPacing.CAUSEWAY.last) + Traps.courtGauntlet(COURT_X, ActPacing.bossLevel(StoryAct.IV))
+  }
+  private fun buildTraps(): List<FloorTrap> =
+    fixedTraps + cellars.filter { trials[it.index] }.flatMap { Traps.cellarGauntlet(it, it.zone.levels.last) }
+  private var trapCache: List<FloorTrap>? = null
+  /** Every timed floor trap in the world now. */
+  val traps: List<FloorTrap> get() = trapCache ?: buildTraps().also { trapCache = it }
+  fun trapsIn(z: Zone): List<FloorTrap> = traps.filter { zoneAt(it.center) == z }
 
   // ---- Boss Lairs ----
   private val lairPortals = mapOf(
@@ -858,7 +885,14 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Zone.ABBEY_CELLAR to listOf(EnemyType.CANDLE_WRAITH, EnemyType.ABBEY_RAT_KNIGHT, EnemyType.ABBEY_RAT_KNIGHT),
     Zone.FOUNDRY_CELLAR to listOf(EnemyType.CINDER_ELEMENTAL, EnemyType.CLOCKWORK_SAPPER, EnemyType.CLOCKWORK_SAPPER),
     Zone.HIGHROAD_CELLAR to listOf(EnemyType.OWL_MAGUS, EnemyType.HEDGE_KNIGHT, EnemyType.HEDGE_KNIGHT),
-  ).flatMap { (zone, types) -> types.mapIndexed { i, t -> EliteSlot(zone, t, ELITE_OFFSETS[i]) } }
+  ).flatMap { (zone, types) -> types.mapIndexed { i, t -> EliteSlot(zone, t, ELITE_OFFSETS[i]) } } +
+    // Session 39: a second champion pack in each side cellar's south alcove (appended, so the older slots keep their indices).
+    listOf(
+      Zone.BRIAR_CELLAR to listOf(EnemyType.BRIAR_BOAR, EnemyType.BRIAR_RAT, EnemyType.BRIAR_TOAD),
+      Zone.ABBEY_CELLAR to listOf(EnemyType.STONE_GARGOYLE, EnemyType.CANDLE_WRAITH, EnemyType.ABBEY_RAT_KNIGHT),
+      Zone.FOUNDRY_CELLAR to listOf(EnemyType.BRASS_AUTOMATON, EnemyType.CINDER_ELEMENTAL, EnemyType.CLOCKWORK_SAPPER),
+      Zone.HIGHROAD_CELLAR to listOf(EnemyType.DREAD_BADGER, EnemyType.OWL_MAGUS, EnemyType.HEDGE_KNIGHT),
+    ).flatMap { (zone, types) -> types.mapIndexed { i, t -> EliteSlot(zone, t, ELITE_OFFSETS[i], pack = 1) } }
 
   // ---- The seeded layout (Session 27) and dressing (Session 4) ----
   /** The Causeway's camps: neighbours in [spawns], by spawn index. (The wild regions' are [wildCamps].) Named foes and bosses stay put. */
@@ -946,7 +980,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   class RedressResult(val chestIds: Map<Int, Int>, val shrineIds: Map<Int, Int>)
 
   /** Where an elite camp creature lives under the current dressing. */
-  fun eliteHome(slot: EliteSlot): Vec2 = cellars.firstOrNull { it.zone == slot.zone }?.let { it.champions + slot.offset } ?: resolve(dressing.eliteSites.getValue(slot.zone) + slot.offset, slot.type.radius)
+  fun eliteHome(slot: EliteSlot): Vec2 = cellars.firstOrNull { it.zone == slot.zone }?.let { (if (slot.pack == 1) it.champions2 else it.champions) + slot.offset } ?: resolve(dressing.eliteSites.getValue(slot.zone) + slot.offset, slot.type.radius)
 
   private fun dressingNpcs(d: ZoneDressing): List<Npc> =
     d.chests.mapIndexed { i, p -> Npc(NpcKind.TREASURE_CHEST, p, i) } +

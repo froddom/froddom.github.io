@@ -121,6 +121,8 @@ data class Item(
   val buyPrice: Int get() = sellPrice * 4
   /** Session 35: made on a Woodland Wanderer's own base (tagged "Rare Base" wherever it is shown). */
   val isRareBase: Boolean get() = LootGenerator.isWandererBase(baseName)
+  /** Session 39: one of the three Rift-exclusive bases ([LootGenerator.RIFT_BASES]). */
+  val isRiftBase: Boolean get() = LootGenerator.isRiftBase(baseName)
   /** The Set this item belongs to, if it is a Set piece. */
   val set: ItemSet? get() = if (rarity == Rarity.SET) ItemSet.ofPiece(name) else null
 }

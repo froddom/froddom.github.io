@@ -39,6 +39,7 @@ class NewRegionsTest {
       setOf(
         EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS, EnemyType.DREAD_BADGER, EnemyType.INQUISITOR_VANE, EnemyType.BRIARMAW_WARDEN,
         EnemyType.VANE_SHADOW, // Session 13: Vane's summoned Shadow Clones
+        EnemyType.INQUISITOR_ACOLYTE, EnemyType.VANE_MIRROR, // Session 39: his Acolytes and Mirror Projections
       ),
       creatures(Zone.KINGS_HIGHROAD).toSet(),
     )

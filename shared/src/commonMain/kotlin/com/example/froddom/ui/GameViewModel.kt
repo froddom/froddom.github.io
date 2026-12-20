@@ -67,6 +67,8 @@ private sealed interface ClickTarget {
 
 /** Session 35: [StarTeal] as a toast colour. */
 private const val STARLIGHT = 0xFF74F2E4
+/** Session 39: Rift Bases. */
+private const val RIFT_VIOLET = 0xFFC77DFF
 
 enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest"), CHRONICLE("Chronicle"), BESTIARY("Bestiary") }
 
@@ -380,13 +382,18 @@ class GameViewModel(
       unspentPoints = h.unspentPoints,
       lootFilterOn = h.lootFilter.active,
       interactLabel = interaction?.label,
-      interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) STARLIGHT else it.rarity.color },
-      interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) "✦ ${it.name}" else it.name },
+      interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) STARLIGHT else if (it.isRiftBase) RIFT_VIOLET else it.rarity.color },
+      interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase || it.isRiftBase) "✦ ${it.name}" else it.name },
       interactMore = (interaction as? Interaction.PickUp)?.more ?: 0,
       zone = g.zone,
       quest = h.quest,
       abbeyQuest = h.abbeyQuest,
-      bossName = boss?.displayName,
+      // Session 39: Vane's boss bar names his phase ("Warded" while the Acolytes' Blight-Shield holds).
+      bossName = boss?.let { b ->
+        if (b.type == com.example.froddom.engine.EnemyType.INQUISITOR_VANE && !b.riftGuardian) {
+          "${b.displayName} · " + (if (b.wardUp) "Warded" else "Phase ${g.vanePhase(b)}")
+        } else b.displayName
+      },
       bossHpPct = boss?.let { (it.hp * 100 / it.maxHp).roundToInt().coerceAtLeast(1) },
       bossIsRare = boss?.rank == MonsterRank.RARE,
       bossIsWanderer = boss?.isWanderer == true,
@@ -424,8 +431,9 @@ class GameViewModel(
         is GameEvent.Banner -> showBanner(e.title, e.sub)
         is GameEvent.Toast -> toast(e.text)
         is GameEvent.LootPicked ->
-          if (e.item.isRareBase) toast("✦ Rare Base: ${e.item.name}", STARLIGHT) else toast("Picked up ${e.item.name}", e.item.rarity.color)
-        is GameEvent.Starlight -> toast(e.text, STARLIGHT)
+          if (e.item.isRareBase) toast("✦ Rare Base: ${e.item.name}", STARLIGHT)
+          else if (e.item.isRiftBase) toast("✦ Rift Base: ${e.item.name}", RIFT_VIOLET) else toast("Picked up ${e.item.name}", e.item.rarity.color)
+        is GameEvent.Starlight -> toast(e.text, if (e.rift) RIFT_VIOLET else STARLIGHT)
         is GameEvent.BestiaryPage -> toast("Bestiary: a page on the ${e.type.displayName.substringBefore(',')} is inked in.", 0xFFE8C9A0)
         is GameEvent.OpenNpc -> {
           stick = Vec2.ZERO

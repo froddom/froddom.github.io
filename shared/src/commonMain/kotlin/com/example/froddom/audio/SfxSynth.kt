@@ -26,9 +26,14 @@ object SfxSynth {
       string(0f, 0.2f, 196f, 0.7f, 18f) // the bowstring
       noise(0.015f, 0.2f, 0.45f, 3800f, 900f, attack = 0.02f, fall = 16f)
     }
-    SoundCue.HIT -> Take(0.2f, 3).apply {
-      tone(0f, 0.18f, 190f, 62f, 0.9f, fall = 20f)
-      noise(0f, 0.09f, 0.75f, 2400f, 300f, fall = 42f)
+    SoundCue.HIT -> Take(0.16f, 3).apply {
+      // Session 39: a warm, damped thump (leather on wood), not a dropped pan: a low body that sags in pitch and dies fast, a short
+      // burst of dark noise for the impact, and the faintest dry tick on top. No partial rings past ~0.1 s.
+      tone(0f, 0.14f, 118f, 58f, 1f, attack = 0.002f, fall = 34f)
+      tone(0f, 0.07f, 176f, 96f, 0.28f, attack = 0.001f, fall = 60f)
+      noise(0f, 0.07f, 0.7f, 900f, 220f, attack = 0.001f, fall = 55f)
+      noise(0f, 0.018f, 0.18f, 3200f, 1800f, attack = 0.0005f, fall = 160f)
+      drive(1.4f)
     }
     SoundCue.SPELL -> Take(0.34f, 4).apply {
       tone(0f, 0.32f, 620f, 210f, 0.5f, fall = 10f, wobble = 24f, depth = 0.06f)
@@ -84,6 +89,13 @@ object SfxSynth {
       brass(0.28f, 0.17f, 440f, 0.65f)
       for (f in listOf(293.7f, 440f, 587.3f)) brass(0.42f, 0.9f, f, 0.5f)
       bell(0.42f, 0.9f, 1174.7f, 0.3f, 4f)
+    }
+    SoundCue.WAYSTONE -> Take(1.5f, 14).apply {
+      // Session 39: two plucked harp strings a fifth apart (E5, then B5), a breath of wind and a soft shimmer: no drone at all.
+      noise(0f, 1.2f, 0.07f, 5200f, 2600f, attack = 0.18f, fall = 3.2f)
+      string(0f, 1.3f, 659.3f, 0.55f, 3.6f)
+      string(0.17f, 1.3f, 987.8f, 0.45f, 3.4f)
+      tone(0.17f, 1.1f, 1975.5f, 1975.5f, 0.05f, attack = 0.12f, fall = 4.5f, wobble = 5f, depth = 0.003f)
     }
     SoundCue.BOSS_DOWN -> Take(2.3f, 13).apply {
       tone(0f, 0.7f, 98f, 34f, 0.9f, fall = 5f) // the great drum

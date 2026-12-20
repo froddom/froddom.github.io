@@ -63,7 +63,8 @@ sealed interface GameEvent {
   /** Session 35: the first [type] this hero has slain: its Bestiary page is inked in. */
   data class BestiaryPage(val type: EnemyType) : GameEvent
   /** Session 35: a Woodland Wanderer is in sight, or has left its exclusive base behind (shown in starlight teal). */
-  data class Starlight(val text: String) : GameEvent
+  /** Session 39: [rift] marks a Rift Base (a violet toast instead of starlight teal). */
+  data class Starlight(val text: String, val rift: Boolean = false) : GameEvent
   data class OpenNpc(val kind: NpcKind) : GameEvent
   data class LootPicked(val item: Item) : GameEvent
   data object HeroDied : GameEvent
@@ -107,6 +108,8 @@ class GameEngine(
   val championOdds: ChampionOdds = ChampionOdds.DEFAULT,
   /** Session 35: the odds of each region's Woodland Wanderer per layout (tests pass 0 or 1). */
   val wandererChance: Float = Wanderers.CHANCE,
+  /** Session 39: the odds of each side cellar being a Trial Gauntlet per layout (tests pass 0 or 1). */
+  val trialChance: Float = Traps.TRIAL_CHANCE,
 ) {
   private val random = Random(seed)
   /** Champion rolls draw from their own stream, so they never shift combat or loot rolls. */
@@ -125,6 +128,9 @@ class GameEngine(
   private val wandererRandom = Random(seed * 113 + 61)
   /** Session 38: Orbs of Unmaking roll here, so every other drop comes out as before. */
   private val unmakingRandom = Random(seed * 127 + 83)
+  /** Session 39: Trial Gauntlet cellars, Vane's circles and waves, and the Rift-exclusive bases roll here, so every other stream is unchanged. */
+  private val trialRandom = Random(seed * 139 + 47)
+  private val riftBaseRandom = Random(seed * 151 + 19)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -209,6 +215,12 @@ class GameEngine(
   /** Swift Scavenger's post-kill haste. */
   var hasteTimer = 0f
     private set
+  /** Session 39: slowed by a spike grate ([Traps.SPIKE_SLOW]) until this runs out. */
+  var trapSlowTimer = 0f
+    private set
+  /** Which beat each spike grate (by index in [World.traps]) last struck the hero in, and the fire jets' shared burn clock. */
+  private val trapStruck = HashMap<Int, Long>()
+  private var fireTick = 0f
   /** Session 38: Wind-Stride's Haste, Twin Volley's count of basic attacks, and time toward Passive Flask Recharge's next charge. */
   var windTimer = 0f
     private set
@@ -241,7 +253,9 @@ class GameEngine(
   private val eliteStart = world.spawns.size
   private val minionStart = eliteStart + world.eliteSlots.size
   private val cloneStart = minionStart + MINION_POOL
-  private val riftStart = cloneStart + VANE_CLONE_POOL
+  /** Session 39: Vane's court: three Inquisitor Acolytes and two Mirror Projections. */
+  private val courtStart = cloneStart + VANE_CLONE_POOL
+  private val riftStart = courtStart + COURT_POOL
   private val ambushStart = riftStart + RIFT_POOL + 1
   private val wandererStart = ambushStart + WildEvent.POOL
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
@@ -249,6 +263,10 @@ class GameEngine(
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
     List(VANE_CLONE_POOL) { i ->
       dormant(Enemy(cloneStart + i, EnemyType.VANE_SHADOW, world.lair(Lair.INQUISITORS_COURT).bossHome)).apply { minion = true }
+    } +
+    List(COURT_POOL) { i ->
+      val type = if (i < ACOLYTES) EnemyType.INQUISITOR_ACOLYTE else EnemyType.VANE_MIRROR
+      dormant(Enemy(courtStart + i, type, world.lair(Lair.INQUISITORS_COURT).bossHome)).apply { minion = true }
     } +
     List(RIFT_POOL + 1) { i ->
       dormant(Enemy(riftStart + i, EnemyType.RIFT_SHADE, world.riftBox.let { Vec2(it.left + 4f, 40f) })).apply {
@@ -270,6 +288,10 @@ class GameEngine(
   fun liveMinions(): List<Enemy> = enemies.filter { it.minion && it.alive && it.type == EnemyType.BRIAR_RAT }
   /** Session 13: High Inquisitor Vane's Shadow Clones that are up right now. */
   fun liveClones(): List<Enemy> = enemies.filter { it.minion && it.alive && it.type == EnemyType.VANE_SHADOW }
+  /** Session 39: the Inquisitor Acolytes channelling Vane's ward, and his Mirror Projections, that are up right now. */
+  fun liveAcolytes(): List<Enemy> = enemies.filter { it.minion && it.alive && it.type == EnemyType.INQUISITOR_ACOLYTE }
+  fun liveMirrors(): List<Enemy> = enemies.filter { it.minion && it.alive && it.type == EnemyType.VANE_MIRROR }
+  private val courtPool: List<Enemy> get() = enemies.subList(courtStart, courtStart + COURT_POOL)
   /** Session 13: the Rift creature pool (Guardian last). */
   private val riftPool: List<Enemy> get() = enemies.subList(riftStart, riftStart + RIFT_POOL)
   val riftGuardian: Enemy get() = enemies[riftStart + RIFT_POOL]
@@ -334,10 +356,18 @@ class GameEngine(
   private val trodden = mutableSetOf<ResetArea>()
 
   init {
+    // Session 39: the side cellars' creatures stand two levels above their region ("Pit-style" side rooms).
+    for (e in enemies) if (!e.pooled && world.zoneAt(e.home).isCellar) {
+      e.levelBonus = Cellar.LEVEL_BONUS
+      e.hp = e.maxHp
+    }
     restockShop()
     redressZones()
     rollChampions(enemies)
   }
+
+  /** Session 39: rolls whether [c] is laid out as a Trial Gauntlet ([Traps.TRIAL_CHANCE]) on its own stream. */
+  private fun rollTrial(c: Cellar) = world.setTrial(c, trialRandom.nextFloat() < trialChance)
 
   /** Re-rolls every wild zone's dressing and moves the elite camps to their new sites. */
   private fun redressZones() {
@@ -345,6 +375,7 @@ class GameEngine(
     trodden.clear()
     for (e in enemies) if (rehome(e)) e.reset()
     Wanderers.BY_ZONE.keys.forEach { rollWanderer(it) }
+    world.cellars.forEach { rollTrial(it) }
   }
 
   /** Session 27: gives [e] its home under the current layout; false for creatures of the pools (they have none). */
@@ -585,6 +616,7 @@ class GameEngine(
     updateSmokes(dt)
     updateVenom(dt)
     updateHazards(dt)
+    updateTraps(dt)
     updateSlag(dt)
     updateBossMechanics(dt)
     pickUpCurrency(dt)
@@ -606,7 +638,8 @@ class GameEngine(
   fun heroMoveSpeed(): Float {
     val haste = (if (hasteTimer > 0f) Keystone.SCAVENGER_HASTE_PCT else 0) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT) + windHaste()
     val chill = if (chillTimer > 0f) MonsterMod.CHILL_SLOW else 1f
-    return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill
+    val spikes = if (trapSlowTimer > 0f) Traps.SPIKE_SLOW else 1f
+    return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill * spikes
   }
 
   /** [amount] while the hero carries [kind]'s blessing, else 0. */
@@ -1526,7 +1559,7 @@ class GameEngine(
       return false
     }
     Waystone.travelBlocker(hero, to)?.let { events += GameEvent.Toast(it); return false }
-    teleport(world.waystoneArrival(to))
+    teleport(world.waystoneArrival(to), SoundCue.WAYSTONE)
     return true
   }
 
@@ -1538,7 +1571,7 @@ class GameEngine(
       val w = n.waystone ?: continue
       if (w !in hero.waystones && n.pos.dist(pos) < ATTUNE_RADIUS) {
         setHero(hero.attune(w))
-        cue(SoundCue.SHRINE)
+        cue(SoundCue.WAYSTONE)
         float("Waystone attuned!", n.pos + Vec2(0f, -1.6f), FloatKind.INFO, 1.4f)
         events += GameEvent.WaystoneAttuned(w)
       }
@@ -1581,7 +1614,7 @@ class GameEngine(
     val b = bossOf(l)
     if (b.alive) b.reset()
     if (l == Lair.ROOT_DEN) dismissMinions(EnemyType.BRIAR_RAT)
-    if (l == Lair.INQUISITORS_COURT) dismissMinions(EnemyType.VANE_SHADOW)
+    if (l == Lair.INQUISITORS_COURT) dismissVaneSummons()
     hazards.clear()
   }
 
@@ -1621,6 +1654,43 @@ class GameEngine(
       EnemyType.INQUISITOR_VANE -> updateVane(rg, dt)
       else -> Unit
     }
+  }
+
+  // =====================================================================================
+  // Session 39: timed floor traps (the Causeway and Court gauntlets, Trial Gauntlet cellars)
+  // =====================================================================================
+
+  /**
+   * A spike grate that is up strikes a hero standing on it once per beat (dashes, leaps and blinks pass over it: the strike is
+   * dodged and leaves no slow); a fire jet burns everyone in its lane every [Traps.FIRE_TICK] s. Traps hurt only the hero.
+   */
+  private fun updateTraps(dt: Float) {
+    trapSlowTimer = (trapSlowTimer - dt).coerceAtLeast(0f)
+    fireTick -= dt
+    if (heroDead) return
+    var burned = false
+    world.traps.forEachIndexed { i, t ->
+      if (heroDead || t.phaseAt(time) != TrapPhase.ACTIVE || !t.covers(pos, HERO_RADIUS)) return@forEachIndexed
+      when (t.kind) {
+        TrapKind.SPIKES -> {
+          val beat = t.beatIndex(time)
+          if (trapStruck[i] == beat) return@forEachIndexed
+          trapStruck[i] = beat
+          val dodged = invulnTimer > 0f
+          effects += Fx(FxKind.SMASH, pos, 0f, 0.8f, 0.3f)
+          hurtHero(Traps.hit(TrapKind.SPIKES, t.level), null, t.level)
+          if (!dodged && !heroDead) {
+            trapSlowTimer = Traps.SPIKE_SLOW_SECONDS
+            float("Spiked!", pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
+          }
+        }
+        TrapKind.FIRE_JET -> if (fireTick <= 0f) {
+          burned = true
+          hurtHero(Traps.hit(TrapKind.FIRE_JET, t.level), null, t.level)
+        }
+      }
+    }
+    if (burned) fireTick = Traps.FIRE_TICK
   }
 
   /** Foreman Ironwhisker's Scrap-Vortex rings in play. */
@@ -1703,21 +1773,186 @@ class GameEngine(
   }
 
   /**
-   * Session 13: High Inquisitor Vane's Shadow-Step and Shadow Clones. Every [STEP_MIN]–[STEP_MAX] s he vanishes
-   * in violet smoke and, after a [STEP_VEIL] s arrival telegraph, reappears elsewhere in his arena (or Rift); as he
-   * crosses 65% and 35% health, two translucent Shadow Clones step out of him and pelt the hero with weaker shadow bolts.
+   * Session 39: High Inquisitor Vane's phase. 1 while his Blight-Shield Ward holds or he is above [VANE_PHASE_2] of his health;
+   * 2 down to [VANE_PHASE_3]; then 3. (A Rift Guardian Vane never has the ward.)
+   */
+  fun vanePhase(v: Enemy = inquisitor): Int {
+    val f = v.hp / v.maxHp
+    return when {
+      v.wardUp || f > VANE_PHASE_2 -> 1
+      f > VANE_PHASE_3 -> 2
+      else -> 3
+    }
+  }
+
+  /**
+   * Session 39: High Inquisitor Vane, three phases in his Court.
+   *  1. (100–65%) Three Inquisitor Acolytes channel a Blight-Shield Ward on him: half damage, and he cannot be driven below 65% while it
+   *     holds. Slay the Acolytes and it shatters, stunning him for [WARD_STUN] s: the punish window.
+   *  2. (65–30%) Sanctified Judgment Circles glow on the floor for [CIRCLE_FUSE] s and erupt, while Void-Lantern Waves ([VoidWave])
+   *     sweep the Court: keep moving between the safe pockets.
+   *  3. (<30%) He runs [VANE_HASTE]× faster and presses in (no more Shadow-Steps), while two stationary Mirror Projections on opposite
+   *     sides of the Court lob slow, dodgeable criss-crossing bolts.
+   * Shadow-Steps (Session 13) come every [STEP_MIN]–[STEP_MAX] s in Phases 1–2. A Rift Guardian Vane is streamlined for tight Rift
+   * rooms: Shadow-Steps and Judgment Circles throughout, and his Twin Mirrors below [RIFT_MIRRORS_AT]; no Acolytes, no ward, no waves.
    */
   private fun updateVane(v: Enemy, dt: Float) {
-    val frac = v.hp / v.maxHp
-    for (t in CLONE_THRESHOLDS) {
-      if (frac < t / 100f && v.thresholdsCrossed.add(t)) summonClones(v, CLONES_PER_THRESHOLD)
-    }
+    val court = !v.riftGuardian
+    if (court && !v.acolytesCalled) callAcolytes(v)
+    if (v.wardUp && liveAcolytes().isEmpty()) shatterWard(v)
+    val phase = vanePhase(v)
+    if (phase != v.phaseSeen) enterVanePhase(v, phase, court)
+    if (!court && !v.mirrorsCalled && v.hp / v.maxHp < RIFT_MIRRORS_AT) summonMirrors(v)
+    v.hasteMul = if (court && phase == 3) VANE_HASTE else 1f
     if (v.stepTimer.isNaN()) v.stepTimer = nextStepDelay()
     if (v.veiled || v.stunTimer > 0f) return
+    val every = when {
+      !court -> RIFT_CIRCLE_INTERVAL
+      phase == 2 -> CIRCLE_INTERVAL
+      phase == 3 -> CIRCLE_INTERVAL_3
+      else -> 0f
+    }
+    if (every > 0f) {
+      v.circleTimer -= dt
+      if (v.circleTimer <= 0f) {
+        v.circleTimer = every
+        castJudgmentCircles(v, if (court) CIRCLES else RIFT_CIRCLES)
+      }
+    }
+    if (court && phase == 2) {
+      v.waveTimer -= dt
+      if (v.waveTimer <= 0f && hazards.none { it.kind == HazardKind.VOID_WAVE }) {
+        v.waveTimer = WAVE_INTERVAL
+        castVoidWave(v)
+      }
+    }
+    // Phase 3: no more vanishing. He presses in.
+    if (court && phase == 3) return
     v.stepTimer -= dt
     if (v.stepTimer > 0f || v.state != AiState.CHASE) return
     v.stepTimer = nextStepDelay()
     shadowStep(v)
+  }
+
+  private fun enterVanePhase(v: Enemy, phase: Int, court: Boolean) {
+    v.phaseSeen = phase
+    when (phase) {
+      1 -> v.circleTimer = if (court) 0f else RIFT_FIRST_CIRCLES
+      2 -> {
+        v.circleTimer = 1.2f
+        v.waveTimer = FIRST_WAVE
+        if (court) {
+          float("Sanctified Judgment! Keep moving!", v.pos + Vec2(0f, -2.6f), FloatKind.INFO, 1.8f)
+          events += GameEvent.Toast("Vane calls down Sanctified Judgment. Move between the safe pockets!")
+        }
+      }
+      3 -> if (court) {
+        v.circleTimer = 2.5f
+        summonMirrors(v)
+        float("Vane quickens!", v.pos + Vec2(0f, -2.6f), FloatKind.INFO, 1.6f)
+        events += GameEvent.Toast("Two Mirror Projections rise at the Court's edges, and Vane presses in. Mind the crossing bolts!")
+      }
+    }
+  }
+
+  /** Session 39: the three Acolytes take their places about the Court and raise Vane's Blight-Shield Ward (internal for tests). */
+  internal fun callAcolytes(v: Enemy) {
+    v.acolytesCalled = true
+    v.wardUp = true
+    val l = world.lair(Lair.INQUISITORS_COURT)
+    courtPool.take(ACOLYTES).forEachIndexed { i, a ->
+      val at = ACOLYTE_SPOTS[i]
+      a.home = world.resolve(Vec2(l.originX + at.x, at.y), a.type.radius)
+      a.reset()
+      a.riftLevel = 0
+      a.hp = a.maxHp
+      a.state = AiState.CHASE
+      a.attackTimer = 1.4f + i * 0.8f
+      effects += Fx(FxKind.SHADOW_STEP, a.pos, 0f, 1.2f, 0.6f)
+    }
+    float("Blight-Shield Ward!", v.pos + Vec2(0f, -2.6f), FloatKind.INFO, 1.8f)
+    events += GameEvent.Toast("Three Inquisitor Acolytes shield Vane. Slay them to break his ward!")
+  }
+
+  /** Session 39: the last Acolyte falls: the ward shatters and Vane reels for [WARD_STUN] s. */
+  private fun shatterWard(v: Enemy) {
+    v.wardUp = false
+    stun(v, WARD_STUN)
+    effects += Fx(FxKind.JUDGEMENT, v.pos, 0f, 2.4f, 0.6f)
+    cue(SoundCue.SPLINTER)
+    float("Ward shattered!", v.pos + Vec2(0f, -2.6f), FloatKind.CALLOUT, 1.4f)
+    events += GameEvent.Toast("The Blight-Shield shatters! Vane is stunned. Strike now!")
+  }
+
+  /** Session 39: [count] Sanctified Judgment Circles: the first under the hero, the rest about them on open floor (internal for tests). */
+  internal fun castJudgmentCircles(v: Enemy, count: Int): List<Hazard> {
+    val dmg = CombatEngine.bossSlamHit(AttackKind.JUDGEMENT, v.level) * CIRCLE_SHARE
+    val area = world.zoneAt(v.pos)
+    val spots = mutableListOf(pos)
+    var tries = 0
+    while (spots.size < count && tries++ < 40) {
+      val p = pos + Vec2.fromAngle(trialRandom.nextFloat() * 2f * PI.toFloat(), 2.4f + trialRandom.nextFloat() * 4.6f)
+      // Open floor the hero can see (never behind a hedge), and in the Court only inside the sealed arena.
+      val inPlace = if (v.riftGuardian) world.zoneAt(p) == area else world.lair(Lair.INQUISITORS_COURT).inArena(p)
+      if (!world.isSolidAt(p) && inPlace && world.lineOfSight(pos, p) && spots.none { it.dist(p) < CIRCLE_RADIUS * 1.5f }) spots += p
+    }
+    v.sinceAction = 0f
+    return spots.map { Hazard(HazardKind.JUDGMENT_CIRCLE, it, CIRCLE_RADIUS, CIRCLE_FUSE + CIRCLE_AFTER, dmg, v.level) }.also { hazards += it }
+  }
+
+  /** Session 39: a Void-Lantern Wave across the Court's arena (internal for tests). */
+  internal fun castVoidWave(v: Enemy): Hazard {
+    val l = world.lair(Lair.INQUISITORS_COURT)
+    val box = Area(l.originX + 12f, 11f, l.originX + LairLayout.LAIR_W - 1f, 29f)
+    val sweep = VoidWave.roll(box, trialRandom)
+    val center = Vec2((box.left + box.right) / 2f, (box.top + box.bottom) / 2f)
+    val wave = Hazard(HazardKind.VOID_WAVE, center, 0f, sweep.life, CombatEngine.bossSlamHit(AttackKind.JUDGEMENT, v.level) * VoidWave.SHARE, v.level, sweep = sweep)
+    hazards += wave
+    float("Void-Lantern Wave! Find a gap!", v.pos + Vec2(0f, -2.6f), FloatKind.INFO, 1.6f)
+    return wave
+  }
+
+  /**
+   * Session 39: Vane's two Mirror Projections, on opposite sides: by the Court's west and east walls, or (a Rift Guardian) on either
+   * side of the hero on open floor that Vane can walk to. Internal for tests; returns how many came.
+   */
+  internal fun summonMirrors(v: Enemy): Int {
+    v.mirrorsCalled = true
+    val l = world.lair(Lair.INQUISITORS_COURT)
+    val a = trialRandom.nextFloat() * PI.toFloat()
+    val mirrors = courtPool.drop(ACOLYTES)
+    mirrors.forEachIndexed { i, m ->
+      m.reset()
+      m.riftLevel = if (v.riftGuardian) v.level else 0
+      m.home = if (v.riftGuardian) mirrorSpot(v, a + i * PI.toFloat(), m.type.radius)
+      else world.resolve(Vec2(l.originX + MIRROR_SPOTS_X[i], 20f), m.type.radius)
+      m.pos = m.home
+      m.hp = m.maxHp
+      m.state = AiState.CHASE
+      m.attackTimer = 1.2f + i * MIRROR_STAGGER
+      effects += Fx(FxKind.SHADOW_STEP, m.pos, 0f, 1.4f, 0.6f)
+    }
+    float("Mirror Projections!", v.pos + Vec2(0f, -2.4f), FloatKind.INFO, 1.6f)
+    return mirrors.size
+  }
+
+  /** A Rift Mirror's spot: [MIRROR_DISTANCE] from the hero toward [angle], on open floor both in their sight and walkable from Vane. */
+  private fun mirrorSpot(v: Enemy, angle: Float, radius: Float): Vec2 {
+    for (dist in floatArrayOf(MIRROR_DISTANCE, MIRROR_DISTANCE * 0.65f)) for (k in 0 until CLONE_ANGLES) {
+      val turn = (k + 1) / 2 * (if (k % 2 == 0) 1 else -1)
+      val aim = pos + Vec2.fromAngle(angle + turn * 2f * PI.toFloat() / CLONE_ANGLES, dist)
+      if (world.isSolidAt(aim)) continue
+      val p = world.resolve(aim, radius)
+      if (world.lineOfSight(p, pos) && world.walkable(v.pos, p)) return p
+    }
+    return cloneSpot(v, angle, radius)
+  }
+
+  /** Session 39: every summon of Vane's (Shadow Clones, Acolytes, Mirror Projections) vanishes. */
+  private fun dismissVaneSummons() {
+    dismissMinions(EnemyType.VANE_SHADOW)
+    dismissMinions(EnemyType.INQUISITOR_ACOLYTE)
+    dismissMinions(EnemyType.VANE_MIRROR)
   }
 
   internal fun nextStepDelay(): Float = STEP_MIN + bossRandom.nextFloat() * (STEP_MAX - STEP_MIN)
@@ -1904,7 +2139,7 @@ class GameEngine(
   }
   private var slagTick = 0f
 
-  private fun chestLevel(z: Zone): Int = if (huntRegionOf(z) == HuntRegion.BRIAR_HOLLOW) 4 else (z.levels.first + z.levels.last) / 2
+  private fun chestLevel(z: Zone): Int = if (huntRegionOf(z) == HuntRegion.BRIAR_HOLLOW && !z.isCellar) 4 else (z.levels.first + z.levels.last) / 2
 
   private fun openChest(npc: Npc) {
     if (!openedChests.add(npc.id)) return
@@ -1916,14 +2151,41 @@ class GameEngine(
     dropUnmaking(OrbCrafting.UNMAKING_CHEST, at + Vec2(-0.2f, 0.7f))
     // Session 29: a cellar's chest, with champions standing over it, is never without gear.
     if (random.nextFloat() < 0.5f || world.cellars.any { it.zone == z }) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
+    world.cellars.firstOrNull { it.zone == z }?.let { dropCellarHoard(it, lvl, at) }
     effects += Fx(FxKind.HEAL, npc.pos, 0f, 1.0f, 0.5f)
     float("Treasure!", npc.pos + Vec2(0f, -1.2f), FloatKind.GOLD, 1.2f)
+  }
+
+  /**
+   * Session 39: the rest of a side cellar's back-vault hoard: a Rare+ piece (with the cellar's +25% magic find), 1–2 more orbs and Forge
+   * Shards; a Trial Gauntlet cellar's vault holds a second Rare+ and one orb more.
+   */
+  private fun dropCellarHoard(c: Cellar, lvl: Int, at: Vec2) {
+    val mf = magicFind() + CELLAR_MAGIC_FIND
+    dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.RARE, magicFind = mf), at + Vec2(-0.8f, 0.7f))
+    val trial = world.isTrial(c)
+    repeat(1 + random.nextInt(2) + (if (trial) 1 else 0)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-1.2f + i * 0.8f, 1.4f)) }
+    dropShards(2 + lvl / 3 + random.nextInt(4), at + Vec2(1.2f, 1.2f))
+    if (trial) {
+      dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.RARE, magicFind = mf + 15), at + Vec2(1.0f, -0.3f))
+      float("Trial Hoard!", at + Vec2(0f, -1.6f), FloatKind.GOLD, 1.6f)
+    }
+  }
+
+  /**
+   * Session 39: how a normal creature's gear, orb and Set odds are scaled: ×[CELLAR_DROP_SCALE] in a side cellar, ×[MAIN_PATH_DROP_SCALE]
+   * for the common creatures everywhere else outside the Rifts. Champions' own odds and bosses are not trimmed.
+   */
+  fun dropScale(e: Enemy): Float = when {
+    e.inCellar -> CELLAR_DROP_SCALE
+    e.rift || e.isChampion || e.type.isBoss -> 1f
+    else -> MAIN_PATH_DROP_SCALE
   }
 
   /** Tests: set the hero down at [at] (pushed clear of walls), as a warp would. */
   internal fun placeHero(at: Vec2) = teleport(at)
 
-  private fun teleport(to: Vec2) {
+  private fun teleport(to: Vec2, sound: SoundCue = SoundCue.PORTAL) {
     val fromLair = world.lairAt(pos)
     val fromRift = zone == Zone.SHATTERED_RIFT && world.zoneAt(to) != Zone.SHATTERED_RIFT
     pos = world.resolve(to, HERO_RADIUS)
@@ -1939,7 +2201,7 @@ class GameEngine(
     smokes.clear()
     hazards.clear()
     effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
-    cue(SoundCue.PORTAL)
+    cue(sound)
     val z = world.zoneAt(pos)
     if (z != zone) enterZone(z)
   }
@@ -2139,7 +2401,7 @@ class GameEngine(
     val ilvl = r.plan.itemLevel
     if (e.riftGuardian) {
       r.guardianSlain = true
-      dismissMinions(EnemyType.VANE_SHADOW)
+      dismissVaneSummons()
       dropGuardianLoot(e, r, mf)
       setHero(Rifts.complete(hero, r.plan.tier, r.plan.empowered))
       world.setRiftExits(r.layout.entrance + Vec2(-1.8f, 0f), portalSpot(e.pos))
@@ -2158,6 +2420,7 @@ class GameEngine(
         dropUnmaking(OrbCrafting.UNMAKING_RARE, e.pos + Vec2(0f, -0.9f))
         dropItem(loot.rollBase(itemLvl + 1), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(loot.roll(itemLevel = itemLvl + 1, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
+        if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < RIFT_BASE_NAMED_CHANCE) dropRiftBase(e.pos + Vec2(0f, 1.0f))
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.MAGIC -> {
@@ -2221,6 +2484,17 @@ class GameEngine(
     dropUnmaking(OrbCrafting.UNMAKING_GUARDIAN + (if (emp) EMPOWER_ORB_BONUS else 0f), at + Vec2(-1.5f, 1.0f))
     dropGold(e.level * 14 + random.nextInt(e.level * 8), at + Vec2(0f, 1.0f))
     dropShards(masteryScaled(6 + r.plan.tier * 2 + random.nextInt(6), qty), at + Vec2(0.5f, -0.4f))
+    // Session 39: from Tier 5, a chance at one of the three Rift Bases (rolled on its own stream, after everything else).
+    if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < riftBaseChance(r.plan)) dropRiftBase(at + Vec2(1.9f, 1.7f))
+  }
+
+  /** Session 39: a Rift Base on the ground, announced like a Wanderer's trophy. */
+  private fun dropRiftBase(at: Vec2) {
+    val item = loot.rollRiftBase()
+    dropItem(item, at)
+    float("RIFT BASE!", at + Vec2(0f, -1.7f), FloatKind.INFO, 2f)
+    events += GameEvent.Starlight("✦ Rift Base! ${item.baseName}", rift = true)
+    cue(SoundCue.LOOT)
   }
 
   /**
@@ -2248,7 +2522,7 @@ class GameEngine(
       e.promote(MonsterRank.NORMAL)
       dormant(e)
     }
-    dismissMinions(EnemyType.VANE_SHADOW)
+    dismissVaneSummons()
     val box = world.riftBox
     drops.removeAll { it.pos.x >= box.left }
     hazards.removeAll { it.pos.x >= box.left }
@@ -2317,6 +2591,7 @@ class GameEngine(
     Lair.entries.filter { resetAreaOf(it.zone) == area }.forEach { resetLair(it); world.setTownPortal(it, false) }
     // Session 29: its cellar is stocked again and its mini-event lies in wait again.
     world.cellars.filter { resetAreaOf(it.zone) == area }.forEach { c ->
+      rollTrial(c)
       openedChests.removeAll { world.zoneAt(world.chests[it]) == c.zone }
       world.breakables.forEach { if (it.zone == c.zone) it.broken = false }
     }
@@ -2698,8 +2973,10 @@ class GameEngine(
   /** The hero's [hit] on [e], after Level-Gap scaling and the creature's armour. */
   fun damageEnemy(e: Enemy, hit: Hit, lifeOnHit: Boolean, venom: Boolean = false) {
     if (!e.alive || e.veiled) return
-    val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour)
+    // Session 39: Vane's Blight-Shield Ward halves every hit and holds him at 65% until the Acolytes fall.
+    val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour) * (if (e.wardUp) WARD_DAMAGE_TAKEN else 1f)
     e.hp -= amount
+    if (e.wardUp) e.hp = e.hp.coerceAtLeast(e.maxHp * VANE_PHASE_2)
     e.hitFlash = 0.12f
     if (!venom) {
       e.impactAt = time
@@ -2731,7 +3008,8 @@ class GameEngine(
    * XP for slaying [e]: its rank-scaled XP, trimmed for the first region's creatures (Session 10, [CombatEngine.xpScale]) and, since
    * Session 30's extra packs, for every common creature of the four wild regions ([CombatEngine.WILD_PACK_XP]).
    */
-  fun killXp(e: Enemy): Int = (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) 1f else packXp(e.type))).roundToInt().coerceAtLeast(1)
+  fun killXp(e: Enemy): Int =
+    (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) 1f else packXp(e.type)) * (if (e.inCellar) CELLAR_XP else 1f)).roundToInt().coerceAtLeast(1)
 
   /** Magic find: the Swift Scavenger keystone, a Shrine of Fortune, a Rift's modifiers and (Session 35) the Wanderers' trophies. */
   internal fun magicFind(): Int =
@@ -2747,7 +3025,7 @@ class GameEngine(
     e.state = AiState.DEAD
     e.pendingAttack = null
     e.respawnTimer = respawnDelay(e)
-    if (e.type == EnemyType.INQUISITOR_VANE) dismissMinions(EnemyType.VANE_SHADOW)
+    if (e.type == EnemyType.INQUISITOR_VANE) dismissVaneSummons()
     effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, e.type.radius * 2f, 0.5f)
     val xp = killXp(e)
     // Below the damage numbers and their shouts, so the last blow and its reward never print over each other.
@@ -2804,7 +3082,8 @@ class GameEngine(
     }
     setHero(next)
     gainXp(xp)
-    val mf = magicFind()
+    // Session 39: a side cellar's spoils come with +25% magic find.
+    val mf = magicFind() + (if (e.inCellar) CELLAR_MAGIC_FIND else 0)
     dropQuestTokens(e)
 
     when {
@@ -2838,7 +3117,11 @@ class GameEngine(
       }
       else -> {
         dropChampionLoot(e, mf)
-        if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE) dropItem(loot.roll(itemLevel = maxOf(lootLevel(e.type, random), huntItemLevel(e)), magicFind = mf), e.pos)
+        // Session 39: gear and orbs come less often on the main roads and twice as often in the side cellars ([dropScale]).
+        val scale = dropScale(e)
+        if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * scale) {
+          dropItem(loot.roll(itemLevel = maxOf(lootLevel(e.type, random) + e.levelBonus, huntItemLevel(e)).coerceAtMost(MAX_LOOT_LEVEL), magicFind = mf), e.pos)
+        }
         val deep = e.type.zone != Zone.BRIAR_HOLLOW
         if (random.nextFloat() < 0.5f) {
           val gold = if (deep) e.level + random.nextInt(e.level * 2) else 2 + random.nextInt(8)
@@ -2847,9 +3130,9 @@ class GameEngine(
         if (deep && random.nextFloat() < CRYPT_SHARD_CHANCE) {
           dropShards(1 + e.level / 6 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
         }
-        val orbChance = (if (deep) CRYPT_ORB_CHANCE else ORB_CHANCE) * OrbCrafting.ORB_DROP_SCALE
+        val orbChance = (if (deep) CRYPT_ORB_CHANCE else ORB_CHANCE) * OrbCrafting.ORB_DROP_SCALE * scale
         if (!e.isChampion && random.nextFloat() < orbChance) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.3f, -0.4f))
-        if (!e.isChampion && random.nextFloat() < SET_CHANCE) dropItem(loot.rollSetItem(lootLevel(e.type, random)), e.pos + Vec2(-0.3f, -0.4f))
+        if (!e.isChampion && random.nextFloat() < SET_CHANCE * scale) dropItem(loot.rollSetItem(lootLevel(e.type, random) + e.levelBonus), e.pos + Vec2(-0.3f, -0.4f))
       }
     }
   }
@@ -2901,13 +3184,15 @@ class GameEngine(
    */
   private fun dropChampionLoot(e: Enemy, mf: Int) {
     if (!e.isChampion) return
-    val lvl = lootLevel(e.type, random)
+    // Session 39: a cellar champion drops at its own (+2) level, with twice the odds.
+    val lvl = (lootLevel(e.type, random) + e.levelBonus).coerceAtMost(MAX_LOOT_LEVEL)
+    val more = if (e.inCellar) CELLAR_DROP_SCALE else 1f
     when (e.rank) {
       MonsterRank.MAGIC -> {
-        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * more) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.5f, -0.3f))
         dropUnmaking(OrbCrafting.UNMAKING_MAGIC, e.pos + Vec2(0f, -0.9f))
-        if (random.nextFloat() < MAGIC_BASE_CHANCE) dropItem(loot.rollBase(lvl + 1), e.pos + Vec2(-0.5f, -0.3f))
-        if (random.nextFloat() < MAGIC_SET_CHANCE) dropItem(loot.rollSetItem(lvl + 1), e.pos + Vec2(0f, -0.7f))
+        if (random.nextFloat() < MAGIC_BASE_CHANCE * more) dropItem(loot.rollBase(lvl + 1), e.pos + Vec2(-0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_SET_CHANCE * more) dropItem(loot.rollSetItem(lvl + 1), e.pos + Vec2(0f, -0.7f))
       }
       MonsterRank.RARE -> {
         repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, -0.5f)) }
@@ -2915,7 +3200,7 @@ class GameEngine(
         dropUnmaking(OrbCrafting.UNMAKING_RARE, e.pos + Vec2(0f, -0.9f))
         dropItem(loot.rollBase(lvl + 2), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(loot.roll(itemLevel = lvl + 2, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
-        if (random.nextFloat() < RARE_SET_CHANCE) dropItem(loot.rollSetItem(lvl + 2), e.pos + Vec2(0f, 0.9f))
+        if (random.nextFloat() < RARE_SET_CHANCE * more) dropItem(loot.rollSetItem(lvl + 2), e.pos + Vec2(0f, 0.9f))
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.NORMAL -> Unit
@@ -3137,7 +3422,7 @@ class GameEngine(
     }
     val slow = if (e.slowTimer > 0f) e.slowFactor else 1f
     e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
-    val speed = e.type.speed * slow * (if (e.enraged) 1.2f else 1f) * e.speedMultiplier
+    val speed = e.type.speed * slow * (if (e.enraged) 1.2f else 1f) * e.speedMultiplier * e.hasteMul
     val toHero = pos - e.pos
     val dist = toHero.length
     val leash = leashOf(e)
@@ -3287,6 +3572,20 @@ class GameEngine(
             hurtHero(h.damage, foreman.takeIf { it.alive }, h.level)
           }
         }
+        // Session 39: Vane's Sanctified Judgment Circles erupt once their glow runs out; his Void-Lantern Wave strikes whoever it passes.
+        HazardKind.JUDGMENT_CIRCLE -> if (h.tick == 0f && h.age >= CIRCLE_FUSE) {
+          h.tick = 1f
+          effects += Fx(FxKind.JUDGEMENT, h.pos, 0f, h.radius, 0.5f)
+          if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
+        }
+        HazardKind.VOID_WAVE -> if (h.tick == 0f && !heroDead) {
+          val sweep = h.sweep
+          if (sweep != null && VoidWave.sweeps(sweep, h.age - dt, h.age, pos, HERO_RADIUS)) {
+            h.tick = 1f
+            effects += Fx(FxKind.SHADOW_SLAM, pos, 0f, 0.9f, 0.4f)
+            hurtHero(h.damage, null, h.level)
+          }
+        }
         HazardKind.ARCANE_ORB -> {
           if (!heroDead) h.pos = h.pos + (pos - h.pos).normalized() * (Champions.ORB_SPEED * dt)
           h.tick -= dt
@@ -3300,7 +3599,7 @@ class GameEngine(
     hazards.removeAll { it.timeLeft <= 0f }
   }
 
-  private fun basicAttack(t: EnemyType): AttackKind = if (t == EnemyType.VANE_SHADOW) AttackKind.WISP else when (val type = t.art) {
+  private fun basicAttack(t: EnemyType): AttackKind = if (t == EnemyType.VANE_SHADOW || t == EnemyType.VANE_MIRROR) AttackKind.WISP else when (val type = t.art) {
     EnemyType.BRIAR_TOAD -> AttackKind.SPIT
     EnemyType.BRIAR_BOAR -> AttackKind.GORE
     EnemyType.ABBEY_RAT_KNIGHT -> AttackKind.SLASH
@@ -3344,12 +3643,20 @@ class GameEngine(
       AttackKind.BITE, AttackKind.SLASH -> if (e.pos.dist(pos) <= e.type.attackRange + HERO_RADIUS + 0.35f) hurtHero(dmg, e)
       AttackKind.SPIT, AttackKind.WISP -> {
         val dir = (pos - e.pos).normalized()
-        val speed = if (kind == AttackKind.WISP) WISP_SPEED else SPIT_SPEED
-        val shadow = e.type == EnemyType.VANE_SHADOW
-        projectiles += Projectile(
-          e.pos + dir * 0.5f, dir * speed, 9f, 0.25f, dmg, fromHero = false, source = e,
-          kind = if (shadow) ProjectileKind.SHADOW else ProjectileKind.NORMAL,
-        )
+        if (e.type == EnemyType.VANE_MIRROR) {
+          // Session 39: a Mirror Projection's fan of three slow shadow bolts, crossing its twin's from the far side of the Court.
+          for (k in -1..1) {
+            val d = Vec2.fromAngle(dir.angle + k * MIRROR_SPREAD)
+            projectiles += Projectile(e.pos + d * 0.7f, d * MIRROR_BOLT_SPEED, MIRROR_BOLT_RANGE, 0.32f, dmg, fromHero = false, source = e, kind = ProjectileKind.SHADOW)
+          }
+        } else {
+          val speed = if (kind == AttackKind.WISP) WISP_SPEED else SPIT_SPEED
+          val shadow = e.type == EnemyType.VANE_SHADOW || e.type == EnemyType.INQUISITOR_ACOLYTE
+          projectiles += Projectile(
+            e.pos + dir * 0.5f, dir * speed, if (e.type == EnemyType.INQUISITOR_ACOLYTE) 13f else 9f, 0.25f, dmg, fromHero = false, source = e,
+            kind = if (shadow) ProjectileKind.SHADOW else ProjectileKind.NORMAL,
+          )
+        }
       }
       AttackKind.GORE -> if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.BOAR_GORE_RADIUS, 2.2f, HERO_RADIUS)) hurtHero(dmg, e)
       AttackKind.STONE_SWIPE -> {
@@ -3426,16 +3733,21 @@ class GameEngine(
       val min = a.type.radius + b.type.radius
       val len = d.length
       if (len in 1e-4f..min) {
-        val push = d.normalized() * ((min - len) / 2f)
-        a.pos = world.resolve(a.pos - push, a.type.radius)
-        b.pos = world.resolve(b.pos + push, b.type.radius)
+        // Session 39: rooted bodies (Vane's Acolytes and Mirrors) are never shoved; whoever bumps them takes the whole step.
+        val aFixed = a.type.speed <= 0f
+        val bFixed = b.type.speed <= 0f
+        if (aFixed && bFixed) continue
+        val share = if (aFixed || bFixed) 1f else 0.5f
+        val push = d.normalized() * ((min - len) * share)
+        if (!aFixed) a.pos = world.resolve(a.pos - push, a.type.radius)
+        if (!bFixed) b.pos = world.resolve(b.pos + push, b.type.radius)
       }
     }
     // Enemies don't stand inside the hero either: they stop at the hero's body (the hero never shoves them, see moveHero).
     for (e in live) {
       val d = e.pos - pos
       val min = e.type.radius + HERO_RADIUS
-      if (d.length in 1e-4f..min && e.state != AiState.LUNGING) e.pos = world.resolve(pos + d.normalized() * min, e.type.radius)
+      if (d.length in 1e-4f..min && e.state != AiState.LUNGING && e.type.speed > 0f) e.pos = world.resolve(pos + d.normalized() * min, e.type.radius)
     }
   }
 
@@ -3677,12 +3989,48 @@ class GameEngine(
     const val STEP_MIN = 7f
     const val STEP_MAX = 10f
     const val STEP_VEIL = 0.5f
-    /** Vane's Shadow Clones: two at each of these HP thresholds (%), from a pool of [VANE_CLONE_POOL]. */
-    val CLONE_THRESHOLDS = listOf(65, 35)
-    const val CLONES_PER_THRESHOLD = 2
+    /** Vane's Shadow Clones (Session 13): a pool of [VANE_CLONE_POOL]. Session 39 retired them from his fight for the Acolytes and Mirrors. */
     const val VANE_CLONE_POOL = 4
     const val CLONE_DISTANCE = 2.2f
     const val CLONE_ANGLES = 12
+
+    // ---- Session 39: Vane's three phases ----
+    /** His HP shares (of Max) where Phase 2 and Phase 3 begin. */
+    const val VANE_PHASE_2 = 0.65f
+    const val VANE_PHASE_3 = 0.30f
+    /** The Blight-Shield Ward: hits on him are ×this; breaking it stuns him this long. */
+    const val WARD_DAMAGE_TAKEN = 0.5f
+    const val WARD_STUN = 2.5f
+    /** Acolytes in the pool, then Mirror Projections. */
+    const val ACOLYTES = 3
+    const val COURT_POOL = ACOLYTES + 2
+    /** Where the Acolytes stand, lair-local (the Court's arena is x 12–27, y 11–29). */
+    val ACOLYTE_SPOTS = listOf(Vec2(14.6f, 13.4f), Vec2(25.0f, 13.4f), Vec2(19.6f, 27.0f))
+    /** The Mirror Projections by the Court's west and east walls (lair-local x, at y 20). */
+    val MIRROR_SPOTS_X = listOf(13.4f, 26.0f)
+    const val MIRROR_STAGGER = 1.3f
+    const val MIRROR_BOLT_SPEED = 3.6f
+    const val MIRROR_BOLT_RANGE = 24f
+    val MIRROR_SPREAD = (PI / 14).toFloat()
+    const val MIRROR_DISTANCE = 5f
+    /** Phase 3 haste. */
+    const val VANE_HASTE = 1.35f
+    /** Sanctified Judgment Circles: how many, how big, the warning glow, how long the burst lingers, and their hit (× his Judgement). */
+    const val CIRCLES = 4
+    const val CIRCLE_RADIUS = 2.1f
+    const val CIRCLE_FUSE = 1.5f
+    const val CIRCLE_AFTER = 0.35f
+    const val CIRCLE_SHARE = 0.55f
+    const val CIRCLE_INTERVAL = 4.6f
+    const val CIRCLE_INTERVAL_3 = 6.5f
+    /** Void-Lantern Waves (Phase 2): the first comes this soon, then one every [WAVE_INTERVAL] s, never two at once. */
+    const val FIRST_WAVE = 3.5f
+    const val WAVE_INTERVAL = 7.5f
+    /** The Rift Guardian Vane: fewer circles, less often, his Twin Mirrors below this share of his health. */
+    const val RIFT_CIRCLES = 3
+    const val RIFT_CIRCLE_INTERVAL = 6f
+    const val RIFT_FIRST_CIRCLES = 3f
+    const val RIFT_MIRRORS_AT = 0.5f
     // ---- Session 38: Unique powers ([UniquePower]) ----
     /** Attacks Pierce: melee reach and arc, and a projectile's extra damage per foe passed through, up to this many foes. */
     const val PIERCE_SWING = 1.3f
@@ -3828,7 +4176,24 @@ class GameEngine(
       else -> (type.level - 1 + random.nextInt(4)).coerceAtMost(MAX_LOOT_LEVEL)
     }
 
-    /** The highest item level anything drops (the Hunts' and the Crown's iLvl 25). */
-    const val MAX_LOOT_LEVEL = 25
+    /** The highest item level anything drops (the Hunts' and the Crown's iLvl 25; Session 39: the Rifts' too). */
+    const val MAX_LOOT_LEVEL = LootGenerator.MAX_ITEM_LEVEL
+
+    // ---- Session 39: drop rates ----
+    /** Common creatures on the main roads (outside the side cellars and the Rifts) drop gear, orbs and Sets this much as often. */
+    const val MAIN_PATH_DROP_SCALE = 0.65f
+    /** A side cellar's creatures and champions: this much the odds, and this much extra magic find. */
+    const val CELLAR_DROP_SCALE = 2.0f
+    /**
+     * Session 39: a side cellar holds two champion packs at +2 levels (twice the bodies, each worth more), so its creatures give half XP:
+     * the cellar pays about what it did before in XP and far more in loot (`RegionLevelPacingTest` keeps a full clear within a level of v0.28).
+     */
+    const val CELLAR_XP = 0.5f
+    const val CELLAR_MAGIC_FIND = 25
+    /** Rift Bases: a Guardian's odds at Tier 5+ (more when Empowered), and a Rift Named Rare's. */
+    const val RIFT_BASE_GUARDIAN_CHANCE = 0.3f
+    const val RIFT_BASE_EMPOWERED_BONUS = 0.15f
+    const val RIFT_BASE_NAMED_CHANCE = 0.05f
+    fun riftBaseChance(plan: RiftPlan): Float = if (plan.tier < LootGenerator.RIFT_BASE_TIER) 0f else RIFT_BASE_GUARDIAN_CHANCE + (if (plan.empowered) RIFT_BASE_EMPOWERED_BONUS else 0f)
   }
 }

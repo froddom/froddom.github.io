@@ -297,19 +297,33 @@ object WildernessGen {
 class Cellar(val index: Int, val region: Zone, val zone: Zone, val area: Area) {
   private val x = area.left
   private val y = area.top
-  val exit = Vec2(x + 3.5f, y + 17.5f)
-  val arrival = Vec2(x + 5.8f, y + 17.5f)
-  /** Where the champion pack stands, and the chest it guards. */
-  val champions = Vec2(x + 20f, y + 16f)
-  val chest = Vec2(x + 20.5f, y + 5.2f)
-  val crates = listOf(Vec2(x + 16.6f, y + 6f), Vec2(x + 24.4f, y + 5f), Vec2(x + 24.4f, y + 6f), Vec2(x + 4f, y + 21.4f))
+  val exit = Vec2(x + 3.5f, y + 22f)
+  val arrival = Vec2(x + 5.8f, y + 22f)
+  /**
+   * Session 39 ("Pit-style" side rooms): where the first champion pack stands (the great hall), the second (the south alcove), the
+   * back vault's reward chest, and the passage to the vault that a Trial Gauntlet fills with traps ([Traps.cellarGauntlet]).
+   */
+  val champions = Vec2(x + 19f, y + 21f)
+  val champions2 = Vec2(x + 17f, y + 29.6f)
+  val chest = Vec2(x + 20f, y + 3.6f)
+  val gauntlet = Area(x + 17f, y + 7f, x + 22f, y + 15f)
+  val crates = listOf(Vec2(x + 14.6f, y + 3.2f), Vec2(x + 25.4f, y + 3.2f), Vec2(x + 25.4f, y + 5.6f), Vec2(x + 3.4f, y + 26.6f), Vec2(x + 13.8f, y + 32f))
+  /** Entry hall, link, great hall, south alcove, the gauntlet passage and the back vault: ~35% more floor than Session 29's 306 tiles. */
   val rooms: List<IntArray> = listOf(
-    intArrayOf(2, 13, 10, 23), intArrayOf(10, 16, 14, 20), intArrayOf(14, 11, 27, 22), intArrayOf(18, 8, 22, 11), intArrayOf(15, 3, 26, 8),
+    intArrayOf(2, 16, 8, 28), intArrayOf(8, 20, 12, 24), intArrayOf(12, 15, 26, 27), intArrayOf(13, 27, 21, 33),
+    intArrayOf(17, 7, 22, 15), intArrayOf(13, 2, 27, 7),
   ).map { r -> intArrayOf(r[0] + x.toInt(), r[1] + y.toInt(), r[2] + x.toInt(), r[3] + y.toInt()) }
+
+  /** Walkable tiles in all its rooms. */
+  val floorTiles: Int get() = rooms.sumOf { (it[2] - it[0]) * (it[3] - it[1]) }
 
   companion object {
     const val W = 30f
     const val H = 36f
+    /** Session 29's cellar floor, in tiles, for the Session 39 "35% larger" check. */
+    const val OLD_FLOOR_TILES = 306
+    /** Session 39: cellar creatures stand this many levels above their region. */
+    const val LEVEL_BONUS = 2
   }
 }
 

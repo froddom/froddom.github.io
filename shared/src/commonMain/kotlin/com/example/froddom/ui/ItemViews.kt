@@ -54,7 +54,8 @@ import com.example.froddom.ui.theme.Palette
 @Composable
 fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
   val rareBase = item?.isRareBase == true
-  val frame = if (rareBase) StarTeal else item?.let { Color(it.rarity.color) } ?: Color(0xFF6B5A40)
+  val riftBase = item?.isRiftBase == true
+  val frame = if (rareBase) StarTeal else if (riftBase) RiftViolet else item?.let { Color(it.rarity.color) } ?: Color(0xFF6B5A40)
   val shape = RoundedCornerShape(8.dp)
   Box(
     modifier.size(size).clip(shape).background(if (selected) Color(0xFF5A4020) else Color(0xFF2A1C10))
@@ -69,9 +70,9 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
         lineHeight = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
     }
-    if (rareBase) {
+    if (rareBase || riftBase) {
       Text(
-        "✦", Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 2.dp), color = StarTeal, fontSize = 10.sp, lineHeight = 11.sp,
+        "✦", Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 2.dp), color = frame, fontSize = 10.sp, lineHeight = 11.sp,
         fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
     }
@@ -139,6 +140,17 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
       Text(
         "Left only by the ${base.wanderer}", color = StarTeal, fontSize = 10.sp, lineHeight = 12.sp, fontStyle = FontStyle.Italic, maxLines = 1,
         softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
+    // Session 39: a Rift Base, tagged in Rift violet.
+    if (base != null && item.isRiftBase) {
+      Text(
+        "✦ RIFT BASE", Modifier.padding(vertical = 2.dp).clip(RoundedCornerShape(5.dp)).background(RiftViolet).padding(horizontal = 6.dp, vertical = 1.dp),
+        color = Color(0xFF1A0826), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+      )
+      Text(
+        "Found only in Shattered Crown Rifts · Tier ${LootGenerator.RIFT_BASE_TIER}+", color = RiftViolet, fontSize = 10.sp, lineHeight = 12.sp,
+        fontStyle = FontStyle.Italic, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
     if (base != null) {
