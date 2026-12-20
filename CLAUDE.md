@@ -109,6 +109,9 @@ Session 39 (`Session39Test`) warmed the hit thump and gave waystones a two-note 
 Blight-Shield Ward → Judgment Circles + Void-Lantern Waves → quickened Vane + Mirror Projections), added code-drawn **timed floor traps** (a mandatory
 gauntlet on the Causeway's east bridge and in Vane's antechamber, Trial Gauntlet cellars), made the side cellars bigger, deeper and richer, trimmed
 main-path drops, capped item levels at **iLvl 25** and added three Tier 5+ **Rift Bases**.
+Session 40 (`Session40Test`) gave the ground hazards hand-inked sprites (molten slag pools, ember grates under the fire jets, blight bog
+puddles, Vane's void rune circles), a compact name label over every plain creature whose health bar shows, and replaced the synthesized
+tunes with short, low-passed **foley** at a lower mix.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -122,7 +125,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 531 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 539 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -1112,6 +1115,28 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   (`seed * 151 + 19`). Violet `RiftViolet` pillar, "✦ RIFT BASE" plate and tile, tooltip "Found only in Shattered Crown Rifts · Tier 5+", violet pickup toast. The Loot
   Filter always shows them.
 - `window.froddom.state()` also gives `traps` (near the hero, with `phase`), `trials`, `vane` (phase, ward, acolytes, mirrors), `hazards` and `riftBase` on drops.
+
+## Session 40: hand-inked ground hazards, creature labels, grounded foley (`Session40Test`)
+- **Sprites**: `raw_sprites/hazard_pools.png` (2 × 2, `PROP_SHEETS["hazard_pools"]`, 160 px, quality 85) → `sprite_pool_molten` (`despill="rim"`, `fire=0.3`
+  for its embers), `sprite_grate_ember`, `sprite_pool_blight`, `sprite_pool_void` (`"violet"`, so its runes stay violet). They are seen from above: `feet_y` is the
+  middle of the footprint. `SpriteId.POOL_MOLTEN` / `GRATE_EMBER` / `POOL_BLIGHT` / `POOL_VOID` are drawn by `ui/HazardArt.drawDecal`, **sized by width** (their
+  `heightTiles` is unused), never by `drawSprite`.
+- **Mapping** (`HazardArt.of(HazardKind)` / `of(TrapKind)`, tested): SLAG_POOL (the Foreman's Slag Barrage) and the Foundry's dressing slag pools (`SLAG_DRESSING`) →
+  molten pool (`drawMoltenPool`: the sprite at `POOL_WIDTH` 2.3 × radius plus a breathing heat glow and rising beads); FIRE_JET → a row of ember grates along the lane
+  (`drawEmberGrates`: the grates smoulder while the jet sleeps, pulse warmer through the charge, blaze while it fires; the flames still draw over them);
+  JUDGMENT_CIRCLE → the void rune disc (`drawRuneCircle`: runes kindle violet then gold through the fuse, a gold ring marks the true radius, then the pillar).
+  Spike grates, bone rings, the Scrap-Vortex, Void waves, flame trails, novas and orbs keep their code-drawn art. Each falls back to its old vector art until loaded.
+- **Bog puddles** (`engine/BogPools.kt`): the game had no bog hazard, so these are **scenery** (no damage, no slow): stateless like `Atmosphere`'s motes. Per 7-tile cell,
+  80 / 256 odds, up to 6 hashed spots tried; a puddle needs its zone (Briar Hollow, the Causeway, the Sunken Abbey), open floor across its whole oval, no road or trail,
+  0.45 tiles clear of obstacles, NPCs, wayside daises and traps. About 25 in the Hollow, 14 in the Abbey and 8 on the Causeway. Nothing is saved and no random stream
+  is touched; woods re-laid on a trip can move them.
+- **Creature labels**: `Enemy.showsNameLabel` = `showsHealthBar && !showsNameTag` (a plain creature once wounded; never bosses or the dead). `drawCreatureLabel` puts its
+  `displayName` (9 sp, parchment on a dark slip) just above the bar; `labelShift` moves label and bar together clear of the HUD (`HudClearance.shift`), as elites' do.
+- **Foley** (`audio/SfxSynth`): every cue is a 25–80 ms grain (`GRAIN_MAX`) of thuds, low noise, `knock`s (wood / stone / iron) and `rustle`s (parchment); the four
+  `MOMENTS` (LEVEL_UP, BOSS_DOWN, PORTAL, SHRINE) are 2–3 such grains, ≤ 0.4 s. No sweeps, bells, harp strings or brass (those instruments are gone). Every take goes
+  through two one-pole low-passes at `LOW_PASS` 3.2 kHz before mastering. `SoundCue` volumes came down by a third or more (all ≤ 0.6) and `SoundEngine.MIX` 0.7 scales
+  every cue under the player's volume. Session 32 / 33 / 39 sound tests were updated to the new contract.
+- `HazardArt` / the label pass are drawing-only; the web state hook is unchanged.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

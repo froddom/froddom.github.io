@@ -61,8 +61,9 @@ class Session39Test {
     val hit = SfxSynth.render(SoundCue.HIT)
     val chime = SfxSynth.render(SoundCue.WAYSTONE)
     val rate = SfxSynth.RATE.toFloat()
-    assertTrue("a short thump: ${hit.size / rate} s", hit.size / rate in 0.08f..0.25f)
-    assertTrue("a chime that rings out: ${chime.size / rate} s", chime.size / rate in 0.6f..2.5f)
+    // Session 40: grounded foley: the thump is a 25-80 ms grain and the waystone two quiet stone clicks, not a ringing chime.
+    assertTrue("a short thump: ${hit.size / rate} s", hit.size / rate in 0.025f..0.085f)
+    assertTrue("a click, not a chime that rings out: ${chime.size / rate} s", chime.size / rate in 0.025f..0.085f)
     // No ringing tail: the thump's last fifth is all but silent next to its body.
     val peak = hit.maxOf { kotlin.math.abs(it) }
     val tail = hit.takeLast(hit.size / 5).maxOf { kotlin.math.abs(it) }

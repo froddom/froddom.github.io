@@ -130,6 +130,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   PILLAR_RUINED("sprite_pillar_ruined", 1.85f, single = true),
   PILLAR_FOUNDRY("sprite_pillar_foundry", 2.55f, single = true),
   BRAZIER("sprite_brazier", 1.3f, single = true),
+  // Session 40: ground hazards seen from above, drawn flat and sized by width (HazardArt.drawDecal), never by height.
+  POOL_MOLTEN("sprite_pool_molten", 1f, single = true),
+  GRATE_EMBER("sprite_grate_ember", 1f, single = true),
+  POOL_BLIGHT("sprite_pool_blight", 1f, single = true),
+  POOL_VOID("sprite_pool_void", 1f, single = true),
   // Session 33: the hedgerows (HedgePart), all at one scale of about 60 sheet px a tile; the round bush is drawn finer.
   HEDGE_H("sprite_hedge_h", 1.2f, single = true),
   HEDGE_V("sprite_hedge_v", 2.05f, single = true),

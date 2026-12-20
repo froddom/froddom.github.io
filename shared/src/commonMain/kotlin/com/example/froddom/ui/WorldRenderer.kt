@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroState
@@ -43,6 +44,7 @@ import com.example.froddom.engine.FloatKind
 import com.example.froddom.engine.FxKind
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Hazard
+import com.example.froddom.engine.BogPools
 import com.example.froddom.engine.HazardKind
 import com.example.froddom.engine.Lair
 import com.example.froddom.engine.MonsterRank
@@ -245,6 +247,14 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       drawFlame(c + Offset(0f, u * 0.12f), u * (0.45f + 0.12f * ((i * 7) % 3)) * (0.4f + 0.6f * fade), g.time + i * 0.7f)
     }
   }
+  // Session 40: blight bog puddles (scenery) in the Hollow, the Causeway's fen and the Abbey's halls.
+  if (BogPools.lieIn(g.zone) || g.zone == Zone.OAKHAVEN_WATCH) {
+    val halfW = cam.width / u / 2f + 2f
+    val halfH = cam.height / u / 2f + 2f
+    BogPools.forEach(g.world, cam.center.x - halfW, cam.center.y - halfH, cam.center.x + halfW, cam.center.y + halfH) { p ->
+      if (g.world.areaAt(p.pos) == heroArea) drawBogPool(p, cam.s(p.pos), u, g.time)
+    }
+  }
   for (p in g.world.slagPools) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
   // Session 39: the timed floor traps.
   drawTraps(g, cam)
@@ -345,11 +355,13 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     if (e.alive && !e.veiled) drawEnemySwing(e, g, cam)
     drawImpact(e, g.time, cam)
   }
-  for (e in g.enemies) if (e.showsHealthBar && !e.veiled && cam.visible(e.pos)) drawEnemyHealthBar(e, cam, eliteLabelShift(e, cam, tm, hudRects))
+  for (e in g.enemies) if (e.showsHealthBar && !e.veiled && cam.visible(e.pos)) drawEnemyHealthBar(e, cam, labelShift(e, cam, tm, hudRects))
   // Champion name plates: gold for Named Rares, blue for Magic packs, with their modifiers.
   // Session 8: world-space labels sit under the HUD layer, so any that would overlap a HUD panel are skipped
   // (Session 36: an elite's tag and bar step clear of it instead).
   for (e in g.enemies) if (e.showsNameTag && !e.veiled && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
+  // Session 40: every other creature in a fight wears a small name label over its bar.
+  for (e in g.enemies) if (e.showsNameLabel && !e.veiled && cam.visible(e.pos)) drawCreatureLabel(e, cam, tm, hudRects)
   // Session 35: the "Rare Base" tag over a Wanderer's trophy on the ground.
   for (d in g.drops) if ((d.item?.isRareBase == true || d.item?.isRiftBase == true) && cam.visible(d.pos)) drawRareBaseTag(d.item, cam.s(d.pos), cam.unit, tm, hudRects)
 
@@ -1996,6 +2008,36 @@ private fun DrawScope.eliteLabelShift(e: Enemy, cam: Camera, tm: TextMeasurer, h
   return HudClearance.shift(plate.copy(bottom = healthBarY(e, cam) + cam.unit * 0.15f + 2f), hudRects, Rect(Offset.Zero, size))
 }
 
+/** Session 40: how far a creature's label and health bar move together: an elite's or a plain creature's label steps clear of the HUD. */
+private fun DrawScope.labelShift(e: Enemy, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>): Offset {
+  if (!e.showsNameLabel) return eliteLabelShift(e, cam, tm, hudRects)
+  val feet = cam.s(e.pos)
+  if (feet.x !in 0f..size.width || feet.y < 0f || healthBarY(e, cam) > size.height) return Offset.Zero
+  val label = creatureLabel(e, cam, tm).second
+  return HudClearance.shift(label.copy(bottom = healthBarY(e, cam) + cam.unit * 0.12f + 2f), hudRects, Rect(Offset.Zero, size))
+}
+
+private val CreatureLabelStyle = TextStyle(color = Color(0xFFEDE3CC), fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, fontFamily = MedievalFont)
+
+/** Session 40: a plain creature's compact label, measured: its name and the box it sits in, just above the health bar. */
+private fun creatureLabel(e: Enemy, cam: Camera, tm: TextMeasurer): Pair<TextLayoutResult, Rect> {
+  val c = cam.s(e.pos)
+  val name = tm.measure(e.displayName, CreatureLabelStyle, overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1)
+  val w = name.size.width + 8f
+  val h = name.size.height + 2f
+  val bottom = healthBarY(e, cam) - 3f
+  return name to Rect(Offset(c.x - w / 2f, bottom - h), Size(w, h))
+}
+
+/** Session 40: "Bramble Thornrat" in small parchment letters on a dark slip over a plain creature's health bar. */
+private fun DrawScope.drawCreatureLabel(e: Enemy, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
+  val (name, box) = creatureLabel(e, cam, tm)
+  val at = box.translate(labelShift(e, cam, tm, hudRects))
+  if (underHud(at.left, at.top, at.width, at.height, hudRects)) return
+  drawRoundRect(Color(0xB30E0A06), at.topLeft, at.size, androidx.compose.ui.geometry.CornerRadius(4f, 4f))
+  drawText(name, topLeft = Offset(at.center.x - name.size.width / 2f, at.top + 1f))
+}
+
 /** Name and modifiers floating over a champion: "Snotwhisker the Molten" / "Molten · Vampiric". */
 private fun DrawScope.drawChampionPlate(e: Enemy, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
   val plate = championPlate(e, cam, tm)
@@ -2054,10 +2096,10 @@ private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
       }
     }
     HazardKind.SLAG_POOL -> {
+      // Session 40: the Foreman's Slag Barrage leaves the same inked molten pool as the Foundry's floor, cooling away as it fades.
       val fade = (h.timeLeft / h.total).coerceIn(0f, 1f)
-      drawCircle(Color(0xFF3A2218).copy(alpha = 0.8f * fade), r * 1.1f, c)
-      drawCircle(Color(0xFFFF6A1A).copy(alpha = 0.8f * fade), r * 0.85f, c)
-      drawCircle(Color(0xFFFFD06A).copy(alpha = 0.7f * fade), r * 0.45f * (0.9f + 0.1f * sin(time * 6f)), c)
+      val appear = (h.age / 0.25f).coerceIn(0f, 1f)
+      drawMoltenPool(c, r * (0.7f + 0.3f * appear), u, time, h.pos.x, alpha = (fade * 1.4f).coerceAtMost(1f) * appear)
     }
     HazardKind.FLAME_TRAIL -> {
       val fade = (h.timeLeft / h.total).coerceIn(0f, 1f)

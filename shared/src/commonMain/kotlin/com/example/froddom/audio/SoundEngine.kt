@@ -44,7 +44,7 @@ class SoundEngine(private val out: SoundOutput = SilentOutput, private val now: 
   /** Session 33: the player's volume, 0..1. Both platforms' playback (SoundPool's volume, WebAudio's gain) is scaled by [gain]. */
   var volume: Float = GameSettings.DEFAULT_VOLUME
     set(v) { field = GameSettings.clampVolume(v) }
-  /** What every cue's own volume is multiplied by: 0 while muted. */
+  /** What every cue's own volume is multiplied by (with [MIX]): 0 while muted. */
   val gain: Float get() = if (enabled) volume else 0f
 
   /** Takes on the player's [s]ettings. */
@@ -69,7 +69,7 @@ class SoundEngine(private val out: SoundOutput = SilentOutput, private val now: 
     last[cue.ordinal] = t
     val rate = if (cue in VARIED) 0.94f + random.nextFloat() * 0.12f else 1f
     // At volume zero only the haptics are left.
-    if (gain > 0f) out.play(cue, cue.volume * gain, rate)
+    if (gain > 0f) out.play(cue, cue.volume * gain * MIX, rate)
     cue.haptic?.let(out::buzz)
     started++
     lastCue = cue
@@ -79,7 +79,10 @@ class SoundEngine(private val out: SoundOutput = SilentOutput, private val now: 
   fun release() = out.release()
 
   companion object {
-    /** Heard over and over: never twice at quite the same pitch. The tunes always stay in tune. */
+    /** Session 40: the whole mix's base gain, under every cue's own [SoundCue.volume] and the player's [volume]. */
+    const val MIX = 0.7f
+
+    /** Heard over and over: never twice at quite the same pitch. */
     private val VARIED = setOf(SoundCue.SWING, SoundCue.LOOSE, SoundCue.HIT, SoundCue.SPELL, SoundCue.CRIT, SoundCue.SPLINTER, SoundCue.COIN)
 
     private fun clock(): () -> Float {

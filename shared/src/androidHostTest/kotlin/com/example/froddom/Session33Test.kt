@@ -135,7 +135,7 @@ class Session33Test {
     assertEquals(0.5f, half.effectiveGain, 0f)
     s.apply(half)
     assertTrue(s.play(SoundCue.LEVEL_UP))
-    assertEquals(SoundCue.LEVEL_UP.volume * 0.5f, out.volumes.single(), 0.0001f)
+    assertEquals(SoundCue.LEVEL_UP.volume * 0.5f * SoundEngine.MIX, out.volumes.single(), 0.0001f) // Session 40: under the base mix
 
     val muted = half.copy(sound = false)
     assertEquals(0f, muted.effectiveGain, 0f)

@@ -117,9 +117,10 @@ private fun DrawScope.drawFireLane(t: FloorTrap, cam: Camera, time: Float) {
   val tl = cam.s(Vec2(t.box.left, t.box.top))
   val br = cam.s(Vec2(t.box.right, t.box.bottom))
   val size = Size(br.x - tl.x, br.y - tl.y)
-  // Scorched flags mark the lane at all times.
-  drawRect(Scorch.copy(alpha = 0.45f), tl, size)
   val vertical = t.vertical()
+  // Session 40: the lane is a row of hand-inked ember grates (their coals pulse with the jet); before they load, scorched flags.
+  val grated = drawEmberGrates(t, cam, time, vertical)
+  if (!grated) drawRect(Scorch.copy(alpha = 0.45f), tl, size)
   val from = t.nozzle?.let { cam.s(it) } ?: Offset(tl.x, (tl.y + br.y) / 2f)
   val length = if (vertical) size.height else size.width
   val forward = if (vertical) (if (from.y < tl.y) 1f else -1f) else (if (from.x < tl.x) 1f else -1f)
@@ -156,6 +157,8 @@ private fun DrawScope.drawFireLane(t: FloorTrap, cam: Camera, time: Float) {
 
 /** Vane's Sanctified Judgment Circle: a golden ring that glows brighter for its 1.5 s fuse, then erupts in a pillar of light. */
 internal fun DrawScope.drawJudgmentCircle(h: Hazard, cam: Camera, time: Float) {
+  // Session 40: drawn on the inked rune disc once it has loaded; the code-drawn circle below is the stand-in.
+  if (drawRuneCircle(h, cam, time)) return
   val u = cam.unit
   val c = cam.s(h.pos)
   val r = h.radius * u

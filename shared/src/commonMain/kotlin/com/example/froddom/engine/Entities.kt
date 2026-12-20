@@ -310,6 +310,11 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
    * HUD's boss bar instead.
    */
   val showsHealthBar: Boolean get() = alive && !type.isBoss && (showsNameTag || hp < maxHp)
+  /**
+   * Session 40: does a plain creature (no champion plate) wear a compact name label over its health bar? Whenever the bar shows, so
+   * no monster in a fight goes nameless; champions, Wanderers, Wardens and Vesper keep their own plates.
+   */
+  val showsNameLabel: Boolean get() = showsHealthBar && !showsNameTag
   /** What the nameplate and boss bar say. */
   val displayName: String
     get() = title ?: if (rank == MonsterRank.MAGIC && mods.isNotEmpty()) "${mods.first().displayName} ${type.displayName}" else type.displayName

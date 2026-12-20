@@ -11,100 +11,109 @@ import kotlin.random.Random
 /**
  * Session 32: every sound in the game, synthesized from sines, reeds and filtered noise when it starts (no audio files at all).
  * Pure and seeded, so a cue always comes out the same: mono samples in -1..1 at [RATE], quiet at both ends (no clicks).
+ *
+ * Session 40: grounded foley instead of arcade tunes. Every cue is a short texture ([GRAIN_MAX] 80 ms at most per grain): soft
+ * leather and wood thuds for blows, parchment rustles for loot, quiet stone and iron clicks for waystones and shrines. No rising
+ * sweeps, chimes, harp runs or fanfares; the four big moments (a level, a fallen boss, a portal, a shrine) are two or three such
+ * grains in a row. The whole take runs through a [LOW_PASS] filter, so nothing is bright or harsh.
  */
 object SfxSynth {
   const val RATE = 22_050
   /** The loudest sample of every cue; [SoundCue.volume] sets the mix. */
   const val PEAK = 0.9f
+  /** Session 40: the longest single grain (s): a cue is one grain, or a moment's handful of them. */
+  const val GRAIN_MAX = 0.08f
+  /** Session 40: the cut-off (Hz) of the low-pass every take is mastered through. */
+  const val LOW_PASS = 3200f
+
+  /** Session 40: the cues that mark a big moment, a few grains long; every other cue is a single grain. */
+  val MOMENTS = setOf(SoundCue.LEVEL_UP, SoundCue.BOSS_DOWN, SoundCue.PORTAL, SoundCue.SHRINE)
 
   fun render(cue: SoundCue): FloatArray = when (cue) {
-    SoundCue.SWING -> Take(0.2f, 1).apply {
-      noise(0f, 0.19f, 0.9f, 500f, 2600f, attack = 0.07f, fall = 14f)
-      tone(0.02f, 0.14f, 240f, 130f, 0.12f, fall = 14f)
+    // A blade or paw through the air: a breath of cloth, no whistle.
+    SoundCue.SWING -> Take(0.07f, 1).apply {
+      noise(0f, 0.06f, 0.8f, 650f, 1300f, attack = 0.018f, fall = 30f)
     }
-    SoundCue.LOOSE -> Take(0.24f, 2).apply {
-      string(0f, 0.2f, 196f, 0.7f, 18f) // the bowstring
-      noise(0.015f, 0.2f, 0.45f, 3800f, 900f, attack = 0.02f, fall = 16f)
+    // A bolt or knife let go: a muted string thump and a little air.
+    SoundCue.LOOSE -> Take(0.065f, 2).apply {
+      tone(0f, 0.045f, 132f, 112f, 0.45f, attack = 0.002f, fall = 70f)
+      noise(0f, 0.055f, 0.55f, 1700f, 800f, attack = 0.004f, fall = 45f)
     }
-    SoundCue.HIT -> Take(0.16f, 3).apply {
-      // Session 39: a warm, damped thump (leather on wood), not a dropped pan: a low body that sags in pitch and dies fast, a short
-      // burst of dark noise for the impact, and the faintest dry tick on top. No partial rings past ~0.1 s.
-      tone(0f, 0.14f, 118f, 58f, 1f, attack = 0.002f, fall = 34f)
-      tone(0f, 0.07f, 176f, 96f, 0.28f, attack = 0.001f, fall = 60f)
-      noise(0f, 0.07f, 0.7f, 900f, 220f, attack = 0.001f, fall = 55f)
-      noise(0f, 0.018f, 0.18f, 3200f, 1800f, attack = 0.0005f, fall = 160f)
-      drive(1.4f)
+    // Leather on wood: a low body and a pad of dark noise, gone in 60 ms.
+    SoundCue.HIT -> Take(0.065f, 3).apply {
+      tone(0f, 0.06f, 104f, 72f, 1f, attack = 0.002f, fall = 58f)
+      noise(0f, 0.04f, 0.6f, 700f, 260f, attack = 0.001f, fall = 75f)
+      drive(1.2f)
     }
-    SoundCue.SPELL -> Take(0.34f, 4).apply {
-      tone(0f, 0.32f, 620f, 210f, 0.5f, fall = 10f, wobble = 24f, depth = 0.06f)
-      tone(0f, 0.3f, 930f, 340f, 0.25f, fall = 13f)
-      noise(0f, 0.22f, 0.35f, 3200f, 700f, attack = 0.01f, fall = 14f)
+    // A cast: a soft rustle of robes and a hush of breath.
+    SoundCue.SPELL -> Take(0.075f, 4).apply {
+      noise(0f, 0.07f, 0.7f, 1100f, 600f, attack = 0.012f, fall = 32f)
+      tone(0f, 0.06f, 160f, 146f, 0.18f, attack = 0.01f, fall = 40f)
     }
-    SoundCue.CRIT -> Take(0.46f, 5).apply {
-      tone(0f, 0.42f, 150f, 38f, 1f, fall = 9f)
-      noise(0f, 0.12f, 0.95f, 3600f, 260f, fall = 32f)
-      for ((f, a) in listOf(1180f to 0.26f, 1873f to 0.18f, 2790f to 0.1f)) tone(0.004f, 0.4f, f, f * 0.995f, a, fall = 13f) // ringing steel
-      drive(1.8f)
+    // A crit: the same thud, heavier and deeper.
+    SoundCue.CRIT -> Take(0.08f, 5).apply {
+      tone(0f, 0.075f, 92f, 54f, 1f, attack = 0.002f, fall = 42f)
+      noise(0f, 0.05f, 0.8f, 1000f, 220f, attack = 0.001f, fall = 52f)
+      drive(1.3f)
     }
-    SoundCue.SPLINTER -> Take(0.55f, 6).apply {
-      tone(0f, 0.12f, 210f, 80f, 0.6f, fall = 26f)
-      noise(0f, 0.2f, 0.85f, 3000f, 500f, fall = 20f)
-      // A clatter of staves: short knocks of hollow wood, thinning out.
-      var t = 0.03f
-      while (t < 0.42f) {
-        val f = 320f + random.nextFloat() * 780f
-        tone(t, 0.06f, f, f * 0.82f, 0.42f * (1f - t * 1.7f), fall = 60f)
-        noise(t, 0.03f, 0.4f * (1f - t * 1.7f), 4200f, 1400f, fall = 90f)
-        t += 0.028f + random.nextFloat() * 0.05f
+    // A crate giving way: one dry crack and a few stave knocks.
+    SoundCue.SPLINTER -> Take(0.075f, 6).apply {
+      tone(0f, 0.05f, 140f, 92f, 0.6f, fall = 60f)
+      noise(0f, 0.03f, 0.85f, 2400f, 800f, attack = 0.001f, fall = 90f)
+      for ((t, f) in listOf(0.008f to 420f, 0.026f to 610f, 0.046f to 360f)) knock(t, 0.025f, f, 0.3f)
+    }
+    // Coins into a purse: two dull ticks, muffled by the leather.
+    SoundCue.COIN -> Take(0.06f, 7).apply {
+      knock(0f, 0.022f, 1450f, 0.4f)
+      knock(0.028f, 0.025f, 1250f, 0.3f)
+      noise(0f, 0.05f, 0.18f, 1600f, 900f, fall = 60f)
+    }
+    // A fine piece into the pack: a crisp parchment rustle.
+    SoundCue.LOOT -> Take(0.08f, 8).apply {
+      rustle(0f, 0.07f, 0.9f)
+      noise(0f, 0.06f, 0.35f, 900f, 600f, attack = 0.01f, fall = 35f)
+    }
+    // A shrine: stone settling, then the hush of its blessing.
+    SoundCue.SHRINE -> Take(0.17f, 9).apply {
+      noise(0f, 0.075f, 0.8f, 520f, 300f, attack = 0.012f, fall = 24f)
+      knock(0.008f, 0.04f, 420f, 0.35f)
+      noise(0.09f, 0.075f, 0.35f, 900f, 600f, attack = 0.02f, fall = 30f)
+    }
+    // A portal: a muffled whump of air and a soft draught after it.
+    SoundCue.PORTAL -> Take(0.17f, 10).apply {
+      tone(0f, 0.08f, 72f, 58f, 0.8f, attack = 0.008f, fall = 30f)
+      noise(0f, 0.08f, 0.6f, 420f, 900f, attack = 0.02f, fall = 26f)
+      noise(0.085f, 0.075f, 0.3f, 800f, 500f, attack = 0.015f, fall = 34f)
+    }
+    // A swallow from the flask: one soft, wet glug.
+    SoundCue.GULP -> Take(0.07f, 11).apply {
+      tone(0f, 0.055f, 150f, 182f, 0.7f, attack = 0.008f, fall = 48f)
+      noise(0.01f, 0.035f, 0.2f, 600f, 420f, attack = 0.005f, fall = 70f)
+    }
+    // A level: a deep soft drum, then a stone set firmly in place.
+    SoundCue.LEVEL_UP -> Take(0.24f, 12).apply {
+      tone(0f, 0.08f, 84f, 70f, 0.9f, attack = 0.004f, fall = 30f)
+      noise(0f, 0.06f, 0.45f, 600f, 260f, attack = 0.002f, fall = 45f)
+      knock(0.12f, 0.05f, 520f, 0.4f)
+      rustle(0.125f, 0.06f, 0.35f)
+    }
+    // A waystone: two quiet clicks of stone on iron and a little grit.
+    SoundCue.WAYSTONE -> Take(0.08f, 14).apply {
+      knock(0f, 0.03f, 880f, 0.5f)
+      knock(0.035f, 0.035f, 620f, 0.38f)
+      noise(0f, 0.05f, 0.25f, 1400f, 500f, fall = 50f)
+    }
+    // A boss falls: a heavy body, a second thud, and rubble settling.
+    SoundCue.BOSS_DOWN -> Take(0.36f, 13).apply {
+      tone(0f, 0.08f, 62f, 42f, 1f, attack = 0.003f, fall = 26f)
+      noise(0f, 0.08f, 0.9f, 900f, 200f, attack = 0.001f, fall = 32f)
+      tone(0.13f, 0.075f, 56f, 40f, 0.6f, attack = 0.003f, fall = 32f)
+      noise(0.13f, 0.06f, 0.5f, 700f, 200f, fall = 45f)
+      var t = 0.2f
+      while (t < 0.3f) {
+        knock(t, 0.03f, 300f + random.nextFloat() * 220f, 0.22f)
+        t += 0.022f + random.nextFloat() * 0.02f
       }
-    }
-    SoundCue.COIN -> Take(0.42f, 7).apply {
-      bell(0f, 0.3f, 2093f, 0.6f, 15f)
-      bell(0.065f, 0.34f, 2794f, 0.7f, 12f)
-    }
-    SoundCue.LOOT -> Take(1.15f, 8).apply {
-      // A rising harp run and a glow after it.
-      listOf(587.3f, 740f, 880f, 1174.7f, 1480f).forEachIndexed { i, f -> bell(i * 0.075f, 1.1f - i * 0.075f, f, 0.5f, 4.2f) }
-      tone(0.3f, 0.8f, 2349.3f, 2349.3f, 0.07f, attack = 0.2f, fall = 3f, wobble = 7f, depth = 0.004f)
-    }
-    SoundCue.SHRINE -> Take(1.4f, 9).apply {
-      for ((f, a) in listOf(146.8f to 0.5f, 220f to 0.4f, 293.7f to 0.35f, 440f to 0.18f)) tone(0f, 1.38f, f, f, a, attack = 0.28f, fall = 2.2f, wobble = 5.2f, depth = 0.006f)
-      bell(0.05f, 1.2f, 880f, 0.22f, 3.4f)
-    }
-    SoundCue.PORTAL -> Take(1.1f, 10).apply {
-      tone(0f, 1.05f, 180f, 520f, 0.4f, attack = 0.2f, fall = 2.4f, wobble = 9f, depth = 0.05f)
-      tone(0f, 1.05f, 271f, 786f, 0.28f, attack = 0.25f, fall = 2.6f, wobble = 11f, depth = 0.05f)
-      noise(0f, 1.05f, 0.3f, 600f, 4200f, attack = 0.4f, fall = 2.6f)
-      for (i in 0 until 7) bell(0.12f + i * 0.1f, 0.4f, 1174.7f * (1f + 0.19f * ((i * 3) % 5)), 0.13f, 9f)
-    }
-    SoundCue.GULP -> Take(0.62f, 11).apply {
-      for (i in 0 until 3) tone(i * 0.15f, 0.12f, 190f + i * 26f, 480f + i * 60f, 0.8f, attack = 0.025f, fall = 12f)
-      for (i in 0 until 3) noise(i * 0.15f + 0.05f, 0.05f, 0.18f, 1500f, 500f, attack = 0.01f, fall = 40f)
-      bell(0.42f, 0.2f, 1318.5f, 0.2f, 16f)
-    }
-    SoundCue.LEVEL_UP -> Take(1.35f, 12).apply {
-      // D, F sharp, A, then the high D held by the whole band.
-      brass(0f, 0.17f, 293.7f, 0.6f)
-      brass(0.14f, 0.17f, 370f, 0.6f)
-      brass(0.28f, 0.17f, 440f, 0.65f)
-      for (f in listOf(293.7f, 440f, 587.3f)) brass(0.42f, 0.9f, f, 0.5f)
-      bell(0.42f, 0.9f, 1174.7f, 0.3f, 4f)
-    }
-    SoundCue.WAYSTONE -> Take(1.5f, 14).apply {
-      // Session 39: two plucked harp strings a fifth apart (E5, then B5), a breath of wind and a soft shimmer: no drone at all.
-      noise(0f, 1.2f, 0.07f, 5200f, 2600f, attack = 0.18f, fall = 3.2f)
-      string(0f, 1.3f, 659.3f, 0.55f, 3.6f)
-      string(0.17f, 1.3f, 987.8f, 0.45f, 3.4f)
-      tone(0.17f, 1.1f, 1975.5f, 1975.5f, 0.05f, attack = 0.12f, fall = 4.5f, wobble = 5f, depth = 0.003f)
-    }
-    SoundCue.BOSS_DOWN -> Take(2.3f, 13).apply {
-      tone(0f, 0.7f, 98f, 34f, 0.9f, fall = 5f) // the great drum
-      noise(0f, 0.3f, 0.5f, 1200f, 150f, fall = 12f)
-      for ((i, n) in listOf(293.7f, 293.7f, 293.7f, 392f).withIndex()) brass(0.22f + i * 0.14f, 0.15f, n, 0.6f)
-      for (f in listOf(220f, 370f, 440f)) brass(0.8f, 0.36f, f, 0.45f)
-      for (f in listOf(146.8f, 293.7f, 370f, 587.3f)) brass(1.16f, 1.1f, f, 0.5f)
-      tone(1.16f, 0.6f, 82f, 41f, 0.7f, fall = 6f)
-      bell(1.16f, 1.1f, 1174.7f, 0.25f, 3f)
     }
   }.master()
 
@@ -147,35 +156,18 @@ object SfxSynth {
       }
     }
 
-    /** Struck metal: a few partials that are not quite in tune, the high ones dying first. */
-    fun bell(at: Float, dur: Float, f: Float, amp: Float, fall: Float) {
-      tone(at, dur, f, f, amp * 0.7f, fall = fall)
-      tone(at, dur, f * 2.01f, f * 2.01f, amp * 0.25f, fall = fall * 1.8f)
-      if (f * 2.76f < RATE * 0.45f) tone(at, dur, f * 2.76f, f * 2.76f, amp * 0.18f, fall = fall * 2.6f)
+    /** Session 40: a short knock of wood, stone or iron: a damped partial and a dull overtone, gone in [dur] (at most a grain). */
+    fun knock(at: Float, dur: Float, f: Float, amp: Float) {
+      tone(at, dur, f, f * 0.97f, amp, attack = 0.0008f, fall = 140f)
+      tone(at, dur * 0.7f, f * 1.58f, f * 1.55f, amp * 0.3f, attack = 0.0008f, fall = 210f)
     }
 
-    /** A plucked gut string (Karplus-Strong). */
-    fun string(at: Float, dur: Float, f: Float, amp: Float, fall: Float) {
-      val loop = FloatArray((RATE / f).toInt()) { random.nextFloat() * 2f - 1f }
-      var i = 0
-      play(at, dur, 0.001f, fall) { _, _ ->
-        val v = loop[i]
-        val j = (i + 1) % loop.size
-        loop[i] = (v + loop[j]) * 0.497f
-        i = j
-        amp * v
-      }
-    }
-
-    /** A natural horn: stacked harmonics that brighten as the note swells, with a touch of vibrato. */
-    fun brass(at: Float, dur: Float, f: Float, amp: Float) {
-      var phase = 0f
-      play(at, dur, 0.028f, 1.9f / dur) { t, _ ->
-        phase = (phase + f * (1f + 0.004f * sin(TAU * 5.5f * t)) / RATE) % 1f
-        val bright = (t / 0.06f).coerceAtMost(1f)
-        var v = 0f
-        for (h in 1..6) v += sin(TAU * phase * h) / h * (if (h == 1) 1f else bright)
-        amp * 0.6f * v
+    /** Session 40: parchment: sparse dry crackles of mid-band noise, thickest at the start. */
+    fun rustle(at: Float, dur: Float, amp: Float) {
+      var t = at
+      while (t < at + dur - 0.006f) {
+        noise(t, 0.006f + random.nextFloat() * 0.008f, amp * (0.5f + random.nextFloat() * 0.5f), 2200f, 1300f, attack = 0.0005f, fall = 220f)
+        t += 0.004f + random.nextFloat() * 0.012f * (1f + 2f * (t - at) / dur)
       }
     }
 
@@ -183,6 +175,11 @@ object SfxSynth {
     fun drive(gain: Float) { for (i in out.indices) out[i] = tanh(out[i] * gain) }
 
     fun master(): FloatArray {
+      // Session 40: two one-pole low-passes at LOW_PASS take every edge off.
+      val k = 1f - exp(-TAU * LOW_PASS / RATE)
+      var a = 0f
+      var b = 0f
+      for (i in out.indices) { a += k * (out[i] - a); b += k * (a - b); out[i] = b }
       val top = out.maxOf { abs(it) }.coerceAtLeast(1e-6f)
       val tail = (0.008f * RATE).toInt()
       for (i in out.indices) out[i] = out[i] / top * PEAK * ((out.size - 1 - i).toFloat() / tail).coerceAtMost(1f)

@@ -340,7 +340,13 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_wanderer_scarab", feet_x=0.52, feet_y=0.86, limit=160),
     Prop("sprite_wanderer_stag", feet_x=0.45, feet_y=0.88, limit=160, flip=True, despill="foliage"),
   ]),
-  "smithy_anvil": (1, 1, 144, "rim", [Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
+  # Session 40: ground hazards seen from above, flat decals the renderer sizes by width (feet = the middle of the footprint).
+  # The slag's embers and the void runes' violet smoke were painted as fades into the page: warm light / violet, never pink.
+  "hazard_pools": (2, 2, 160, "foliage", [
+    Prop("sprite_pool_molten", feet_y=0.55, limit=160, despill="rim", fire=0.3), Prop("sprite_grate_ember", feet_y=0.5, limit=160, despill="rim"),
+    Prop("sprite_pool_blight", feet_y=0.58, limit=160), Prop("sprite_pool_void", feet_y=0.55, limit=160, despill="violet"),
+  ]),
+  "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.

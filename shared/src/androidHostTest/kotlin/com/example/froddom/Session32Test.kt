@@ -159,7 +159,7 @@ class Session32Test {
   @Test fun everySoundIsSynthesizedCleanAndAlwaysTheSame() {
     for (cue in SoundCue.entries) {
       val s = SfxSynth.render(cue)
-      assertTrue("$cue lasts 0.1 to 2.5 s", s.size in SfxSynth.RATE / 10..SfxSynth.RATE * 5 / 2)
+      assertTrue("$cue lasts 25 ms to 2.5 s", s.size in SfxSynth.RATE / 40..SfxSynth.RATE * 5 / 2) // Session 40: short foley grains
       assertTrue("$cue is finite", s.all { it.isFinite() })
       assertEquals("$cue is mastered", SfxSynth.PEAK, s.maxOf { abs(it) }, 0.02f)
       assertTrue("$cue starts and ends without a click", abs(s.first()) < 0.2f && abs(s.last()) < 0.001f)
