@@ -102,6 +102,7 @@ Session 35 (`Session35Test`) added four ultra-rare **Woodland Wanderers** (5% pe
 they drop (teal tag) and the Journal's illustrated **Bestiary** tab.
 Session 36 (`Session36Test`) made the corner minimap see-through and foldable, gave the zone tracker its own slot in the top bar on every screen, closed the Highroad
 waystone's dais and kept every elite's name tag clear of the HUD.
+Session 37 (`Session37Test`) stopped Vane's Shadow-Step from blinking through walls.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -115,7 +116,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 490 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 492 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -1044,6 +1045,10 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Waystone steps**: `World.waysideSteps` is now only ever non-null in Briar Hollow.
 - **Elite tags**: name plates that would touch a HUD panel are skipped, which left Briarmaw (the longest name) without one. An elite's plate and health bar now move together by `HudClearance.shift` (the smallest
   move that is clear of every panel and inside the view). `Enemy.showsNameTag` and `isElite` hold for Wardens and Vesper whatever their rank. Magic packs, Wanderers and NPCs keep the old rule.
+
+## Session 37: Shadow-Step stays on this side of the wall (`Session37Test`)
+- `GameEngine.stepDestination` (Vane, in his Court or as a Rift Guardian) only takes a spot that is in the hero's line of sight and `World.walkable` (tile flood fill) from where he stands; with
+  none in 40 tries he reappears in place. Generated Rifts are fully connected, so the flood fill alone would not stop a blink into the next passage: keep the sight check. Any new creature teleport needs both.
 
 ## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
 - **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least

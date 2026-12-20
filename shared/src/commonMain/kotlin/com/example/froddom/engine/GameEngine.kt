@@ -1632,20 +1632,24 @@ class GameEngine(
     return dest
   }
 
-  /** A spot 4–9 tiles from the hero on open floor in Vane's arena (or his Rift), not where he stands. */
+  /**
+   * A spot 4–9 tiles from the hero on open floor in Vane's arena (or his Rift), not where he stands. Session 37: it must be in
+   * the hero's sight and walkable from where he stands, so he never blinks behind a wall; with no such spot he stays put.
+   */
   private fun stepDestination(v: Enemy): Vec2 {
     val lair = world.lair(Lair.INQUISITORS_COURT)
     repeat(40) {
-      val p = if (v.riftGuardian) {
+      val aim = if (v.riftGuardian) {
         val room = riftRun?.layout?.chambers?.let { it[bossRandom.nextInt(it.size)] } ?: return@repeat
         Vec2(room[0] + 1.5f + bossRandom.nextFloat() * (room[2] - room[0] - 3f), room[1] + 1.5f + bossRandom.nextFloat() * (room[3] - room[1] - 3f))
       } else {
         Vec2(lair.originX + 14f + bossRandom.nextFloat() * 11f, 13f + bossRandom.nextFloat() * 14f)
       }
-      val d = p.dist(pos)
-      if (d in 4f..9.5f && p.dist(v.pos) > 3f && !world.isSolidAt(p)) return world.resolve(p, v.type.radius)
+      if (aim.dist(pos) !in 4f..9.5f || aim.dist(v.pos) <= 3f || world.isSolidAt(aim)) return@repeat
+      val p = world.resolve(aim, v.type.radius)
+      if (world.lineOfSight(p, pos) && world.walkable(v.pos, p)) return p
     }
-    return world.resolve(pos + (v.pos - pos).normalized() * 6f, v.type.radius)
+    return v.pos
   }
 
   /** Raises up to [count] Shadow Clones beside Vane (internal so tests can call it). Returns how many came. */

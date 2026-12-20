@@ -1032,6 +1032,27 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     return true
   }
 
+  /** Session 37: do open tiles join [a] to [b] on foot (a 4-way flood fill; sealed gates are walls)? */
+  fun walkable(a: Vec2, b: Vec2): Boolean {
+    if (isSolidAt(a) || isSolidAt(b)) return false
+    val w = width.toInt()
+    fun tile(p: Vec2) = floor(p.y).toInt() * w + floor(p.x).toInt()
+    val goal = tile(b)
+    val seen = BooleanArray(w * height.toInt())
+    val queue = ArrayDeque(listOf(tile(a)))
+    seen[queue.first()] = true
+    while (queue.isNotEmpty()) {
+      val t = queue.removeFirst()
+      if (t == goal) return true
+      for (n in intArrayOf(t - 1, t + 1, t - w, t + w)) {
+        if (n !in seen.indices || seen[n] || isSolidTile(n % w, n / w)) continue
+        seen[n] = true
+        queue += n
+      }
+    }
+    return false
+  }
+
   /** Moves from [from] along [dir] up to [dist], stopping short of the first wall (for blinks and leaps). */
   fun travel(from: Vec2, dir: Vec2, dist: Float, radius: Float): Vec2 {
     var p = from
