@@ -28,7 +28,7 @@ fun main() {
   lateinit var vm: GameViewModel
   // Session 32: the audio device is opened by the first click, tap or key, and never while the game is muted.
   vm = GameViewModel(HeroRepository(store), SoundEngine(PlatformSoundOutput { vm.settings.sound }))
-  val platform = PlatformHost(saveTransfer = WebSaveTransfer(store))
+  val platform = PlatformHost(saveTransfer = WebSaveTransfer(store), nativeTextInput = WebNameInput())
 
   listenPointerKind { desktop -> if (vm.desktopControls != desktop) vm.desktopControls = desktop }
   listenKeys { code, down, repeat ->

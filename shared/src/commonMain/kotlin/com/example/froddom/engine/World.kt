@@ -38,7 +38,14 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   HIGHROAD_CELLAR("The Hangman's Crypt", false, underground = true, levels = cellarBand(ActPacing.ACT_IV)),
   /** Session 43: the hidden dev test arena (only the TESTING43 Cat reaches it): three long trap courses over fen water. */
   PROVING_GROUND("Trap Proving Ground", false, levels = ProvingGround.LEVEL..ProvingGround.LEVEL),
+  /** Session 45: Act II's sanctuary below Vane's Court, and its first two cavern regions. */
+  DEEPDELVE_HOLD("Deepdelve Lantern-Hold", true, underground = true),
+  FUNGAL_WILDS("The Fungal Wilds", false, underground = true, levels = ActPacing.ACT_V_LANTERN),
+  CRYSTAL_GALLERIES("The Crystal Galleries", false, underground = true, levels = ActPacing.ACT_V_GALLERIES),
   ;
+
+  /** Session 45: one of Act II's cavern areas (the Hold or its regions). */
+  val isDeep: Boolean get() = this == DEEPDELVE_HOLD || this == FUNGAL_WILDS || this == CRYSTAL_GALLERIES
 
   /** Session 39: one of the four side cellars. */
   val isCellar: Boolean get() = name.endsWith("_CELLAR")
@@ -126,6 +133,8 @@ enum class ObstacleKind {
   RUBBLE, FURNACE, BRASS_PILLAR, COG_HEAP, BROKEN_COLUMN, HEDGE,
   // Session 28: Garrick's open-sided smithy and his anvil (FORGE is the furnace beside them).
   SMITHY, ANVIL,
+  // Session 45: the Act II caverns' glowing mushroom clusters, crystal spires and abandoned mine-carts.
+  CAVE_MUSHROOMS, CAVE_CRYSTAL, MINE_CART,
 }
 
 /** A round blocker (tree trunk, rock, cottage...). */
@@ -196,6 +205,22 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   RETURN_PORTAL("Return Portal", "Return", 0.55f),
   /** Session 43: the Trap Proving Ground's portal home to Oakhaven Watch. */
   PROVING_EXIT("Portal to Oakhaven", "Return", 0.55f),
+  // ---- Session 45: Act II, the Glow-Root Depths ----
+  /** The forgotten mole-stair in Vane's Court antechamber, down to Deepdelve Lantern-Hold (open once [Act2State.descentOpen]). */
+  DESCENT_STAIR("Deepdelve Descent Stair", "Descend", 0.5f),
+  /** The stair in the Hold back up to Vane's Court. */
+  HOLD_STAIR("Stair to Vane's Court", "Ascend", 0.5f),
+  /** Pip the Mole Lamplighter, Act II's quest giver (Quests V and VI). */
+  PIP("Pip the Lamplighter", "Talk"),
+  /** The Hold's tunnels out to its two regions, and their way back. */
+  WILDS_TUNNEL("Tunnel to the Fungal Wilds", "Enter", 0.5f),
+  WILDS_EXIT("Tunnel to the Lantern-Hold", "Return", 0.5f),
+  GALLERY_TUNNEL("Tunnel to the Crystal Galleries", "Enter", 0.5f),
+  GALLERY_EXIT("Tunnel to the Lantern-Hold", "Return", 0.5f),
+  /** The Lamplighter Watchpost's beacon at the far end of the Fungal Wilds (Quest V's goal). */
+  WATCHPOST("Lamplighter Watchpost", "Look", 0.55f),
+  /** The deeper cavern gate behind Krag (open once he falls). */
+  DEEP_GATE("Deep Cavern Gate", "Enter", 0.6f),
 }
 
 /**
@@ -225,7 +250,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * [redress] on every zone reset. Oakhaven, the Boss Lairs and the Abbey Causeway are hand-made.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
-  val width = PROVING_X + ProvingGround.W + 2f
+  val width = GALLERY_X + Deepdelve.GALLERY_W + 2f
   /** Session 29: 144 tiles, for the big regions (the lairs, the Causeway and the Rift box stay within the top [CLASSIC_H]). */
   val height = WORLD_H
 
@@ -331,6 +356,29 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val provingBox = Area(PROVING_X, 0f, PROVING_X + ProvingGround.W, ProvingGround.H)
   val provingArrival = Vec2(PROVING_X, 0f) + ProvingGround.ARRIVAL
   val provingExit = Vec2(PROVING_X, 0f) + ProvingGround.EXIT
+
+  // ---- Session 45: Act II, Deepdelve Lantern-Hold and its two cavern regions ----
+  val holdBox = Area(DEEP_X, 0f, DEEP_X + Deepdelve.HOLD_W, Deepdelve.HOLD_H)
+  val wildsBox = Area(WILDS_X, 0f, WILDS_X + Deepdelve.WILDS_W, Deepdelve.WILDS_H)
+  val galleryBox = Area(GALLERY_X, 0f, GALLERY_X + Deepdelve.GALLERY_W, Deepdelve.GALLERY_H)
+  fun hold(v: Vec2) = Vec2(DEEP_X + v.x, v.y)
+  fun wilds(v: Vec2) = Vec2(WILDS_X + v.x, v.y)
+  fun gallery(v: Vec2) = Vec2(GALLERY_X + v.x, v.y)
+  /** The Descent Stair in Vane's Court antechamber (the hall's north-east corner), and where the Hold's stair sets the hero back down. */
+  val descentStair = Vec2(COURT_X + 7.9f, 2.1f)
+  val descentReturn = Vec2(COURT_X + 6.6f, 3.6f)
+  val holdArrival get() = hold(Deepdelve.HOLD_ARRIVAL)
+  val holdStair get() = hold(Deepdelve.HOLD_STAIR)
+  val pipHome get() = hold(Deepdelve.PIP_HOME)
+  val holdHearth get() = hold(Deepdelve.HEARTH)
+  val wildsArrival get() = wilds(Deepdelve.WILDS_ARRIVAL)
+  val galleryArrival get() = gallery(Deepdelve.GALLERY_ARRIVAL)
+  val watchpost get() = wilds(Deepdelve.WATCHPOST)
+  val deepGate get() = gallery(Deepdelve.DEEP_GATE)
+  /** Quest V's cavern road, in world tiles. */
+  val pipRoad: List<Vec2> get() = Deepdelve.ROAD.map { wilds(it) }
+  /** The Hold's lantern pools (drawing only). */
+  val holdLanterns: List<Vec2> get() = Deepdelve.HOLD_LANTERNS.map { hold(it) }
 
   val overworld = Area(0f, 0f, BRIAR_WIDTH, height)
   val causeway = Area(CAUSEWAY_X, 0f, CAUSEWAY_X + CAUSEWAY_W, CLASSIC_H)
@@ -499,6 +547,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Waystone.KINGS_HIGHROAD to wayStop(highroadMap),
     Waystone.BRIAR_CROSSING to wayStop(briarMap),
     Waystone.ABBEY_CAUSEWAY to Vec2(CAUSEWAY_X + 6.5f, 15.6f),
+    Waystone.DEEPDELVE to Vec2(DEEP_X, 0f) + Deepdelve.HOLD_WAYSTONE,
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
@@ -522,6 +571,20 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.ABBEY_POSTERN, postern),
     Npc(NpcKind.RIFT_STONE, riftStone),
     Npc(NpcKind.PROVING_EXIT, provingExit),
+    // Session 45: Act II. The Hold's stash, smith, trader and hearth are second instances (id 1) of Oakhaven's.
+    Npc(NpcKind.DESCENT_STAIR, descentStair),
+    Npc(NpcKind.HOLD_STAIR, hold(Deepdelve.HOLD_STAIR)),
+    Npc(NpcKind.PIP, hold(Deepdelve.PIP_HOME)),
+    Npc(NpcKind.STASH, hold(Deepdelve.HOLD_STASH), 1),
+    Npc(NpcKind.BLACKSMITH, hold(Deepdelve.HOLD_SMITH), 1),
+    Npc(NpcKind.QUARTERMASTER, hold(Deepdelve.HOLD_TRADER), 1),
+    Npc(NpcKind.CAMPFIRE, hold(Deepdelve.HEARTH), 1),
+    Npc(NpcKind.WILDS_TUNNEL, hold(Deepdelve.WILDS_TUNNEL)),
+    Npc(NpcKind.GALLERY_TUNNEL, hold(Deepdelve.GALLERY_TUNNEL)),
+    Npc(NpcKind.WILDS_EXIT, wilds(Deepdelve.WILDS_EXIT)),
+    Npc(NpcKind.GALLERY_EXIT, gallery(Deepdelve.GALLERY_EXIT)),
+    Npc(NpcKind.WATCHPOST, wilds(Deepdelve.WATCHPOST)),
+    Npc(NpcKind.DEEP_GATE, gallery(Deepdelve.DEEP_GATE)),
   ) + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +
@@ -644,6 +707,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     intArrayOf(43, 1, 55, 8),    // the gatehouse yard (Session 42: north of the dog-leg)
     intArrayOf(46, 18, 49, 21),  // Session 42: the 3 × 3 stone landing at the corner
     intArrayOf(47, 8, 49, 18),   // Session 42: the north bridge, stage 2 (two tiles wide)
+    intArrayOf(41, 18, 43, 19),  // Session 45: a 1-tile refuge alcove off the east bridge's north side
+    intArrayOf(49, 12, 50, 14),  // Session 45: and one off the north bridge's east side
   )
 
   private fun offset(rooms: List<IntArray>, x: Float) = rooms.map { intArrayOf(it[0] + x.toInt(), it[1], it[2] + x.toInt(), it[3]) }
@@ -653,7 +718,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Walkable tile-grid tiles, indexed from x = [BRIAR_WIDTH]. */
   private val dungeonFloor: Array<BooleanArray> = Array((width - BRIAR_WIDTH).toInt()) { BooleanArray(height.toInt()) }.also { floor ->
     val rooms = listOf(abbeyMap, foundryMap, highroadMap).flatMap { it.rooms } + lairLayouts.values.flatMap { l -> offset(l.rooms, l.originX) } +
-      causewayFloor + cellars.flatMap { it.rooms } + offset(ProvingGround.ROOMS, PROVING_X)
+      causewayFloor + cellars.flatMap { it.rooms } + offset(ProvingGround.ROOMS, PROVING_X) +
+      offset(Deepdelve.HOLD_ROOMS, DEEP_X) + offset(Deepdelve.WILDS_ROOMS, WILDS_X) + offset(Deepdelve.GALLERY_ROOMS, GALLERY_X)
     for (r in rooms) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = true
   }
 
@@ -729,7 +795,22 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private val briarNpcs: List<Vec2> = fixedNpcs.map { it.pos }.filter { it.x < BRIAR_WIDTH }
 
   /** The obstacles that never move: the town, the thorn ring, pillars, furnaces, ruins, the map's edge and the woods in sight of town. */
-  val fixedObstacles: List<Obstacle> = buildObstacles(Random(seed))
+  val fixedObstacles: List<Obstacle> = buildObstacles(Random(seed)) +
+    // Session 45: the solid stone pillars in the inner corner pocket of each of the Proving Ground S-bend's bends.
+    Traps.PG_PILLARS.map { Obstacle(Vec2(PROVING_X + it.x, it.y), Traps.PG_PILLAR_RADIUS, ObstacleKind.PILLAR) } +
+    // Session 45: the caverns' mushrooms, crystal spires and mine-carts.
+    caveProps()
+
+  private fun caveProps(): List<Obstacle> {
+    fun kind(k: CavePropKind) = when (k) {
+      CavePropKind.MUSHROOMS -> ObstacleKind.CAVE_MUSHROOMS
+      CavePropKind.CRYSTAL -> ObstacleKind.CAVE_CRYSTAL
+      CavePropKind.MINE_CART -> ObstacleKind.MINE_CART
+    }
+    return Deepdelve.HOLD_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(DEEP_X, 0f) + p, k.radius, kind(k), i) } +
+      Deepdelve.WILDS_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(WILDS_X, 0f) + p, k.radius, kind(k), i) } +
+      Deepdelve.GALLERY_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(GALLERY_X, 0f) + p, k.radius, kind(k), i) }
+  }
 
   /**
    * Session 30: the trees of the [thicket]s, fixed like them: close-set trunks and berry bushes all along their edge, big crowns
@@ -1038,6 +1119,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= GALLERY_X -> Zone.CRYSTAL_GALLERIES
+    p.x >= WILDS_X -> Zone.FUNGAL_WILDS
+    p.x >= DEEP_X -> Zone.DEEPDELVE_HOLD
     p.x >= PROVING_X -> Zone.PROVING_GROUND
     p.x >= RIFT_X -> Zone.SHATTERED_RIFT
     p.x >= CELLAR_X -> CELLAR_ZONES[(p.y / Cellar.H).toInt().coerceIn(0, CELLAR_ZONES.lastIndex)]
@@ -1064,6 +1148,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= GALLERY_X -> galleryBox
+    p.x >= WILDS_X -> wildsBox
+    p.x >= DEEP_X -> holdBox
     p.x >= PROVING_X -> provingBox
     p.x >= RIFT_X -> riftBox
     p.x >= CELLAR_X -> cellars[(p.y / Cellar.H).toInt().coerceIn(0, cellars.lastIndex)].area
@@ -1710,6 +1797,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val RIFT_W = 72f
     /** Session 43: the hidden Trap Proving Ground, east of the Rift box. */
     const val PROVING_X = RIFT_X + RIFT_W + 4f
+    /** Session 45: Act II's three cavern boxes, east of the Proving Ground: the Lantern-Hold, the Fungal Wilds, the Crystal Galleries. */
+    const val DEEP_X = PROVING_X + ProvingGround.W + 4f
+    const val WILDS_X = DEEP_X + Deepdelve.HOLD_W + 4f
+    const val GALLERY_X = WILDS_X + Deepdelve.WILDS_W + 4f
     /** Session 29: world height (was 80). The lairs, the Causeway and the Rifts keep to the top [CLASSIC_H] rows. */
     const val WORLD_H = 144f
     const val CLASSIC_H = 80f

@@ -50,10 +50,15 @@ class Session43Test {
     val p = FloorTrap(TrapKind.SPIKES, Area(0f, 0f, 2f, 2f), 0f, 10)
     for ((t, phase) in listOf(0.01f to TrapPhase.SAFE, 2.59f to TrapPhase.SAFE, 2.61f to TrapPhase.WARNING, 3.79f to TrapPhase.WARNING,
       3.81f to TrapPhase.ACTIVE, 5.19f to TrapPhase.ACTIVE, 5.21f to TrapPhase.SAFE)) assertEquals("at $t", phase, p.phaseAt(t))
-    // Every plate in the game runs this one cycle.
+    // Every banked plate runs this one cycle (Session 45: checkerboards run 4.4 s and the sequenced tracks their own program).
     val w = World()
     for (z in listOf(Zone.ABBEY_CAUSEWAY, Zone.INQUISITORS_COURT, Zone.PROVING_GROUND)) for (t in spikePlates(w, z)) {
-      assertEquals(Traps.BEAT, t.cycle, 1e-4f)
+      val cycle = when (t.pattern) {
+        TrapPattern.CHECKERBOARD -> Traps.CHECKER_CYCLE
+        TrapPattern.SEQUENCED_TRACK -> t.program!!.period
+        else -> Traps.BEAT
+      }
+      assertEquals(cycle, t.cycle, 1e-4f)
       assertTrue("$z plate in a bank", t.bank == 0 || t.bank == 1)
     }
   }
@@ -178,17 +183,18 @@ class Session43Test {
     val w = g.world
     val courses = w.provingCourses
     assertEquals(3, courses.size)
-    for (c in courses) assertTrue("course length ${c.length}", c.length in 24f..32f)
+    // Session 45: Course 1 winds through an S-bend (36 tiles); the others are 24–36.
+    for (c in courses) assertTrue("course length ${c.length}", c.length in 24f..37f)
     val traps = w.trapsIn(Zone.PROVING_GROUND)
-    // Course 1: a 2-wide bridge of alternating banks. Course 2: an 8 × 6 hall of 2 × 2 plates (4 × 3) in a checkerboard.
+    // Course 1: a 2-wide sequenced S-bend track (Session 45). Course 2: a 12 × 6 hall of 2 × 2 plates (6 × 3) in a checkerboard.
     val bridge = traps.filter { it.stage == 1 }
-    assertTrue(bridge.all { it.pattern == TrapPattern.BANKED_BRIDGE })
+    assertTrue(bridge.all { it.pattern == TrapPattern.SEQUENCED_TRACK })
     assertEquals(setOf(0, 1), bridge.map { it.bank }.toSet())
     val halls = traps.filter { it.stage == 2 }.groupBy { it.box.left < World.PROVING_X + Traps.PG_HALL_B }
     for (hall in halls.values) {
-      assertEquals(12, hall.size)
+      assertEquals(18, hall.size)
       assertTrue(hall.all { it.pattern == TrapPattern.CHECKERBOARD })
-      assertEquals(8f, hall.maxOf { it.box.right } - hall.minOf { it.box.left }, 1e-4f)
+      assertEquals(12f, hall.maxOf { it.box.right } - hall.minOf { it.box.left }, 1e-4f)
       assertEquals(6f, hall.maxOf { it.box.bottom } - hall.minOf { it.box.top }, 1e-4f)
     }
     // Course 3: cleavers and plates, with two slow patrol guards.

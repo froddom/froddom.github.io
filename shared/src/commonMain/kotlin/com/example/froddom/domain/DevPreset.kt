@@ -76,6 +76,8 @@ object DevPreset {
       waystones = Waystone.entries.toSet(),
       sealKeys = SealKey.entries.toSet(),
       story = StoryState(introsSeen = StoryAct.entries.toSet()),
+      // Session 45: the Deepdelve Descent Stair stands open, so the tester can go straight down to Act II.
+      act2 = Act2State(descentOpen = true),
     )
   }
 

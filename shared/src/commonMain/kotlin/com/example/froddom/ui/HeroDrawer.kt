@@ -550,6 +550,41 @@ private fun QuestTab(hero: HeroState) {
             else "Through the gate at the far end of the Foundry. Briarmaw holds the Hedge-Maze Keep at the road's southern end.",
           )
         }
+        // Session 45: the second campaign, below Vane's Court.
+        val deep = hero.act2
+        fun pipStatus(locked: String?, stage: QuestStage, done: String): String = when {
+          locked != null -> "Locked: $locked"
+          stage == QuestStage.NOT_STARTED -> "Available: speak with Pip in the Lantern-Hold."
+          stage == QuestStage.ACTIVE -> "In progress"
+          stage == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Pip!"
+          else -> done
+        }
+        Spacer(Modifier.height(12.dp))
+        SectionTitle(com.example.froddom.domain.Act2State.ACT_TITLE)
+        Spacer(Modifier.height(4.dp))
+        QuestBlock(
+          "${com.example.froddom.domain.Act2State.LANTERN_NUMERAL} · ${com.example.froddom.domain.Act2State.LANTERN_TITLE}",
+          "Area level ${ActPacing.ACT_V_LANTERN.first}–${ActPacing.ACT_V_LANTERN.last} · The Fungal Wilds",
+          pipStatus(if (!deep.descentOpen) "find the Deepdelve Descent Stair in Vane's Court." else null, deep.lantern, "Complete. The Watchpost beacon burns."),
+          listOf(
+            "Beat off the ambushes on the road (${deep.ambushes}/${com.example.froddom.domain.Act2State.AMBUSHES})" to (deep.ambushes >= com.example.froddom.domain.Act2State.AMBUSHES),
+            "See Pip safe to the Lamplighter Watchpost" to (deep.lantern == QuestStage.READY_TO_TURN_IN || deep.lantern == QuestStage.COMPLETE),
+          ),
+          "Reward: ${com.example.froddom.domain.Act2State.LANTERN_GOLD} gold, ${com.example.froddom.domain.Act2State.LANTERN_SHARDS} shards, ${com.example.froddom.domain.Act2State.LANTERN_XP} XP and an iLvl ${com.example.froddom.domain.Act2State.LANTERN_ITEM_LEVEL} Rare.",
+          "Pip walks only while you stay near. Outside his lantern's ring the gloom smothers you.",
+        )
+        Spacer(Modifier.height(10.dp))
+        QuestBlock(
+          "${com.example.froddom.domain.Act2State.GALLERIES_NUMERAL} · ${com.example.froddom.domain.Act2State.GALLERIES_TITLE}",
+          "Area level ${ActPacing.ACT_V_GALLERIES.first}–${ActPacing.ACT_V_GALLERIES.last} · The Crystal Galleries",
+          pipStatus(if (deep.lantern != QuestStage.COMPLETE) "finish \"${com.example.froddom.domain.Act2State.LANTERN_TITLE}\" first." else null, deep.galleries, "Complete. The deep gate stands open."),
+          listOf(
+            "Shatter the Corrupted Blight-Geodes (${deep.geodes}/${com.example.froddom.domain.Act2State.GEODES})" to (deep.geodes >= com.example.froddom.domain.Act2State.GEODES),
+            "Slay Krag, the Geode Colossus" to deep.kragSlain,
+          ),
+          "Reward: ${com.example.froddom.domain.Act2State.GALLERIES_GOLD} gold, ${com.example.froddom.domain.Act2State.GALLERIES_SHARDS} shards, ${com.example.froddom.domain.Act2State.GALLERIES_XP} XP and an iLvl ${com.example.froddom.domain.Act2State.GALLERIES_ITEM_LEVEL} Rare.",
+          "One geode in each side gallery: north, south and east. Krag cannot be harmed while any stands.",
+        )
         Spacer(Modifier.height(10.dp))
         Text(
           if (Rifts.unlocked(hero)) "Endgame · ${StoryAct.ENDGAME}: open at the Rift Stone, up to Tier ${Rifts.maxTier(hero)}."

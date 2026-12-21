@@ -61,7 +61,9 @@ class Session27Test {
     for (n in listOf("exit_stairs", "crypt_entrance", "waystone_arch_empty", "rift_stone_active", "sluice_gate_open")) {
       assertTrue(n, SpriteManifest.frames.getValue("sprite_$n").let { maxOf(it.width, it.height) } <= 192)
     }
-    for ((n, m) in SpriteManifest.frames) if ("_prop_" in n || "_shrine_" in n) assertTrue(n, maxOf(m.width, m.height) <= 128)
+    // Session 45: the Act II cavern props were asked for at 160 px (sprite_prop_glow_mushrooms etc.); the older props stay at 128.
+    val cavern = setOf("sprite_prop_glow_mushrooms", "sprite_prop_crystal_spire", "sprite_prop_mine_cart", "sprite_prop_blight_geode")
+    for ((n, m) in SpriteManifest.frames) if ("_prop_" in n || "_shrine_" in n) assertTrue(n, maxOf(m.width, m.height) <= if (n in cavern) 160 else 128)
   }
 
   // ---------------------------------------------------------------- crates and barrels

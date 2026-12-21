@@ -1,5 +1,6 @@
 package com.example.froddom.ui
 
+import com.example.froddom.domain.Act2State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +54,7 @@ import kotlinx.coroutines.launch
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
 /** Session 14: [LOOT_FILTER] is the Loot Filter pane (from the HUD's 🔍 button or the Bag's filter chip). */
-enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER }
+enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP }
 
 /** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J, N and Esc). */
 enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, BESTIARY, MAP, ESCAPE }
@@ -451,6 +452,7 @@ class GameViewModel(
             NpcKind.BLACKSMITH -> Modal.BLACKSMITH
             NpcKind.WAYSTONE -> Modal.WAYSTONE
             NpcKind.RIFT_STONE -> Modal.RIFT
+            NpcKind.PIP -> Modal.PIP
             else -> null
           }
           if (modal != null) _state.update { it.copy(modal = modal) }
@@ -722,6 +724,27 @@ class GameViewModel(
   // ---- Session 13: the Abbey Causeway bridge quest and the Shattered Crown Rifts ----
   fun acceptCausewayQuest() {
     if (engine?.acceptCausewayQuest() == true) toast("Quest accepted: ${com.example.froddom.domain.CausewayQuestState.TITLE}", 0xFFFFC53D)
+  }
+
+  // ---- Session 45: Pip's Quests V and VI ----
+  fun acceptLantern() {
+    if (engine?.acceptLantern() == true) toast("Quest accepted: ${Act2State.LANTERN_TITLE}", 0xFFFFC53D)
+  }
+
+  fun acceptGalleries() {
+    if (engine?.acceptGalleries() == true) toast("Quest accepted: ${Act2State.GALLERIES_TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInLantern() {
+    val reward = engine?.turnInLantern() ?: return
+    toast("Quest complete! +${Act2State.LANTERN_GOLD} gold, +${Act2State.LANTERN_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  fun turnInGalleries() {
+    val reward = engine?.turnInGalleries() ?: return
+    toast("Quest complete! +${Act2State.GALLERIES_GOLD} gold, +${Act2State.GALLERIES_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
   }
 
   fun turnInCausewayQuest() {

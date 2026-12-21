@@ -51,6 +51,7 @@ object SaveCodec {
     appendLine("explored=${s.exploration.encode()}")
     appendLine("rift=${s.rift.encode()}")
     appendLine("filters=${s.lootFilter.encode()}")
+    appendLine("act2=${s.act2.encode()}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
   }
@@ -106,6 +107,7 @@ object SaveCodec {
       exploration = Exploration.decode(kv["explored"]),
       rift = RiftState.decode(kv["rift"]),
       lootFilter = LootFilter.decode(kv["filters"]),
+      act2 = Act2State.decode(kv["act2"]),
     )
     hero.copy(flask = flask.copy(charges = minOf(flask.charges, hero.maxFlask)))
   }.getOrNull()

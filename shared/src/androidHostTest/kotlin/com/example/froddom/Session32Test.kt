@@ -151,7 +151,8 @@ class Session32Test {
     val found = listOf("commonMain", "webMain", "androidMain").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" || f.extension == "html" } }
       .flatMap { f -> f.readLines().map { it.trim() }.filterNot { it.startsWith("*") || it.startsWith("/") }.map { it.substringBefore(" // ") }.flatMap { l -> strings.findAll(l).map { it.value } } }
       .filter { label.containsMatchIn(it) }
-    assertEquals(listOf("\"${StoryAct.MARCH}\""), found)
+    // Session 45: Act II (the Glow-Root Depths) is a real second Act; its numeral is spelled out once, in Act2State.
+    assertEquals(listOf("\"${StoryAct.MARCH}\"", "\"${com.example.froddom.domain.Act2State.ACT_NUMERAL}\""), found)
   }
 
   // ---- 4. sound & haptics ----

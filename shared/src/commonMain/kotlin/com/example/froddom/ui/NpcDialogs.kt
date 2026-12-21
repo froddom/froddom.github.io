@@ -1,5 +1,6 @@
 package com.example.froddom.ui
 
+import com.example.froddom.domain.Act2State
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -159,6 +160,60 @@ fun ElderDialog(vm: GameViewModel) {
             }
             ParchmentButton(pick.first, { pick.second() }, primary = true)
           }
+          ParchmentButton("Farewell", vm::closeModal)
+        }
+      }
+    }
+  }
+}
+
+/** Session 45: Pip the Mole Lamplighter, Act II's quest giver (Quests V and VI), in the Lantern-Hold. */
+@Composable
+fun PipDialog(vm: GameViewModel) {
+  @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
+  val g = vm.engine ?: return
+  val hero = g.hero
+  val a = hero.act2
+  Box(
+    Modifier.fillMaxSize().background(Color(0x99000000))
+      .modalScrim(vm::closeModal)
+      .windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
+    contentAlignment = Alignment.BottomCenter,
+  ) {
+    Row(
+      Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).swallowTaps().background(Palette.Parchment)
+        .border(3.dp, Palette.Ink, RoundedCornerShape(16.dp)).padding(12.dp),
+      verticalAlignment = Alignment.Top,
+    ) {
+      NpcPortrait(NpcKind.PIP, Modifier.size(92.dp))
+      Spacer(Modifier.width(12.dp))
+      Column(Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+          Text(
+            "Pip the Mole Lamplighter", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp, color = Palette.Leather,
+            maxLines = 1, softWrap = false,
+          )
+          Spacer(Modifier.width(10.dp))
+          Text(
+            Act2State.ACT_TITLE, fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp, color = Palette.Ember,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+          )
+        }
+        Spacer(Modifier.height(4.dp))
+        Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
+          Text(a.pipDialogue(hero.profile.name), color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp, fontFamily = MedievalFont)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          // The dialog stays open after Accept / Turn In and re-reads the next offer (Session 16's rule).
+          val pick: Pair<String, () -> Unit>? = when {
+            a.lantern == QuestStage.NOT_STARTED -> "Accept: ${Act2State.LANTERN_TITLE}" to vm::acceptLantern
+            a.lantern == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.LANTERN_TITLE}" to vm::turnInLantern
+            a.lantern == QuestStage.COMPLETE && a.galleries == QuestStage.NOT_STARTED -> "Accept: ${Act2State.GALLERIES_TITLE}" to vm::acceptGalleries
+            a.galleries == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.GALLERIES_TITLE}" to vm::turnInGalleries
+            else -> null
+          }
+          if (pick != null) ParchmentButton(pick.first, { pick.second() }, primary = true)
           ParchmentButton("Farewell", vm::closeModal)
         }
       }

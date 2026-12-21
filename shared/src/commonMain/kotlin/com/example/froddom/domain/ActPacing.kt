@@ -23,6 +23,9 @@ object ActPacing {
   val ACT_II: IntRange = 7..13
   val ACT_III: IntRange = 11..16
   val ACT_IV: IntRange = 15..21
+  /** Session 45: Act II, the Glow-Root Depths (Part 1): Quest V's Fungal Wilds (Lv 21–23) and Quest VI's Crystal Galleries (23–25, Krag). */
+  val ACT_V_LANTERN: IntRange = 21..23
+  val ACT_V_GALLERIES: IntRange = 23..25
 
   /** The creature-level band of [act]'s region. */
   fun band(act: StoryAct): IntRange = when (act) {

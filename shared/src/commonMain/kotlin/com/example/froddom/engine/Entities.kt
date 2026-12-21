@@ -130,6 +130,21 @@ enum class EnemyType(
   INQUISITION_SENTRY(
     "Inquisition Sentry", 200, 19, 2.4f, 0.5f, 6.5f, 1.2f, 1.5f, 0.45f, 80, 0.4f, 6, Zone.ABBEY_CAUSEWAY, armour = 16, artOf = HEDGE_KNIGHT,
   ),
+
+  // ---- Session 45: Act II, the Glow-Root Depths (Lv 21–25) ----
+  /** An agile flint-spear newt: it circles to the hero's flank, then dashes in with a spear thrust (a short telegraphed lunge). */
+  CAVE_NEWT("Cave-Newt Skirmisher", 560, 50, 3.6f, 0.44f, 8f, 1.3f, 1.6f, 0.4f, 520, 0.35f, 21, Zone.FUNGAL_WILDS, armour = 70),
+  /** Slow and heavily armoured: every blow that lands on its crystal shell may throw a brief splinter of crystal back at the hero. */
+  CRYSTAL_BEETLE("Crystal-Shell Beetle", 1250, 62, 1.8f, 0.68f, 6f, 1.4f, 2.3f, 0.7f, 640, 0.5f, 22, Zone.FUNGAL_WILDS, armour = 360),
+  /** A fast swooping flyer that strafes past the hero and drops lingering puffs of toxic spores where it turns. */
+  SPORE_BAT("Spore-Wing Cavern Bat", 420, 44, 4.4f, 0.42f, 9f, 1.1f, 1.4f, 0.3f, 480, 0.3f, 21, Zone.FUNGAL_WILDS, armour = 30),
+  /** One of the three Corrupted Blight-Geode Totems that ward Krag: inert crystal, it can only be shattered. */
+  BLIGHT_GEODE("Corrupted Blight-Geode", 1500, 0, 0f, 0.9f, 0f, 0f, 99f, 0f, 400, 0f, 24, Zone.CRYSTAL_GALLERIES, armour = 120),
+  /** Krag, the Geode Colossus: an oversized Crystal-Shell Beetle, invulnerable while any Blight-Geode stands; his fall opens the deep gate. */
+  KRAG(
+    "Krag, the Geode Colossus", 2600, 70, 2.0f, 1.15f, 9f, 2.0f, 2.2f, 0.7f, 6800, 1f, 25, Zone.CRYSTAL_GALLERIES, armour = 300,
+    artOf = CRYSTAL_BEETLE, miniBoss = true,
+  ),
   ;
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
@@ -154,6 +169,8 @@ enum class AttackKind {
   SCRAP_VORTEX,
   // Session 13: Grimfang's recurring straight-line charge across the arena (a 0.65 s ground-lane telegraph).
   CHARGE,
+  /** Session 45: a Cave-Newt's flint-spear dash: a short telegraphed lunge from the hero's flank. */
+  SPEAR_DASH,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -226,10 +243,18 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var ambusher = false
   /** Session 43: one of the Trap Proving Ground's slow patrol guards (a pool of two, stood up whenever the hero enters it). */
   var proving = false
+  /** Session 45: one of Quest V's escort ambushers (a pool that springs out of the Fungal Wilds' dark around Pip). */
+  var escortAmbusher = false
+  /** Session 45: seconds to a Spore-Bat's next spore puff, or to a Crystal-Shell Beetle's next splinter volley. */
+  var sporeTimer = 0f
+  var shardTimer = 0f
+  /** Session 45: which flank a Cave-Newt circles to (+1 / −1), and how long it has circled. */
+  var flankSide = 1f
+  var flankTimer = 0f
   /** Session 43: a beat this creature walks there and back while idle (the Proving Ground's guards), or null. */
   var patrolBeat: List<Vec2>? = null
   /** Belongs to a pool that is called up, not to the wilds: never reset, re-homed, promoted or respawned with them. */
-  val pooled: Boolean get() = minion || rift || ambusher || isWanderer || proving
+  val pooled: Boolean get() = minion || rift || ambusher || isWanderer || proving || escortAmbusher
   /** Session 35: a Woodland Wanderer (a pool of four, away until their region's roll brings them). */
   val isWanderer: Boolean get() = type.isWanderer
   /** Session 8 boss mechanics: Grimfang's summon clock and HP thresholds crossed; the Abbot's ring clock. */
@@ -366,6 +391,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.LUNGE -> Telegraph.Line(pos, pos + (pendingTarget - pos).normalized() * BOSS_LUNGE_LENGTH, 1.5f, p)
       // Session 13: the charge's lane is already clipped at the walls (pendingTarget is its far end).
       AttackKind.CHARGE -> Telegraph.Line(pos, pendingTarget, CHARGE_WIDTH, p, charge = true)
+      AttackKind.SPEAR_DASH -> Telegraph.Line(pos, pos + (pendingTarget - pos).normalized() * SPEAR_DASH_LENGTH, 0.9f, p)
       AttackKind.GORE -> Telegraph.Arc(pos, facing, BOAR_GORE_RADIUS, 2.2f, p)
       AttackKind.STONE_SWIPE -> Telegraph.Arc(pos, facing, GARGOYLE_SWIPE_RADIUS, GARGOYLE_SWIPE_ARC, p)
       AttackKind.BONE_NOVA -> Telegraph.Circle(pos, BONE_NOVA_RADIUS, p)
@@ -390,6 +416,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.JUDGEMENT -> 1.0f
       // Session 13: always a full 0.65 s, enraged or not, so the charge stays readable.
       AttackKind.CHARGE -> return CHARGE_WINDUP
+      AttackKind.SPEAR_DASH -> return SPEAR_DASH_WINDUP
       else -> type.windup
     }
     return if (enraged) base * 0.75f else base
@@ -402,6 +429,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     chargeTimer = Float.NaN; stepTimer = Float.NaN; veilTimer = 0f
     wardUp = false; acolytesCalled = false; phaseSeen = 0; mirrorsCalled = false; circleTimer = 0f; waveTimer = 0f; hasteMul = 1f
     hexTimer = 0f
+    sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f
     clearVenom()
   }
 
@@ -417,6 +445,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
 
   companion object {
     const val BOSS_SLAM_RADIUS = 3.2f
+    /** Session 45: a Cave-Newt's spear dash: its length (tiles), wind-up and hit (× its damage). */
+    const val SPEAR_DASH_LENGTH = 4.2f
+    const val SPEAR_DASH_WINDUP = 0.5f
+    const val SPEAR_DASH_HIT = 1.35f
     const val BOSS_LUNGE_LENGTH = 7.5f
     const val BOAR_GORE_RADIUS = 2.0f
     const val GARGOYLE_SWIPE_RADIUS = 2.4f
@@ -450,7 +482,10 @@ data class StatusPip(val kind: StatusKind, val stacks: Int) {
 }
 
 /** Session 38: [SHOCKWAVE] is Twin Volley's melee wave. */
-enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE, SHOCKWAVE }
+enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE, SHOCKWAVE,
+  /** Session 45: a splinter a Crystal-Shell Beetle (or Krag) throws back at whoever strikes its shell. */
+  CRYSTAL_SHARD,
+}
 
 class Projectile(
   var pos: Vec2,
@@ -592,6 +627,8 @@ enum class HazardKind {
   FLAME_TRAIL, MOLTEN_NOVA, ARCANE_ORB, SLAG_POOL, BONE_RING, SCRAP_RING,
   // Session 39: Vane's Sanctified Judgment Circles (a 1.5 s glow, then they erupt) and Void-Lantern Waves (a lantern-line sweeping his Court).
   JUDGMENT_CIRCLE, VOID_WAVE,
+  /** Session 45: a lingering puff of toxic spores a Spore-Wing Cavern Bat drops as it swoops (burns [Hazard.damage] per second). */
+  SPORE_PUFF,
 }
 
 /**

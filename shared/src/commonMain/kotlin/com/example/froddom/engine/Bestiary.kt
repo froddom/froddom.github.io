@@ -12,6 +12,8 @@ enum class BestiaryChapter(val title: String) {
   ABBEY("Sunken Abbey"),
   FOUNDRY("Coppermill Foundry"),
   HIGHROAD("King's Highroad"),
+  /** Session 45: Act II's caverns below Vane's Court. */
+  DEPTHS("The Glow-Root Depths"),
 }
 
 /** What an entry is, for its badge. */
@@ -101,6 +103,15 @@ object Bestiary {
       EnemyType.INQUISITOR_VANE, BestiaryChapter.HIGHROAD, "The last Cursed Crown Shard",
       "It was Vane who broke the Sun-Seed Crown, so that a king with no heart might wear the pieces. He calls it justice. They always do.",
     ),
+
+    creature(EnemyType.CAVE_NEWT, BestiaryChapter.DEPTHS, "Never meets you head-on. It slips to your flank, counts to three on its toes, and comes in spear-first from the side you were not watching."),
+    creature(EnemyType.SPORE_BAT, BestiaryChapter.DEPTHS, "Swoops, weaves and is gone, leaving a little green cough of spores where it turned. Do not stand in the coughs."),
+    creature(EnemyType.CRYSTAL_BEETLE, BestiaryChapter.DEPTHS, "Its shell is half the Galleries' crystal. Strike it and it strikes back with splinters of itself, which seems only fair to the beetle."),
+    creature(EnemyType.BLIGHT_GEODE, BestiaryChapter.DEPTHS, "Not a creature at all, but a wound in the rock that Vane's blight festered. It hums, and Krag hums with it."),
+    BestiaryEntry(
+      EnemyType.KRAG, BestiaryChapter.DEPTHS, "The way through the deep cavern gate",
+      "The oldest beetle in the Galleries, and the largest thing in them. The cavern folk used to polish his shell at midsummer. Now he lets nobody near.",
+    ),
   )
 
   fun of(type: EnemyType): BestiaryEntry? = entries.firstOrNull { it.type == type }
@@ -123,6 +134,7 @@ object Bestiary {
     EnemyType.ABBOT_HOLLOWBONE -> h.abbeyQuest.abbotSlain
     EnemyType.FOREMAN_IRONWHISKER -> h.foundryQuest.bossSlain
     EnemyType.INQUISITOR_VANE -> h.highroadQuest.bossSlain
+    EnemyType.KRAG -> h.act2.kragSlain
     else -> t.wardenKey?.let { it in h.sealKeys } == true
   }
 

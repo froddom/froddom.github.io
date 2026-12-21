@@ -25,6 +25,8 @@ enum class Waystone(val displayName: String, val region: String) {
   ABBEY_CAUSEWAY("The Abbey Causeway", "The pilgrims' landing, west end of the Causeway"),
   /** Session 29: the Hollow is big enough for a stone of its own, midway to Old Thornhide. */
   BRIAR_CROSSING("Briar Hollow", "The wanderers' glade, midway to the Bogwater Fen"),
+  /** Session 45: Act II's sanctuary, Deepdelve Lantern-Hold, below Vane's Court (attuned on arrival down the Descent Stair). */
+  DEEPDELVE("Deepdelve Lantern-Hold", "The lantern-lit cavern hall below Vane's Court"),
   ;
 
   companion object {
@@ -34,7 +36,7 @@ enum class Waystone(val displayName: String, val region: String) {
      * Session 17: the order the waystone menu lists the stones, following the campaign (town, then each
      * region as it opens). The enum order stays as it was: ordinals are the waystone NPCs' ids.
      */
-    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, BRIAR_CROSSING, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD)
+    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, BRIAR_CROSSING, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD, DEEPDELVE)
 
     /** Session 17: the creature-level band of [w]'s region (null for Oakhaven, a safe town). */
     fun levels(w: Waystone): IntRange? = when (w) {
@@ -44,6 +46,7 @@ enum class Waystone(val displayName: String, val region: String) {
       SUNKEN_ABBEY -> ActPacing.ACT_II
       COPPERMILL_FOUNDRY -> ActPacing.ACT_III
       KINGS_HIGHROAD -> ActPacing.ACT_IV
+      DEEPDELVE -> ActPacing.ACT_V_LANTERN.first..ActPacing.ACT_V_GALLERIES.last
     }
 
     /** Session 30: which quest of "Act I: The Oakhaven March" [w]'s region belongs to (null for Oakhaven). */
@@ -54,6 +57,7 @@ enum class Waystone(val displayName: String, val region: String) {
       SUNKEN_ABBEY -> StoryAct.II.numeral
       COPPERMILL_FOUNDRY -> StoryAct.III.numeral
       KINGS_HIGHROAD -> StoryAct.IV.numeral
+      DEEPDELVE -> Act2State.ACT_NUMERAL
     }
 
     fun decode(s: String?): Set<Waystone> =
@@ -71,6 +75,7 @@ enum class Waystone(val displayName: String, val region: String) {
       to == SUNKEN_ABBEY && !hero.cryptUnlocked -> "The Abbey's waystone lies behind the sealed crypt door."
       to == COPPERMILL_FOUNDRY && !hero.foundryUnlocked -> "The Foundry's waystone hums behind a locked sluice-gate."
       to == KINGS_HIGHROAD && !hero.highroadUnlocked -> "The Highroad's waystone lies past a barred gate."
+      to == DEEPDELVE && !hero.act2.descentOpen -> "Deepdelve's waystone lies at the foot of a stair no one has found yet."
       else -> null
     }
   }

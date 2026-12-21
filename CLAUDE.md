@@ -126,6 +126,10 @@ two banks offset by half a beat (two shared 1.2 s safe windows per cycle), dropp
 Session 44 (`Session44Test`) made **TESTING43** work for every class (it only fired for the Cat), with 2500 gold and its class's signature weapon, rebuilt any
 TESTING43 saved below Lv 22 when its slot is played, and drew the HUD's symbols (skill icons, flask, portal, ✋, ● gold, ◆ shards, 🔍 🎒 ⏸, ⚠) as **vector glyphs**
 so no browser shows missing-glyph boxes.
+Session 45 (`Session45Test`) turned the single-file trap tracks into **S-bend tracks** on a repeating **3-phase program** (Alternating → 2 Off, 1 On →
+Cascade, with corner pillars and refuge alcoves), grew the checkerboard halls to **12 × 6** on a **4.4 s** cycle, opened **Act II: The Glow-Root Depths**
+below Vane's Court (**Deepdelve Lantern-Hold**, **The Fungal Wilds**, **The Crystal Galleries**, Pip the Mole Lamplighter's **Quest V** escort and **Quest VI**
+geode ward on **Krag, the Geode Colossus**) with eight new sprites, and laid a real DOM `<input>` over the hero-name field so phone browsers open their keyboard.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -139,7 +143,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 570 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 595 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -1290,3 +1294,57 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   browser they were not used, so ⚔ ✷ ✙ ⚱ 🌀 ✋ ● ◆ came out as tofu. Symbols outside `Glyph` (dialog-only ones such as 📜 👑 🗝, slot emoji) still rely on the web fonts.
   **A new HUD symbol needs a `Glyph` entry and a branch in `drawGlyph`.**
 
+
+## Session 45: S-bend sequenced tracks, 4.4 s checkerboards, Act II below Vane's Court, the web name field (`Session45Test`)
+- **`TrackProgram(plates)`** (`engine/Traps.kt`, pure): a single-file track's repeating **3-phase fixed mechanical sequence**. Every strike is `WARN` 1.0 s of shiver
+  then `UP` 1.4 s exposed. (1) **Alternating** (`ALT_ROUNDS` 2): even plates, then odd, both banks flat for a full `OVERLAP` 1.0 s between; (2) **2 Off, 1 On**
+  (`STEPS` 6): plates `i % 3 == k` fire in step k, so two flat plates follow each live one and the live plate shifts forward a plate per step; (3) **Cascade**: plate
+  n + 1 warns `CASCADE_STEP` 0.8 s after n (up before n retracts), a rolling wall down the track; `GAP` calms between, `GAP_AFTER` before it repeats (`period`).
+  `movementAt(t)`, `span(phase)`, `phase(i, t)`, `strikeIndex` (once-per-strike damage and plate sounds). `FloorTrap.program` (plate index = `row`), `cycle` = its period,
+  `TrapPattern.SEQUENCED_TRACK`, `Traps.sequencedTrack(sections, level, start, stage)`. Used by both Causeway bridges (north `start = NORTH_START`), Trial cellars'
+  Wing 1 and Proving Ground Course 1. `BANKED_BRIDGE` remains for nothing new.
+- **Course 1** is now an **S-bend** (`PG_TRACK` 18 plates: east along y 3–5, south x 22–24, east y 11–13; `PG_TRACK_LINE` with two opposite 90° turns), a solid
+  **pillar** (`PG_PILLARS`, `ObstacleKind.PILLAR`, radius 0.45) in each bend's inner corner pocket (`PG_POCKETS`) for corner hops, and five 1-tile-deep **refuge alcoves**
+  (`PG_REFUGES`) off the track. The Causeway got two refuges too (`causewayRooms` appended: one off each bridge). The sign reads "Course 1 · S-Bend Track · <movement>".
+- **Checkerboards**: `CHECKER_SAFE` 2.2 / `CHECKER_WARN` 1.0 / `CHECKER_UP` 1.2 = `CHECKER_CYCLE` 4.4 s, banks `CHECKER_SHIFT` 2.2 s apart: never exposed together, both flat for
+  `CHECKER_OVERLAP` 1.0 s twice a cycle. Course 2's halls are **12 × 6 tiles = 6 × 3 plates** (`PG_HALL_LONG` 6, `PG_HALL_WIDE` 3). Vane's Court plazas use the same beat.
+  Other spike plates keep Session 43's 5.2 s `BEAT`. Course 3 (cleavers) is unchanged.
+- **Sprites**: `raw_sprites/act2_cavern_creatures.png` (TL lamplighter, TR cave newt (`flip`), BL crystal beetle (`violet`), BR spore bat) and `act2_cavern_props.png` (glow
+  mushrooms, crystal spire, mine-cart (`wood`), blight geode) → `PROP_SHEETS`, 160 px, quality 85 → `SpriteId.LAMPLIGHTER` / `CAVE_NEWT` / `CRYSTAL_BEETLE` / `SPORE_BAT` /
+  `GLOW_MUSHROOMS` / `CRYSTAL_SPIRE` / `MINE_CART` / `BLIGHT_GEODE`. `Session27Test` allows these four `sprite_prop_*` 160 px (older props stay ≤ 128).
+- **Act II** (`domain/Act2.kt` `Act2State`, `HeroState.act2`, saved `act2=<descentOpen>,<introSeen>,<lantern>,<ambushes>,<galleries>,<geodes>,<kragSlain>`, additive;
+  `engine/Deepdelve.kt` all layouts in local tiles). Three boxes east of the Proving Ground: `World.DEEP_X` (Hold 30 × 28), `WILDS_X` (70 × 40), `GALLERY_X` (56 × 46);
+  `Zone.DEEPDELVE_HOLD` (safe, underground), `FUNGAL_WILDS` (`ActPacing.ACT_V_LANTERN` 21–23), `CRYSTAL_GALLERIES` (`ACT_V_GALLERIES` 23–25), `Zone.isDeep`. `actOf` is null
+  for them (no hunts / Reset Region; a hearth rest resets them). The second campaign really is an Act: `Act2State.ACT_NUMERAL` is the one "Act II" literal
+  (`Session32Test` allows it).
+- **Descent Stair** (`NpcKind.DESCENT_STAIR` at `World.descentStair`, the Court antechamber's NE corner): `Act2State.descentOpen` is set when Vane dies (not a Rift Vane)
+  or when a Lv 21+ hero (`DESCENT_LEVEL`) or TESTING43 enters the Court (`enterZone`). `descend()` → the Hold (Act II banner once). `HOLD_STAIR` goes back up.
+  `Waystone.DEEPDELVE` (appended, last in `MENU_ORDER`; `travelBlocker` needs the stair open; attuned by walking up like any stone). TESTING43's preset starts with the
+  stair open. No Town Portal from the Hold.
+- **The Hold**: waystone, Shared Stash (`STASH` id 1), **Forge-Badger Hollis** (`BLACKSMITH` id 1) and **Trader Wick** (`QUARTERMASTER` id 1): second instances opening
+  Garrick's / Bramwell's dialogs (plates by id; quest badges stay on id 0), the **Lantern Hearth** (`CAMPFIRE` id 1, rests), **Pip** (`NpcKind.PIP`, `Modal.PIP`,
+  `NpcDialogs.PipDialog`, `Act2Badge`), tunnels `WILDS_TUNNEL` and `GALLERY_TUNNEL` (rockfall until `galleriesOpen` = Quest V ready or done), lantern pools, mushrooms,
+  crystal spires and mine-carts (`ObstacleKind.CAVE_MUSHROOMS` / `CAVE_CRYSTAL` / `MINE_CART`, solid).
+- **Creatures** (appended `EnemyType`s; Bestiary chapter `DEPTHS`): **Cave-Newt Skirmisher** (Lv 21: circles to the hero's flank (`flankSide`, `NEWT_FLANK`), then a
+  telegraphed `AttackKind.SPEAR_DASH` lunge, `SPEAR_DASH_LENGTH` 4.2, ×1.35), **Crystal-Shell Beetle** (Lv 22, armour 360: a non-lethal hit throws three
+  `ProjectileKind.CRYSTAL_SHARD`s back, `crystalReflect`, `SHARD_COOLDOWN` 0.9 s), **Spore-Wing Cavern Bat** (Lv 21, speed 4.4, weaving swoops, drops a
+  `HazardKind.SPORE_PUFF` every `SPORE_INTERVAL` 2.2 s), **Corrupted Blight-Geode** (inert, never champion) and **Krag, the Geode Colossus** (Lv 25 `miniBoss`,
+  Crystal-Shell Beetle art drawn ×2.1). Behaviours live in `GameEngine.deepChase`. Act II residents follow the proving guards in `enemies` (`deepResidents()`), then
+  Quest V's ambush pool (`escortAmbushers()`, `Enemy.escortAmbusher`, pooled). Kills go through `killDeepCreature` (ledger, XP, loot at level; no region-quest credit).
+- **Quest V, The Lost Lamplighter** (Pip): `acceptLantern` → in the Wilds an `Escort` starts at `ROAD[0]` (or the last beaten ambush's waypoint). Pip walks the
+  `ROAD` at `PIP_SPEED` 2.5 only while the hero is within `PIP_FOLLOW` 5; past `ROAD[AMBUSH_AT[n]]` ambush n springs (`AMBUSH_WAVES`, at `AMBUSH_RANGE` 6.5) and he
+  stands still; foes within `MAUL_REACH` maul him; at 0 HP he bolts back to the resume point. Outside his `LANTERN_RADIUS` 5.5 the **gloom** (`inGloom`) smothers after
+  `GLOOM_GRACE` 1.5 s (`GLOOM_SHARE` of a Lv 22 reference hero per second). Reaching the end with 3 ambushes beaten: READY (banner), Pip goes home; turn in at Pip.
+- **Quest VI, The Crystal Galleries**: three Blight-Geodes (`Deepdelve.GEODES`, one per side gallery) make Krag immune (`kragWarded`, "WARDED" callout, violet beams
+  and a ward bubble drawn by `drawGeodeWard`); each one shattered counts (`geodeShattered`), the last stuns Krag `KRAG_WARD_STUN` 2.5 s. Krag's death sets `kragSlain`
+  (`deepGateOpen`, the `DEEP_GATE` NPC's toast says the descent continues later) and READY. Rewards: Quest V 1400 gold / 40 shards / 14000 XP / iLvl 23 Rare;
+  Quest VI 2200 / 70 / 22000 / iLvl 25 Rare. The drawer's Quest tab lists both under "Act II: The Glow-Root Depths".
+- **Rendering**: `CavePalette` / `GalleryPalette` and `drawCaveFloor` (uneven slate, glowing mycelium in the Wilds, crystal veins in the Galleries), `drawCaveLight`
+  (amber lantern / brazier pools, teal mushroom and violet crystal glow; one pass under the bodies, a softer one over), `drawGloom` (one radial brush a frame) and
+  `drawEscortPip`. Atmosphere: fireflies in the Hold and Wilds, dust in the Galleries.
+- **Web name field** (`ui/Platform.kt` `NativeTextInput`, `PlatformHost.nativeTextInput`; `web/WebTextInput.kt` `WebNameInput`): Compose draws in a canvas, so a phone
+  browser never raised its keyboard for the hero-name `OutlinedTextField`. On the web a real `<input id="froddom-name">` is laid exactly over it (`place` from
+  `onGloballyPositioned` root px, mapped through the canvas's CSS rect), so the tap lands on a native field and the browser opens the keyboard itself. `input` events
+  feed the name state, 🎲 Random writes back (`setText` only when it differs), Enter / Done = Enter Froddom, font ≥ 16 px (no iOS zoom), hidden when the panel leaves.
+  The Compose field is `readOnly` underneath. Android is unchanged (`nativeTextInput` null).
+- `window.froddom.state()` adds `act2` (stage, ambushes, geodes, escort, inGloom, kragWarded) and `trackPhase`.

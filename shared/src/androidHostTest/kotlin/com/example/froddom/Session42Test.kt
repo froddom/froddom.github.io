@@ -71,7 +71,7 @@ class Session42Test {
     checkCourse("Causeway", w, w.causewayCourse, traps)
     // Stage 1 runs east, stage 2 north: Session 43, four 2 × 2 plates each.
     for (stage in 1..2) {
-      val rows = traps.filter { it.stage == stage && it.pattern == TrapPattern.BANKED_BRIDGE }.sortedBy { it.row }
+      val rows = traps.filter { it.stage == stage && it.pattern == TrapPattern.SEQUENCED_TRACK }.sortedBy { it.row }
       assertEquals(Traps.BRIDGE_ROWS, rows.size)
       rows.forEach { assertEquals("two tiles across", 2f, if (stage == 1) it.height else it.width, 1e-4f) }
       val dir = rows.last().center - rows.first().center
@@ -101,7 +101,8 @@ class Session42Test {
     // The corner blade has slammed and gone to rest just before stage 2's Bank A drops flat, and stays at rest as the hero steps in.
     var t = Traps.NORTH_START - Traps.CORNER_LEAD + 0.05f
     while (t < Traps.NORTH_START + 2.2f) { assertEquals("at $t", TrapPhase.SAFE, corner.phaseAt(t)); t += 0.05f }
-    assertEquals(TrapPhase.SAFE, north.single { it.row == 0 }.phaseAt(Traps.NORTH_START + 0.01f))
+    // Session 45: the sequenced track's first plate is only shivering (harmless) as the hero steps in.
+    assertFalse(north.single { it.row == 0 }.harmful(Traps.NORTH_START + 0.01f))
   }
 
   @Test fun theCourtIsTwoCheckerboardsOnADogLegWithTwinCleavers() {
@@ -158,7 +159,7 @@ class Session42Test {
       val traps = g.world.trapsIn(c.zone)
       checkCourse("${c.zone}", g.world, g.world.cellarCourse(c), traps)
       // Wing 1: a banked bridge of sections of 2 × 2 plates across its width; Wing 2: an alternating checkerboard and the cleaver.
-      val wave = traps.filter { it.pattern == TrapPattern.BANKED_BRIDGE }
+      val wave = traps.filter { it.pattern == TrapPattern.SEQUENCED_TRACK }
       assertEquals(Traps.CELLAR_ROWS * 2, wave.size)
       assertTrue(wave.all { it.stage == 1 && it.width == 2f && it.height == 2f })
       assertEquals(c.wing1.right - c.wing1.left, wave.filter { it.row == 0 }.sumOf { it.width.toDouble() }.toFloat(), 1e-4f)
@@ -288,7 +289,7 @@ class Session42Test {
     val g = onCauseway()
     for ((at, push) in listOf(
       Vec2(World.CAUSEWAY_X + 43.87f, 20.5f) to Vec2(0f, 1f), Vec2(World.CAUSEWAY_X + 43.87f, 19.5f) to Vec2(0f, -1f),
-      Vec2(World.CAUSEWAY_X + 47.6f, 13f) to Vec2(-1f, 0f), Vec2(World.CAUSEWAY_X + 48.4f, 13f) to Vec2(1f, 0f),
+      Vec2(World.CAUSEWAY_X + 47.6f, 10f) to Vec2(-1f, 0f), Vec2(World.CAUSEWAY_X + 48.4f, 10f) to Vec2(1f, 0f),
     )) {
       g.placeHero(at)
       repeat(60) { g.hp = g.stats.maxHp.toFloat(); g.update(1 / 60f, push, attackHeld = false) }

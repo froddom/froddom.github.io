@@ -183,6 +183,7 @@ fun GameScreen(vm: GameViewModel) {
       Modal.WAYSTONE -> WaystoneDialog(vm)
       Modal.RIFT -> RiftDialog(vm)
       Modal.LOOT_FILTER -> LootFilterDialog(vm)
+      Modal.PIP -> PipDialog(vm)
       Modal.NONE -> Unit
     }
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(

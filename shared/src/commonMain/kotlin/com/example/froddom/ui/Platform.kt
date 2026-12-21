@@ -12,7 +12,27 @@ class PlatformHost(
   val exitApp: (() -> Unit)? = null,
   /** Web: the title screen's Export Saves / Import Saves buttons. Null on Android. */
   val saveTransfer: SaveTransfer? = null,
+  /**
+   * Session 45, web: a real DOM `<input>` laid over the hero-name field. Compose draws into a `<canvas>`, and a phone browser only
+   * opens its on-screen keyboard for a focused native text field that the player tapped directly. Null on Android.
+   */
+  val nativeTextInput: NativeTextInput? = null,
 )
+
+/**
+ * Session 45: a platform text field standing over a Compose one (the web's DOM `<input>`). Coordinates are the Compose field's bounds in
+ * root pixels; the platform maps them onto the page.
+ */
+interface NativeTextInput {
+  /** Shows the field. [onChange] gets every edit, [onDone] the Enter / Done key. */
+  fun open(placeholder: String, maxLength: Int, onChange: (String) -> Unit, onDone: () -> Unit)
+  /** Moves it over the Compose field's bounds (root px). */
+  fun place(x: Float, y: Float, width: Float, height: Float)
+  /** Shows [text] (only when it differs, so the caret stays put while typing). */
+  fun setText(text: String)
+  fun setPlaceholder(text: String)
+  fun close()
+}
 
 /** Session 24: backing up and restoring every save slot and the Shared Stash as one `.json` file (web). */
 interface SaveTransfer {

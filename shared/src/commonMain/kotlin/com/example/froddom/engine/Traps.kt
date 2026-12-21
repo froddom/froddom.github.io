@@ -17,6 +17,130 @@ enum class TrapPattern {
   BANKED_BRIDGE,
   /** A hall of 2 × 2 plates whose even and odd ((row + col) % 2) plates are Bank A and Bank B. */
   CHECKERBOARD,
+  /** Session 45: a single-file track of 2 × 2 plates driven by the 3-phase fixed mechanical sequence ([TrackProgram]). */
+  SEQUENCED_TRACK,
+}
+
+/** Session 45: the three movements of a [TrackProgram], in the order they play. */
+enum class TrackPhase(val label: String) {
+  ALTERNATING("Alternating"),
+  TWO_OFF_ONE_ON("2 Off, 1 On"),
+  CASCADE("Cascade"),
+}
+
+/**
+ * Session 45 (real-device playtesting): the repeating 3-phase fixed mechanical sequence of a single-file plate track of [plates]
+ * 2 × 2 plates (plate 0 is the first a hero meets). Every strike is [TrackProgram.WARN] s of ratchet shiver, then [TrackProgram.UP] s exposed.
+ *  1. **Alternating**: every other plate (Bank A even, Bank B odd) fires in turn, with a full [OVERLAP] s when both banks are flat.
+ *  2. **2 Off, 1 On**: one plate in three fires while the two after it stay flat; the live plate shifts forward one plate a step.
+ *  3. **Cascade**: plates fire one after another, plate n + 1 rising [CASCADE_STEP] s after plate n (before n retracts), so a rolling wall
+ *     of spikes sweeps down the track: step into a side refuge alcove or a corner pocket and let it pass, or follow behind it.
+ * A short calm ([GAP] s, everything flat) separates the movements. Pure: a plate's phase follows from the clock alone.
+ */
+class TrackProgram(val plates: Int) {
+  /** One strike of a plate: the ratchet catches at [warn], spikes up from [up] to [end] (seconds into the program). */
+  data class Window(val warn: Float, val up: Float, val end: Float)
+
+  private val starts = FloatArray(3)
+  private val ends = FloatArray(3)
+  /** Each plate's strikes, in order. */
+  val windows: List<List<Window>>
+  /** The whole program's length; it then repeats. */
+  val period: Float
+
+  init {
+    require(plates >= 3) { "a sequenced track needs 3+ plates" }
+    val w = List(plates) { ArrayList<Window>() }
+    fun strike(i: Int, warnAt: Float) { w[i] += Window(warnAt, warnAt + WARN, warnAt + WARN + UP) }
+    var t = 0f
+    // 1. Alternating: Bank A warns, rises, drops flat as Bank B starts its warning (so both are flat for the warning's OVERLAP s).
+    starts[0] = t
+    repeat(ALT_ROUNDS) {
+      for (i in 0 until plates step 2) strike(i, t)
+      for (i in 1 until plates step 2) strike(i, t + WARN + UP)
+      t += 2 * (WARN + UP)
+    }
+    ends[0] = t
+    t += GAP
+    // 2. Two off, one on: plates i ≡ k (mod 3) strike in step k.
+    starts[1] = t
+    repeat(STEPS) { k ->
+      for (i in 0 until plates) if (i % 3 == k % 3) strike(i, t)
+      t += WARN + UP
+    }
+    ends[1] = t
+    t += GAP
+    // 3. The cascade: a rolling wall down the track.
+    starts[2] = t
+    for (i in 0 until plates) strike(i, t + i * CASCADE_STEP)
+    t += (plates - 1) * CASCADE_STEP + WARN + UP
+    ends[2] = t
+    t += GAP_AFTER
+    windows = w
+    period = t
+  }
+
+  private fun at(t: Float): Float = t - kotlin.math.floor(t / period) * period
+
+  /** Which movement plays at [time] (null in a calm between them). */
+  fun movementAt(time: Float): TrackPhase? {
+    val b = at(time)
+    return TrackPhase.entries.firstOrNull { b >= starts[it.ordinal] && b < ends[it.ordinal] }
+  }
+  /** When each movement starts and ends within the program. */
+  fun span(p: TrackPhase): ClosedFloatingPointRange<Float> = starts[p.ordinal]..ends[p.ordinal]
+
+  /** The latest strike of plate [i] that has begun warning by program time [b] (-1: none yet this period). */
+  private fun last(i: Int, b: Float): Int = windows[i].indexOfLast { it.warn <= b }
+
+  fun phase(i: Int, time: Float): TrapPhase {
+    val b = at(time)
+    val k = last(i, b)
+    if (k < 0) return TrapPhase.SAFE
+    val win = windows[i][k]
+    return when {
+      b < win.up -> TrapPhase.WARNING
+      b < win.end -> TrapPhase.ACTIVE
+      else -> TrapPhase.SAFE
+    }
+  }
+
+  /** 0..1 through plate [i]'s current phase at [time] (a flat spell runs from its last strike's end to its next warning). */
+  fun progress(i: Int, time: Float): Float {
+    val b = at(time)
+    val list = windows[i]
+    val k = last(i, b)
+    val win = list.getOrNull(k)
+    if (win != null && b < win.up) return (b - win.warn) / WARN
+    if (win != null && b < win.end) return (b - win.up) / UP
+    val from = win?.end ?: (list.last().end - period)
+    val to = list.getOrNull(k + 1)?.warn ?: (list.first().warn + period)
+    return ((b - from) / (to - from)).coerceIn(0f, 1f)
+  }
+
+  /** A number unique to each strike of plate [i] (a plate strikes a hero at most once per strike). */
+  fun strikeIndex(i: Int, time: Float): Long {
+    val round = kotlin.math.floor(time / period).toLong()
+    val k = last(i, at(time))
+    val n = windows[i].size
+    return if (k < 0) round * n - 1 else round * n + k
+  }
+
+  companion object {
+    /** The ratchet shiver and the exposed spell of every strike. */
+    const val WARN = 1.0f
+    const val UP = 1.4f
+    /** Phase 1's full both-banks-flat window (one bank's warning while the other has just dropped). */
+    const val OVERLAP = WARN
+    const val ALT_ROUNDS = 2
+    /** Phase 2: how many steps the live plate takes (two full turns of three). */
+    const val STEPS = 6
+    /** Phase 3: plate n + 1 starts its warning this long after plate n, so it is up before n retracts. */
+    const val CASCADE_STEP = 0.8f
+    /** The calm between movements, and after the cascade before the program repeats. */
+    const val GAP = 1.2f
+    const val GAP_AFTER = 1.6f
+  }
 }
 
 /** Session 41: a trap's beat: [safe] s at rest, [warn] s of telegraph, [active] s striking. */
@@ -48,18 +172,24 @@ class FloorTrap(
   val stage: Int = 0,
   /** Session 43: a spike plate's mechanical bank: 0 = Bank A, 1 = Bank B (half a cycle behind); -1 for cleavers and fire jets. */
   val bank: Int = -1,
+  /** Session 45: the 3-phase sequence driving a [TrapPattern.SEQUENCED_TRACK] plate (it is plate [row] of it); null for everyone else. */
+  val program: TrackProgram? = null,
 ) {
   /** Session 43: does it hurt at [time]? Only an EXPOSED plate (or a slamming blade, a burning lane) does. */
   fun harmful(time: Float): Boolean = phaseAt(time) == TrapPhase.ACTIVE
-  val cycle: Float get() = timing.cycle
+  val cycle: Float get() = program?.period ?: timing.cycle
+
+  /** Session 45: which movement of its track's sequence plays at [time] (null off a sequenced track, or in a calm). */
+  fun movementAt(time: Float): TrackPhase? = program?.movementAt(time + offset)
 
   /** Seconds into the current beat at [time]. */
   fun beat(time: Float): Float = (time + offset).let { t -> t - floor(t / cycle) * cycle }
 
   /** Which beat [time] falls in (a spike grate strikes a hero at most once per beat). */
-  fun beatIndex(time: Float): Long = floor((time + offset) / cycle).toLong()
+  fun beatIndex(time: Float): Long = program?.strikeIndex(row, time + offset) ?: floor((time + offset) / cycle).toLong()
 
   fun phaseAt(time: Float): TrapPhase {
+    program?.let { return it.phase(row, time + offset) }
     val b = beat(time)
     val safe = timing.safe
     return when {
@@ -71,6 +201,7 @@ class FloorTrap(
 
   /** 0..1 through the current phase at [time]. */
   fun phaseProgress(time: Float): Float {
+    program?.let { return it.progress(row, time + offset).coerceIn(0f, 1f) }
     val b = beat(time)
     val safe = timing.safe
     val warn = timing.warn
@@ -149,6 +280,21 @@ object Traps {
   const val SAFE_OVERLAP = SPIKE_WARN
   val SPIKE_TIMING = TrapTiming(SPIKE_SAFE, SPIKE_WARN, SPIKE_UP)
 
+  /**
+   * Session 45 (playtesting): every alternating checkerboard runs ~15% faster than the 5.2 s plate cycle: [CHECKER_SAFE] 2.2 s flat,
+   * [CHECKER_WARN] 1.0 s shiver, [CHECKER_UP] 1.2 s exposed, the odd bank [CHECKER_SHIFT] (half a cycle) behind, so neighbouring squares
+   * are both flat for a full [CHECKER_OVERLAP] 1.0 s twice a cycle.
+   */
+  const val CHECKER_SAFE = 2.2f
+  const val CHECKER_WARN = 1.0f
+  const val CHECKER_UP = 1.2f
+  const val CHECKER_CYCLE = CHECKER_SAFE + CHECKER_WARN + CHECKER_UP
+  const val CHECKER_SHIFT = CHECKER_CYCLE / 2f
+  const val CHECKER_OVERLAP = CHECKER_WARN
+  val CHECKER_TIMING = TrapTiming(CHECKER_SAFE, CHECKER_WARN, CHECKER_UP)
+  /** Session 45: a sequenced track plate's nominal beat (the renderer's clock; its real phases come from its [TrackProgram]). */
+  val TRACK_TIMING = TrapTiming(CHECKER_SAFE, TrackProgram.WARN, TrackProgram.UP)
+
   /** A spike strike's share of an on-level hero's Max HP, the slow it leaves (move speed ×) and for how long. */
   const val SPIKE_SHARE = 0.16f
   const val SPIKE_SLOW = 0.55f
@@ -194,7 +340,27 @@ object Traps {
 
   /** Session 43: a plate of [bank] (0 = A, 1 = B) on a bank pair whose Bank A goes flat at [start] s on the clock. */
   fun plate(box: Area, level: Int, bank: Int, start: Float, pattern: TrapPattern, row: Int, col: Int, stage: Int): FloorTrap =
-    FloorTrap(TrapKind.SPIKES, box, -(start + bank * BANK_SHIFT), level, timing = SPIKE_TIMING, pattern = pattern, row = row, col = col, stage = stage, bank = bank)
+    if (pattern == TrapPattern.CHECKERBOARD) {
+      FloorTrap(TrapKind.SPIKES, box, -(start + bank * CHECKER_SHIFT), level, timing = CHECKER_TIMING, pattern = pattern, row = row, col = col, stage = stage, bank = bank)
+    } else {
+      FloorTrap(TrapKind.SPIKES, box, -(start + bank * BANK_SHIFT), level, timing = SPIKE_TIMING, pattern = pattern, row = row, col = col, stage = stage, bank = bank)
+    }
+
+  /**
+   * Session 45: a single-file track of 2 × 2 [sections] in the order a hero crosses them (a section may be a row of plates across a wider
+   * wing: they share its index), all driven by one [TrackProgram] that starts at [start] s on the clock.
+   */
+  fun sequencedTrack(sections: List<List<Area>>, level: Int, start: Float = 0f, stage: Int = 0): List<FloorTrap> {
+    val program = TrackProgram(sections.size)
+    return sections.flatMapIndexed { i, row ->
+      row.mapIndexed { c, box ->
+        FloorTrap(
+          TrapKind.SPIKES, box, -start, level, timing = TRACK_TIMING, pattern = TrapPattern.SEQUENCED_TRACK, row = i, col = c, stage = stage,
+          bank = i % 2, program = program,
+        )
+      }
+    }
+  }
 
   /**
    * Session 43: a banked bridge: [sections] in the order a hero crosses them (each a 2 × 2 plate, or a row of them across a wider wing:
@@ -324,9 +490,10 @@ object Traps {
     val east = rowsAlong(Heading.EAST, x + BRIDGE_FROM, BRIDGE_ROWS, PLATE, BRIDGE_TOP, BRIDGE_BOTTOM)
     val north = rowsAlong(Heading.NORTH, NORTH_FROM, BRIDGE_ROWS, PLATE, x + NORTH_LEFT, x + NORTH_RIGHT)
     val topOfNorth = north.last().top
-    return bridge(east, level, stage = 1) +
+    // Session 45: both bridges run the 3-phase sequence (a 1-tile refuge alcove off each, see World.causewayRooms).
+    return sequencedTrack(east.map { listOf(it) }, level, stage = 1) +
       cleaverBeforeBanks(Area(x + NORTH_LEFT, NORTH_SLOT_TOP, x + NORTH_RIGHT, NORTH_SLOT_BOTTOM), level, NORTH_START, stage = 2) +
-      bridge(north, level, start = NORTH_START, stage = 2) +
+      sequencedTrack(north.map { listOf(it) }, level, start = NORTH_START, stage = 2) +
       cleaverAfterBanks(Area(x + NORTH_LEFT, topOfNorth - 0.9f, x + NORTH_RIGHT, topOfNorth - 0.1f), level, (BRIDGE_ROWS - 1) % 2, NORTH_START, stage = 2)
   }
 
@@ -386,7 +553,7 @@ object Traps {
     val w1 = c.wing1
     val w2 = c.wing2
     val checkerLeft = w2.right - CELLAR_CHECKER_ROWS * PLATE
-    return bankedBridge(sectionsAlong(Heading.NORTH, w1.bottom, CELLAR_ROWS, w1.left, w1.right), level, stage = 1) +
+    return sequencedTrack(sectionsAlong(Heading.NORTH, w1.bottom, CELLAR_ROWS, w1.left, w1.right), level, stage = 1) +
       checkerboard(checkerLeft, w2.top, CELLAR_CHECKER_COLS, CELLAR_CHECKER_ROWS, PLATE, level, Heading.WEST, stage = 2) +
       cleaver(Area(w2.left + 0.1f, w2.top, w2.left + 0.9f, w2.bottom), level, offset = -1.0f, stage = 2)
   }
@@ -399,15 +566,31 @@ object Traps {
 
   // ---- Session 43: the Trap Proving Ground (proving-local tiles, see [ProvingGround]) ----
 
-  /** Course 1: a 28-tile, two-wide bridge of fourteen banked 2 × 2 plates (y 6–8, x 8–36). */
-  const val PG_BRIDGE_TOP = 6f
-  const val PG_BRIDGE_FROM = 8f
-  const val PG_BRIDGE_PLATES = 14
-  /** Course 2: two 8 × 6 checkerboard halls (4 × 3 plates each) with a stone rest landing between (y 21–27). */
+  /**
+   * Session 45: Course 1 is a winding S-bend snake of two-wide 2 × 2 plates: east along y 3–5, a corner, south down x 22–24, a corner,
+   * then east along y 11–13 to the goal. [PG_TRACK] lists its plates' top-left corners in the order a hero meets them.
+   */
+  val PG_TRACK: List<Vec2> =
+    (0 until 7).map { Vec2(8f + it * PLATE, 3f) } + Vec2(22f, 3f) +
+      (0 until 3).map { Vec2(22f, 5f + it * PLATE) } + Vec2(22f, 11f) +
+      (0 until 6).map { Vec2(24f + it * PLATE, 11f) }
+  /** The track's centre line through its two bends, to the goal platform's edge. */
+  val PG_TRACK_LINE: List<Vec2> = listOf(Vec2(8f, 4f), Vec2(23f, 4f), Vec2(23f, 12f), Vec2(36f, 12f))
+  /** The solid stone pillars standing in the inner corner pocket of each bend (proving-local centres; radius [PG_PILLAR_RADIUS]). */
+  val PG_PILLARS: List<Vec2> = listOf(Vec2(21.45f, 5.55f), Vec2(24.55f, 10.45f))
+  const val PG_PILLAR_RADIUS = 0.45f
+  /** The 2 × 2 corner pockets the pillars stand in: safe stone, never a plate. */
+  val PG_POCKETS: List<Area> = listOf(Area(20f, 5f, 22f, 7f), Area(24f, 9f, 26f, 11f))
+  /** The 1-tile-deep side refuge alcoves off the straight legs (safe stone to wait out the cascade in). */
+  val PG_REFUGES: List<Area> = listOf(
+    Area(14f, 2f, 16f, 3f), Area(10f, 5f, 12f, 6f), Area(24f, 6f, 25f, 8f), Area(29f, 10f, 31f, 11f), Area(32f, 13f, 34f, 14f),
+  )
+
+  /** Course 2: two 12 × 6 checkerboard halls (6 × 3 plates each, Session 45; were 8 × 6) with a stone rest landing between (y 21–27). */
   const val PG_HALL_TOP = 21f
-  const val PG_HALL_A = 10f
-  const val PG_HALL_B = 22f
-  const val PG_HALL_LONG = 4
+  const val PG_HALL_A = 9f
+  const val PG_HALL_B = 25f
+  const val PG_HALL_LONG = 6
   const val PG_HALL_WIDE = 3
   /** Course 3: a two-wide lane (y 38–40) of cleavers and banked plates, with two stone landings where slow guards patrol. */
   const val PG_LANE_TOP = 38f
@@ -418,22 +601,22 @@ object Traps {
 
   /** Session 43: the Proving Ground's three courses, laid at proving-local x 0 = [x]. Traps are scaled to [level]. */
   fun provingGround(x: Float, level: Int): List<FloorTrap> {
-    val bridge = rowsAlong(Heading.EAST, x + PG_BRIDGE_FROM, PG_BRIDGE_PLATES, PLATE, PG_BRIDGE_TOP, PG_BRIDGE_TOP + PLATE)
+    val track = PG_TRACK.map { listOf(Area(x + it.x, it.y, x + it.x + PLATE, it.y + PLATE)) }
     val halls = listOf(PG_HALL_A, PG_HALL_B).flatMap { left ->
       checkerboard(x + left, PG_HALL_TOP, PG_HALL_WIDE, PG_HALL_LONG, PLATE, level, Heading.EAST, stage = 2)
     }
-    val lane = PG_LANE_PLATES.mapIndexed { i, left -> Area(x + left, PG_LANE_TOP, x + left + PLATE, PG_LANE_TOP + PLATE) }
+    val lane = PG_LANE_PLATES.map { left -> Area(x + left, PG_LANE_TOP, x + left + PLATE, PG_LANE_TOP + PLATE) }
     val laneTraps = lane.mapIndexed { i, box -> plate(box, level, i % 2, 0f, TrapPattern.BANKED_BRIDGE, i, 0, 3) }
     val blades = PG_CLEAVER_SLOTS.mapIndexed { i, sx ->
       cleaver(Area(x + sx, PG_LANE_TOP, x + sx + 0.8f, PG_LANE_TOP + PLATE), level, offset = -i * PG_CLEAVER_STAGGER, stage = 3)
     }
-    return bridge(bridge, level, stage = 1) + halls + laneTraps + blades
+    return sequencedTrack(track, level, stage = 1) + halls + laneTraps + blades
   }
 
-  /** The three courses' centre lines (each 24–32 tiles from its first trap to its goal platform). */
+  /** The three courses' centre lines (Course 1 now an S-bend of two 90° turns). */
   fun provingCourses(x: Float): List<Course> = listOf(
-    Course(listOf(Vec2(x + PG_BRIDGE_FROM, PG_BRIDGE_TOP + 1f), Vec2(x + PG_BRIDGE_FROM + PG_BRIDGE_PLATES * PLATE, PG_BRIDGE_TOP + 1f))),
-    Course(listOf(Vec2(x + PG_HALL_A, PG_HALL_TOP + 3f), Vec2(x + PG_HALL_B + PG_HALL_LONG * PLATE + 8f, PG_HALL_TOP + 3f))),
+    Course(PG_TRACK_LINE.map { Vec2(x + it.x, it.y) }),
+    Course(listOf(Vec2(x + PG_HALL_A, PG_HALL_TOP + 3f), Vec2(x + PG_HALL_B + PG_HALL_LONG * PLATE + 4f, PG_HALL_TOP + 3f))),
     Course(listOf(Vec2(x + PG_CLEAVER_SLOTS.first(), PG_LANE_TOP + 1f), Vec2(x + 37f, PG_LANE_TOP + 1f))),
   )
 }

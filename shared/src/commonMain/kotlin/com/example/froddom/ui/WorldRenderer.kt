@@ -32,6 +32,7 @@ import com.example.froddom.domain.QuestBadge
 import com.example.froddom.domain.QuestBadges
 import com.example.froddom.domain.QuestGiver
 import com.example.froddom.domain.QuestStage
+import com.example.froddom.engine.Deepdelve
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.Breakable
 import com.example.froddom.engine.Enemy
@@ -256,6 +257,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     }
   }
   for (p in g.world.slagPools) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
+  // Session 45: warm lantern pools and mushroom glow on the cavern floor.
+  if (g.zone.isDeep) drawCaveLight(g, cam, above = false)
   // Session 39: the timed floor traps.
   drawTraps(g, cam)
   if (g.zone == Zone.PROVING_GROUND) drawProvingSigns(g, cam, tm)
@@ -329,6 +332,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   for (b in g.world.breakables) if (cam.visible(b.pos) && (!b.broken || b.heapAlpha(g.time) > 0f || g.time - b.brokenAt < Breakable.BURST_SECONDS)) bodies += (if (b.broken) b.pos.y - 0.5f else b.pos.y) to { drawBreakable(b, cam.s(b.pos), u, g.time) }
   for ((idx, n) in g.world.npcs.withIndex()) {
     if (!cam.visible(n.pos) || g.world.areaAt(n.pos) != heroArea) continue
+    if (n.kind == NpcKind.PIP && !g.pipAtHome()) continue
     val active = npcActive(g, n)
     val variant = if (n.kind == NpcKind.SHRINE) n.variant else n.id
     val greet = g.npcGreet[idx] ?: 99f
@@ -346,9 +350,15 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (onOverworld) for (p in g.world.palisade.pieces) if (cam.visible(p.feet, 5.5f)) bodies += p.sort to { drawPalisadePiece(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
   for (e in g.enemies) if (e.alive && !e.veiled && cam.visible(e.pos)) bodies += e.pos.y to { drawEnemy(e, cam, g.isHunted(e)) }
   if (!g.heroDead) bodies += g.pos.y to { drawHero(g, cam, ink) }
+  // Session 45: Pip on the Fungal Wilds road, lantern held high.
+  g.escort?.let { e -> if (g.zone == Zone.FUNGAL_WILDS && cam.visible(e.pos)) bodies += e.pos.y to { drawEscortPip(g, e, cam) } }
   bodies.sortBy { it.first }
   bodies.forEach { it.second(this) }
   if (onOverworld) drawLanternHalos(g.world.lanterns, cam, g.time)
+  // Session 45: Krag's geode-fed ward, and the gloom of the Fungal Wilds closing round Pip's lantern.
+  if (g.zone == Zone.CRYSTAL_GALLERIES) drawGeodeWard(g, cam)
+  if (g.zone.isDeep) drawCaveLight(g, cam, above = true)
+  if (g.escort != null && g.zone == Zone.FUNGAL_WILDS) drawGloom(g, cam)
 
   // Session 26: melee swings and the hero's blows landing (a slain creature still shows the blow that felled it).
   for (e in g.enemies) {
@@ -381,14 +391,15 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     if (!cam.visible(n.pos) || g.world.areaAt(n.pos) != heroArea) continue
     if (n.kind == NpcKind.TREASURE_CHEST && n.id in g.openedChests) continue
     if (n.kind == NpcKind.SHRINE && n.id in g.usedShrines) continue
+    if (n.kind == NpcKind.PIP && !g.pipAtHome()) continue
     val event = g.eventOf(n)
     if (event?.stage == EventStage.LOOTED) continue
     val label = when (n.kind) {
       NpcKind.ELDER -> "Elder Aldous"
-      NpcKind.QUARTERMASTER -> "Quartermaster"
-      NpcKind.CAMPFIRE -> "Healing Campfire"
+      NpcKind.QUARTERMASTER -> if (n.id == 1) "Trader Wick" else "Quartermaster"
+      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else "Healing Campfire"
       NpcKind.STASH -> "Shared Stash"
-      NpcKind.BLACKSMITH -> "Blacksmith Garrick"
+      NpcKind.BLACKSMITH -> if (n.id == 1) "Forge-Badger Hollis" else "Blacksmith Garrick"
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
       NpcKind.CRYPT_EXIT -> "To Briar Hollow"
       NpcKind.WAYSTONE -> n.waystone!!.let { if (com.example.froddom.domain.Waystone.attuned(g.hero, it)) "Waystone · ${it.displayName}" else "Ancient Waystone" }
@@ -412,6 +423,15 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) "Cleansed Cache" else "Cursed Blight Totem"
       NpcKind.GILDED_CHEST -> "Gilded Chest"
       NpcKind.PROVING_EXIT -> "Portal · Oakhaven Watch"
+      // Session 45: Act II.
+      NpcKind.DESCENT_STAIR -> if (g.hero.act2.descentOpen) "Deepdelve Descent Stair" else "Rusted Mole-Stair (sealed)"
+      NpcKind.HOLD_STAIR -> "Stair to Vane's Court"
+      NpcKind.PIP -> "Pip the Lamplighter"
+      NpcKind.WILDS_TUNNEL -> "The Fungal Wilds · Lv 21–23"
+      NpcKind.GALLERY_TUNNEL -> if (g.hero.act2.galleriesOpen) "The Crystal Galleries · Lv 23–25" else "Crystal Galleries (rockfall)"
+      NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT -> "To the Lantern-Hold"
+      NpcKind.WATCHPOST -> "Lamplighter Watchpost"
+      NpcKind.DEEP_GATE -> if (g.hero.act2.deepGateOpen) "Deep Cavern Gate (open)" else "Deep Cavern Gate (sealed)"
     }
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
@@ -438,6 +458,10 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT -> 2.25f
       NpcKind.LAIR_EXIT -> 2.3f
       NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
+      NpcKind.PIP -> 1.95f
+      NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE -> 3.2f
+      NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT -> 2.55f
+      NpcKind.WATCHPOST -> 2.2f
       else -> 1.75f
     }
     // Kept fully on screen, so a portal by a lair's edge (where the camera clamps) still shows its whole name.
@@ -470,7 +494,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     own?.let { plateRects += it }
     // Session 12: the quest badge floats just above the giver's name plate, so the plate never hides it.
     // A plate skipped under a HUD panel leaves the badge in its place, if the badge itself is clear of the HUD.
-    val badge = badges[n.kind] ?: continue
+    val badge = (if (n.kind == NpcKind.QUARTERMASTER || n.kind == NpcKind.BLACKSMITH) badges[n.kind]?.takeIf { n.id == 0 } else badges[n.kind]) ?: continue
     val at = Offset(c.x, if (plateShown) tl.y - 2f - u * 0.3f else tl.y + layout.size.height - u * 0.2f)
     if (plateShown || !underHud(at.x - u * 0.2f, at.y - u * 0.5f, u * 0.4f, u * 0.75f, hudRects)) pendingBadges += Triple(badge, at, own)
   }
@@ -486,7 +510,16 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   for (p in g.projectiles) {
     val c = cam.s(p.pos)
     val src = p.source?.type
-    if (src == EnemyType.CINDER_ELEMENTAL) {
+    if (p.kind == ProjectileKind.CRYSTAL_SHARD) {
+      // Session 45: a splinter off a Crystal-Shell Beetle's shell: a spinning violet-white sliver.
+      drawGlow(c, p.radius * u * 2.6f, Color(0xFFB48CFF), 0.45f)
+      rotate(degrees(p.vel.angle.toDouble()).toFloat(), pivot = c) {
+        val l = p.radius * u * 2f
+        val sliver = Path().apply { moveTo(c.x + l, c.y); lineTo(c.x, c.y - l * 0.35f); lineTo(c.x - l, c.y); lineTo(c.x, c.y + l * 0.35f); close() }
+        drawPath(sliver, Color(0xFFEDE2FF))
+        drawPath(sliver, Color(0xFF6A3FB0), style = Stroke(u * 0.025f))
+      }
+    } else if (src == EnemyType.CINDER_ELEMENTAL) {
       drawGlow(c, p.radius * u * 3.2f, Color(0xFFFF6A1A), 0.55f)
       drawCircle(Color(0xFFFFB03A), p.radius * u, c)
       drawCircle(Color(0xFF3A2620), p.radius * u, c, style = Stroke(u * 0.05f))
@@ -940,6 +973,10 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
     ObstacleKind.FURNACE -> drawFurnace(o, c, u, time, canopyAlpha)
     ObstacleKind.COG_HEAP -> drawCogHeap(c, u, o.radius, o.variant)
     ObstacleKind.HEDGE, ObstacleKind.THORNS -> drawHedgeClump(o, c, u, time, blighted)
+    // Session 45: the caverns' props (their light is painted in drawCaveLight, under the bodies).
+    ObstacleKind.CAVE_MUSHROOMS -> drawProp(SpriteId.GLOW_MUSHROOMS, c, u, r * 1.3f, sizeMul = 0.8f + (o.variant % 3) * 0.12f, mirror = o.variant % 2 == 1)
+    ObstacleKind.CAVE_CRYSTAL -> drawProp(SpriteId.CRYSTAL_SPIRE, c, u, r * 1.3f, sizeMul = 0.85f + (o.variant % 3) * 0.1f, mirror = o.variant % 2 == 1)
+    ObstacleKind.MINE_CART -> drawProp(SpriteId.MINE_CART, c, u, r * 1.4f, mirror = o.variant % 2 == 1)
   }
 }
 
@@ -956,6 +993,11 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
     g.hero.causewayQuest.stage.ordinal >= com.example.froddom.domain.QuestStage.READY_TO_TURN_IN.ordinal)
   // Session 27: lit while Rifts can be (or are) open.
   NpcKind.RIFT_STONE -> com.example.froddom.domain.Rifts.unlocked(g.hero) || g.riftRun != null
+  // Session 45: Act II.
+  NpcKind.DESCENT_STAIR -> g.hero.act2.descentOpen
+  NpcKind.GALLERY_TUNNEL -> g.hero.act2.galleriesOpen
+  NpcKind.DEEP_GATE -> g.hero.act2.deepGateOpen
+  NpcKind.WATCHPOST -> g.hero.act2.galleriesOpen
   else -> true
 }
 
@@ -1001,6 +1043,19 @@ fun DrawScope.drawNpc(
     // Session 29: their art follows their event's stage (see [drawWildEvent]).
     NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> Unit
     NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> drawExitStairs(c, u, time, mirror)
+    // Session 45: Act II's stairs, tunnels, Pip's stand-in, the Watchpost beacon and the deep gate.
+    NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT -> {
+      drawExitStairs(c, u, time, mirror)
+      if (kind == NpcKind.DESCENT_STAIR && active) drawGlow(c, u * 1.2f, Color(0xFFFFB347), 0.35f)
+    }
+    NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL -> drawCryptEntrance(c, u, time, active)
+    NpcKind.DEEP_GATE -> drawCryptEntrance(c, u, time, active)
+    NpcKind.PIP -> drawPipFallback(c, u, time)
+    NpcKind.WATCHPOST -> {
+      if (active) drawGlow(c + Offset(0f, -u * 0.8f), u * 2.6f, Color(0xFFFFB347), 0.45f + 0.08f * sin(time * 5f))
+      drawBrazier(c, u, time, 3.1f)
+      if (!active) drawCircle(Color(0x99101418), u * 0.5f, c + Offset(0f, -u * 0.9f))
+    }
     NpcKind.RIFT_STONE -> drawRiftStone(c, u, time, active)
     NpcKind.RIFT_EXIT -> if (variant == 1) drawTownPortal(c, u, ink, time) else drawRiftPortal(c, u, ink, time)
     NpcKind.FOUNDRY_GATE -> drawSluiceGate(c, u, time, active)
@@ -1078,6 +1133,8 @@ fun townBadges(hero: HeroState): Map<NpcKind, QuestBadge> = buildMap {
   QuestBadges.of(hero, QuestGiver.ELDER)?.let { put(NpcKind.ELDER, it) }
   QuestBadges.of(hero, QuestGiver.QUARTERMASTER)?.let { put(NpcKind.QUARTERMASTER, it) }
   QuestBadges.of(hero, QuestGiver.BLACKSMITH)?.let { put(NpcKind.BLACKSMITH, it) }
+  // Session 45: Pip's Quests V and VI.
+  Act2Badge.of(hero)?.let { put(NpcKind.PIP, it) }
 }
 
 /** A bobbing gold "!" or "?" whose bottom sits at [c]. */
@@ -1178,6 +1235,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
 /** Session 11: the creature's size multiplier and the screen height (px) of its drawn top above its feet. */
 private fun enemySizeMul(e: Enemy): Float = when {
   e.riftGuardian -> 1.25f
+  e.type == EnemyType.KRAG -> 2.1f // Session 45: the Geode Colossus
   e.type.isWarden -> 1.35f
   e.type.alwaysNamed -> 1.2f // Session 34: Vesper, in the Abbey Warden's mail, stands a size below Graveknell
   e.type == EnemyType.VANE_SHADOW -> 0.9f
@@ -1619,6 +1677,13 @@ private val DenPalette = DungeonPalette(
 private val FoundryPalette = DungeonPalette(
   Color(0xFF5E4A40), Color(0xFF66524A), Color(0xFF3A2C26), Color(0xFF6A3A2A), Color(0xFF4A2418), Color(0xFFC9963A),
 )
+// Session 45: the Glow-Root caverns: dark slate, teal-moss capstones; the Crystal Galleries' caps glint violet.
+private val CavePalette = DungeonPalette(
+  Color(0xFF353A42), Color(0xFF30353D), Color(0xFF1F232A), Color(0xFF2C3139), Color(0xFF1B1F25), Color(0xFF5E9C8E),
+)
+private val GalleryPalette = DungeonPalette(
+  Color(0xFF363440), Color(0xFF312F3B), Color(0xFF201E28), Color(0xFF2E2A3A), Color(0xFF1C1A26), Color(0xFFB48CFF),
+)
 private val HighroadPalette = DungeonPalette(
   Color(0xFF8E8A7E), Color(0xFF969284), Color(0xFF5E5A50), Color(0xFF2E4A26), Color(0xFF1E3318), Color(0xFF4A6A3A),
 )
@@ -1702,7 +1767,15 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
     Zone.OSSUARY_SANCTUM -> SanctumPalette
     Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS -> FoundryPalette
     Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT -> HighroadPalette
+    // Session 45: Act II's dark slate caverns (the Galleries' capstones glint violet).
+    Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS -> CavePalette
+    Zone.CRYSTAL_GALLERIES -> GalleryPalette
     else -> CryptPalette
+  }
+  if (zone.isDeep && world.isCryptFloor(ix, iy)) {
+    drawCaveFloor(zone, ix, iy, h, tl, sz, u, pal)
+    if (world.isSolidTile(ix, iy - 1)) drawRect(Color(0x66000000), tl, Size(u + 1f, u * 0.35f))
+    return
   }
   if (pal === HighroadPalette && !(gate != null && world.isSealed(gate))) {
     drawHighroadTile(world, ix, iy, h, tl, sz, u)
@@ -2016,7 +2089,11 @@ private fun DrawScope.eliteLabelShift(e: Enemy, cam: Camera, tm: TextMeasurer, h
 private fun DrawScope.drawProvingSigns(g: GameEngine, cam: Camera, tm: TextMeasurer) {
   val u = cam.unit
   val origin = Vec2(World.PROVING_X, 0f)
-  for ((text, at) in com.example.froddom.engine.ProvingGround.SIGNS) {
+  // Session 45: Course 1's sign names the movement its 3-phase program is playing now.
+  val movement = g.world.traps.firstOrNull { it.program != null && it.pattern == com.example.froddom.engine.TrapPattern.SEQUENCED_TRACK && g.world.zoneAt(it.center) == Zone.PROVING_GROUND }
+    ?.movementAt(g.time)?.label ?: "Calm"
+  for ((sign, at) in com.example.froddom.engine.ProvingGround.SIGNS) {
+    val text = if (sign.startsWith("Course 1")) "$sign · $movement" else sign
     val p = origin + at
     if (!cam.visible(p, 6f)) continue
     val layout = tm.measure(text, TextStyle(color = Palette.Gold, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)
@@ -2152,6 +2229,16 @@ private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
     HazardKind.SCRAP_RING -> drawScrapVortex(h, cam, time)
     HazardKind.JUDGMENT_CIRCLE -> drawJudgmentCircle(h, cam, time)
     HazardKind.VOID_WAVE -> drawVoidWave(h, cam, time)
+    // Session 45: a Spore-Bat's lingering puff: a soft sickly cloud of drifting motes.
+    HazardKind.SPORE_PUFF -> {
+      val fade = (h.timeLeft / 0.8f).coerceIn(0f, 1f) * (h.age / 0.3f).coerceIn(0f, 1f)
+      drawGlow(c, r * 1.25f, Color(0xFF9BE04A), 0.38f * fade)
+      for (i in 0 until 7) {
+        val a = i * 0.9f + time * 0.7f
+        val d = r * (0.25f + 0.55f * ((i * 37) % 10) / 10f)
+        drawCircle(Color(0xFFC8F07A).copy(alpha = 0.55f * fade), u * (0.07f + 0.03f * (i % 3)), c + Offset(cos(a) * d, sin(a) * d * 0.7f - u * 0.1f * sin(time * 2f + i)))
+      }
+    }
     HazardKind.BONE_RING -> {
       // Session 8 Ossuary ring: a violet circle swells for the fuse, bursts white-hot, then fades.
       val age = h.total - h.timeLeft
@@ -2541,4 +2628,134 @@ private fun DrawScope.drawClassBaseStar(c: Offset, r: Float, t: Float) {
   path.close()
   drawPath(path, Palette.Gold)
   drawPath(path, Palette.Ink, style = Stroke(r * 0.16f))
+}
+
+
+// =====================================================================================
+// Session 45: Act II, the Glow-Root caverns
+// =====================================================================================
+
+/** Session 45: Pip's quest badge: "?" when a quest of his waits to be handed in, "!" when one is on offer. */
+object Act2Badge {
+  fun of(hero: HeroState): QuestBadge? {
+    val a = hero.act2
+    if (!a.descentOpen) return null
+    return when {
+      a.lantern == com.example.froddom.domain.QuestStage.READY_TO_TURN_IN || a.galleries == com.example.froddom.domain.QuestStage.READY_TO_TURN_IN -> QuestBadge.TURN_IN
+      a.lantern == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
+      a.lantern == com.example.froddom.domain.QuestStage.COMPLETE && a.galleries == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
+      else -> null
+    }
+  }
+}
+
+private val LanternAmber = Color(0xFFFFB347)
+private val MushroomGlow = Color(0xFF7DF0C8)
+private val CrystalGlow = Color(0xFFB48CFF)
+
+/** A cavern floor tile: uneven slate slabs with dark seams, the odd pebble, and (in the Wilds) glowing mycelium threads. */
+private fun DrawScope.drawCaveFloor(zone: Zone, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float, pal: DungeonPalette) {
+  drawRect(if ((h ushr 2) % 3 == 0) pal.flag2 else pal.flag1, tl, sz)
+  // Irregular slabs: a seam across the tile at a hashed slant, and a short crack.
+  val a = (h ushr 6) % 100 / 100f
+  val b = (h ushr 13) % 100 / 100f
+  drawLine(pal.mortar, tl + Offset(0f, u * a), tl + Offset(u, u * b), u * 0.04f)
+  if ((h ushr 4) % 3 == 0) drawLine(pal.mortar, tl + Offset(u * a, 0f), tl + Offset(u * b, u), u * 0.03f)
+  if ((h ushr 9) % 7 == 0) drawCircle(Color(0xFF4A505A), u * 0.08f, tl + Offset(u * (0.2f + a * 0.6f), u * (0.2f + b * 0.6f)))
+  when (zone) {
+    Zone.FUNGAL_WILDS -> if ((h ushr 11) % 5 == 0) {
+      drawLine(MushroomGlow.copy(alpha = 0.35f), tl + Offset(u * 0.1f, u * 0.8f), tl + Offset(u * 0.6f, u * (0.4f + b * 0.3f)), u * 0.03f)
+      drawCircle(MushroomGlow.copy(alpha = 0.55f), u * 0.05f, tl + Offset(u * 0.6f, u * (0.4f + b * 0.3f)))
+    }
+    Zone.CRYSTAL_GALLERIES -> if ((h ushr 11) % 6 == 0) {
+      drawLine(CrystalGlow.copy(alpha = 0.45f), tl + Offset(u * 0.15f, u * 0.25f), tl + Offset(u * 0.5f, u * 0.55f), u * 0.04f)
+      drawLine(CrystalGlow.copy(alpha = 0.35f), tl + Offset(u * 0.5f, u * 0.55f), tl + Offset(u * 0.75f, u * 0.9f), u * 0.03f)
+    }
+    else -> if ((h ushr 11) % 9 == 0) drawCircle(Color(0xFF5E9C8E).copy(alpha = 0.3f), u * 0.12f, tl + Offset(u * 0.7f, u * 0.3f)) // moss
+  }
+}
+
+/**
+ * Bioluminescent light in the caverns: warm amber pools under the Hold's lanterns and every wall brazier, cool teal-green over the
+ * mushroom clusters and violet over crystal spires. [above] adds a soft additive bloom over the bodies; the floor pass paints the pools.
+ */
+private fun DrawScope.drawCaveLight(g: GameEngine, cam: Camera, above: Boolean) {
+  val u = cam.unit
+  val k = if (above) 0.12f else 0.32f
+  val flick = 0.06f * sin(g.time * 6.3f)
+  if (g.zone == Zone.DEEPDELVE_HOLD) {
+    for (p in g.world.holdLanterns) if (cam.visible(p, 5f)) drawGlow(cam.s(p), u * 4.2f, LanternAmber, k + flick)
+    if (cam.visible(g.world.holdHearth, 6f)) drawGlow(cam.s(g.world.holdHearth), u * 5.5f, LanternAmber, k * 1.2f + flick)
+  }
+  for (t in g.world.torches) if (cam.visible(t, 4f)) drawGlow(cam.s(g.world.brazierFeet(t)), u * 3f, LanternAmber, k * 0.8f + flick)
+  g.world.grid.forNear(cam.center.x, cam.center.y, cam.width / u / 2f + 4f, cam.height / u / 2f + 4f) { o ->
+    val col = when (o.kind) {
+      ObstacleKind.CAVE_MUSHROOMS -> MushroomGlow
+      ObstacleKind.CAVE_CRYSTAL -> CrystalGlow
+      else -> null
+    }
+    if (col != null && cam.visible(o.pos, 3f)) drawGlow(cam.s(o.pos) + Offset(0f, -u * 0.4f), u * 2.4f, col, k * (0.9f + 0.15f * sin(g.time * 1.7f + o.pos.x)))
+  }
+  g.escort?.let { e -> if (g.zone == Zone.FUNGAL_WILDS) drawGlow(cam.s(e.pos), u * Deepdelve.LANTERN_RADIUS, LanternAmber, k + flick) }
+}
+
+/** The Fungal Wilds' smothering gloom during Quest V: dark everywhere but the ring of Pip's lantern (darker still past it). */
+private fun DrawScope.drawGloom(g: GameEngine, cam: Camera) {
+  val e = g.escort ?: return
+  val u = cam.unit
+  val c = cam.s(e.pos)
+  val r = Deepdelve.LANTERN_RADIUS * u
+  val far = maxOf(size.width, size.height) * 1.5f
+  val brush = Brush.radialGradient(
+    0f to Color.Transparent, (r * 0.8f / far) to Color.Transparent, (r / far) to Color(0x99060810), 1f to Color(0xE6040508),
+    center = c, radius = far,
+  )
+  drawRect(brush)
+  // The lantern's rim: where the gloom begins.
+  drawCircle(LanternAmber.copy(alpha = 0.22f + 0.06f * sin(g.time * 4f)), r, c, style = Stroke(u * 0.06f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.3f, u * 0.25f), g.time * u)))
+  if (g.inGloom) drawRect(Color(0xFF3A0A12).copy(alpha = 0.18f + 0.08f * sin(g.time * 8f)))
+}
+
+/** Pip on the road: his sprite (or a stand-in) with his amber lantern and a little health bar while an ambush is on. */
+private fun DrawScope.drawEscortPip(g: GameEngine, e: GameEngine.Escort, cam: Camera) {
+  val u = cam.unit
+  val c = cam.s(e.pos)
+  shadow(c, u * 0.45f)
+  val faceRight = cos(e.facing) >= 0f
+  val f = SpriteAnimation.frame(SpriteMotion(g.time, moving = e.walking, facingRight = faceRight, sinceAction = 99f, phase = 0.3f))
+  if (!drawSprite(SpriteId.LAMPLIGHTER, f, c, u)) drawPipFallback(c, u, g.time)
+  val lamp = c + Offset(if (faceRight) u * 0.55f else -u * 0.55f, -u * 1.25f)
+  drawGlow(lamp, u * 0.9f, LanternAmber, 0.7f + 0.1f * sin(g.time * 9f))
+  drawCircle(Color(0xFFFFF0C0), u * 0.1f, lamp)
+  if (e.ambush >= 0 || e.hp < Deepdelve.PIP_HP) {
+    val w = u * 1.1f
+    val top = c.y - u * 2.1f
+    drawRect(Color(0xCC120C06), Offset(c.x - w / 2f, top), Size(w, u * 0.12f))
+    drawRect(LanternAmber, Offset(c.x - w / 2f, top), Size(w * (e.hp / Deepdelve.PIP_HP).coerceIn(0f, 1f), u * 0.12f))
+  }
+}
+
+/** Pip before his sprite has loaded: a small brown mole in a hood with a lantern. */
+private fun DrawScope.drawPipFallback(c: Offset, u: Float, time: Float) {
+  shadow(c, u * 0.4f)
+  val body = c + Offset(0f, -u * 0.45f)
+  drawOval(Color(0xFF5A4232), Offset(body.x - u * 0.35f, body.y - u * 0.35f), Size(u * 0.7f, u * 0.75f))
+  drawCircle(Color(0xFF6E5240), u * 0.28f, body + Offset(0f, -u * 0.45f))
+  drawCircle(Color(0xFFF0A0A0), u * 0.07f, body + Offset(u * 0.22f, -u * 0.4f))
+  drawGlow(body + Offset(u * 0.45f, -u * 0.1f), u * 0.6f, LanternAmber, 0.6f + 0.1f * sin(time * 9f))
+}
+
+/** While a Blight-Geode stands, a violet beam runs from it to Krag, who wears a crystal ward bubble. */
+private fun DrawScope.drawGeodeWard(g: GameEngine, cam: Camera) {
+  val k = g.krag
+  if (!k.alive || !g.kragWarded()) return
+  val u = cam.unit
+  val kc = cam.s(k.pos) + Offset(0f, -u * 1.2f)
+  for (geo in g.geodes()) if (geo.alive) {
+    val gc = cam.s(geo.pos) + Offset(0f, -u * 0.9f)
+    drawLine(CrystalGlow.copy(alpha = 0.25f), gc, kc, u * 0.35f, StrokeCap.Round)
+    drawLine(Color(0xFFEDE2FF).copy(alpha = 0.6f + 0.2f * sin(g.time * 7f + geo.id)), gc, kc, u * 0.07f, StrokeCap.Round)
+  }
+  drawCircle(CrystalGlow.copy(alpha = 0.16f), u * 2.6f, kc)
+  drawCircle(CrystalGlow.copy(alpha = 0.7f), u * (2.6f + 0.06f * sin(g.time * 4f)), kc, style = Stroke(u * 0.08f))
 }

@@ -358,6 +358,23 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_trap_spikes_retracted", feet_y=0.5), Prop("sprite_trap_spikes_warn", feet_y=0.5),
     Prop("sprite_trap_spikes_extended", feet_y=0.5), Prop("sprite_trap_cleaver", feet_y=0.9, limit=160, crop_top=0.28, strip_runs=24),
   ]),
+  # Session 45: Act II, the Glow-Root Depths. One pose each: Pip the Mole Lamplighter (his lantern's glow painted as a fade into the
+  # page turns to warm light), the Cave-Newt (faces left on the sheet), the Crystal-Shell Beetle and the Spore-Wing Bat (hovers: its
+  # feet_y is the foot of its claws).
+  "act2_cavern_creatures": (2, 2, 160, "rim", [
+    Prop("sprite_npc_lamplighter", feet_x=0.42, feet_y=0.95, limit=160, halo_box=(330, 50, 470, 190)),
+    Prop("sprite_enemy_cave_newt", feet_x=0.5, feet_y=0.93, limit=160, flip=True),
+    Prop("sprite_enemy_crystal_beetle", feet_x=0.5, feet_y=0.88, limit=160, despill="violet"),
+    Prop("sprite_enemy_spore_bat", feet_x=0.5, feet_y=0.97, limit=160),
+  ]),
+  # Session 45: the cavern props. feet_y = the middle of each base's footprint. The crystals and the geode's cracks are pink and violet
+  # on purpose, so only the page's own hot pink is cooled ("violet").
+  "act2_cavern_props": (2, 2, 160, "foliage", [
+    Prop("sprite_prop_glow_mushrooms", feet_y=0.86, limit=160, despill="rim"),
+    Prop("sprite_prop_crystal_spire", feet_y=0.86, limit=160, despill="violet"),
+    Prop("sprite_prop_mine_cart", feet_y=0.9, limit=160, despill="wood"),
+    Prop("sprite_prop_blight_geode", feet_y=0.88, limit=160, despill="violet"),
+  ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }

@@ -59,6 +59,13 @@ private fun snapshot(vm: GameViewModel): String {
       "\"courses\":{\"causeway\":${courseJson(g.world.causewayCourse)},\"court\":${courseJson(g.world.courtCourse)},\"proving\":[${g.world.provingCourses.joinToString(",") { courseJson(it) }}]}",
       // Session 43: the TESTING43 hero's Proving Ground.
       "\"proving\":{\"tester\":${g.hero.provingGround},\"blocker\":${quote(g.provingBlocker() ?: "")},\"guards\":[${g.provingGuards().joinToString(",") { "{\"x\":${it.pos.x},\"y\":${it.pos.y},\"alive\":${it.alive}}" }}]}",
+      // Session 45: Act II: the Descent Stair, Quests V and VI, Pip's escort and the gloom, Krag's geode ward; and the trap program phase.
+      "\"act2\":" + g.hero.act2.let { a ->
+        "{\"descentOpen\":${a.descentOpen},\"lantern\":${quote(a.lantern.name)},\"ambushes\":${a.ambushes},\"galleries\":${quote(a.galleries.name)},\"geodes\":${a.geodes},\"kragSlain\":${a.kragSlain}," +
+          "\"escort\":${g.escort?.let { e -> "{\"x\":${e.pos.x},\"y\":${e.pos.y},\"hp\":${e.hp.roundToInt()},\"waypoint\":${e.waypoint},\"ambush\":${e.ambush},\"walking\":${e.walking}}" } ?: "null"}," +
+          "\"inGloom\":${g.inGloom},\"kragWarded\":${g.kragWarded()},\"liveGeodes\":${g.geodes().count { it.alive }}}"
+      },
+      "\"trackPhase\":${quote(g.world.traps.firstOrNull { it.program != null && it.center.dist(g.pos) < 30f }?.movementAt(g.time)?.label ?: "")}",
       // Session 41: a Guillotine Cleaver's Bleed.
       "\"bleed\":{\"seconds\":${g.bleedTimer},\"perSecond\":${g.bleedPerSecond}}",
       "\"vane\":" + g.inquisitor.let { v -> "{\"alive\":${v.alive},\"hp\":${v.hp.roundToInt()},\"maxHp\":${v.maxHp.roundToInt()},\"phase\":${g.vanePhase(v)},\"ward\":${v.wardUp},\"stunned\":${v.stunTimer > 0f},\"acolytes\":${g.liveAcolytes().size},\"mirrors\":${g.liveMirrors().size},\"x\":${v.pos.x},\"y\":${v.pos.y}}" },

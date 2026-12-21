@@ -156,6 +156,15 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   PALISADE_TOWER("sprite_palisade_tower", 3.4f, single = true),
   PALISADE_GATE_N("sprite_palisade_gate_n", 3.87f, single = true),
   PALISADE_GATE_E("sprite_palisade_gate_e", 4.85f, single = true),
+  // Session 45: Act II's cavern folk, creatures and props (raw_sprites/act2_cavern_creatures.png and act2_cavern_props.png).
+  LAMPLIGHTER("sprite_npc_lamplighter", 1.55f, single = true),
+  CAVE_NEWT("sprite_enemy_cave_newt", 1.45f, single = true),
+  CRYSTAL_BEETLE("sprite_enemy_crystal_beetle", 1.25f, single = true),
+  SPORE_BAT("sprite_enemy_spore_bat", 1.2f, single = true),
+  GLOW_MUSHROOMS("sprite_prop_glow_mushrooms", 1.7f, single = true),
+  CRYSTAL_SPIRE("sprite_prop_crystal_spire", 2.1f, single = true),
+  MINE_CART("sprite_prop_mine_cart", 1.5f, single = true),
+  BLIGHT_GEODE("sprite_prop_blight_geode", 1.7f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -185,6 +194,7 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       NpcKind.ELDER -> ELDER_ALDOUS
       NpcKind.QUARTERMASTER -> QUARTERMASTER_BRAMWELL
       NpcKind.BLACKSMITH -> GARRICK
+      NpcKind.PIP -> LAMPLIGHTER
       else -> null
     }
 
@@ -232,6 +242,12 @@ object CreatureArt {
     EnemyType.LUNAR_SILKMOTH to CreatureLook(SpriteId.WANDERER_MOTH, hover = 0.5f),
     EnemyType.CLOCKWORK_RELIC_SCARAB to CreatureLook(SpriteId.WANDERER_SCARAB),
     EnemyType.MOSS_STAG_BEETLE to CreatureLook(SpriteId.WANDERER_STAG),
+    // Session 45: Act II. Krag is a Crystal-Shell Beetle grown colossal (drawn ×2.1), the geodes their own crystal.
+    EnemyType.CAVE_NEWT to CreatureLook(SpriteId.CAVE_NEWT),
+    EnemyType.CRYSTAL_BEETLE to CreatureLook(SpriteId.CRYSTAL_BEETLE),
+    EnemyType.SPORE_BAT to CreatureLook(SpriteId.SPORE_BAT, hover = 0.55f),
+    EnemyType.BLIGHT_GEODE to CreatureLook(SpriteId.BLIGHT_GEODE),
+    EnemyType.KRAG to CreatureLook(SpriteId.CRYSTAL_BEETLE),
   )
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
   private val SmelterGolem = CreatureLook(SpriteId.SMELTER_GOLEM)

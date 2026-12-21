@@ -45,6 +45,8 @@ import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Stats
 import com.example.froddom.domain.Waystone
+import com.example.froddom.domain.Act2State
+import com.example.froddom.domain.DevPreset
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -276,6 +278,12 @@ class GameEngine(
   private val wandererStart = ambushStart + WildEvent.POOL
   /** Session 43: the Trap Proving Ground's two slow patrol guards, after the Wanderers. */
   private val provingStart = wandererStart + Wanderers.BY_ZONE.size
+  /** Session 45: Act II's residents (the Fungal Wilds' and Crystal Galleries' packs, the three Blight-Geodes, Krag), then Quest V's ambush pool. */
+  private val deepStart = provingStart + world.provingPatrols.size
+  private val deepSpawns: List<SpawnPoint> =
+    Deepdelve.WILDS_CAMPS.map { (t, p) -> SpawnPoint(t, world.wilds(p)) } + Deepdelve.GALLERY_CAMPS.map { (t, p) -> SpawnPoint(t, world.gallery(p)) } +
+      Deepdelve.GEODES.map { SpawnPoint(EnemyType.BLIGHT_GEODE, world.gallery(it)) } + SpawnPoint(EnemyType.KRAG, world.gallery(Deepdelve.KRAG_HOME))
+  private val escortStart = deepStart + deepSpawns.size
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -296,6 +304,10 @@ class GameEngine(
     Wanderers.BY_ZONE.entries.mapIndexed { i, (z, type) -> dormant(Enemy(wandererStart + i, type, Wanderers.glades(world, z).first().center)) } +
     world.provingPatrols.mapIndexed { i, beat ->
       dormant(Enemy(provingStart + i, EnemyType.INQUISITION_SENTRY, beat.first())).apply { proving = true; patrolBeat = beat }
+    } +
+    deepSpawns.mapIndexed { i, sp -> Enemy(deepStart + i, sp.type, sp.pos).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
+    List(Deepdelve.AMBUSH_POOL) { i ->
+      dormant(Enemy(escortStart + i, EnemyType.CAVE_NEWT, world.pipRoad.first())).apply { escortAmbusher = true; flankSide = if (i % 2 == 0) 1f else -1f }
     }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
@@ -527,7 +539,7 @@ class GameEngine(
   private fun rollChampions(list: List<Enemy>) {
     // Session 8: the Wing Wardens are always Named Rares, under their own names (Session 13: and Gatekeeper Vesper).
     list.filter { it.type.alwaysNamed && !it.pooled }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
-    Champions.roll(list.filter { !it.pooled && !it.type.alwaysNamed }, championOdds, championRandom)
+    Champions.roll(list.filter { !it.pooled && !it.type.alwaysNamed && it.type != EnemyType.BLIGHT_GEODE }, championOdds, championRandom)
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -639,6 +651,7 @@ class GameEngine(
     updateVenom(dt)
     updateHazards(dt)
     updateTraps(dt)
+    updateDeep(dt)
     updateSlag(dt)
     updateBossMechanics(dt)
     pickUpCurrency(dt)
@@ -718,6 +731,10 @@ class GameEngine(
   private fun enterZone(z: Zone) {
     zone = z
     events += GameEvent.ZoneEntered(z)
+    // Session 45: a Lv 21+ hero (or the TESTING43 tester) finds the Court's forgotten mole-stair on arrival.
+    if (z == Zone.INQUISITORS_COURT && (hero.level >= Act2State.DESCENT_LEVEL || DevPreset.isTester(hero.profile))) {
+      openDescent("In the antechamber's corner, a forgotten mole-stair yawns open: the Deepdelve Descent Stair.")
+    }
     actOf(z)?.let { act ->
       if (Chronicle.shouldIntro(hero, act)) {
         setHero(Chronicle.markIntro(hero, act))
@@ -1277,6 +1294,7 @@ class GameEngine(
     if (drop != null) return Interaction.PickUp(drop, more = inReach.size - 1)
     val npc = world.npcs.filter {
       it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&
+        !(it.kind == NpcKind.PIP && !pipAtHome()) &&
         eventOf(it)?.let { e -> e.stage == EventStage.ACTIVE || e.stage == EventStage.LOOTED } != true
     }
       .minByOrNull { it.pos.dist(pos) }
@@ -1321,6 +1339,20 @@ class GameEngine(
           events += GameEvent.Toast("The Rift Stone is cold and dark. Reforge the Sun-Seed Crown at Garrick's forge to wake it.")
         }
         NpcKind.RIFT_EXIT -> leaveRift(i.npc.id == 1)
+        // Session 45: Act II.
+        NpcKind.DESCENT_STAIR -> descend()
+        NpcKind.HOLD_STAIR -> teleport(world.descentReturn)
+        NpcKind.WILDS_TUNNEL -> teleport(world.wildsArrival)
+        NpcKind.GALLERY_TUNNEL -> enterGalleries()
+        NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT -> teleport(world.holdArrival)
+        NpcKind.WATCHPOST -> events += GameEvent.Toast(
+          if (hero.act2.lantern == QuestStage.READY_TO_TURN_IN || hero.act2.lantern == QuestStage.COMPLETE) "The Lamplighter Watchpost's beacon burns bright and steady."
+          else "The Watchpost's beacon is cold. Only Pip knows how to relight it.",
+        )
+        NpcKind.DEEP_GATE -> events += GameEvent.Toast(
+          if (hero.act2.deepGateOpen) "The deep gate stands open on a stair down toward the Glow-Root's heart. (The descent continues in a later chapter.)"
+          else "A gate of fused crystal. Krag's bulk is wedged against it.",
+        )
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -1446,12 +1478,293 @@ class GameEngine(
       e.hasteMul = ProvingGround.GUARD_PACE
     }
     teleport(world.provingArrival, SoundCue.WAYSTONE)
-    events += GameEvent.Toast("The Trap Proving Ground: three courses, 2 × 2 plates on a 5.2 s cycle. The portal by the hall leads home.")
+    events += GameEvent.Toast("The Trap Proving Ground: an S-bend track on a 3-phase sequence, 4.4 s checkerboard halls and a cleaver lane. The portal by the hall leads home.")
     return true
   }
 
   /** The Proving Ground's two patrol guards (dead or alive). */
-  fun provingGuards(): List<Enemy> = enemies.subList(provingStart, enemies.size)
+  fun provingGuards(): List<Enemy> = enemies.subList(provingStart, deepStart)
+
+  /** Session 45: is Pip in the Lantern-Hold (not out on the Fungal Wilds road with the hero)? */
+  fun pipAtHome(): Boolean = hero.act2.lantern != QuestStage.ACTIVE
+
+  // =====================================================================================
+  // Session 45: Act II, the Glow-Root Depths (Deepdelve Lantern-Hold, the Fungal Wilds, the Crystal Galleries)
+  // =====================================================================================
+
+  /** Act II's resident creatures (camps, geodes and Krag). */
+  fun deepResidents(): List<Enemy> = enemies.subList(deepStart, escortStart)
+  /** Quest V's ambush pool. */
+  fun escortAmbushers(): List<Enemy> = enemies.subList(escortStart, enemies.size)
+  val krag: Enemy get() = enemies.first { it.type == EnemyType.KRAG }
+  fun geodes(): List<Enemy> = deepResidents().filter { it.type == EnemyType.BLIGHT_GEODE }
+  /** Krag is invulnerable while any Corrupted Blight-Geode stands. */
+  fun kragWarded(): Boolean = geodes().any { it.alive }
+
+  /** Quest V's escort while it walks: Pip's spot, health, the road waypoint he heads for, and the ambush in progress (if any). */
+  class Escort(var pos: Vec2, var waypoint: Int) {
+    var hp = Deepdelve.PIP_HP
+    var ambush = -1
+    var walking = false
+    var facing = 0f
+  }
+  var escort: Escort? = null
+    private set
+  /** Seconds the hero has stood outside Pip's lantern light (the gloom smothers past [Deepdelve.GLOOM_GRACE]). */
+  var gloomTimer = 0f
+    private set
+  private var gloomTick = 0f
+  /** Is the hero out in the Fungal Wilds' smothering gloom, away from Pip's lantern? */
+  val inGloom: Boolean get() = escort != null && zone == Zone.FUNGAL_WILDS && escort!!.pos.dist(pos) > Deepdelve.LANTERN_RADIUS
+
+  /** Why the Descent Stair stays shut, or null once it is open. */
+  fun descentBlocker(): String? =
+    if (hero.act2.descentOpen) null else "A forgotten mole-stair, its door rusted fast. Slay High Inquisitor Vane, or come back at Lv ${Act2State.DESCENT_LEVEL}, to force it."
+
+  private fun openDescent(reason: String) {
+    if (hero.act2.descentOpen) return
+    setHero(hero.copy(act2 = hero.act2.openDescent()))
+    events += GameEvent.Toast(reason)
+  }
+
+  /** Down the Descent Stair to Deepdelve Lantern-Hold (Act II's banner the first time). */
+  fun descend(): Boolean {
+    descentBlocker()?.let { events += GameEvent.Toast(it); return false }
+    teleport(world.holdArrival, SoundCue.WAYSTONE)
+    if (!hero.act2.introSeen) {
+      setHero(hero.copy(act2 = hero.act2.copy(introSeen = true)))
+      events += GameEvent.Banner(Act2State.ACT_TITLE, "Deepdelve Lantern-Hold: the cavern folk's last lit hall")
+    }
+    return true
+  }
+
+  fun enterGalleries(): Boolean {
+    if (!hero.act2.galleriesOpen) {
+      events += GameEvent.Toast("Rockfall chokes the tunnel to the Crystal Galleries. Pip knows a way, once his Watchpost burns again.")
+      return false
+    }
+    teleport(world.galleryArrival)
+    return true
+  }
+
+  /** Pip's dialog actions. */
+  fun acceptLantern(): Boolean {
+    val next = hero.act2.acceptLantern()
+    if (next == hero.act2) return false
+    setHero(hero.copy(act2 = next))
+    events += GameEvent.Toast("Quest V: ${Act2State.LANTERN_TITLE}. Pip waits at the mouth of the Fungal Wilds: keep inside his lantern's light.")
+    return true
+  }
+
+  fun acceptGalleries(): Boolean {
+    val next = hero.act2.acceptGalleries()
+    if (next == hero.act2) return false
+    setHero(hero.copy(act2 = next))
+    events += GameEvent.Toast("Quest VI: ${Act2State.GALLERIES_TITLE}. Shatter the three Blight-Geodes, then put Krag down.")
+    return true
+  }
+
+  fun turnInLantern(): Item? {
+    if (hero.act2.lantern != QuestStage.READY_TO_TURN_IN) return null
+    return payAct2(hero.act2.turnInLantern(), Act2State.LANTERN_GOLD, Act2State.LANTERN_SHARDS, Act2State.LANTERN_XP, Act2State.LANTERN_ITEM_LEVEL)
+  }
+
+  fun turnInGalleries(): Item? {
+    if (hero.act2.galleries != QuestStage.READY_TO_TURN_IN) return null
+    return payAct2(hero.act2.turnInGalleries(), Act2State.GALLERIES_GOLD, Act2State.GALLERIES_SHARDS, Act2State.GALLERIES_XP, Act2State.GALLERIES_ITEM_LEVEL)
+  }
+
+  private fun payAct2(state: Act2State, gold: Int, shards: Int, xp: Int, itemLevel: Int): Item {
+    val reward = loot.roll(itemLevel = itemLevel.coerceAtMost(MAX_LOOT_LEVEL), minRarity = Rarity.RARE, magicFind = 30)
+    var next = hero.copy(act2 = state, gold = hero.gold + gold, forgeShards = hero.forgeShards + shards)
+    next = next.addToBag(reward) ?: next.also { dropItem(reward, pos) }
+    setHero(next)
+    gainXp(xp)
+    effects += Fx(FxKind.HEAL, pos, 0f, 1.5f, 0.8f)
+    return reward
+  }
+
+  /** Where Pip sets out from: the tunnel mouth, or the spot of the last ambush beaten off. */
+  private fun escortResume(): Int = if (hero.act2.ambushes <= 0) 0 else Deepdelve.AMBUSH_AT[hero.act2.ambushes - 1]
+
+  /** Session 45: Quest V's escort, the gloom, the Act II creatures' tricks and Krag's ward. Runs every frame. */
+  private fun updateDeep(dt: Float) {
+    if (!zone.isDeep && escort == null) return
+    if (zone == Zone.FUNGAL_WILDS && hero.act2.lantern == QuestStage.ACTIVE) {
+      if (escort == null) {
+        val wp = escortResume()
+        escort = Escort(world.pipRoad[wp], wp)
+        gloomTimer = 0f
+      }
+      updateEscort(dt, escort!!)
+    } else if (escort != null) {
+      escort = null
+      escortAmbushers().forEach { if (it.alive) dormant(it) }
+    }
+    if (!inGloom) {
+      gloomTimer = 0f
+      gloomTick = 0f
+    } else {
+      gloomTimer += dt
+      if (gloomTimer > Deepdelve.GLOOM_GRACE) {
+        gloomTick -= dt
+        if (gloomTick <= 0f) {
+          gloomTick = GLOOM_TICK
+          hurtHero(Deepdelve.GLOOM_SHARE * CombatEngine.referenceHeroHp(Deepdelve.GLOOM_LEVEL) * GLOOM_TICK, null, Deepdelve.GLOOM_LEVEL)
+          if (gloomTimer - Deepdelve.GLOOM_GRACE < GLOOM_TICK * 1.5f) float("The gloom smothers!", pos + Vec2(0f, -1.6f), FloatKind.INFO, 1.2f)
+        }
+      }
+    }
+  }
+
+  private fun updateEscort(dt: Float, e: Escort) {
+    val road = world.pipRoad
+    if (e.ambush >= 0) {
+      e.walking = false
+      // Anything that reaches Pip mauls him.
+      for (m in enemies) if (m.alive && !m.veiled && m.damage > 0f && m.pos.dist(e.pos) < Deepdelve.MAUL_REACH && world.zoneAt(m.pos) == Zone.FUNGAL_WILDS) {
+        e.hp -= m.damage * Deepdelve.MAUL_SHARE * dt
+      }
+      if (e.hp <= 0f) {
+        escortAmbushers().forEach { if (it.alive) dormant(it) }
+        val wp = escortResume()
+        e.pos = world.pipRoad[wp]
+        e.waypoint = wp
+        e.hp = Deepdelve.PIP_HP
+        e.ambush = -1
+        events += GameEvent.Toast("Pip's lantern gutters and he bolts back down the road. Catch him up and try again.")
+        return
+      }
+      if (escortAmbushers().none { it.alive }) {
+        val n = e.ambush + 1
+        e.ambush = -1
+        setHero(hero.copy(act2 = hero.act2.ambushCleared(n)))
+        events += GameEvent.Toast("Ambush $n of ${Act2State.AMBUSHES} beaten off. Pip lifts his lantern and walks on.")
+      }
+      return
+    }
+    val nextAmbush = hero.act2.ambushes
+    if (nextAmbush < Act2State.AMBUSHES && e.waypoint > Deepdelve.AMBUSH_AT[nextAmbush]) {
+      springEscortAmbush(e, nextAmbush)
+      return
+    }
+    if (e.waypoint >= road.size) {
+      setHero(hero.copy(act2 = hero.act2.escortArrived()))
+      escort = null
+      cue(SoundCue.SHRINE)
+      effects += Fx(FxKind.HEAL, world.watchpost, 0f, 2.2f, 1f)
+      events += GameEvent.Banner("The Watchpost burns again!", "Pip scurries home through the mole-runs: meet him in the Lantern-Hold")
+      return
+    }
+    e.walking = pos.dist(e.pos) < Deepdelve.PIP_FOLLOW
+    if (!e.walking) return
+    val target = road[e.waypoint]
+    val d = target - e.pos
+    val step = Deepdelve.PIP_SPEED * dt
+    if (d.length <= step) {
+      e.pos = target
+      e.waypoint++
+    } else {
+      e.pos += d.normalized() * step
+      e.facing = d.angle
+    }
+  }
+
+  private fun springEscortAmbush(e: Escort, n: Int) {
+    e.ambush = n
+    e.walking = false
+    val wave = Deepdelve.AMBUSH_WAVES[n]
+    val pool = escortAmbushers()
+    wave.forEachIndexed { i, type ->
+      val m = pool[i]
+      val a = i * 2f * PI.toFloat() / wave.size + n * 0.7f
+      var spot = world.resolve(e.pos + Vec2.fromAngle(a, Deepdelve.AMBUSH_RANGE), type.radius)
+      if (world.zoneAt(spot) != Zone.FUNGAL_WILDS || world.isSolidAt(spot)) spot = world.resolve(e.pos + Vec2.fromAngle(a, 2.5f), type.radius)
+      m.type = type
+      m.home = spot
+      m.reset()
+      m.state = AiState.CHASE
+      effects += Fx(FxKind.DEATH_PUFF, spot, 0f, 1.2f, 0.5f)
+    }
+    cue(SoundCue.PORTAL)
+    events += GameEvent.Banner("Ambush!", "Cave-Newts and Spore-Bats close on Pip's lantern (${n + 1} of ${Act2State.AMBUSHES})")
+  }
+
+  /** Spring the next ambush now (tests). */
+  internal fun forceEscortWaypoint(i: Int) { escort?.let { it.waypoint = i; it.pos = world.pipRoad[minOf(i, world.pipRoad.lastIndex)] } }
+
+  /** Session 45: a Spore-Wing Bat's swoop and a Cave-Newt's flank. Returns true when it moved the creature itself. */
+  private fun deepChase(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
+    when (e.type) {
+      EnemyType.SPORE_BAT -> {
+        e.sporeTimer -= dt
+        if (e.sporeTimer <= 0f && dist < 7f) {
+          e.sporeTimer = SPORE_INTERVAL
+          hazards += Hazard(HazardKind.SPORE_PUFF, e.pos, SPORE_RADIUS, SPORE_SECONDS, e.damage * SPORE_DPS_SHARE, e.level)
+        }
+        if (dist > e.type.attackRange + HERO_RADIUS) {
+          // Swoops: an S-curve weave across the line to the hero.
+          val side = Vec2(-toHero.y, toHero.x).normalized() * (sin(time * 2.6f + e.id) * 1.4f)
+          val dir = (toHero.normalized() + side * 0.6f).normalized()
+          e.pos += dir * (speed * dt)
+          e.facing = dir.angle
+          return true
+        }
+      }
+      EnemyType.CAVE_NEWT -> {
+        if (e.attackTimer <= 0f && dist in 2.0f..(Enemy.SPEAR_DASH_LENGTH + 0.6f) && e.flankTimer > NEWT_FLANK_SECONDS && world.lineOfSight(e.pos, pos)) {
+          e.flankTimer = 0f
+          startWindup(e, AttackKind.SPEAR_DASH)
+          return true
+        }
+        if (dist > e.type.attackRange + HERO_RADIUS) {
+          // Circle out to the hero's flank, then dash in from the side.
+          e.flankTimer += dt
+          val side = Vec2(-toHero.y, toHero.x).normalized() * e.flankSide
+          val goal = pos + side * NEWT_FLANK - toHero.normalized() * 1.2f
+          val d = goal - e.pos
+          if (d.length > 0.3f) {
+            e.pos += d.normalized() * (speed * dt)
+            e.facing = toHero.angle
+          }
+          return true
+        }
+      }
+      else -> Unit
+    }
+    return false
+  }
+
+  /** Session 45: a Crystal-Shell Beetle (or Krag) struck throws a brief fan of crystal splinters back at the hero. */
+  private fun crystalReflect(e: Enemy) {
+    if (e.type.art != EnemyType.CRYSTAL_BEETLE || !e.alive || e.shardTimer > 0f || heroDead) return
+    e.shardTimer = SHARD_COOLDOWN
+    val dir = (pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2(1f, 0f) else it }
+    for (k in -1..1) {
+      val d = Vec2.fromAngle(dir.angle + k * SHARD_SPREAD)
+      projectiles += Projectile(
+        e.pos + d * (e.type.radius + 0.2f), d * SHARD_SPEED, SHARD_RANGE, 0.2f, e.damage * SHARD_SHARE, fromHero = false, source = e,
+        kind = ProjectileKind.CRYSTAL_SHARD,
+      )
+    }
+  }
+
+  /** A Blight-Geode shattered: the quest counts it, and the last one breaks Krag's ward. */
+  private fun geodeShattered(e: Enemy) {
+    effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, 1.6f, 0.6f)
+    setHero(hero.copy(act2 = hero.act2.geodeShattered()))
+    val left = geodes().count { it.alive }
+    if (left == 0) {
+      val k = krag
+      if (k.alive) {
+        k.stunTimer = KRAG_WARD_STUN
+        effects += Fx(FxKind.BOSS_SLAM, k.pos, 0f, 2.6f, 0.6f)
+      }
+      events += GameEvent.Banner("Krag's ward shatters!", "The Geode Colossus can be harmed")
+    } else {
+      events += GameEvent.Toast("A Blight-Geode shatters. $left still pour their blight into Krag's ward.")
+    }
+  }
 
   /**
    * Session 13: the Abbey Causeway's postern into the Sunken Abbey: open once the crypts are (the Briar quest's
@@ -1549,6 +1862,7 @@ class GameEngine(
     zone == Zone.OAKHAVEN_WATCH -> "You are home already. Town Portals are opened out in the wilds."
     zone == Zone.SHATTERED_RIFT -> "No Town Portal holds inside a Rift. Leave by its own portal."
     zone == Zone.PROVING_GROUND -> "The Proving Ground has its own portal home, by the muster hall."
+    zone == Zone.DEEPDELVE_HOLD -> "The Lantern-Hold's waystone will carry you home."
     world.lairAt(pos)?.let { world.isSealed(it) } == true -> "The seal on the arena smothers the portal. Win the fight first."
     else -> null
   }
@@ -2754,6 +3068,8 @@ class GameEngine(
     openedChests.clear()
     usedShrines.clear()
     dismissAmbush()
+    escortAmbushers().forEach { if (it.alive) dormant(it) }
+    escort = null
     wildEvents.forEach { it.reset() }
     projectiles.clear()
     hexFields.clear()
@@ -3088,6 +3404,8 @@ class GameEngine(
     mana = stats.maxMana.toFloat()
     enemies.forEach { if (!it.pooled && (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE)) it.reset() }
     wanderers().forEach { it.reset() } // Session 35: a living Wanderer goes back to its glade; a slain one stays slain
+    escortAmbushers().forEach { if (it.alive) dormant(it) }
+    escort = null
     Lair.entries.forEach { resetLair(it) }
     hexFields.clear()
     zone = world.zoneAt(pos)
@@ -3115,6 +3433,16 @@ class GameEngine(
   /** The hero's [hit] on [e], after Level-Gap scaling and the creature's armour. */
   fun damageEnemy(e: Enemy, hit: Hit, lifeOnHit: Boolean, venom: Boolean = false) {
     if (!e.alive || e.veiled) return
+    // Session 45: Krag shrugs off everything while a Blight-Geode still pours blight into his ward.
+    if (e.type == EnemyType.KRAG && kragWarded()) {
+      e.hitFlash = 0.12f
+      if (e.state == AiState.IDLE) e.state = AiState.CHASE
+      if (time - critCalledAt >= CALLOUT_GAP) {
+        critCalledAt = time
+        floats += FloatingText("WARDED", e.pos + Vec2(0f, -1.9f), FloatKind.CALLOUT, 0.9f, 0f)
+      }
+      return
+    }
     // Session 39: Vane's Blight-Shield Ward halves every hit and holds him at 65% until the Acolytes fall.
     val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour) * (if (e.wardUp) WARD_DAMAGE_TAKEN else 1f)
     e.hp -= amount
@@ -3143,7 +3471,7 @@ class GameEngine(
     }
     if (!venom) cue(if (hit.crit) SoundCue.CRIT else if (hero.heroClass.isCaster) SoundCue.SPELL else SoundCue.HIT)
     if (lifeOnHit && stats.lifeOnHit > 0) hp = (hp + stats.lifeOnHit).coerceAtMost(stats.maxHp.toFloat())
-    if (e.hp <= 0f) kill(e)
+    if (e.hp <= 0f) kill(e) else if (!venom) crystalReflect(e)
   }
 
   /**
@@ -3168,6 +3496,7 @@ class GameEngine(
     e.pendingAttack = null
     e.respawnTimer = respawnDelay(e)
     if (e.type == EnemyType.INQUISITOR_VANE) dismissVaneSummons()
+    if (e.type == EnemyType.INQUISITOR_VANE && !e.rift) openDescent("Vane's fall shakes the Court: a forgotten mole-stair in the antechamber cracks open. The Deepdelve Descent Stair!")
     effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, e.type.radius * 2f, 0.5f)
     val xp = killXp(e)
     // Below the damage numbers and their shouts, so the last blow and its reward never print over each other.
@@ -3193,6 +3522,10 @@ class GameEngine(
       return
     }
     if (e.type == EnemyType.GRIMFANG) dismissMinions(EnemyType.BRIAR_RAT)
+    if (e.type.zone.isDeep) {
+      killDeepCreature(e, xp)
+      return
+    }
     var next = hero.copy(
       flask = hero.flask.onKill(boss = e.type.isBoss, max = hero.maxFlask),
       // Session 12: lifetime tallies, kept whether or not a quest is running.
@@ -3282,6 +3615,46 @@ class GameEngine(
         if (!e.isChampion && random.nextFloat() < SET_CHANCE * scale) dropItem(loot.rollSetItem(lootLevel(e.type, random) + e.levelBonus), e.pos + Vec2(-0.3f, -0.4f))
       }
     }
+  }
+
+  /** Session 45: an Act II creature's death: Bestiary tally, Quest VI credit, XP and loot at its level. */
+  private fun killDeepCreature(e: Enemy, xp: Int) {
+    setHero(
+      hero.copy(
+        flask = hero.flask.onKill(max = hero.maxFlask),
+        ledger = hero.ledger.onKill(null, e.type.name, false, e.isChampion, e.rank == MonsterRank.RARE),
+      ),
+    )
+    gainXp(xp)
+    when (e.type) {
+      EnemyType.BLIGHT_GEODE -> {
+        geodeShattered(e)
+        dropShards(2 + random.nextInt(3), e.pos)
+        return
+      }
+      EnemyType.KRAG -> {
+        setHero(hero.copy(act2 = hero.act2.kragFell(), flask = hero.flask.refill(hero.maxFlask)))
+        val mf = magicFind() + 20
+        dropItem(loot.roll(itemLevel = MAX_LOOT_LEVEL, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.8f, 0.3f))
+        dropItem(loot.roll(itemLevel = MAX_LOOT_LEVEL, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.8f, 0.3f))
+        dropGold(400 + random.nextInt(250), e.pos + Vec2(0f, 1f))
+        dropShards(14 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
+        repeat(3) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.5f)) }
+        dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
+        events += GameEvent.Banner("Krag, the Geode Colossus, falls!", "The deeper cavern gate grinds open")
+        cue(SoundCue.BOSS_DOWN)
+        return
+      }
+      else -> Unit
+    }
+    val mf = magicFind()
+    dropChampionLoot(e, mf)
+    if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * MAIN_PATH_DROP_SCALE) {
+      dropItem(loot.roll(itemLevel = lootLevel(e.type, random), magicFind = mf), e.pos)
+    }
+    if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
+    if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(1 + e.level / 6 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
+    if (!e.isChampion && random.nextFloat() < CRYPT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * MAIN_PATH_DROP_SCALE) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.3f, -0.4f))
   }
 
   /** Session 16: a slain lair boss opens its Golden Town Portal at [portalSpot], clear of the loot it just dropped. */
@@ -3569,6 +3942,9 @@ class GameEngine(
       e.stunTimer -= dt
       return
     }
+    // Session 45: a Blight-Geode is inert crystal; a beetle's splinter volley has a cooldown.
+    if (e.type == EnemyType.BLIGHT_GEODE) return
+    e.shardTimer = (e.shardTimer - dt).coerceAtLeast(0f)
     val slow = if (e.slowTimer > 0f) e.slowFactor else 1f
     e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
     val speed = e.type.speed * slow * (if (e.enraged) 1.2f else 1f) * e.speedMultiplier * e.hasteMul
@@ -3624,6 +4000,7 @@ class GameEngine(
             return
           }
         }
+        if (deepChase(e, dt, speed, toHero, dist)) return
         val reach = e.type.attackRange + HERO_RADIUS
         if (dist <= reach) {
           if (e.type.ranged && dist < 3.5f) {
@@ -3644,7 +4021,7 @@ class GameEngine(
         e.lungeLeft -= step
         if (!e.lungeHit && e.pos.dist(pos) < e.type.radius + HERO_RADIUS + 0.3f) {
           e.lungeHit = true
-          hurtHero(e.damage * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else 1.8f), e)
+          hurtHero(e.damage * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else if (e.pendingAttack == AttackKind.SPEAR_DASH) Enemy.SPEAR_DASH_HIT else 1.8f), e)
         }
         // The charge stops at the first wall rather than grinding along it.
         if (world.isSolidAt(e.pos + e.lungeDir * (e.type.radius + 0.2f))) e.lungeLeft = 0f
@@ -3699,7 +4076,7 @@ class GameEngine(
     forEachSnapshot(hazards, hazardPass) { h ->
       h.timeLeft -= dt
       when (h.kind) {
-        HazardKind.FLAME_TRAIL, HazardKind.SLAG_POOL -> {
+        HazardKind.FLAME_TRAIL, HazardKind.SLAG_POOL, HazardKind.SPORE_PUFF -> {
           h.tick -= dt
           if (h.tick <= 0f && !heroDead && h.pos.dist(pos) < h.radius + HERO_RADIUS) {
             h.tick = HAZARD_TICK
@@ -3868,6 +4245,15 @@ class GameEngine(
         e.lungeHit = false
         effects += Fx(FxKind.DASH, e.pos, e.lungeDir.angle, 1.2f, 0.35f)
       }
+      AttackKind.SPEAR_DASH -> {
+        // Session 45: the Cave-Newt's flint-spear dash down its short telegraphed lane.
+        e.state = AiState.LUNGING
+        e.pendingAttack = AttackKind.SPEAR_DASH
+        e.lungeDir = (e.pendingTarget - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
+        e.lungeLeft = Enemy.SPEAR_DASH_LENGTH
+        e.lungeHit = false
+        e.flankSide = -e.flankSide
+      }
       null -> Unit
     }
   }
@@ -3954,6 +4340,20 @@ class GameEngine(
   }
 
   companion object {
+    // ---- Session 45: Act II ----
+    const val GLOOM_TICK = 0.5f
+    const val SPORE_INTERVAL = 2.2f
+    const val SPORE_RADIUS = 1.25f
+    const val SPORE_SECONDS = 4.5f
+    const val SPORE_DPS_SHARE = 0.4f
+    const val NEWT_FLANK = 2.6f
+    const val NEWT_FLANK_SECONDS = 1.1f
+    const val SHARD_COOLDOWN = 0.9f
+    const val SHARD_SPEED = 7.5f
+    const val SHARD_RANGE = 4.5f
+    const val SHARD_SPREAD = 0.32f
+    const val SHARD_SHARE = 0.3f
+    const val KRAG_WARD_STUN = 2.5f
     const val HERO_RADIUS = 0.4f
     /** Session 41: a Guillotine Cleaver this close to the hero is heard slamming. */
     const val CLEAVER_EARSHOT = 11f
@@ -4313,7 +4713,7 @@ class GameEngine(
       Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM, Zone.ABBEY_CELLAR -> StoryAct.II
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
-      Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND -> null
+      Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */

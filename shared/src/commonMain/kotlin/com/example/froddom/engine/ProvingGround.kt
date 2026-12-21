@@ -5,9 +5,11 @@ package com.example.froddom.engine
  * TESTING43 Cat ([com.example.froddom.domain.DevPreset]). Proving-local tiles; stone floor over fen water, drawn like the Causeway.
  *
  * - The muster hall on the west (x 1–8) holds the arrival and the portal home.
- * - Course 1, Bridge Pistons (y 6–8): a 28-tile, two-wide bridge of fourteen 2 × 2 plates alternating Bank A / Bank B, with two stone
- *   rest alcoves off its north side and a goal platform at the far end.
- * - Course 2, Checkerboard Halls (y 21–27): two 8 × 6 halls (4 × 3 plates each) with a stone rest landing between them.
+ * - Course 1, S-Bend Track (Session 45): a winding two-wide snake of eighteen 2 × 2 plates (east, south, east) on the 3-phase fixed
+ *   mechanical sequence ([TrackProgram]), stone pillars in the inner corner pocket of each bend, five 1-tile side refuge alcoves, and a
+ *   goal platform at the far end.
+ * - Course 2, Checkerboard Halls (y 21–27): two 12 × 6 halls (6 × 3 plates each, Session 45) on the 4.4 s checkerboard cycle, with a
+ *   stone rest landing between them.
  * - Course 3, Cleaver & Piston Gauntlet (y 38–40): Guillotine Cleavers paired with banked plates, and two stone landings where a
  *   slow guard patrols back and forth.
  * The traps themselves are [Traps.provingGround].
@@ -23,12 +25,13 @@ object ProvingGround {
 
   val ROOMS: List<IntArray> = listOf(
     intArrayOf(1, 1, 8, 47),     // the muster hall
-    // Course 1: the bridge, its two rest alcoves and its goal platform.
-    intArrayOf(8, 6, 36, 8),
-    intArrayOf(16, 4, 18, 6), intArrayOf(26, 4, 28, 6),
-    intArrayOf(36, 3, 44, 11),
-    // Course 2: apron, hall A, rest landing, hall B, then the goal platform.
-    intArrayOf(8, 21, 30, 27), intArrayOf(30, 20, 38, 28),
+    // Course 1 (Session 45): the S-bend's three legs and two corners, the corner pockets, the side refuges and the goal platform.
+    intArrayOf(8, 3, 24, 5), intArrayOf(22, 5, 24, 13), intArrayOf(24, 11, 36, 13),
+    intArrayOf(20, 5, 22, 7), intArrayOf(24, 9, 26, 11),
+    intArrayOf(14, 2, 16, 3), intArrayOf(10, 5, 12, 6), intArrayOf(24, 6, 25, 8), intArrayOf(29, 10, 31, 11), intArrayOf(32, 13, 34, 14),
+    intArrayOf(36, 8, 44, 16),
+    // Course 2: apron, hall A, rest landing, hall B (Session 45: each 12 tiles long), then the goal platform.
+    intArrayOf(8, 21, 37, 27), intArrayOf(37, 20, 45, 28),
     // Course 3: the lane, its two guard landings and the goal platform.
     intArrayOf(8, 38, 36, 40), intArrayOf(15, 36, 19, 42), intArrayOf(26, 36, 30, 42), intArrayOf(36, 35, 44, 43),
   )
@@ -43,10 +46,10 @@ object ProvingGround {
 
   /** The courses' signs, drawn on the floor at each start (proving-local). */
   val SIGNS: List<Pair<String, Vec2>> = listOf(
-    "Course 1 · Bridge Pistons" to Vec2(4.5f, 5.2f),
+    "Course 1 · S-Bend Track" to Vec2(4.5f, 5.2f),
     "Course 2 · Checkerboard Halls" to Vec2(4.5f, 19.6f),
     "Course 3 · Cleaver Gauntlet" to Vec2(4.5f, 36.6f),
   )
   /** The goal platforms' middles. */
-  val GOALS: List<Vec2> = listOf(Vec2(40f, 7f), Vec2(34f, 24f), Vec2(40f, 39f))
+  val GOALS: List<Vec2> = listOf(Vec2(40f, 12f), Vec2(41f, 24f), Vec2(40f, 39f))
 }

@@ -51,6 +51,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -515,9 +519,13 @@ private fun NamePanel(
     verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
   ) {
     FitText("Name your hero", if (compact) 16 else 19, 11, Palette.Ink, Modifier.fillMaxWidth().padding(end = 2.dp))
+    // Session 45: on the web a real DOM <input> stands over this field (NativeNameInput), so a phone's keyboard opens when it is tapped.
+    val native = LocalPlatform.current.nativeTextInput
+    if (native != null) NativeNameInput(native, name, heroClass.defaultName, onName, onDone)
     OutlinedTextField(
       value = name,
       onValueChange = onName,
+      readOnly = native != null,
       singleLine = true,
       placeholder = { Text(heroClass.defaultName, maxLines = 1, softWrap = false) },
       keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
@@ -526,7 +534,10 @@ private fun NamePanel(
         focusedTextColor = Palette.Ink, unfocusedTextColor = Palette.Ink, focusedBorderColor = Palette.Ember,
         unfocusedBorderColor = Palette.Leather, cursorColor = Palette.Ink,
       ),
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier.fillMaxWidth().then(if (native != null) Modifier.onGloballyPositioned { c ->
+        val b = c.boundsInRoot()
+        native.place(b.left, b.top, b.width, b.height)
+      } else Modifier),
     )
     ParchmentButton(
       if (compact) "🎲 Random" else "🎲 Random name", onRandom, Modifier.fillMaxWidth(), fontSize = if (compact) 13.sp else 14.sp,
@@ -538,4 +549,21 @@ private fun NamePanel(
     Spacer(Modifier.weight(1f))
     ParchmentButton("Enter Froddom ›", onEnter, Modifier.fillMaxWidth(), primary = true, fontSize = if (compact) 13.sp else 15.sp)
   }
+}
+
+
+/**
+ * Session 45: keeps the platform's native name field ([NativeTextInput], the web's DOM `<input>`) open over the Compose one while the
+ * name panel is on screen, both ways in step: typing there updates [name]; 🎲 Random (or the class's default) shows there.
+ */
+@Composable
+private fun NativeNameInput(native: NativeTextInput, name: String, placeholder: String, onName: (String) -> Unit, onDone: () -> Unit) {
+  val change by rememberUpdatedState(onName)
+  val done by rememberUpdatedState(onDone)
+  DisposableEffect(native) {
+    native.open(placeholder, HeroProfile.MAX_NAME_LENGTH, { change(it) }, { done() })
+    onDispose { native.close() }
+  }
+  LaunchedEffect(native, name) { native.setText(name) }
+  LaunchedEffect(native, placeholder) { native.setPlaceholder(placeholder) }
 }

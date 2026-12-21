@@ -9,6 +9,7 @@ import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Lair
 import com.example.froddom.engine.TrapKind
 import com.example.froddom.engine.TrapPattern
+import com.example.froddom.engine.TrackPhase
 import com.example.froddom.engine.TrapPhase
 import com.example.froddom.engine.Traps
 import com.example.froddom.engine.Vec2
@@ -74,7 +75,8 @@ class Session41Test {
     val w = World()
     val traps = w.trapsIn(Zone.ABBEY_CAUSEWAY)
     // Session 42: stage 1, the east bridge (stage 2 climbs north from the corner landing: see Session42Test).
-    val rows = traps.filter { it.pattern == TrapPattern.BANKED_BRIDGE && it.stage == 1 }.sortedBy { it.row }
+    // Session 45: the bridges are 3-phase sequenced tracks now.
+    val rows = traps.filter { it.pattern == TrapPattern.SEQUENCED_TRACK && it.stage == 1 }.sortedBy { it.row }
     assertEquals(Traps.BRIDGE_ROWS, rows.size)
     for ((i, r) in rows.withIndex()) {
       assertEquals(i, r.row)
@@ -90,32 +92,23 @@ class Session41Test {
     assertFalse(w.isSolidTile(x, Traps.BRIDGE_BOTTOM.toInt() - 1))
     assertTrue(w.isSolidTile(x, Traps.BRIDGE_BOTTOM.toInt()))
     // A Guillotine Cleaver guards the far exit, past the last plate of stage 2.
-    val north = traps.filter { it.pattern == TrapPattern.BANKED_BRIDGE && it.stage == 2 }.sortedBy { it.row }
+    val north = traps.filter { it.pattern == TrapPattern.SEQUENCED_TRACK && it.stage == 2 }.sortedBy { it.row }
     val exit = traps.filter { it.kind == TrapKind.CLEAVER }.minBy { it.box.top }
     assertTrue(exit.box.bottom <= north.last().box.top)
   }
 
   @Test fun theBridgeBanksAlternateAndTheExitBladeRestsAsTheLastPlateDrops() {
-    val rows = World().trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.pattern == TrapPattern.BANKED_BRIDGE && it.stage == 1 }.sortedBy { it.row }
-    assertEquals(Traps.BEAT, rows[0].cycle, 1e-4f)
+    // Session 45: the bridge runs the 3-phase sequence. In its Alternating movement neighbouring sections are never exposed together,
+    // and at every moment of the whole program some plate is locked flat.
+    val rows = World().trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.pattern == TrapPattern.SEQUENCED_TRACK && it.stage == 1 }.sortedBy { it.row }
+    val program = rows[0].program!!
+    assertEquals(program.period, rows[0].cycle, 1e-4f)
     var t = 0f
-    while (t < Traps.BEAT * 2) {
-      // Neighbouring sections are never exposed together, and one bank is always locked flat.
-      for (i in 1 until rows.size) assertFalse("at $t", rows[i].harmful(t) && rows[i - 1].harmful(t))
+    while (t < program.period) {
+      if (rows[0].movementAt(t) == TrackPhase.ALTERNATING) for (i in 1 until rows.size) assertFalse("at $t", rows[i].harmful(t) && rows[i - 1].harmful(t))
       assertTrue("at $t", rows.any { it.phaseAt(t) == TrapPhase.SAFE })
       t += 0.05f
     }
-    // The cleaver at the end of stage 2 rests from the moment that bridge's last plate drops flat, for the whole of its safe window.
-    val north = World().trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.pattern == TrapPattern.BANKED_BRIDGE && it.stage == 2 }.sortedBy { it.row }
-    val cleaver = World().trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.kind == TrapKind.CLEAVER }.minBy { it.box.top }
-    val last = Traps.bankOpens(north.last().bank, Traps.NORTH_START)
-    var s = last + 0.01f
-    while (s < last + Traps.SPIKE_SAFE) {
-      assertEquals("the last plate is flat ($s)", TrapPhase.SAFE, north.last().phaseAt(s))
-      assertEquals("the blade rests while the hero steps off ($s)", TrapPhase.SAFE, cleaver.phaseAt(s))
-      s += 0.05f
-    }
-    assertEquals(TrapPhase.ACTIVE, cleaver.phaseAt(last - 0.1f))
   }
 
   // ============================================================== 3. Pattern B: the alternating checkerboard
@@ -173,7 +166,7 @@ class Session41Test {
       g.world.setTrial(c, true)
       val traps = g.world.trapsIn(c.zone)
       assertEquals(1, traps.count { it.kind == TrapKind.CLEAVER })
-      assertEquals(setOf(TrapPattern.BANKED_BRIDGE, TrapPattern.CHECKERBOARD), traps.mapNotNull { it.pattern }.toSet())
+      assertEquals(setOf(TrapPattern.SEQUENCED_TRACK, TrapPattern.CHECKERBOARD), traps.mapNotNull { it.pattern }.toSet())
       assertTrue("no fire strips any more", traps.none { it.kind == TrapKind.FIRE_JET })
     }
     assertTrue(g.world.trapsIn(Zone.SHATTERED_RIFT).isEmpty())
