@@ -30,7 +30,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   `settings.gradle.kts`. **Kotlin 2.3.20 Wasm bug**: recompiling the wasmJs klib over its old output crashes, so `shared/build.gradle.kts`
   deletes it first and `gradle.properties` turns Wasm / JS-klib incremental compilation off (drop both on Kotlin 2.4+).
 - Version: `froddom.version` in `gradle.properties` (**bump it each session**) is the APK's `versionName` (`versionCode` = the part after the
-  dot) and, with `git rev-parse --short HEAD`, the generated `BuildInfo.LABEL` shown top-left on the title screen (`v0.47 · <hash>`).
+  dot) and, with `git rev-parse --short HEAD`, the generated `BuildInfo.LABEL` shown top-left on the title screen (`v0.48 · <hash>`).
   **Commit the source before `publishWebToDocs`, then commit `docs/` separately**, so the web label names the source commit (uncommitted
   changes outside `docs/` add `+dirty`; an untracked `raw_sprites/*.png` does too: add it to `.git/info/exclude` only while publishing).
 - Signed release APK: `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk` (R8 + resource shrinking, ~4 MB).
@@ -116,7 +116,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - Work on `main`. Commit after each milestone passes `./gradlew testDebugUnitTest` and `./gradlew assembleDebug`.
 - Never commit `local.properties`, build outputs, keystores (`*.jks`, `*.keystore`) or signing secrets (`keystore/` is git-ignored).
 
-## Trap reference (current, Sessions 39–47)
+## Trap reference (current, Sessions 39–48)
 - `engine/Traps.kt`: `FloorTrap(kind, box, offset, level, timing, pattern, row, col, stage, bank, program)` is pure (phase from the clock).
   `TrapPhase` SAFE → WARNING (shiver, harmless) → ACTIVE (EXPOSED, the only harmful phase). Plates are 2 × 2 (`PLATE`), Bank A / B.
 - Patterns: **`SEQUENCED_TRACK`** (single-file tracks: both Causeway bridges, Trial cellars' Wing 1, Proving Ground Course 1) driven by one
@@ -217,3 +217,16 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - **Checkerboards**: `CHECKER_SAFE` 1.7 / `CHECKER_WARN` 0.8 / `CHECKER_UP` 0.9 = `CHECKER_CYCLE` 3.4 s, `CHECKER_SHIFT` 1.7 s, both banks
   flat for `CHECKER_OVERLAP` 0.8 s twice a cycle (Proving Ground halls, Vane's Court plazas, Trial Wing 2).
 - Version 0.47. The Proving Ground toast names the 3-wave train and the 3.4 s halls; Course 1's sign reads "Wave Train".
+
+## Session 48: the rolling hand-off behind the Wave Train's last wall (`Session48Test`)
+- v0.47 playtest: once the third wall passed a plate, the track behind it lay idle and open until the wall left the far end. Now each
+  plate rolls straight back into phase 1 as the last wall passes: `TrackProgram.handoffAt(i)` (its last-wall strike retracts; from then
+  `movementAt(i, t)` / `FloorTrap.plateMovementAt` read `ALTERNATING`) → at least `HANDOFF_SAFE` 0.8 s flat → `rejoinAt(i)`, its bank's
+  slot on the **next period's phase-1 grid** extended backwards in whole `ALT_CYCLE`s (4.8 s; Bank B `ALT_HALF` 2.4 s behind). The grid is
+  anchored so plate 0 rejoins exactly 0.8 s after its wall: the board behind the train is never all flat for longer, and once both banks
+  have rejoined some plate behind it is always shivering or up. The period ends on the first grid slot where every plate makes its bank's
+  first phase-1 slot after its own safe window (18 plates: 61.0 s, was 56.68). A hero riding the pocket behind the third wall
+  (a plate per `TRAIN_STEP`) is never struck: a rejoining plate is up ≥ 1.8 s after it retracted, the pocket is ≤ 1.28 s old.
+- The track-level `movementAt(t)` (spans, Session46Test) still reads `WAVE_TRAIN` until the period ends; Course 1's sign and the hook's
+  `trackPhase` follow the **last** plate's own movement. The hook adds `track`: every plate of the nearby track `{row, col, phase, movement}`.
+- Version 0.48. The Proving Ground toast says the train rolls straight back into Alternating.

@@ -45,7 +45,8 @@ class Session47Test {
       val p = TrackProgram(n)
       val span = p.span(TrackPhase.WAVE_TRAIN)
       for (i in 0 until n) {
-        val strikes = p.windows[i].filter { it.warn >= span.start - 1e-4f }
+        // Session 48: after its last wall a plate rejoins Alternating within the span; the train's own strikes are the first three.
+        val strikes = p.windows[i].filter { it.warn >= span.start - 1e-4f && it.warn < p.handoffAt(i) }
         assertEquals("plate $i of $n", TrackProgram.TRAIN_WAVES, strikes.size)
         for ((w, s) in strikes.withIndex()) {
           assertEquals(span.start + (i + w * TrackProgram.TRAIN_GAP) * step, s.warn, 1e-4f)
@@ -54,8 +55,7 @@ class Session47Test {
         }
         for ((a, b) in strikes.zipWithNext()) assertTrue("flat between walls on plate $i", b.warn > a.end)
       }
-      // The movement ends the instant the last wall leaves the last plate, and the program hands straight back to phase 1.
-      assertEquals(p.windows.flatten().maxOf { it.end }, span.endInclusive, 1e-4f)
+      // Session 48: the span runs on past the last wall (the plates behind it already Alternating) to the next phase 1.
       assertEquals(p.period, span.endInclusive, 1e-5f)
     }
   }
@@ -67,7 +67,8 @@ class Session47Test {
     var sawThree = false
     var t = span.start + 0.0037f
     while (t < span.endInclusive) {
-      val ws = walls(harmful(p, t))
+      // Session 48: only the plates still in the train (not those already rolled back into Alternating behind the last wall).
+      val ws = walls(harmful(p, t).filter { p.movementAt(it, t) == TrackPhase.WAVE_TRAIN })
       assertTrue("never more than three walls at $t: $ws", ws.size <= TrackProgram.TRAIN_WAVES)
       for (w in ws) {
         assertTrue("a wall is at most two plates thick: $ws", w.size <= 2)

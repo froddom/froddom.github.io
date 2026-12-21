@@ -54,6 +54,9 @@ class TrackProgram(val plates: Int) {
 
   private val starts = FloatArray(TrackPhase.entries.size)
   private val ends = FloatArray(TrackPhase.entries.size)
+  /** Session 48: when plate i's final Wave Train strike retracts (it plays Alternating from then on) and when it first warns again. */
+  private val handoffs = FloatArray(plates)
+  private val joins = FloatArray(plates)
   /** Each plate's strikes, in order. */
   val windows: List<List<Window>>
   /** The whole program's length; it then repeats. */
@@ -89,11 +92,33 @@ class TrackProgram(val plates: Int) {
     // 4. Wave train: TRAIN_WAVES rolling walls, TRAIN_GAP plates apart, each two plates thick (up for two steps), two flat between.
     starts[3] = t
     for (i in 0 until plates) for (wave in 0 until TRAIN_WAVES) strike(i, t + (i + wave * TRAIN_GAP) * TRAIN_STEP, TRAIN_UP)
-    t += (plates - 1 + (TRAIN_WAVES - 1) * TRAIN_GAP) * TRAIN_STEP + WARN + TRAIN_UP
+    // Session 48: the rolling hand-off. Plate i's final-wall strike retracts at tails[i]; after at least HANDOFF_SAFE s flat it rejoins
+    // phase 1's Bank A / Bank B grid (the next period's phase 1, extended backwards in whole ALT_CYCLEs), so the track behind the last
+    // wall rolls straight back into Alternating plate by plate instead of lying open until the wall leaves the far end. The grid is
+    // anchored so plate 0 (Bank A) warns exactly HANDOFF_SAFE s after it retracts (the board behind the wall is never flat longer), and
+    // the period ends on the first grid slot where every plate can make its bank's first phase-1 slot (warn at 0 for Bank A, ALT_HALF
+    // for Bank B) after its own safe window.
+    val tail = FloatArray(plates) { i -> t + (i + (TRAIN_WAVES - 1) * TRAIN_GAP) * TRAIN_STEP + WARN + TRAIN_UP }
+    val anchor = tail[0] + HANDOFF_SAFE
+    val need = (0 until plates).maxOf { i -> tail[i] + HANDOFF_SAFE - (i % 2) * ALT_HALF }
+    val end = anchor + kotlin.math.ceil((need - anchor - 1e-4f) / ALT_CYCLE).coerceAtLeast(0f) * ALT_CYCLE
+    for (i in 0 until plates) {
+      val bankSlot = end + (i % 2) * ALT_HALF
+      val earliest = tail[i] + HANDOFF_SAFE
+      // The earliest slot of this plate's bank at or after its safe window, stepping back from the next period's first one.
+      var slot = bankSlot - floor((bankSlot - earliest + 1e-4f) / ALT_CYCLE) * ALT_CYCLE
+      joins[i] = slot
+      handoffs[i] = tail[i]
+      while (slot < end - 1e-4f) { strike(i, slot); slot += ALT_CYCLE }
+    }
+    t = end
     ends[3] = t
     windows = w
     period = t
   }
+
+  fun handoffAt(i: Int): Float = handoffs[i]
+  fun rejoinAt(i: Int): Float = joins[i]
 
   private fun at(t: Float): Float = t - kotlin.math.floor(t / period) * period
 
@@ -101,6 +126,14 @@ class TrackProgram(val plates: Int) {
   fun movementAt(time: Float): TrackPhase? {
     val b = at(time)
     return TrackPhase.entries.firstOrNull { b >= starts[it.ordinal] && b < ends[it.ordinal] }
+  }
+  /**
+   * Session 48: which movement plate [i] itself plays at [time]: the track's [movementAt], except that behind the Wave Train's last
+   * wall each plate is already back in [TrackPhase.ALTERNATING] (its safe window, then its bank's slots) from the moment it retracts.
+   */
+  fun movementAt(i: Int, time: Float): TrackPhase? {
+    val m = movementAt(time)
+    return if (m == TrackPhase.WAVE_TRAIN && at(time) >= handoffs[i]) TrackPhase.ALTERNATING else m
   }
   /** When each movement starts and ends within the program. */
   fun span(p: TrackPhase): ClosedFloatingPointRange<Float> = starts[p.ordinal]..ends[p.ordinal]
@@ -159,6 +192,11 @@ class TrackProgram(val plates: Int) {
     const val TRAIN_WAVES = 3
     /** Session 47: a train strike stays up for half the gap in steps, so each wall is exactly two plates thick as it rolls. */
     const val TRAIN_UP = TRAIN_GAP / 2 * TRAIN_STEP
+    /** Session 48: phase 1's Bank A + Bank B cycle, and the half of it Bank B trails by. */
+    const val ALT_HALF = WARN + UP
+    const val ALT_CYCLE = 2 * ALT_HALF
+    /** Session 48: a plate behind the last wall stays flat at least this long before its first Alternating warning. */
+    const val HANDOFF_SAFE = 0.8f
   }
 }
 
@@ -200,6 +238,8 @@ class FloorTrap(
 
   /** Session 45: which movement of its track's sequence plays at [time] (null off a sequenced track, or in a calm). */
   fun movementAt(time: Float): TrackPhase? = program?.movementAt(time + offset)
+  /** Session 48: which movement this plate itself plays (behind the Wave Train's last wall it is already back in Alternating). */
+  fun plateMovementAt(time: Float): TrackPhase? = program?.movementAt(row, time + offset)
 
   /** Seconds into the current beat at [time]. */
   fun beat(time: Float): Float = (time + offset).let { t -> t - floor(t / cycle) * cycle }

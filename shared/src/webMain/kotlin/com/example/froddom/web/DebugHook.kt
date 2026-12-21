@@ -65,7 +65,13 @@ private fun snapshot(vm: GameViewModel): String {
           "\"escort\":${g.escort?.let { e -> "{\"x\":${e.pos.x},\"y\":${e.pos.y},\"hp\":${e.hp.roundToInt()},\"waypoint\":${e.waypoint},\"ambush\":${e.ambush},\"walking\":${e.walking}}" } ?: "null"}," +
           "\"inGloom\":${g.inGloom},\"kragWarded\":${g.kragWarded()},\"liveGeodes\":${g.geodes().count { it.alive }}}"
       },
-      "\"trackPhase\":${quote(g.world.traps.firstOrNull { it.program != null && it.center.dist(g.pos) < 30f }?.movementAt(g.time)?.label ?: "")}",
+      // Session 48: the nearby track's movement follows its last plate (Alternating once the Wave Train's last wall has left), and
+      // "track" lists every plate of it by row with its phase and its own movement (behind the last wall: back in Alternating).
+      g.world.traps.firstOrNull { it.program != null && it.center.dist(g.pos) < 30f }.let { near ->
+        val plates = if (near == null) emptyList() else g.world.traps.filter { it.program === near.program && it.offset == near.offset }.sortedBy { it.row }
+        "\"trackPhase\":${quote(plates.lastOrNull()?.plateMovementAt(g.time)?.label ?: "")}," +
+          "\"track\":[" + plates.joinToString(",") { "{\"row\":${it.row},\"col\":${it.col},\"phase\":${quote(it.phaseAt(g.time).name)},\"movement\":${quote(it.plateMovementAt(g.time)?.label ?: "")}}" } + "]"
+      },
       // Session 41: a Guillotine Cleaver's Bleed.
       "\"bleed\":{\"seconds\":${g.bleedTimer},\"perSecond\":${g.bleedPerSecond}}",
       "\"vane\":" + g.inquisitor.let { v -> "{\"alive\":${v.alive},\"hp\":${v.hp.roundToInt()},\"maxHp\":${v.maxHp.roundToInt()},\"phase\":${g.vanePhase(v)},\"ward\":${v.wardUp},\"stunned\":${v.stunTimer > 0f},\"acolytes\":${g.liveAcolytes().size},\"mirrors\":${g.liveMirrors().size},\"x\":${v.pos.x},\"y\":${v.pos.y}}" },
