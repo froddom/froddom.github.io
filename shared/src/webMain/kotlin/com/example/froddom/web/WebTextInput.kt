@@ -39,7 +39,7 @@ private fun nameInputOpen(placeholder: String, maxLength: Int, onChange: (String
       el.setAttribute('aria-label', 'Hero name');
       el.style.cssText = 'position:fixed;z-index:5;box-sizing:border-box;margin:0;padding:0 12px;border:2px solid #5A3A1E;' +
         'border-radius:6px;background:#F3E3BC;color:#1A1208;caret-color:#1A1208;outline:none;display:none;' +
-        'font-family:"Noto Serif",Georgia,serif;-webkit-appearance:none;appearance:none;touch-action:manipulation;';
+        'font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-appearance:none;appearance:none;touch-action:manipulation;';
       el.addEventListener('focus', () => { el.style.borderColor = '#F08A24'; });
       el.addEventListener('blur', () => { el.style.borderColor = '#5A3A1E'; });
       document.body.appendChild(el);
@@ -58,13 +58,22 @@ private fun nameInputOpen(placeholder: String, maxLength: Int, onChange: (String
 private fun nameInputPlace(x: Double, y: Double, w: Double, h: Double): Unit = js(
   """{
     const el = document.getElementById('froddom-name');
-    const c = document.querySelector('#froddom canvas');
-    if (!el || !c) return;
-    const r = c.getBoundingClientRect();
-    const s = c.width > 0 ? r.width / c.width : 1;
-    // The outlined field's box starts a little below its bounds (Material keeps room for a floating label).
-    const top = y * s + Math.min(8, h * s * 0.12);
-    const height = Math.max(32, h * s - (top - y * s));
+    if (!el) return;
+    // Compose's canvas sits in a shadow root under #froddom; map its pixels to CSS px through its on-screen rect.
+    let c = document.querySelector('#froddom canvas');
+    if (!c) {
+      const all = document.querySelectorAll('#froddom, #froddom *');
+      for (let i = 0; i < all.length && !c; i++) if (all[i].shadowRoot) c = all[i].shadowRoot.querySelector('canvas');
+    }
+    let r, s;
+    if (c && c.width > 0) { r = c.getBoundingClientRect(); s = r.width / c.width; }
+    else {
+      const host = document.getElementById('froddom');
+      if (!host) return;
+      r = host.getBoundingClientRect(); s = 1 / (window.devicePixelRatio || 1);
+    }
+    const top = y * s;
+    const height = Math.max(32, h * s);
     el.style.left = (r.left + x * s) + 'px';
     el.style.top = (r.top + top) + 'px';
     el.style.width = Math.max(60, w * s) + 'px';

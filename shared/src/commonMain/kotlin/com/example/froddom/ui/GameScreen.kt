@@ -72,6 +72,7 @@ import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CausewayQuestState
 import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.HeroClass
+import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.RegionQuest
 import com.example.froddom.engine.CombatEngine
@@ -304,6 +305,16 @@ private fun regionLine(hud: HudState): String {
   }
 }
 
+/** Session 45: the tracker line below Vane's Court: whichever of Quests V and VI is in play. */
+private fun act2Line(a: Act2State): String = when {
+  a.lantern == QuestStage.NOT_STARTED -> "Pip the Lamplighter needs you"
+  a.lantern == QuestStage.ACTIVE -> "Escort Pip · Ambushes ${a.ambushes}/${Act2State.AMBUSHES}"
+  a.lantern == QuestStage.READY_TO_TURN_IN || a.galleries == QuestStage.READY_TO_TURN_IN -> "Return to Pip!"
+  a.galleries == QuestStage.NOT_STARTED -> "Pip has a new task"
+  a.galleries == QuestStage.ACTIVE -> "Geodes ${a.geodes}/${Act2State.GEODES} · Krag ${if (a.kragSlain) "✔" else "✘"}"
+  else -> "The deep gate stands open"
+}
+
 @Composable
 private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = false) {
   Column(modifier.widthIn(max = 380.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -323,7 +334,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
       a.stage == QuestStage.ACTIVE ->
         "Crypt ${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS} · ${keyMark(hud, SealKey.OSSUARY)} · Abbot ${if (a.abbotSlain) "✔" else "✘"}"
       else -> regionLine(hud)
-    }
+    }.let { if (hud.zone.isDeep) act2Line(hud.act2) else it }
     // Session 13: one slim, see-through pill (≈ 65% opaque) so the hero and anything just north of the
     // camera centre stay visible through it. Inside a Rift it shows the tier, modifiers and progress instead.
     val rift = hud.rift

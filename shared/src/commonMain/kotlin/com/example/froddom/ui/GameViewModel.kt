@@ -142,6 +142,8 @@ data class HudState(
   val keys: Set<com.example.froddom.domain.SealKey> = emptySet(),
   val foundryQuest: RegionQuestState = RegionQuestState(),
   val highroadQuest: RegionQuestState = RegionQuestState(),
+  /** Session 45: Act II progress, for the tracker below Vane's Court. */
+  val act2: Act2State = Act2State(),
   val dangerGap: Int = 0,
   val blessing: ShrineKind? = null,
   val blessingSecs: Int = 0,
@@ -410,6 +412,7 @@ class GameViewModel(
       chilled = g.chilled,
       foundryQuest = h.foundryQuest,
       highroadQuest = h.highroadQuest,
+      act2 = h.act2,
       dangerGap = g.dangerGap(),
       blessing = g.blessing,
       blessingSecs = kotlin.math.ceil(g.blessingTimer).toInt(),

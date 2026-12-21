@@ -1345,6 +1345,8 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Web name field** (`ui/Platform.kt` `NativeTextInput`, `PlatformHost.nativeTextInput`; `web/WebTextInput.kt` `WebNameInput`): Compose draws in a canvas, so a phone
   browser never raised its keyboard for the hero-name `OutlinedTextField`. On the web a real `<input id="froddom-name">` is laid exactly over it (`place` from
   `onGloballyPositioned` root px, mapped through the canvas's CSS rect), so the tap lands on a native field and the browser opens the keyboard itself. `input` events
-  feed the name state, 🎲 Random writes back (`setText` only when it differs), Enter / Done = Enter Froddom, font ≥ 16 px (no iOS zoom), hidden when the panel leaves.
+  feed the name state, 🎲 Random writes back (`setText` only when it differs), Enter / Done closes the keyboard (the panel's `onDone`, as on Android), font ≥ 16 px
+  (no iOS zoom), hidden when the panel leaves. Compose's canvas sits in a shadow root under `#froddom`: `place` looks there (else the host rect and `devicePixelRatio`).
   The Compose field is `readOnly` underneath. Android is unchanged (`nativeTextInput` null).
+- The top tracker shows the Act II quest line (`act2Line`, `HudState.act2`) in the deep zones.
 - `window.froddom.state()` adds `act2` (stage, ambushes, geodes, escort, inGloom, kragWarded) and `trackPhase`.
