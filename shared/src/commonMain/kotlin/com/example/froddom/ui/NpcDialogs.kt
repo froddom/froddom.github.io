@@ -891,6 +891,8 @@ fun WaystoneDialog(vm: GameViewModel) {
       // Session 9: scrolls on short phones (the stones + the Reset Region strip).
       // Session 17: listed in campaign order (Oakhaven, Causeway, Abbey, Foundry, Highroad).
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+      // Session 43: the hidden TESTING43 Cat's way to the Trap Proving Ground, from Oakhaven's stone only.
+      if (hero.provingGround && here == Waystone.OAKHAVEN) ProvingGroundRow(vm, g.provingBlocker() == null)
       Waystone.MENU_ORDER.forEach { w ->
         val attuned = Waystone.attuned(hero, w)
         val blocker = Waystone.travelBlocker(hero, w)
@@ -933,6 +935,31 @@ fun WaystoneDialog(vm: GameViewModel) {
       ResetRegionStrip(vm, g)
       }
     }
+  }
+}
+
+/** Session 43: the Trap Proving Ground's row atop Oakhaven's waystone menu (the TESTING43 hero only). */
+@Composable
+private fun ProvingGroundRow(vm: GameViewModel, open: Boolean) {
+  Row(
+    Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF3A3020))
+      .border(1.dp, Palette.Gold, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text("⚙", color = Palette.Gold, fontSize = 20.sp, maxLines = 1, softWrap = false)
+    Spacer(Modifier.width(8.dp))
+    Column(Modifier.weight(1f)) {
+      Text(
+        "Trap Proving Ground", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black,
+        fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        "Dev arena · three trap courses · Lv ${com.example.froddom.engine.ProvingGround.LEVEL}", color = Color(0xFFE8D8A8), fontSize = 10.sp,
+        lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Spacer(Modifier.width(8.dp))
+    ParchmentButton("Travel", { vm.enterProvingGround() }, primary = true, enabled = open)
   }
 }
 

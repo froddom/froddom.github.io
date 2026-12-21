@@ -258,6 +258,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   for (p in g.world.slagPools) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
   // Session 39: the timed floor traps.
   drawTraps(g, cam)
+  if (g.zone == Zone.PROVING_GROUND) drawProvingSigns(g, cam, tm)
   // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out (Session 39: a Void-Lantern Wave spans the Court), so they are drawn whenever they exist.
   for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || h.kind == HazardKind.VOID_WAVE || cam.visible(h.pos)) drawHazard(h, cam, g.time)
   drawVaneWard(g, cam)
@@ -355,13 +356,21 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     if (e.alive && !e.veiled) drawEnemySwing(e, g, cam)
     drawImpact(e, g.time, cam)
   }
-  for (e in g.enemies) if (e.showsHealthBar && !e.veiled && cam.visible(e.pos)) drawEnemyHealthBar(e, cam, labelShift(e, cam, tm, hudRects))
-  // Champion name plates: gold for Named Rares, blue for Magic packs, with their modifiers.
-  // Session 8: world-space labels sit under the HUD layer, so any that would overlap a HUD panel are skipped
-  // (Session 36: an elite's tag and bar step clear of it instead).
-  for (e in g.enemies) if (e.showsNameTag && !e.veiled && cam.visible(e.pos)) drawChampionPlate(e, cam, tm, hudRects)
-  // Session 40: every other creature in a fight wears a small name label over its bar.
-  for (e in g.enemies) if (e.showsNameLabel && !e.veiled && cam.visible(e.pos)) drawCreatureLabel(e, cam, tm, hudRects)
+  // Session 43: each creature's overhead group (champion plate or name label, health bar, status pips) is drawn together, nearer creatures
+  // last, and moves as one by labelShift: a neighbour's label never hides another's pips. Bosses have no overhead bar (the HUD carries it),
+  // but their statuses still show over their heads.
+  overheads.clear()
+  for (e in g.enemies) if (!e.veiled && cam.visible(e.pos) && (e.showsHealthBar || e.showsNameTag || e.showsNameLabel || (e.alive && e.hasStatus))) overheads += e
+  overheads.sortBy { it.pos.y }
+  for (e in overheads) {
+    val shift = if (e.showsHealthBar) labelShift(e, cam, tm, hudRects) else Offset.Zero
+    if (e.showsHealthBar) drawEnemyHealthBar(e, cam, shift)
+    // Champion name plates: gold for Named Rares, blue for Magic packs, with their modifiers (Session 36: an elite's tag and bar step clear of the HUD).
+    if (e.showsNameTag) drawChampionPlate(e, cam, tm, hudRects)
+    // Session 40: every other creature in a fight wears a small name label over its bar.
+    if (e.showsNameLabel) drawCreatureLabel(e, cam, tm, hudRects)
+    if (e.hasStatus && e.alive) drawStatusPips(e, cam, shift, g.time)
+  }
   // Session 35: the "Rare Base" tag over a Wanderer's trophy on the ground.
   for (d in g.drops) if ((d.item?.isRareBase == true || d.item?.isRiftBase == true) && cam.visible(d.pos)) drawRareBaseTag(d.item, cam.s(d.pos), cam.unit, tm, hudRects)
 
@@ -402,12 +411,13 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.CELLAR_EXIT -> "To " + g.world.cellars[n.id].region.displayName
       NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) "Cleansed Cache" else "Cursed Blight Totem"
       NpcKind.GILDED_CHEST -> "Gilded Chest"
+      NpcKind.PROVING_EXIT -> "Portal · Oakhaven Watch"
     }
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
       NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> Color(0xFFA9D4FF)
       NpcKind.SHRINE -> Color(n.shrine!!.color)
-      NpcKind.TOWN_PORTAL, NpcKind.GILDED_CHEST -> Palette.Gold
+      NpcKind.TOWN_PORTAL, NpcKind.GILDED_CHEST, NpcKind.PROVING_EXIT -> Palette.Gold
       NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) Palette.Gold else Color(0xFFD9A8FF)
       else -> Palette.Parchment
     }
@@ -425,7 +435,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.BLACKSMITH -> 2.0f
       NpcKind.WAYSTONE -> 2.6f
       NpcKind.LAIR_PORTAL -> 2.6f
-      NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> 2.25f
+      NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT -> 2.25f
       NpcKind.LAIR_EXIT -> 2.3f
       NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
       else -> 1.75f
@@ -980,7 +990,7 @@ fun DrawScope.drawNpc(
     NpcKind.TREASURE_CHEST -> drawTreasureChest(c, u, ink, time, opened = !active)
     NpcKind.LAIR_PORTAL -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = true)
     NpcKind.LAIR_EXIT -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = false)
-    NpcKind.TOWN_PORTAL -> drawTownPortal(c, u, ink, time)
+    NpcKind.TOWN_PORTAL, NpcKind.PROVING_EXIT -> drawTownPortal(c, u, ink, time)
     // Session 30: the hero's own pair, in Diablo II's blue.
     NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> if (!drawVortexPortal(c, u, time, ReturnBlue)) drawTownPortal(c, u, ink, time)
     NpcKind.STASH -> drawStashChest(c, u, ink, time)
@@ -1162,15 +1172,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
     }
   }
   if (e.slowTimer > 0f) drawCircle(Color(0x6640A040), r * 1.2f, c, style = Stroke(u * 0.05f))
-  if (e.venomStacks > 0) {
-    // Session 21: Venom: one dripping green drop per stack, bobbing above the creature.
-    for (i in 0 until e.venomStacks) {
-      val x = (i - (e.venomStacks - 1) / 2f) * u * 0.2f
-      val y = -top - u * 0.22f + sin(e.animTime * 4f + i) * u * 0.04f
-      drawCircle(Color(0xFF9BE04A), u * 0.065f, c + Offset(x, y))
-      drawCircle(Color(0xFF2B4A12), u * 0.065f, c + Offset(x, y), style = Stroke(u * 0.02f))
-    }
-  }
+  // Session 43: Venom and the other statuses are pips under the health bar now (drawStatusPips), moving with it and its plate.
 }
 
 /** Session 11: the creature's size multiplier and the screen height (px) of its drawn top above its feet. */
@@ -1683,7 +1685,8 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
   val sz = Size(u + 1f, u + 1f)
   val zone = world.zoneAt(Vec2(ix + 0.5f, iy + 0.5f))
   val gate = world.gateAt(ix, iy)
-  if (zone == Zone.ABBEY_CAUSEWAY) {
+  // Session 43: the Trap Proving Ground is stone causeways over the same fen water.
+  if (zone == Zone.ABBEY_CAUSEWAY || zone == Zone.PROVING_GROUND) {
     drawCausewayTile(world, ix, iy, h, tl, sz, u)
     return
   }
@@ -2003,18 +2006,91 @@ private fun championPlate(e: Enemy, cam: Camera, tm: TextMeasurer): ChampionPlat
  */
 private fun DrawScope.eliteLabelShift(e: Enemy, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>): Offset {
   val feet = cam.s(e.pos)
-  if (!e.isElite || feet.x !in 0f..size.width || feet.y < 0f || healthBarY(e, cam) > size.height) return Offset.Zero
+  // Session 43: every champion's plate (not only an elite's) keeps its bar and status pips with it, clear of the HUD and the screen's edges.
+  if (!e.showsNameTag || feet.y < 0f || feet.y - cam.unit * 4f > size.height) return Offset.Zero
   val plate = championPlate(e, cam, tm).box
-  return HudClearance.shift(plate.copy(bottom = healthBarY(e, cam) + cam.unit * 0.15f + 2f), hudRects, Rect(Offset.Zero, size))
+  return HudClearance.shift(plate.copy(bottom = statusBottom(e, cam, cam.unit * 0.15f)), hudRects, Rect(Offset.Zero, size))
+}
+
+/** Session 43: the Proving Ground's floor signs at each course's start, and a gold ring on each goal platform. */
+private fun DrawScope.drawProvingSigns(g: GameEngine, cam: Camera, tm: TextMeasurer) {
+  val u = cam.unit
+  val origin = Vec2(World.PROVING_X, 0f)
+  for ((text, at) in com.example.froddom.engine.ProvingGround.SIGNS) {
+    val p = origin + at
+    if (!cam.visible(p, 6f)) continue
+    val layout = tm.measure(text, TextStyle(color = Palette.Gold, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)
+    val c = cam.s(p)
+    val box = Rect(Offset(c.x - layout.size.width / 2f - 6f, c.y - layout.size.height / 2f - 3f), Size(layout.size.width + 12f, layout.size.height + 6f))
+    drawRoundRect(Color(0xCC1A140C), box.topLeft, box.size, androidx.compose.ui.geometry.CornerRadius(5f, 5f))
+    drawRoundRect(Palette.Gold.copy(alpha = 0.6f), box.topLeft, box.size, androidx.compose.ui.geometry.CornerRadius(5f, 5f), style = Stroke(1.5f))
+    drawText(layout, topLeft = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f))
+  }
+  for (goal in com.example.froddom.engine.ProvingGround.GOALS) {
+    val p = origin + goal
+    if (!cam.visible(p, 3f)) continue
+    val c = cam.s(p)
+    drawOval(Palette.Gold.copy(alpha = 0.5f + 0.2f * sin(g.time * 2f)), Offset(c.x - u * 1.4f, c.y - u * 0.7f), Size(u * 2.8f, u * 1.4f), style = Stroke(u * 0.08f))
+  }
+}
+
+/** Session 43: the creatures whose overhead group is drawn this frame (a reused buffer). */
+private val overheads = ArrayList<Enemy>()
+
+/** Session 43: the bottom (px) of a creature's overhead group: its bar of [barHeight] and, when it has any, its row of status pips. */
+private fun statusBottom(e: Enemy, cam: Camera, barHeight: Float): Float =
+  healthBarY(e, cam) + barHeight + 2f + (if (e.hasStatus) StatusPips.GAP + 2f * StatusPips.radius(cam.unit) + 2f else 0f)
+
+/**
+ * Session 43: the status pips under a creature's health bar: one glowing dot per Venom stack (Poison, green), a violet one for a Hex, an
+ * icy one for a Chill, centred under the bar. Pure layout, so the tests can check it.
+ */
+internal object StatusPips {
+  /** Pixels between the bar's bottom and the pips' tops. */
+  const val GAP = 3f
+  fun radius(unit: Float): Float = maxOf(3.5f, unit * 0.09f)
+  fun spacing(unit: Float): Float = radius(unit) * 2.6f
+  /** One colour per pip, in order (Poison stacks first). */
+  fun colors(e: Enemy): List<Color> = e.statusPips.flatMap { p ->
+    val color = when (p.kind) {
+      com.example.froddom.engine.StatusKind.POISON -> PoisonGreen
+      com.example.froddom.engine.StatusKind.HEX -> HexViolet
+      com.example.froddom.engine.StatusKind.CHILL -> ChillBlue
+    }
+    List(p.stacks.coerceIn(1, com.example.froddom.engine.StatusPip.MAX_SHOWN)) { color }
+  }
+}
+internal val PoisonGreen = Color(0xFF9BE04A)
+internal val HexViolet = Color(0xFFC77DFF)
+internal val ChillBlue = Color(0xFF9FE6FF)
+
+private fun DrawScope.drawStatusPips(e: Enemy, cam: Camera, shift: Offset, time: Float) {
+  val colors = StatusPips.colors(e)
+  if (colors.isEmpty()) return
+  val u = cam.unit
+  val r = StatusPips.radius(u)
+  val step = StatusPips.spacing(u)
+  val barH = u * (if (e.isChampion) 0.15f else 0.12f)
+  val y = healthBarY(e, cam) + barH + 2f + StatusPips.GAP + r + shift.y
+  val cx = cam.s(e.pos).x + shift.x
+  colors.forEachIndexed { i, col ->
+    val at = Offset(cx + (i - (colors.size - 1) / 2f) * step, y)
+    val pulse = 0.75f + 0.25f * sin(time * 6f + i)
+    drawGlow(at, r * 2.4f, col, 0.45f * pulse)
+    drawCircle(Palette.Ink, r + 1.5f, at)
+    drawCircle(col, r, at)
+    drawCircle(Color.White.copy(alpha = 0.55f), r * 0.35f, at + Offset(-r * 0.3f, -r * 0.3f))
+  }
 }
 
 /** Session 40: how far a creature's label and health bar move together: an elite's or a plain creature's label steps clear of the HUD. */
 private fun DrawScope.labelShift(e: Enemy, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>): Offset {
   if (!e.showsNameLabel) return eliteLabelShift(e, cam, tm, hudRects)
   val feet = cam.s(e.pos)
-  if (feet.x !in 0f..size.width || feet.y < 0f || healthBarY(e, cam) > size.height) return Offset.Zero
+  // Session 43: label, bar and status pips are one group, kept clear of the HUD and inside the screen together.
+  if (feet.y < 0f || feet.y - cam.unit * 4f > size.height) return Offset.Zero
   val label = creatureLabel(e, cam, tm).second
-  return HudClearance.shift(label.copy(bottom = healthBarY(e, cam) + cam.unit * 0.12f + 2f), hudRects, Rect(Offset.Zero, size))
+  return HudClearance.shift(label.copy(bottom = statusBottom(e, cam, cam.unit * 0.12f)), hudRects, Rect(Offset.Zero, size))
 }
 
 private val CreatureLabelStyle = TextStyle(color = Color(0xFFEDE3CC), fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, fontFamily = MedievalFont)

@@ -230,6 +230,8 @@ class GameEngine(
   private var bleedTick = 0f
   /** Session 41: which beat each cleaver (by index in [World.traps]) last slammed in, for its sound. */
   private val cleaverSlams = HashMap<Int, Long>()
+  /** Session 43: the last ratchet click / clank heard from each spike plate (beat × 2, +1 once exposed). */
+  private val plateSounds = HashMap<Int, Long>()
   /** Which beat each spike grate (by index in [World.traps]) last struck the hero in, and the fire jets' shared burn clock. */
   private val trapStruck = HashMap<Int, Long>()
   /** Session 42: where the hero stood when the traps last looked, so a dash or blink is checked along the whole way it covered. */
@@ -272,6 +274,8 @@ class GameEngine(
   private val riftStart = courtStart + COURT_POOL
   private val ambushStart = riftStart + RIFT_POOL + 1
   private val wandererStart = ambushStart + WildEvent.POOL
+  /** Session 43: the Trap Proving Ground's two slow patrol guards, after the Wanderers. */
+  private val provingStart = wandererStart + Wanderers.BY_ZONE.size
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -289,7 +293,10 @@ class GameEngine(
       }
     } +
     List(WildEvent.POOL) { i -> dormant(Enemy(ambushStart + i, EnemyType.BRIAR_RAT, world.events.first().pos)).apply { ambusher = true } } +
-    Wanderers.BY_ZONE.entries.mapIndexed { i, (z, type) -> dormant(Enemy(wandererStart + i, type, Wanderers.glades(world, z).first().center)) }
+    Wanderers.BY_ZONE.entries.mapIndexed { i, (z, type) -> dormant(Enemy(wandererStart + i, type, Wanderers.glades(world, z).first().center)) } +
+    world.provingPatrols.mapIndexed { i, beat ->
+      dormant(Enemy(provingStart + i, EnemyType.INQUISITION_SENTRY, beat.first())).apply { proving = true; patrolBeat = beat }
+    }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -405,7 +412,7 @@ class GameEngine(
   // ---- Session 35: the Woodland Wanderers ----
 
   /** The Woodland Wanderers about right now (usually none). */
-  fun wanderers(): List<Enemy> = enemies.subList(wandererStart, enemies.size).filter { it.alive }
+  fun wanderers(): List<Enemy> = enemies.subList(wandererStart, provingStart).filter { it.alive }
   private fun wandererOf(z: Zone): Enemy? = Wanderers.BY_ZONE.keys.indexOf(z).takeIf { it >= 0 }?.let { enemies[wandererStart + it] }
 
   /** A region freshly laid out: whoever was there has moved on, and [wandererChance] of the time its Wanderer comes by. */
@@ -424,7 +431,7 @@ class GameEngine(
 
   /** The first time the hero lays eyes on a Wanderer, a word of starlight says so. */
   private fun noticeWanderers() {
-    for (i in wandererStart until enemies.size) {
+    for (i in wandererStart until provingStart) {
       val e = enemies[i]
       if (!e.alive || e.id in noticed || e.pos.dist(pos) > Wanderers.NOTICE_RANGE || !world.lineOfSight(pos, e.pos)) continue
       noticed += e.id
@@ -1075,6 +1082,7 @@ class GameEngine(
   /** Venom ticks every [VENOM_TICK] s for stacks × dps × tick. Walks the fixed [enemies] list (a kill never resizes it). */
   private fun updateVenom(dt: Float) {
     for (e in enemies) {
+      if (e.hexTimer > 0f) e.hexTimer = if (e.alive) (e.hexTimer - dt).coerceAtLeast(0f) else 0f
       if (e.venomStacks <= 0) continue
       if (!e.alive) { e.clearVenom(); continue }
       e.venomTimer -= dt
@@ -1293,6 +1301,10 @@ class GameEngine(
         NpcKind.HIGHROAD_GATE -> enterHighroad()
         NpcKind.HIGHROAD_EXIT -> teleport(world.highroadReturn)
         NpcKind.SHRINE -> pray(i.npc)
+        NpcKind.PROVING_EXIT -> {
+          teleport(world.waystoneArrival(Waystone.OAKHAVEN))
+          events += GameEvent.Toast("The proving portal sets you down in Oakhaven Watch.")
+        }
         NpcKind.CAUSEWAY_EXIT -> {
           teleport(world.waystoneArrival(Waystone.OAKHAVEN))
           events += GameEvent.Toast("The pilgrims' road carries you home to Oakhaven Watch.")
@@ -1411,6 +1423,36 @@ class GameEngine(
     return true
   }
 
+  // =====================================================================================
+  // Session 43: the hidden Trap Proving Ground (the TESTING43 Cat only)
+  // =====================================================================================
+
+  /** Why the hero can't go to the Trap Proving Ground now, or null if they can. */
+  fun provingBlocker(): String? = when {
+    !hero.provingGround -> "No such place."
+    heroDead -> "Not now."
+    zone == Zone.PROVING_GROUND -> "You are in the Proving Ground already."
+    world.lairAt(pos)?.let { world.isSealed(it) } == true -> "The seal on the arena holds you here. Win the fight first."
+    else -> null
+  }
+
+  /** Warps the TESTING43 hero to the Proving Ground's muster hall and stands its two slow guards up on their landings. */
+  fun enterProvingGround(): Boolean {
+    provingBlocker()?.let { events += GameEvent.Toast(it); return false }
+    for (e in provingGuards()) {
+      e.home = e.patrolBeat!!.first()
+      e.levelBonus = ProvingGround.LEVEL - e.type.level
+      e.reset()
+      e.hasteMul = ProvingGround.GUARD_PACE
+    }
+    teleport(world.provingArrival, SoundCue.WAYSTONE)
+    events += GameEvent.Toast("The Trap Proving Ground: three courses, 2 × 2 plates on a 5.2 s cycle. The portal by the hall leads home.")
+    return true
+  }
+
+  /** The Proving Ground's two patrol guards (dead or alive). */
+  fun provingGuards(): List<Enemy> = enemies.subList(provingStart, enemies.size)
+
   /**
    * Session 13: the Abbey Causeway's postern into the Sunken Abbey: open once the crypts are (the Briar quest's
    * work done) and Gatekeeper Vesper is not standing in it (slain now, or the bridge quest already won).
@@ -1506,6 +1548,7 @@ class GameEngine(
     heroDead -> "Not now."
     zone == Zone.OAKHAVEN_WATCH -> "You are home already. Town Portals are opened out in the wilds."
     zone == Zone.SHATTERED_RIFT -> "No Town Portal holds inside a Rift. Leave by its own portal."
+    zone == Zone.PROVING_GROUND -> "The Proving Ground has its own portal home, by the muster hall."
     world.lairAt(pos)?.let { world.isSealed(it) } == true -> "The seal on the arena smothers the portal. Win the fight first."
     else -> null
   }
@@ -1728,6 +1771,16 @@ class GameEngine(
       }
     }
     if (burned) fireTick = Traps.FIRE_TICK
+    // Session 43: spike plates within earshot click as their ratchet catches (the warning) and clank as the spikes lock up.
+    world.traps.forEachIndexed { i, t ->
+      if (t.kind != TrapKind.SPIKES || t.center.dist(pos) > CLEAVER_EARSHOT) return@forEachIndexed
+      val phase = t.phaseAt(time)
+      if (phase == TrapPhase.SAFE) return@forEachIndexed
+      val mark = t.beatIndex(time) * 2 + (if (phase == TrapPhase.ACTIVE) 1 else 0)
+      if (plateSounds[i] == mark) return@forEachIndexed
+      val fresh = plateSounds.put(i, mark) != null
+      if (fresh) cue(if (phase == TrapPhase.ACTIVE) SoundCue.TRAP_CLANK else SoundCue.TRAP_CLICK)
+    }
     // Session 41: a cleaver within earshot thuds onto its iron slot as it falls.
     world.traps.forEachIndexed { i, t ->
       if (t.kind != TrapKind.CLEAVER || t.phaseAt(time) != TrapPhase.ACTIVE || t.center.dist(pos) > CLEAVER_EARSHOT) return@forEachIndexed
@@ -3109,7 +3162,7 @@ class GameEngine(
       } ?: 0)
 
   private fun kill(e: Enemy) {
-    val newPage = !e.minion && Bestiary.of(e.type) != null && !Bestiary.discovered(hero, e.type)
+    val newPage = !e.minion && !e.proving && Bestiary.of(e.type) != null && !Bestiary.discovered(hero, e.type)
     e.hp = 0f
     e.state = AiState.DEAD
     e.pendingAttack = null
@@ -3126,6 +3179,11 @@ class GameEngine(
     if (newPage) events += GameEvent.BestiaryPage(e.type)
     if (e.rift) {
       killRiftCreature(e, xp)
+      return
+    }
+    if (e.proving) {
+      // Session 43: a Proving Ground guard is a sparring partner: a little XP, no loot, no quest or ledger credit.
+      gainXp(xp / 2)
       return
     }
     if (e.minion) {
@@ -3473,6 +3531,8 @@ class GameEngine(
    * whole pack and a new one every [PATROL_SECONDS]. Null for everyone who keeps to a camp.
    */
   private fun patrolStop(e: Enemy): Vec2? {
+    // Session 43: a Proving Ground guard walks its landing there and back.
+    e.patrolBeat?.let { beat -> return if ((time / PROVING_PATROL_SECONDS).toInt() % 2 == 0) beat.last() else beat.first() }
     val beat = (if (e.id < eliteStart) world.beatOf(e.id) else null) ?: return null
     val stretch = beat.filter { it.dist(e.home) < PATROL_REACH }.ifEmpty { return null }
     // There and back again: the far end of the stretch, then the near one.
@@ -3529,10 +3589,12 @@ class GameEngine(
           if (e.wanderTimer <= 0f) {
             e.wanderTimer = 2f + random.nextFloat() * 3f
             e.wanderTarget = (patrolStop(e) ?: e.home) + Vec2((random.nextFloat() - 0.5f) * 3f, (random.nextFloat() - 0.5f) * 3f)
+            // Session 43: the Proving Ground's guards keep to their beat (no jitter off it, so never into the fen).
+            e.patrolBeat?.let { e.wanderTarget = patrolStop(e)!!; e.wanderTimer = 0.5f }
           }
           val d = e.wanderTarget - e.pos
           if (d.length > 0.2f) {
-            e.pos += d.normalized() * (speed * (if (e.id < eliteStart && world.beatOf(e.id) != null) PATROL_PACE else 0.35f) * dt)
+            e.pos += d.normalized() * (speed * (if (e.patrolBeat != null || e.id < eliteStart && world.beatOf(e.id) != null) PATROL_PACE else 0.35f) * dt)
             e.facing = d.angle
           }
         }
@@ -3883,6 +3945,8 @@ class GameEngine(
       for (e in enemies) {
         if (!e.alive || e.pos.dist(h.pos) > h.radius + e.type.radius) continue
         applySlow(e, 0.5f, 0.3f)
+        // Session 43: the Hex's damage over time shows as a pip under the creature's health bar while it stands in the rune.
+        e.hexTimer = maxOf(e.hexTimer, HEX_TICK + 0.1f)
         if (tick) damageEnemy(e, Hit(h.tickDamage, false), lifeOnHit = false)
       }
     }
@@ -4220,6 +4284,8 @@ class GameEngine(
     const val PATROL_REACH = 6.5f
     const val PATROL_SECONDS = 9f
     const val PATROL_PACE = 0.45f
+    /** Session 43: a Proving Ground guard turns at each end of its landing this often. */
+    const val PROVING_PATROL_SECONDS = 6f
 
     /** [CombatEngine.WILD_PACK_XP] for the common creatures of the four wild regions; bosses, Wardens and the Causeway pay in full. */
     fun packXp(t: EnemyType): Float = if (t.zone in ZoneDressing.ZONES && !t.isBoss && !t.isWarden && !t.isWanderer && t != EnemyType.VANE_SHADOW) CombatEngine.WILD_PACK_XP else 1f
@@ -4247,7 +4313,7 @@ class GameEngine(
       Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM, Zone.ABBEY_CELLAR -> StoryAct.II
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
-      Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT -> null
+      Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */

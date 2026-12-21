@@ -95,7 +95,7 @@ class Session13Test {
     assertEquals(Zone.ABBEY_CAUSEWAY, w.zoneAt(w.causewayArrival))
     assertEquals(Zone.ABBEY_CAUSEWAY, w.zoneAt(w.postern))
     assertEquals(5..6, Zone.ABBEY_CAUSEWAY.levels)
-    val creatures = g.enemies.filter { it.type.zone == Zone.ABBEY_CAUSEWAY }
+    val creatures = g.enemies.filter { it.type.zone == Zone.ABBEY_CAUSEWAY && !it.proving } // Session 43: not the Proving Ground's guards
     assertTrue("a full region of creatures: ${creatures.size}", creatures.size >= 20)
     assertTrue(creatures.all { it.level in 5..6 })
     assertEquals(

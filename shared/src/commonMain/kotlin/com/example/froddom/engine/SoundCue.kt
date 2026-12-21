@@ -28,4 +28,8 @@ enum class SoundCue(val volume: Float, val gap: Float, val haptic: Haptic? = nul
   BOSS_DOWN(0.58f, 1.5f, Haptic.QUAKE),
   /** Session 39: an Ancient Waystone attuning or carrying the hero (Session 40: two quiet clicks of stone on iron, no harp). */
   WAYSTONE(0.3f, 0.4f),
+  /** Session 43: a spike plate's ratchet catching as its 1.2 s warning starts: a dry mechanical click. */
+  TRAP_CLICK(0.2f, 0.25f),
+  /** Session 43: heavy spikes slamming up and locking: a short metallic clank. */
+  TRAP_CLANK(0.32f, 0.25f),
 }

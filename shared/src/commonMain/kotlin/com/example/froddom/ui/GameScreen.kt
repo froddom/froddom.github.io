@@ -185,7 +185,11 @@ fun GameScreen(vm: GameViewModel) {
       Modal.LOOT_FILTER -> LootFilterDialog(vm)
       Modal.NONE -> Unit
     }
-    if (state.paused && state.modal == Modal.NONE) PauseOverlay(state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onVolume = vm::setSoundVolume, onResume = vm::resume, onExit = vm::exitToTitle)
+    if (state.paused && state.modal == Modal.NONE) PauseOverlay(
+      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onVolume = vm::setSoundVolume, onResume = vm::resume, onExit = vm::exitToTitle,
+      // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.
+      onProvingGround = if (vm.engine?.hero?.provingGround == true) vm::enterProvingGround else null,
+    )
   }
 }
 
@@ -687,6 +691,7 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 @Composable
 private fun PauseOverlay(
   exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+  onProvingGround: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(
     Modifier.fillMaxSize().background(Color(0xAA000000)).pointerInput(Unit) { /* swallow touches */ awaitPointerEventScope { while (true) awaitPointerEvent() } },
@@ -706,7 +711,10 @@ private fun PauseOverlay(
         SettingToggle("Screen Shake", settings.screenShake, onShake)
       }
       VolumeSlider(settings, onVolume)
-      ParchmentButton("Save & Return to Title", onExit)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (onProvingGround != null) ParchmentButton("⚙ Trap Proving Ground", onProvingGround)
+        ParchmentButton("Save & Return to Title", onExit)
+      }
       if (exitArmed) {
         Text(
           "Swipe back again to return to the title", color = Palette.Leather, fontSize = 12.sp, maxLines = 1, softWrap = false,

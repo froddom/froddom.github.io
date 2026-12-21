@@ -24,7 +24,7 @@ object Atmosphere {
     Zone.OAKHAVEN_WATCH, Zone.BRIAR_HOLLOW, Zone.ABBEY_CAUSEWAY, Zone.ROOT_DEN -> AirMood.FIREFLIES
     Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM, Zone.BRIAR_CELLAR, Zone.ABBEY_CELLAR, Zone.HIGHROAD_CELLAR -> AirMood.DUST
     Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> AirMood.EMBER_DUST
-    Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.SHATTERED_RIFT -> AirMood.NONE
+    Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND -> AirMood.NONE
   }
 
   /** Calls [draw] with (kind, world x, world y, brightness 0..1) for every lit mote over the given world rectangle. */

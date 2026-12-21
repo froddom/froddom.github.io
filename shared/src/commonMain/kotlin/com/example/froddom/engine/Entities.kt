@@ -224,8 +224,12 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var minion = false
   /** Session 29: one of the mini-events' ambushers (a fixed pool, down until an event calls it). It dies and drops like anyone. */
   var ambusher = false
+  /** Session 43: one of the Trap Proving Ground's slow patrol guards (a pool of two, stood up whenever the hero enters it). */
+  var proving = false
+  /** Session 43: a beat this creature walks there and back while idle (the Proving Ground's guards), or null. */
+  var patrolBeat: List<Vec2>? = null
   /** Belongs to a pool that is called up, not to the wilds: never reset, re-homed, promoted or respawned with them. */
-  val pooled: Boolean get() = minion || rift || ambusher || isWanderer
+  val pooled: Boolean get() = minion || rift || ambusher || isWanderer || proving
   /** Session 35: a Woodland Wanderer (a pool of four, away until their region's roll brings them). */
   val isWanderer: Boolean get() = type.isWanderer
   /** Session 8 boss mechanics: Grimfang's summon clock and HP thresholds crossed; the Abbot's ring clock. */
@@ -278,6 +282,23 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var venomTick = 0f
   /** Movement multiplier while [slowTimer] runs (Bramble Hex 0.5; Fan of Thorns 0.7; the smoke cloud 0.6). */
   var slowFactor = 0.5f
+  /** Session 43: seconds left on a Bramble Hex's damage over time (topped up while it stands in the rune). */
+  var hexTimer = 0f
+
+  /**
+   * Session 43: the status effects on it now, as the pips drawn under its health bar: Poison (one per Venom stack), Hex (a damage over time)
+   * and Chill (slowed). Empty when it has none, or is dead.
+   */
+  val statusPips: List<StatusPip>
+    get() = if (!alive) emptyList() else buildList {
+      if (venomStacks > 0) add(StatusPip(StatusKind.POISON, venomStacks))
+      if (hexTimer > 0f) add(StatusPip(StatusKind.HEX, 1))
+      if (slowTimer > 0f) add(StatusPip(StatusKind.CHILL, 1))
+    }
+  /** Session 43: afflicted by anything (above all a damage over time): it then always wears its health bar and pips. */
+  val hasStatus: Boolean get() = alive && (venomStacks > 0 || hexTimer > 0f || slowTimer > 0f)
+  /** Session 43: taking damage over time (Venom or a Hex) right now. */
+  val takingDot: Boolean get() = alive && (venomStacks > 0 || hexTimer > 0f)
 
   val alive: Boolean get() = state != AiState.DEAD
   /** Level for Level-Gap scaling: the creature's area level (Session 13: its Rift level inside a Rift). */
@@ -318,7 +339,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
    * (and Wing Warden) always does, even at full health; a plain creature once wounded. Bosses use the
    * HUD's boss bar instead.
    */
-  val showsHealthBar: Boolean get() = alive && !type.isBoss && (showsNameTag || hp < maxHp)
+  val showsHealthBar: Boolean get() = alive && !type.isBoss && (showsNameTag || hp < maxHp || hasStatus)
   /**
    * Session 40: does a plain creature (no champion plate) wear a compact name label over its health bar? Whenever the bar shows, so
    * no monster in a fight goes nameless; champions, Wanderers, Wardens and Vesper keep their own plates.
@@ -380,6 +401,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     summonTimer = 0f; ringTimer = 0f; vortexCasts = 0; thresholdsCrossed.clear()
     chargeTimer = Float.NaN; stepTimer = Float.NaN; veilTimer = 0f
     wardUp = false; acolytesCalled = false; phaseSeen = 0; mirrorsCalled = false; circleTimer = 0f; waveTimer = 0f; hasteMul = 1f
+    hexTimer = 0f
     clearVenom()
   }
 
@@ -419,6 +441,14 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
 }
 
 /** What a projectile looks like (Session 6: the Paladin's golden crescent wave; Session 21: the Weasel's briar-knives). */
+/** Session 43: the status effects a creature can carry, drawn as pips under its health bar (one per Poison stack). */
+enum class StatusKind { POISON, HEX, CHILL }
+
+/** One kind of status on a creature and how many stacks of it (the renderer draws that many pips, at most [MAX_SHOWN]). */
+data class StatusPip(val kind: StatusKind, val stacks: Int) {
+  companion object { const val MAX_SHOWN = 5 }
+}
+
 /** Session 38: [SHOCKWAVE] is Twin Volley's melee wave. */
 enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE, SHOCKWAVE }
 

@@ -269,6 +269,10 @@ class Prop:
   steam_box: tuple[int, int, int, int] | None = None
   # Session 35: clear paint fainter than this alpha (0-255) and every loose speck, for a body painted inside a ragged haze.
   haze: int = 0
+  # Session 43: cut off this top share of the art's bounding box (the Guillotine Cleaver's chains), then clear every opaque run
+  # narrower than strip_runs px in a row (what is left of a chain below the cut) and keep only the largest blob (the bare blade).
+  crop_top: float = 0.0
+  strip_runs: int = 0
 
 
 # Session 27 world props and state sprites: sheet -> (columns, rows, longest side in px, magenta clean-up, cells in reading
@@ -348,9 +352,11 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   ]),
   # Session 41: the Trial traps, seen from above like the pools. The three spike-grate states share one scale (and feet at the middle
   # of the plate) so a state swap never jumps; the Guillotine Cleaver is cut at its own 160 px, its feet on the blade's lower edge.
+  # Session 43: the cleaver is cut to the bare notched blade: its top 28% (the floating chains) is cropped away and the chain stubs
+  # hanging below the cut (runs under 24 px wide; the blade's narrowest row is wider) are cleared.
   "trial_traps": (2, 2, 160, "foliage", [
     Prop("sprite_trap_spikes_retracted", feet_y=0.5), Prop("sprite_trap_spikes_warn", feet_y=0.5),
-    Prop("sprite_trap_spikes_extended", feet_y=0.5), Prop("sprite_trap_cleaver", feet_y=0.92, limit=160),
+    Prop("sprite_trap_spikes_extended", feet_y=0.5), Prop("sprite_trap_cleaver", feet_y=0.9, limit=160, crop_top=0.28, strip_runs=24),
   ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
@@ -743,6 +749,31 @@ def clean_steam(img: Image.Image) -> Image.Image:
   return out
 
 
+def crop_to_blade(cell: Image.Image, top: float, min_run: int) -> Image.Image:
+  """Session 43: clears the top [top] share of the art's bounding box, then every opaque run narrower than [min_run] px in a row."""
+  out = cell.copy()
+  alpha = out.getchannel("A")
+  x0, y0, x1, y1 = alpha.point(lambda v: 255 if v > 128 else 0).getbbox()
+  cut = y0 + round((y1 - y0) * top)
+  out.paste((0, 0, 0, 0), (0, 0, out.width, cut))
+  if min_run:
+    a = out.getchannel("A").load()
+    clear = ImageDraw.Draw(out)
+    for y in range(cut, out.height):
+      x = 0
+      while x < out.width:
+        if a[x, y] <= 128:
+          x += 1
+          continue
+        start = x
+        while x < out.width and a[x, y] > 128:
+          x += 1
+        if x - start < min_run:
+          # The faint anti-aliased rim either side of the run goes with it.
+          clear.line([(max(0, start - 3), y), (min(out.width - 1, x + 2), y)], fill=(0, 0, 0, 0))
+  return out
+
+
 def slice_props(path: Path) -> list[Frame]:
   """Session 27: cuts a world-prop sheet into its grid cells (see PROP_SHEETS); the frames share one group scale."""
   cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
@@ -768,11 +799,13 @@ def slice_props(path: Path) -> list[Frame]:
       cell = rebuild_halo(cell, raw.crop(box), prop.halo)
     if prop.haze:
       cell.putalpha(cell.getchannel("A").point(lambda v, k=prop.haze: v if v >= k else 0))
+    if prop.crop_top:
+      cell = crop_to_blade(cell, prop.crop_top, prop.strip_runs)
     alpha = cell.getchannel("A").tobytes()
     kept = [k for k in components(alpha, cell.width, cell.height) if len(k) >= MIN_SATELLITE_PX]
     if not kept:
       raise SystemExit(f"{path.name}: cell {n} is empty")
-    if prop.haze:
+    if prop.haze or prop.crop_top:
       kept = kept[:1]  # components come largest first
     mask = bytearray(cell.width * cell.height)
     for comp in kept:

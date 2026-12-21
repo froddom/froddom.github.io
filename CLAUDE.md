@@ -119,6 +119,10 @@ the Trial cellars alternating between the two.
 Session 42 (`Session42Test`) turned every Trial gauntlet into a **two-stage, 90-degree dog-leg** of 18+ tiles (the Causeway's L-bend bridge with a guarded
 corner landing, two chained checkerboards with twin cleavers in Vane's Court, an L of two wings in the Trial cellars), and made raised spikes and a slamming
 cleaver catch a dash, leap or blink.
+Session 43 (`Session43Test`) gave every spike trap a **heavy 5.2 s mechanical cycle** (2.6 s flat, 1.2 s warning click, 1.4 s exposed clank) on **2 × 2 plates** in
+two banks offset by half a beat (two shared 1.2 s safe windows per cycle), dropped the colour washes, cut the cleaver sprite to its bare blade (1.2 s telegraph,
+0.7 s slam), added **status pips** under creature health bars, and a hidden dev preset: a Ginger Cat Paladin named **TESTING43** starts at Lv 22 with the
+**Trap Proving Ground** (three courses) one tap away.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -132,7 +136,7 @@ Package / applicationId: `com.example.froddom`.
   maps to androidx Compose 1.11.2 (CMP 1.12's androidx 1.12.1 demands AGP 9.1). Material3 1.9.0, JetBrains lifecycle 2.10.0,
   kotlinx-browser 0.6.1.
 - Unit tests (pure JVM, fast): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests live in
-  `shared/src/androidHostTest/kotlin`, 547 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
+  `shared/src/androidHostTest/kotlin`, 570 of them; one class: `:shared:testAndroidHostTest --tests '*Name*'`)
 - Compile only while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web)
 - Web build: `./gradlew :shared:publishWebToDocs` (= `wasmJsBrowserDistribution` + `jsBrowserDistribution`, then syncs
   both minus source maps into `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps a `CNAME`). See
@@ -1238,3 +1242,34 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   of floats** (`Session42Test.pressingIntoTheFenKeepsTheHeroOnTheBridges` scans the sources). The JVM and Wasm builds never showed it; always walk the
   `?edition=js` build into walls too.
 - `window.froddom.state()`: traps give `stage`; `courses` gives the Causeway's and Court's `length`, `turns`, `points`; `trials` give `course` instead of `pattern`.
+
+## Session 43: the 5.2 s plate cycle, 2 × 2 plates, the bare blade, status pips, TESTING43 and the Proving Ground (`Session43Test`)
+- **Cycle** (`engine/Traps.kt`): `BEAT` 5.2 s = `SPIKE_SAFE` 2.6 + `SPIKE_WARN` 1.2 + `SPIKE_UP` 1.4 (fire jets keep 2.0 / 0.8 / 1.2 inside it). Every plate is in
+  **Bank A or B** (`FloorTrap.bank` 0 / 1; `Traps.plate(box, level, bank, start, …)` sets offset −(start + bank × `BANK_SHIFT` 2.6)). The banks are never exposed
+  together, and both are flat for `SAFE_OVERLAP` 1.2 s twice a beat: when A drops flat, B is in its warning. `FloorTrap.harmful(t)` = ACTIVE. `bankOpens(bank, start)`.
+  Session 41's travelling wave is gone: `TrapPattern` is `BANKED_BRIDGE` (sections along a lane, banks alternating, `Traps.bridge` / `bankedBridge` / `sectionsAlong`)
+  or `CHECKERBOARD` (bank = (row + col) % 2). Sounds: `SoundCue.TRAP_CLICK` on a warning and `TRAP_CLANK` as spikes rise, within `CLEAVER_EARSHOT`, once per plate per
+  beat (`GameEngine.plateSounds`; a plate's first sighting is silent).
+- **2 × 2 plates** (`Traps.PLATE` 2): the Causeway's bridges are `BRIDGE_ROWS` 4 plates each way; each Court plaza is 2 × 2 plates; Trial cellars lay `CELLAR_ROWS` 4
+  sections of two plates across Wing 1 (now 4 wide: x 22–26; `Cellar` floor 472 tiles) and a 2 × 3 checkerboard (`CELLAR_CHECKER_COLS` × `CELLAR_CHECKER_ROWS`) in
+  Wing 2. Cleavers: `CLEAVER_REST` 3.3, `CLEAVER_TELEGRAPH` 1.2, `CLEAVER_IMPACT` 0.7. The dog-leg rules of Session 42 still hold (`checkCourse` now wants ≥ 4 pieces a stage).
+- **Drawing** (`ui/TrapArt.kt` `PlateLook`): no amber / red washes in any phase (`washAlpha` is 0). SAFE is the retracted plate; WARNING the warn plate shivering
+  ±`WARN_JITTER` 1.5 dp (a 30 Hz ratchet); EXPOSED the extended plate at `EXPOSED_SCALE` 1.12× over a black `SrcIn`-tinted drop shadow, on top of the plate's bed.
+  `drawDecalRect` takes a `colorFilter`. The cleaver slot has no warning wash and no chains; its stand-in is a plain steel slab.
+- **Bare blade** (`tools/slice_sprites.py`): `Prop.crop_top` (cut that share off the art's bbox) and `strip_runs` (clear opaque runs narrower than that in a row, the
+  chain stubs) keep only the largest blob; `sprite_trap_cleaver` uses 0.28 / 24 and is now 160 × 109. Every other sprite came out byte-identical.
+- **Status pips** (`Enemy.statusPips`: POISON with its Venom stacks, HEX while `hexTimer` > 0 (set by a Bramble Hex tick), CHILL while slowed; `hasStatus`,
+  `takingDot`; `StatusPip.MAX_SHOWN` 5): `showsHealthBar` is also true for any creature with a status, so a venomed creature at full health shows its bar.
+  `WorldRenderer.drawStatusPips` puts the dots under the bar; `labelShift` / `eliteLabelShift` measure plate + bar + pips (`statusBottom`) and the one shift moves all
+  three together (every champion now, not only elites). One y-sorted pass (`overheads`, a reused buffer) draws each creature's plate or label, bar and pips
+  together, so a neighbour's label never hides them. Bosses show pips over their head. The old venom drops above the sprite are gone.
+- **TESTING43** (`domain/DevPreset.kt`): `isTester(profile)` = Paladin and the trimmed name equal to "TESTING43" ignoring case; `HeroState.provingGround`. `GameViewModel.createHero`
+  builds such a hero with `DevPreset.newHero`: Lv 22, 5000 gold, ◆200, 21 passives (`PASSIVES`, a legal path), seven iLvl 22 Rares incl. **Swiftstrider Boots** and
+  **Scout's Cloak** (move speed), quests I–IV done but the Highroad active (so Vane's Court is open), every waystone and Seal Key. Its Pause menu shows
+  "⚙ Trap Proving Ground" and Oakhaven's waystone menu a `ProvingGroundRow`; nobody else sees either, and `provingBlocker()` refuses anyone else.
+- **Proving Ground** (`engine/ProvingGround.kt`, `Zone.PROVING_GROUND`, its own box at `World.PROVING_X` 736, 46 × 48, drawn with the Causeway's stone-over-fen tiles,
+  floor signs and goal rings by `drawProvingSigns`): Course 1 a 28-tile, two-wide bridge of 14 plates with two rest alcoves; Course 2 two 8 × 6 halls of 4 × 3
+  plates in a checkerboard; Course 3 a lane of 4 cleavers (staggered 1.3 s) and 7 plates with two slow patrol guards (`Enemy.proving`, pooled after the Wanderers,
+  Inquisition Sentries at `GUARD_PACE` 0.55 on `patrolBeat`, half XP, no loot or credit). `Traps.provingGround` / `provingCourses` (24–32 tiles each). The
+  `PROVING_EXIT` portal (3, 29.5, clear of the Course 2 sign) leads to Oakhaven; no Town Portal from here. `enterProvingGround()` (engine and ViewModel) re-stands the guards.
+- `window.froddom.state()`: traps give `bank`; foes give `bar` and `pips`; `courses.proving`; `proving` (tester, blocker, guards).

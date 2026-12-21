@@ -53,8 +53,9 @@ class Session42Test {
     // Two chained stages, each laid along its own leg.
     val stage1 = traps.filter { it.stage == 1 }
     val stage2 = traps.filter { it.stage == 2 }
-    assertTrue("$name: stage 1", stage1.size >= 8)
-    assertTrue("$name: stage 2", stage2.size >= 8)
+    // Session 43: 2 × 2 plates, so fewer, larger pieces per stage.
+    assertTrue("$name: stage 1", stage1.size >= 4)
+    assertTrue("$name: stage 2", stage2.size >= 4)
     assertTrue(traps.all { it.stage == 1 || it.stage == 2 })
     for (t in stage1) assertTrue("$name: stage 1 lies on leg 1: ${t.center}", CombatEngine.distToSegment(t.center, a, corner) < 2.5f)
     // (A cleaver guarding the turn may hang just before the bend.)
@@ -68,14 +69,14 @@ class Session42Test {
     val w = World()
     val traps = w.trapsIn(Zone.ABBEY_CAUSEWAY)
     checkCourse("Causeway", w, w.causewayCourse, traps)
-    // Stage 1 runs east, stage 2 north: eight two-tile rows each.
+    // Stage 1 runs east, stage 2 north: Session 43, four 2 × 2 plates each.
     for (stage in 1..2) {
-      val rows = traps.filter { it.stage == stage && it.pattern == TrapPattern.TRAVELING_WAVE }.sortedBy { it.row }
-      assertEquals(8, rows.size)
+      val rows = traps.filter { it.stage == stage && it.pattern == TrapPattern.BANKED_BRIDGE }.sortedBy { it.row }
+      assertEquals(Traps.BRIDGE_ROWS, rows.size)
       rows.forEach { assertEquals("two tiles across", 2f, if (stage == 1) it.height else it.width, 1e-4f) }
       val dir = rows.last().center - rows.first().center
-      if (stage == 1) assertTrue("east: $dir", dir.x > 6f && kotlin.math.abs(dir.y) < 0.01f)
-      else assertTrue("north: $dir", dir.y < -6f && kotlin.math.abs(dir.x) < 0.01f)
+      if (stage == 1) assertTrue("east: $dir", dir.x >= 6f && kotlin.math.abs(dir.y) < 0.01f)
+      else assertTrue("north: $dir", dir.y <= -6f && kotlin.math.abs(dir.x) < 0.01f)
     }
     // The 3 × 3 stone landing at the corner: open floor, no trap on it, and the Inquisition's sentries on it.
     val landing = Area(World.CAUSEWAY_X + Traps.LANDING.left, Traps.LANDING.top, World.CAUSEWAY_X + Traps.LANDING.right, Traps.LANDING.bottom)
@@ -97,9 +98,9 @@ class Session42Test {
     val north = traps.filter { it.stage == 2 && it.kind == TrapKind.SPIKES }
     assertTrue("the exit cleaver is past the last north row", cleavers[1].box.bottom <= north.minOf { it.box.top } + 1e-4f)
     assertTrue("Vesper waits beyond it", w.vesperHome.y < cleavers[1].box.top)
-    // The corner blade has slammed and gone to rest just before stage 2's pocket opens, and stays at rest as the hero steps in.
+    // The corner blade has slammed and gone to rest just before stage 2's Bank A drops flat, and stays at rest as the hero steps in.
     var t = Traps.NORTH_START - Traps.CORNER_LEAD + 0.05f
-    while (t < Traps.NORTH_START + 1.2f) { assertEquals("at $t", TrapPhase.SAFE, corner.phaseAt(t)); t += 0.05f }
+    while (t < Traps.NORTH_START + 2.2f) { assertEquals("at $t", TrapPhase.SAFE, corner.phaseAt(t)); t += 0.05f }
     assertEquals(TrapPhase.SAFE, north.single { it.row == 0 }.phaseAt(Traps.NORTH_START + 0.01f))
   }
 
@@ -109,9 +110,10 @@ class Session42Test {
     checkCourse("Court", w, w.courtCourse, traps)
     for (stage in 1..2) {
       val squares = traps.filter { it.stage == stage && it.pattern == TrapPattern.CHECKERBOARD }
-      assertEquals("a 4 × 4 plaza in stage $stage", 16, squares.size)
-      assertEquals(4, squares.map { it.row }.toSet().size)
-      assertEquals(4, squares.map { it.col }.toSet().size)
+      // Session 43: a 4 × 4-tile plaza of 2 × 2 plates.
+      assertEquals("2 × 2 plates in stage $stage", 4, squares.size)
+      assertEquals(2, squares.map { it.row }.toSet().size)
+      assertEquals(2, squares.map { it.col }.toSet().size)
       // Opposite phases on the two parities.
       var t = 0f
       while (t < Traps.BEAT) {
@@ -155,12 +157,13 @@ class Session42Test {
       assertTrue(g.world.isTrial(c))
       val traps = g.world.trapsIn(c.zone)
       checkCourse("${c.zone}", g.world, g.world.cellarCourse(c), traps)
-      // Wing 1: a travelling wave of eight rows across its width; Wing 2: an alternating checkerboard and the cleaver.
-      val wave = traps.filter { it.pattern == TrapPattern.TRAVELING_WAVE }
-      assertEquals(Traps.CELLAR_ROWS, wave.size)
-      assertTrue(wave.all { it.stage == 1 && it.width == c.wing1.right - c.wing1.left })
+      // Wing 1: a banked bridge of sections of 2 × 2 plates across its width; Wing 2: an alternating checkerboard and the cleaver.
+      val wave = traps.filter { it.pattern == TrapPattern.BANKED_BRIDGE }
+      assertEquals(Traps.CELLAR_ROWS * 2, wave.size)
+      assertTrue(wave.all { it.stage == 1 && it.width == 2f && it.height == 2f })
+      assertEquals(c.wing1.right - c.wing1.left, wave.filter { it.row == 0 }.sumOf { it.width.toDouble() }.toFloat(), 1e-4f)
       val checker = traps.filter { it.pattern == TrapPattern.CHECKERBOARD }
-      assertEquals(Traps.CELLAR_CHECKER_ROWS * 3, checker.size)
+      assertEquals(Traps.CELLAR_CHECKER_ROWS * Traps.CELLAR_CHECKER_COLS, checker.size)
       assertTrue(checker.all { it.stage == 2 })
       val blade = traps.single { it.kind == TrapKind.CLEAVER }
       assertTrue("the blade guards the vault: ${blade.box}", blade.box.right <= checker.minOf { it.box.left } && blade.box.left > c.chest.x)

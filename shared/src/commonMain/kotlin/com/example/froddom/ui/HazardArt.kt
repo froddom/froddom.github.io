@@ -95,7 +95,7 @@ internal fun DrawScope.drawDecal(id: SpriteId, c: Offset, width: Float, alpha: F
  * Session 41: draws [id]'s single frame stretched over the rectangle [topLeft] + [size] (px), for the flat spike grates, whose square
  * art is laid on squares and, along a travelling-wave track, slightly oblong rows. Returns false while the frame is not loaded.
  */
-internal fun DrawScope.drawDecalRect(id: SpriteId, topLeft: Offset, size: Size, alpha: Float = 1f): Boolean {
+internal fun DrawScope.drawDecalRect(id: SpriteId, topLeft: Offset, size: Size, alpha: Float = 1f, colorFilter: ColorFilter? = null): Boolean {
   val name = id.frameName(SpritePose.IDLE)
   val img = SpriteBank.images[name] ?: return false
   val meta = SpriteManifest.frames[name] ?: return false
@@ -103,7 +103,7 @@ internal fun DrawScope.drawDecalRect(id: SpriteId, topLeft: Offset, size: Size, 
     img, IntOffset.Zero, IntSize(meta.width, meta.height),
     IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
     IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
-    alpha = alpha.coerceIn(0f, 1f), filterQuality = FilterQuality.Medium,
+    alpha = alpha.coerceIn(0f, 1f), filterQuality = FilterQuality.Medium, colorFilter = colorFilter,
   )
   return true
 }

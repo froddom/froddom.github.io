@@ -28,6 +28,7 @@ import com.example.froddom.engine.Zone
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
 
@@ -43,7 +44,6 @@ private val GrateRim = Color(0xFF7A7480)
 private val SpikeSteel = Color(0xFFD8D4DE)
 private val SpikeShade = Color(0xFF8C8696)
 private val WarnAmber = Color(0xFFFFB347)
-private val WarnRed = Color(0xFFE0442A)
 private val Scorch = Color(0xFF2A1A12)
 private val VoidViolet = Color(0xFF9B3ACF)
 private val VoidPale = Color(0xFFE4C8FF)
@@ -133,14 +133,16 @@ internal fun trapBodies(g: GameEngine, cam: Camera, into: MutableList<Pair<Float
   }
 }
 
+/** The code-drawn stand-in for a spike plate until its sprites load: plain iron in every phase (Session 43: no amber or red washes). */
 private fun DrawScope.drawSpikeGrate(t: FloorTrap, cam: Camera, time: Float) {
   val u = cam.unit
   val phase = t.phaseAt(time)
-  val p = t.phaseProgress(time)
-  // A warning tremor: the whole plate shivers.
-  val shake = if (phase == TrapPhase.WARNING) Offset(sin(time * 70f) * u * 0.035f * (0.4f + p), 0f) else Offset.Zero
-  val tl = cam.s(Vec2(t.box.left, t.box.top)) + shake
-  val br = cam.s(Vec2(t.box.right, t.box.bottom)) + shake
+  val shake = Offset(PlateLook.jitter(phase, time, t.col + t.row * 3) * 1.5f * density, 0f)
+  val grow = PlateLook.scale(phase)
+  val c = cam.s(t.center)
+  val half = Size((t.width * u) * grow / 2f, (t.height * u) * grow / 2f)
+  val tl = c - Offset(half.width, half.height) + shake
+  val br = c + Offset(half.width, half.height) + shake
   val size = Size(br.x - tl.x, br.y - tl.y)
   drawRect(GrateIron, tl, size)
   // Cross-hatched iron bars, half a tile apart.
@@ -149,20 +151,10 @@ private fun DrawScope.drawSpikeGrate(t: FloorTrap, cam: Camera, time: Float) {
   while (x < br.x) { drawLine(GrateBar, Offset(x, tl.y), Offset(x, br.y), u * 0.06f); x += step }
   var y = tl.y + step * 0.5f
   while (y < br.y) { drawLine(GrateBar, Offset(tl.x, y), Offset(br.x, y), u * 0.06f); y += step }
-  val rim = when (phase) {
-    TrapPhase.SAFE -> GrateRim
-    TrapPhase.WARNING -> lerp(WarnAmber, WarnRed, p)
-    TrapPhase.ACTIVE -> WarnRed
-  }
-  drawRect(rim, tl, size, style = Stroke(u * (if (phase == TrapPhase.SAFE) 0.06f else 0.1f)))
-  // Spikes: tips peeking through in the tremor, then the full forest of steel.
-  val up = when (phase) {
-    TrapPhase.SAFE -> 0f
-    TrapPhase.WARNING -> 0.18f * p
-    TrapPhase.ACTIVE -> (p / 0.08f).coerceAtMost(1f) * ((1f - p) / 0.1f).coerceIn(0.25f, 1f)
-  }
-  if (up <= 0f) return
-  val h = u * 0.55f * up
+  drawRect(GrateRim, tl, size, style = Stroke(u * 0.06f))
+  if (phase != TrapPhase.ACTIVE) return
+  // Exposed: the full forest of steel.
+  val h = u * 0.55f
   val w = u * 0.13f
   var row = 0
   y = tl.y + step
@@ -228,14 +220,39 @@ private fun DrawScope.drawFireLane(t: FloorTrap, cam: Camera, time: Float) {
 // ============================================================== Session 41: inked grates and the Guillotine Cleaver
 
 /**
- * A spike grate from raw_sprites/trial_traps.png: its box is cut into squares along its longer side (one per tile on a checkerboard
- * square, two across a bridge row, five across a cellar's), each drawn in the phase's state: retracted, the cracked tremor plate
- * (shivering, an amber rim warming to red), then the barbed spikes, which punch up with a small pop and sink back as the beat ends.
- * Returns false, drawing nothing, until the frames have loaded (the code-drawn grate stands in).
+ * Session 43: how a 2 × 2 spike plate is drawn in each phase of its heavy mechanical cycle. No colour washes in any phase: SAFE is the
+ * retracted plate as painted (dark weathered stone and iron), WARNING the cracked warn plate shivering by ±[WARN_JITTER] px (dp), and
+ * EXPOSED the extended plate [EXPOSED_SCALE]× larger over a soft dark drop shadow, so the barbs stand up out of the floor.
+ */
+internal object PlateLook {
+  const val EXPOSED_SCALE = 1.12f
+  const val WARN_JITTER = 1.5f
+  /** The drop shadow under exposed spikes: its offset (tiles, down and right) and darkness. */
+  const val SHADOW_OFFSET = 0.07f
+  const val SHADOW_ALPHA = 0.4f
+
+  fun scale(phase: TrapPhase): Float = if (phase == TrapPhase.ACTIVE) EXPOSED_SCALE else 1f
+
+  /** The warning shiver, −1..1 (times [WARN_JITTER] dp); 0 outside the warning. A rough ratchet, not a smooth wobble. */
+  fun jitter(phase: TrapPhase, time: Float, seed: Int): Float {
+    if (phase != TrapPhase.WARNING) return 0f
+    val tick = floor(time * 30f).toInt() + seed * 7
+    return when (tick.mod(4)) { 0 -> 1f; 1 -> -0.4f; 2 -> -1f; else -> 0.4f }
+  }
+
+  /** The colour wash laid over a plate in [phase]: none, ever (Session 41's amber and red washes confused playtesters). */
+  fun washAlpha(@Suppress("UNUSED_PARAMETER") phase: TrapPhase): Float = 0f
+}
+
+private val PlateShadow = androidx.compose.ui.graphics.ColorFilter.tint(Color.Black, androidx.compose.ui.graphics.BlendMode.SrcIn)
+
+/**
+ * A 2 × 2 spike plate from raw_sprites/trial_traps.png (Session 43; a wider box is cut into squares along its longer side), drawn as
+ * [PlateLook] says: retracted, the shivering warn plate, or the exposed spikes popped up 1.12× over their drop shadow. Returns false,
+ * drawing nothing, until the frames have loaded (the code-drawn plate stands in).
  */
 private fun DrawScope.drawInkedGrate(t: FloorTrap, cam: Camera, time: Float): Boolean {
   val phase = t.phaseAt(time)
-  val p = t.phaseProgress(time)
   val u = cam.unit
   val tl = cam.s(Vec2(t.box.left, t.box.top))
   val br = cam.s(Vec2(t.box.right, t.box.bottom))
@@ -245,31 +262,20 @@ private fun DrawScope.drawInkedGrate(t: FloorTrap, cam: Camera, time: Float): Bo
   val n = (if (across) w / h else h / w).let { kotlin.math.round(it).toInt().coerceAtLeast(1) }
   val cw = if (across) w / n else w
   val ch = if (across) h else h / n
-  // A tremor shivers the plate; spikes that spring give it a short pop.
-  val shake = if (phase == TrapPhase.WARNING) Offset(sin(time * 70f + t.col * 1.3f) * u * 0.03f * (0.4f + p), 0f) else Offset.Zero
-  val pop = if (phase == TrapPhase.ACTIVE && p < 0.12f) 1f + 0.06f * sin(p / 0.12f * PI.toFloat()) else 1f
-  val sinking = phase == TrapPhase.ACTIVE && p > 0.88f
+  val shake = Offset(PlateLook.jitter(phase, time, t.col + t.row * 3) * PlateLook.WARN_JITTER * density, 0f)
+  val grow = PlateLook.scale(phase)
   val sprite = HazardArt.spikes(phase)
   for (k in 0 until n) {
     val cell = if (across) Offset(tl.x + k * cw, tl.y) else Offset(tl.x, tl.y + k * ch)
-    val grow = Size(cw * pop * 1.03f, ch * pop * 1.03f)
-    val at = cell + shake - Offset((grow.width - cw) / 2f, (grow.height - ch) / 2f)
-    if (sinking) {
-      // The spikes sink back into the plate over the beat's last moments.
-      val f = ((p - 0.88f) / 0.12f).coerceIn(0f, 1f)
-      if (!drawDecalRect(SpriteId.TRAP_SPIKES_RETRACTED, at, grow)) return false
-      drawDecalRect(sprite, at, grow, 1f - f)
-    } else if (!drawDecalRect(sprite, at, grow)) return false
-  }
-  when (phase) {
-    TrapPhase.WARNING -> {
-      val rim = lerp(WarnAmber, WarnRed, p)
-      drawRect(rim.copy(alpha = 0.18f + 0.22f * p), tl + shake, Size(w, h))
-      drawRect(rim.copy(alpha = 0.85f), tl + shake, Size(w, h), style = Stroke(u * (0.05f + 0.05f * p)))
+    // Overlap neighbours by a hair so no seam of floor shows between plates.
+    val size = Size(cw * grow * 1.02f, ch * grow * 1.02f)
+    val at = cell + shake - Offset((size.width - cw) / 2f, (size.height - ch) / 2f)
+    if (phase == TrapPhase.ACTIVE) {
+      // The plate's iron bed stays where it was; the spikes stand up out of it over their own shadow.
+      if (!drawDecalRect(SpriteId.TRAP_SPIKES_RETRACTED, cell, Size(cw * 1.02f, ch * 1.02f))) return false
+      drawDecalRect(sprite, at + Offset(u * PlateLook.SHADOW_OFFSET, u * PlateLook.SHADOW_OFFSET * 1.4f), size, PlateLook.SHADOW_ALPHA, PlateShadow)
     }
-    // A flash as they spring, then a faint red wash while they stay up, so raised spikes read at a glance on a small screen.
-    TrapPhase.ACTIVE -> drawRect(WarnRed.copy(alpha = if (p < 0.25f) 0.12f + 0.23f * (1f - p / 0.25f) else if (sinking) 0.12f * (1f - (p - 0.88f) / 0.12f) else 0.12f), tl, Size(w, h))
-    TrapPhase.SAFE -> Unit
+    if (!drawDecalRect(sprite, at, size)) return false
   }
   return true
 }
@@ -283,7 +289,7 @@ private val BladeShadow = Color(0xFF07050A)
 private fun FloorTrap.slotUpright(): Boolean = height > width
 
 /**
- * How high a cleaver's blade hangs above its slot (tiles) at [time]: at rest 1.1 tiles up; through the 0.75 s telegraph it is
+ * How high a cleaver's blade hangs above its slot (tiles) at [time]: at rest 1.1 tiles up; through the 1.2 s telegraph (Session 43) it is
  * winched up to 2.1 (easing out, so it hangs there a moment); the impact drops it onto the slot in the first 0.07 s and holds it
  * there; the next rest lifts it back over half a second.
  */
@@ -348,29 +354,26 @@ private fun DrawScope.drawCleaverSlot(t: FloorTrap, cam: Camera, time: Float) {
   val sw = (if (upright) u * 0.55f else size.width * 0.92f) * spread
   val sh = (if (upright) size.height * 0.92f else u * 0.55f) * spread
   drawOval(BladeShadow.copy(alpha = dark), Offset(c.x - sw / 2f, c.y - sh / 2f), Size(sw, sh))
-  if (phase == TrapPhase.WARNING) {
-    val pulse = 0.5f + 0.5f * sin(time * 18f)
-    drawRect(WarnRed.copy(alpha = (0.12f + 0.25f * p) * (0.7f + 0.3f * pulse)), tl, size)
-    drawRect(WarnAmber.copy(alpha = 0.8f), tl, size, style = Stroke(u * 0.06f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.22f, u * 0.16f), time * u * 2.5f)))
-  }
+  // Session 43: no warning wash; the blade winched high and its shadow darkening and tightening on the slot are the telegraph.
   if (phase == TrapPhase.ACTIVE) {
     val s = p * t.timing.active
     if (s >= CLEAVER_FALL && s < CLEAVER_FALL + 0.3f) {
       val f = (s - CLEAVER_FALL) / 0.3f
-      for (k in 0 until 10) {
-        val along = (k / 9f - 0.5f) * (if (upright) size.height else size.width) * 0.9f
+      // Session 43: a few subtle steel sparks where the edge bites, no warm flash.
+      for (k in 0 until 6) {
+        val along = (k / 5f - 0.5f) * (if (upright) size.height else size.width) * 0.9f
         val base = if (upright) Offset(c.x, c.y + along) else Offset(c.x + along, c.y)
         val dir = if (k % 2 == 0) 1f else -1f
         val spark = base + (if (upright) Offset(dir * u * 0.9f * f, -u * 0.5f * f * (1f - f)) else Offset(sin(k * 2.1f) * u * 0.3f * f, -u * 0.9f * f * (1f - f) + dir * u * 0.25f * f))
-        drawCircle(Color(0xFFFFE6A0), u * 0.045f * (1f - f), spark)
+        drawCircle(Color(0xFFE6ECF2), u * 0.035f * (1f - f), spark)
       }
-      drawGlowOval(c, sw * 0.6f, sh * 0.6f, Color(0xFFB8A890), 0.35f * (1f - f))
+      drawGlowOval(c, sw * 0.5f, sh * 0.5f, Color(0xFFC8D0D8), 0.2f * (1f - f))
     }
   }
 }
 
 /**
- * The cleaver's blade on its chains, as a body: [cleaverHeight] above the slot, swaying a hair at rest and shivering in telegraph.
+ * The cleaver's blade, as a body (Session 43: the sprite is cut to the bare notched blade, no chains, and nothing is drawn above it): [cleaverHeight] above the slot, swaying a hair at rest and shivering in telegraph.
  * Over an upright slot (a west → east way through) it is drawn sheared and narrowed, its edge running along the slot as if seen
  * from the side; over a level slot it hangs face-on (a wide cellar slot gets two blades side by side).
  */
@@ -391,14 +394,12 @@ private fun DrawScope.drawCleaverBlade(t: FloorTrap, cam: Camera, time: Float) {
   val long = (if (upright) t.height else t.width) * u
   val blades = if (upright) 1 else kotlin.math.round(t.width / 2.4f).toInt().coerceAtLeast(1)
   if (img == null || meta == null) {
-    // Not loaded yet: a plain steel slab on two lines of chain.
+    // Not loaded yet: a plain steel slab (Session 43: no chains or gantry, only the blade).
     val bw = if (upright) u * 0.35f else long / blades * 0.9f
     for (k in 0 until blades) {
       val x = if (upright) c.x else c.x - long / 2f + long * (k + 0.5f) / blades
       val y = c.y - height * u
-      drawLine(SlotRivet, Offset(x - bw * 0.3f, y - u * 3f), Offset(x - bw * 0.3f, y - u * 0.8f), u * 0.04f)
-      drawLine(SlotRivet, Offset(x + bw * 0.3f, y - u * 3f), Offset(x + bw * 0.3f, y - u * 0.8f), u * 0.04f)
-      drawRect(Color(0xFFB8B4BC), Offset(x - bw / 2f, y - u * 0.8f), Size(bw, u * 0.8f))
+      drawRect(Color(0xFFB8B4BC), Offset(x - bw / 2f, y - u * 0.6f), Size(bw, u * 0.6f))
     }
     return
   }
@@ -515,6 +516,3 @@ internal fun DrawScope.drawVaneWard(g: GameEngine, cam: Camera) {
 
 /** A Mirror Projection or Shadow Clone: a translucent violet double of Vane. */
 internal fun isVaneDouble(e: Enemy): Boolean = e.type == EnemyType.VANE_SHADOW || e.type == EnemyType.VANE_MIRROR
-
-private fun lerp(a: Color, b: Color, t: Float): Color =
-  Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, a.alpha + (b.alpha - a.alpha) * t)

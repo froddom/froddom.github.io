@@ -36,6 +36,8 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   ABBEY_CELLAR("The Forgotten Reliquary", false, underground = true, levels = cellarBand(ActPacing.ACT_II)),
   FOUNDRY_CELLAR("The Rusted Undercroft", false, underground = true, levels = cellarBand(ActPacing.ACT_III)),
   HIGHROAD_CELLAR("The Hangman's Crypt", false, underground = true, levels = cellarBand(ActPacing.ACT_IV)),
+  /** Session 43: the hidden dev test arena (only the TESTING43 Cat reaches it): three long trap courses over fen water. */
+  PROVING_GROUND("Trap Proving Ground", false, levels = ProvingGround.LEVEL..ProvingGround.LEVEL),
   ;
 
   /** Session 39: one of the four side cellars. */
@@ -192,6 +194,8 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   /** The Town Portal the hero opened out in the wilds, and its other end in Oakhaven, back to where they left. */
   FIELD_PORTAL("Town Portal", "To Town", 0.55f),
   RETURN_PORTAL("Return Portal", "Return", 0.55f),
+  /** Session 43: the Trap Proving Ground's portal home to Oakhaven Watch. */
+  PROVING_EXIT("Portal to Oakhaven", "Return", 0.55f),
 }
 
 /**
@@ -221,7 +225,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * [redress] on every zone reset. Oakhaven, the Boss Lairs and the Abbey Causeway are hand-made.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
-  val width = RIFT_X + RIFT_W + 2f
+  val width = PROVING_X + ProvingGround.W + 2f
   /** Session 29: 144 tiles, for the big regions (the lairs, the Causeway and the Rift box stay within the top [CLASSIC_H]). */
   val height = WORLD_H
 
@@ -323,6 +327,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Session 18: on the plaza's south edge, below the fire (its plate hangs below its plinth). */
   val riftStone = Vec2(13.9f, 23.6f)
   val riftBox = Area(RIFT_X, 0f, RIFT_X + RIFT_W, CLASSIC_H)
+  /** Session 43: the Trap Proving Ground's box (proving-local x 0 = [PROVING_X]). */
+  val provingBox = Area(PROVING_X, 0f, PROVING_X + ProvingGround.W, ProvingGround.H)
+  val provingArrival = Vec2(PROVING_X, 0f) + ProvingGround.ARRIVAL
+  val provingExit = Vec2(PROVING_X, 0f) + ProvingGround.EXIT
 
   val overworld = Area(0f, 0f, BRIAR_WIDTH, height)
   val causeway = Area(CAUSEWAY_X, 0f, CAUSEWAY_X + CAUSEWAY_W, CLASSIC_H)
@@ -359,7 +367,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
   /** The fixed gauntlets: the Abbey Causeway's east bridge and the Inquisitor's Court antechamber. Never any in a Rift. */
   private val fixedTraps: List<FloorTrap> by lazy {
-    Traps.causewayGauntlet(CAUSEWAY_X, ActPacing.CAUSEWAY.last) + Traps.courtGauntlet(COURT_X, ActPacing.bossLevel(StoryAct.IV))
+    Traps.causewayGauntlet(CAUSEWAY_X, ActPacing.CAUSEWAY.last) + Traps.courtGauntlet(COURT_X, ActPacing.bossLevel(StoryAct.IV)) +
+      Traps.provingGround(PROVING_X, ProvingGround.LEVEL)
   }
   private fun buildTraps(): List<FloorTrap> =
     fixedTraps + cellars.filter { trials[it.index] }.flatMap { Traps.cellarGauntlet(it, it.zone.levels.last) }
@@ -375,6 +384,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val causewayCourse: Traps.Course get() = Traps.causewayCourse(CAUSEWAY_X)
   val courtCourse: Traps.Course get() = Traps.courtCourse(COURT_X)
   fun cellarCourse(c: Cellar): Traps.Course = Traps.cellarCourse(c)
+  /** Session 43: the Proving Ground's three courses. */
+  val provingCourses: List<Traps.Course> get() = Traps.provingCourses(PROVING_X)
+  /** Session 43: the slow guards' beats on Course 3's two landings (each walks there and back). */
+  val provingPatrols: List<List<Vec2>> get() = ProvingGround.PATROLS.map { beat -> beat.map { it + Vec2(PROVING_X, 0f) } }
 
   // ---- Boss Lairs ----
   private val lairPortals = mapOf(
@@ -508,6 +521,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.CAUSEWAY_EXIT, causewayExit),
     Npc(NpcKind.ABBEY_POSTERN, postern),
     Npc(NpcKind.RIFT_STONE, riftStone),
+    Npc(NpcKind.PROVING_EXIT, provingExit),
   ) + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +
@@ -639,7 +653,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Walkable tile-grid tiles, indexed from x = [BRIAR_WIDTH]. */
   private val dungeonFloor: Array<BooleanArray> = Array((width - BRIAR_WIDTH).toInt()) { BooleanArray(height.toInt()) }.also { floor ->
     val rooms = listOf(abbeyMap, foundryMap, highroadMap).flatMap { it.rooms } + lairLayouts.values.flatMap { l -> offset(l.rooms, l.originX) } +
-      causewayFloor + cellars.flatMap { it.rooms }
+      causewayFloor + cellars.flatMap { it.rooms } + offset(ProvingGround.ROOMS, PROVING_X)
     for (r in rooms) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = true
   }
 
@@ -1024,6 +1038,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= PROVING_X -> Zone.PROVING_GROUND
     p.x >= RIFT_X -> Zone.SHATTERED_RIFT
     p.x >= CELLAR_X -> CELLAR_ZONES[(p.y / Cellar.H).toInt().coerceIn(0, CELLAR_ZONES.lastIndex)]
     p.x >= CAUSEWAY_X -> Zone.ABBEY_CAUSEWAY
@@ -1049,6 +1064,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= PROVING_X -> provingBox
     p.x >= RIFT_X -> riftBox
     p.x >= CELLAR_X -> cellars[(p.y / Cellar.H).toInt().coerceIn(0, cellars.lastIndex)].area
     p.x >= CAUSEWAY_X -> causeway
@@ -1692,6 +1708,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val CELLAR_X = 626f
     const val RIFT_X = 660f
     const val RIFT_W = 72f
+    /** Session 43: the hidden Trap Proving Ground, east of the Rift box. */
+    const val PROVING_X = RIFT_X + RIFT_W + 4f
     /** Session 29: world height (was 80). The lairs, the Causeway and the Rifts keep to the top [CLASSIC_H] rows. */
     const val WORLD_H = 144f
     const val CLASSIC_H = 80f

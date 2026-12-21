@@ -99,7 +99,7 @@ internal object SpriteManifest {
     "sprite_thornrat_idle" to SpriteFrameMeta(192, 123, 132.5f, 118.3f, 114),
     "sprite_thornrat_action" to SpriteFrameMeta(192, 117, 139.5f, 112.5f, 109),
     "sprite_town_portal" to SpriteFrameMeta(116, 160, 58.2f, 156.8f, 154),
-    "sprite_trap_cleaver" to SpriteFrameMeta(160, 155, 80.0f, 141.1f, 137),
+    "sprite_trap_cleaver" to SpriteFrameMeta(160, 109, 80.0f, 96.6f, 93),
     "sprite_tree_autumn" to SpriteFrameMeta(192, 191, 96.0f, 179.8f, 177),
     "sprite_tree_oak" to SpriteFrameMeta(192, 191, 96.0f, 179.5f, 177),
     "sprite_tree_pine" to SpriteFrameMeta(126, 192, 63.2f, 183.4f, 181),

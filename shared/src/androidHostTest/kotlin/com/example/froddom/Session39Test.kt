@@ -289,17 +289,18 @@ class Session39Test {
 
   @Test fun spikeGratesAndFireJetsRunTheirCycles() {
     val spikes = FloorTrap(TrapKind.SPIKES, Area(0f, 0f, 2f, 2f), 0f, 10)
-    assertEquals(4f, spikes.cycle, 1e-4f)
+    // Session 43: the heavy mechanical cycle, 2.6 s flat → 1.2 s warning → 1.4 s exposed (was 2.0 / 0.7 / 1.3 over 4 s).
+    assertEquals(5.2f, spikes.cycle, 1e-4f)
     assertEquals(TrapPhase.SAFE, spikes.phaseAt(0.5f))
-    assertEquals(TrapPhase.SAFE, spikes.phaseAt(1.99f))
-    assertEquals(TrapPhase.WARNING, spikes.phaseAt(2.1f))
-    assertEquals(TrapPhase.WARNING, spikes.phaseAt(2.69f))
-    assertEquals(TrapPhase.ACTIVE, spikes.phaseAt(2.71f))
-    assertEquals(TrapPhase.ACTIVE, spikes.phaseAt(3.99f))
-    assertEquals(TrapPhase.SAFE, spikes.phaseAt(4.01f))
-    assertEquals(2.0f, Traps.SPIKE_SAFE, 0f)
-    assertEquals(0.7f, Traps.SPIKE_WARN, 0f)
-    assertEquals(1.3f, Traps.SPIKE_UP, 0f)
+    assertEquals(TrapPhase.SAFE, spikes.phaseAt(2.59f))
+    assertEquals(TrapPhase.WARNING, spikes.phaseAt(2.61f))
+    assertEquals(TrapPhase.WARNING, spikes.phaseAt(3.79f))
+    assertEquals(TrapPhase.ACTIVE, spikes.phaseAt(3.81f))
+    assertEquals(TrapPhase.ACTIVE, spikes.phaseAt(5.19f))
+    assertEquals(TrapPhase.SAFE, spikes.phaseAt(5.21f))
+    assertEquals(2.6f, Traps.SPIKE_SAFE, 0f)
+    assertEquals(1.2f, Traps.SPIKE_WARN, 0f)
+    assertEquals(1.4f, Traps.SPIKE_UP, 0f)
     val fire = FloorTrap(TrapKind.FIRE_JET, Area(0f, 0f, 2f, 2f), 0f, 10)
     assertEquals(0.8f, Traps.FIRE_CHARGE, 0f)
     assertEquals(1.2f, Traps.FIRE_JET, 0f)
@@ -307,7 +308,7 @@ class Session39Test {
     assertEquals(TrapPhase.WARNING, fire.phaseAt(Traps.FIRE_IDLE + 0.4f))
     assertEquals(TrapPhase.ACTIVE, fire.phaseAt(Traps.FIRE_IDLE + 0.9f))
     // Offsets stagger a row of traps.
-    assertEquals(TrapPhase.ACTIVE, FloorTrap(TrapKind.SPIKES, Area(0f, 0f, 1f, 1f), 2f, 1).phaseAt(1.0f))
+    assertEquals(TrapPhase.ACTIVE, FloorTrap(TrapKind.SPIKES, Area(0f, 0f, 1f, 1f), 3f, 1).phaseAt(1.0f))
     // Damage follows the trap's level.
     assertTrue(Traps.hit(TrapKind.SPIKES, 20) > Traps.hit(TrapKind.SPIKES, 6))
   }
@@ -420,7 +421,7 @@ class Session39Test {
   @Test fun noTrapsInTheRifts() {
     val g = GameEngine(endgameHero(25), seed = 3, trialChance = 1f)
     assertTrue(g.world.trapsIn(Zone.SHATTERED_RIFT).isEmpty())
-    assertTrue(g.world.traps.none { g.world.zoneAt(it.center) == Zone.SHATTERED_RIFT || it.box.left >= World.RIFT_X })
+    assertTrue(g.world.traps.none { g.world.zoneAt(it.center) == Zone.SHATTERED_RIFT || it.box.left in World.RIFT_X..World.RIFT_X + World.RIFT_W })
   }
 
   // ============================================================== 5. Side cellars
@@ -451,7 +452,7 @@ class Session39Test {
       val traps = on.world.trapsIn(c.zone)
       // Session 41: a travelling wave (7 rows) or a 5 × 4 checkerboard, and a Guillotine Cleaver over the vault's threshold.
       // Session 42: an L of eight wave rows, a 6 × 3 checkerboard and the cleaver before the vault.
-      assertEquals(Traps.CELLAR_ROWS + Traps.CELLAR_CHECKER_ROWS * 3 + 1, traps.size)
+      assertEquals(Traps.CELLAR_ROWS * 2 + Traps.CELLAR_CHECKER_ROWS * Traps.CELLAR_CHECKER_COLS + 1, traps.size)
       assertTrue(traps.count { it.kind == TrapKind.CLEAVER } == 1 && traps.any { it.kind == TrapKind.SPIKES })
       assertTrue(reaches(on.world, c.arrival, c.chest + Vec2(0f, 1.2f), traps, blockTraps = false))
       assertFalse("they guard the back chamber", reaches(on.world, c.arrival, c.chest + Vec2(0f, 1.2f), traps, blockTraps = true))

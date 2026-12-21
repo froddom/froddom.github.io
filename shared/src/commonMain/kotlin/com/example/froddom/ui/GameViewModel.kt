@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.froddom.audio.SoundEngine
 import com.example.froddom.data.HeroRepository
+import com.example.froddom.domain.DevPreset
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.LootFilter
@@ -280,7 +281,9 @@ class GameViewModel(
     val slot = _state.value.activeSlot
     if (_state.value.slots[slot] != null) return // never overwrite a hero from the creation screen
     // Session 21: the Weasel Skirmisher starts in a Fang-Dirk and Tunic (StarterKit); the others start bare.
-    val hero = StarterKit.newHero(HeroProfile.create(rawName, heroClass))
+    // Session 43: a Cat named TESTING43 is the hidden dev tester (Level 22, fast gear, the Trap Proving Ground).
+    val profile = HeroProfile.create(rawName, heroClass)
+    val hero = if (DevPreset.isTester(profile)) DevPreset.newHero(profile) else StarterKit.newHero(profile)
     viewModelScope.launch { repo.saveSlot(slot, hero) }
     startGame(slot, hero)
   }
@@ -798,6 +801,16 @@ class GameViewModel(
     } else {
       drainEvents(g)
     }
+  }
+
+  /** Session 43: the TESTING43 hero's Trap Proving Ground button (pause menu, Oakhaven's waystone). */
+  fun enterProvingGround() {
+    val g = engine ?: return
+    if (g.enterProvingGround()) {
+      _state.update { it.copy(modal = Modal.NONE, paused = false, exitArmed = false) }
+      saveNow()
+    }
+    drainEvents(g)
   }
 
   /** Session 9: the waystone's Reset Region. The menu closes on success so the confirmation toast is seen. */

@@ -103,6 +103,20 @@ object SfxSynth {
       knock(0.035f, 0.035f, 620f, 0.38f)
       noise(0f, 0.05f, 0.25f, 1400f, 500f, fall = 50f)
     }
+    // Session 43: a ratchet catching: two dry clicks of iron, close together, and a pinch of grit.
+    SoundCue.TRAP_CLICK -> Take(0.05f, 15).apply {
+      tone(0f, 0.03f, 150f, 120f, 0.35f, attack = 0.001f, fall = 110f)
+      knock(0f, 0.016f, 820f, 0.4f)
+      knock(0.019f, 0.018f, 700f, 0.34f)
+      noise(0f, 0.03f, 0.12f, 1100f, 600f, fall = 90f)
+    }
+    // Session 43: spikes slamming up: a heavy iron knock over a low body, then a short rattle of steel settling.
+    SoundCue.TRAP_CLANK -> Take(0.075f, 16).apply {
+      tone(0f, 0.05f, 118f, 84f, 0.7f, attack = 0.001f, fall = 70f)
+      knock(0f, 0.045f, 780f, 0.55f)
+      knock(0.012f, 0.04f, 1240f, 0.3f)
+      noise(0f, 0.04f, 0.45f, 2200f, 700f, attack = 0.001f, fall = 80f)
+    }
     // A boss falls: a heavy body, a second thud, and rubble settling.
     SoundCue.BOSS_DOWN -> Take(0.36f, 13).apply {
       tone(0f, 0.08f, 62f, 42f, 1f, attack = 0.003f, fall = 26f)

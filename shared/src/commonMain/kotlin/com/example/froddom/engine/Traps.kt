@@ -3,16 +3,19 @@ package com.example.froddom.engine
 import kotlin.math.floor
 
 /**
- * Session 39: the kinds of timed floor trap (PoE Trials style). Session 41 appends the Giant Guillotine [CLEAVER]: a blade on chains
- * over an iron floor slot that rises through a 0.75 s telegraph and slams down for 0.6 s, leaving the hero Bleeding.
+ * Session 39: the kinds of timed floor trap (PoE Trials style). Session 41 appends the Giant Guillotine [CLEAVER]: a notched iron blade
+ * over a floor slot that is winched up in telegraph and slams down, leaving the hero Bleeding (Session 43: a 1.2 s telegraph, a 0.7 s slam).
  */
 enum class TrapKind { SPIKES, FIRE_JET, CLEAVER }
 
-/** Session 41: the two Labyrinth layouts the spike grates are laid in. */
+/**
+ * Session 43: the two layouts 2 × 2 spike plates are laid in, both on the heavy 5.2 s mechanical cycle with two banks half a cycle apart
+ * (Session 41's smoothly rippling travelling wave is gone).
+ */
 enum class TrapPattern {
-  /** A narrow track of grate rows that a wave of spikes ripples down, a two-row safe pocket moving along it ("Stop & Go"). */
-  TRAVELING_WAVE,
-  /** A plaza of grate squares whose even and odd ((row + col) % 2) squares spring on opposite beats. */
+  /** A two-tile bridge (or a wider wing) of 2 × 2 plates in sections that alternate Bank A, Bank B, Bank A, ... */
+  BANKED_BRIDGE,
+  /** A hall of 2 × 2 plates whose even and odd ((row + col) % 2) plates are Bank A and Bank B. */
   CHECKERBOARD,
 }
 
@@ -22,8 +25,9 @@ data class TrapTiming(val safe: Float, val warn: Float, val active: Float) {
 }
 
 /**
- * Where a trap is in its beat. Spike grates: [SAFE] (flat iron) → [WARNING] (the grate trembles, tips peek) → [ACTIVE] (spikes up).
- * Fire jets: [SAFE] (the nozzle smoulders) → [WARNING] (amber sparks gather) → [ACTIVE] (the flame jet runs the lane).
+ * Where a trap is in its beat. Spike plates: [SAFE] (locked flat) → [WARNING] (the ratchet shivers, amber sparks crack) → [ACTIVE]
+ * (EXPOSED: spikes slammed up and held). Fire jets: [SAFE] (the nozzle smoulders) → [WARNING] (amber sparks gather) → [ACTIVE] (the flame).
+ * Only [ACTIVE] hurts: a WARNING plate is still safe to stand on.
  */
 enum class TrapPhase { SAFE, WARNING, ACTIVE }
 
@@ -42,7 +46,11 @@ class FloorTrap(
   val col: Int = -1,
   /** Session 42: which stage of its dog-leg gauntlet it belongs to (1 before the corner, 2 after; 0 outside one). */
   val stage: Int = 0,
+  /** Session 43: a spike plate's mechanical bank: 0 = Bank A, 1 = Bank B (half a cycle behind); -1 for cleavers and fire jets. */
+  val bank: Int = -1,
 ) {
+  /** Session 43: does it hurt at [time]? Only an EXPOSED plate (or a slamming blade, a burning lane) does. */
+  fun harmful(time: Float): Boolean = phaseAt(time) == TrapPhase.ACTIVE
   val cycle: Float get() = timing.cycle
 
   /** Seconds into the current beat at [time]. */
@@ -115,18 +123,31 @@ class FloorTrap(
 }
 
 /**
- * Session 39: the trap rules and layouts. Spike grates beat 2.0 s safe → 0.7 s tremor → 1.3 s up, striking once per beat for a
- * share of an on-level hero's HP ([CombatEngine.referenceHeroHp]) and slowing them briefly; fire jets 2.0 s idle → 0.8 s amber
- * charge → 1.2 s flame, burning every [FIRE_TICK] s inside the lane. Both share a 4 s beat, so a gauntlet keeps one rhythm.
+ * Session 39: the trap rules and layouts. Session 43 (real-device playtesting) replaced the quick 4 s beat and the rippling wave with a
+ * heavy, rusty mechanical cycle of [BEAT] 5.2 s: [SPIKE_SAFE] 2.6 s locked flat → [SPIKE_WARN] 1.2 s ratchet shiver → [SPIKE_UP] 1.4 s
+ * EXPOSED. Spike plates are 2 × 2 tiles ([PLATE]) in two banks, Bank B half a cycle ([BANK_SHIFT]) behind Bank A: while A is exposed B
+ * is already flat, and the moment A drops flat both are harmless for a full [SAFE_OVERLAP] 1.2 s while B shivers, which is the beat to
+ * step from B onto A (and the same again half a cycle later from A onto B). A spike strike lands once per cycle for a share of an
+ * on-level hero's HP ([CombatEngine.referenceHeroHp]) and slows briefly. Fire jets (no longer laid anywhere) keep Session 39's 4 s beat.
  * There are none in the Shattered Crown Rifts.
  */
 object Traps {
-  const val SPIKE_SAFE = 2.0f
-  const val SPIKE_WARN = 0.7f
-  const val SPIKE_UP = 1.3f
+  /** Session 43: the one mechanical cycle every plate and blade keeps. */
+  const val BEAT = 5.2f
+  const val SPIKE_SAFE = 2.6f
+  const val SPIKE_WARN = 1.2f
+  const val SPIKE_UP = 1.4f
   const val FIRE_IDLE = 2.0f
   const val FIRE_CHARGE = 0.8f
   const val FIRE_JET = 1.2f
+
+  /** Session 43: a spike plate's side, in tiles (Session 41's grates were 1 × 1). */
+  const val PLATE = 2f
+  /** Bank B runs this far behind Bank A: half a cycle. */
+  const val BANK_SHIFT = BEAT / 2f
+  /** How long, twice a cycle, both banks are harmless at once: one bank just flat, the other shivering in its warning. */
+  const val SAFE_OVERLAP = SPIKE_WARN
+  val SPIKE_TIMING = TrapTiming(SPIKE_SAFE, SPIKE_WARN, SPIKE_UP)
 
   /** A spike strike's share of an on-level hero's Max HP, the slow it leaves (move speed ×) and for how long. */
   const val SPIKE_SHARE = 0.16f
@@ -136,26 +157,9 @@ object Traps {
   const val FIRE_SHARE = 0.07f
   const val FIRE_TICK = 0.3f
 
-  // ---- Session 41: the Labyrinth patterns and the Giant Guillotine Cleaver ----
-
-  /** Every pattern keeps the one 4 s beat of Session 39, so a gauntlet has one rhythm. */
-  const val BEAT = 4.0f
-  /**
-   * The travelling wave: each row's beat lags the one before it by [WAVE_ROW_DELAY] s, and a row is safe for [WAVE_SAFE] s, so
-   * exactly two rows ([WAVE_POCKET_ROWS]) are down at once and that pocket moves one row forward every half second.
-   */
-  const val WAVE_ROW_DELAY = 0.5f
-  const val WAVE_SAFE = 1.0f
-  const val WAVE_WARN = 0.7f
-  const val WAVE_UP = BEAT - WAVE_SAFE - WAVE_WARN
-  const val WAVE_POCKET_ROWS = 2
-  val WAVE_TIMING = TrapTiming(WAVE_SAFE, WAVE_WARN, WAVE_UP)
-  /** The checkerboard: the default spike beat (2.0 s down, 0.7 s tremor, 1.3 s up), the odd squares half a beat behind the even. */
-  const val CHECKER_SHIFT = BEAT / 2f
-
-  /** The cleaver: 0.75 s raised in telegraph, 0.6 s slammed down on its slot, the rest of the beat hanging at rest. */
-  const val CLEAVER_TELEGRAPH = 0.75f
-  const val CLEAVER_IMPACT = 0.6f
+  /** Session 43: the cleaver: 1.2 s winched up in telegraph, 0.7 s slammed flush on its slot, the rest of the cycle hanging at rest. */
+  const val CLEAVER_TELEGRAPH = 1.2f
+  const val CLEAVER_IMPACT = 0.7f
   const val CLEAVER_REST = BEAT - CLEAVER_TELEGRAPH - CLEAVER_IMPACT
   /** A cleaver's slam: this share of an on-level hero's Max HP (sharp physical: armour still applies). */
   const val CLEAVER_SHARE = 0.22f
@@ -169,7 +173,7 @@ object Traps {
   const val TRIAL_CHANCE = 0.35f
 
   fun timing(k: TrapKind): TrapTiming = when (k) {
-    TrapKind.SPIKES -> TrapTiming(SPIKE_SAFE, SPIKE_WARN, SPIKE_UP)
+    TrapKind.SPIKES -> SPIKE_TIMING
     TrapKind.FIRE_JET -> TrapTiming(FIRE_IDLE, FIRE_CHARGE, FIRE_JET)
     TrapKind.CLEAVER -> TrapTiming(CLEAVER_REST, CLEAVER_TELEGRAPH, CLEAVER_IMPACT)
   }
@@ -188,20 +192,22 @@ object Traps {
   /** A Bleed's damage per second of movement at area [level]. */
   fun bleedPerSecond(level: Int): Float = CombatEngine.referenceHeroHp(level) * BLEED_SHARE
 
-  /**
-   * Pattern A, the travelling-wave track: [rows] grate rows in the order a hero crosses them. Row i's beat lags row 0's by
-   * i × [WAVE_ROW_DELAY], so its safe window opens half a second after the row behind it: the two-row pocket rolls forward along
-   * the track and a hero steps, waits, and steps again inside it. Row 0 is safe from [start] s on the clock.
-   */
-  fun travelingWave(rows: List<Area>, level: Int, start: Float = 0f, stage: Int = 0): List<FloorTrap> = rows.mapIndexed { i, box ->
-    FloorTrap(
-      TrapKind.SPIKES, box, -(start + i * WAVE_ROW_DELAY), level, timing = WAVE_TIMING, pattern = TrapPattern.TRAVELING_WAVE, row = i, col = 0,
-      stage = stage,
-    )
-  }
+  /** Session 43: a plate of [bank] (0 = A, 1 = B) on a bank pair whose Bank A goes flat at [start] s on the clock. */
+  fun plate(box: Area, level: Int, bank: Int, start: Float, pattern: TrapPattern, row: Int, col: Int, stage: Int): FloorTrap =
+    FloorTrap(TrapKind.SPIKES, box, -(start + bank * BANK_SHIFT), level, timing = SPIKE_TIMING, pattern = pattern, row = row, col = col, stage = stage, bank = bank)
 
-  /** When row [i] of a wave that starts at [start] next opens its safe window: the pocket reaches it then. */
-  fun waveOpens(i: Int, start: Float = 0f): Float = start + i * WAVE_ROW_DELAY
+  /**
+   * Session 43: a banked bridge: [sections] in the order a hero crosses them (each a 2 × 2 plate, or a row of them across a wider wing:
+   * every plate of a section shares its bank), alternating Bank A, Bank B, ... from the first. Bank A goes flat at [start] s.
+   */
+  fun bankedBridge(sections: List<List<Area>>, level: Int, start: Float = 0f, stage: Int = 0): List<FloorTrap> =
+    sections.flatMapIndexed { i, row -> row.mapIndexed { c, box -> plate(box, level, i % 2, start, TrapPattern.BANKED_BRIDGE, i, c, stage) } }
+
+  /** One 2 × 2 plate per section ([bankedBridge] over a two-tile bridge). */
+  fun bridge(plates: List<Area>, level: Int, start: Float = 0f, stage: Int = 0): List<FloorTrap> = bankedBridge(plates.map { listOf(it) }, level, start, stage)
+
+  /** When Bank [bank] of a pair whose Bank A goes flat at [start] next drops flat (seconds on the clock, within the first cycle). */
+  fun bankOpens(bank: Int, start: Float = 0f): Float = start + bank * BANK_SHIFT
 
   /** Session 42: the way a hero crosses a gauntlet stage (row 0 is the first they meet). */
   enum class Heading(val step: Vec2) { EAST(Vec2(1f, 0f)), WEST(Vec2(-1f, 0f)), NORTH(Vec2(0f, -1f)), SOUTH(Vec2(0f, 1f)) }
@@ -215,25 +221,37 @@ object Traps {
     if (heading == Heading.EAST || heading == Heading.WEST) Area(lo, from, hi, to) else Area(from, lo, to, hi)
   }
 
+  /** Session 43: [rowsAlong] cut across into [PLATE]-wide plates (a four-tile wing gets two plates a row). */
+  fun sectionsAlong(heading: Heading, start: Float, count: Int, from: Float, to: Float): List<List<Area>> =
+    rowsAlong(heading, start, count, PLATE, from, to).map { r ->
+      val across = ((to - from) / PLATE).toInt().coerceAtLeast(1)
+      (0 until across).map { c ->
+        val lo = from + c * PLATE
+        val hi = if (c == across - 1) to else lo + PLATE
+        if (heading == Heading.EAST || heading == Heading.WEST) Area(r.left, lo, r.right, hi) else Area(lo, r.top, hi, r.bottom)
+      }
+    }
+
   /**
-   * Pattern B, the alternating checkerboard: a plaza of [cell]-tile squares, [rows] deep along [heading] and [cols] across, filling
-   * the box from ([left], [top]). Row 0 is the first a hero meets. Even squares ((row + col) % 2 == 0) keep the default spike beat;
-   * odd squares run [CHECKER_SHIFT] behind, so the moment one parity trembles the other has just gone safe.
+   * The alternating checkerboard: a hall of [cell]-tile plates (Session 43: [PLATE], 2 × 2), [rows] deep along [heading] and [cols]
+   * across, filling the box from ([left], [top]). Row 0 is the first a hero meets. Even plates ((row + col) % 2 == 0) are Bank A, odd
+   * ones Bank B, half a cycle behind: one bank is always flat, and both are for 1.2 s twice a cycle.
    */
-  fun checkerboard(left: Float, top: Float, cols: Int, rows: Int, cell: Float, level: Int, heading: Heading, stage: Int = 0): List<FloorTrap> {
+  fun checkerboard(
+    left: Float, top: Float, cols: Int, rows: Int, cell: Float, level: Int, heading: Heading, stage: Int = 0, start: Float = 0f,
+  ): List<FloorTrap> {
     val out = ArrayList<FloorTrap>(cols * rows)
     val along = heading == Heading.EAST || heading == Heading.WEST
     val deep = rows * cell
     for (r in 0 until rows) for (c in 0 until cols) {
-      // Distance along the heading from the plaza's near edge, and across it.
+      // Distance along the heading from the hall's near edge, and across it.
       val d = when (heading) {
         Heading.EAST, Heading.SOUTH -> r * cell
         Heading.WEST, Heading.NORTH -> deep - (r + 1) * cell
       }
       val box = if (along) Area(left + d, top + c * cell, left + d + cell, top + (c + 1) * cell)
       else Area(left + c * cell, top + d, left + (c + 1) * cell, top + d + cell)
-      val odd = (r + c) % 2 == 1
-      out += FloorTrap(TrapKind.SPIKES, box, if (odd) -CHECKER_SHIFT else 0f, level, pattern = TrapPattern.CHECKERBOARD, row = r, col = c, stage = stage)
+      out += plate(box, level, (r + c) % 2, start, TrapPattern.CHECKERBOARD, r, c, stage)
     }
     return out
   }
@@ -245,15 +263,15 @@ object Traps {
   /** A Giant Guillotine Cleaver over the iron slot [slot]; its beat is shifted by [offset] s. */
   fun cleaver(slot: Area, level: Int, offset: Float, stage: Int = 0): FloorTrap = FloorTrap(TrapKind.CLEAVER, slot, offset, level, stage = stage)
 
-  /** A cleaver after a wave of [rows] rows that starts at [start]: at rest from the moment the pocket reaches the last row until the next wave. */
-  private fun cleaverAfterWave(slot: Area, level: Int, rows: Int, start: Float = 0f, stage: Int = 0): FloorTrap =
-    cleaver(slot, level, offset = -waveOpens(rows - 1, start), stage = stage)
+  /** A cleaver after a banked bridge: at rest from the moment its last plate (of bank [lastBank]) drops flat. */
+  private fun cleaverAfterBanks(slot: Area, level: Int, lastBank: Int, start: Float = 0f, stage: Int = 0): FloorTrap =
+    cleaver(slot, level, offset = -bankOpens(lastBank, start), stage = stage)
 
-  /** A cleaver before a wave that starts at [start]: it slams a second before the pocket opens and rests while the hero steps in. */
-  private fun cleaverBeforeWave(slot: Area, level: Int, start: Float, stage: Int): FloorTrap =
+  /** A cleaver before a bridge whose Bank A goes flat at [start]: it has slammed and gone to rest [CORNER_LEAD] s before. */
+  private fun cleaverBeforeBanks(slot: Area, level: Int, start: Float, stage: Int): FloorTrap =
     cleaver(slot, level, offset = -(start - CORNER_LEAD), stage = stage)
 
-  /** How long before a wave's pocket opens the cleaver guarding its mouth has finished slamming and gone to rest. */
+  /** How long before a bridge's Bank A drops flat the cleaver guarding its mouth has finished slamming and gone to rest. */
   const val CORNER_LEAD = 1.0f
 
   // ---- Session 42: every gauntlet is a two-stage, 90-degree dog-leg ----
@@ -280,51 +298,51 @@ object Traps {
   const val MIN_COURSE = 18f
 
   // ---- The Abbey Causeway (causeway-local tiles) ----
-  /** Stage 1, the east bridge: two tiles wide (y 19–21), [BRIDGE_ROWS] rows of [WAVE_ROW] tiles from x [WAVE_FROM]. */
+  /** Stage 1, the east bridge: two tiles wide (y 19–21), [BRIDGE_ROWS] 2 × 2 plates from x [BRIDGE_FROM]. */
   const val BRIDGE_TOP = 19f
   const val BRIDGE_BOTTOM = 21f
-  const val BRIDGE_ROWS = 8
-  const val WAVE_ROW = 0.95f
-  const val WAVE_FROM = 38.3f
+  const val BRIDGE_ROWS = 4
+  const val BRIDGE_FROM = 38f
   /** The 3 × 3 stone landing at the corner (x 46–49, y 18–21), where the Inquisition's sentries wait. */
   val LANDING = Area(46f, 18f, 49f, 21f)
   /** Stage 2, the north bridge: two tiles wide (x 47–49), climbing from the landing's top towards the gatehouse yard. */
   const val NORTH_LEFT = 47f
   const val NORTH_RIGHT = 49f
-  /** The corner cleaver's slot at the north bridge's mouth, and where its first row starts. */
+  /** The corner cleaver's slot at the north bridge's mouth, and where its first plate starts. */
   const val NORTH_SLOT_BOTTOM = 17.9f
   const val NORTH_SLOT_TOP = 17.1f
-  const val NORTH_FROM = 16.95f
-  /** Stage 2's wave starts half a beat after stage 1's. */
-  const val NORTH_START = 2.0f
+  const val NORTH_FROM = 16.9f
+  /** Stage 2's Bank A drops flat a second after stage 1's. */
+  const val NORTH_START = 1.0f
 
   /**
-   * Session 42: the Abbey Causeway's gauntlet, a dog-leg bridge over the fen and the only way to Gatekeeper Vesper. Stage 1 is the
-   * east bridge's travelling wave (eight rows); a Guillotine Cleaver guards the corner turn off the stone landing; stage 2 is a second
-   * eight-row wave climbing north, with a second cleaver at its end before the gatehouse yard.
+   * Session 42: the Abbey Causeway's gauntlet, a dog-leg bridge over the fen and the only way to Gatekeeper Vesper. Session 43: stage 1
+   * is the east bridge's four banked 2 × 2 plates; a Guillotine Cleaver guards the corner turn off the stone landing; stage 2 is four more
+   * plates climbing north, with a second cleaver at its end before the gatehouse yard.
    */
   fun causewayGauntlet(x: Float, level: Int): List<FloorTrap> {
-    val east = rowsAlong(Heading.EAST, x + WAVE_FROM, BRIDGE_ROWS, WAVE_ROW, BRIDGE_TOP, BRIDGE_BOTTOM)
-    val north = rowsAlong(Heading.NORTH, NORTH_FROM, BRIDGE_ROWS, WAVE_ROW, x + NORTH_LEFT, x + NORTH_RIGHT)
+    val east = rowsAlong(Heading.EAST, x + BRIDGE_FROM, BRIDGE_ROWS, PLATE, BRIDGE_TOP, BRIDGE_BOTTOM)
+    val north = rowsAlong(Heading.NORTH, NORTH_FROM, BRIDGE_ROWS, PLATE, x + NORTH_LEFT, x + NORTH_RIGHT)
     val topOfNorth = north.last().top
-    return travelingWave(east, level, stage = 1) +
-      cleaverBeforeWave(Area(x + NORTH_LEFT, NORTH_SLOT_TOP, x + NORTH_RIGHT, NORTH_SLOT_BOTTOM), level, NORTH_START, stage = 2) +
-      travelingWave(north, level, start = NORTH_START, stage = 2) +
-      cleaverAfterWave(Area(x + NORTH_LEFT, topOfNorth - 0.9f, x + NORTH_RIGHT, topOfNorth - 0.1f), level, BRIDGE_ROWS, NORTH_START, stage = 2)
+    return bridge(east, level, stage = 1) +
+      cleaverBeforeBanks(Area(x + NORTH_LEFT, NORTH_SLOT_TOP, x + NORTH_RIGHT, NORTH_SLOT_BOTTOM), level, NORTH_START, stage = 2) +
+      bridge(north, level, start = NORTH_START, stage = 2) +
+      cleaverAfterBanks(Area(x + NORTH_LEFT, topOfNorth - 0.9f, x + NORTH_RIGHT, topOfNorth - 0.1f), level, (BRIDGE_ROWS - 1) % 2, NORTH_START, stage = 2)
   }
 
   fun causewayCourse(x: Float): Course {
     val mid = (NORTH_LEFT + NORTH_RIGHT) / 2f
     val y = (BRIDGE_TOP + BRIDGE_BOTTOM) / 2f
-    return Course(listOf(Vec2(x + WAVE_FROM, y), Vec2(x + mid, y), Vec2(x + mid, NORTH_FROM - BRIDGE_ROWS * WAVE_ROW - 0.1f)))
+    return Course(listOf(Vec2(x + BRIDGE_FROM, y), Vec2(x + mid, y), Vec2(x + mid, NORTH_FROM - BRIDGE_ROWS * PLATE - 0.1f)))
   }
 
   // ---- The Inquisitor's Court (lair-local tiles) ----
-  /** Stage 2, the plaza before the gate corridor (x 5–9, y 18–22), crossed west → east (Session 41's plaza). */
+  /** Stage 2, the hall before the gate corridor (x 5–9, y 18–22), crossed west → east: 2 × 2 plates of 2 × 2 tiles. */
   const val PLAZA_LEFT = 5f
   const val PLAZA_TOP = 18f
+  /** Its side in tiles. */
   const val PLAZA_SIZE = 4
-  /** Stage 1, the plaza under the antechamber hall (x 1–5, y 7–11), crossed north → south. */
+  /** Stage 1, the hall under the antechamber (x 1–5, y 7–11), crossed north → south. */
   const val PLAZA1_LEFT = 1f
   const val PLAZA1_TOP = 7f
   /** The dog-leg between them: a two-wide stone lane south (x 2–4, y 11–21), then east (x 4–5, y 19–21) into stage 2. */
@@ -334,15 +352,17 @@ object Traps {
   const val TWIN_STAGGER = 1.0f
 
   /**
-   * Session 42: the Inquisitor's Court, two 4 × 4 alternating checkerboards on a dog-leg. Stage 1 lies under the antechamber hall and
-   * is walked south, with two of the Inquisitor's guards on it; the stone lane then turns east past twin staggered Guillotine Cleavers
-   * into stage 2, which leads to the gate corridor and Vane.
+   * Session 42: the Inquisitor's Court, two alternating checkerboards on a dog-leg (Session 43: each 2 × 2 plates of 2 × 2 tiles). Stage 1
+   * lies under the antechamber hall and is walked south, with two of the Inquisitor's guards on it; the stone lane then turns east past twin
+   * staggered Guillotine Cleavers into stage 2, which leads to the gate corridor and Vane.
    */
-  fun courtGauntlet(originX: Float, level: Int): List<FloorTrap> =
-    checkerboard(originX + PLAZA1_LEFT, PLAZA1_TOP, PLAZA_SIZE, PLAZA_SIZE, 1f, level, Heading.SOUTH, stage = 1) +
+  fun courtGauntlet(originX: Float, level: Int): List<FloorTrap> {
+    val n = PLAZA_SIZE / PLATE.toInt()
+    return checkerboard(originX + PLAZA1_LEFT, PLAZA1_TOP, n, n, PLATE, level, Heading.SOUTH, stage = 1) +
       cleaver(Area(originX + LANE_LEFT, 17.1f, originX + LANE_RIGHT, 17.9f), level, offset = 0f, stage = 2) +
       cleaver(Area(originX + 4.1f, 19f, originX + 4.9f, 21f), level, offset = -TWIN_STAGGER, stage = 2) +
-      checkerboard(originX + PLAZA_LEFT, PLAZA_TOP, PLAZA_SIZE, PLAZA_SIZE, 1f, level, Heading.EAST, stage = 2)
+      checkerboard(originX + PLAZA_LEFT, PLAZA_TOP, n, n, PLATE, level, Heading.EAST, stage = 2)
+  }
 
   fun courtCourse(originX: Float): Course {
     val lane = (LANE_LEFT + LANE_RIGHT) / 2f
@@ -351,23 +371,23 @@ object Traps {
   }
 
   // ---- Trial cellars ----
-  /** Wing 1's travelling wave: [CELLAR_ROWS] one-tile rows across its three-tile width. */
-  const val CELLAR_ROWS = 8
-  /** Wing 2's checkerboard: [CELLAR_CHECKER_ROWS] squares deep (westward) and three across. */
-  const val CELLAR_CHECKER_ROWS = 6
+  /** Wing 1's banked bridge: [CELLAR_ROWS] sections of two 2 × 2 plates across its four-tile width. */
+  const val CELLAR_ROWS = 4
+  /** Wing 2's checkerboard: [CELLAR_CHECKER_ROWS] plates deep (westward) and [CELLAR_CHECKER_COLS] across its four-tile height. */
+  const val CELLAR_CHECKER_ROWS = 3
+  const val CELLAR_CHECKER_COLS = 2
 
   /**
-   * Session 42: a Trial Gauntlet cellar is an L. Wing 1 ([Cellar.wing1]) runs north out of the great hall as a travelling-wave
-   * corridor; at the corner ([Cellar.corner]) it turns west into Wing 2 ([Cellar.wing2]), an alternating checkerboard that ends at a
-   * Guillotine Cleaver over the back vault's threshold, before the Reliquary chest.
+   * Session 42: a Trial Gauntlet cellar is an L. Wing 1 ([Cellar.wing1]) runs north out of the great hall as a banked bridge; at the
+   * corner ([Cellar.corner]) it turns west into Wing 2 ([Cellar.wing2]), an alternating checkerboard that ends at a Guillotine Cleaver
+   * over the back vault's threshold, before the Reliquary chest. Session 43: both wings are four tiles wide, for the 2 × 2 plates.
    */
   fun cellarGauntlet(c: Cellar, level: Int): List<FloorTrap> {
     val w1 = c.wing1
     val w2 = c.wing2
-    val rows = rowsAlong(Heading.NORTH, w1.bottom, CELLAR_ROWS, 1f, w1.left, w1.right)
-    val checkerLeft = w2.right - CELLAR_CHECKER_ROWS
-    return travelingWave(rows, level, stage = 1) +
-      checkerboard(checkerLeft, w2.top, (w2.bottom - w2.top).toInt(), CELLAR_CHECKER_ROWS, 1f, level, Heading.WEST, stage = 2) +
+    val checkerLeft = w2.right - CELLAR_CHECKER_ROWS * PLATE
+    return bankedBridge(sectionsAlong(Heading.NORTH, w1.bottom, CELLAR_ROWS, w1.left, w1.right), level, stage = 1) +
+      checkerboard(checkerLeft, w2.top, CELLAR_CHECKER_COLS, CELLAR_CHECKER_ROWS, PLATE, level, Heading.WEST, stage = 2) +
       cleaver(Area(w2.left + 0.1f, w2.top, w2.left + 0.9f, w2.bottom), level, offset = -1.0f, stage = 2)
   }
 
@@ -376,4 +396,44 @@ object Traps {
     val y = (c.wing2.top + c.wing2.bottom) / 2f
     return Course(listOf(Vec2(x, c.wing1.bottom), Vec2(x, y), Vec2(c.wing2.left + 0.1f, y)))
   }
+
+  // ---- Session 43: the Trap Proving Ground (proving-local tiles, see [ProvingGround]) ----
+
+  /** Course 1: a 28-tile, two-wide bridge of fourteen banked 2 × 2 plates (y 6–8, x 8–36). */
+  const val PG_BRIDGE_TOP = 6f
+  const val PG_BRIDGE_FROM = 8f
+  const val PG_BRIDGE_PLATES = 14
+  /** Course 2: two 8 × 6 checkerboard halls (4 × 3 plates each) with a stone rest landing between (y 21–27). */
+  const val PG_HALL_TOP = 21f
+  const val PG_HALL_A = 10f
+  const val PG_HALL_B = 22f
+  const val PG_HALL_LONG = 4
+  const val PG_HALL_WIDE = 3
+  /** Course 3: a two-wide lane (y 38–40) of cleavers and banked plates, with two stone landings where slow guards patrol. */
+  const val PG_LANE_TOP = 38f
+  val PG_LANE_PLATES: List<Float> = listOf(11f, 13f, 20f, 22f, 24f, 31f, 33f)
+  val PG_CLEAVER_SLOTS: List<Float> = listOf(10.1f, 19.1f, 30.1f, 35.1f)
+  /** The cleavers in Course 3 drop one after another, this far apart, so the lane never slams all at once. */
+  const val PG_CLEAVER_STAGGER = 1.3f
+
+  /** Session 43: the Proving Ground's three courses, laid at proving-local x 0 = [x]. Traps are scaled to [level]. */
+  fun provingGround(x: Float, level: Int): List<FloorTrap> {
+    val bridge = rowsAlong(Heading.EAST, x + PG_BRIDGE_FROM, PG_BRIDGE_PLATES, PLATE, PG_BRIDGE_TOP, PG_BRIDGE_TOP + PLATE)
+    val halls = listOf(PG_HALL_A, PG_HALL_B).flatMap { left ->
+      checkerboard(x + left, PG_HALL_TOP, PG_HALL_WIDE, PG_HALL_LONG, PLATE, level, Heading.EAST, stage = 2)
+    }
+    val lane = PG_LANE_PLATES.mapIndexed { i, left -> Area(x + left, PG_LANE_TOP, x + left + PLATE, PG_LANE_TOP + PLATE) }
+    val laneTraps = lane.mapIndexed { i, box -> plate(box, level, i % 2, 0f, TrapPattern.BANKED_BRIDGE, i, 0, 3) }
+    val blades = PG_CLEAVER_SLOTS.mapIndexed { i, sx ->
+      cleaver(Area(x + sx, PG_LANE_TOP, x + sx + 0.8f, PG_LANE_TOP + PLATE), level, offset = -i * PG_CLEAVER_STAGGER, stage = 3)
+    }
+    return bridge(bridge, level, stage = 1) + halls + laneTraps + blades
+  }
+
+  /** The three courses' centre lines (each 24–32 tiles from its first trap to its goal platform). */
+  fun provingCourses(x: Float): List<Course> = listOf(
+    Course(listOf(Vec2(x + PG_BRIDGE_FROM, PG_BRIDGE_TOP + 1f), Vec2(x + PG_BRIDGE_FROM + PG_BRIDGE_PLATES * PLATE, PG_BRIDGE_TOP + 1f))),
+    Course(listOf(Vec2(x + PG_HALL_A, PG_HALL_TOP + 3f), Vec2(x + PG_HALL_B + PG_HALL_LONG * PLATE + 8f, PG_HALL_TOP + 3f))),
+    Course(listOf(Vec2(x + PG_CLEAVER_SLOTS.first(), PG_LANE_TOP + 1f), Vec2(x + 37f, PG_LANE_TOP + 1f))),
+  )
 }

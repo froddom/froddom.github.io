@@ -46,17 +46,19 @@ private fun snapshot(vm: GameViewModel): String {
       "\"interact\":" + (i?.let { "{\"label\":${quote(it.label)},\"more\":${(it as? Interaction.PickUp)?.more ?: 0}}" } ?: "null"),
       "\"wanderers\":[" + g.wanderers().joinToString(",") { "{\"type\":${quote(it.type.name)},\"zone\":${quote(it.type.zone.name)},\"x\":${it.pos.x},\"y\":${it.pos.y}}" } + "]",
       "\"foes\":[" + g.enemies.filter { it.alive && it.pos.dist(g.pos) < 14f }.sortedBy { it.pos.dist(g.pos) }.take(12)
-        .joinToString(",") { "{\"type\":${quote(it.type.name)},\"art\":${quote(com.example.froddom.ui.CreatureArt.of(it).sprite.base)},\"champion\":${it.isChampion},\"elite\":${it.isElite},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
+        .joinToString(",") { "{\"type\":${quote(it.type.name)},\"art\":${quote(com.example.froddom.ui.CreatureArt.of(it).sprite.base)},\"champion\":${it.isChampion},\"elite\":${it.isElite},\"bar\":${it.showsHealthBar},\"pips\":[${it.statusPips.joinToString(",") { p -> "[" + quote(p.kind.name) + "," + p.stacks + "]" }}],\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"drops\":[" + g.drops.filter { it.item != null && it.pos.dist(g.pos) < 14f }
         .joinToString(",") { "{\"name\":${quote(it.item!!.name)},\"rarity\":${quote(it.item!!.rarity.name)},\"rareBase\":${it.item!!.isRareBase},\"riftBase\":${it.item!!.isRiftBase},\"shown\":${g.lootVisible(it)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       "\"npcs\":[" + g.world.npcs.filter { it.pos.dist(g.pos) < 14f }
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       // Session 39: the timed floor traps near the hero, which side cellars are Trial Gauntlets, Vane's phase and the hazards in play.
       "\"traps\":[" + g.world.traps.filter { it.center.dist(g.pos) < 24f }
-        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"phase\":${quote(it.phaseAt(g.time).name)},\"pattern\":${quote(it.pattern?.name ?: "")},\"row\":${it.row},\"col\":${it.col},\"stage\":${it.stage},\"x\":${it.center.x},\"y\":${it.center.y},\"box\":[${it.box.left},${it.box.top},${it.box.right},${it.box.bottom}],\"screen\":${scr(it.center.x, it.center.y)}}" } + "]",
+        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"phase\":${quote(it.phaseAt(g.time).name)},\"pattern\":${quote(it.pattern?.name ?: "")},\"row\":${it.row},\"col\":${it.col},\"stage\":${it.stage},\"bank\":${it.bank},\"x\":${it.center.x},\"y\":${it.center.y},\"box\":[${it.box.left},${it.box.top},${it.box.right},${it.box.bottom}],\"screen\":${scr(it.center.x, it.center.y)}}" } + "]",
       "\"trials\":[" + g.world.cellars.joinToString(",") { "{\"zone\":${quote(it.zone.name)},\"trial\":${g.world.isTrial(it)},\"course\":${courseJson(g.world.cellarCourse(it))}}" } + "]",
       // Session 42: the fixed dog-leg gauntlets' centre lines.
-      "\"courses\":{\"causeway\":${courseJson(g.world.causewayCourse)},\"court\":${courseJson(g.world.courtCourse)}}",
+      "\"courses\":{\"causeway\":${courseJson(g.world.causewayCourse)},\"court\":${courseJson(g.world.courtCourse)},\"proving\":[${g.world.provingCourses.joinToString(",") { courseJson(it) }}]}",
+      // Session 43: the TESTING43 hero's Proving Ground.
+      "\"proving\":{\"tester\":${g.hero.provingGround},\"blocker\":${quote(g.provingBlocker() ?: "")},\"guards\":[${g.provingGuards().joinToString(",") { "{\"x\":${it.pos.x},\"y\":${it.pos.y},\"alive\":${it.alive}}" }}]}",
       // Session 41: a Guillotine Cleaver's Bleed.
       "\"bleed\":{\"seconds\":${g.bleedTimer},\"perSecond\":${g.bleedPerSecond}}",
       "\"vane\":" + g.inquisitor.let { v -> "{\"alive\":${v.alive},\"hp\":${v.hp.roundToInt()},\"maxHp\":${v.maxHp.roundToInt()},\"phase\":${g.vanePhase(v)},\"ward\":${v.wardUp},\"stunned\":${v.stunTimer > 0f},\"acolytes\":${g.liveAcolytes().size},\"mirrors\":${g.liveMirrors().size},\"x\":${v.pos.x},\"y\":${v.pos.y}}" },
