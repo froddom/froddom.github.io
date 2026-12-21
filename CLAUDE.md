@@ -1231,4 +1231,10 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   (`FloorTrap.crosses`, slab clipping), for moves up to `TRAP_SWEEP_MAX` 8 tiles (longer is a warp). ACTIVE spikes and a slamming cleaver hit through a dash's,
   leap's or blink's invulnerability (`hurtHero(…, pierce = true)`), with the slow / Bleed. SAFE and WARNING grates and a resting or raised blade stay harmless to
   dash across, so a dash is a timed hop into a pocket. Fire jets still need the hero to stand in the lane.
+- **JS-edition fall through the fen (found while verifying, present since v0.41)**: `World.pushOutOfBox` / `pushOutOfHub` chose their push with a `when`
+  on `minOf(a, b, c, d)` matched against the four values. That `minOf` is the vararg overload; on Kotlin/JS its `FloatArray` is a `Float32Array`, so the
+  minimum came back rounded to float32, matched none of the (double) values and fell to the `else` push (down) every time: a hero pressing into the
+  fen beside the two-tile bridge sank tile by tile to the world's bottom edge. Both now compare (`<=`). **Never match a `when` against `minOf` / `maxOf`
+  of floats** (`Session42Test.pressingIntoTheFenKeepsTheHeroOnTheBridges` scans the sources). The JVM and Wasm builds never showed it; always walk the
+  `?edition=js` build into walls too.
 - `window.froddom.state()`: traps give `stage`; `courses` gives the Causeway's and Court's `length`, `turns`, `points`; `trials` give `course` instead of `pattern`.

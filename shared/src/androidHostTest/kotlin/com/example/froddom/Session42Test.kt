@@ -279,6 +279,26 @@ class Session42Test {
     assertTrue(GameEngine.TRAP_SWEEP_MAX < 10f)
   }
 
+  @Test fun pressingIntoTheFenKeepsTheHeroOnTheBridges() {
+    // Found in the JS edition: pushOutOfBox matched `when (minOf(...))`, whose vararg FloatArray rounds to float32 there, so every
+    // push fell through to "down" and a hero pressing south off the two-tile bridge sank to the bottom of the world.
+    val g = onCauseway()
+    for ((at, push) in listOf(
+      Vec2(World.CAUSEWAY_X + 43.87f, 20.5f) to Vec2(0f, 1f), Vec2(World.CAUSEWAY_X + 43.87f, 19.5f) to Vec2(0f, -1f),
+      Vec2(World.CAUSEWAY_X + 47.6f, 13f) to Vec2(-1f, 0f), Vec2(World.CAUSEWAY_X + 48.4f, 13f) to Vec2(1f, 0f),
+    )) {
+      g.placeHero(at)
+      repeat(60) { g.hp = g.stats.maxHp.toFloat(); g.update(1 / 60f, push, attackHeld = false) }
+      assertTrue("held at the edge from $at: ${g.pos}", g.pos.dist(at) < 1f)
+      assertFalse(g.world.isSolidTile(g.pos.x.toInt(), g.pos.y.toInt()))
+    }
+    // And no source matches a float minOf/maxOf of four by equality again.
+    var dir: File? = File("").absoluteFile
+    while (dir != null && !File(dir, "shared").isDirectory) dir = dir.parentFile
+    val sources = File(dir ?: error("no project root"), "shared/src/commonMain").walkTopDown().filter { it.extension == "kt" }
+    for (f in sources) assertFalse("${f.name} matches `when (minOf(`", Regex("""when \((minOf|maxOf)\(""").containsMatchIn(f.readText()))
+  }
+
   @Test fun claudeMdDescribesSession42() {
     var dir: File? = File("").absoluteFile
     while (dir != null && !File(dir, "CLAUDE.md").isFile) dir = dir.parentFile

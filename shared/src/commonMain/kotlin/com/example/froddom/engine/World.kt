@@ -1210,10 +1210,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     val dr = r - p.x
     val dt = p.y - t
     val db = b - p.y
-    return when (minOf(dl, dr, dt, db)) {
-      dr -> Vec2(r, p.y)
-      dl -> Vec2(l, p.y)
-      dt -> Vec2(p.x, t)
+    // Session 42: compared, never matched against minOf(...): see [pushOutOfBox].
+    return when {
+      dr <= dl && dr <= dt && dr <= db -> Vec2(r, p.y)
+      dl <= dt && dl <= db -> Vec2(l, p.y)
+      dt <= db -> Vec2(p.x, t)
       else -> Vec2(p.x, b)
     }
   }
@@ -1224,10 +1225,14 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     val pushR = right - (x - radius)
     val pushT = (y + radius) - top
     val pushB = bottom - (y - radius)
-    return when (minOf(pushL, pushR, pushT, pushB)) {
-      pushL -> Vec2(x - pushL, y)
-      pushR -> Vec2(x + pushR, y)
-      pushT -> Vec2(x, y - pushT)
+    // Session 42: pick the shortest push by comparing, never by matching a `when` subject of minOf(a, b, c, d) against the four. That minOf is the
+    // vararg overload, and on Kotlin/JS its FloatArray is a Float32Array: the minimum came back rounded to float32, matched none of
+    // the (double) pushes, and fell through to "down" every time, so a hero pressing into the fen beside the Causeway's two-tile
+    // bridge sank through the rock tile by tile to the bottom of the world (the JS edition only).
+    return when {
+      pushL <= pushR && pushL <= pushT && pushL <= pushB -> Vec2(x - pushL, y)
+      pushR <= pushT && pushR <= pushB -> Vec2(x + pushR, y)
+      pushT <= pushB -> Vec2(x, y - pushT)
       else -> Vec2(x, y + pushB)
     }
   }
