@@ -17,32 +17,39 @@ enum class TrapPattern {
   BANKED_BRIDGE,
   /** A hall of 2 × 2 plates whose even and odd ((row + col) % 2) plates are Bank A and Bank B. */
   CHECKERBOARD,
-  /** Session 45: a single-file track of 2 × 2 plates driven by the 3-phase fixed mechanical sequence ([TrackProgram]). */
+  /** Session 45: a single-file track of 2 × 2 plates driven by the 4-phase fixed mechanical sequence (Session 46) ([TrackProgram]). */
   SEQUENCED_TRACK,
 }
 
-/** Session 45: the three movements of a [TrackProgram], in the order they play. */
+/** Session 45: the movements of a [TrackProgram], in the order they play (Session 46: four of them, handing off with no pause). */
 enum class TrackPhase(val label: String) {
   ALTERNATING("Alternating"),
   TWO_OFF_ONE_ON("2 Off, 1 On"),
-  CASCADE("Cascade"),
+  /** Session 46: two plates up, one flat pocket stepping forward. */
+  TWO_ON_ONE_OFF("2 On, 1 Off"),
+  /** Session 46 (replacing Session 45's single Cascade): a rolling wave and a second one [TrackProgram.TWIN_GAP] plates behind it. */
+  TWIN_WAVES("Twin Waves"),
 }
 
 /**
- * Session 45 (real-device playtesting): the repeating 3-phase fixed mechanical sequence of a single-file plate track of [plates]
- * 2 × 2 plates (plate 0 is the first a hero meets). Every strike is [TrackProgram.WARN] s of ratchet shiver, then [TrackProgram.UP] s exposed.
+ * Session 45 (real-device playtesting), Session 46: the repeating 4-phase fixed mechanical sequence of a single-file plate track of
+ * [plates] 2 × 2 plates (plate 0 is the first a hero meets). Every strike is [TrackProgram.WARN] s of ratchet shiver, then
+ * [TrackProgram.UP] s exposed.
  *  1. **Alternating**: every other plate (Bank A even, Bank B odd) fires in turn, with a full [OVERLAP] s when both banks are flat.
  *  2. **2 Off, 1 On**: one plate in three fires while the two after it stay flat; the live plate shifts forward one plate a step.
- *  3. **Cascade**: plates fire one after another, plate n + 1 rising [CASCADE_STEP] s after plate n (before n retracts), so a rolling wall
- *     of spikes sweeps down the track: step into a side refuge alcove or a corner pocket and let it pass, or follow behind it.
- * A short calm ([GAP] s, everything flat) separates the movements. Pure: a plate's phase follows from the clock alone.
+ *  3. **2 On, 1 Off**: two plates in three fire; the single flat pocket shifts forward one plate a step (hop into it during the shiver).
+ *  4. **Twin Waves**: plates fire one after another, plate n + 1 warning [CASCADE_STEP] s after plate n (up before n retracts), and a
+ *     second wave follows [TWIN_GAP] plates behind the first: step into a side refuge alcove or a corner pocket as each sweeps past.
+ * Session 46: there is no calm between movements: each starts its first warning the instant the last strike of the one before
+ * retracts, and the program repeats the same way, so at every moment some plate is shivering or up. Pure: a plate's phase follows
+ * from the clock alone.
  */
 class TrackProgram(val plates: Int) {
   /** One strike of a plate: the ratchet catches at [warn], spikes up from [up] to [end] (seconds into the program). */
   data class Window(val warn: Float, val up: Float, val end: Float)
 
-  private val starts = FloatArray(3)
-  private val ends = FloatArray(3)
+  private val starts = FloatArray(TrackPhase.entries.size)
+  private val ends = FloatArray(TrackPhase.entries.size)
   /** Each plate's strikes, in order. */
   val windows: List<List<Window>>
   /** The whole program's length; it then repeats. */
@@ -61,7 +68,6 @@ class TrackProgram(val plates: Int) {
       t += 2 * (WARN + UP)
     }
     ends[0] = t
-    t += GAP
     // 2. Two off, one on: plates i ≡ k (mod 3) strike in step k.
     starts[1] = t
     repeat(STEPS) { k ->
@@ -69,20 +75,28 @@ class TrackProgram(val plates: Int) {
       t += WARN + UP
     }
     ends[1] = t
-    t += GAP
-    // 3. The cascade: a rolling wall down the track.
+    // 3. Two on, one off: every plate but i ≡ k (mod 3) strikes in step k, so the flat pocket walks forward a plate a step.
     starts[2] = t
-    for (i in 0 until plates) strike(i, t + i * CASCADE_STEP)
-    t += (plates - 1) * CASCADE_STEP + WARN + UP
+    repeat(STEPS) { k ->
+      for (i in 0 until plates) if (i % 3 != k % 3) strike(i, t)
+      t += WARN + UP
+    }
     ends[2] = t
-    t += GAP_AFTER
+    // 4. Twin waves: a rolling wall down the track, and a second one TWIN_GAP plates behind it.
+    starts[3] = t
+    for (i in 0 until plates) {
+      strike(i, t + i * CASCADE_STEP)
+      strike(i, t + (i + TWIN_GAP) * CASCADE_STEP)
+    }
+    t += (plates - 1 + TWIN_GAP) * CASCADE_STEP + WARN + UP
+    ends[3] = t
     windows = w
     period = t
   }
 
   private fun at(t: Float): Float = t - kotlin.math.floor(t / period) * period
 
-  /** Which movement plays at [time] (null in a calm between them). */
+  /** Which movement plays at [time]. Session 46: the movements are back to back, so this is never null on a real track. */
   fun movementAt(time: Float): TrackPhase? {
     val b = at(time)
     return TrackPhase.entries.firstOrNull { b >= starts[it.ordinal] && b < ends[it.ordinal] }
@@ -115,6 +129,7 @@ class TrackProgram(val plates: Int) {
     if (win != null && b < win.end) return (b - win.up) / UP
     val from = win?.end ?: (list.last().end - period)
     val to = list.getOrNull(k + 1)?.warn ?: (list.first().warn + period)
+    if (to - from <= 1e-6f) return 1f
     return ((b - from) / (to - from)).coerceIn(0f, 1f)
   }
 
@@ -133,13 +148,12 @@ class TrackProgram(val plates: Int) {
     /** Phase 1's full both-banks-flat window (one bank's warning while the other has just dropped). */
     const val OVERLAP = WARN
     const val ALT_ROUNDS = 2
-    /** Phase 2: how many steps the live plate takes (two full turns of three). */
+    /** Phases 2 and 3: how many steps the live plate (or the flat pocket) takes (two full turns of three). */
     const val STEPS = 6
-    /** Phase 3: plate n + 1 starts its warning this long after plate n, so it is up before n retracts. */
+    /** Phase 4: plate n + 1 starts its warning this long after plate n, so it is up before n retracts. */
     const val CASCADE_STEP = 0.8f
-    /** The calm between movements, and after the cascade before the program repeats. */
-    const val GAP = 1.2f
-    const val GAP_AFTER = 1.6f
+    /** Session 46: phase 4's second wave runs this many plates behind the first. */
+    const val TWIN_GAP = 4
   }
 }
 
@@ -172,7 +186,7 @@ class FloorTrap(
   val stage: Int = 0,
   /** Session 43: a spike plate's mechanical bank: 0 = Bank A, 1 = Bank B (half a cycle behind); -1 for cleavers and fire jets. */
   val bank: Int = -1,
-  /** Session 45: the 3-phase sequence driving a [TrapPattern.SEQUENCED_TRACK] plate (it is plate [row] of it); null for everyone else. */
+  /** Session 45: the 4-phase (Session 46) sequence driving a [TrapPattern.SEQUENCED_TRACK] plate (it is plate [row] of it); null for everyone else. */
   val program: TrackProgram? = null,
 ) {
   /** Session 43: does it hurt at [time]? Only an EXPOSED plate (or a slamming blade, a burning lane) does. */
@@ -281,13 +295,13 @@ object Traps {
   val SPIKE_TIMING = TrapTiming(SPIKE_SAFE, SPIKE_WARN, SPIKE_UP)
 
   /**
-   * Session 45 (playtesting): every alternating checkerboard runs ~15% faster than the 5.2 s plate cycle: [CHECKER_SAFE] 2.2 s flat,
-   * [CHECKER_WARN] 1.0 s shiver, [CHECKER_UP] 1.2 s exposed, the odd bank [CHECKER_SHIFT] (half a cycle) behind, so neighbouring squares
-   * are both flat for a full [CHECKER_OVERLAP] 1.0 s twice a cycle.
+   * Session 45 (playtesting), Session 46 (a touch brisker): every alternating checkerboard runs on a [CHECKER_CYCLE] 3.8 s cycle:
+   * [CHECKER_SAFE] 1.9 s flat, [CHECKER_WARN] 0.9 s shiver, [CHECKER_UP] 1.0 s exposed, the odd bank [CHECKER_SHIFT] (half a cycle)
+   * behind, so neighbouring squares are never up together and both flat for a full [CHECKER_OVERLAP] 0.9 s twice a cycle.
    */
-  const val CHECKER_SAFE = 2.2f
-  const val CHECKER_WARN = 1.0f
-  const val CHECKER_UP = 1.2f
+  const val CHECKER_SAFE = 1.9f
+  const val CHECKER_WARN = 0.9f
+  const val CHECKER_UP = 1.0f
   const val CHECKER_CYCLE = CHECKER_SAFE + CHECKER_WARN + CHECKER_UP
   const val CHECKER_SHIFT = CHECKER_CYCLE / 2f
   const val CHECKER_OVERLAP = CHECKER_WARN
@@ -314,6 +328,13 @@ object Traps {
   const val BLEED_SHARE = 0.06f
   /** How often a Bleed's damage is taken (and shown) while the hero moves. */
   const val BLEED_TICK = 0.25f
+  /**
+   * Session 46: EXPOSED spikes leave a minor Bleed: [SPIKE_BLEED_SECONDS] s at [SPIKE_BLEED_SHARE] of an on-level hero's Max HP per
+   * second of movement, 37.5% of the cleaver's ([SPIKE_BLEED_RATIO]), on the same [BLEED_TICK]. The flask stanches it too.
+   */
+  const val SPIKE_BLEED_SECONDS = 2.0f
+  const val SPIKE_BLEED_RATIO = 0.375f
+  const val SPIKE_BLEED_SHARE = BLEED_SHARE * SPIKE_BLEED_RATIO
 
   /** The odds that a side cellar is laid out as a Trial Gauntlet (rolled per layout). */
   const val TRIAL_CHANCE = 0.35f
@@ -337,6 +358,8 @@ object Traps {
 
   /** A Bleed's damage per second of movement at area [level]. */
   fun bleedPerSecond(level: Int): Float = CombatEngine.referenceHeroHp(level) * BLEED_SHARE
+  /** Session 46: a spike plate's minor Bleed per second of movement at area [level]. */
+  fun spikeBleedPerSecond(level: Int): Float = CombatEngine.referenceHeroHp(level) * SPIKE_BLEED_SHARE
 
   /** Session 43: a plate of [bank] (0 = A, 1 = B) on a bank pair whose Bank A goes flat at [start] s on the clock. */
   fun plate(box: Area, level: Int, bank: Int, start: Float, pattern: TrapPattern, row: Int, col: Int, stage: Int): FloorTrap =
@@ -490,7 +513,7 @@ object Traps {
     val east = rowsAlong(Heading.EAST, x + BRIDGE_FROM, BRIDGE_ROWS, PLATE, BRIDGE_TOP, BRIDGE_BOTTOM)
     val north = rowsAlong(Heading.NORTH, NORTH_FROM, BRIDGE_ROWS, PLATE, x + NORTH_LEFT, x + NORTH_RIGHT)
     val topOfNorth = north.last().top
-    // Session 45: both bridges run the 3-phase sequence (a 1-tile refuge alcove off each, see World.causewayRooms).
+    // Session 45: both bridges run the sequenced track (Session 46: four phases, no pause) (a 1-tile refuge alcove off each, see World.causewayRooms).
     return sequencedTrack(east.map { listOf(it) }, level, stage = 1) +
       cleaverBeforeBanks(Area(x + NORTH_LEFT, NORTH_SLOT_TOP, x + NORTH_RIGHT, NORTH_SLOT_BOTTOM), level, NORTH_START, stage = 2) +
       sequencedTrack(north.map { listOf(it) }, level, start = NORTH_START, stage = 2) +

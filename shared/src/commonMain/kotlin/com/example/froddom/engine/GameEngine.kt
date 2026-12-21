@@ -1478,7 +1478,7 @@ class GameEngine(
       e.hasteMul = ProvingGround.GUARD_PACE
     }
     teleport(world.provingArrival, SoundCue.WAYSTONE)
-    events += GameEvent.Toast("The Trap Proving Ground: an S-bend track on a 3-phase sequence, 4.4 s checkerboard halls and a cleaver lane. The portal by the hall leads home.")
+    events += GameEvent.Toast("The Trap Proving Ground: an S-bend track on a 4-phase sequence, 3.8 s checkerboard halls and a cleaver lane. The portal by the hall leads home.")
     return true
   }
 
@@ -2067,6 +2067,8 @@ class GameEngine(
           if (!heroDead) {
             trapSlowTimer = Traps.SPIKE_SLOW_SECONDS
             float("Spiked!", pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
+            // Session 46: exposed spikes leave a minor Bleed (a cleaver's stronger one is never weakened by it).
+            startBleed(t.level, Traps.SPIKE_BLEED_SECONDS, Traps.spikeBleedPerSecond(t.level), callout = false)
           }
         }
         TrapKind.FIRE_JET -> if (fireTick <= 0f) {
@@ -2105,12 +2107,21 @@ class GameEngine(
     }
   }
 
-  /** Session 41: a Guillotine Cleaver's cut opens a fresh [Traps.BLEED_SECONDS] s Bleed scaled to the trap's [level]. */
-  private fun startBleed(level: Int) {
-    bleedTimer = Traps.BLEED_SECONDS
-    bleedPerSecond = Traps.bleedPerSecond(level) * CombatEngine.gapDamageTaken(level, hero.level)
-    bleedTick = Traps.BLEED_TICK
-    float("Bleeding!", pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
+  /**
+   * Session 41: a Guillotine Cleaver's cut opens a fresh [Traps.BLEED_SECONDS] s Bleed scaled to the trap's [level]. Session 46: spike
+   * plates open a minor one too. The stronger Bleed wins: a weaker one never lowers the rate or shortens a running Bleed.
+   */
+  private fun startBleed(
+    level: Int, seconds: Float = Traps.BLEED_SECONDS, basePerSecond: Float = Traps.bleedPerSecond(level), callout: Boolean = true,
+  ) {
+    val perSecond = basePerSecond * CombatEngine.gapDamageTaken(level, hero.level)
+    val fresh = bleedTimer <= 0f
+    if (fresh || perSecond >= bleedPerSecond) {
+      bleedPerSecond = perSecond
+      bleedTimer = maxOf(bleedTimer, seconds)
+    }
+    if (fresh) bleedTick = Traps.BLEED_TICK
+    if (callout) float("Bleeding!", pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
   }
 
   private fun stanchBleed() {
@@ -2137,7 +2148,7 @@ class GameEngine(
     if (bleedTimer <= 0f) stanchBleed()
   }
 
-  /** Session 41: is the hero bleeding from a Guillotine Cleaver? */
+  /** Session 41: is the hero bleeding (Session 46: from a Guillotine Cleaver or exposed spikes)? */
   val bleeding: Boolean get() = bleedTimer > 0f
 
   /** Foreman Ironwhisker's Scrap-Vortex rings in play. */

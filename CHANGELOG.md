@@ -1,0 +1,1301 @@
+# Froddom — Changelog (archived design notes)
+
+Archived from `CLAUDE.md` on 2026-12-21 (v0.45) to keep that file lean. This is the full, verbatim history of the
+design notes: the original project overview, the Session 1–22 era architecture and gameplay reference, and every
+session section from 8 to 45 in order (Sessions 40+ are also summarised in `CLAUDE.md`, which wins where they differ).
+Newer sessions are appended at the end. Older sections describe the game as it was then: later sessions override them.
+
+## Original overview (as of v0.45)
+Top-down Diablo 2 / Path of Exile-style ARPG set in the medieval woodland realm of **Froddom**. The player
+creates a named hero (**Ginger Cat Paladin**, **Mole Warlock**, **Teddy Bear Guardian** or, since Session 21, **Weasel Skirmisher**) in one of six save
+slots, takes Elder Badger Aldous's quests in the **Oakhaven Watch** hub town, fights through the **Briar Hollow**
+wilds to slay **Grimfang the Blighted Stoat** in his Root-Den, then descends into the **Sunken Abbey Crypts** (Session 11: Lv 7–13)
+to put down **Abbot Hollowbone** in the Ossuary Sanctum. Session 3 added Magic packs / Named Rare champions, base
+tiers + implicits, Woodland Crafting Orbs, Set items, Boss Lairs, Ancient Waystones and a 36-node passive web with
+4 Keystones. Session 4 added item level requirements, a capped Temper (+3), Relic/Set orb protection, sell/salvage
+auto-advance, Level-Gap scaling, seeded semi-procedural zones (crates, shrines, elite camps) and two new regions:
+**The Coppermill Foundry** (now Lv 11–16, boss **Foreman Ironwhisker**) and **King's Blighted Highroad** (now Lv 15–21, boss
+**High Inquisitor Vane**).
+Session 5 tuned it from real-device playtesting: waystones only in town and at region entrances (none in Briar
+Hollow, lair exits go home), lethal telegraphed boss rings, a glass-cannon Warlock, trimmed early melee damage,
+45% fewer creature item drops and a PoE-style orb scarcity curve (`Session5BalanceTest`).
+Session 6 (`Session6Test`) split the melee classes (Rage-fuelled Teddy juggernaut vs. agile holy-duelist Paladin),
+made creatures solid (no shoving through packs), fair leashing (no immunity, slow delayed regen), 90–120 s / 180–210 s
+respawns, ~2× lethal floor hazards, D2-style dual lair portals (Return Portal + Golden Town Portal), rarer champions,
+Relics and Sets, six save slots and a tighter Warlock mana economy.
+Session 7 (`Session7Test`) swapped the vector creatures for hand-inked 2-frame sprite sheets with procedural
+animation, wove the four regions into the 4-Act story **"The Crown of the Hollow King"** (Crown Shards, Act Intro
+Banners, a Chronicle tab, Garrick reforging the Sun-Seed Crown, repeatable **Blighted Hunts**) and slowed Bearium's
+Rage on multi-foe cleaves.
+Session 8 (`Session8Test`) added the hand-inked launcher icon and town props (campfire, stash chest, waystone),
+**Forging Potential** (a 20–38 crafting budget per item), ~38% smaller affix rolls, a steeper monster curve, 40% less
+salvage and 35% fewer orbs, **Grimfang's Thornrat summons** and **the Abbot's 1→2→3 Ossuary rings**, regions twice as
+large with southern side wings, **Lair Seal Keys** held by **Wing Warden** mini-bosses, waystones moved deep beside each
+boss door, a 13-quest board (9 side quests from Aldous, Bramwell and Garrick), an auto-currency magnet, a
+**Hide Normal Gear** loot filter and an Exit button on the title screen.
+Session 9 (`Session9Test`) made regions persist across town trips (a region's respawn clock only runs while the hero
+is in it), added the waystone's **Reset Region**, compact-phone layouts (640 × 360 dp) and a signed, R8-shrunk release APK.
+Session 10 (`Session10Test`) tuned Acts I–II from playtesting: no automatic respawns (only Reset Region, a rest or a death),
+a trimmed Paladin, a slower Act I (+20% XP on Lv 1–7, −35% quest and Act I creature XP: Act II starts around Lv 5),
+−30% low/mid flat damage & HP rolls, −25% creature item drops, ~35% weaker regular passive nodes, a monster curve that
+keeps climbing past Lv 6, a steeper under-leveled penalty and three drawer/passive-web layout fixes.
+Session 11 (`Session11Test`) gave Foreman Ironwhisker his signature **Collapsing Scrap-Vortex** (a contracting ring with
+3 safe gaps), smoothed the Act-to-Act levels (`domain/ActPacing`: Abbey Lv 7, Foundry 11, Highroad 15), added Garrick's
+onboarding quest **First Strike on the Anvil**, fixed Garrick's squeezed forge tabs, champion health bars and the Hero
+Sheet header, and moved the sprites to lossless WebP (release APK 7.5 → 5.5 MB).
+Session 12 (`Session12Test`) added retroactive quest credit (a lifetime `QuestLedger` of kills, crates, crafts and quest
+tokens seeds every main and side quest when it is accepted), gold **`?` / `!` badges** over Aldous, Bramwell and Garrick
+for all their main and side quests, and lowered the Act II–IV Quest Relics to iLvl 10 / 14 / 18.
+Session 13 (`Session13Test`) added **The Abbey Causeway** (Lv 5–6 bridge region, mini-boss **Gatekeeper Vesper**, Aldous's
+**Breach the Causeway**), Grimfang's recurring line charge, Vane's Shadow-Step and Shadow Clones, the **Shattered Crown Rifts**
+endgame (replacing new Blighted Hunts), four **parody Relics**, iLvl-scaled Forging Potential, the **Moonstone of Refinement**,
+`[min–max]` affix ranges, +5 Tempering on iLvl 15+ gear and a slimmer see-through zone tracker.
+Session 14 (`Session14Test`) replaced "Hide Normal Gear" with a **Loot Filter pane** (rarity floor, iLvl floor, slot groups,
+class-base Highlight/Only, Set/Relic/currency/quest-item overrides; saved per hero) and added seven **class-flavored signature
+bases** (Sun-Scepter, Bramble-Staff, Oak-Maul, Fang-Dirk, Full Visor, Runed Circlet, Shadow Hood) with native implicits shown in
+a dedicated Implicit block above Prefixes/Suffixes.
+Session 15 (`Session15Test`) added the PoE-style **Rift Atlas** (Standard / Empowered clear boxes per tier and an Atlas Completion
+Bonus), per-hero last-selected Rift Tier memory, uncapped Rift tiers, roomier Rift chambers and 4–5-wide passages, re-inked town
+landmarks (Rift Stone obelisk, Quartermaster's stall, wishing well, cottages) and 192 / 256 px sprite downscaling (release 5.5 → 3.9 MB).
+Session 16 (`Session16Test`) polished town UX from playtesting: tapping the dimmed backdrop closes the town dialogs, the Elder's
+dialog stays open across Accept / Turn In, and boss / Rift Guardian return portals open 4+ tiles away, clear of the loot.
+Session 17 (`Session17Test`) moved Bramwell in front of his stall, listed the waystones in campaign order with level bands and
+gave the Abbey Causeway its own Reset Region button.
+Session 18 (`Session18Test`) tightened Oakhaven Watch into a compact village square: every NPC and landmark stands within
+3.5 tiles of the Healing Campfire on one round cobbled plaza, all visible (with their `!` badges) at spawn.
+Session 19 (`Session18Test`, extended) gave the square breathing room (plaza radius 4.6, palisade 18 × 14) and moved the
+Shared Stash to the plaza's west edge, well away from Garrick, with every town station 2.5+ tiles from the next.
+Session 20 (`Session20Test`) made reforging the Sun-Seed Crown a **quest turn-in at Garrick** (gold `?` badge, a card atop his
+dialog; the Crown tab is gone), let an Empowered Rift clear tick both boxes, renamed the Rift Atlas to the **Rift Ledger** /
+**Rift Mastery Bonus**, renamed the Regal orb the **Oak-Gall of Regal** and eased its bottleneck (guaranteed Guardian Regals,
+Regal-weighted Rift champion orbs, Garrick's **Orb Exchange**).
+Session 21 (`Session21Test`) added the 4th playable class, the **Weasel Skirmisher** ("Whisper"): a hand-inked 4-frame sprite
+(Idle / Run-Dash / Twin-Dirk Slash / Smoke-Hurt), Viper Slash + Venom, Shadow-Step Lunge, Fan of Thorns, Smoke & Cloak, Fang-Dirk /
+Shadow Hood class bases, a starter Fang-Dirk + Tunic and the 3-piece endgame set **Night-Weasel's Whisper**.
+Session 22 (`Session21Test`, updated) redesigned "Choose Your Hero" as a three-column master-detail screen, centred the
+weasel's face in the round portrait badges and trimmed the Weasel (×1.22 attack speed, ×1.08 run speed, ×1.95 Viper crits).
+Session 24 (`Session24Test`) moved the whole game into a **Kotlin Multiplatform `:shared` module** (Android + `wasmJs`,
+Compose Multiplatform 1.11.1) and replaced the hand-written JS clone in `docs/` with the **real game compiled to WebAssembly**
+(same screens, WorldRenderer, sprites and rules; saves in `localStorage`, Export / Import Saves, keyboard + mouse, touch HUD on
+touch screens), and named the loot pickup prompt on both platforms ("✋ Pick up Fang-Dirk +2 more", rarity-coloured).
+Session 25 (`Session25Test`) fixed the boss-lair freeze on phone browsers (the camera clamp threw when a 28-tile lair was narrower
+than the view), split the Loot Filter's **Off-Hand** toggle out of Weapon (the Pack fades what the filter hides) and put a
+build-time **`v0.25 · <git hash>`** label in the title screen's top-left corner.
+Session 26 (`Session26Test`) gave the Paladin, Warlock and Guardian **4-frame sheets** like the Weasel's, split portal art into
+**three tiers** (Waystone monolith / carved stone arch / freestanding vortex) and added procedural polish: sepia contact shadows,
+stride lean, fireflies and dust, lantern halos, strike arcs, a micro screen-shake and loot pillars.
+Session 27 (`Session27Test`) replaced the last geometric props with hand-inked sprites (stairs, crypt doors, sluice-gate, Rift Stone,
+shrines, rubble, tombstones, crates and barrels with splinter bursts), gave every creature a sprite in every pose, made crate
+smashing generous, drew the paths seamlessly and lays the wilds out anew on every trip out of town.
+Session 28 (`Session28Test`) gave the woods, Oakhaven's buildings, Garrick's furnace and anvil and the last five stand-in creatures
+hand-inked sprites, and rebuilt the web boot for iPhones: a loading screen that waits for the first real frame, a second **plain
+Kotlin/JS build** that starts whenever WasmGC is missing or fails, and a page that says why if nothing can start.
+Session 29 (`Session29Test`, `WildernessTest`, `RegionLevelPacingTest`) rebuilt the four wild regions as **Diablo II-style wildernesses**
+(~2.5–3× the area: linked glades, side trails, a roadside waystone alcove midway, optional shrine / mini-event / side cellar), added a
+permanent **fog-of-war minimap and parchment automap** (tap, `M` or `Tab`) and locked level pacing with simulated arrival levels.
+Session 30 (`Session30Test`) added a Diablo II-style **two-way Town Portal** (Portal button / `T`, a Return Portal in the square back to the
+exact spot), filled Briar Hollow's empty pockets with **solid thickets**, made every trail **meander**, mirrored the exit stairs, fades smashed
+heaps, roams ~35% more packs at 0.82× XP, framed the campaign as **"Act I: The Oakhaven March (Quests I–IV)"** and fixed Space opening the Pack.
+Session 31 (`Session31Test`) walled Oakhaven Watch with a hand-inked **timber palisade** (corner watchtowers, a gatehouse over each road)
+and pushed the woods back so no crown reaches the walls.
+Session 32 (`Session32Test`) replaced the last geometric pillars, torches and props with hand-inked ones, laid waystone steps only where they reach a
+road, called every region a Quest (only the campaign is an Act) and added **synthesized sound effects, haptics, directional screen shake and callouts** with Sound / Screen Shake switches.
+Session 33 (`Session33Test`) grew the King's Highroad's walls as hand-inked **hedgerows** (level, upright and slanting runs, stone posts at lane mouths,
+blighted briars near the corruption), put flowering bushes and blighted briars in the woods, and added a saved **Sound Volume** slider.
+Session 34 (`Session34Test`) gave the four Wing Wardens **bespoke sprites** (stoat, raven, clockwork rat, badger), dressed Gatekeeper Vesper and the Named Rares of the Causeway and
+the Rifts in them, stood every elite in a **golden-crimson ring**, and fixed the Causeway's west end losing its floor.
+Session 35 (`Session35Test`) added four ultra-rare **Woodland Wanderers** (5% per freshly laid out region, in a side glade, in a ring of starlight), the **Rare Bases** only
+they drop (teal tag) and the Journal's illustrated **Bestiary** tab.
+Session 36 (`Session36Test`) made the corner minimap see-through and foldable, gave the zone tracker its own slot in the top bar on every screen, closed the Highroad
+waystone's dais and kept every elite's name tag clear of the HUD.
+Session 37 (`Session37Test`) stopped Vane's Shadow-Step from blinking through walls.
+Session 38 (`Session38Test`) gave every Unique (Relic) a **rule-breaking power** and a lowest item level, made them drop a quarter as often, added the **Orb of Unmaking**
+(strikes out one random affix), put the orb pouch on two rows, and kept Vane's Shadow Clones on his side of the wall.
+Session 39 (`Session39Test`) warmed the hit thump and gave waystones a two-note chime, rebuilt **High Inquisitor Vane** as a three-phase fight (Acolyte
+Blight-Shield Ward → Judgment Circles + Void-Lantern Waves → quickened Vane + Mirror Projections), added code-drawn **timed floor traps** (a mandatory
+gauntlet on the Causeway's east bridge and in Vane's antechamber, Trial Gauntlet cellars), made the side cellars bigger, deeper and richer, trimmed
+main-path drops, capped item levels at **iLvl 25** and added three Tier 5+ **Rift Bases**.
+Session 40 (`Session40Test`) gave the ground hazards hand-inked sprites (molten slag pools, ember grates under the fire jets, blight bog
+puddles, Vane's void rune circles), a compact name label over every plain creature whose health bar shows, and replaced the synthesized
+tunes with short, low-passed **foley** at a lower mix.
+Session 41 (`Session41Test`) inked the spike grates (retracted / tremor / extended) and added the **Giant Guillotine Cleaver** (a 0.75 s
+telegraph, a 0.6 s slam, a 3 s movement **Bleed** the flask stanches), and replaced the trap strips with two PoE Labyrinth patterns: a
+**travelling-wave bridge** on the Causeway (now two tiles wide) and an **alternating checkerboard plaza** with three guards in Vane's Court,
+the Trial cellars alternating between the two.
+Session 42 (`Session42Test`) turned every Trial gauntlet into a **two-stage, 90-degree dog-leg** of 18+ tiles (the Causeway's L-bend bridge with a guarded
+corner landing, two chained checkerboards with twin cleavers in Vane's Court, an L of two wings in the Trial cellars), and made raised spikes and a slamming
+cleaver catch a dash, leap or blink.
+Session 43 (`Session43Test`) gave every spike trap a **heavy 5.2 s mechanical cycle** (2.6 s flat, 1.2 s warning click, 1.4 s exposed clank) on **2 × 2 plates** in
+two banks offset by half a beat (two shared 1.2 s safe windows per cycle), dropped the colour washes, cut the cleaver sprite to its bare blade (1.2 s telegraph,
+0.7 s slam), added **status pips** under creature health bars, and a hidden dev preset: a Ginger Cat Paladin named **TESTING43** starts at Lv 22 with the
+**Trap Proving Ground** (three courses) one tap away.
+Session 44 (`Session44Test`) made **TESTING43** work for every class (it only fired for the Cat), with 2500 gold and its class's signature weapon, rebuilt any
+TESTING43 saved below Lv 22 when its slot is played, and drew the HUD's symbols (skill icons, flask, portal, ✋, ● gold, ◆ shards, 🔍 🎒 ⏸, ⚠) as **vector glyphs**
+so no browser shows missing-glyph boxes.
+Session 45 (`Session45Test`) turned the single-file trap tracks into **S-bend tracks** on a repeating **3-phase program** (Alternating → 2 Off, 1 On →
+Cascade, with corner pillars and refuge alcoves), grew the checkerboard halls to **12 × 6** on a **4.4 s** cycle, opened **Act II: The Glow-Root Depths**
+below Vane's Court (**Deepdelve Lantern-Hold**, **The Fungal Wilds**, **The Crystal Galleries**, Pip the Mole Lamplighter's **Quest V** escort and **Quest VI**
+geode ward on **Krag, the Geode Colossus**) with eight new sprites, and laid a real DOM `<input>` over the hero-name field so phone browsers open their keyboard.
+Package / applicationId: `com.example.froddom`.
+
+
+## Architecture rules
+```
+shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/kotlin only keeps MainActivity)
+  domain/   pure Kotlin rules & data: Stats, HeroClass/Skill, HeroProfile + NameGenerator, Item/Rarity/Affix/
+            Equipment, LootGenerator (+ ItemBase tiers/implicits), ItemSet, CraftOrb (OrbPouch, OrbCrafting),
+            Waystone, PassiveTree (+ Keystone), Progression (XP curve), QuestState/AbbeyQuestState + Flask,
+            HeroState, SaveCodec, SaveSlots (keys + legacy migration), SharedStash, Blacksmith (salvage/temper maths),
+            RegionQuest/RegionQuestState (quests 3–4), BagSelection (sell/salvage auto-advance),
+            Story (StoryAct, CrownShard, StoryState, BlightedHunt/HuntRegion, Chronicle queries + lore),
+            ForgingPotential (budget/spend/lock), Expedition (SealKey, SideQuest/SideQuestState, QuestGiver, QuestBoard),
+            ActPacing (Session 11: each Act's creature-level band),
+            QuestLedger (Session 12: lifetime tallies + main-quest accept helpers, QuestBadge/QuestBadges),
+            Rift (Session 13: RiftBiome/RiftModifier/RiftPlan/RiftState + Rifts rules), ParodyRelic (Session 13),
+            LootFilter (Session 14: LootFilter/MinRarity/SlotGroup/ClassBaseMode + ClassBases),
+            ElderDesk (Session 16: the Elder's next main-quest offer, ElderAction/ElderOffer),
+            StarterKit (Session 21: a new hero's starter gear; only the Weasel has one)
+  engine/   pure Kotlin real-time simulation: Vec2, World (map, collisions, zones, lairs, NPCs, spawns),
+            Entities (enemies, projectiles, hex fields, hazards, FX, floating text, loot drops), Champions
+            (MonsterRank/MonsterMod, pack + rare rolls, rare names), CombatEngine (pure maths),
+            ZoneDressing (seeded crates/barrels, chests, Combat Shrines + Blessing, slag pools, elite sites),
+            GameEngine (frame update, skills, AI, champion powers, lairs, waystones, loot, quest hooks, events),
+            SpriteAnimation (2-frame pose selection + squash/stretch maths, pure and unit-tested),
+            ScrapVortex (Session 11: the Foreman's contracting 3-gap ring geometry),
+            RiftGen (Session 13: seeded Rift room-grid layouts)
+  data/     HeroRepository over a SaveStore (key → SaveCodec string): "froddom_hero" hero_slot_1..6 + shared_stash (SaveSnapshot);
+            androidMain DataStoreSaveStore (Preferences DataStore), wasmJsMain LocalStorageSaveStore
+  ui/       Jetpack Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer,
+            ZoneArt (Session 4 creatures, dressing, region gates, Foundry/Highroad obstacles), HeroDrawer (gear/bag, passive web, quest), NpcDialogs (Elder, Quartermaster, Stash, Blacksmith with
+            Anvil / Orb Bench tabs, Waystone menu),
+            ItemViews (adaptive 6×4 BagGrid, HeroSheet, ForgingPotentialMeter), QuestBoardViews (SideQuestCard,
+            QuestBoardList), LootFilterViews (Session 14: LootFilterDialog), SpriteArt (SpriteId, SpriteBank, drawSprite, SpriteFigure),
+            SpriteManifest (GENERATED by tools/slice_sprites.py: sizes + feet anchors), theme/
+```
+- **`domain/` and `engine/` have zero Android or Compose imports.** Everything there is unit-testable on the JVM.
+  Randomness is always an injected `kotlin.random.Random` (seeded in tests).
+- **Frame loops never iterate a live entity list** when the body can run gameplay callbacks: `hurtHero` (a lethal hit
+  clears projectiles/hazards/wards; Thorns / Bulwark / Ward retaliation call `damageEnemy`) and `kill` (a Molten
+  champion appends a death nova) mutate those lists. `updateHazards` / `updateProjectiles` / `updateHexFields` /
+  `updateWards` walk a frame-start copy via `GameEngine.forEachSnapshot` (reused buffers); entities added mid-pass run
+  next frame, and a hero death marks projectiles `dead` first. Prune with `removeAll` after the loop.
+  `HazardCrashTest` guards it (it threw `ConcurrentModificationException` before).
+- `HeroState` is immutable persistent progress; `GameEngine` owns per-session state (positions, HP, cooldowns,
+  enemies) and exposes `hero`, `events` (drained by the ViewModel) and action methods (`useSkill`, `interact`, ...).
+- **State-driven rendering:** `GameViewModel.onFrame` (driven by `withFrameNanos`, main thread) steps the engine,
+  then bumps `frameTick`. The world `Canvas` reads `frameTick` *inside its draw lambda*, so only the draw phase
+  reruns at 60 fps. The HUD reads the `hud` data class, which recomposes only when a value changes. Cooldown sweeps
+  are drawn in `drawWithContent`. Drawers re-read the engine when `heroVersion` changes. Never mutate engine
+  state from a composable; go through the ViewModel.
+- Persistence: `SaveCodec` (versioned `v1` line format; Session 2 keys `shards=`/`quest2=` and Session 3 keys
+  `orbs=`/`waystones=` plus the item line's 8th field (base name) and 12th stat (block), and Session 7's `story=`/`hunt=`,
+  are additive and default when missing (Session 12 adds `tally=`, the `QuestLedger`); Session 8 adds `keys=`/`side=`/`filters=` and the item line's 10th field,
+  Forging Potential, which falls back to `ForgingPotential.initial(id, iLvl)`) → one DataStore string per slot (`hero_slot_1..6`; Session 6 added 4–6 with
+  slots 1–3 keeping their keys, so no migration is needed), plus a `stash1` document under `shared_stash`.
+  The pre-slot save under `hero_save_v1` is copied into the first empty slot exactly once (`slots_migrated` flag,
+  inside one `store.edit`) and is kept as a read-only backup, never written. Saves are throttled (3 s) on hero
+  changes, plus on pause, `onStop` and exit to the title; stash moves save immediately. Corrupt or unknown saves
+  decode to `null` (an empty stash for the stash), never crash.
+- Item ids are per-hero (`HeroState.nextItemId`); `SharedStash.withdraw` re-ids an item from the receiver's counter.
+- World (the region geography below is Sessions 8–28; **Session 29 replaced it**, see its section): one tile grid, `WORLD_H` = 80 tiles tall (Session 8 doubled every region southwards: the Bogwater Fen below the
+  fen hedge at y = 42, the crypt's galleries / bone chapel / Drowned Cloister, the Foundry's gearworks / Overseer's
+  Vault / Flooded Cisterns, the Highroad's gibbet fields / orchard / Hedge-Maze Keep). The overworld (Briar Hollow + the Oakhaven yard) spans x < `BRIAR_WIDTH` (76); the crypt is
+  a separate area at x ≥ `CRYPT_X` (80), built from rectangular rooms in `World.crypt*`. The two Boss Lairs
+  (`Lair`/`LairLayout`) sit further east: Grimfang's Root-Den at `DEN_X` (136), the Ossuary Sanctum at `SANCTUM_X`
+  (166). Each is antechamber → corridor with a gate tile → arena; reached only by `enterLair` from a portal NPC. `World.areaAt` clamps the
+  camera to the current area. The crypt door (north-east, end of `northRoad`) is thorn-sealed until quest 1 is
+  ready to turn in (`HeroState.cryptUnlocked`). Enemies need line of sight to aggro.
+  Session 4 regions sit further east again: the Foundry at `FOUNDRY_X` (196, reached through the sluice-gate in the
+  crypt's north-east hall), the Highroad at `HIGHROAD_X` (256, through the gate at the Foundry's east end), and their
+  lairs at `WORKS_X` (324) / `COURT_X` (354). The gates open with quests 3 / 4 (`foundryUnlocked`/`highroadUnlocked`).
+- Semi-procedural zones: `World.redress(layoutSeed)` regenerates `World.dressing` (obstacle clusters, crates/barrels,
+  2 chests, 1 shrine, Foundry slag pools, one elite site per wild zone) on engine start and every campfire rest,
+  from the engine's own layout stream. Landmarks (entrances, waystones, lair portals, gates, NPCs, normal spawns)
+  never move: generation keeps clear of the `recipes()` routes and arrival points, and `ZoneDressingTest`
+  flood-fills every seed to prove they stay reachable. `World.eliteSlots` add 3 champion creatures per wild zone,
+  appended after `spawns` and rehomed to the elite site on each redress.
+- Champions are rolled on their own `Random` stream (`seed * 31 + 7`) so normal loot/AI streams are unchanged; pass
+  `championOdds = ChampionOdds.NONE` to `GameEngine` in tests that need plain creatures. Bosses are never champions.
+  Elite camps are always champions (45% a Rare leader + Magic escort), unless the odds are `NONE`.
+- Combat scaling (`CombatEngine`): enemy `armour` mitigates hero hits (`mitigate`), and once a creature is 2+
+  levels above the hero, `gapDamageTaken` (+15%/level past the first) and `gapDamageDealt` (−8%/level) apply;
+  Session 10 adds another +12% / −12% per level from +3 (`DEEP_GAP_*`; +5 = ×1.96 taken / ×0.32 dealt; caps ×3.0 /
+  ×0.2). The HUD shows "⚠ Danger: Under-leveled (+N)" from `GameEngine.dangerGap()`.
+- Boss rings (Session 5): every telegraphed boss slam / expanding nova (Blight Slam, Bone Nova, Shadow Slam, Scrap-Vortex
+  (Session 11, replacing the Foreman's Steam Vent), Slag Barrage, Radiant Nova, Judgement) hits for `CombatEngine.bossSlamHit` = `bossSlamShare(kind)`
+  (0.70–0.80) × `referenceHeroHp(bossLevel)` (the ungeared Paladin curve), not the boss's `damage` stat: about
+  65–80% of an on-level hero after armour, 2.5–5× the Session 4 hits. It one-shots an on-level Warlock; dodge it
+  with the class mobility skill (invulnerable dash/leap, or blink out of the circle). Bites and lunges are unchanged.
+- Adding content: new enemies → `EnemyType` (with `level`/`zone`) + `World.spawns` + a `draw*` (Session 4+ art goes in `ZoneArt.kt`). New affixes →
+  `AffixType` (also update `StatKind`/`Stats` if it is a new stat, and keep `SaveCodec.statsFromString` in order).
+  New passive nodes → `PassiveTree.nodes`/`links` (keep the web connected; `PassiveTreeTest` checks it; node ids
+  are persisted, so never rename one). New bases → `LootGenerator.BASES` (slot, tier, minLevel, implicit). New set
+  pieces → `ItemSet` (their `baseName` must be a real base). New orbs → `CraftOrb` + `OrbCrafting.apply`.
+
+## Gameplay reference
+- Base hero stats (Session 5): Paladin HP 140 +14/lvl, base damage 9, move 4.6 (Session 6); Guardian HP 165
+  +16/lvl, base damage 8 (both melee bases trimmed ~20%); Warlock HP 63 +6/lvl (−30%, glass cannon), base damage 10.
+- Teddy Guardian (default name Bearium), Session 6 Stuffing-Rage juggernaut: **no mana** (`HeroClass.usesRage`,
+  base/level mana 0). `GameEngine.rage` 0–100 is 0 out of combat: it resets in town and drains 15/s once 3 s pass
+  without dealing or taking damage (`sinceCombat`). Built by Heavy Paw-Smash (frontal cleave + knockback, +8 Rage per
+  first foe hit and +5 per extra foe, max 3 foes, i.e. 8/13/18: Session 7 `GameEngine.smashRage`, ~25% slower than the
+  old 8 per foe against packs, so a full 100 takes 6 pack swings) and by every blow that connects (+6 + 50 × hit/MaxHP, ≤ +14 extra; blocked/shielded hits
+  count). Fluff Cyclone needs 30 Rage (`Skill.rageCost`) and spends all of it: 3 s steerable spin, radius 2.4, each
+  pulse ×(0.7 + 0.9 × spent/100). Stuffing Roar (free, 12 s cd): drags foes within 5.5 tiles (in sight, not bosses)
+  against the bear and staggers them 0.5 s, 40% Max HP Patchwork Absorb Shield and Thorns (75% of each raw hit back)
+  for 6 s, +10 Rage +4 per foe. Belly-Flop Leap (invulnerable leap, stunning landing). The HUD shows an orange Rage bar.
+- Paladin (Session 6 agile holy duelist, Session 10 trims): Sunbeam Slash (0.42 s, 126° arc, a 3-hit combo
+  ×0.85/×0.85/×1.25 that resets after 1.1 s idle; the 3rd strike also fires a piercing golden crescent wave,
+  `ProjectileKind.CRESCENT`, ×0.75, 7 tiles) · Judgment Lance (18 mana, 4 s: instant 9-tile piercing beam ×1.64, stops
+  at walls, `lanceEnd`) · Sanctuary Ward (28 mana, 12 s: 6 s consecrated ring of radius 3 (`SanctuaryWard`) pulsing
+  ×0.45 holy damage every 0.5 s, healing 0.9% Max HP per pulse while the cat stands in it, and striking back ×0.6 at
+  whoever hits the cat there) · Paw-Step Dash (invulnerable dash).
+- Warlock: Void Bolt (piercing projectile) · Bramble Hex (22 mana; ground rune: 50% slow + DoT) · Soul Siphon (36 mana;
+  nova, heals 35% of damage dealt) · Burrow Blink (teleport). Session 6 mana: base 78 +7/lvl (was 120 +10), regen
+  `manaRegenPerSecond` = class multiplier (Warlock 0.6) × (2.5 + 2% Max Mana), so Max Mana gear also speeds regen.
+- Solid bodies (Session 6): creatures block the hero (`GameEngine.blockedByEnemies` in `moveHero`); the hero never
+  shoves them, and `separateEnemies` stops them at the hero's body, so packs can corner you. Dashes, leaps and blinks
+  ignore bodies: they are the way out. Knockbacks and the Roar still move creatures.
+- Leashing (Session 6): tether 13 × 1.4 = 18.2 tiles (bosses 15.4). Returning creatures take full damage (a hit
+  within the tether turns them back to fight) and only regenerate 8% Max HP/s once `Enemy.calmTimer` passes 2.5 s
+  (reset by any hit). Stuck for 6 s on the way home, they `snapHome` keeping their wounds.
+- Respawns (`GameEngine.respawnDelay`): **Session 10 turned automatic respawns off** (`GameEngine.AUTO_RESPAWN = false`):
+  normal creatures, champions and Wing Wardens get an infinite timer, so cleared wings stay cleared until Reset Region,
+  a campfire rest or a death. Bosses keep 180 s (only while the hero is 14+ tiles from home and in the boss's region,
+  `GameEngine.heroRegion()`). Flipping the flag restores the Session 6 windows (90–120 s / 180–210 s, own `Random` stream).
+- Floor hazards (Session 6, ~2×): Molten death nova 4× the champion's damage, flame trails and Arcane orb pulses
+  1.2× (`Champions.NOVA_DAMAGE`/`TRAIL_DAMAGE`/`ORB_DAMAGE`), Foundry slag pools 72/s. Boss rings are unchanged; the
+  Foreman (5880 HP) and Vane (9975 HP) got a 5% HP bump.
+- Loot: 7 slots (incl. Head) × Normal / Magic / Rare / Relic / Set, 9 affix types scaled by item level. Session 6
+  rarity (`LootGenerator.rollRarity`, one `nextInt(1000)` draw): Relic first at 6‰ × (1 + MF/40) (Session 38: a quarter of that, `relicWeight(mf)` out of `RARITY_ROLL` 4000;
+  a boss's +20 MF ≈ 0.23%), then Rare / Magic / Normal from the same roll as before. Every item
+  has a base (2 per slot per tier; Tier 2 from iLvl 6, Tier 3 from iLvl 11) whose implicit scales with iLvl:
+  shields +Block Chance (hero block capped at 60%), wands +Cast Speed, boots +Move Speed. Grimfang always drops a
+  Rare+ item. Selling only works in Oakhaven Watch.
+- Level requirements: `Item.requiredLevel` = `requiredLevelFor(iLvl, rarity, base tier)` (iLvl ≤ 2 → 1; otherwise
+  iLvl − 3 + rarity bump (Rare/Set +1, Relic +2), at least 4 on Tier 2 and 9 on Tier 3 bases). `HeroState.equip`
+  refuses gear above the hero's level; the tooltip shows "Req Lv X" (red when unmet) and the Equip button reads
+  "Requires Lv X". The Shared Stash still moves any item between heroes.
+- Selling at Bramwell or salvaging (Garrick, bag drawer) auto-selects the next item to the right, else the nearest
+  to the left (`BagSelection`), so a bag can be cleared by tapping one button repeatedly.
+- Champions: wild spawns can roll (Session 6 `ChampionOdds.DEFAULT`: 7% per spawn group; Named Rare 2.5%; elite camps
+  are still always champions, led by a Named Rare 25% of the time) as a Magic pack (blue aura, a camp shares 1 mod, ×1.7 HP) or a Named Rare
+  (gold aura + nameplate, generated title, 2–3 mods, ×3 HP, gets the HUD boss bar). Mods: Molten (flame trail +
+  death nova), Arcane (drifting pulsing orb), Chilling (slow on hit), Extra Fast, Vampiric (leech). They drop
+  Woodland Crafting Orbs, white crafting bases at +2 iLvl, and roll Set items more often. Session 6 Set odds:
+  normal 0.3%, Magic champion 1.2%, Named Rare 4%, boss 8% (`GameEngine.*SET_CHANCE`).
+- Orbs (pouch on the hero; dropped, found in chests, or bought for shards at Garrick's Orb Bench): Acorn of
+  Transmutation (N→M), Bramble of Alteration (reroll M), Amber of Regal (M→R keep +1), Thistle of Chaos (reroll R),
+  Starlight Exalt (+1 affix to a Rare below 5). (Session 20: the Regal is now called the Oak-Gall of Regal.) Session 5 scarcity (`CraftOrb.dropWeight`, out of 100): Transmutation
+  48, Alteration 38, Regal 9, Chaos 4, Exalt 1. Exalts are trophies: Named Rares roll a bonus one at 6% and bosses at
+  25% (`OrbCrafting.trophyExalt`). Garrick's prices: 3 / 4 / 12 / 20 / 60 shards.
+- Item drops (Session 5, Session 10): a normal creature's `EnemyType.lootChance` is scaled by `LootGenerator.CREATURE_DROP_RATE`
+  (0.41: −45% in Session 5, another −25% in Session 10). Boss drops, champion spoils, chests and breakables are unchanged.
+- Sets (green): Lord Marmalade's Sunday Best (Paladin), Burrow-Master's Nightwear (Warlock), Bearium's Patchwork
+  Regalia (Guardian), 4 pieces each with 2-piece and 4-piece bonuses (`ItemSet.bonus` is added to `Equipment.stats`).
+- Boss Lairs: Grimfang's portal sits in the thorn ring (open once quest 1 is accepted), the Abbot's in the deepest
+  crypt hall (open once quest 2 is accepted). Crossing into the arena seals the gate until the boss dies; dying or
+  leaving through the Return Portal resets a living boss. Session 6 dual portals (D2 style): the Entry Return Portal
+  in the antechamber (`NpcKind.LAIR_EXIT`, `GameEngine.leaveLair`) is dark while the arena is sealed and otherwise
+  sets the hero down at `LairLayout.returnPoint`, just outside the lair's portal in its parent region. When the boss
+  dies a Golden Town Portal (`NpcKind.TOWN_PORTAL` at `LairLayout.townPortal`, `World.setTownPortal`,
+  `GameEngine.takeTownPortal`) opens in the arena and warps straight to Oakhaven Watch; it stays until the boss is
+  back (respawn or campfire rest). Neither portal is a waystone.
+- Ancient Waystones (Session 5; Session 29 moved them midway along each main road and gave Briar Hollow one): only in Oakhaven Watch (attuned from the start) and in each major region from Zone 2
+  on: the Sunken Abbey, the Coppermill Foundry and the King's Highroad. Session 8 moved each region's stone deep into
+  the map, within 11 tiles of its boss lair's portal (30+ tiles from the entrance), so it is earned on the way in. Briar Hollow has none
+  (walk out of town through the east gate). Walking up to one attunes it; the menu warps between attuned stones
+  (each region's stone needs that region unlocked). Old saves' `BRIAR_HOLLOW` entry is dropped on decode.
+- Passive web: 36 nodes in 4 branches (Valor / Hexcraft / Swiftness / Stuffing & Grit), 9 per quadrant, with the
+  four roots ringing the centre, cross links, and a Major Keystone in each corner (Session 10: regular nodes ~35%
+  weaker, e.g. Radiant Fury +9% damage; keystones unchanged): Righteous Bulwark (block heals
+  4% + reflects), Eldritch Overcharge (+15% spell damage, ×1.5 mana costs), Swift Scavenger (2.5× pickup radius,
+  +25% magic find, haste on kill), Iron Stuffing (−15% damage taken, chill immune, slower). 1 point per level,
+  max level 25.
+- Bag 24 slots (6×4, all visible without scrolling); Shared Stash Chest 20 slots in Oakhaven Watch. Treasure
+  chests (one-shot until the next campfire rest) hold 1–2 orbs, gold and sometimes a Magic+ item. Crates and
+  barrels break under any attack (gold, sometimes an orb or item). Combat Shrines (Haste +30% speed, Smiting +40%
+  damage, Fortune +60% magic find and double gold) bless for 30 s, once per rest.
+- Blacksmith Garrick: Salvage bag items → Forge Shards (Session 8: × `Blacksmith.SALVAGE_SCALE` 0.6, at least 1); Temper is the only anvil action: up to +3 ranks
+  (Session 13: +5 on iLvl 15+ gear, `Blacksmith.maxTemper(item)`; `MAX_TEMPER` is now 5)
+  (`Item.temper`), each +6% to every stat line (`Item.stats` = `rawStats.scaledPct`), item level unchanged, cost
+  growing per rank (`Blacksmith.cost`). Affixes only come from orbs. Relic and Set items refuse every orb
+  (`OrbCrafting.HANDCRAFTED`), so Tempering is their only upgrade.
+- Flask: 3 charges, +45% max HP per sip, 1 charge back per 3 kills (a full refill from the boss or campfire).
+- Quest "Clear the Briar Hollow": accept from Elder Aldous, kill 10 Briar creatures + Grimfang, then turn in for
+  150 gold, 260 XP (Session 10; was 400) and a Rare amulet. Quest 2 "Cleanse the Sunken Abbey": kill 12 crypt creatures (Rat-Knight,
+  Candle-Wraith, Stone Gargoyle) + Abbot Hollowbone (telegraphed Bone Nova up close; Session 8 Ossuary rings at range), for 300 gold,
+  30 shards, 780 XP and a guaranteed iLvl 10 Relic (Session 12; was 15: Req Lv 9, wearable once the Lv 13 Abbot falls). Resting at the campfire heals, refills the flask, respawns the Hollow and
+  restocks the Quartermaster. Death respawns you at camp and costs 10% gold.
+- Abbey creatures are Lv 7–13 (Session 11; Rat-Knight 7, Wraith 9, Gargoyle/Graveknell 11, Abbot 13) and armoured
+  (table values: Rat-Knight 250 HP, Gargoyle 500 HP/90 armour, Abbot 3600 HP).
+- Quest 3 "Stoke Out the Coppermill" (offered once quest 2 is complete; opens the sluice-gate): kill 14 Foundry
+  creatures (Clockwork Rat-Sapper, Furnace Cinder-Elemental (ranged), Brass Automaton (dormant until disturbed))
+  + Foreman Ironwhisker in the Foreman's Works (the Session 11 Scrap-Vortex on its own clock, Slag Barrage leaving burning pools),
+  for 550 gold, 45 shards, 2600 XP and an iLvl 14 Relic (Session 12; was 20). Foundry slag pools burn while stood in.
+- Quest 4 "Reclaim the King's Highroad": kill 16 Highroad creatures (Blighted Hedge-Knight, Cursed Owl-Magus
+  (ranged), Dread Badger) + High Inquisitor Vane in the Inquisitor's Court (Radiant Nova, Judgement pillar of light
+  at range), for 900 gold, 70 shards, 5850 XP and an iLvl 18 Relic (Session 12; was 25). Region quests live in `RegionQuest` and save
+  as `quest3=`/`quest4=`; item temper is the item line's 9th field.
+
+## Story: "The Crown of the Hollow King" (Session 7, `domain/Story.kt`)
+- High Inquisitor Vane shattered the Sun-Seed Crown into three Cursed Shards to wake the Hollow King. Each quest
+  region is an Act (`StoryAct` I–IV: Shadows in the Briar / Whispers Beneath the Nave / Smoke Over the Coppermill /
+  March on the Blighted Highroad). Story progress is **derived from the quest states** (`Chronicle.currentAct`,
+  `actComplete`, `waystoneKeyFound` = Grimfang slain, `hasShard`: the Abbot / Foreman / Vane slain), so old saves
+  need no migration. Only `StoryState` is stored: `story=<introsSeen bitmask>,<crownReforged>,<huntsCompleted>` and
+  `hunt=<REGION>,<tier>,<kills>,<bossSlain>` (both optional; corrupt values decode to defaults).
+- Act Intro Banners: `GameEngine.enterZone` emits `GameEvent.ActIntro` the first time the hero enters the current
+  Act's region (`GameEngine.actOf(zone)`, lairs included). The ViewModel shows it as a ribbon banner with the Act's
+  `intro` line (`AppState.bannerSub`).
+- Elder Aldous speaks the story (quest lines mention Vane and the shards) and his dialog header shows the Act
+  (`Chronicle.elderHeading`); after Act IV `Chronicle.epilogueDialogue` takes over. The drawer's **Chronicle** tab
+  shows the three shards, Act progress, hunt status and the lore chapters (`Chronicle.entries`, sealed until reached).
+- Garrick reforges the Crown (Session 20: a quest turn-in card atop his dialog, not a tab) once all three shards are held and Act IV is turned in (`GameEngine.reforgeCrown`): an iLvl 25 Relic
+  helm named "The Sun-Seed Crown", and `crownReforged` unlocks the Blighted Hunts (Session 13: the Shattered Crown Rifts instead).
+- Blighted Hunts (endgame, from the Elder, one at a time): `BlightedHunt.next(huntsCompleted)` rotates Briar →
+  Abbey → Foundry → Highroad with tier = hunts done + 1. Cull 10 + 2×min(tier, 5) creatures of that region and slay
+  its boss (`GameEngine.huntRegionOf(e.type.zone)`). While it runs that region's creatures hit ×(1 + 0.12 × tier)
+  (max ×2.5, `blightOf` in `hurtHero`), drop at iLvl max(normal, 20 + tier) (≤ 25) and wear a violet blight aura.
+  Turn-in pays 300 + 150·tier gold, 20 + 10·tier shards, 2500·tier XP, min(1 + tier/2, 5) random orbs and a Rare
+  (Relic every 3rd tier).
+
+## Sprites (Session 7)
+- Source sheets live in **`raw_sprites/`**: 2 rows on flat `#FF00FF` (row 0 idle, row 1 action), one column per
+  character. `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only; numpy isn't installed in the sandbox)
+  keys out the magenta (un-mixing anti-aliased edges and magenta-tinted glows from the key colour), groups blobs
+  into the grid, mirrors left-facing art so everything faces right, writes
+  `shared/src/commonMain/composeResources/drawable/sprite_<name>_{idle,action}.webp` (Session 24: Compose Multiplatform resources,
+  packaged as Android assets and as web files; before that `app/src/main/res/drawable-nodpi`) (Session 11: lossless WebP, round-trip checked
+  pixel-identical; a stale `.png` twin is deleted, since both would map to one resource id), **verifies** each frame (bbox padding,
+  transparent border, no magenta fringe, sane anchor) and regenerates `ui/SpriteManifest.kt`. Feet anchors: idle =
+  bottom of the body blob, x from its lowest rows; action x is registered to the idle silhouette (head/torso
+  weighted) so the body doesn't jump when the pose snaps. To add a character: add a column entry in `SHEETS`, run
+  the slicer, add a `SpriteId` (with `heightTiles`, the idle body height in tiles) and map it in `SpriteId.of`.
+- Sprites exist for the 4 heroes (4 frames each since Session 26), Elder / Quartermaster / Garrick, the campfire / stash chest / waystone props, the 4 bosses, Thornrat, Bristleboar, Rat-Knight,
+  Candle-Wraith, Gargoyle, Rat-Sapper and Cinder-Elemental. The Spittoad, Brass Automaton, Hedge-Knight,
+  Owl-Magus and Dread Badger have one-pose sprites of their own since Session 28. No creature has vector art or a recoloured stand-in.
+- `SpriteBank.load` decodes every frame (`Res.readBytes("drawable/<name>.webp").decodeToImageBitmap()`) off the main thread at ViewModel start; `drawSprite` returns false (caller
+  draws vector) until then. Menus use `SpriteFigure` (title slots, creation cards, Hero Sheet, NPC dialog
+  portraits, HUD portrait via `Portrait`).
+- Animation (`engine/SpriteAnimation`): idle/action alternate at 6 frames/s while moving, the action frame snaps in
+  for 0.22 s after any skill (`GameEngine.sinceAction`), enemy attack (`Enemy.sinceAction`), during boss/creature
+  wind-ups (telegraphs) and on NPC greetings (`GameEngine.npcGreet`, within 2.6 tiles, once per approach). Juice:
+  breathing (±2.5%), walk hop + 5° forward tilt, attack stretch/lunge, white (gold for bosses, champions and the
+  Paladin) hit flash from `Enemy.hitFlash` / `GameEngine.hurtFlash`. Facing flips with `scaleX = -1`; town NPCs
+  turn toward a nearby hero; the cycloning bear flips 12×/s; dormant gargoyles don't breathe.
+
+## Session 8: itemisation, boss upgrades, Seal Keys, quests (`Session8Test`)
+- **Forging Potential** (`domain/ForgingPotential.kt`, `Item.forgingPotential`): every item has a 20–38 budget derived
+  from a hash of its id and iLvl (no extra random draw, so seeded loot streams are unchanged). Each orb craft
+  (`OrbCrafting.craft`) or Temper (`Blacksmith.forge`) rolls a `Spend`: 3–9, or a 10% **Critical Craft** costing 0.
+  At 0 the item is locked against every orb and the Temper (`ForgingPotential.LOCKED`, no orb is spent) but stays
+  wearable. Tooltips and Garrick's bench show a `ForgingPotentialMeter`; the ViewModel toasts the spend.
+- Affix rolls × `LootGenerator.AFFIX_SCALE` 0.62 (Set affixes too). Monster curve (`CombatEngine.levelHpScale` /
+  `levelDamageScale`): +15% HP and +12% damage per level from Lv 3 for 4 steps (×1.6 / ×1.48 at Lv 6); Session 10
+  lifts the cap: +4% HP / +3% damage per level after Lv 6 (Session 11 levels: Abbot Lv 13 ×1.88 / ×1.69, Vane Lv 21 ×2.20 / ×1.93).
+  `EnemyType.baseHp`/`baseDamage` are the table values; `maxHp`/`damage` are scaled. Boss rings still use
+  `bossSlamHit` (reference hero HP), so they did not grow. Orb drops × `OrbCrafting.ORB_DROP_SCALE` 0.65 (chances,
+  and `scaledCount` for counts, keeping guaranteed orbs ≥ 1).
+- **Grimfang**: a pool of `MINION_POOL` 6 Bramble Thornrats (`Enemy.minion`, appended after the elites, never
+  auto-respawn, never champions, no loot or quest credit) answers every `SUMMON_INTERVAL` 11 s of the sealed fight
+  (2–3) and at 60% / 30% HP (3 each), capped at `MINION_CAP` 6. Lair reset, his death and rests dismiss them.
+- **Abbot Hollowbone**: at range his Shadow Slam is replaced by Ossuary rings (`HazardKind.BONE_RING`: 1.3 s fuse,
+  bursts once, 2 s life, 0.7 × the Shadow Slam hit). `abbotRingPhase`: 1 ring every 4.5 s above 50% HP, two
+  overlapping rings every 3.4 s above 25%, then a chain every 0.9 s so a 3rd ring swells as the 1st fades.
+  Bone Nova up close is unchanged.
+- **Lair Seal Keys** (`SealKey`, `HeroState.sealKeys`, `Lair.sealKey`): `lairOpen` = the quest gate AND the key.
+  Each key drops from its region's **Wing Warden** (`EnemyType.*_WARDEN`, `wardenKey`, borrowing another creature's
+  art via `EnemyType.art`; always a Named Rare, even with `ChampionOdds.NONE`): Old Thornhide (Bogwater Fen),
+  Sexton Graveknell (Graveknell's reliquary off the Drowned Cloister), Overseer Cogsworth (the Overseer's Vault),
+  Castellan Briarmaw (the Hedge-Maze Keep). `SealKey.held` also counts an already-slain boss, so old saves keep
+  their doors. Pre-Session-8 tests' `hero()` helper carries every key (`keys = false` to test the gate).
+- **Quest board** (`domain/Expedition.kt`): 9 `SideQuest`s from `QuestGiver` ELDER (Errands button in his dialog),
+  QUARTERMASTER (Bounties button) and BLACKSMITH (📜 tab): token quests (Scout Tags, Cursed Censers, Ember Cores,
+  Toll Ledgers drop while running or, since Session 12, while on offer, from `GameEngine.killTargets` / `SideQuest.creatures`), crate smashing, kill counts, champion and
+  Named Rare bounties. Offered once their region is open. `QuestBoard.turnIn` pays gold/shards; the engine pays XP
+  and orbs. The drawer's Quest tab lists the 4 main quests (with their Seal Key objective) and every side quest.
+- **Auto-currency magnet**: gold, shards, orbs and quest tokens within `magnetRadius` (3.6 tiles, Swift Scavenger
+  widens it) fly to the hero and are collected at the pickup radius; items still need the Loot button.
+- **Hide Normal Gear**: replaced in Session 14 by the Loot Filter pane (an old `filters=hideNormal` reads as Magic+).
+- Art: `tools/make_icons.py` builds the legacy/round mipmaps and the adaptive foreground (80% art, feathered, on
+  `@color/ic_launcher_bg` #152C1A; monochrome keeps the vector). `town_props_sheet` slices to the campfire
+  (flickers, roars near the hero; `warm_glow` re-tints its magenta-faded halo), stash chest (opens near the hero; wild
+  treasure chests use it closed) and waystone (runes lit once attuned) via `SpriteId.prop`. Trees, cottages,
+  lanterns and streets are re-inked. World name plates skip any rect under the top HUD panels (`hudRects`).
+  Garrick moved to (18.1, 23.7) (now `World.garrick` (17.0, 21.9), Session 19). The title header's Exit button finishes the Activity.
+
+## Session 9: persistent regions, Reset Region, compact phones, release build (`Session9Test`)
+- **Persistent regions**: regions are the four `HuntRegion`s (wild zone + its lair, via `GameEngine.huntRegionOf`). Dead
+  creatures, slain bosses (and their open Golden Town Portals), opened chests, used shrines, broken crates and floor loot
+  all stay as they are while the hero is in town or another region. Only Reset Region, a campfire rest (everything) or a
+  death (all dead creatures) bring foes back.
+- **Reset Region** (`GameEngine.resetRegion`, the waystone menu's bottom strip: tap a region, then "Confirm?"; needs a
+  waystone underfoot and the region unlocked, `regionUnlocked`): that region's creatures, Wing Warden and boss reset
+  (champions re-rolled), its lairs reset with their portals closed, its loot on the floor is cleared, and
+  `World.redressZone` re-rolls only that zone's dressing. Chest / shrine ids are list indices, so `redressZone` returns
+  old → new id maps for the kept zones and the engine remaps `openedChests` / `usedShrines`; crates keep `broken`.
+  The menu closes on success so the toast shows.
+- **Compact phones** (checked on `emulator-5554` with `wm size 720x1280 && wm density 320`, i.e. 640 × 360 dp; always
+  `wm size reset && wm density reset` after): the title grid takes only the height left by header/footer (cards 112–132 dp,
+  smaller title under 400 dp tall); under 720 dp wide the HUD top bar becomes a Row (hero panel · tracker in the gap ·
+  buttons; shorter danger chip); under 700 dp the Hero & Bag drawer and Garrick's dialog slim their side panels and the
+  forge tabs fall back to icons, so all 6 bag columns and 7 worn slots fit. `AdaptiveItemGrid`'s tile floor is 16 dp
+  (24 dp used to push columns off-screen). The waystone menu scrolls.
+
+## Session 10: balance, respawns & UI polish (`Session10Test`)
+- **No mid-clear respawns**: see Respawns above (`AUTO_RESPAWN`). `Session6Test`/`Session9Test` assert the infinite timers.
+- **XP pacing**: `Progression.xpToNext` is ×1.2 on Levels 1–7 (`EARLY_XP_BUMP`); main and side quest XP is ×0.65 (Briar
+  260, Abbey 780, Foundry 2600, Highroad 5850; side quests 115–2080); creatures of Lv ≤ 6 (Act I; Session 11 moved it from 7 when the Abbey dropped to Lv 7) give ×0.65 XP
+  (`CombatEngine.xpScale`, used by `GameEngine.killXp`, which also feeds the "+N XP" float). The quest/curve changes alone
+  left a full Act I at Lv 6, so the Act I creature trim is what lands it at Lv 5 (`aFullActOneEndsAroundLevelFive`).
+  Blighted Hunt XP is unchanged.
+- **Flat damage / HP affixes**: `LootGenerator.coreAffixScale` cuts `FLAT_DAMAGE` and `MAX_HP` rolls (and Set lines) by 30%
+  up to iLvl 12, fading back to ×1 by iLvl 24, on top of `AFFIX_SCALE`.
+- **UI**: the drawer's tab chips take `horizontalPadding`/`fontSize` (8 dp, or 5 dp / 12 sp under 760 dp), and the
+  header subtitle is two texts: "Level N Class · " ellipsizes, the "● gold · ◆ shards" purse never does ("Lv" when
+  compact). The Hero Sheet's Act heading wraps to 2 lines. Passive-web keystone names hang outward (above the top
+  corners, below the bottom ones, aligned toward their side) inside the canvas's `WEB_PAD_Y` 40 dp vertical margin.
+
+## Session 11: Scrap-Vortex, Act pacing, onboarding, UI fixes, WebP (`Session11Test`)
+- **Collapsing Scrap-Vortex** (`engine/ScrapVortex`, `HazardKind.SCRAP_RING`, `AttackKind.SCRAP_VORTEX`): in the sealed
+  Works, `GameEngine.updateForemanVortex` casts one `FIRST_DELAY` 5 s into the fight, then every 8.5 s (6.5 s enraged),
+  never two at once. A ring of radius 12 centred on where the Foreman stood holds for a 0.8 s fuse (dashed, harmless), then
+  contracts to 0.9 over 2.4 s (faster than a hero walks). 3 safe gaps (0.75 rad each, evenly spaced, random rotation in
+  `Hazard.angle`); `ScrapVortex.sweeps` checks the band swept each frame (no tunnelling) and the hero is hit once
+  (`Hazard.tick`) for `bossSlamHit` × 0.76 unless their centre is in a gap's wedge or they are mid-dash. The Steam Vent nova is
+  retired (the enum value stays); the Foreman lobs Slag Barrage at any range. `castScrapVortex(f, rotation)` is internal for tests.
+  `WorldRenderer.drawScrapVortex`: orange-red slag arcs with brass cog teeth, pale-teal safe wedges with chevrons at each gap.
+- **Act pacing** (`domain/ActPacing`): bands Act I 2–6, II 7–13, III 11–16, IV 15–21 (first = weakest creature, last = boss).
+  `Zone.levels`, the creature table, `RegionQuest.areaLevels` and the Quest tab's area levels read them, so a Lv 5 Act I
+  finisher meets the Abbey at exactly +2 (×1.15 taken / ×0.92 dealt). Lower creature levels also lower their scaled HP /
+  damage, their drops' iLvl and boss-ring damage (all level-driven); Session 12 then lowered the quest Relics to 10/14/18.
+- **First Strike on the Anvil** (`SideQuest.FIRST_STRIKE`, `SideObjective.CRAFT`, Garrick, region ANYWHERE so it is on offer
+  from the first visit): accepting hands over `starterShards` 8 + `starterOrb` Acorn of Transmutation (`QuestBoard.accept`);
+  any successful Temper or orb craft (`QuestBoard.crafted`, called from `GameEngine.forge`/`craftOrb`) completes it; turn-in
+  pays 60 gold, 70 XP and 1 orb. Garrick's dialog opens on the Quests tab while it is offered or ready.
+- **UI**: Garrick's tabs are a 2 × 2 grid of equal labelled pills (Session 20: three, the 👑 Crown tab removed) (`ForgeTabs`/`ForgeTab`: 🔨 Anvil · ✦ Orbs · 👑 Crown ·
+  📜 Quests, "!" on new jobs; `TabChip` takes a `modifier`). Overhead health bars follow `Enemy.showsHealthBar` (every living
+  Magic / Named Rare champion and Warden even at full HP, wounded commoners, never bosses) and are drawn in their own pass
+  after all bodies (a packmate's sprite drawn later used to hide them); champion plates sit above the bar at the sprite's
+  real height (they used to sit at 2.4 × radius, over a tall sprite's bar). The drawer's right card gets a fresh scroll state
+  per pick (`key(selected?.id)`), and the Hero Sheet header row is top-aligned, so "Hero Sheet" never starts clipped.
+
+## Session 12: retroactive quest credit, quest badges, Relic levels (`Session12Test`)
+- **`QuestLedger`** (`domain/QuestLedger.kt`, `HeroState.ledger`, saved as `tally=`; old saves and corrupt entries decode to
+  zero): lifetime tallies counted whether or not a quest runs: non-boss region kills and boss kills per `HuntRegion`, kills
+  per creature (`EnemyType.name`), champion and Named Rare kills, crates per region, forge crafts (`QuestBoard.crafted`) and
+  quest tokens picked up. Grimfang's summons are never tallied. `GameEngine.kill` / `breakOpen` / `pickUpCurrency` feed it.
+- **Accepting seeds progress**: `HeroState.acceptBriarQuest` / `acceptAbbeyQuest` / `acceptRegionQuest(q)` (used by the engine)
+  pass the region's kills and boss kill into `QuestState.accept(kills, bossSlain)` etc.; `QuestBoard.accept` gives side quests
+  `QuestLedger.creditFor(q)`. Both are capped at the target and settle at once, so a hero who cleared the Hollow before
+  meeting Aldous gets 10/10 on accept (Grimfang's lair is still gated by quest 1, so he is fought after). The pure
+  state classes keep the old rule (no credit without a ledger). Offered side-quest cards show "Already done: …".
+- **Tokens before accepting**: a token quest on offer (`NOT_STARTED` and `available`) also drops its token, rolled on its own
+  `tokenRandom` stream (`seed * 71 + 13`) so loot/AI streams are unchanged; the pickup goes to the ledger (no toast,
+  `GameEvent.QuestToken.accepted = false`). `KILLS`/`TOKENS` creature lists moved to `SideQuest.creatures` (names).
+- **Town badges** (`QuestBadges.of(hero, giver)`, `WorldRenderer.townBadges`): gold **`?`** if any of a giver's main or side
+  quests (or, for the Elder, a finished Blighted Hunt) waits to be handed in, else **`!`** if one is on offer (the Elder's next
+  main quest, an unstarted Hunt, any `available` side quest), else none. Drawn in the name-plate pass just above the plate;
+  if the plate is skipped under a HUD panel the badge still draws in its place when its own rect is clear.
+- **Quest Relics**: `AbbeyQuestState.REWARD_ITEM_LEVEL` 10, `RegionQuest.FOUNDRY/HIGHROAD.rewardItemLevel` 14 / 18 (Req Lv 9 /
+  13 / 17, each below its Act's boss level).
+
+## Session 13: Causeway, boss mechanics, Rifts, parody Relics, crafting (`Session13Test`)
+- **Top-centre tracker** (`GameScreen.CenterTracker`): one slim row (zone · quest line, 11/10 sp) in a pill drawn at
+  `TRACKER_ALPHA` 0.65 via `graphicsLayer`, so the hero and foes north of centre stay visible. Inside a Rift it shows
+  "Rift T<n> · <biome> · <modifier tags>" and a 150 dp violet progress bar with its % (gold at 100%) from `HudState.rift` (`RiftHud`).
+- **The Abbey Causeway** (`Zone.ABBEY_CAUSEWAY`, levels `ActPacing.CAUSEWAY` 5..6, outdoor, Act I for story/hunt/reset purposes):
+  its own tile region at `World.CAUSEWAY_X` 386 (56 wide; `causewayRooms`: landing, west bridge, drowned chapel ruins, north
+  mire, fen stair, sunken fen, east bridge, gatehouse yard). Drawn by `WorldRenderer.drawCausewayTile` (mossy flagstones; every
+  non-floor tile is fen water with reeds and lily pads). Creatures (appended to `World.spawns`, older indices unchanged): Fen
+  Lurker (rat art), Bog Spitter (toad art, ranged), Ruin Tusker (boar art) and **Gatekeeper Vesper** (`EnemyType.miniBoss`,
+  Rat-Knight art; `alwaysNamed` = Warden or mini-boss, so always a Named Rare even with `ChampionOdds.NONE`) at the postern.
+  Reached by `Waystone.ABBEY_CAUSEWAY` (appended): `Waystone.attuned(hero, w)` treats it as attuned once Grimfang is slain
+  (`HeroState.causewayUnlocked` = `Chronicle.waystoneKeyFound`), so Oakhaven's stone warps there straight away. NPCs:
+  `CAUSEWAY_EXIT` (road home to Oakhaven) and `ABBEY_POSTERN` (`GameEngine.enterPostern` → crypt arrival; needs `cryptUnlocked` and
+  Vesper dead or the bridge quest ready/complete). The Briar crypt door still works.
+- **Breach the Causeway** (`CausewayQuestState`, `HeroState.causewayQuest`, saved as `causeway=`): offered by Aldous once quest 1
+  is turned in (`causewayOffered`), before the Abbey quest (the Abbey is offered once it is taken or done; `elderDialogue` and the
+  Elder buttons follow that order). 10 Causeway kills + Vesper; retroactive via `HeroState.acceptCausewayQuest()` (ledger kills by
+  creature name); reward 120 gold, 420 XP, a Rare at iLvl 7. Counts in the Elder's badge and the drawer's Quest tab ("I½").
+- **Grimfang's charge** (`AttackKind.CHARGE`, `GameEngine.updateGrimfangCharge`): `Enemy.chargeTimer` rolls 4.5–8.5 s on the
+  boss's own `bossRandom` stream (`seed * 97 + 41`), keeps counting through his bites and slams, and fires as soon as he is back
+  in CHASE, at any distance (his old long-range lunge is gone; `inReach` for his slam is now melee only). 0.65 s wind-up
+  (`Enemy.CHARGE_WINDUP`, never enrage-shortened) with a `Telegraph.Line(charge = true)` lane (chevrons) clipped at walls by
+  `world.travel`, then he runs it (`Enemy.CHARGE_LENGTH` 12) hitting once for damage × `CHARGE_HIT` 2.4. `startCharge` /
+  `nextChargeDelay` are internal for tests.
+- **Vane** (`GameEngine.updateVane`, also used by a Vane Rift Guardian): Shadow-Step every 7–10 s (`STEP_MIN/MAX`): violet
+  `FxKind.SHADOW_STEP` smoke, `Enemy.veilTimer` 0.5 s (`STEP_VEIL`) during which he is untargetable, harmless, skipped by
+  separation and drawn only as a violet ring closing on `Enemy.veilTarget` (4–9.5 tiles from the hero in his arena), then he
+  reappears in smoke. At 65% and 35% HP (`CLONE_THRESHOLDS`) two **Shadow Clones** (`EnemyType.VANE_SHADOW`, a `VANE_CLONE_POOL`
+  of 4 minions after Grimfang's Thornrats; 700 HP / 30 damage table values, ranged `ProjectileKind.SHADOW` bolts) step out and
+  stay until slain; court reset, his death, rests and a collapsed Rift dismiss them (`dismissMinions(type)`). Drawn at sprite
+  alpha 0.5 with a violet glow. `liveMinions()` now filters Thornrats, `liveClones()` the clones.
+- **Shattered Crown Rifts** (`domain/Rift.kt`, `engine/RiftGen.kt`, `GameEngine` "Session 13" block): unlocked by the reforged
+  Crown (`Rifts.unlocked`). The **Rift Stone** (`NpcKind.RIFT_STONE` at `World.riftStone` in Oakhaven, (13.9, 23.6) since Session 19) opens
+  `Modal.RIFT` (`NpcDialogs.RiftDialog`: tier −/+ from 1 to `Rifts.maxTier` = max(`RiftState.highestTier`, hunts done + 1), the
+  rolled biome + 2–3 `RiftModifier`s, Reroll, Open, Empower ◆10 & Open). Plans and layouts roll on `riftRandom` (`seed * 89 + 3`).
+  `openRift` carves a `RiftGen` layout (5 × 5 grid of 14-tile cells (Session 15; was 12), 9–13 chambers, L corridors, random walk so all
+  connected) into the 72-tile Rift box (Session 15; was 64) at `World.RIFT_X` 446 (`World.buildRift`, `riftBiome` picks the violet-capped palettes),
+  fills every chamber but the first from a fixed pool of `RIFT_POOL` 64 enemies (`Enemy.rift`; `Enemy.type` is now a var; idle
+  slots are `EnemyType.RIFT_SHADE` in `Zone.SHATTERED_RIFT`): 3–5 per pack (+35% Pack Size), 22% Magic packs, 10% led by a Named
+  Rare (+1 mod under Extra Champion Modifiers). Creatures use `Enemy.riftLevel` = 19 + tier (level, HP, damage and XP all key
+  off it; biome table HP/damage are normalised to `RIFT_REF_HP` 750 / `RIFT_REF_DAMAGE` 55; Life/Damage/Speed modifiers ×1.4 /
+  ×1.3 / ×1.25). Kills add 1 / 3 / 8 progress points; the goal is 70% of all points. At 100% the **Rift Guardian** (the last pool
+  slot, the biome's boss type, `RIFT_GUARDIAN_HP` 5200 table HP +8%/tier) appears ~4.5 tiles from the hero with that boss's
+  mechanic (charge / Ossuary rings / Scrap-Vortex / Shadow-Step + clones) and the HUD boss bar. Its death: Rare+ and Magic+ at
+  `Rifts.itemLevel` (20 + tier − 1, ≤ 40), a bonus Relic (`guardianRelicChance`), a parody Relic (`guardianParodyChance`, 17% (Session 38: 4.25%) at
+  T1 +2%/tier), boosted endgame orbs (`OrbCrafting.boostedOrb`, + Moonstone / Chaos / Exalt rolls; more when Empowered), gold
+  and shards, `Rifts.complete` (tier + 1) and a victory `RIFT_EXIT` portal (id 1) home. The entrance `RIFT_EXIT` (id 0) abandons
+  it. Leaving (`leaveRift`/any teleport out) or dying collapses the Rift (`collapseRift`: pool back to dormant shades, floor loot
+  and hazards cleared). Rift creatures never respawn, give no quest/ledger/hunt credit and are excluded from rests and region resets.
+  Saved as `rift=<highestTier>,<completed>` (Session 15 appends `,<lastTier>,<standard>,<empowered>`). The Elder no longer offers new Blighted Hunts (a running `hunt=` still finishes and
+  pays; `QuestBadges` counts only a running hunt), his endgame lines point to the Rift Stone, and the title card shows the Rift Tier.
+- **Parody Relics** (`domain/ParodyRelic.kt`): The Stone of Gordon (ring: skill damage, crit, Gold & Shard Find, mana), Harlequin's
+  Nightcap (helm: damage reduction, Max HP, cooldown reduction, mana), Wind-Up Burrito (off-hand: attack/cast speed, flat damage),
+  String of Whiskers (amulet: life on hit, damage reduction, armour), with flavor text in the tooltip. Any Relic roll at iLvl ≥ 8 (Session 38: each has its own `minItemLevel`, 10–20)
+  is one 1 time in `POOL_ODDS` 6 (`LootGenerator.roll(parodies = true)`; the Sun-Seed Crown passes `false`); their values are
+  ×1.25 Relic rolls. Their unique lines are `AffixType.unique` (`SKILL_DAMAGE`, `DAMAGE_REDUCTION`, `COOLDOWN_REDUCTION`,
+  `TREASURE_FIND`), never rolled on other gear (`AffixType.ROLLABLE`). New stats (`Stats.damageReductionPct` (capped 50% in
+  `hurtHero`), `cooldownReductionPct` (capped 40%, skills only), `findPct` (gold and shard drops)) are appended to the stat line
+  (`statsFromString` reads 15 values, old saves default 0).
+- **Forging Potential** (`ForgingPotential.rangeFor`): 25–38 at iLvl 1–10, 40–58 at 11–19, 60–85 at 20+ (`MIN` 25, `MAX` 85).
+  `Weight.LIGHT` (Transmutation, Alteration): 1–3, 20% Critical Craft; `Weight.HEAVY` (Regal, Exalt, Chaos, Moonstone, Temper):
+  3–6, 10% critical (`weightOf(orb)`). Items already saved keep their stored budget.
+- **Moonstone of Refinement** (`CraftOrb.MOONSTONE`, appended; drop weight 3, ◆30 at Garrick): rerolls every affix value within
+  `LootGenerator.itemAffixRange(item, type)` and keeps the affixes; works on Magic / Rare / Set / Relic (the one orb handcrafted items
+  accept), not Normal. `affixRange(type, level, rarity)` is the band `rollValue` draws from (Sets ×1.2 ±10%, Relics ×1.5 ±25%), and
+  the tooltip / Garrick's bench print it beside each affix: `+14% Attack Speed [8–15%]`. Rift Guardians and Empowered Rifts drop
+  Moonstones, Thistles of Chaos and Starlight Exalts far more often (`OrbCrafting.boostedOrb`).
+
+## Session 14: Loot Filter pane, class-flavored signature bases (`Session14Test`)
+- **Loot Filter** (`domain/LootFilter.kt`, `HeroState.lootFilter`, saved per hero as
+  `filters=rarity:<ALL|MAGIC|RARE>,ilvl:<0..30>,slots:<WEAPONS/HELMS/...>,class:<OFF|HIGHLIGHT|ONLY>`; old `hideNormal` → Magic+,
+  missing/corrupt parts → defaults). `LootFilter.shows(item, heroClass)`: Set and Relic always show; with the class-base option on,
+  the hero's preferred signature bases always show; otherwise the rarity floor (`MinRarity`), the iLvl floor and the `SlotGroup`s
+  (Weapon = main hand, Off-Hand (Session 25), Helms, Chest, Boots, Rings, Amulets) apply, and `ONLY` hides every other main-hand weapon and helm.
+  Gold, shards, orbs and quest tokens are not items and are never filtered (`GameEngine.lootVisible`). Hidden gear stays on the
+  ground and off the Loot button. `HIGHLIGHT`/`ONLY` draw a pulsing gold star over preferred bases (`GameEngine.lootHighlighted`,
+  `WorldRenderer.drawClassBaseStar`).
+- **Pane** (`ui/LootFilterViews.LootFilterDialog`, `Modal.LOOT_FILTER`): opened from the HUD's 🔍 button (badged "On" while
+  `LootFilter.active`) or the Bag header's Loot Filter chip (`openLootFilter(fromDrawer = true)`: closing returns to the drawer).
+  Two columns ≥ 560 dp (rarity · iLvl stepper ±1/±5 · class bases | slot toggles with All/None · "Always Shown" chips), one
+  scrolling column below; changes apply at once (`GameViewModel.setLootFilter`), Reset restores the open default, and the header
+  counts gear on the ground shown/hidden. On compact phones the HUD purse sits under the three buttons so the tracker keeps its width.
+- **Signature bases** (appended to `LootGenerator.BASES`, `ItemBase.flavor`/`classes`/`signature`; tier 2 so Req Lv ≥ 4, dropping from
+  `SIGNATURE_LEVEL` iLvl 4; `rollBase` keeps them in the crafting pool beside the best plain tier). Implicits grow with iLvl:
+  Sun-Scepter (flat + Damage% + **Holy Damage**), Bramble-Staff (flat + Spell Power + **Shadow Damage**), Oak-Maul (flat + **Cleave &
+  Heavy Hit Damage**), Fang-Dirk (flat + Attack Speed + Crit), Full Visor (Armour), Runed Circlet (Max HP + Cooldown Reduction),
+  Shadow Hood (Move Speed + **Evasion**). Preferred (`ClassBases.preferred`): Paladin Sun-Scepter, Fang-Dirk, Full Visor, Runed Circlet;
+  Warlock Bramble-Staff, Runed Circlet, Shadow Hood; Guardian Oak-Maul, Full Visor.
+- **New stats** (appended to `Stats`/`StatKind`; `statsFromString` reads 19 values, older saves default 0): `holyDamagePct`,
+  `shadowDamagePct`, `heavyHitPct` are added to a hit's % by its `DamageTag` (`CombatEngine.heroHit(..., tag)`; `GameEngine.hit(m, tag)`):
+  HOLY = Judgment Lance, Sanctuary Ward pulses/retaliation, the crescent wave; SHADOW = every Warlock skill hit; HEAVY = Paw-Smash,
+  Fluff Cyclone, Belly-Flop. `evasionPct` slips a non-boss creature's blow (`hurtHero`, capped `MAX_EVASION` 30%, rolled only when > 0,
+  never boss attacks or floor hazards).
+- **Tooltips** (`ItemDetail`): "Signature base · <name>", a gold "★ <Class> base" line for the hero's own preferred bases, then an
+  IMPLICIT block, then PREFIXES / SUFFIXES (`AffixType.isPrefix`, display only). Implicits never change under orbs (all
+  `item.copy` the affixes only) and are scaled by Tempering (`Session14Test.implicitsSurviveEveryOrbAndTheTemper`).
+
+## Session 15: Rift Atlas, tier memory, uncapped tiers, roomier Rifts, town art, sprite downscale (`Session15Test`)
+- **`RiftState`** (`domain/Rift.kt`) gains `lastTier` (0 = never picked) and the Atlas sets `standardClears` / `empoweredClears`,
+  saved as `rift=<highest>,<completed>,<lastTier>,<standard>,<empowered>`, with the tier sets as dot-separated runs (`1-7.9.12`,
+  `RiftState.encodeTiers`/`decodeTiers`, malformed runs are skipped). A Session 13/14 save (2 fields) backfills Standard ticks
+  for every tier below its record (it must have closed them); Empowered stays empty.
+- **Last-selected tier, per hero**: `Rifts.defaultTier(h)` = `lastTier` if it is still open, else `maxTier`. Touching the Rift Stone
+  rolls that tier. `GameEngine.selectRiftTier` (the dialog's −/+, Reroll and Atlas rows via `GameViewModel.planRift`) and
+  `openRift` store it (`Rifts.select`). A bare `planRift` (an engine re-roll) does not.
+- **Uncapped tiers**: `Rifts.MAX_TIER` 999 (was 50). `complete` always opens `tier + 1`, and creatures keep levelling to
+  `MAX_MONSTER_LEVEL` 99 (19 + tier). Item level still caps at 40.
+- **Rift Atlas**: `Rifts.complete(h, tier, empowered)` ticks Standard, or only Empowered for an Empowered Rift (independent
+  boxes, so a full tick takes both runs). `RiftState.atlasComplete` = both ticked. `Rifts.atlasBonusPct` = 2% per such tier
+  (`ATLAS_BONUS_PER_TIER`, capped at `ATLAS_BONUS_CAP` 100), and `atlasQuantity` = 1 + bonus. In Rifts it multiplies creature item
+  and Magic-base drop chances, every shard drop (`atlasScaled`, never below the base) and the Guardian's orb count, plus an extra
+  Magic+ item at `qty − 1` odds.
+- **Rift Stone dialog** (`NpcDialogs.RiftDialog`): the gold **Atlas Completion Bonus** banner sits on top. At ≥ 600 dp wide the offer
+  (`RiftOffer`) and a 300 dp (280 dp under 760 dp) **Rift Atlas** column (`LazyColumn` of `RiftAtlasRow`: "T<n> · Lv", ✓ Standard
+  green, ✓ Empowered violet; the selected tier is gold-bordered; tap a row to pick it; a closing "Tier N+1 sealed" line) sit side by
+  side. Narrower screens stack them in one scroll. Under 760 dp the button reads "Empower ◆10".
+- **Roomier Rifts** (`engine/RiftGen`): `CELL` 14, `TOP` 4, chambers 8–10 × 6–9 (mean ≈ 67.5 tiles², +38% over
+  `OLD_MEAN_CHAMBER_AREA` 48.75), corridors 4–5 wide (`MIN/MAX_CORRIDOR`) or, 20% of the time (`CHOKE_CHANCE`), a 3-wide choke.
+  `RiftLayout.corridors` lists the legs. `World.RIFT_W` is 72 (the world grew 8 tiles east). Packs spread 1.3–3.4 tiles.
+- **Town art** (`WorldRenderer`): `drawRiftStone` is a two-step mossy carved plinth with a ring rune, and a bevelled monolith (lit /
+  shadowed facets, pale cap, grain, glowing shard-crack, carved face runes). Awake, 4 floating violet glyphs and 7 orbiting embers
+  pass behind and then in front of it. `drawMarketStall(…, time)`: bark-lined posts, a crossbeam, the striped awning, two flickering
+  lanterns, a weapon rack behind the counter, crates, a hooped barrel and a coin sign. `drawWell(…, time)`: a coursed mossy drum,
+  rippling water with a glinting coin, a winch, rope and bucket, and a shingled roof. Cottages get a watercolor wash, eave shade, a
+  door step and ivy. The Rift Stone's plate lifted 2.85 tiles (Session 18: it hangs below the plinth instead).
+- **Sprite downscale** (`tools/slice_sprites.py`): frames are still registered at full resolution, then each sprite's idle/action pair is
+  LANCZOS-resampled (premultiplied alpha, ringing under alpha 2 cleared, 2 px `OUT_PAD`) by one shared factor, so its longest frame
+  side is `STANDARD_PX` 192 (`BOSS_PX` 256 for `bosses_sheet`). Anchors and body heights scale with it (the renderer sizes by
+  idle body height, so nothing changes in game). `verify` flags any frame over its limit. drawable-nodpi went from 3.3 to 1.6 MB.
+
+## Session 16: town-dialog UX polish, portals clear of loot (`Session16Test`)
+- **Backdrop dismiss** (`ui/HeroDrawer.kt`): `Modifier.modalScrim(onDismiss)` on a modal's dimmed backdrop always swallows touches;
+  given `onDismiss`, a tap that lands on the backdrop itself closes the modal (`detectTapGestures`). The card wears
+  `Modifier.swallowTaps()` so taps on its blank areas never fall through. The Elder, Waystone and Rift Stone dialogs use it, and
+  `ModalFrame(onDismiss = vm::closeModal)` for Bramwell and Garrick (near-full-screen, so only the inset margin dismisses). The
+  Stash, Hero drawer and Loot Filter keep the old swallow-only scrim. Farewell / ✕ buttons are unchanged.
+- **Dialogs stay open on quest actions**: the Elder's primary button reads `domain/ElderDesk.offer(hero)` (same Briar → Causeway →
+  Abbey → Foundry → Highroad → hunt-bounty order as before) and no longer calls `closeModal()`, so after Accept / Turn In the
+  dialog recomposes in place (via `heroVersion`) with the next offer. Side-quest boards (Errands / Bounties / 📜) already stayed open.
+  Never add `closeModal()` to a quest button; the ViewModel only changes the modal on `GameEvent.OpenNpc` and explicit closes.
+- **Return portals clear of loot** (`GameEngine.portalSpot(death, extra)`): after a lair boss's or Rift Guardian's drops are placed,
+  the Golden Town Portal (`openBossTownPortal`, kept per lair in `World.townPortalPos`; `setTownPortal(l, open, at)`, forgotten when
+  closed so `LairLayout.townPortal` is only the fallback) and the Rift victory `RIFT_EXIT` open `PORTAL_OFFSET` 4 tiles from the
+  death spot, stepping out 0.5 at a time to `PORTAL_MAX_OFFSET` 6.5 over `PORTAL_ANGLES` 16 directions (first pointing away from
+  the hero): open floor in the same zone (lairs: `inArena`), a 0.6-radius body fits, line of sight to the death spot, and at least
+  `PORTAL_LOOT_CLEARANCE` (`PICKUP_RADIUS` + `TALK_RADIUS` = 4.0) from every ground drop, so no spot within pickup reach of a drop
+  is in talking reach of the portal. Falls back to the clearest candidate, then the old spot.
+
+## Session 17: Bramwell's spot, waystone order, Causeway reset (`Session17Test`)
+- **Bramwell** stands south of (in front of) his stall (Session 19: `World.quartermaster` (10.3, 23.75), `World.stall` (10.3, 22.4)): bodies are y-sorted, so at y 25.3 the
+  stall's awning was painted over his lower half.
+- **Waystone menu order**: `Waystone.MENU_ORDER` (Oakhaven, Causeway, Abbey, Foundry, Highroad) drives `WaystoneDialog`; the enum
+  order is unchanged (ordinals are waystone NPC ids). Each region row shows `Waystone.levels(w)` (the `ActPacing` band) as "Lv a–b".
+- **`ResetArea`** (`domain/Waystone.kt`: BRIAR, CAUSEWAY, ABBEY, FOUNDRY, HIGHROAD) is what the Reset Region strip resets.
+  `GameEngine.resetArea` / `areaUnlocked` (Causeway: `causewayUnlocked`) and `resetAreaOf(zone)`; `resetRegion(HuntRegion)` delegates
+  to the region's main area. Briar Hollow and the Causeway now reset separately (before, Briar's reset revived the Causeway too).
+  `ParchmentButton` takes a `fontSize` (12 sp on the strip, so five fit at 640 dp).
+
+## Session 18: compact Oakhaven Watch square (`Session18Test`)
+- **Layout** (`engine/World.kt`): the palisade shrank to `hub` = (4, 13.5)–(20, 25.5) (16 × 12 tiles, was 20 × 20); the east gate
+  (y 17.2–22.8) still meets the Hollow trail, the North Gate is x 11.1–13.9 and `northRoad` now starts at (12.5, 13.5). Around the
+  campfire (13, 20): `heroSpawn` (14.9, 18.45) just NE of the fire, `elder` (11.0, 18.05) NW, the Oakhaven waystone (14.0, 17.4) N,
+  `stall` (9.7, 20.8) with `quartermaster` (9.7, 22.15) in front SW, `garrick` (16.1, 22.0) + `forge` (17.7, 22.8) SE, `riftStone`
+  (12.65, 23.5) and `stash` (14.3, 22.75) on the south edge. All within `plazaRadius` 3.9 (test bound 4.5). Cottages at (7.6, 16.3),
+  (6.2, 19.7), (18.0, 16.2), (6.6, 24.2), the well at (18.8, 24.6), six lanterns at the gates and plaza corners. The forest scatter
+  now fills the strip outside the old walls (its seeded layout changed; every route/reachability test still passes).
+- The spawn is now within reach of the waystone (Interact shows Travel at spawn); `WaystoneTest`/`Session9Test` step to Bramwell's
+  counter first to test "no waystone underfoot".
+- **Plaza** (`WorldRenderer.drawTownCobbles`): `hubPaths` is one street (east gate → fire → North Gate). Each layer (inked kerb, dashed
+  mortar, two fills) is painted for the street and the disc together, so the disc has one continuous outer border and the spokes join
+  it seamlessly; disc setts run in concentric rings, spoke setts stop at the rim, and a hearthstone pad sits under the fire.
+- **Plates**: the Rift Stone and Shared Stash hang their plates 0.3 tiles below their feet (the fire's and Bramwell's plates sit
+  above them). Quest badges are drawn after all plates; one that would land on another NPC's plate moves to the left of its own.
+- **Camera**: on screens taller than the 12.5-tile design height (16:9 compact phones), the camera leans north by the spare rows
+  (≤ 1.5 tiles) while the hero is in Oakhaven Watch, so the top HUD never covers the northern plates. 20:9 phones are unchanged.
+
+## Session 19: a roomier plaza, the Shared Stash moved west (`Session18Test`)
+- **Layout** (`engine/World.kt`): `plazaRadius` 4.6 (was 3.9) and `hub` = (3, 12.5)–(21, 26.5) (18 × 14, was 16 × 12); the
+  fire stays at (13, 20), the east gate at y 17.2–22.8, and `northRoad` / the North Gate spoke now start at (12.5, 12.5). Stations:
+  `heroSpawn` (14.2, 18.4), waystone (13.9, 17.1) N, `elder` (10.4, 17.1) NW, **`stash` (8.4, 19.5) on the west rim** (between
+  the Elder and Bramwell's stall, 3.1 / 4.7 tiles from them and 8.9 from Garrick), `stall` (10.3, 22.4) + `quartermaster`
+  (10.3, 23.75) SW, `riftStone` (13.9, 23.6) S, `garrick` (17.0, 21.9) + `forge` (18.6, 23.2) SE. Cottages (6.8, 15.6),
+  (5.0, 20.2), (18.6, 15.4), (6.2, 24.4); the well (16.3, 25.2); lanterns at the gates and the south corners.
+- **Spacing rules** (`Session18Test.theSharedStashIsClearOfGarrickAndEveryStationIsSpacedOut`): the stash is 3+ tiles from the
+  Elder and Bramwell, 5+ from Garrick and 2.5+ from every town NPC; every pair of the six stations is 2.5+ apart; and no
+  open spot within `TALK_RADIUS` of Garrick makes Interact offer the stash. Stations sit within 5 tiles of the fire
+  (radius + 0.2), and the spawn-view test still holds (±6 tiles across, north plates clear of the top HUD).
+- **Renderer**: the stash's plate now sits above it (only the Rift Stone hangs its plate below). The fire's warm glow is
+  `plazaRadius − 0.4`. A name plate that lands on one drawn earlier slides sideways clear of it (on 16:9 compact
+  phones the Waystone's plate used to cover the Elder's).
+
+## Session 20: Crown turn-in, Rift Ledger, Oak-Gall of Regal (`Session20Test`)
+- **Crown as a quest turn-in**: `Chronicle.canReforge(h)` now also needs Act IV (the Highroad quest) turned in to Aldous, not just
+  Vane's shard. `QuestBadges.of(h, BLACKSMITH)` adds a READY_TO_TURN_IN stage while `canReforge`, so Garrick wears the gold `?`.
+  `BlacksmithDialog` shows `CrownTurnInCard` ("Quest complete: Reforge the Sun-Seed Crown", `Chronicle.CROWN_QUEST_TITLE`, the three
+  shards and a "Reforge the Crown" button) between the header and the panels. Turning in calls `vm.reforgeCrown()` and the dialog
+  stays open: the card flips (local `crownJustReforged`) to "The Sun-Seed Crown is whole again!" with "Shattered Crown Rifts
+  unlocked" until the dialog closes. `ForgeTab.CROWN` and `CrownForge` are gone (Anvil / Orbs on one row, Quests full width below).
+- **Empowered ticks both**: `Rifts.complete(h, t, empowered = true)` adds `t` to `standardClears` and `empoweredClears`, so one
+  Empowered run earns the tier's full +2%. `RiftState.decode` unions the Empowered set into Standard, backfilling older saves.
+- **Rift Ledger**: the Atlas is the **Rift Ledger**, its bonus the **Rift Mastery Bonus** (UI and code): `RiftState.ledgerComplete`,
+  `Rifts.masteryBonusPct` / `masteryQuantity` / `MASTERY_BONUS_PER_TIER` / `MASTERY_BONUS_CAP`, `GameEngine.masteryScaled`,
+  `NpcDialogs.LedgerMasteryBanner` / `RiftLedgerHeader` / `RiftLedgerRow` / `LedgerTick` / `RiftLedgerSealed`. Sections below that
+  say "Atlas" describe Session 15 under its old name.
+- **Oak-Gall of Regal** (`CraftOrb.REGAL`'s display name; the enum name is unchanged, so saves are fine):
+  every Rift Guardian drops `OrbCrafting.guardianRegals` = 1–2 (Empowered 2–3) +1 per 10 tiers on top of its boosted orbs; Rift
+  Magic packs and Named Rares roll `OrbCrafting.riftChampionOrb` (`RIFT_CHAMPION_WEIGHTS`: Transmutation 32, Alteration 30,
+  Regal 28, Chaos 6, Moonstone 3, Exalt 1) from Tier 1 (Empowered Rifts still swap half for `boostedOrb`); normal Rift creatures
+  keep `randomOrb`. Guardian Regals use the loot stream after the boosted orbs, so seeded Guardian hauls changed.
+- **Orb Exchange** (`domain/CraftOrb.kt` `OrbExchange`, `GameEngine.exchangeOrbs`, `vm.exchangeOrbs`): 5 Acorns of Transmutation →
+  1 Bramble of Alteration; 5 Brambles of Alteration + ◆5 → 1 Oak-Gall of Regal. Listed under the orb cards in Garrick's Orbs tab
+  (`OrbExchangeCard`, Trade button disabled with the reason when short).
+
+## Session 21: the Weasel Skirmisher, 4th playable class (`Session21Test`)
+- **Class** (`HeroClass.WEASEL_SKIRMISHER`, title "Skirmisher", default name "Whisper"; `SkirmisherTraits`): base Stats carry
+  `attackSpeedPct` 22 (×1.22 swing rate; Session 22, was 35), crit 5 + 12, `evasionPct` 12; run speed 4.6 × 1.08 (Session 22, was 1.15); HP 110 +11/lvl, armour 9 +1/lvl,
+  mana 50 +4/lvl (less HP/armour than Paladin and Guardian at every level, more HP than the Warlock). Melee (`isCaster` false).
+- **Skills** (`GameEngine` "Session 21" block, constants `VIPER_*`, `VENOM_*`, `FAN_*`, `SMOKE_*`, `CLOAK_*`, `STEP_LUNGE_*`):
+  Viper Slash (ATTACK, 0.4 s): 2 strikes ×0.55 per foe in a 1.75-tile ~100° arc, each crit at ×1.95 (`VIPER_CRIT_MULTIPLIER`, Session 22; was ×2.2) (`heroHit(critMultiplier)`) and a
+  30% chance per strike to add **Venom** (`Enemy.venomStacks` ≤ 5, 4 s refreshed, 18% of the hit per stack per second, ticking every
+  0.5 s as green `FloatKind.VENOM` numbers; `applyVenom` is internal for tests; `updateVenom` walks the fixed enemy list).
+  Fan of Thorns (SKILL_1, 6 s, 14 mana): 5 `ProjectileKind.THORN_KNIFE`s over a 60° cone, non-piercing (`Projectile.pierce`), each ×0.75,
+  Venom + a 30% slow for 2.5 s. Slows are graded now: `Enemy.slowFactor` (Hex 0.5, Fan 0.7, smoke 0.6) via `applySlow` (the stronger wins).
+  Smoke & Cloak (SKILL_2, 11 s, 20 mana): a `SmokeCloud` (radius 3, 4 s, slows foes inside), +35% Evasion for 3 s (`cloakTimer`) and
+  `sureCrit`: the next hero hit is a guaranteed crit (`heroHit(forceCrit)`, still drawing the crit roll so streams are unchanged).
+  Shadow-Step Lunge (DASH, 4.5 s): aims at the nearest foe when standing still, hits every creature within 0.65 of its lane (×1.4),
+  then an invulnerable 5-tile dash and +25% Evasion for 2 s (`lungeEvasionTimer`).
+- **Evasion**: `GameEngine.evasionChance()` = min(gear/class Evasion, `MAX_EVASION` 30) + skill buffs, capped at `MAX_BUFFED_EVASION` 75;
+  still never against bosses or floor hazards.
+- **Class bases**: Fang-Dirk now belongs to the Weasel only (the Paladin no longer prefers it); Shadow Hood is shared by Warlock and Weasel.
+- **Starter kit** (`StarterKit.newHero`, used by `GameViewModel.createHero`): a Normal iLvl 1 "Apprentice Fang-Dirk" (Fang-Dirk base) and
+  "Plum-Dyed Tunic" (Quilted Gambeson), worn from the start; `StarterKit.isStarter` makes their `requiredLevel` 1. Other classes start bare.
+- **Night-Weasel's Whisper** (`ItemSet.NIGHT_WEASEL_WHISPER`): Hood (Shadow Hood), Jerkin (Chainmoss Hauberk), Pawboots (Hare-Hide Boots);
+  2-piece +8% Evasion +6% crit, 3-piece +15% attack speed +25% damage +8% move speed. `ItemSet.minItemLevel` 15 (`ENDGAME_LEVEL`):
+  `rollSetItem` picks from `ItemSet.droppableAt(iLvl)`, so drops below iLvl 15 (and their seeded streams) are unchanged.
+- **Sprite**: `raw_sprites/hero_weasel.png` is a hand-inked 2 × 2 sheet on a **#00FF00** page (Idle | Run/Dash over Twin-Dirk Slash |
+  Smoke/Hurt). `slice_sprites.py` now handles any key colour (`key_channels`/`spill_of`: the key's bright vs dark channels), despills light
+  near-edge pixels on green sheets only (`DESPILL_LIGHT`; magenta output stays byte-identical), and takes per-column `Sprite.poses`, so
+  one name can own 4 frames: `sprite_weasel_skirmisher_{idle,action,run,hurt}`. All frames of a sprite register against its idle frame
+  and share one downscale factor (`shrink_group`). In Kotlin, `SpritePose` gained RUN / HURT, `SpriteId.hasRunAndHurt` maps them
+  (2-frame sprites fall back to action / idle), and `SpriteMotion.runFrames`/`dashing`/`hurt` drive them: walking alternates idle ↔ run,
+  dashing holds run, a hit flash or a fresh Smoke & Cloak (`GameEngine.sinceSmoke`) shows the smoke/hurt frame. The cloaked weasel draws
+  at 62% alpha. Vector fallback: `drawWeaselSkirmisher`.
+- **Hero Select**: replaced in Session 22 (see below).
+
+## Session 22: master-detail hero creation, weasel portrait crop, Weasel trim (`Session21Test`)
+- **"Choose Your Hero"** (`TitleScreens.HeroCreationScreen`): three columns by weight: `ClassPickerRow` ×4 (0.36: round `Portrait`
+  badge, full class name, "HP • MP/Rage • Armour"), `HeroSpotlight` (0.40: animated sprite keyed per class, name, stat line, blurb,
+  then all four skills with a "14 MP · 6 s" / "Attack" / "Dash · 4.5 s" meta line) and `NamePanel` (0.24: field, 🎲 Random, Enter
+  Froddom). `compact` = under 760 dp wide or 330 dp tall (smaller type, "🎲 Random"). `FitText` sets a one-line title at the largest
+  size that fits, measured with `LocalTextStyle` merged in (Material 3 adds letter spacing: measuring a bare `TextStyle` under-counts
+  and the text ellipsizes). Give every small `Text` an explicit `lineHeight`: the M3 default is 24 sp, which pushed the 4th skill
+  off the bottom on compact phones. Checked at 2400 × 1080 and 640 × 360 dp for all four classes with nothing clipped.
+- **Portrait crop** (`GameScreen.PortraitCrop`): the weasel's head sits ~43 sheet px ahead of its feet anchor, so the shared crop
+  (feet 0.47 / 1.5, body 1.42) showed its cape and cut its face off at the right edge. Its own crop (feet 0.09 / 1.62, body 1.52)
+  puts the face at about (0.5, 0.42) on the save slots, HUD and Hero Sheet. Other classes are unchanged.
+- **Balance**: `SkirmisherTraits.ATTACK_SPEED_PCT` 22, `MOVE_MULTIPLIER` 1.08, `GameEngine.VIPER_CRIT_MULTIPLIER` 1.95 (still above
+  the 1.75 default crit).
+
+## Session 24: Kotlin Multiplatform, the Wasm web edition in `docs/`, named loot prompts (`Session24Test`)
+- **One codebase, two targets.** `domain/`, `engine/`, `data/` and `ui/` live in `shared/src/commonMain` and compile for Android
+  and `wasmJs`. Platform seams: `ui/Platform.kt` (`PlatformHost` via `LocalPlatform`: `exitApp` on Android, `saveTransfer` on the
+  web; `expect fun PlatformBackHandler`), `data/SaveStore` (atomic `update(transform)` keeps the legacy-slot migration in one
+  write) and `ui/theme` `FontRoles` (`MedievalFont` is `FontRoles.serif`; Android keeps `FontFamily.Serif` / `Default`).
+  `GameViewModel(repo: HeroRepository)` is a plain multiplatform `ViewModel`; `MainActivity` builds it with
+  `DataStoreSaveStore.repository(context)`. JVM-only calls were swapped for portable ones with identical results
+  (`Math.floorMod` → `Long.mod`, `toSortedMap`/`sortedSetOf` → sorted lists, `Math.toDegrees` → `degrees()`, clocks →
+  `TimeSource.Monotonic`, the engine seed → `Random.nextLong()`): keep commonMain free of `java.*` and `android.*`.
+- **Named loot prompt** (`Interaction.PickUp(drop, more)`, label "Pick up <item name>"; `HudState.interactItem` / `interactAccent`
+  (rarity colour) / `interactMore`): `InteractButton` turns into a dark pill with a rarity-coloured rim and name, "+N more" when
+  other shown items are in pickup reach (filtered gear is neither named nor counted), 112–300 dp wide, growing leftward on
+  Android. NPC prompts keep the gold pill. Orbs, gold and shards are still magnet-collected, so only gear is ever named.
+- **Web edition** (`shared/src/webMain` since Session 28): `web/Main.kt` mounts `FroddomApp` in `#froddom` (`ComposeViewport` replaces its
+  container's children, so `index.html`'s loading screen, portrait "turn sideways" hint and "needs WasmGC" note sit outside it).
+  `web/WebFonts.kt` loads `composeResources/files/fonts/*.ttf` (Android's own Roboto weights, Noto Serif, Noto Sans Symbols 1/2,
+  Noto Color Emoji, subset by `tools/make_web_fonts.py` from the emulator's `/system/fonts`; rerun it when new non-ASCII glyphs
+  appear in the code; fontTools comes from its py3 wheel on `PYTHONPATH`, no pip here) and preloads them as fallbacks, then
+  `PhoneProportions` scales the density so a desktop window shows the phone's 914 × 411 dp proportions (never below 1×).
+- **Web saves**: `localStorage["froddom_hero"]` is one JSON object with the DataStore's keys and `SaveCodec` values, so saves move
+  between the editions unchanged. Title-screen **Export Saves** downloads `froddom-saves-<date>.json`
+  (`{"format":"froddom-saves","version":1,"exported":…,"store":{…}}`); **Import Saves** validates every hero (`SaveCodec.decode`),
+  asks for confirmation and replaces all six slots and the stash. Session 23's `froddom_web_v1` saves are a different format and
+  are not read. Saves also flush when the tab is hidden (`visibilitychange` / `pagehide` pause the game).
+- **Web controls**: `GameViewModel.desktopControls` (from `(pointer: coarse)`, then whatever was last used: a touch → touch HUD, a
+  mouse click or key → desktop). Desktop hides the thumbstick and round cluster for `DesktopHotkeyBar` (bottom centre, skills with
+  cooldown sweeps and key captions, the context button above it with its E / F key; registered in `hudRects` so world plates avoid
+  it). Keys (`web/Main.kt keyFor`, by `KeyboardEvent.code`): WASD / arrows move (8-way), Space / 1 attack (held), 2 / 3 / 4 skills,
+  E interact, F pick up, Q flask, T Town Portal, I or C Hero & Bag, K Passive Web, L Quests, J Chronicle, Esc closes a dialog else toggles pause.
+  Mouse (`pointerDown/Drag/Up`): click a foe to walk into reach and attack until it falls, an NPC / portal / chest to walk up and use
+  it, shown gear to walk over and pick it up, the ground to walk there (hold to steer). An order nobody can reach drops after 6 s.
+- **Read-only test hook**: `window.froddom.state()` returns screen, modal, zone, hero, the prompt, nearby foes / NPCs / drops with
+  CSS-px screen coordinates and the camera unit. It changes nothing.
+- **Preview / verify**: `cd docs && python3 -m http.server 8000`. Session 24 checked it in headless Chromium (playwright-core in a
+  scratch dir with the cached `~/.cache/ms-playwright/chromium-1259` binary): Android saves imported byte-for-byte and exported back
+  identically, a damaged import refused, creation by keyboard, every drawer hotkey, WASD, click-to-talk / move / attack, a real
+  Briar Hollow Rare drop named in the prompt, F pickups, iPhone-landscape touch thumbstick, the portrait hint, zero console errors,
+  ~48 fps on software SwiftShader. Bundle: ~16 MB (8.7 MB Skiko + 4.4 MB game Wasm, 0.8 MB fonts, the 44 sprites). Needs WasmGC:
+  Chrome / Edge 119+, Firefox 120+, Safari 18.2+.
+- **Kotlin 2.3.20 Wasm bug**: compiling the wasmJs klib over its previous output crashed (`ArrayIndexOutOfBoundsException` in
+  `WasmIrFileMetadata.fromByteArray`). `shared/build.gradle.kts` deletes the old klib and `build/kotlin/compileKotlinWasmJs` before
+  each compile and `gradle.properties` turns Wasm / JS-klib incremental compilation off. Drop both once on Kotlin 2.4+.
+- If you change balance numbers, there is nothing to mirror any more: the web runs the same Kotlin.
+
+## Session 25: boss-lair freeze on phone browsers, Off-Hand filter, build label (`Session25Test`)
+- **The freeze**: `Camera.follow` clamped its centre with `coerceIn(area.left + halfW, area.right - halfW)`. The camera shows at least
+  27 tiles across (`unit = min(w / 27, h / 12.5)`), so any screen wider than 28 / 12.5 = 2.24:1 shows more than a 28-tile
+  (`LairLayout.LAIR_W`) boss lair. A phone browser in landscape (URL bar, or an installed PWA above the gesture bar) is
+  2.3–2.6:1, so entering Grimfang's Root-Den (the first narrow area) made `coerceIn` throw `IllegalArgumentException` (empty
+  range) in the draw phase on every frame. The picture froze while the engine kept running (Grimfang could kill the hero unseen).
+  Android at 2400 × 1080 (2.22:1) was just inside the limit; a 21:9 phone would have frozen too. Reproduced in headless Chromium
+  at 844 × 340 CSS (DPR 3, touch, `display-mode: standalone` requested) by walking the Briar trail with the touch thumbstick and
+  tapping Enter: `Cannot coerce value to an empty range: maximum 148.48 is less than minimum 151.51`.
+- **Fix**: `Area.clampView(c, halfW, halfH)` (`engine/World.kt`, pure) centres an axis on the area when the view is wider or taller
+  than it (and on a non-finite centre), else clamps as before. `drawWorld` paints the margins beyond a narrow area dark
+  (`OutsideArea`) and clips the scene to the area; NPCs and plates from another area are skipped, and name plates are kept inside
+  the visible part of the area (the neighbouring lair's "Return Portal" plate used to slide in). The passive-web tooltip's
+  `coerceIn` got the same empty-range guard. Verified in Chromium at 844 × 340 (31 tiles across) and 915 × 388 (29.5): all four
+  lairs entered by touch, the picture keeps rendering, zero console errors.
+- Not involved: the web build has no manifest, service worker, WebAudio or `webglcontextlost` handling (nothing in `docs/` or
+  `wasmJsMain`), and the engine-side lair entry (`enterLair`, `teleport`, Thornrat / clone pools) was already exception-free.
+- **Off-Hand filter**: `SlotGroup.OFF_HAND` ("Off-Hand", 🛡); `SlotGroup.WEAPONS` (name kept, label "Weapon") is the main hand only.
+  The pane shows Weapon and Off-Hand on their own first row (`SlotGroupRows`). `LootFilter.encode` writes the groups under
+  `gear:` (was `slots:`); `decode` reads `gear:` literally, and an older `slots:` list through `legacySlots`: Off-Hand follows
+  the old Weapons toggle (on in every default save, off only where Weapons was already hidden), so old filters show exactly what
+  they did. No slot list at all = everything on. `BagGrid(…, filter, heroClass)` fades (alpha 0.35) bag items the filter would hide
+  on the ground, in the Hero & Bag drawer, Bramwell's, the Stash and Garrick's dialogs; they stay selectable.
+- **Build label**: `:shared:generateBuildInfo` writes `com.example.froddom.BuildInfo` (`VERSION`, `COMMIT`, `LABEL`) into
+  `build/generated/buildinfo/commonMain/kotlin` (a `commonMain` source dir, so both targets get it). `TitleScreen` shows
+  `BuildInfo.LABEL` at 10 sp, 60% parchment, top-left under the safe-drawing insets.
+
+## Session 26: 4-frame heroes, three portal tiers, procedural polish (`Session26Test`)
+- **Hero sheets** `raw_sprites/hero_{cat_paladin,mole_warlock,bear_guardian}.png` (magenta, 1344 × 756): Idle | Run over Action | Hurt,
+  sliced to `sprite_<hero>_{idle,run,action,hurt}` (the bear keeps the name `sprite_teddy_guardian`). `heroes_sheet.png` is retired
+  (kept in `raw_sprites/`, no longer in `SHEETS`). These sheets and the two portals are **lossy WebP quality 85 with lossless alpha**
+  (`LOSSY_SHEETS`, `save_lossy`, ~8–15 KB a frame vs ~33 KB); every other sprite stays lossless and byte-identical. `DESPILL`
+  modes take the magenta cast out of thin paint: `foliage` (arch ferns), `flame` (slash trails), `glow` (the vortex).
+- **Portal tiers** (`drawNpc`, `ui/Polish.kt`): (1) `SpriteId.WAYSTONE`, the original monolith, for fast-travel waystones, now in a
+  pulsing golden-azure `drawRuneAura`; (2) `STONE_PORTAL` (`sprite_waystone_portal`, 256 px) for the permanent lair portals and their
+  antechamber Return Portals: `drawStonePortal`, ground and sparks tinted per lair, grey and barred while sealed; (3) `TOWN_PORTAL`
+  (`sprite_town_portal`, 160 px, 1.85 tiles) for temporary ones: the Golden Town Portal and both Rift exits (gold / violet),
+  `drawVortexPortal`. `SpriteId.single` = one frame under the bare name. The old vector portals remain the not-yet-loaded
+  fallback. The region gates, the crypt door and the stairs keep their own art.
+- **Poses**: `heroMotion(g)` builds the hero's `SpriteMotion`. Hurt shows through the hit flash, then up to 0.24 s after losing
+  health unless mid-attack; the bear's leap and Cyclone hold the action frame. `SpriteAnimation.strideLean` swings 3–5°, the RUN
+  frame hops higher than the standing one, a flinch rocks back 4°; vector creatures lean too.
+- **Portrait crops**: `PortraitCrop` has one entry per class (measure the face on the idle frame). `SpriteFigure(fitWidth = true)`
+  (Hero Sheet, hero-creation spotlight) centres and fits the whole idle frame, so raised weapons aren't cut off.
+- **Polish is stateless and drawing-only** (`engine/Atmosphere.kt` pure maths, `ui/Polish.kt` drawing): `Atmosphere.forEachMote` hashes at
+  most one mote per 2.6-tile cell (fireflies and pollen outdoors and in the Root-Den, dust in the Abbey, dust + embers in the
+  Coppermill, none on the Highroad or in Rifts); `ScreenShake` reads live effects and crit floats (0.035 tiles on a crit, ≤ 0.13 on
+  a boss slam) and moves `cam.center` only inside `drawWorld`; `Enemy.impactAt/impactAngle/impactCrit` (set by `damageEnemy`, not by
+  Venom ticks) drive `drawImpact`; `Enemy.sinceAction` drives `drawEnemySwing`; `lootPillarHeight` is Rare 2.9, Relic / Set 4.2 tiles.
+- **Gradients**: never build a gradient brush per shape per frame. `drawGlow`, `drawGlowOval`, `shadow` and the pillars reuse one
+  brush per colour in a 100-px unit space, placed by a transform. Headless SwiftShader fps is unchanged from v0.25 (~39 town, ~59 wild).
+- `window.froddom.state().hero.pose` (web test hook) is the sprite frame on screen.
+
+## Session 27: world-prop sprites, crate cleave, seamless paths, varied layouts (`Session27Test`)
+- **Props**: `PROP_SHEETS` in `tools/slice_sprites.py` (grid cells, one scale per sheet, lossy q85, interior magenta keyed) → 19
+  single-frame `SpriteId`s, drawn by `ui/PropArt.kt` on `shadow()` contact shadows. A sealed `LAIR_PORTAL` / `LAIR_EXIT` is the empty
+  arch. The Rift Stone is lit while `Rifts.unlocked` (a Rift is only open while the hero is inside it). Gems: Haste cyan, Smiting crimson,
+  Fortune emerald, spent grey (`SpriteId.shrine`). `Breakable.brokenAt` plays `_burst` for 0.25 s, then the `_broken` heap lies (not solid) and fades (Session 30).
+  `sprite_rat_sapper` is worn by the Clockwork Rat-Sapper and Overseer Cogsworth.
+- **Abbot flicker**: one failed `_idle.webp` request was swallowed for good, so idle poses drew vector art and action poses the sprite
+  (reproduced on v0.26 by aborting that request). `SpriteBank.load` now retries missing frames (7 tries, doubling waits), `frameFor`
+  stands in any loaded frame of the same sprite, and `CreatureArt.of(type)` covers every `EnemyType` (a new creature needs `artOf` or
+  a look there; the Session 27 dyes are gone, see Session 28). Before anything has loaded, a creature is a soft dark shade.
+- **Crate cleave**: `GameEngine.smash(center, radius)` is a full circle reaching `BREAK_REACH` 0.8 past the skill's radius, in line of
+  sight. Every basic attack, blast, ward / hex tick, lance, dash and projectile impact uses it. A Void Bolt with no foe in reach
+  aims at a crate within `CRATE_AIM_RANGE` 6. Desktop: click a crate (`ClickTarget.Smash`) to walk up and break it.
+- **Paths**: `WildPaths` rolls bends between fixed ends and smooths them (Catmull-Rom), for collision and drawing alike. `drawTrail` paints
+  each `TrailLayers` layer for all paths before the next. Pebbles and tufts (`drawPathTrim`) are laid once per layout and drawn in
+  batched `drawPoints` (one call each cost 20 fps on SwiftShader).
+- **`WildLayout`** (`World.layout`, rolled by `redress` / `redressZone` on its own stream): paths, fen-hedge gap, groves and glades
+  (`forest`) and `homes` (one per `spawns` entry: camps within `CAMP_REACH` move together; bosses, Wardens and Vesper never move). Use
+  `World.spawnHome(i)`, not `spawns[i].pos`. `ZoneDressing.LAYOUT_ZONES` adds the Abbey Causeway (clusters, crates, camps; no chests).
+  Nothing inside `WildPaths.HOME_X/HOME_Y` (in view from the square) changes.
+- **Every trip**: areas walked (`GameEngine.trodden`) are re-laid once the hero is back in the square (`freshenWilds` / `relay`). Progress
+  stays: the slain stay slain, wounds stay, the same number of chests, shrines and crates stay used, floor loot stays. Reset Region and
+  campfire rests re-roll everything. `assertReachable` (`Reachability.kt`) flood-fills 24 seeds to each Warden, lair door and gate.
+- `window.froddom.state()` also lists `crates`.
+
+## Session 28: woods, village and creature sprites, the iPhone boot fix, a JS fallback build (`Session28Test`)
+- **Slicer**: `CREATURE_PAIRS` sheets (two one-pose creatures side by side, facing left on the page, 160 px) go through `SHEETS` with
+  `poses=("idle",)`; trees, buildings, anvil and furnace through `PROP_SHEETS` with a per-cell `Prop.limit` (each cell scaled by itself).
+  `Prop.smoke` clears painted chimney smoke (the renderer puffs its own), `Prop.ground` takes the pink out of the painted turf,
+  `Sprite.fade_top` softens smoke the page cuts off, and the `"rim"` despill only touches plain page pink (lavender and berries stay).
+- **Creatures**: `CreatureArt.looks` maps each of the 16 arts to its own `SpriteId` (no dyes; Wardens and Causeway creatures still borrow
+  via `artOf`). Champion Brass Automata (Magic or Named Rare) are the **Smelter Golem** (`CreatureArt.of(enemy)`; there is no separate
+  `EnemyType`, stats are unchanged). `CreatureLook.hover` floats the Owl-Magus above its shadow.
+- **Woods and village** (`ui/VillageArt.kt`; the vector trees, cottages, stall, forge and well are deleted): `treeHeight` from the trunk
+  radius, `treeSprite` (variant 2 = golden oak), half of them mirrored, a slight sway. Buildings fade like canopies when the hero is behind them.
+- **Town layout** (`engine/World.kt`): the fire keeps the plaza's centre, so the `well` stands on the plaza just west of it (10.7, 19.8).
+  `garrick` (16.3, 22.9), `anvil` (17.3, 23.5) at his right hand (sparks in time with `strikeCycle`), `forge` = the furnace (19.7, 24.7),
+  `smithy` (18.7, 23.0) behind them, clear of the east street. New `ObstacleKind.SMITHY` / `ANVIL`.
+- **iPhone blank screen**: not reproduced on a device. v0.27 in WebKit 27 (Playwright) boots normally, but it removed its loader when
+  `main()` returned, and then stayed blank for good if (a) the **Cache API** never answered (Compose reads fonts through it and the first
+  frame waits for them), (b) the WebGL context was refused or lost, (c) the first frame threw. Fixes, all in `webMain/resources/index.html`
+  (`window.froddomBoot`, ES5 on purpose): `window.caches` is hidden from Compose; the loader goes on `froddomBoot.ready()`, called by
+  `Main.kt` after three frames of the real app; a lost context reloads the page (saves flush on `pagehide`); coarse-pointer devices cap the
+  canvas at `MAX_PIXELS` 3.2 M by overriding `devicePixelRatio`; the canvas sits inside the notch insets.
+- **Two web builds**: `froddom.js` (Wasm) and `froddom-js.js` (Kotlin/JS, +4.4 MB; both load the same hashed Skiko `.wasm`, so plain
+  WebAssembly is still needed: Lockdown Mode cannot run it). The JS one starts when WasmGC is missing, when the Wasm one fails before
+  `ready()` (remembered per build in `localStorage.froddom_wasm_failed`), or when the page was killed while starting
+  (`froddom_starting` left behind). `?edition=js` / `?edition=wasm` force one. If both fail, `#failed` shows advice and the exact error.
+  Until `ready()`, `console.error` counts as a failure too (Kotlin reports crashed coroutines only there). Saves are shared.
+- **Interop**: `webMain` code must compile for both targets: `js("...")` bodies only, `kotlinx.browser`, no `kotlin.js.JsAny`-only tricks.
+- `window.froddom.state()` foes also give `art` and `champion`; `froddomBoot.edition` tells which build runs.
+
+## Session 29: wilderness regions, fog-of-war automap, pacing guardrail (`Session29Test`, `WildernessTest`, `RegionLevelPacingTest`)
+- **Maps** (`engine/Wilderness.kt`): `WildernessGen.woodland` (Briar: 5 × 6 cells, smooth trails through open woods) and `courtyards`
+  (Abbey / Foundry / Highroad: 4 × 6 cells carved into the tile grid; `organic` rounds the Highroad's). A self-avoiding walk is the main
+  road (`RegionMap.spine`): ENTRANCE → … → WAYSTONE (45% along) → … → WARDEN → GLADE → LAIR; side glades, loops and three optional dead ends
+  (SHRINE, EVENT, CELLAR) hang off it. Reachable by construction and flood-filled in `WildernessTest` for many seeds.
+- **Two seeds**: `World(seed, layoutSeed)`. `seed` picks the regions' maps and is `HeroState.mapSeed` (from the hero's name and class, never
+  changes), so automaps stay true; `layoutSeed` / `redress` re-roll camps, woods, crates and chests as before. **If the generator starts
+  drawing different maps, bump `Exploration.MAPS`** so saved automaps are dropped rather than wrong.
+- **World**: `WORLD_H` 144, `BRIAR_WIDTH` 128, crypt 132, Den 236, Sanctum 266, Foundry 296, Highroad 400, Works 504, Court 534, Causeway 566,
+  cellars 626, Rifts 660. `World.paths`, `roadAt(ix, iy)` (2 main road / 1 side trail / 0), `inGlade`, `regionMap(zone)`.
+- **Waystone sanctuaries** (`Wayside`, `World.waysides`): each region's stone stands in a round stone-paved alcove of radius 1.9 *beside* the
+  main road, never on it (3.5 tiles off Briar's trail, 4.9 off a courtyard road's middle; north of the road if it can be), with a paved step
+  to the road's edge (`WorldRenderer.drawWayside`). `ATTUNE_RADIUS` is 5.4 so passing on the road attunes it. Nothing may stand on the paving.
+- **Mini-events** (`WildEvent`, one per region): a Cursed Blight Totem or a Gilded Ambush Chest. Interacting springs a wave from its own pool
+  (`Enemy.ambusher`, led by a champion); clearing it opens a cache with a Rare+. Running off resets it, but the slain stay slain.
+- **Side cellars** (`Cellar`, four `Zone.*_CELLAR`): a 30 × 36 pocket behind `sprite_crypt_entrance` with a champion pack and a chest that always
+  holds gear. Reset with their region; not kept on the automap.
+- **Waystone.BRIAR_CROSSING** ("Briar Hollow", appended; second in `MENU_ORDER`).
+- **Fog and automap** (`engine/Automap.kt` `Fog`: 2-tile cells, sight 10; `domain/Exploration.kt`, saved as `explored=1;BRIAR:<base64url bits>;…`).
+  `ui/Automap.kt`: `AutomapPicture` is one bitmap per area, a pixel a tile; only `Fog.fresh` cells are ever painted, half-alpha on the fog's
+  edge. `Minimap` (46 tiles across) sits under the top-right buttons and registers in `hudRects`; `AutomapOverlay` takes no touches, so play goes
+  on beneath it. Landmarks show only once seen. Keys `M` / `Tab`; Esc / back closes it. **Nothing a ViewModel owns may build a Compose `Paint` /
+  `Path` eagerly**: in the Kotlin/JS build the ViewModel exists before Skiko has loaded (it crashed at boot; the paint is lazy).
+- **Culling**: obstacles live in an `ObstacleGrid` (4-tile buckets) used by collisions and drawing; creatures beyond `SLEEP_RANGE` 42 sleep.
+  Frame rate equals v0.28 (60 fps on the emulator, ~60 in the wilds on headless SwiftShader).
+- **Pacing** (Session 30 changed the counts and XP, see there): 1.15–1.25× v0.28's creatures. Simulated arrival levels at the boss lairs (16 maps), main road / full clear: Den (boss 6) 4.0 / 5.0,
+  Sanctum (13) 9.0 / 11.0, Works (16) 12.3 / 15.1, Court (21) 16.9 / 20.0. v0.28's full clear gave 5.0 / 10.1 / 14.3 / 19.0.
+  Rerun `RegionLevelPacingTest` after any change to XP, spawns or the generator.
+- `window.froddom.state().map`: `open`, `explored`, `cells`, `landmarks` (with `seen`) and the main `road`.
+
+## Session 30: two-way Town Portal, thickets, winding trails, more packs, one Act (`Session30Test`)
+- **Town Portal** (`GameEngine.openTownPortal`, `takeFieldPortal`, `takeReturnPortal`; `World.setHeroPortal`): free, cast in any wild region, cellar
+  or unsealed lair (`townPortalBlocker`: not in town, a Rift, or a sealed arena). Field end `NpcKind.FIELD_PORTAL`, town end
+  `RETURN_PORTAL` at `World.returnPortalSpot` (16.7, 18.2), blue `drawVortexPortal`. `World.returnPortalTo` is the hero's exact `pos` on stepping
+  in; a slain boss's Golden Town Portal sets it too. Both ends stay open after use. They close on any Reset Region, a campfire rest, a
+  new portal elsewhere, or when the boss of the arena it leads into is alive again (`updateHeroPortal`). Not saved. Portals arrive at
+  `returnPortalArrival`, out of the campfire's reach (its Rest prompt would close the portal). The region it leads to is not
+  re-laid by `freshenWilds` meanwhile. Waystones, the Causeway road and Rift exits leave no Return Portal.
+- **Thickets** (`World.inThicket` / `deepThicket` / `thicketWoods`): a per-hero tile mask of the overworld, open only near paths, glades, the town and the
+  crypt door, flood-filled so no open pocket is unreachable. `isSolidTile`, `lineOfSight` and `resolve` now apply in the overworld too.
+  The other regions' voids were always solid rock / hedge.
+- **Trails** (`WildPaths.meander`, `WildernessGen.trails` / `carve`): midpoint displacement, then Catmull-Rom; the main road is one curve. `WildPaths.width(p)`
+  (0.72–1.28) is the only source of width for collision, paint (`ribbon`) and automap. `Exploration.MAPS` is 2, so v0.29 automaps restart.
+- **Packs**: 22 / 32 / 31 / 43 camps (were 16 / 24 / 23 / 32), appended at the end of the spawns: `patrol`s walk their trail (`World.beatOf`, `PATROL_*`), `guard`s
+  take the glades left empty. `CombatEngine.WILD_PACK_XP` 0.82 via `GameEngine.packXp` (four wild regions' common creatures only). Arrival
+  levels, main road / full clear: Den 4.0 / 5.0, Sanctum 9.0 / 11.0, Works 12.6 / 15.1, Court 17.1 / 20.0.
+- **Act framing**: `StoryAct` keeps its enum names (saved), but each is now a Quest of `StoryAct.MARCH`: `numeral` "Quest II", `heading`, `shortHeading`
+  (title slots), `fullHeading` (Elder, Hero Sheet), `bannerTitle` / `bannerLine`; `Waystone.quest(w)`. Older sections say "Act II–IV" for Quests II–IV.
+- **Props**: `World.leadsWest(npc)` mirrors `drawExitStairs`. `Breakable.heapAlpha(time)`: 0.25 s burst, 2 s heap, 0.5 s fade.
+- **Space and focus** (web): a clicked HUD button kept the focus, so Space pressed it again and opened the Pack. `listenKeys` now stops game keys
+  (`stopPropagation`) before Compose sees them, and HUD buttons and the minimap use `focusProperties { canFocus = false }`. Give any new HUD `clickable` the latter.
+
+## Session 31: Oakhaven's timber palisade, gatehouses, tree clearance (`Session31Test`)
+- **`engine/Palisade.kt`** (`World.palisade`) lays out everything: `PalisadePiece`s (`PalisadePart` ROW / COLUMN / TOWER / GATE_N / GATE_E with their
+  drawn extents in tiles, which must match the sprites: tested) and the `walls` that stop bodies (footings 0.6 thick, tower feet, the main gate's pier).
+  Each piece is its own y-sorted body (`drawPalisadePiece` in `VillageArt.kt`); one that hides the hero fades. The vector fence and arch are gone.
+- **Gates**: the North Gate's arch is 1.44 tiles wide at x 12.5. The east gatehouse is edge-on and stands *on* the wall's line (x 21): the street
+  passes under its roof through the opening y 18.3–21.1, the wall's north part ends behind the roof, and the south part's first section lies over
+  the stub painted on the sprite, so there is no gap. `World.gateTop` / `gateBottom` / `northGateLeft` / `northGateRight` no longer exist.
+- **Tree clearance**: `Palisade.crowdedBy(obstacle)` compares the whole crown (`Obstacle.drawn()`, `treeHeight()`, now in the engine) with the town and every
+  piece plus `BUFFER` 0.6. The edge trees, the home woods and `thicketWoods` all ask it; the thicket mask is open grass round the walls.
+  The generator's maps did not change (`Exploration.MAPS` stays 2).
+- **Sprites**: `town_palisade.png` (h 160, v 160, tower 176 px) and `town_gates.png` (`sprite_palisade_gate_n` / `_e`, 224 px); the angled gatehouse in
+  `town_palisade.png` is not cut. `Prop.box` gives a cell its own rectangle when art crosses the sheet's middle. Use the `"wood"` despill: `"rim"` leaves pink between stakes.
+
+## Session 32: pillars & braziers, honest waystone steps, sound, haptics, shake, callouts (`Session32Test`)
+- **Props**: `raw_sprites/pillars_and_braziers.png` → `sprite_pillar_{abbey,ruined,foundry}`, `sprite_brazier` (`Prop.fire` warms the flames' share of a cell).
+  `pillarSprite(o)` (`PropArt.kt`) picks by kind and a position hash: BRASS_PILLAR = foundry, PILLAR ⅓ and BROKEN_COLUMN ⅔ ruined. Also re-mapped: ROCK and
+  COG_HEAP → rubble (rust tint), FURNACE → the smithy's, THORNS / HEDGE → dark berry bushes, the Highroad gate → the sluice-gate between two columns, Blight Totem →
+  tinted Rift Stone, looted chest → the open stash chest in grey. `ObstacleKind.TENT` is gone. Still drawn in code: terrain tiles (the Highroad's hedge walls became sprites in Session 33),
+  slag pools, lair barriers, effects, and the not-yet-loaded stand-ins for NPCs.
+- **Braziers**: `World.torches` are still wall tiles; the brazier stands at `brazierFeet(t)`, y-sorted, not solid, never within 1.9 tiles of a fixed NPC. Town lantern
+  posts (`ObstacleKind.LANTERN`) are braziers too. Rifts generate neither pillars nor torches.
+- **Waystone steps** (`World.waysideSteps`): null in the Abbey and Foundry (paved wall to wall: a round dais with a closed, mossy kerb); on the Highroad too since Session 36; in Briar Hollow
+  the end point on the nearest main road, at most `Wayside.MAX_STEP` past the kerb.
+- **Labels**: `StoryAct.shortHeading` is gone; `automapTitle(zone)`; the drawer says "Quest II · …". `noStringOnScreenCallsARegionAnAct` scans the sources for "Act I–IV".
+- **Sound**: the engine queues `SoundCue`s in `GameEngine.cues` (at most one of each; drained by `GameViewModel.onFrame`), `audio/SoundEngine` mutes, rate-limits and varies
+  pitch, `audio/SfxSynth` renders every cue (pure, seeded, 22 050 Hz). `expect class PlatformSoundOutput`: Android SoundPool over WAVs in `cacheDir/sfx` + Vibrator
+  (`SoundCue.haptic`); web (one actual in `webMain` for both builds) WebAudio, whose AudioContext is created only inside a real user gesture and never while muted. The default
+  `SoundEngine()` is silent (tests). New sound = a `SoundCue` + a branch in `SfxSynth.render` + a `cue(...)` call.
+- **Settings** (`domain/GameSettings`, store key `settings` = `sfx:on,shake:on,vol:80`): per device, not per hero, not in Export Saves. Pause menu switches and the HUD's speaker
+  button under the purse. Haptics follow the Sound switch.
+- **Shake** (`ScreenShake.current(enabled, …)`): kicks along the blow (`FloatingText.angle`), away from a slam, up on a level-up; ≤ `MAX_TILES` 0.16; exactly `Vec2.ZERO` when off.
+- **Callouts**: `FloatingText` owns its arc, fade and pop (`pos` / `alpha` / `scale`, from `origin` and `age`). Lanes: CRIT! above the damage number, +XP below it, LEVEL UP!
+  over the hero. CRIT! and DODGE are throttled (`CALLOUT_GAP`).
+- `window.froddom.state()` also gives `settings`, `audio` (context, started, last), `floats` and `shakeOffset`.
+
+## Session 33: hedgerows on the King's Highroad, Sound Volume (`Session33Test`)
+- **Sprites**: `raw_sprites/highroad_hedges.png` and `highroad_hedges_angled.png` → `sprite_hedge_{h,v,diag_a,diag_b}` (160 px) and `sprite_hedge_{bush,blight,post,post_angled}`
+  (144 px). Both slanting pieces rise to the right on the sheet; the renderer mirrors them. The cells need `Prop.box` (art crosses the sheet's middle line).
+- **`engine/Hedgerow.kt`** (`World.hedgerows`, lazy, drawing only: the tiles alone stop bodies). `Hedgerows` traces the outline of the floor in the Highroad and Vane's Court,
+  straightens it (Douglas–Peucker, `TOLERANCE` 0.66; `runs` have the floor on their right) and plants each `Run` by slope: ROW (level), SLANT_A / B, COLUMN (upright).
+  Corners get a BUSH; hedges that jut out beside the main road, the exit stairs, Vane's door or in his Court end in a POST / POST_SLANT. `bushAt` makes half of the bushes BLIGHT near the Warden,
+  event and lair sites (`nearCorruption`), one in ten elsewhere. `HedgePiece.sort`, not its feet, is its row: a hedge with open ground in front sorts behind all who stand there.
+  `deep` pieces are shaded bushes in the thicket behind.
+- **Ground**: `drawGround` fills everything outside the straightened outline with dark litter as one even-odd path (no per-tile circles); tile corners beyond it are grass.
+- **Clumps**: `ObstacleKind.HEDGE` / `THORNS` → `drawHedgeClump` (bush or briar by `World.blighted(o)`); HEDGE also grows in Briar Hollow's clearings, and two in five `BUSH`es are the flowering one.
+- **Sound Volume**: `GameSettings.soundVolume` (0..1, default 0.8; set it with `withVolume`, which clamps and rounds to whole percent), `effectiveGain` (0 while muted), `audible`. `SoundEngine.apply(settings)`;
+  `gain` scales the volume handed to `SoundOutput.play`, so SoundPool and WebAudio's GainNode both follow it. The slider applies while dragged and saves on release
+  (`vm.setSoundVolume(v, done)`). The HUD speaker is `vm.toggleMute()`: it keeps the level, and a level of zero comes back at 80%. Haptics follow the Sound switch, not the volume.
+
+## Session 34: bespoke Wing Wardens, the elite ring (`Session34Test`)
+- **Sprites**: `raw_sprites/wing_wardens.png` (2 × 2) → `sprite_warden_{briar,abbey,foundry,highroad}` (176 px, quality 85) through `PROP_SHEETS`, since each cell is its own
+  one-pose character. New `Prop` fields: `flip` (the raven and the badger face left on the sheet; `feet_x` is measured after the flip), `halo_box` (the censer's pink halo → warm light) and
+  `steam_box` (the chimney's steam loses its pink).
+- **Who wears them** (`CreatureArt`): `looks` is asked for the type itself before its kin (`EnemyType.art`). Thornhide, Graveknell, Cogsworth and Briarmaw have one each and Gatekeeper Vesper wears the
+  Abbey's, a size smaller (×1.2, Wardens ×1.35). `CreatureArt.of(enemy)` also gives a Named Rare of the Causeway or of a Rift the Warden of its creatures' region (`wardenOf(zone)`; Causeway → Briar's). In the four
+  quest regions Named Rares keep their own art, so there only the key-bearer looks like a Warden. **Never change `artOf` for a look**: `EnemyType.art` also decides attacks and token-quest credit.
+- **Elite ring**: `Enemy.isElite` (rank RARE, not a boss or a summon) → `drawEliteRing` (`Polish.kt`): crimson light and rim, a fine gold inner ring, four circling glints. It replaces the Wardens' red disc and
+  the Named Rares' gold oval; Magic packs keep the blue one. The Seal Key glyph hangs to the right of the health bar, which used to cover it.
+- **Causeway floor**: the Session 33 hedge litter is one path over the whole screen, drawn if any visible tile was hedge ground. At the Causeway's west end the view's edge column lies in Vane's Court, so it
+  buried the floor. `World.isHedgeGround(ix, iy, view)` only counts tiles of the area in view. Regions are 0 tiles apart: any per-tile check near an edge must compare areas.
+- `window.froddom.state()` foes also give `elite`.
+
+## Session 35: Woodland Wanderers, Rare Bases, the Bestiary (`Session35Test`)
+- **Wanderers** (`engine/Wanderers.kt`, `EnemyType.isWanderer`): Gilded Niffler-Mole (Briar, Lv 5), Lunar Silkmoth (Abbey, 11, ranged, hovers), Clockwork Relic-Scarab (Foundry, 15), Ancient Moss-Stag
+  Beetle (Highroad, 19). A pool of four at the end of `GameEngine.enemies` (`pooled`, so respawns, champion rolls and `RegionLevelPacingTest` never see them). `rollWanderer` gives each a `Wanderers.CHANCE` 5%
+  on engine start, a campfire rest and its region's Reset Region, all on `wandererRandom` (`seed * 113 + 61`), so other streams are unchanged. A trip to town (`relay`) does not roll again: it only moves a living
+  one to another glade, wounds kept. Deaths send it home; a slain one stays slain. `Wanderers.spot` picks a side glade (a `GLADE` site off the `spine`) and open ground away from the camps. Tests
+  force or forbid them with `GameEngine(wandererChance = 1f / 0f)`.
+- **Rare Bases** (`LootGenerator.WANDERER_BASES`, kept out of `BASES` so `roll`, `rollBase` and the shop cannot pick one; made only by `rollWandererBase`; `Item.isRareBase`): 40% from the matching Wanderer, Magic or (40%)
+  Rare, iLvl = its level + 2, fixed implicits. Gilded Dowsing Satchel (off-hand), Moon-Silk Cowl (head), Filigree Chrono-Bracers (**ring slot**: there is no glove slot), Amber-Root Carapace (chest). Rares keep the base in
+  their name. The Loot Filter always shows them.
+- **Five stats appended** to `Stats` / `StatKind` (24 saved values; older saves read 0): `magicFindPct` (`magicFind()`), `pickupRadiusPct` (pickup reach and magnet), `shrineDurationPct` (`blessingSeconds()`), `lifeRegen` (`regen`, never
+  pauses), `armourPct` (applied to total armour in `Progression.stats`). The mechanics existed; gear could not give them before.
+- **Look**: `StarTeal` (`Polish.kt`), `drawStarlightRing`, `drawRareBaseSparkles`, `drawRareBaseTag`; teal plate, bars, toasts (`GameEvent.Starlight`) and tile frames.
+- **Bestiary** (`engine/Bestiary.kt`, `ui/BestiaryViews.kt`, `DrawerTab.BESTIARY`, key `N`): 28 pages. Nothing new is saved: kills come from `QuestLedger.allKills` = `creatureKills` + `riftKills` (`F:` in `tally=`, Bestiary only, no quest credit), and
+  old saves' boss flags and Seal Keys count as one kill. A new `EnemyType` needs a page (tested) unless it is a summon.
+- **Slicer**: `Prop.haze` clears paint fainter than that alpha and every loose speck (the moth's painted glow).
+- `window.froddom.state()` also gives `wanderers` (everywhere, with world x / y) and `rareBase` on drops.
+
+## Session 36: HUD polish, the Highroad's closed dais, elite tags (`Session36Test`)
+- **Minimap** (`ui/Automap.kt`): drawn at `MINIMAP_ALPHA` 0.68 over an opaque shroud. The `−` button in its corner folds it to a `Map` tab (`GameSettings.minimap`, `vm.toggleMinimap`), saved with
+  the device's settings as `map:off` (nothing is written while it is open). `M` / `Tab` still open the big automap while it is folded.
+- **Top bar**: one Row on every width (compact phones only get smaller panels): hero panel, tracker in a `weight(1f)` slot, purse and buttons. The quest line is measured first, so when room is short the
+  region's name ellipsizes; a Rift's title and modifiers share the slot.
+- **Waystone steps**: `World.waysideSteps` is now only ever non-null in Briar Hollow.
+- **Elite tags**: name plates that would touch a HUD panel are skipped, which left Briarmaw (the longest name) without one. An elite's plate and health bar now move together by `HudClearance.shift` (the smallest
+  move that is clear of every panel and inside the view). `Enemy.showsNameTag` and `isElite` hold for Wardens and Vesper whatever their rank. Magic packs, Wanderers and NPCs keep the old rule.
+
+## Session 37: Shadow-Step stays on this side of the wall (`Session37Test`)
+- `GameEngine.stepDestination` (Vane, in his Court or as a Rift Guardian) only takes a spot that is in the hero's line of sight and `World.walkable` (tile flood fill) from where he stands; with
+  none in 40 tries he reappears in place. Generated Rifts are fully connected, so the flood fill alone would not stop a blink into the next passage: keep the sight check. Any new creature teleport needs both.
+
+## Session 38: Unique powers, the Orb of Unmaking, the two-row orb pouch (`Session38Test`)
+- **"Unique" = the Relic rarity** (enum name, saves and labels still say Relic). `domain/UniquePower.kt`: `RelicLegend` is the old list of eight Relic names, now each with a
+  `power`, a `minItemLevel` and the `slots` it is made for (Marmalade's Last Stand fits every slot from iLvl 1, so a Relic roll never comes up empty); the parody Relics have the same two
+  fields and the Sun-Seed Crown holds +1 flask. `Item.power` goes by the item's **name**, so old Relics gained theirs; `requiredLevel` is never below `uniqueMinLevel − 1`.
+- **Powers** (`HeroState.powers`, cached as `GameEngine.powers`, a set: the same power twice counts once): Attacks Pierce (iLvl 17+; Fan knives pierce, every hero projectile hits +20% per foe passed, up to
+  +60%, since Void Bolts and crescents always pierced; basic melee swings ×1.3 reach and arc), +1 Max Flask Charge, Passive Flask Recharge (8 s of fighting, `updateFlask`), Twin Volley (every 3rd basic attack: a second
+  Void Bolt, or a `SHOCKWAVE`), Ember-Step (`EmberTrail` behind any movement skill), Wind-Stride (`windTimer`). New power = an enum entry, a legend that carries it and a `has(...)` check.
+- **Flask**: capacity is `HeroState.maxFlask`; pass it to `Flask.onKill` / `refill` / `isFull`. `setHero` spills a charge over capacity. `ActionButton(pips = …)` draws the charges.
+- **Odds**: the rarity die has 4000 sides, so three in four former Relics are Rares and every other seeded roll is unchanged. Rift Guardian bonus Uniques × `GUARDIAN_UNIQUE_SCALE` 0.25.
+  Quest, Hunt and Crown Relics are still guaranteed.
+- **Orb of Unmaking** (`CraftOrb.UNMAKING`, ◆40, heavy craft): Magic and Rare only. `dropWeight` 0: `dropUnmaking` rolls it on its own stream for Magic champions 3%, Named Rares 10%, chests and caches 8%, bosses 25%,
+  Rift Guardians 35% (+25% Empowered). There are **seven** orbs, so `OrbPouchGrid` (Orb Bench and Pack) is 4 + 3.
+- **Shadow Clones**: `GameEngine.cloneSpot` wants open floor in Vane's sight and walkable from him, in the hero's sight too if there is any.
+- `window.froddom.state().hero` also gives `flask` ([charges, capacity]) and `powers`.
+
+## Session 39: sound polish, Vane's three phases, timed traps, richer cellars, the iLvl 25 ceiling, Rift Bases (`Session39Test`)
+- **Sound** (`audio/SfxSynth`): `HIT` is a 0.16 s damped thump (two falling low tones and dark noise, no ring). New `SoundCue.WAYSTONE` (appended): an airy E5 → B5
+  pluck with a soft shimmer, played on attuning and on waystone travel (`teleport(to, sound)`); shrines keep `SHRINE`.
+- **Where**: the paste placed Vane "in the Abbey Causeway"; he lives in the Inquisitor's Court (Highroad). The fight is in the Court, the mandatory gauntlet is on the
+  Causeway's east bridge (the only way to Gatekeeper Vesper and the postern), and a second gauntlet guards the Court's antechamber, so the approach to Vane is trapped too.
+- **Vane** (`GameEngine.updateVane`, `vanePhase(v)`; Enemy fields `wardUp`, `acolytesCalled`, `phaseSeen`, `mirrorsCalled`, `circleTimer`, `waveTimer`, `hasteMul`, all
+  cleared by `reset()`). A pool of `COURT_POOL` 5 minions follows the clone pool (`courtStart`; `riftStart` moved after it): 3 `INQUISITOR_ACOLYTE` + 2 `VANE_MIRROR`
+  (appended `EnemyType`s, speed 0, ranged, art borrowed from the Owl-Magus / Vane; `separateEnemies` never pushes speed-0 bodies; no Bestiary page, like the clones).
+  1. Phase 1 (≥ 65% or warded): the seal calls the Acolytes (`callAcolytes`, `ACOLYTE_SPOTS`). While `wardUp`, hits on him are ×`WARD_DAMAGE_TAKEN` 0.5 and he is held at
+     65% (`damageEnemy`). The last Acolyte's death `shatterWard`s: stun `WARD_STUN` 2.5 s, toast. Shadow-Steps as before.
+  2. Phase 2 (65–30%): `castJudgmentCircles` (`CIRCLES` 4, the first under the hero, radius 2.1, `CIRCLE_FUSE` 1.5 s glow then one eruption at 0.55 × the Judgement slam,
+     `HazardKind.JUDGMENT_CIRCLE`) every 4.6 s, and `castVoidWave` every `WAVE_INTERVAL` 7.5 s (first after 3.5 s, never two at once): `engine/VoidWave` (a wall-to-wall
+     lantern line from a random side, 1.1 s fuse, 4.2 tiles/s, two 2.6-wide safe gaps; `VoidWave.sweeps` tests the band swept each frame), `HazardKind.VOID_WAVE`.
+  3. Phase 3 (< 30%): `hasteMul` ×1.35, no more Shadow-Steps, circles every 6.5 s, and `summonMirrors`: two stationary Mirror Projections by the west and east walls
+     that fire 3-bolt fans of slow SHADOW bolts (3.6 tiles/s), staggered so they criss-cross.
+  - **Rift Guardian Vane**: no Acolytes or ward and no waves; Shadow-Step, 3 circles every 6 s (first after 3 s), and his two Mirrors below 50% (`mirrorSpot`: open floor in
+    the hero's sight, walkable from Vane). The Session 13 threshold Shadow Clones are retired (`summonClones` / `cloneSpot` remain). `dismissVaneSummons()` clears all three kinds.
+  - The boss bar reads "High Inquisitor Vane · Warded" / "· Phase N" (`GameViewModel`).
+- **Traps** (`engine/Traps.kt`: `FloorTrap(kind, box, offset, level, nozzle)`, `TrapPhase` SAFE / WARNING / ACTIVE, `beatIndex`): spike grates 2.0 s safe → 0.7 s tremor →
+  1.3 s up (one strike per beat of 0.16 × `referenceHeroHp(level)`, then ×`SPIKE_SLOW` 0.55 move speed for 1.1 s; a dash's invulnerability dodges both); fire jets 2.0 s idle
+  → 0.8 s amber charge → 1.2 s flame (0.07 × reference HP every 0.3 s). `GameEngine.updateTraps` runs after the hazards; traps hurt only the hero, never in Rifts.
+  `World.traps` / `trapsIn(zone)`: `Traps.causewayGauntlet` (spikes, fire, spikes, fire across the east bridge, Causeway level 6), `courtGauntlet` (spikes + fire across the
+  Court's antechamber, Vane's level) and `cellarGauntlet` for Trial cellars. Drawn by `ui/TrapArt.kt` (iron grates and steel spikes, scorched lanes with sparks and
+  `drawFlame`, braziers from the Session 32 sprite as y-sorted bodies via `trapBodies`), plus the circles, waves, the ward bubble and the Acolytes' channel beams. No new PNGs.
+- **Side cellars** (`Cellar`): rooms grew from 306 to 414 floor tiles (`floorTiles`, `OLD_FLOOR_TILES`) in the same 30 × 36 box, the vault at the back (north) behind the
+  `gauntlet` passage. Cellar zones are their region's band +2 (`cellarBand`, `Cellar.LEVEL_BONUS`; `Enemy.levelBonus` / `inCellar` lift level, HP and damage). A second champion
+  pack (`EliteSlot.pack` 1 → `champions2`) is appended after the old elite slots (36 in all). Each cellar is a **Trial Gauntlet** with `Traps.TRIAL_CHANCE` 0.35 on its own
+  `trialRandom` (`seed * 139 + 47`; `GameEngine(trialChance = …)` forces it in tests), rolled with the layout and on its region's reset: three trap rows across the back
+  passage guard the vault. Loot: cellar creatures ×`CELLAR_DROP_SCALE` 2.0 gear / orb / Set odds and +`CELLAR_MAGIC_FIND` 25, items at +2 iLvl; the vault chest adds a
+  hoard (`dropCellarHoard`: a Rare+, 1–2 orbs, shards; a Trial adds a second Rare+ and an orb). Cellar kills give ×`CELLAR_XP` 0.5 XP, so a full clear still arrives where
+  v0.38 did (`RegionLevelPacingTest`: Works 15.1, Court 20.0).
+- **Main path**: common creatures outside cellars and Rifts drop gear, orbs and Sets at ×`MAIN_PATH_DROP_SCALE` 0.65 (`GameEngine.dropScale(e)`); champions, bosses, chests
+  and Rifts are unchanged.
+- **iLvl ceiling**: `LootGenerator.MAX_ITEM_LEVEL` 25 is the one constant (`capped()` in every roll; `Rifts.MAX_ITEM_LEVEL` and `GameEngine.MAX_LOOT_LEVEL` read it).
+  `Rifts.itemLevel(t)` = 20 + (t − 1) × 5 / 4: T1 20 … T5+ 25.
+- **Rift Bases** (`LootGenerator.RIFT_BASES`, `ItemBase.rift`, `Item.isRiftBase`; kept out of `BASES`, so `roll`, `rollBase` and the shop never make one): Opaline Signet (ring:
+  +14% damage, +10% magic find), Crown-Guard Greathelm (head: +22% armour, +35 Max HP), Phantom-Weave Cloak (chest: +14% evasion, +12% move speed), always iLvl 25, Magic
+  or (40%) Rare. Only from Tier 5+ Rifts (`RIFT_BASE_TIER`): a Guardian at `riftBaseChance` 30% (+15% Empowered), a Rift Named Rare at 5%, on `riftBaseRandom`
+  (`seed * 151 + 19`). Violet `RiftViolet` pillar, "✦ RIFT BASE" plate and tile, tooltip "Found only in Shattered Crown Rifts · Tier 5+", violet pickup toast. The Loot
+  Filter always shows them.
+- `window.froddom.state()` also gives `traps` (near the hero, with `phase`), `trials`, `vane` (phase, ward, acolytes, mirrors), `hazards` and `riftBase` on drops.
+
+## Session 40: hand-inked ground hazards, creature labels, grounded foley (`Session40Test`)
+- **Sprites**: `raw_sprites/hazard_pools.png` (2 × 2, `PROP_SHEETS["hazard_pools"]`, 160 px, quality 85) → `sprite_pool_molten` (`despill="rim"`, `fire=0.3`
+  for its embers), `sprite_grate_ember`, `sprite_pool_blight`, `sprite_pool_void` (`"violet"`, so its runes stay violet). They are seen from above: `feet_y` is the
+  middle of the footprint. `SpriteId.POOL_MOLTEN` / `GRATE_EMBER` / `POOL_BLIGHT` / `POOL_VOID` are drawn by `ui/HazardArt.drawDecal`, **sized by width** (their
+  `heightTiles` is unused), never by `drawSprite`.
+- **Mapping** (`HazardArt.of(HazardKind)` / `of(TrapKind)`, tested): SLAG_POOL (the Foreman's Slag Barrage) and the Foundry's dressing slag pools (`SLAG_DRESSING`) →
+  molten pool (`drawMoltenPool`: the sprite at `POOL_WIDTH` 2.3 × radius plus a breathing heat glow and rising beads); FIRE_JET → a row of ember grates along the lane
+  (`drawEmberGrates`: the grates smoulder while the jet sleeps, pulse warmer through the charge, blaze while it fires; the flames still draw over them);
+  JUDGMENT_CIRCLE → the void rune disc (`drawRuneCircle`: runes kindle violet then gold through the fuse, a gold ring marks the true radius, then the pillar).
+  Spike grates, bone rings, the Scrap-Vortex, Void waves, flame trails, novas and orbs keep their code-drawn art. Each falls back to its old vector art until loaded.
+- **Bog puddles** (`engine/BogPools.kt`): the game had no bog hazard, so these are **scenery** (no damage, no slow): stateless like `Atmosphere`'s motes. Per 7-tile cell,
+  80 / 256 odds, up to 6 hashed spots tried; a puddle needs its zone (Briar Hollow, the Causeway, the Sunken Abbey), open floor across its whole oval, no road or trail,
+  0.45 tiles clear of obstacles, NPCs, wayside daises and traps. About 25 in the Hollow, 14 in the Abbey and 8 on the Causeway. Nothing is saved and no random stream
+  is touched; woods re-laid on a trip can move them.
+- **Creature labels**: `Enemy.showsNameLabel` = `showsHealthBar && !showsNameTag` (a plain creature once wounded; never bosses or the dead). `drawCreatureLabel` puts its
+  `displayName` (9 sp, parchment on a dark slip) just above the bar; `labelShift` moves label and bar together clear of the HUD (`HudClearance.shift`), as elites' do.
+- **Foley** (`audio/SfxSynth`): every cue is a 25–80 ms grain (`GRAIN_MAX`) of thuds, low noise, `knock`s (wood / stone / iron) and `rustle`s (parchment); the four
+  `MOMENTS` (LEVEL_UP, BOSS_DOWN, PORTAL, SHRINE) are 2–3 such grains, ≤ 0.4 s. No sweeps, bells, harp strings or brass (those instruments are gone). Every take goes
+  through two one-pole low-passes at `LOW_PASS` 3.2 kHz before mastering. `SoundCue` volumes came down by a third or more (all ≤ 0.6) and `SoundEngine.MIX` 0.7 scales
+  every cue under the player's volume. Session 32 / 33 / 39 sound tests were updated to the new contract.
+- `HazardArt` / the label pass are drawing-only; the web state hook is unchanged.
+
+## Session 41: inked Trial traps, the Guillotine Cleaver, two Labyrinth patterns (`Session41Test`)
+- **Sprites**: `raw_sprites/trial_traps.png` (2 × 2, `PROP_SHEETS["trial_traps"]`, 160 px, quality 85, `"foliage"` despill) → `sprite_trap_spikes_retracted` /
+  `_warn` / `_extended` (one shared scale, feet mid-plate: a state swap never jumps) and `sprite_trap_cleaver` (its own 160 px, feet on the blade's lower edge).
+  `SpriteId.TRAP_SPIKES_*` / `TRAP_CLEAVER`. `HazardArt.spikes(phase)` picks the grate's state; `HazardArt.of(TrapKind.SPIKES)` is now the retracted grate (it was null).
+- **Grates** (`TrapArt.drawInkedGrate`): a trap box is cut into squares along its longer side and each is stretched over by `HazardArt.drawDecalRect`: the
+  tremor shivers with an amber → red rim, raised spikes pop, keep a faint red wash (readable on a phone) and sink back over the beat's last 12%. The code-drawn
+  grate remains the not-yet-loaded stand-in.
+- **`FloorTrap`** gained `timing: TrapTiming` (its own safe / warn / active seconds; defaults from `Traps.timing(kind)`), `pattern: TrapPattern?`, `row`, `col`. Every
+  pattern keeps the 4 s `Traps.BEAT`.
+- **Pattern A, `TRAVELING_WAVE`** (`Traps.travelingWave`): row i's offset is −i × `WAVE_ROW_DELAY` 0.5 s with `WAVE_TIMING` 1.0 safe / 0.7 tremor / 2.3 up, so exactly
+  `WAVE_POCKET_ROWS` 2 consecutive rows are safe and that pocket moves one row forward every half second (`waveOpens(i)`); the row behind it trembles, the rows ahead
+  are up. The Causeway's east bridge room is now **two tiles wide** (causeway-local y 19–21, `Traps.BRIDGE_TOP/BOTTOM`), with `BRIDGE_ROWS` 7 rows of 0.95 tiles
+  from x 38.3 and a cleaver at its east end (`cleaverAfterWave`: at rest from the moment the pocket reaches the last row until the next wave starts).
+- **Pattern B, `CHECKERBOARD`** (`Traps.checkerboard`): even squares ((row + col) % 2 == 0) keep the default spike beat, odd ones run `CHECKER_SHIFT` 2.0 s behind: one
+  parity is always safe and the other's tremor starts exactly as it goes safe. Vane's Court (`LairLayout.rooms` is lair-specific now) narrows from its hall
+  (lair-local x 1–5) into a 4 × 4 plaza (x 5–9, y 18–22, `Traps.PLAZA_*`), then the gate corridor with a cleaver slot at x 9.1–9.9. **Three guards** (two Hedge-Knights
+  and an Owl-Magus, `World.courtGuardSpots`) are fixed spawns appended last in `World.spawns`; `NewRegionsTest` excludes them from the Highroad. The plaza's south hedge
+  (`hidesCourtPlaza`) is left out, since it hid the last row, and a low stone kerb (`drawPlazaKerb`) marks that edge.
+- **Trial cellars** (`Traps.cellarGauntlet(c, level, pattern)`): 7 wave rows or a 5 × 4 checkerboard across the 5-wide back passage (the passage's full width, not two
+  tiles), and a cleaver over the vault's threshold either way. `World.setTrial(c, true)` takes the other pattern each fresh Trial layout (`Traps.cellarPattern`, starting
+  from the cellar's index), so a cellar alternates and one layout mixes both. No random stream is drawn for it. `World.trialPattern(c)`. Never in Rifts.
+- **Fire jets** are no longer laid anywhere (the enum, timing and drawing stay; `World.addTestTrap` lays one for `Session39Test`).
+- **Guillotine Cleaver** (`TrapKind.CLEAVER`, appended): `CLEAVER_REST` 2.65 s hanging, `CLEAVER_TELEGRAPH` 0.75 s winched up, `CLEAVER_IMPACT` 0.6 s slammed down. It strikes once
+  per beat for `CLEAVER_SHARE` 0.22 × `referenceHeroHp(level)` (armour applies; a dash dodges the cut and the Bleed) and is heard within `CLEAVER_EARSHOT` 11 tiles
+  (`SoundCue.SPLINTER`). Drawing: `drawCleaverSlot` (a riveted iron slot and groove, the blade's drop-shadow deepening in telegraph, a red wash, sparks and grit on impact)
+  and `drawCleaverBlade` as a body sorted at the slot's south edge, at `cleaverHeight(t, time)` (rest 1.1, raised 2.1, down in 0.07 s). Over an upright slot (a west → east
+  way through) the blade is sheared and narrowed so its edge follows the slot; a wide cellar slot gets two blades.
+- **Bleed** (`GameEngine.bleedTimer` / `bleedPerSecond` / `bleeding`, `updateBleed`): `BLEED_SECONDS` 3 s; `BLEED_SHARE` 0.06 × reference HP (× the level-gap factor) per second,
+  building up only on frames the hero moves (`walking`, dashes too) and taken every `BLEED_TICK` 0.25 s past armour. Standing still stops it; `drinkFlask` stanches it at once
+  (and may be drunk at full health while bleeding). Death and a lethal tick go through `heroFalls()` (pulled out of `hurtHero`). Blood drips trail a moving, bleeding hero.
+- **Layout streams**: the narrower bridge changes how many draws the Causeway camps take, so seeded Briar woods changed. `Session33Test`'s hedge-clump check is now
+  "each world some, the four average ≥ 4" (about one seed in ten lays fewer than 4). `RegionLevelPacingTest` is unchanged.
+- `window.froddom.state()` traps also give `pattern`, `row`, `col`; `trials` give `pattern`; `bleed` gives `seconds` and `perSecond`.
+
+## Session 42: dog-leg gauntlets, no dashing over live traps (`Session42Test`)
+- **`Traps.Course`** (`waypoints`, `length`, `turns` in degrees, `longestLeg` / `shortestLeg`): the centre line of a gauntlet from the near edge of its first trap
+  to the far edge of its last. `World.causewayCourse`, `courtCourse`, `cellarCourse(c)`. Every course is ≥ `Traps.MIN_COURSE` 18 tiles with exactly one 90° bend,
+  each leg longer than any movement skill (5 tiles), the corner blocking line of sight between the ends. `FloorTrap.stage` is 1 before the corner and 2 after it
+  (a cleaver at the corner belongs to stage 2). `Traps.Heading` (EAST / WEST / NORTH / SOUTH) gives `rowsAlong` and `checkerboard(…, heading, stage)` their direction
+  (row 0 is the first a hero meets); the old `rowsAlongX` overload remains.
+- **Abbey Causeway** (causeway-local tiles): stage 1 is the east bridge (y 19–21, `BRIDGE_ROWS` 8 rows of 0.95 from x 38.3); the **3 × 3 stone landing** `Traps.LANDING`
+  (x 46–49, y 18–21) holds two **Inquisition Sentries** (`EnemyType.INQUISITION_SENTRY`, appended: Lv 6, Hedge-Knight art and attacks, a Bestiary page, counts for
+  Breach the Causeway; fixed spawns, kept out of `causewayCamps`); a cleaver over the north bridge's mouth (y 17.1–17.9) rests from `CORNER_LEAD` 1 s before stage 2's
+  wave opens (`NORTH_START` 2.0 s, half a beat after stage 1's); stage 2 climbs north (x 47–49, 8 rows from y 16.95) to a second cleaver and the **gatehouse yard, now
+  north** (x 43–55, y 1–8): `postern` (53.6, 4.5), `vesperHome` (50.5, 4.5), two Tuskers, the pillars flanking the bridge mouth. The old bridge Fen Lurker is gone.
+  `causewayRooms` index 7 is still the yard (dressing reads 0, 2, 3, 5, 7); the landing and north bridge are appended. Course ≈ 20.5 tiles.
+- **Inquisitor's Court** (lair-local): the antechamber hall moved north (x 1–9, y 1–7; `LairLayout.arrival` (6, 4) and `exit` (2, 4) for the Court only). Stage 1 is a
+  4 × 4 checkerboard under it (`PLAZA1_LEFT` 1, `PLAZA1_TOP` 7) walked south with **two guards** (Hedge-Knight, Owl-Magus: `courtGuardSpots`, still appended last); a
+  two-wide stone lane runs south (x 2–4, y 11–21) past the first cleaver (y 17.1–17.9), turns east past the second (x 4.1–4.9), `TWIN_STAGGER` 1 s apart so they never
+  slam together; stage 2 is Session 41's plaza (x 5–9, y 18–22) walked east into the gate corridor (its cleaver is gone). `hidesCourtPlaza` / `drawPlazaKerb` cover both
+  plazas. Course ≈ 19 tiles.
+- **Trial cellars**: the cellar's back is an L for every cellar (`Cellar.wing1` x 22–25 / y 7–15 north out of the great hall, `corner` y 4–7, `wing2` x 14–22 west,
+  `vault` x 3–14 / y 1–9 with the chest at (6.5, 4.6)); the rock between Wing 2 and the great hall is the interior wall. A Trial lays an 8-row travelling wave across
+  Wing 1 (stage 1), a 6 × 3 checkerboard across Wing 2 and a cleaver over the vault's threshold (x 14.1–14.9) (stage 2). The Session 41 pattern alternation
+  (`trialPattern` / `cellarPattern`) is gone: every Trial has both. 449 floor tiles. Course ≈ 18.9 tiles.
+- **Dash rule**: `updateTraps` remembers where the hero stood last frame (`trapFrom`, reset by `teleport`) and also checks the segment covered since
+  (`FloorTrap.crosses`, slab clipping), for moves up to `TRAP_SWEEP_MAX` 8 tiles (longer is a warp). ACTIVE spikes and a slamming cleaver hit through a dash's,
+  leap's or blink's invulnerability (`hurtHero(…, pierce = true)`), with the slow / Bleed. SAFE and WARNING grates and a resting or raised blade stay harmless to
+  dash across, so a dash is a timed hop into a pocket. Fire jets still need the hero to stand in the lane.
+- **JS-edition fall through the fen (found while verifying, present since v0.41)**: `World.pushOutOfBox` / `pushOutOfHub` chose their push with a `when`
+  on `minOf(a, b, c, d)` matched against the four values. That `minOf` is the vararg overload; on Kotlin/JS its `FloatArray` is a `Float32Array`, so the
+  minimum came back rounded to float32, matched none of the (double) values and fell to the `else` push (down) every time: a hero pressing into the
+  fen beside the two-tile bridge sank tile by tile to the world's bottom edge. Both now compare (`<=`). **Never match a `when` against `minOf` / `maxOf`
+  of floats** (`Session42Test.pressingIntoTheFenKeepsTheHeroOnTheBridges` scans the sources). The JVM and Wasm builds never showed it; always walk the
+  `?edition=js` build into walls too.
+- `window.froddom.state()`: traps give `stage`; `courses` gives the Causeway's and Court's `length`, `turns`, `points`; `trials` give `course` instead of `pattern`.
+
+## Session 43: the 5.2 s plate cycle, 2 × 2 plates, the bare blade, status pips, TESTING43 and the Proving Ground (`Session43Test`)
+- **Cycle** (`engine/Traps.kt`): `BEAT` 5.2 s = `SPIKE_SAFE` 2.6 + `SPIKE_WARN` 1.2 + `SPIKE_UP` 1.4 (fire jets keep 2.0 / 0.8 / 1.2 inside it). Every plate is in
+  **Bank A or B** (`FloorTrap.bank` 0 / 1; `Traps.plate(box, level, bank, start, …)` sets offset −(start + bank × `BANK_SHIFT` 2.6)). The banks are never exposed
+  together, and both are flat for `SAFE_OVERLAP` 1.2 s twice a beat: when A drops flat, B is in its warning. `FloorTrap.harmful(t)` = ACTIVE. `bankOpens(bank, start)`.
+  Session 41's travelling wave is gone: `TrapPattern` is `BANKED_BRIDGE` (sections along a lane, banks alternating, `Traps.bridge` / `bankedBridge` / `sectionsAlong`)
+  or `CHECKERBOARD` (bank = (row + col) % 2). Sounds: `SoundCue.TRAP_CLICK` on a warning and `TRAP_CLANK` as spikes rise, within `CLEAVER_EARSHOT`, once per plate per
+  beat (`GameEngine.plateSounds`; a plate's first sighting is silent).
+- **2 × 2 plates** (`Traps.PLATE` 2): the Causeway's bridges are `BRIDGE_ROWS` 4 plates each way; each Court plaza is 2 × 2 plates; Trial cellars lay `CELLAR_ROWS` 4
+  sections of two plates across Wing 1 (now 4 wide: x 22–26; `Cellar` floor 472 tiles) and a 2 × 3 checkerboard (`CELLAR_CHECKER_COLS` × `CELLAR_CHECKER_ROWS`) in
+  Wing 2. Cleavers: `CLEAVER_REST` 3.3, `CLEAVER_TELEGRAPH` 1.2, `CLEAVER_IMPACT` 0.7. The dog-leg rules of Session 42 still hold (`checkCourse` now wants ≥ 4 pieces a stage).
+- **Drawing** (`ui/TrapArt.kt` `PlateLook`): no amber / red washes in any phase (`washAlpha` is 0). SAFE is the retracted plate; WARNING the warn plate shivering
+  ±`WARN_JITTER` 1.5 dp (a 30 Hz ratchet); EXPOSED the extended plate at `EXPOSED_SCALE` 1.12× over a black `SrcIn`-tinted drop shadow, on top of the plate's bed.
+  `drawDecalRect` takes a `colorFilter`. The cleaver slot has no warning wash and no chains; its stand-in is a plain steel slab.
+- **Bare blade** (`tools/slice_sprites.py`): `Prop.crop_top` (cut that share off the art's bbox) and `strip_runs` (clear opaque runs narrower than that in a row, the
+  chain stubs) keep only the largest blob; `sprite_trap_cleaver` uses 0.28 / 24 and is now 160 × 109. Every other sprite came out byte-identical.
+- **Status pips** (`Enemy.statusPips`: POISON with its Venom stacks, HEX while `hexTimer` > 0 (set by a Bramble Hex tick), CHILL while slowed; `hasStatus`,
+  `takingDot`; `StatusPip.MAX_SHOWN` 5): `showsHealthBar` is also true for any creature with a status, so a venomed creature at full health shows its bar.
+  `WorldRenderer.drawStatusPips` puts the dots under the bar; `labelShift` / `eliteLabelShift` measure plate + bar + pips (`statusBottom`) and the one shift moves all
+  three together (every champion now, not only elites). One y-sorted pass (`overheads`, a reused buffer) draws each creature's plate or label, bar and pips
+  together, so a neighbour's label never hides them. Bosses show pips over their head. The old venom drops above the sprite are gone.
+- **TESTING43** (`domain/DevPreset.kt`): `isTester(profile)` = Paladin and the trimmed name equal to "TESTING43" ignoring case; `HeroState.provingGround`. `GameViewModel.createHero`
+  builds such a hero with `DevPreset.newHero`: Lv 22, 5000 gold, ◆200, 21 passives (`PASSIVES`, a legal path), seven iLvl 22 Rares incl. **Swiftstrider Boots** and
+  **Scout's Cloak** (move speed), quests I–IV done but the Highroad active (so Vane's Court is open), every waystone and Seal Key. Its Pause menu shows
+  "⚙ Trap Proving Ground" and Oakhaven's waystone menu a `ProvingGroundRow`; nobody else sees either, and `provingBlocker()` refuses anyone else.
+- **Proving Ground** (`engine/ProvingGround.kt`, `Zone.PROVING_GROUND`, its own box at `World.PROVING_X` 736, 46 × 48, drawn with the Causeway's stone-over-fen tiles,
+  floor signs and goal rings by `drawProvingSigns`): Course 1 a 28-tile, two-wide bridge of 14 plates with two rest alcoves; Course 2 two 8 × 6 halls of 4 × 3
+  plates in a checkerboard; Course 3 a lane of 4 cleavers (staggered 1.3 s) and 7 plates with two slow patrol guards (`Enemy.proving`, pooled after the Wanderers,
+  Inquisition Sentries at `GUARD_PACE` 0.55 on `patrolBeat`, half XP, no loot or credit). `Traps.provingGround` / `provingCourses` (24–32 tiles each). The
+  `PROVING_EXIT` portal (3, 29.5, clear of the Course 2 sign) leads to Oakhaven; no Town Portal from here. `enterProvingGround()` (engine and ViewModel) re-stands the guards.
+- `window.froddom.state()`: traps give `bank`; foes give `bar` and `pips`; `courses.proving`; `proving` (tester, blocker, guards).
+
+## Session 44: TESTING43 for every class, vector HUD glyphs (`Session44Test`)
+- **TESTING43** (`domain/DevPreset.kt`): `isTester` is the name alone (trimmed, any case), so a Warlock, Guardian or Weasel named TESTING43 is the tester too (v0.43 checked
+  for the Paladin and silently made the others plain Lv 1 heroes: 25 gold, Lv 1 HP). `GOLD` 2500, `SHARDS` 200; `weaponBase(class)` puts the class's signature weapon in the main hand
+  (Sun-Scepter / Bramble-Staff / Oak-Maul / Fang-Dirk); the other six Rares are unchanged. `DevPreset.promote(hero)` rebuilds a tester saved below `LEVEL` as a fresh preset;
+  `GameViewModel.playSlot` calls it and saves the result at once. Everyone else, and a tester at 22+, passes through untouched (same instance).
+- **Vector glyphs** (`ui/Glyphs.kt`): `Glyph` (each owns the characters it replaces; `Glyph.of(text)` ignores U+FE0F) and `DrawScope.drawGlyph(g, tint)` on a unit square.
+  `GlyphIcon(glyph, tint, size)` draws one; `GlyphText(text, …)` (same arguments as the `Text` calls it replaced) cuts a line with `glyphRuns` and draws each glyph as 1 em
+  `InlineTextContent` in the text's colour, falling back to a plain `Text` when there is none. `ActionButton` and `HudIconButton` draw `Glyph.of(icon)` when there is one;
+  `InteractButton`, `PurseText`, `ParchmentButton`, `TabChip`, `FilterChip`, `SmallButton`, the danger chip and every `Text("…")` literal holding a handled symbol use
+  `GlyphText` (`Session44Test.theHudDrawsItsSymbols` scans the UI for a plain `Text` literal with one). Why: in Chromium the subset Noto fallbacks render, but on the tester's
+  browser they were not used, so ⚔ ✷ ✙ ⚱ 🌀 ✋ ● ◆ came out as tofu. Symbols outside `Glyph` (dialog-only ones such as 📜 👑 🗝, slot emoji) still rely on the web fonts.
+  **A new HUD symbol needs a `Glyph` entry and a branch in `drawGlyph`.**
+
+
+## Session 45: S-bend sequenced tracks, 4.4 s checkerboards, Act II below Vane's Court, the web name field (`Session45Test`)
+- **`TrackProgram(plates)`** (`engine/Traps.kt`, pure): a single-file track's repeating **3-phase fixed mechanical sequence**. Every strike is `WARN` 1.0 s of shiver
+  then `UP` 1.4 s exposed. (1) **Alternating** (`ALT_ROUNDS` 2): even plates, then odd, both banks flat for a full `OVERLAP` 1.0 s between; (2) **2 Off, 1 On**
+  (`STEPS` 6): plates `i % 3 == k` fire in step k, so two flat plates follow each live one and the live plate shifts forward a plate per step; (3) **Cascade**: plate
+  n + 1 warns `CASCADE_STEP` 0.8 s after n (up before n retracts), a rolling wall down the track; `GAP` calms between, `GAP_AFTER` before it repeats (`period`).
+  `movementAt(t)`, `span(phase)`, `phase(i, t)`, `strikeIndex` (once-per-strike damage and plate sounds). `FloorTrap.program` (plate index = `row`), `cycle` = its period,
+  `TrapPattern.SEQUENCED_TRACK`, `Traps.sequencedTrack(sections, level, start, stage)`. Used by both Causeway bridges (north `start = NORTH_START`), Trial cellars'
+  Wing 1 and Proving Ground Course 1. `BANKED_BRIDGE` remains for nothing new.
+- **Course 1** is now an **S-bend** (`PG_TRACK` 18 plates: east along y 3–5, south x 22–24, east y 11–13; `PG_TRACK_LINE` with two opposite 90° turns), a solid
+  **pillar** (`PG_PILLARS`, `ObstacleKind.PILLAR`, radius 0.45) in each bend's inner corner pocket (`PG_POCKETS`) for corner hops, and five 1-tile-deep **refuge alcoves**
+  (`PG_REFUGES`) off the track. The Causeway got two refuges too (`causewayRooms` appended: one off each bridge). The sign reads "Course 1 · S-Bend Track · <movement>".
+- **Checkerboards**: `CHECKER_SAFE` 2.2 / `CHECKER_WARN` 1.0 / `CHECKER_UP` 1.2 = `CHECKER_CYCLE` 4.4 s, banks `CHECKER_SHIFT` 2.2 s apart: never exposed together, both flat for
+  `CHECKER_OVERLAP` 1.0 s twice a cycle. Course 2's halls are **12 × 6 tiles = 6 × 3 plates** (`PG_HALL_LONG` 6, `PG_HALL_WIDE` 3). Vane's Court plazas use the same beat.
+  Other spike plates keep Session 43's 5.2 s `BEAT`. Course 3 (cleavers) is unchanged.
+- **Sprites**: `raw_sprites/act2_cavern_creatures.png` (TL lamplighter, TR cave newt (`flip`), BL crystal beetle (`violet`), BR spore bat) and `act2_cavern_props.png` (glow
+  mushrooms, crystal spire, mine-cart (`wood`), blight geode) → `PROP_SHEETS`, 160 px, quality 85 → `SpriteId.LAMPLIGHTER` / `CAVE_NEWT` / `CRYSTAL_BEETLE` / `SPORE_BAT` /
+  `GLOW_MUSHROOMS` / `CRYSTAL_SPIRE` / `MINE_CART` / `BLIGHT_GEODE`. `Session27Test` allows these four `sprite_prop_*` 160 px (older props stay ≤ 128).
+- **Act II** (`domain/Act2.kt` `Act2State`, `HeroState.act2`, saved `act2=<descentOpen>,<introSeen>,<lantern>,<ambushes>,<galleries>,<geodes>,<kragSlain>`, additive;
+  `engine/Deepdelve.kt` all layouts in local tiles). Three boxes east of the Proving Ground: `World.DEEP_X` (Hold 30 × 28), `WILDS_X` (70 × 40), `GALLERY_X` (56 × 46);
+  `Zone.DEEPDELVE_HOLD` (safe, underground), `FUNGAL_WILDS` (`ActPacing.ACT_V_LANTERN` 21–23), `CRYSTAL_GALLERIES` (`ACT_V_GALLERIES` 23–25), `Zone.isDeep`. `actOf` is null
+  for them (no hunts / Reset Region; a hearth rest resets them). The second campaign really is an Act: `Act2State.ACT_NUMERAL` is the one "Act II" literal
+  (`Session32Test` allows it).
+- **Descent Stair** (`NpcKind.DESCENT_STAIR` at `World.descentStair`, the Court antechamber's NE corner): `Act2State.descentOpen` is set when Vane dies (not a Rift Vane)
+  or when a Lv 21+ hero (`DESCENT_LEVEL`) or TESTING43 enters the Court (`enterZone`). `descend()` → the Hold (Act II banner once). `HOLD_STAIR` goes back up.
+  `Waystone.DEEPDELVE` (appended, last in `MENU_ORDER`; `travelBlocker` needs the stair open; attuned by walking up like any stone). TESTING43's preset starts with the
+  stair open. No Town Portal from the Hold.
+- **The Hold**: waystone, Shared Stash (`STASH` id 1), **Forge-Badger Hollis** (`BLACKSMITH` id 1) and **Trader Wick** (`QUARTERMASTER` id 1): second instances opening
+  Garrick's / Bramwell's dialogs (plates by id; quest badges stay on id 0), the **Lantern Hearth** (`CAMPFIRE` id 1, rests), **Pip** (`NpcKind.PIP`, `Modal.PIP`,
+  `NpcDialogs.PipDialog`, `Act2Badge`), tunnels `WILDS_TUNNEL` and `GALLERY_TUNNEL` (rockfall until `galleriesOpen` = Quest V ready or done), lantern pools, mushrooms,
+  crystal spires and mine-carts (`ObstacleKind.CAVE_MUSHROOMS` / `CAVE_CRYSTAL` / `MINE_CART`, solid).
+- **Creatures** (appended `EnemyType`s; Bestiary chapter `DEPTHS`): **Cave-Newt Skirmisher** (Lv 21: circles to the hero's flank (`flankSide`, `NEWT_FLANK`), then a
+  telegraphed `AttackKind.SPEAR_DASH` lunge, `SPEAR_DASH_LENGTH` 4.2, ×1.35), **Crystal-Shell Beetle** (Lv 22, armour 360: a non-lethal hit throws three
+  `ProjectileKind.CRYSTAL_SHARD`s back, `crystalReflect`, `SHARD_COOLDOWN` 0.9 s), **Spore-Wing Cavern Bat** (Lv 21, speed 4.4, weaving swoops, drops a
+  `HazardKind.SPORE_PUFF` every `SPORE_INTERVAL` 2.2 s), **Corrupted Blight-Geode** (inert, never champion) and **Krag, the Geode Colossus** (Lv 25 `miniBoss`,
+  Crystal-Shell Beetle art drawn ×2.1). Behaviours live in `GameEngine.deepChase`. Act II residents follow the proving guards in `enemies` (`deepResidents()`), then
+  Quest V's ambush pool (`escortAmbushers()`, `Enemy.escortAmbusher`, pooled). Kills go through `killDeepCreature` (ledger, XP, loot at level; no region-quest credit).
+- **Quest V, The Lost Lamplighter** (Pip): `acceptLantern` → in the Wilds an `Escort` starts at `ROAD[0]` (or the last beaten ambush's waypoint). Pip walks the
+  `ROAD` at `PIP_SPEED` 2.5 only while the hero is within `PIP_FOLLOW` 5; past `ROAD[AMBUSH_AT[n]]` ambush n springs (`AMBUSH_WAVES`, at `AMBUSH_RANGE` 6.5) and he
+  stands still; foes within `MAUL_REACH` maul him; at 0 HP he bolts back to the resume point. Outside his `LANTERN_RADIUS` 5.5 the **gloom** (`inGloom`) smothers after
+  `GLOOM_GRACE` 1.5 s (`GLOOM_SHARE` of a Lv 22 reference hero per second). Reaching the end with 3 ambushes beaten: READY (banner), Pip goes home; turn in at Pip.
+- **Quest VI, The Crystal Galleries**: three Blight-Geodes (`Deepdelve.GEODES`, one per side gallery) make Krag immune (`kragWarded`, "WARDED" callout, violet beams
+  and a ward bubble drawn by `drawGeodeWard`); each one shattered counts (`geodeShattered`), the last stuns Krag `KRAG_WARD_STUN` 2.5 s. Krag's death sets `kragSlain`
+  (`deepGateOpen`, the `DEEP_GATE` NPC's toast says the descent continues later) and READY. Rewards: Quest V 1400 gold / 40 shards / 14000 XP / iLvl 23 Rare;
+  Quest VI 2200 / 70 / 22000 / iLvl 25 Rare. The drawer's Quest tab lists both under "Act II: The Glow-Root Depths".
+- **Rendering**: `CavePalette` / `GalleryPalette` and `drawCaveFloor` (uneven slate, glowing mycelium in the Wilds, crystal veins in the Galleries), `drawCaveLight`
+  (amber lantern / brazier pools, teal mushroom and violet crystal glow; one pass under the bodies, a softer one over), `drawGloom` (one radial brush a frame) and
+  `drawEscortPip`. Atmosphere: fireflies in the Hold and Wilds, dust in the Galleries.
+- **Web name field** (`ui/Platform.kt` `NativeTextInput`, `PlatformHost.nativeTextInput`; `web/WebTextInput.kt` `WebNameInput`): Compose draws in a canvas, so a phone
+  browser never raised its keyboard for the hero-name `OutlinedTextField`. On the web a real `<input id="froddom-name">` is laid exactly over it (`place` from
+  `onGloballyPositioned` root px, mapped through the canvas's CSS rect), so the tap lands on a native field and the browser opens the keyboard itself. `input` events
+  feed the name state, 🎲 Random writes back (`setText` only when it differs), Enter / Done closes the keyboard (the panel's `onDone`, as on Android), font ≥ 16 px
+  (no iOS zoom), hidden when the panel leaves. Compose's canvas sits in a shadow root under `#froddom`: `place` looks there (else the host rect and `devicePixelRatio`).
+  The Compose field is `readOnly` underneath. Android is unchanged (`nativeTextInput` null).
+- The top tracker shows the Act II quest line (`act2Line`, `HudState.act2`) in the deep zones.
+- `window.froddom.state()` adds `act2` (stage, ambushes, geodes, escort, inGloom, kragWarded) and `trackPhase`.

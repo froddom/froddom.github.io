@@ -5,10 +5,10 @@ package com.example.froddom.engine
  * TESTING43 Cat ([com.example.froddom.domain.DevPreset]). Proving-local tiles; stone floor over fen water, drawn like the Causeway.
  *
  * - The muster hall on the west (x 1–8) holds the arrival and the portal home.
- * - Course 1, S-Bend Track (Session 45): a winding two-wide snake of eighteen 2 × 2 plates (east, south, east) on the 3-phase fixed
+ * - Course 1, S-Bend Track (Session 45): a winding two-wide snake of eighteen 2 × 2 plates (east, south, east) on the 4-phase fixed
  *   mechanical sequence ([TrackProgram]), stone pillars in the inner corner pocket of each bend, five 1-tile side refuge alcoves, and a
  *   goal platform at the far end.
- * - Course 2, Checkerboard Halls (y 21–27): two 12 × 6 halls (6 × 3 plates each, Session 45) on the 4.4 s checkerboard cycle, with a
+ * - Course 2, Checkerboard Halls (y 21–27): two 12 × 6 halls (6 × 3 plates each, Session 45) on the checkerboard cycle (Session 46: 3.8 s), with a
  *   stone rest landing between them.
  * - Course 3, Cleaver & Piston Gauntlet (y 38–40): Guillotine Cleavers paired with banked plates, and two stone landings where a
  *   slow guard patrols back and forth.

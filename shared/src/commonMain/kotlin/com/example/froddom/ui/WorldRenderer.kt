@@ -2089,7 +2089,7 @@ private fun DrawScope.eliteLabelShift(e: Enemy, cam: Camera, tm: TextMeasurer, h
 private fun DrawScope.drawProvingSigns(g: GameEngine, cam: Camera, tm: TextMeasurer) {
   val u = cam.unit
   val origin = Vec2(World.PROVING_X, 0f)
-  // Session 45: Course 1's sign names the movement its 3-phase program is playing now.
+  // Session 45: Course 1's sign names the movement its 4-phase program is playing now.
   val movement = g.world.traps.firstOrNull { it.program != null && it.pattern == com.example.froddom.engine.TrapPattern.SEQUENCED_TRACK && g.world.zoneAt(it.center) == Zone.PROVING_GROUND }
     ?.movementAt(g.time)?.label ?: "Calm"
   for ((sign, at) in com.example.froddom.engine.ProvingGround.SIGNS) {

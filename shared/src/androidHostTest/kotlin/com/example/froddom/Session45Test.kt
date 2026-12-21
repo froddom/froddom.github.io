@@ -88,19 +88,6 @@ class Session45Test {
     }
   }
 
-  @Test fun theProgramPlaysAlternatingThenTwoOffOneOnThenTheCascade() {
-    val p = TrackProgram(18)
-    val order = mutableListOf<TrackPhase>()
-    var t = 0f
-    while (t < p.period) {
-      p.movementAt(t)?.let { if (order.lastOrNull() != it) order += it }
-      t += 0.05f
-    }
-    assertEquals(listOf(TrackPhase.ALTERNATING, TrackPhase.TWO_OFF_ONE_ON, TrackPhase.CASCADE), order)
-    // It repeats.
-    for (s in listOf(0.3f, 7.1f, 19.9f)) assertEquals(p.movementAt(s), p.movementAt(s + p.period))
-  }
-
   private fun harmful(p: TrackProgram, t: Float) = (0 until p.plates).filter { p.phase(it, t) == TrapPhase.ACTIVE }
 
   @Test fun phaseOneAlternatesTheBanksWithAFullSecondOfShelter() {
@@ -139,26 +126,7 @@ class Session45Test {
     assertEquals(listOf(0, 1, 2, 0, 1, 2), liveSets)
   }
 
-  @Test fun phaseThreeIsARollingWallWhereEachPlateRisesBeforeTheLastRetracts() {
-    val p = TrackProgram(18)
-    val span = p.span(TrackPhase.CASCADE)
-    var sawPair = false
-    var front = -1
-    var t = span.start + 0.005f
-    while (t < span.endInclusive) {
-      val live = harmful(p, t)
-      if (live.zipWithNext().any { (a, b) -> b == a + 1 }) sawPair = true
-      if (live.isNotEmpty()) {
-        assertTrue("the wall only rolls forward", live.max() >= front)
-        front = live.max()
-        assertTrue("a wall, not the whole track", live.size <= 2)
-      }
-      t += 0.01f
-    }
-    assertTrue("plate n + 1 rises before plate n retracts", sawPair)
-    assertEquals(17, front)
-    assertTrue(TrackProgram.CASCADE_STEP < TrackProgram.UP)
-  }
+  // Session 46: the program's order and its last movement (now Twin Waves) are checked in Session46Test.
 
   @Test fun theCausewayAndTrialWingsRunTheSequencedTrackToo() {
     assertTrue(world.trapsIn(Zone.ABBEY_CAUSEWAY).any { it.pattern == TrapPattern.SEQUENCED_TRACK })
@@ -168,11 +136,8 @@ class Session45Test {
 
   // ============================================================== 2. The 12 × 6 checkerboard halls on a 4.4 s cycle
 
-  @Test fun theCheckerboardHallsAreTwelveBySixOnAFourPointFourCycleWithAFullSecondShared() {
-    assertEquals(2.2f, Traps.CHECKER_SAFE, 0f)
-    assertEquals(1.0f, Traps.CHECKER_WARN, 0f)
-    assertEquals(1.2f, Traps.CHECKER_UP, 0f)
-    assertEquals(4.4f, Traps.CHECKER_CYCLE, 1e-5f)
+  @Test fun theCheckerboardHallsAreTwelveBySixWithTwoSharedWindowsACycle() {
+    // Session 46: the beat itself (now 3.8 s / 0.9 s) is pinned in Session46Test; the halls and the shared windows hold either way.
     val halls = world.trapsIn(Zone.PROVING_GROUND).filter { it.pattern == TrapPattern.CHECKERBOARD }.groupBy { it.box.left < World.PROVING_X + Traps.PG_HALL_B }
     assertEquals(2, halls.size)
     for ((_, plates) in halls) {
@@ -193,10 +158,9 @@ class Session45Test {
         t += 0.001f
       }
       assertEquals(2f * Traps.CHECKER_OVERLAP, shared, 0.02f)
-      assertEquals(1.0f, Traps.CHECKER_OVERLAP, 0f)
-      assertTrue("a full second at once", best >= 0.98f)
+      assertTrue("a full overlap at once", best >= Traps.CHECKER_OVERLAP - 0.02f)
     }
-    // Vane's Court plazas are checkerboards on the same 4.4 s beat.
+    // Vane's Court plazas are checkerboards on the same beat.
     assertTrue(world.trapsIn(Zone.INQUISITORS_COURT).filter { it.pattern == TrapPattern.CHECKERBOARD }.all { it.cycle == Traps.CHECKER_CYCLE })
   }
 
@@ -491,9 +455,10 @@ class Session45Test {
     assertEquals(25, EnemyType.KRAG.level)
   }
 
-  @Test fun versionIs045() {
+  @Test fun versionIs045OrLater() {
     val root = listOf(File("."), File("..")).first { File(it, "gradle.properties").exists() }
-    assertTrue(File(root, "gradle.properties").readText().contains("froddom.version=0.45"))
+    val v = Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt()
+    assertTrue(v >= 45)
     assertTrue(File(root, "CLAUDE.md").readText().contains("## Session 45"))
   }
 }
