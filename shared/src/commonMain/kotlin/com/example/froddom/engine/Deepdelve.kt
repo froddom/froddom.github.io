@@ -11,6 +11,13 @@ package com.example.froddom.engine
  *   ([ROAD]) from the tunnel mouth (west) to the Lamplighter Watchpost (east). Quest V's escort walks it.
  * - **The Crystal Galleries** ([GALLERY_W] × [GALLERY_H], x 0 = [World.GALLERY_X]): Lv 23–25. A great crystal hall where Krag, the
  *   Geode Colossus, waits, three side galleries each holding a Corrupted Blight-Geode ([GEODES]), and the deeper cavern gate east.
+ *
+ * Session 49 adds Act II's finale behind the deep gate, and a waystone at the mouth of every region:
+ * - **The Sunken Mycelium** ([MYCELIUM_W] × [MYCELIUM_H], x 0 = [World.MYCELIUM_X]): Lv 26–28. A drowned aqueduct: a cistern hall, three
+ *   narrow catwalks under a rolling wave of spikes ([CATWALKS]), each to a chamber where Crystal Salamanders guard a Sluice-Valve
+ *   ([VALVES]), and the sunken bridge ([BRIDGE]), solid water until all three valves are turned.
+ * - **The Hollow Throne** ([THRONE_W] × [THRONE_H], x 0 = [World.THRONE_X]): Lv 28–30. A checkerboard crystal antechamber ([CHECKER]) with a
+ *   Void-Root Tendril Totem beyond each of three of its sides ([TENDRILS]), then Matriarch Vespera's arena.
  */
 object Deepdelve {
   const val HOLD_W = 30f
@@ -19,6 +26,10 @@ object Deepdelve {
   const val WILDS_H = 40f
   const val GALLERY_W = 56f
   const val GALLERY_H = 46f
+  const val MYCELIUM_W = 60f
+  const val MYCELIUM_H = 60f
+  const val THRONE_W = 64f
+  const val THRONE_H = 44f
 
   // ---- Deepdelve Lantern-Hold (hold-local) ----
   val HOLD_ROOMS: List<IntArray> = listOf(
@@ -40,9 +51,27 @@ object Deepdelve {
   val HOLD_LANTERNS: List<Vec2> = listOf(Vec2(5f, 8f), Vec2(25f, 8f), Vec2(5f, 22.5f), Vec2(25f, 22.5f), Vec2(19.5f, 12.5f))
   /** Glowing mushroom clusters, crystal spires and mine-carts dressing the hall (solid, round). */
   val HOLD_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
-    Vec2(4f, 10.5f) to CavePropKind.MUSHROOMS, Vec2(26f, 21f) to CavePropKind.MUSHROOMS, Vec2(13.5f, 23.4f) to CavePropKind.MUSHROOMS,
-    Vec2(25.3f, 7.6f) to CavePropKind.CRYSTAL, Vec2(23.5f, 23.2f) to CavePropKind.MINE_CART, Vec2(6.5f, 7.2f) to CavePropKind.MINE_CART,
+    Vec2(4f, 10.5f) to CavePropKind.MUSHROOMS, Vec2(27f, 23f) to CavePropKind.MUSHROOMS, Vec2(14.5f, 24.8f) to CavePropKind.MUSHROOMS,
+    Vec2(25.3f, 7.8f) to CavePropKind.CRYSTAL, Vec2(21.5f, 24.7f) to CavePropKind.MINE_CART, Vec2(6.5f, 7.2f) to CavePropKind.MINE_CART,
+    // Session 49: more light along the walls, and the timber props that hold the roof up.
+    Vec2(20.2f, 7.2f) to CavePropKind.MUSHROOMS, Vec2(3.2f, 15.4f) to CavePropKind.CRYSTAL, Vec2(17.8f, 24.8f) to CavePropKind.CRYSTAL,
+    Vec2(2.6f, 13f) to CavePropKind.TIMBER, Vec2(27.4f, 10.6f) to CavePropKind.TIMBER, Vec2(9.4f, 6.9f) to CavePropKind.TIMBER,
+    Vec2(22.9f, 6.9f) to CavePropKind.TIMBER, Vec2(3f, 22.6f) to CavePropKind.TIMBER, Vec2(24.6f, 23.4f) to CavePropKind.TIMBER,
   )
+  /** Session 49: Forge-Badger Hollis's workshop about [HOLD_SMITH]: an open timber smithy with its tool racks, the anvil, the furnace, stores. */
+  val SMITH_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
+    Vec2(23.3f, 18.6f) to CavePropKind.SMITHY, Vec2(21.8f, 19.3f) to CavePropKind.ANVIL, Vec2(24.4f, 20.6f) to CavePropKind.FORGE,
+    Vec2(26f, 19f) to CavePropKind.CRATE, Vec2(22.6f, 21f) to CavePropKind.BARREL, Vec2(20.9f, 16.8f) to CavePropKind.TIMBER,
+    Vec2(25.8f, 16.8f) to CavePropKind.TIMBER,
+  )
+  /** Session 49: Trader Wick's market about [HOLD_TRADER]: his stall, crates, supply barrels, a loaded mine-cart and a lantern. */
+  val TRADER_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
+    Vec2(9.8f, 19.2f) to CavePropKind.STALL, Vec2(7.6f, 20.9f) to CavePropKind.CRATE, Vec2(7.2f, 21.9f) to CavePropKind.CRATE,
+    Vec2(12f, 19.6f) to CavePropKind.BARREL, Vec2(12.5f, 20.5f) to CavePropKind.BARREL, Vec2(9.4f, 23.2f) to CavePropKind.MINE_CART,
+    Vec2(12.3f, 22.4f) to CavePropKind.LANTERN,
+  )
+  /** Session 49: the Return Portal of a Town Portal cast anywhere in Act II, by the waystone. */
+  val HOLD_PORTAL = Vec2(18.4f, 10.4f)
 
   // ---- The Fungal Wilds (wilds-local) ----
   val WILDS_ROOMS: List<IntArray> = listOf(
@@ -58,6 +87,7 @@ object Deepdelve {
   )
   val WILDS_ARRIVAL = Vec2(4.6f, 20.5f)
   val WILDS_EXIT = Vec2(2.2f, 20.5f)
+  val WILDS_WAYSTONE = Vec2(4.8f, 16.9f)
   /** Where Pip waits for the hero at the start of the escort. */
   val PIP_START = Vec2(6.4f, 21.6f)
   /** The cavern road Pip walks, tunnel mouth to Watchpost (each leg stays on open floor). */
@@ -101,6 +131,7 @@ object Deepdelve {
   )
   val GALLERY_ARRIVAL = Vec2(4.6f, 23f)
   val GALLERY_EXIT = Vec2(2.2f, 23f)
+  val GALLERY_WAYSTONE = Vec2(4.8f, 19.9f)
   val KRAG_HOME = Vec2(27.5f, 23f)
   /** The three Corrupted Blight-Geodes, one in each side gallery. */
   val GEODES: List<Vec2> = listOf(Vec2(28f, 6.5f), Vec2(28f, 39.5f), Vec2(46.5f, 10f))
@@ -117,11 +148,93 @@ object Deepdelve {
     EnemyType.CAVE_NEWT to Vec2(18f, 16f), EnemyType.CAVE_NEWT to Vec2(18f, 30f), EnemyType.SPORE_BAT to Vec2(36f, 30.5f),
   )
 
+  // ---- Session 49: The Sunken Mycelium (mycelium-local) ----
+  val MYCELIUM_ROOMS: List<IntArray> = listOf(
+    intArrayOf(1, 25, 11, 35),   // the dry landing
+    intArrayOf(11, 28, 15, 32),  // passage
+    intArrayOf(15, 21, 35, 39),  // the cistern hall
+    intArrayOf(24, 11, 26, 21),  // the north catwalk
+    intArrayOf(18, 2, 32, 11),   // the north valve chamber
+    intArrayOf(24, 39, 26, 49),  // the south catwalk
+    intArrayOf(18, 49, 32, 58),  // the south valve chamber
+    intArrayOf(35, 23, 45, 25),  // the east catwalk
+    intArrayOf(45, 14, 57, 27),  // the east valve chamber
+    intArrayOf(35, 33, 47, 36),  // the sunken bridge ([BRIDGE])
+    intArrayOf(47, 30, 58, 40),  // the far landing, before the Hollow Throne
+  )
+  val MYCELIUM_ARRIVAL = Vec2(4.6f, 30f)
+  val MYCELIUM_EXIT = Vec2(2.2f, 30f)
+  val MYCELIUM_WAYSTONE = Vec2(5f, 26.9f)
+  /** The sunken bridge over the black-water canal: under water (solid) until every valve is turned. */
+  val BRIDGE = intArrayOf(35, 33, 47, 36)
+  val THRONE_GATE = Vec2(55.6f, 35f)
+  /** Where stepping back out of the Hollow Throne sets the hero down. */
+  val THRONE_RETURN = Vec2(52.6f, 35.4f)
+  /** The three Sluice-Valves: north, south and east. Each stills its own catwalk. */
+  val VALVES: List<Vec2> = listOf(Vec2(25f, 4.4f), Vec2(25f, 55.4f), Vec2(53.4f, 17.4f))
+  /** Each valve's catwalk as 2 × 2 plates, from the cistern hall outward. */
+  val CATWALKS: List<List<Area>> = listOf(
+    List(5) { Area(24f, 19f - 2f * it, 26f, 21f - 2f * it) },
+    List(5) { Area(24f, 39f + 2f * it, 26f, 41f + 2f * it) },
+    List(5) { Area(35f + 2f * it, 23f, 37f + 2f * it, 25f) },
+  )
+  /** A valve can't be turned while a Salamander stands this near it. */
+  const val VALVE_GUARD = 8f
+  val MYCELIUM_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
+    Vec2(9.4f, 26.4f) to CavePropKind.MUSHROOMS, Vec2(9.2f, 33.8f) to CavePropKind.MINE_CART, Vec2(16.6f, 22.8f) to CavePropKind.MUSHROOMS,
+    Vec2(16.6f, 37.6f) to CavePropKind.CRYSTAL, Vec2(33.4f, 37.8f) to CavePropKind.MUSHROOMS, Vec2(19.4f, 4f) to CavePropKind.CRYSTAL,
+    Vec2(30.6f, 4f) to CavePropKind.MUSHROOMS, Vec2(19.4f, 56.4f) to CavePropKind.MUSHROOMS, Vec2(30.6f, 56.4f) to CavePropKind.CRYSTAL,
+    Vec2(55.4f, 25.4f) to CavePropKind.MUSHROOMS, Vec2(46.6f, 16f) to CavePropKind.CRYSTAL, Vec2(56.4f, 31.6f) to CavePropKind.CRYSTAL,
+    Vec2(56.4f, 38.6f) to CavePropKind.CRYSTAL,
+  )
+  /** Two Salamanders abreast before every valve, two more in the hall, and the canal's newts and bats. */
+  val MYCELIUM_CAMPS: List<Pair<EnemyType, Vec2>> = listOf(
+    EnemyType.CRYSTAL_SALAMANDER to Vec2(23.9f, 7.4f), EnemyType.CRYSTAL_SALAMANDER to Vec2(26.1f, 7.4f),
+    EnemyType.CRYSTAL_SALAMANDER to Vec2(23.9f, 52.6f), EnemyType.CRYSTAL_SALAMANDER to Vec2(26.1f, 52.6f),
+    EnemyType.CRYSTAL_SALAMANDER to Vec2(51f, 19.4f), EnemyType.CRYSTAL_SALAMANDER to Vec2(51f, 21.6f), EnemyType.CRYSTAL_SALAMANDER to Vec2(53.4f, 21f),
+    EnemyType.CRYSTAL_SALAMANDER to Vec2(28.6f, 28.9f), EnemyType.CRYSTAL_SALAMANDER to Vec2(28.6f, 31.1f),
+    EnemyType.CAVE_NEWT to Vec2(20f, 24.6f), EnemyType.CAVE_NEWT to Vec2(20.4f, 35.6f), EnemyType.SPORE_BAT to Vec2(32f, 24f),
+    EnemyType.SPORE_BAT to Vec2(29f, 5.6f), EnemyType.SPORE_BAT to Vec2(29f, 54f), EnemyType.CAVE_NEWT to Vec2(51f, 33f),
+  )
+
+  // ---- Session 49: The Hollow Throne (throne-local) ----
+  val THRONE_ROOMS: List<IntArray> = listOf(
+    intArrayOf(1, 17, 10, 27),   // the threshold
+    intArrayOf(10, 20, 13, 24),  // passage
+    intArrayOf(13, 14, 27, 30),  // the checkerboard antechamber ([CHECKER])
+    intArrayOf(17, 8, 23, 14),   // the north alcove (a tendril)
+    intArrayOf(17, 30, 23, 36),  // the south alcove (a tendril)
+    intArrayOf(27, 14, 31, 30),  // the east strip (a tendril, and the way on)
+    intArrayOf(31, 20, 35, 24),  // the throne gate
+    intArrayOf(35, 8, 62, 36),   // Matriarch Vespera's arena
+  )
+  val THRONE_ARRIVAL = Vec2(4.6f, 22f)
+  val THRONE_EXIT = Vec2(2.2f, 22f)
+  val THRONE_WAYSTONE = Vec2(5.4f, 18.9f)
+  /** The antechamber floor: 7 rows deep by 8 across of 2 × 2 plates, wall to wall. */
+  val CHECKER = Area(13f, 14f, 27f, 30f)
+  val TENDRILS: List<Vec2> = listOf(Vec2(20f, 10.4f), Vec2(20f, 33.8f), Vec2(29.2f, 16.4f))
+  val VESPERA_HOME = Vec2(51f, 22f)
+  val THRONE_ARENA = Area(35f, 8f, 62f, 36f)
+  val THRONE_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
+    Vec2(8.6f, 18.6f) to CavePropKind.CRYSTAL, Vec2(8.6f, 25.4f) to CavePropKind.CRYSTAL, Vec2(29.4f, 28.4f) to CavePropKind.CRYSTAL,
+    Vec2(37f, 10f) to CavePropKind.CRYSTAL, Vec2(37f, 34f) to CavePropKind.MUSHROOMS, Vec2(60f, 10f) to CavePropKind.MUSHROOMS,
+    Vec2(60f, 34f) to CavePropKind.CRYSTAL, Vec2(59.8f, 22f) to CavePropKind.CRYSTAL,
+  )
+  /** How many Cave-Newts Vespera can have about her at once. */
+  const val VESPERA_NEWTS = 4
+
   /** Quest V: Pip's pace, how close the hero must be for him to walk on, his lantern's light, and his health. */
   const val PIP_SPEED = 2.5f
   const val PIP_FOLLOW = 5.0f
   const val LANTERN_RADIUS = 5.5f
-  const val PIP_HP = 1400f
+  /** Session 49: 1400 + 10%. */
+  const val PIP_HP = 1540f
+  /** Session 49: once a run, the first time Pip is driven below this share of his health, his lantern flares. */
+  const val FLARE_AT = 0.5f
+  const val FLARE_RADIUS = 5f
+  const val FLARE_KNOCKBACK = 2.6f
+  const val FLARE_STUN = 1.5f
   /** How long the hero can stand in the gloom before it smothers, then this share of an on-level hero's HP each second. */
   const val GLOOM_GRACE = 1.5f
   const val GLOOM_SHARE = 0.04f
@@ -134,7 +247,11 @@ object Deepdelve {
 }
 
 /** Session 45: the cavern props that dress the Act II areas (each one a solid round body drawn with its own sprite). */
-enum class CavePropKind(val radius: Float) { MUSHROOMS(0.7f), CRYSTAL(0.75f), MINE_CART(0.8f) }
+enum class CavePropKind(val radius: Float) {
+  MUSHROOMS(0.7f), CRYSTAL(0.75f), MINE_CART(0.8f),
+  // Session 49: the Hold's workshop and market.
+  SMITHY(1f), ANVIL(0.32f), FORGE(0.6f), STALL(0.95f), CRATE(0.42f), BARREL(0.38f), LANTERN(0.15f), TIMBER(0.3f),
+}
 
 /** Session 45: a cavern prop standing in an Act II area (world tiles). */
 data class CaveProp(val pos: Vec2, val kind: CavePropKind)

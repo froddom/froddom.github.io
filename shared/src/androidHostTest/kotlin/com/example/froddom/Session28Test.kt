@@ -6,6 +6,7 @@ import com.example.froddom.engine.Obstacle
 import com.example.froddom.engine.ObstacleKind
 import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.World
+import com.example.froddom.engine.Zone
 import com.example.froddom.ui.CreatureArt
 import com.example.froddom.ui.SpriteId
 import com.example.froddom.ui.SpriteManifest
@@ -67,7 +68,7 @@ class Session28Test {
 
   @Test fun theVillageIsBuiltRoundItsFolkWithTheStreetsClear() {
     val w = World()
-    fun one(k: ObstacleKind): Obstacle = w.fixedObstacles.single { it.kind == k }
+    fun one(k: ObstacleKind): Obstacle = w.fixedObstacles.single { it.kind == k && w.zoneAt(it.pos) == Zone.OAKHAVEN_WATCH } // Session 49: the Lantern-Hold has its own forge
     // The well stands on the plaza, beside the fire at its centre.
     assertTrue(w.well.dist(w.campfire) in 1.8f..3f)
     // Garrick's anvil is at his right hand, his furnace near, the smithy behind both.

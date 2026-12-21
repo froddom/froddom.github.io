@@ -1,6 +1,7 @@
 package com.example.froddom.engine
 
 import com.example.froddom.domain.ActPacing
+import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.RiftBiome
 import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.StoryAct
@@ -42,10 +43,16 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   DEEPDELVE_HOLD("Deepdelve Lantern-Hold", true, underground = true),
   FUNGAL_WILDS("The Fungal Wilds", false, underground = true, levels = ActPacing.ACT_V_LANTERN),
   CRYSTAL_GALLERIES("The Crystal Galleries", false, underground = true, levels = ActPacing.ACT_V_GALLERIES),
+  /** Session 49: Act II's finale. */
+  SUNKEN_MYCELIUM("The Sunken Mycelium", false, underground = true, levels = ActPacing.ACT_V_MYCELIUM),
+  HOLLOW_THRONE("The Hollow Throne", false, underground = true, levels = ActPacing.ACT_V_THRONE),
   ;
 
   /** Session 45: one of Act II's cavern areas (the Hold or its regions). */
-  val isDeep: Boolean get() = this == DEEPDELVE_HOLD || this == FUNGAL_WILDS || this == CRYSTAL_GALLERIES
+  val isDeep: Boolean get() = this == DEEPDELVE_HOLD || this == FUNGAL_WILDS || this == CRYSTAL_GALLERIES || this == SUNKEN_MYCELIUM || this == HOLLOW_THRONE
+
+  /** Session 49: the Act whose tab the Quests view and the Waystone menu open on for a hero standing here. */
+  val actTab: ActTab get() = if (isDeep) ActTab.ACT_II else ActTab.ACT_I
 
   /** Session 39: one of the four side cellars. */
   val isCellar: Boolean get() = name.endsWith("_CELLAR")
@@ -135,6 +142,8 @@ enum class ObstacleKind {
   SMITHY, ANVIL,
   // Session 45: the Act II caverns' glowing mushroom clusters, crystal spires and abandoned mine-carts.
   CAVE_MUSHROOMS, CAVE_CRYSTAL, MINE_CART,
+  // Session 49: the Lantern-Hold's stores and roof timbers (solid dressing, not breakable).
+  STORE_CRATE, STORE_BARREL, TIMBER_POST,
 }
 
 /** A round blocker (tree trunk, rock, cottage...). */
@@ -221,6 +230,13 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   WATCHPOST("Lamplighter Watchpost", "Look", 0.55f),
   /** The deeper cavern gate behind Krag (open once he falls). */
   DEEP_GATE("Deep Cavern Gate", "Enter", 0.6f),
+  // ---- Session 49: Act II's finale ----
+  /** Quest VII's three Sluice-Valves ([Npc.id] 0–2). */
+  SLUICE_VALVE("Ancient Sluice-Valve", "Turn", 0.8f),
+  MYCELIUM_EXIT("Gate to the Crystal Galleries", "Return", 0.5f),
+  /** Across the sunken bridge. */
+  THRONE_GATE("The Hollow Throne", "Enter", 0.6f),
+  THRONE_EXIT("Gate to the Sunken Mycelium", "Return", 0.5f),
 }
 
 /**
@@ -250,7 +266,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * [redress] on every zone reset. Oakhaven, the Boss Lairs and the Abbey Causeway are hand-made.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
-  val width = GALLERY_X + Deepdelve.GALLERY_W + 2f
+  val width = THRONE_X + Deepdelve.THRONE_W + 2f
   /** Session 29: 144 tiles, for the big regions (the lairs, the Causeway and the Rift box stay within the top [CLASSIC_H]). */
   val height = WORLD_H
 
@@ -361,6 +377,27 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val holdBox = Area(DEEP_X, 0f, DEEP_X + Deepdelve.HOLD_W, Deepdelve.HOLD_H)
   val wildsBox = Area(WILDS_X, 0f, WILDS_X + Deepdelve.WILDS_W, Deepdelve.WILDS_H)
   val galleryBox = Area(GALLERY_X, 0f, GALLERY_X + Deepdelve.GALLERY_W, Deepdelve.GALLERY_H)
+  val myceliumBox = Area(MYCELIUM_X, 0f, MYCELIUM_X + Deepdelve.MYCELIUM_W, Deepdelve.MYCELIUM_H)
+  val throneBox = Area(THRONE_X, 0f, THRONE_X + Deepdelve.THRONE_W, Deepdelve.THRONE_H)
+  fun mycelium(v: Vec2) = Vec2(MYCELIUM_X + v.x, v.y)
+  fun throne(v: Vec2) = Vec2(THRONE_X + v.x, v.y)
+  /** Session 49: back out of the Sunken Mycelium (by the deep gate) and of the Hollow Throne (across the bridge). */
+  val galleryReturn get() = gallery(Deepdelve.DEEP_GATE + Vec2(-3f, 0.6f))
+  val throneReturn get() = mycelium(Deepdelve.THRONE_RETURN)
+  val myceliumArrival get() = mycelium(Deepdelve.MYCELIUM_ARRIVAL)
+  val throneArrival get() = throne(Deepdelve.THRONE_ARRIVAL)
+  /** Session 49: which Sluice-Valves are turned (a bit each; the engine keeps it with the hero's [com.example.froddom.domain.Act2State]). */
+  var valveMask = 0
+    private set
+  val canalDrained: Boolean get() = valveMask == (1 shl Deepdelve.VALVES.size) - 1
+  /** A turned valve stills its catwalk's spikes; the last drains the canal and brings the sunken bridge up out of the water. */
+  fun setValves(mask: Int) {
+    if (mask == valveMask) return
+    valveMask = mask
+    trapCache = null
+  }
+  /** Is tile ([ix], [iy]) part of the sunken bridge? */
+  fun isBridgeTile(ix: Int, iy: Int): Boolean = Deepdelve.BRIDGE.let { r -> ix - MYCELIUM_X.toInt() in r[0] until r[2] && iy in r[1] until r[3] }
   fun hold(v: Vec2) = Vec2(DEEP_X + v.x, v.y)
   fun wilds(v: Vec2) = Vec2(WILDS_X + v.x, v.y)
   fun gallery(v: Vec2) = Vec2(GALLERY_X + v.x, v.y)
@@ -416,10 +453,20 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** The fixed gauntlets: the Abbey Causeway's east bridge and the Inquisitor's Court antechamber. Never any in a Rift. */
   private val fixedTraps: List<FloorTrap> by lazy {
     Traps.causewayGauntlet(CAUSEWAY_X, ActPacing.CAUSEWAY.last) + Traps.courtGauntlet(COURT_X, ActPacing.bossLevel(StoryAct.IV)) +
-      Traps.provingGround(PROVING_X, ProvingGround.LEVEL)
+      Traps.provingGround(PROVING_X, ProvingGround.LEVEL) + Deepdelve.CHECKER.let { c ->
+        // Session 49: the Hollow Throne's antechamber, plates from wall to wall.
+        Traps.checkerboard(
+          THRONE_X + c.left, c.top, ((c.bottom - c.top) / Traps.PLATE).toInt(), ((c.right - c.left) / Traps.PLATE).toInt(), Traps.PLATE,
+          ActPacing.ACT_V_THRONE.first, Traps.Heading.EAST,
+        )
+      }
+  }
+  /** Session 49: the Sunken Mycelium's three catwalks, by valve. */
+  private val catwalks: List<List<FloorTrap>> by lazy {
+    Deepdelve.CATWALKS.map { plates -> Traps.rollingWave(plates.map { Area(MYCELIUM_X + it.left, it.top, MYCELIUM_X + it.right, it.bottom) }, ActPacing.ACT_V_MYCELIUM.first) }
   }
   private fun buildTraps(): List<FloorTrap> =
-    fixedTraps + cellars.filter { trials[it.index] }.flatMap { Traps.cellarGauntlet(it, it.zone.levels.last) }
+    fixedTraps + catwalks.filterIndexed { i, _ -> valveMask and (1 shl i) == 0 }.flatten() + cellars.filter { trials[it.index] }.flatMap { Traps.cellarGauntlet(it, it.zone.levels.last) }
   private var trapCache: List<FloorTrap>? = null
   /** Session 41: traps laid by hand (tests only: the fire jets no longer appear in any layout). */
   private val extraTraps = ArrayList<FloorTrap>()
@@ -490,13 +537,20 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun setHeroPortal(field: Vec2?, returnTo: Vec2?) {
     if (field == fieldPortal && returnTo == returnPortalTo) return
     val moved = field != fieldPortal || (returnTo == null) != (returnPortalTo == null)
+    val deep = heroPortalDeep
     fieldPortal = field
     returnPortalTo = returnTo
-    if (moved) rebuildNpcs()
+    if (moved || deep != heroPortalDeep) rebuildNpcs()
   }
 
+  /** Session 49: does the hero's portal belong to Act II (it was cast in its caverns, so its other end stands in the Lantern-Hold)? */
+  val heroPortalDeep: Boolean get() = returnPortalTo?.let { zoneAt(it).isDeep } == true
+  /** Session 49: the hub end of the hero's portal, and where stepping home through it sets them down. */
+  val hubPortalSpot: Vec2 get() = if (heroPortalDeep) hold(Deepdelve.HOLD_PORTAL) else returnPortalSpot
+  val hubPortalArrival: Vec2 get() = if (heroPortalDeep) hold(Deepdelve.HOLD_PORTAL) + Vec2(0f, 1.2f) else returnPortalArrival
+
   private fun heroPortalNpcs(): List<Npc> =
-    listOfNotNull(fieldPortal?.let { Npc(NpcKind.FIELD_PORTAL, it) }, returnPortalTo?.let { Npc(NpcKind.RETURN_PORTAL, returnPortalSpot) })
+    listOfNotNull(fieldPortal?.let { Npc(NpcKind.FIELD_PORTAL, it) }, returnPortalTo?.let { Npc(NpcKind.RETURN_PORTAL, hubPortalSpot) })
 
   /** Fixed NPCs, the dressing's chests and shrines, open Town Portals and the Rift's portals. */
   private fun rebuildNpcs() {
@@ -548,6 +602,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Waystone.BRIAR_CROSSING to wayStop(briarMap),
     Waystone.ABBEY_CAUSEWAY to Vec2(CAUSEWAY_X + 6.5f, 15.6f),
     Waystone.DEEPDELVE to Vec2(DEEP_X, 0f) + Deepdelve.HOLD_WAYSTONE,
+    Waystone.FUNGAL_WILDS to Vec2(WILDS_X, 0f) + Deepdelve.WILDS_WAYSTONE,
+    Waystone.CRYSTAL_GALLERIES to Vec2(GALLERY_X, 0f) + Deepdelve.GALLERY_WAYSTONE,
+    Waystone.SUNKEN_MYCELIUM to Vec2(MYCELIUM_X, 0f) + Deepdelve.MYCELIUM_WAYSTONE,
+    Waystone.HOLLOW_THRONE to Vec2(THRONE_X, 0f) + Deepdelve.THRONE_WAYSTONE,
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
@@ -585,7 +643,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.GALLERY_EXIT, gallery(Deepdelve.GALLERY_EXIT)),
     Npc(NpcKind.WATCHPOST, wilds(Deepdelve.WATCHPOST)),
     Npc(NpcKind.DEEP_GATE, gallery(Deepdelve.DEEP_GATE)),
-  ) + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
+    // Session 49: the finale.
+    Npc(NpcKind.MYCELIUM_EXIT, mycelium(Deepdelve.MYCELIUM_EXIT)),
+    Npc(NpcKind.THRONE_GATE, mycelium(Deepdelve.THRONE_GATE)),
+    Npc(NpcKind.THRONE_EXIT, throne(Deepdelve.THRONE_EXIT)),
+  ) + Deepdelve.VALVES.mapIndexed { i, v -> Npc(NpcKind.SLUICE_VALVE, mycelium(v), i) } + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +
     cellars.map { Npc(NpcKind.CELLAR_DOOR, cellarDoor(it), it.index) } + cellars.map { Npc(NpcKind.CELLAR_EXIT, it.exit, it.index) } + events
@@ -719,7 +781,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private val dungeonFloor: Array<BooleanArray> = Array((width - BRIAR_WIDTH).toInt()) { BooleanArray(height.toInt()) }.also { floor ->
     val rooms = listOf(abbeyMap, foundryMap, highroadMap).flatMap { it.rooms } + lairLayouts.values.flatMap { l -> offset(l.rooms, l.originX) } +
       causewayFloor + cellars.flatMap { it.rooms } + offset(ProvingGround.ROOMS, PROVING_X) +
-      offset(Deepdelve.HOLD_ROOMS, DEEP_X) + offset(Deepdelve.WILDS_ROOMS, WILDS_X) + offset(Deepdelve.GALLERY_ROOMS, GALLERY_X)
+      offset(Deepdelve.HOLD_ROOMS, DEEP_X) + offset(Deepdelve.WILDS_ROOMS, WILDS_X) + offset(Deepdelve.GALLERY_ROOMS, GALLERY_X) +
+      offset(Deepdelve.MYCELIUM_ROOMS, MYCELIUM_X) + offset(Deepdelve.THRONE_ROOMS, THRONE_X)
     for (r in rooms) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = true
   }
 
@@ -778,7 +841,13 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
         // Session 42: none on a cellar's gauntlet wings, where a Trial lays its grates.
         val feet = brazierFeet(p)
         val onWing = cellars.any { c -> listOf(c.wing1, c.corner, c.wing2).any { w -> feet.x > w.left - 0.3f && feet.x < w.right + 0.3f && feet.y > w.top - 0.3f && feet.y < w.bottom + 0.3f } }
-        if (zoneAt(p).underground && !onWing && fixedNpcs.none { it.pos.dist(p) < 1.9f }) add(p)
+        // Session 49: nor on the Hollow Throne's checkerboard, which runs wall to wall.
+        val onChecker = Deepdelve.CHECKER.let { c -> feet.x - THRONE_X in c.left..c.right && feet.y in c.top..c.bottom }
+        // Nor on the Mycelium's sunken bridge or its trapped catwalks.
+        val overWater = zoneAt(p) == Zone.SUNKEN_MYCELIUM && (isBridgeTile(feet.x.toInt(), feet.y.toInt()) || Deepdelve.CATWALKS.flatten().any { c ->
+          feet.x - MYCELIUM_X in c.left - 0.3f..c.right + 0.3f && feet.y in c.top - 0.3f..c.bottom + 0.3f
+        })
+        if (zoneAt(p).underground && !onWing && !onChecker && !overWater && fixedNpcs.none { it.pos.dist(p) < 1.9f }) add(p)
       }
     }
   }
@@ -806,10 +875,20 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       CavePropKind.MUSHROOMS -> ObstacleKind.CAVE_MUSHROOMS
       CavePropKind.CRYSTAL -> ObstacleKind.CAVE_CRYSTAL
       CavePropKind.MINE_CART -> ObstacleKind.MINE_CART
+      CavePropKind.SMITHY -> ObstacleKind.SMITHY
+      CavePropKind.ANVIL -> ObstacleKind.ANVIL
+      CavePropKind.FORGE -> ObstacleKind.FORGE
+      CavePropKind.STALL -> ObstacleKind.STALL
+      CavePropKind.CRATE -> ObstacleKind.STORE_CRATE
+      CavePropKind.BARREL -> ObstacleKind.STORE_BARREL
+      CavePropKind.LANTERN -> ObstacleKind.LANTERN
+      CavePropKind.TIMBER -> ObstacleKind.TIMBER_POST
     }
-    return Deepdelve.HOLD_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(DEEP_X, 0f) + p, k.radius, kind(k), i) } +
+    return (Deepdelve.HOLD_PROPS + Deepdelve.SMITH_PROPS + Deepdelve.TRADER_PROPS).mapIndexed { i, (p, k) -> Obstacle(Vec2(DEEP_X, 0f) + p, k.radius, kind(k), i) } +
       Deepdelve.WILDS_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(WILDS_X, 0f) + p, k.radius, kind(k), i) } +
-      Deepdelve.GALLERY_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(GALLERY_X, 0f) + p, k.radius, kind(k), i) }
+      Deepdelve.GALLERY_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(GALLERY_X, 0f) + p, k.radius, kind(k), i) } +
+      Deepdelve.MYCELIUM_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(MYCELIUM_X, 0f) + p, k.radius, kind(k), i) } +
+      Deepdelve.THRONE_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(THRONE_X, 0f) + p, k.radius, kind(k), i) }
   }
 
   /**
@@ -1119,6 +1198,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= THRONE_X -> Zone.HOLLOW_THRONE
+    p.x >= MYCELIUM_X -> Zone.SUNKEN_MYCELIUM
     p.x >= GALLERY_X -> Zone.CRYSTAL_GALLERIES
     p.x >= WILDS_X -> Zone.FUNGAL_WILDS
     p.x >= DEEP_X -> Zone.DEEPDELVE_HOLD
@@ -1148,6 +1229,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= THRONE_X -> throneBox
+    p.x >= MYCELIUM_X -> myceliumBox
     p.x >= GALLERY_X -> galleryBox
     p.x >= WILDS_X -> wildsBox
     p.x >= DEEP_X -> holdBox
@@ -1185,6 +1268,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     if (iy < 0 || iy >= height.toInt() || ix < 0 || ix >= width.toInt()) return true
     if (ix < BRIAR_WIDTH.toInt()) return thicket[ix][iy]
     if (sealed.isNotEmpty() && sealed.any { lair(it).isGateTile(ix, iy) }) return true
+    if (ix >= MYCELIUM_X.toInt() && !canalDrained && isBridgeTile(ix, iy)) return true // Session 49: the bridge is under water
     return !dungeonFloor[ix - BRIAR_WIDTH.toInt()][iy]
   }
 
@@ -1801,6 +1885,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val DEEP_X = PROVING_X + ProvingGround.W + 4f
     const val WILDS_X = DEEP_X + Deepdelve.HOLD_W + 4f
     const val GALLERY_X = WILDS_X + Deepdelve.WILDS_W + 4f
+    /** Session 49: Act II's finale, east of them: the Sunken Mycelium and the Hollow Throne. */
+    const val MYCELIUM_X = GALLERY_X + Deepdelve.GALLERY_W + 4f
+    const val THRONE_X = MYCELIUM_X + Deepdelve.MYCELIUM_W + 4f
     /** Session 29: world height (was 80). The lairs, the Causeway and the Rifts keep to the top [CLASSIC_H] rows. */
     const val WORLD_H = 144f
     const val CLASSIC_H = 80f

@@ -66,6 +66,10 @@ object CombatEngine {
     AttackKind.SLAG_BARRAGE -> 0.70f
     AttackKind.RADIANT_NOVA -> 0.72f
     AttackKind.JUDGEMENT -> 0.80f
+    // Session 49: Matriarch Vespera's, a little lighter because they come thicker.
+    AttackKind.VENOM_LANCE -> 0.60f
+    AttackKind.SPORE_NOVA -> 0.62f
+    AttackKind.SERPENT_LUNGE -> 0.45f
     else -> null
   }
 

@@ -260,7 +260,7 @@ fun elderDialogue(hero: HeroState): String {
     hero.abbeyQuest.stage != QuestStage.COMPLETE -> hero.abbeyQuest.elderDialogue(name)
     hero.foundryQuest.stage != QuestStage.COMPLETE -> RegionQuest.FOUNDRY.dialogue(hero.foundryQuest, name)
     hero.highroadQuest.stage != QuestStage.COMPLETE -> RegionQuest.HIGHROAD.dialogue(hero.highroadQuest, name)
-    else -> Chronicle.epilogueDialogue(hero)
+    else -> ElderStep.next(hero)?.let { ElderStep.dialogue(it, name) } ?: Chronicle.epilogueDialogue(hero)
   }
 }
 

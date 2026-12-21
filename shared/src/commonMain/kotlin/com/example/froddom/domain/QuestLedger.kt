@@ -148,6 +148,8 @@ object QuestBadges {
     if (hero.causewayOffered && (cw != QuestStage.NOT_STARTED || hero.abbeyQuest.stage == QuestStage.NOT_STARTED)) out += cw
     if (hero.quest.stage == QuestStage.COMPLETE) out += hero.abbeyQuest.stage
     for (q in RegionQuest.entries) if (hero.regionQuestOffered(q)) out += hero.regionQuest(q).stage
+    // Session 49: his two-step talk after the Crown is reforged (the Rifts, then the way to Act II).
+    if (ElderStep.next(hero) != null) out += QuestStage.NOT_STARTED
     // Session 13: the Shattered Crown Rifts replace new hunts, so only an old save's running hunt still counts.
     hero.story.hunt?.let { out += if (it.complete) QuestStage.READY_TO_TURN_IN else QuestStage.ACTIVE }
     return out

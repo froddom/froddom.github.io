@@ -109,7 +109,9 @@ class Session43Test {
       }
     }
     assertEquals(2f, Traps.PLATE, 0f)
-    assertTrue("no rippling waves any more", TrapPattern.entries.map { it.name }.none { "WAVE" in it })
+    // Session 49: one rolling wave came back, on the Sunken Mycelium's catwalks only.
+    val waves = World(7).let { w -> Zone.entries.filter { z -> w.trapsIn(z).any { it.pattern == TrapPattern.ROLLING_WAVE } } }
+    assertEquals(listOf(Zone.SUNKEN_MYCELIUM), waves)
   }
 
   @Test fun theCleaverTelegraphsForOnePointTwoAndSlamsForPointSeven() {
@@ -133,11 +135,11 @@ class Session43Test {
 
   // ============================================================== 3. The TESTING43 Paladin and the Proving Ground
 
-  @Test fun theTesting43CatStartsAtLevel22WithMovementGearAndTheProvingGround() {
+  @Test fun theTesting43CatStartsAtItsPresetLevelWithMovementGearAndTheProvingGround() {
     for (name in listOf("TESTING43", "testing43", "  Testing43 ")) {
       val h = DevPreset.newHero(HeroProfile.create(name, HeroClass.PALADIN))
       assertTrue("$name is the tester", h.provingGround)
-      assertEquals(22, h.level)
+      assertEquals(DevPreset.LEVEL, h.level)
       val boots = h.equipment[Slot.BOOTS]!!
       val chest = h.equipment[Slot.CHEST]!!
       assertEquals(DevPreset.BOOTS, boots.name)

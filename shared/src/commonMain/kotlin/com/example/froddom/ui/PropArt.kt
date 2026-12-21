@@ -196,7 +196,7 @@ internal fun DrawScope.drawExitStairs(c: Offset, u: Float, time: Float, mirror: 
   drawGlow(c + Offset(u * 0.46f * side, -u * 1.02f), u * 0.6f, Color(0xFFFFC25E), f)
 }
 
-/** The gabled crypt doorway: a violet gloom inside while [open], blighted thorns across it while not. */
+/** The gabled crypt doorway: a violet gloom inside while [open], the chained portcullis across it while not. */
 internal fun DrawScope.drawCryptEntrance(c: Offset, u: Float, time: Float, open: Boolean) {
   shadow(c, u * 1.9f, u * 0.7f)
   drawSprite(SpriteId.CRYPT_ENTRANCE, Still, c, u)
@@ -205,15 +205,14 @@ internal fun DrawScope.drawCryptEntrance(c: Offset, u: Float, time: Float, open:
     drawGlow(door + Offset(u * 0.12f, 0f), u * 0.75f, Color(0xFF9B5ACF), 0.32f + 0.1f * sin(time * 2.5f))
     return
   }
-  for (i in 0 until 4) {
-    val y = door.y - u * 0.5f + i * u * 0.34f
-    val lean = u * 0.14f * (if (i % 2 == 0) 1 else -1)
-    val from = Offset(door.x - u * 0.5f, y + lean)
-    val to = Offset(door.x + u * 0.5f, y - lean)
-    drawLine(Palette.Ink, from, to, u * 0.17f, StrokeCap.Round)
-    drawLine(Color(0xFF5A345A), from, to, u * 0.11f, StrokeCap.Round)
-    for (k in 0..2) drawThornSpike(from + (to - from) * (0.2f + 0.3f * k), u * 0.24f, -PI.toFloat() / 2f + (k - 1) * 0.5f, Color(0xFF6A3A6A))
-  }
+  // Session 49: the chained oak-and-iron portcullis stands across the doorway (it was a zigzag of code-drawn thorns).
+  drawSealedGate(c + Offset(-u * 0.12f, -u * 0.36f), u)
+}
+
+/** The hand-inked chained portcullis, its feet at [c]: across every sealed archway and sealed arena gate. */
+internal fun DrawScope.drawSealedGate(c: Offset, u: Float, sizeMul: Float = 1f) {
+  drawGlowOval(c, u * 0.75f * sizeMul, u * 0.2f * sizeMul, Color(0xFF120C08), 0.7f)
+  drawSprite(SpriteId.SEALED_GATE, Still, c, u, sizeMul)
 }
 
 /** The Coppermill sluice-gate: chained and padlocked, or raised over its stair. */

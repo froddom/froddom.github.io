@@ -185,9 +185,10 @@ private fun DrawScope.drawLandmark(g: GameEngine, n: Npc, p: Offset, r: Float) {
     NpcKind.LAIR_PORTAL -> drawDoorMark(p, r * 1.3f, GateRed)
     NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> if (g.eventOf(n)?.stage != EventStage.LOOTED) drawEventMark(p, r)
     NpcKind.CRYPT_ENTRANCE, NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_GATE, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_GATE, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT,
-    NpcKind.ABBEY_POSTERN, NpcKind.CELLAR_EXIT, NpcKind.LAIR_EXIT, NpcKind.RIFT_EXIT, NpcKind.TOWN_PORTAL,
+    NpcKind.ABBEY_POSTERN, NpcKind.CELLAR_EXIT, NpcKind.LAIR_EXIT, NpcKind.RIFT_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_GATE, NpcKind.THRONE_EXIT, NpcKind.TOWN_PORTAL,
     -> drawDoorMark(p, r * 0.9f, Color(0xFFF3E3BC))
     NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> drawDoorMark(p, r, Color(0xFF6FB8FF))
+    NpcKind.SLUICE_VALVE -> drawDot(p, r * 0.7f, if (g.hero.act2.valveTurned(n.id)) Color(0xFF8FE8E0) else Color(0xFFFFC25E))
     NpcKind.CAMPFIRE -> drawDot(p, r * 0.6f, Color(0xFFFF9A3A))
     else -> Unit
   }

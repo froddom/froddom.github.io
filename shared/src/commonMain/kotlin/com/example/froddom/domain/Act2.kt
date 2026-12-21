@@ -9,8 +9,18 @@ package com.example.froddom.domain
  * - **Quest VI, The Crystal Galleries** (sabotage and a mini-boss, Lv 23–25): shatter the three Corrupted Blight-Geodes that ward
  *   **Krag, the Geode Colossus**, then slay him to open the deeper cavern gate.
  *
- * Saved as `act2=<descentOpen>,<introSeen>,<lantern stage>,<ambushes>,<galleries stage>,<geodes>,<kragSlain>` (additive: an older save
- * reads the defaults, and so does a corrupt line).
+ * Session 49 finishes the Act, with Pip still the quest giver:
+ *
+ * - **Quest VII, The Sunken Mycelium** (Lv 26–28), past the deep gate: turn three Sluice-Valves to drain the black-water canal, which
+ *   lowers the sunken bridge to the Hollow Throne.
+ * - **Quest VIII, The Hollow Throne** (Lv 28–30): sever three Void-Root Tendril Totems to break Matriarch Vespera's ward, then slay her.
+ *   Her fall raises the item-level ceiling to 30 and opens Rift Tiers 5–8 ([Rifts]).
+ *
+ * Quest V is one unbroken run since Session 49: [ambushes] counts this run's and falls back to 0 when it fails.
+ *
+ * Saved as `act2=<descentOpen>,<introSeen>,<lantern stage>,<ambushes>,<galleries stage>,<geodes>,<kragSlain>,<mycelium stage>,<valve
+ * mask>,<throne stage>,<tendrils>,<vesperaSlain>,<riftTalkHeard>,<actChoiceMade>` (additive: an older, shorter line reads the defaults for
+ * what it lacks, and a corrupt one for everything).
  */
 data class Act2State(
   /** The Deepdelve Descent Stair in Vane's Court is open (Vane slain, or the Court entered at Lv 21+ or as TESTING43). */
@@ -24,7 +34,21 @@ data class Act2State(
   /** Quest VI: Blight-Geodes shattered (0..3) and Krag slain. */
   val geodes: Int = 0,
   val kragSlain: Boolean = false,
+  /** Session 49, Quest VII: which Sluice-Valves have been turned (a bit each). */
+  val mycelium: QuestStage = QuestStage.NOT_STARTED,
+  val valveMask: Int = 0,
+  /** Session 49, Quest VIII: Tendril Totems severed (0..3) and Matriarch Vespera slain. */
+  val throne: QuestStage = QuestStage.NOT_STARTED,
+  val tendrils: Int = 0,
+  val vesperaSlain: Boolean = false,
+  /** Session 49: the Elder's two steps after the Crown is reforged ([ElderStep]). */
+  val riftTalkHeard: Boolean = false,
+  val actChoiceMade: Boolean = false,
 ) {
+  val valves: Int get() = (0 until VALVES).count { valveTurned(it) }
+  fun valveTurned(i: Int): Boolean = valveMask and (1 shl i) != 0
+  /** All three valves turned: the canal is drained and the sunken bridge to the Hollow Throne is down. */
+  val canalDrained: Boolean get() = valves >= VALVES
   /** The deeper cavern gate in the Crystal Galleries stands open once Krag has fallen. */
   val deepGateOpen: Boolean get() = kragSlain
   /** The Crystal Galleries' tunnel opens once Pip is home safe (Quest V turned in, or ready to be). */
@@ -46,10 +70,31 @@ data class Act2State(
   /** Krag falls (always recorded, so the deeper gate opens even if he is slain before the quest is taken). */
   fun kragFell(): Act2State = copy(kragSlain = true).settle()
   fun turnInGalleries(): Act2State = if (galleries == QuestStage.READY_TO_TURN_IN) copy(galleries = QuestStage.COMPLETE) else this
-  private fun settle(): Act2State =
-    if (galleries == QuestStage.ACTIVE && kragSlain && geodes >= GEODES) copy(galleries = QuestStage.READY_TO_TURN_IN) else this
+  private fun settle(): Act2State = copy(
+    galleries = if (galleries == QuestStage.ACTIVE && kragSlain && geodes >= GEODES) QuestStage.READY_TO_TURN_IN else galleries,
+    mycelium = if (mycelium == QuestStage.ACTIVE && canalDrained) QuestStage.READY_TO_TURN_IN else mycelium,
+    throne = if (throne == QuestStage.ACTIVE && vesperaSlain) QuestStage.READY_TO_TURN_IN else throne,
+  )
+  /** Session 49: Quest V failed (Pip fell, or the hero left him): the next run starts over with every ambush ahead. */
+  fun escortFailed(): Act2State = if (lantern == QuestStage.ACTIVE) copy(ambushes = 0) else this
 
-  fun encode(): String = "$descentOpen,$introSeen,${lantern.name},$ambushes,${galleries.name},$geodes,$kragSlain"
+  // ---- Quest VII ----
+  fun acceptMycelium(): Act2State =
+    if (galleries == QuestStage.COMPLETE && mycelium == QuestStage.NOT_STARTED) copy(mycelium = QuestStage.ACTIVE).settle() else this
+  /** Valve [i] turned (kept even before the quest is taken, like Krag's fall). */
+  fun turnValve(i: Int): Act2State = if (i !in 0 until VALVES) this else copy(valveMask = valveMask or (1 shl i)).settle()
+  fun turnInMycelium(): Act2State = if (mycelium == QuestStage.READY_TO_TURN_IN) copy(mycelium = QuestStage.COMPLETE) else this
+
+  // ---- Quest VIII ----
+  fun acceptThrone(): Act2State =
+    if (mycelium == QuestStage.COMPLETE && throne == QuestStage.NOT_STARTED) copy(throne = QuestStage.ACTIVE).settle() else this
+  /** [n] totems are down in this visit. */
+  fun tendrilsSevered(n: Int): Act2State = copy(tendrils = maxOf(tendrils, n.coerceIn(0, TENDRILS)))
+  fun vesperaFell(): Act2State = copy(vesperaSlain = true, tendrils = TENDRILS).settle()
+  fun turnInThrone(): Act2State = if (throne == QuestStage.READY_TO_TURN_IN) copy(throne = QuestStage.COMPLETE) else this
+
+  fun encode(): String = "$descentOpen,$introSeen,${lantern.name},$ambushes,${galleries.name},$geodes,$kragSlain," +
+    "${mycelium.name},$valveMask,${throne.name},$tendrils,$vesperaSlain,$riftTalkHeard,$actChoiceMade"
 
   /** What Pip says, by where the two quests stand. */
   fun pipDialogue(heroName: String): String = when {
@@ -57,7 +102,7 @@ data class Act2State(
     lantern == QuestStage.NOT_STARTED ->
       "A surface-walker, here in the Lantern-Hold! I'm Pip, $heroName, the Hold's last Lamplighter. Vane's blight crept down the roots and " +
         "snuffed every lamp on the Fungal Wilds road. Walk me out to the Lamplighter Watchpost so I can relight the beacon? Stay inside my " +
-        "lantern's light, mind: the gloom out there smothers. And the newts and spore-bats will come for us. (Lv ${ActPacing.ACT_V_LANTERN.first}–${ActPacing.ACT_V_LANTERN.last})"
+        "lantern's light, mind: the gloom out there smothers. And the newts and spore-bats will come for us, three times over, with no place to stop between. (Lv ${ActPacing.ACT_V_LANTERN.first}–${ActPacing.ACT_V_LANTERN.last})"
     lantern == QuestStage.ACTIVE ->
       "I'll wait for you at the mouth of the Fungal Wilds. Keep close: my lantern is all that holds the gloom back. ($ambushes of $AMBUSHES ambushes beaten off)"
     lantern == QuestStage.READY_TO_TURN_IN -> "The Watchpost beacon burns again! I scurried home through the mole-runs. Here, $heroName, you've earned this."
@@ -69,12 +114,37 @@ data class Act2State(
       "$geodes of $GEODES Blight-Geodes shattered" + (if (geodes >= GEODES) ". Krag's ward is down: finish him!" else ". Krag's crystal ward holds while any of them stands.") +
         (if (kragSlain) " (Krag has fallen.)" else "")
     galleries == QuestStage.READY_TO_TURN_IN -> "Krag is rubble and the deep gate stands open! The Glow-Root's heart lies below, $heroName. Take this, with the Hold's thanks."
-    else -> "The deep gate is open. What waits below the Glow-Root... we'll face it together, when you're ready."
+    mycelium == QuestStage.NOT_STARTED ->
+      "Past the deep gate lies the Sunken Mycelium, our old aqueduct, drowned in black water. Matriarch Vespera, the Glow-Queen, sits beyond " +
+        "it on the Hollow Throne. Turn the three Sluice-Valves and the canal will drain and the sunken bridge come down. Crystal Salamanders " +
+        "guard them behind their shields, and the catwalks roll with spikes. (Lv ${ActPacing.ACT_V_MYCELIUM.first}–${ActPacing.ACT_V_MYCELIUM.last})"
+    mycelium == QuestStage.ACTIVE -> "$valves of $VALVES Sluice-Valves turned. Strike the Salamanders from the side: nothing gets through those shields head-on."
+    mycelium == QuestStage.READY_TO_TURN_IN -> "I heard it from here: the whole canal gurgling away! The bridge to the Hollow Throne is down. Well done, $heroName."
+    throne == QuestStage.NOT_STARTED ->
+      "Then it's time. Three Void-Root Tendrils feed Vespera a ward no blade can pierce. Sever all three in the crystal antechamber, minding the " +
+        "checkerboard, then end her. The Glow-Root will light again. (Lv ${ActPacing.ACT_V_THRONE.first}–${ActPacing.ACT_V_THRONE.last})"
+    throne == QuestStage.ACTIVE -> "Sever the three Void-Root Tendrils, then face Matriarch Vespera. The Hold keeps a lantern lit for you, $heroName."
+    throne == QuestStage.READY_TO_TURN_IN -> "Vespera is fallen! Look up, $heroName: the Glow-Root is shining. The Hold will sing of you as long as there are lamps to light."
+    else -> "The lamps are lit from here to the Hollow Throne, and every one of them is your doing, $heroName. Your Way-Chart reaches Rift Tier ${Rifts.VESPERA_TIER} now: go and see."
   }
 
   companion object {
     const val AMBUSHES = 3
     const val GEODES = 3
+    const val VALVES = 3
+    const val TENDRILS = 3
+    const val MYCELIUM_TITLE = "The Sunken Mycelium"
+    const val THRONE_TITLE = "The Hollow Throne"
+    const val MYCELIUM_NUMERAL = "Quest VII"
+    const val THRONE_NUMERAL = "Quest VIII"
+    const val MYCELIUM_GOLD = 3000
+    const val MYCELIUM_SHARDS = 90
+    const val MYCELIUM_XP = 30000
+    const val MYCELIUM_ITEM_LEVEL = 25
+    const val THRONE_GOLD = 5000
+    const val THRONE_SHARDS = 150
+    const val THRONE_XP = 45000
+    const val THRONE_ITEM_LEVEL = 30
     const val LANTERN_TITLE = "The Lost Lamplighter"
     const val GALLERIES_TITLE = "The Crystal Galleries"
     const val LANTERN_NUMERAL = "Quest V"
@@ -106,6 +176,13 @@ data class Act2State(
         galleries = stage(p[4]) ?: return Act2State(),
         geodes = p[5].toIntOrNull()?.coerceIn(0, GEODES) ?: return Act2State(),
         kragSlain = p[6] == "true",
+        mycelium = p.getOrNull(7)?.let(::stage) ?: QuestStage.NOT_STARTED,
+        valveMask = (p.getOrNull(8)?.toIntOrNull() ?: 0) and ((1 shl VALVES) - 1),
+        throne = p.getOrNull(9)?.let(::stage) ?: QuestStage.NOT_STARTED,
+        tendrils = (p.getOrNull(10)?.toIntOrNull() ?: 0).coerceIn(0, TENDRILS),
+        vesperaSlain = p.getOrNull(11) == "true",
+        riftTalkHeard = p.getOrNull(12) == "true",
+        actChoiceMade = p.getOrNull(13) == "true",
       )
     }
   }

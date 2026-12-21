@@ -3,7 +3,7 @@
 Top-down Diablo II / Path of Exile-style ARPG in the medieval woodland realm of **Froddom**. Four classes (Ginger Cat Paladin, Mole Warlock,
 Teddy Bear Guardian, Weasel Skirmisher), six save slots, the Oakhaven Watch hub, the campaign **"Act I: The Oakhaven March"** (Quests I–IV:
 Briar Hollow → Abbey Causeway → Sunken Abbey → Coppermill Foundry → King's Highroad, bosses Grimfang / Abbot Hollowbone / Foreman Ironwhisker /
-High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Session 45) below Vane's Court. One Kotlin
+High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49; Quests V–VIII, final boss Matriarch Vespera) below Vane's Court. One Kotlin
 Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-JS fallback). Package / applicationId: `com.example.froddom`.
 
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
@@ -98,6 +98,8 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - Adding content: enemies → `EnemyType` + spawns + `CreatureArt` look + a Bestiary page (tested); affixes → `AffixType` (+ `StatKind`/`Stats`,
   appended, keep `statsFromString` order); passive nodes → `PassiveTree` (ids are persisted, never rename); bases → `LootGenerator.BASES`;
   orbs → `CraftOrb` + `OrbCrafting.apply`; sounds → `SoundCue` + `SfxSynth.render` branch + `cue(...)`. Enum names are saved: append, never rename.
+- **Permanent art rule:** *"NEVER draw cartoony vector props, zigzags, beams, or barricades in Compose Canvas code—always use sliced WebP sprites
+  from `composeResources/drawable/` or subtle light/particle effects."*
 - Any creature teleport needs both a line-of-sight check and a `World.walkable` flood fill (Session 37). Regions are 0 tiles apart: per-tile
   checks near an area's edge must compare areas.
 - If the generator starts drawing different maps, bump `Exploration.MAPS` so saved automaps are dropped. Rerun `RegionLevelPacingTest` after
@@ -116,12 +118,12 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - Work on `main`. Commit after each milestone passes `./gradlew testDebugUnitTest` and `./gradlew assembleDebug`.
 - Never commit `local.properties`, build outputs, keystores (`*.jks`, `*.keystore`) or signing secrets (`keystore/` is git-ignored).
 
-## Trap reference (current, Sessions 39–48)
+## Trap reference (current, Sessions 39–49)
 - `engine/Traps.kt`: `FloorTrap(kind, box, offset, level, timing, pattern, row, col, stage, bank, program)` is pure (phase from the clock).
   `TrapPhase` SAFE → WARNING (shiver, harmless) → ACTIVE (EXPOSED, the only harmful phase). Plates are 2 × 2 (`PLATE`), Bank A / B.
 - Patterns: **`SEQUENCED_TRACK`** (single-file tracks: both Causeway bridges, Trial cellars' Wing 1, Proving Ground Course 1) driven by one
   `TrackProgram`; **`CHECKERBOARD`** (bank = (row + col) % 2: Vane's Court plazas, Trial cellars' Wing 2, Course 2) on `CHECKER_TIMING`;
-  `BANKED_BRIDGE` is unused. Other spike plates (Course 3) keep the 5.2 s `BEAT` (2.6 / 1.2 / 1.4). Cleavers: 3.3 s rest, 1.2 s telegraph,
+  **`ROLLING_WAVE`** (`Traps.rollingWave`: the Sunken Mycelium's three catwalks, one wave after another); `BANKED_BRIDGE` is unused. Other spike plates (Course 3) keep the 5.2 s `BEAT` (2.6 / 1.2 / 1.4). Cleavers: 3.3 s rest, 1.2 s telegraph,
   0.7 s slam within the 5.2 s beat. Fire jets exist but are laid nowhere (tests only).
 - Damage: spikes `SPIKE_SHARE` 0.16 × `referenceHeroHp(level)` once per strike + `SPIKE_SLOW` 0.55 for 1.1 s + (Session 46) a minor Bleed;
   cleaver 0.22 × + a 3 s Bleed (0.06 × reference HP per second of movement, `BLEED_TICK` 0.25). Raised spikes and a slamming blade catch
@@ -230,3 +232,27 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - The track-level `movementAt(t)` (spans, Session46Test) still reads `WAVE_TRAIN` until the period ends; Course 1's sign and the hook's
   `trackPhase` follow the **last** plate's own movement. The hook adds `track`: every plate of the nearby track `{row, col, phase, movement}`.
 - Version 0.48. The Proving Ground toast says the train rolls straight back into Alternating.
+
+## Session 49: Act II's finale, the furnished Hold, Act tabs, the Elder's way down (`Session49Test`)
+- **Quest V** is one unbroken run: `GameEngine.resetEscortRun` (Pip at 0 HP, the hero falling or leaving the Wilds) puts Pip back at `pipRoad[0]`
+  with full health and `ambushes` 0; a saved halfway run starts over too. `PIP_HP` 1540. **Lantern Flare** (`Escort.flareUsed`, once a run, first time
+  below `FLARE_AT` 0.5): foes within `FLARE_RADIUS` 5 thrown back `FLARE_KNOCKBACK` 2.6 tiles and stunned `FLARE_STUN` 1.5 s.
+- **Act-aware Town Portal**: `Zone.isDeep` decides the hub (`World.hubPortalSpot`, `heroPortalDeep`, `GameEngine.portalHub`): Act II regions → the
+  Lantern-Hold (`Deepdelve.HOLD_PORTAL`), all else → Oakhaven. A lair's golden portal always leads to Oakhaven.
+- **Act tabs** (`domain/ActGuide.kt` `ActTab`, `Zone.actTab`, `ui ActTabs`): Quests and Waystone menu open on the hero's Act; the tester's `Dev` tab
+  holds the Proving Ground. `Waystone.inTab(tab)`. New stones: `FUNGAL_WILDS`, `CRYSTAL_GALLERIES`, `SUNKEN_MYCELIUM`, `HOLLOW_THRONE`.
+- **Elder Badger Aldous** (`ElderStep`, `Act2State.riftTalkHeard` / `actChoiceMade`): once the Crown is reforged, RIFTS talk → at once ACT_II with
+  `Go to Act II` / `Stay in Act I` (`GameEngine.hearRiftTalk` / `chooseAct`). The Descent Stair stays the second way. (Bramwell is the Quartermaster.)
+- **Vane**: `CIRCLE_SHARE` 0.76 (was 0.55); a Shadow Clone's cut slows (`CLONE_SLOW` 0.75 for `CLONE_SLOW_SECONDS` 1.5, `cloneSlowTimer`).
+- **Quest VII** (`Zone.SUNKEN_MYCELIUM`, `World.MYCELIUM_X`, Lv 26–28): three Sluice-Valves (`Act2State.valveMask`, `GameEngine.turnValve`), each barred
+  while a Crystal Salamander posted within `VALVE_GUARD` 8 lives; a turned valve stills its catwalk, the third drains the canal (`World.setValves`,
+  `canalDrained`) and `BRIDGE` tiles become walkable. **Crystal Salamander**: its shield lets `SHIELD_LEAK` through from the front, not from behind,
+  mid-thrust or stunned; neighbours thrust together (`thrustInFormation`).
+- **Quest VIII** (`Zone.HOLLOW_THRONE`, Lv 28–30): checkerboard antechamber (`CHECKER`), three Void-Root Tendrils ward **Vespera** (asleep, immune).
+  Until she has fallen, severed Tendrils stay severed (`keepSevered`: death, rest, reload).
+  `vesperaPhase()` 1 > 65 % lances + Cave-Newt brood; 2 > 30 % `SPORE_NOVA` + bloom ring + `SHARD_BARRAGE`; 3 rockfalls + `SERPENT_LUNGE`.
+- **Endgame**: Rift Tiers stop at `Rifts.GATE_TIER` 4 until Vespera falls, then `VESPERA_TIER` 8 is charted (older records stand). iLvl ceiling is
+  per hero: `HeroState.itemCeiling` 25 → `LootGenerator.VESPERA_ITEM_LEVEL` 30 (set on `LootGenerator.ceiling`; `RiftPlan.itemCeiling`). `MAX_LEVEL` 30.
+- **Art**: `drawCaveFloor` / `drawCaveWall` / `drawCanal` (rounded stones, no line work), `AirMood.GLOW_DUST`, `drawSealedGate` (sealed doors and lair
+  gates), wards as mote streams (`drawLightStream`). Hold props: `HOLD_PROPS` / `SMITH_PROPS` / `TRADER_PROPS`.
+- **TESTING43**: Lv 29 (older ones promoted on load), 28 passives, iLvl 28 Rares, every waystone; Quests V–VIII unstarted. Version 0.49.

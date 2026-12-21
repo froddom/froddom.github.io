@@ -190,7 +190,9 @@ class Session12Test {
       sideQuests = SideQuest.of(QuestGiver.ELDER).associateWith { SideQuestState(QuestStage.COMPLETE, it.target) },
     )
     assertNull(QuestBadges.of(endgame, QuestGiver.ELDER))
-    val crowned = endgame.copy(story = StoryState(crownReforged = true))
+    // Session 49: the reforged Crown gives him his two-step talk first; once it is had, the badge clears.
+    assertEquals(QuestBadge.AVAILABLE, QuestBadges.of(endgame.copy(story = StoryState(crownReforged = true)), QuestGiver.ELDER))
+    val crowned = endgame.copy(story = StoryState(crownReforged = true), act2 = com.example.froddom.domain.Act2State(riftTalkHeard = true, actChoiceMade = true))
     // Session 13: new Blighted Hunts gave way to the Rift Stone's Rifts, so the Elder has nothing new to offer...
     assertNull(QuestBadges.of(crowned, QuestGiver.ELDER))
     // ...but an old save's running hunt still shows, and its bounty is still his to pay.

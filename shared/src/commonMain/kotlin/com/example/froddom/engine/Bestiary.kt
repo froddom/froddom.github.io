@@ -112,6 +112,12 @@ object Bestiary {
       EnemyType.KRAG, BestiaryChapter.DEPTHS, "The way through the deep cavern gate",
       "The oldest beetle in the Galleries, and the largest thing in them. The cavern folk used to polish his shell at midsummer. Now he lets nobody near.",
     ),
+    creature(EnemyType.CRYSTAL_SALAMANDER, BestiaryChapter.DEPTHS, "Guards of the old aqueduct, shoulder to shoulder behind crystal. Nothing gets through that shield from the front, so go round it, or wait: it drops when they thrust."),
+    creature(EnemyType.VOID_TENDRIL, BestiaryChapter.DEPTHS, "The root of something that was never planted. Three of them pour their light into Vespera, and while one stands she cannot be touched."),
+    boss(
+      EnemyType.VESPERA, BestiaryChapter.DEPTHS, "Way-Chart Tier 8, and items up to iLvl 30",
+      "She was the Glow-Root's gardener once, and lit the caverns from end to end. Then the blight came down through the roots, and she would not let the garden go.",
+    ),
   )
 
   fun of(type: EnemyType): BestiaryEntry? = entries.firstOrNull { it.type == type }
@@ -135,6 +141,7 @@ object Bestiary {
     EnemyType.FOREMAN_IRONWHISKER -> h.foundryQuest.bossSlain
     EnemyType.INQUISITOR_VANE -> h.highroadQuest.bossSlain
     EnemyType.KRAG -> h.act2.kragSlain
+    EnemyType.VESPERA -> h.act2.vesperaSlain
     else -> t.wardenKey?.let { it in h.sealKeys } == true
   }
 

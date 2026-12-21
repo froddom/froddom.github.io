@@ -50,7 +50,7 @@ class Session44Test {
     assertEquals("$where: gold", DevPreset.GOLD, h.gold)
     assertEquals(2500, h.gold)
     assertTrue("$where: Proving Ground", h.provingGround)
-    assertEquals("$where: passives", 21, h.passives.size)
+    assertEquals("$where: passives", 28, h.passives.size)
     assertEquals(0, h.unspentPoints)
     assertEquals(DevPreset.BOOTS, h.equipment[Slot.BOOTS]?.name)
     assertEquals(DevPreset.CLOAK, h.equipment[Slot.CHEST]?.name)
@@ -62,7 +62,7 @@ class Session44Test {
     assertNull("$where: Proving Ground open", g.provingBlocker())
   }
 
-  @Test fun creatingTesting43ThroughTheViewModelSavesALevel22TesterOfAnyClass() = withMain {
+  @Test fun creatingTesting43ThroughTheViewModelSavesAPresetTesterOfAnyClass() = withMain {
     val names = listOf("TESTING43", "testing43", "  Testing43 ", "tEsTiNg43")
     for ((i, cls) in HeroClass.entries.withIndex()) {
       val store = MapStore()
@@ -102,10 +102,10 @@ class Session44Test {
     vm.playSlot(2)
     assertTester(vm.engine!!.hero, "promoted")
     assertTester(SaveCodec.decode(store.map.getValue(SaveSlots.slotKey(2)))!!, "promoted and saved")
-    // Anyone else, and a tester already at 22+, is untouched.
+    // Anyone else, and a tester already at 29, is untouched.
     val other = HeroState(HeroProfile.create("Marmalade", HeroClass.PALADIN))
     assertTrue(DevPreset.promote(other) === other)
-    val levelled = DevPreset.newHero(HeroProfile.create("TESTING43", HeroClass.PALADIN)).copy(level = 24, gold = 9)
+    val levelled = DevPreset.newHero(HeroProfile.create("TESTING43", HeroClass.PALADIN)).copy(level = 29, gold = 9)
     assertTrue(DevPreset.promote(levelled) === levelled)
   }
 

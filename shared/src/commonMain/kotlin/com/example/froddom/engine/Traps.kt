@@ -19,6 +19,8 @@ enum class TrapPattern {
   CHECKERBOARD,
   /** Session 45: a single-file track of 2 × 2 plates driven by the 4-phase fixed mechanical sequence (Session 46) ([TrackProgram]). */
   SEQUENCED_TRACK,
+  /** Session 49: the Sunken Mycelium's catwalks: one wall of spikes after another rolling the same way for ever ([Traps.rollingWave]). */
+  ROLLING_WAVE,
 }
 
 /** Session 45: the movements of a [TrackProgram], in the order they play (Session 46: four of them, handing off with no pause). Not saved. */
@@ -429,6 +431,19 @@ object Traps {
       }
     }
   }
+
+  /**
+   * Session 49: a catwalk of 2 × 2 [plates] under an endless rolling wave: each plate strikes [ROLL_STEP] s after the one before, up for two
+   * steps, one wall every [ROLL_GAP] plates: two up, three flat behind it to walk in.
+   */
+  fun rollingWave(plates: List<Area>, level: Int, stage: Int = 0): List<FloorTrap> = plates.mapIndexed { i, box ->
+    FloorTrap(TrapKind.SPIKES, box, -i * ROLL_STEP, level, timing = ROLL_TIMING, pattern = TrapPattern.ROLLING_WAVE, row = i, col = 0, stage = stage, bank = i % 2)
+  }
+  const val ROLL_STEP = 0.64f
+  const val ROLL_GAP = 5
+  const val ROLL_UP = 2 * ROLL_STEP
+  const val ROLL_WARN = 1.0f
+  val ROLL_TIMING = TrapTiming(ROLL_GAP * ROLL_STEP - ROLL_WARN - ROLL_UP, ROLL_WARN, ROLL_UP)
 
   /**
    * Session 43: a banked bridge: [sections] in the order a hero crosses them (each a 2 × 2 plate, or a row of them across a wider wing:

@@ -26,6 +26,9 @@ object ActPacing {
   /** Session 45: Act II, the Glow-Root Depths (Part 1): Quest V's Fungal Wilds (Lv 21–23) and Quest VI's Crystal Galleries (23–25, Krag). */
   val ACT_V_LANTERN: IntRange = 21..23
   val ACT_V_GALLERIES: IntRange = 23..25
+  /** Session 49: Act II's finale: Quest VII's Sunken Mycelium and Quest VIII's Hollow Throne (Matriarch Vespera is its top level). */
+  val ACT_V_MYCELIUM: IntRange = 26..28
+  val ACT_V_THRONE: IntRange = 28..30
 
   /** The creature-level band of [act]'s region. */
   fun band(act: StoryAct): IntRange = when (act) {

@@ -305,14 +305,17 @@ private fun regionLine(hud: HudState): String {
   }
 }
 
-/** Session 45: the tracker line below Vane's Court: whichever of Quests V and VI is in play. */
+/** Session 45: the tracker line below Vane's Court: whichever of Quests V to VIII is in play. */
 private fun act2Line(a: Act2State): String = when {
   a.lantern == QuestStage.NOT_STARTED -> "Pip the Lamplighter needs you"
   a.lantern == QuestStage.ACTIVE -> "Escort Pip · Ambushes ${a.ambushes}/${Act2State.AMBUSHES}"
-  a.lantern == QuestStage.READY_TO_TURN_IN || a.galleries == QuestStage.READY_TO_TURN_IN -> "Return to Pip!"
+  listOf(a.lantern, a.galleries, a.mycelium, a.throne).any { it == QuestStage.READY_TO_TURN_IN } -> "Return to Pip!"
   a.galleries == QuestStage.NOT_STARTED -> "Pip has a new task"
   a.galleries == QuestStage.ACTIVE -> "Geodes ${a.geodes}/${Act2State.GEODES} · Krag ${if (a.kragSlain) "✔" else "✘"}"
-  else -> "The deep gate stands open"
+  a.mycelium == QuestStage.NOT_STARTED || (a.mycelium == QuestStage.COMPLETE && a.throne == QuestStage.NOT_STARTED) -> "Pip has a new task"
+  a.mycelium == QuestStage.ACTIVE -> "Sluice-Valves ${a.valves}/${Act2State.VALVES}"
+  a.throne == QuestStage.ACTIVE -> "Tendrils ${a.tendrils}/${Act2State.TENDRILS} · Vespera ${if (a.vesperaSlain) "✔" else "✘"}"
+  else -> "The Glow-Root shines again"
 }
 
 @Composable

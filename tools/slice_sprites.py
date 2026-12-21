@@ -375,6 +375,16 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_prop_mine_cart", feet_y=0.9, limit=160, despill="wood"),
     Prop("sprite_prop_blight_geode", feet_y=0.88, limit=160, despill="violet"),
   ]),
+  # Session 49: the chained oak-and-iron portcullis of every sealed cavern way. The page shows between its bars.
+  "sealed_gate": (1, 1, 160, "foliage", [Prop("sprite_prop_sealed_gate", feet_y=0.96, limit=160)]),
+  # Session 49: Act II's finale. The Glow-Queen is cut at 200 px. The totem's glow is violet on purpose; the salamander faces left on
+  # the sheet.
+  "act2_finale_boss": (2, 2, 160, "rim", [
+    Prop("sprite_boss_vespera", feet_x=0.5, feet_y=0.93, limit=200, despill="violet"),
+    Prop("sprite_prop_void_tendril", feet_x=0.5, feet_y=0.92, limit=160, despill="violet"),
+    Prop("sprite_prop_sluice_valve", feet_x=0.5, feet_y=0.92, limit=160, despill="foliage"),
+    Prop("sprite_enemy_crystal_salamander", feet_x=0.5, feet_y=0.94, limit=160, flip=True, despill="violet"),
+  ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }

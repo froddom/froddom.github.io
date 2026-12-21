@@ -7,10 +7,13 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /** Session 26: what drifts in a region's air. */
-enum class AirMood { NONE, FIREFLIES, DUST, EMBER_DUST }
+enum class AirMood { NONE, FIREFLIES, DUST, EMBER_DUST,
+  /** Session 49: the caverns' slow bioluminescent dust. */
+  GLOW_DUST,
+}
 
 /** The looks of one drifting mote (see [Atmosphere.forEachMote]). */
-enum class MoteKind { FIREFLY, POLLEN, DUST, EMBER }
+enum class MoteKind { FIREFLY, POLLEN, DUST, EMBER, SPORE }
 
 /**
  * Session 26: ambient motes, stateless and allocation-free. The world is split into [CELL]-tile cells holding at most one
@@ -25,9 +28,8 @@ object Atmosphere {
     Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM, Zone.BRIAR_CELLAR, Zone.ABBEY_CELLAR, Zone.HIGHROAD_CELLAR -> AirMood.DUST
     Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> AirMood.EMBER_DUST
     Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND -> AirMood.NONE
-    // Session 45: glowing spores drift through the Lantern-Hold and the Fungal Wilds; crystal dust hangs in the Galleries.
-    Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS -> AirMood.FIREFLIES
-    Zone.CRYSTAL_GALLERIES -> AirMood.DUST
+    // Session 49: faintly glowing dust drifts through all of Act II's caverns.
+    Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES, Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE -> AirMood.GLOW_DUST
   }
 
   /** Calls [draw] with (kind, world x, world y, brightness 0..1) for every lit mote over the given world rectangle. */
@@ -60,6 +62,7 @@ object Atmosphere {
       AirMood.NONE -> null
       AirMood.FIREFLIES -> if (roll < 3) MoteKind.FIREFLY else if (roll < 6) MoteKind.POLLEN else null
       AirMood.DUST -> if (roll < 6) MoteKind.DUST else null
+      AirMood.GLOW_DUST -> if (roll < 4) MoteKind.SPORE else if (roll < 6) MoteKind.DUST else null
       AirMood.EMBER_DUST -> if (roll < 4) MoteKind.DUST else if (roll < 6) MoteKind.EMBER else null
     }
   }
@@ -94,6 +97,7 @@ object Atmosphere {
       MoteKind.FIREFLY -> base + 0.55f * cos(time * 0.57f + phase)
       MoteKind.EMBER -> base - 2.2f * life(kind, h, time) // sparks rise
       MoteKind.POLLEN -> base + 0.2f * sin(time * 0.7f + phase)
+      MoteKind.SPORE -> base - 0.9f * (life(kind, h, time) - 0.5f) + 0.12f * sin(time * 0.6f + phase) // spores lift, slowly
       MoteKind.DUST -> base + 0.7f * (life(kind, h, time) - 0.5f) // dust settles
     }
   }

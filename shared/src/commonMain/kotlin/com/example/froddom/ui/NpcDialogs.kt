@@ -1,6 +1,8 @@
 package com.example.froddom.ui
 
 import com.example.froddom.domain.Act2State
+import com.example.froddom.domain.ActTab
+import com.example.froddom.domain.ElderStep
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -142,9 +144,11 @@ fun ElderDialog(vm: GameViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          ParchmentButton(if (board) "◂ Story" else boardLabel(hero, QuestGiver.ELDER, "Errands"), { board = !board })
+          if (board || ElderStep.next(hero) != ElderStep.ACT_II) ParchmentButton(if (board) "◂ Story" else boardLabel(hero, QuestGiver.ELDER, "Errands"), { board = !board })
           // Session 16: the dialog stays open after Accept / Turn In and re-reads the next offer from the hero.
           val offer = if (board) null else ElderDesk.offer(hero)
+          // Session 49: his two-step talk once the Crown is reforged: the Rifts, then the way down to Act II.
+          val step = if (board || offer != null) null else ElderStep.next(hero)
           if (offer != null) {
             val rq = offer.region
             val pick: Pair<String, () -> Unit> = when (offer.action) {
@@ -160,14 +164,22 @@ fun ElderDialog(vm: GameViewModel) {
             }
             ParchmentButton(pick.first, { pick.second() }, primary = true)
           }
-          ParchmentButton("Farewell", vm::closeModal)
+          when (step) {
+            ElderStep.RIFTS -> ParchmentButton("One thing more?", vm::hearRiftTalk, primary = true)
+            ElderStep.ACT_II -> {
+              ParchmentButton(ElderStep.GO, { vm.chooseAct(go = true) }, primary = true)
+              ParchmentButton(ElderStep.STAY, { vm.chooseAct(go = false) })
+            }
+            null -> Unit
+          }
+          if (step != ElderStep.ACT_II) ParchmentButton("Farewell", vm::closeModal)
         }
       }
     }
   }
 }
 
-/** Session 45: Pip the Mole Lamplighter, Act II's quest giver (Quests V and VI), in the Lantern-Hold. */
+/** Session 45: Pip the Mole Lamplighter, Act II's quest giver (Quests V to VIII), in the Lantern-Hold. */
 @Composable
 fun PipDialog(vm: GameViewModel) {
   @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
@@ -211,6 +223,10 @@ fun PipDialog(vm: GameViewModel) {
             a.lantern == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.LANTERN_TITLE}" to vm::turnInLantern
             a.lantern == QuestStage.COMPLETE && a.galleries == QuestStage.NOT_STARTED -> "Accept: ${Act2State.GALLERIES_TITLE}" to vm::acceptGalleries
             a.galleries == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.GALLERIES_TITLE}" to vm::turnInGalleries
+            a.galleries == QuestStage.COMPLETE && a.mycelium == QuestStage.NOT_STARTED -> "Accept: ${Act2State.MYCELIUM_TITLE}" to vm::acceptMycelium
+            a.mycelium == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.MYCELIUM_TITLE}" to vm::turnInMycelium
+            a.mycelium == QuestStage.COMPLETE && a.throne == QuestStage.NOT_STARTED -> "Accept: ${Act2State.THRONE_TITLE}" to vm::acceptThrone
+            a.throne == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.THRONE_TITLE}" to vm::turnInThrone
             else -> null
           }
           if (pick != null) ParchmentButton(pick.first, { pick.second() }, primary = true)
@@ -749,7 +765,7 @@ fun RiftDialog(vm: GameViewModel) {
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (plan.tier - 3).coerceAtLeast(0))
             androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
               items(maxTier, key = { it + 1 }) { i -> RiftLedgerRow(vm, hero, i + 1, i + 1 == plan.tier) }
-              item { RiftLedgerSealed(maxTier) }
+              item { RiftLedgerSealed(hero, maxTier) }
             }
           }
         }
@@ -760,7 +776,7 @@ fun RiftDialog(vm: GameViewModel) {
           Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF262034)).padding(8.dp)) {
             RiftLedgerHeader(maxTier)
             for (t in 1..maxTier) RiftLedgerRow(vm, hero, t, t == plan.tier)
-            RiftLedgerSealed(maxTier)
+            RiftLedgerSealed(hero, maxTier)
           }
         }
       }
@@ -904,9 +920,10 @@ private fun LedgerTick(ticked: Boolean, label: String, color: Color) {
 }
 
 @Composable
-private fun RiftLedgerSealed(maxTier: Int) {
+private fun RiftLedgerSealed(hero: HeroState, maxTier: Int) {
   Text(
-    "Tier ${maxTier + 1} sealed: close Tier $maxTier to open it.", color = Color(0xFF8A7AA0), fontSize = 10.sp, lineHeight = 12.sp,
+    if (maxTier == Rifts.GATE_TIER && !Rifts.pastGate(hero)) "Tiers ${Rifts.GATE_TIER + 1}–${Rifts.VESPERA_TIER} sealed: defeat Matriarch Vespera."
+    else "Tier ${maxTier + 1} sealed: close Tier $maxTier to open it.", color = Color(0xFF8A7AA0), fontSize = 10.sp, lineHeight = 12.sp,
     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, start = 4.dp),
   )
 }
@@ -918,6 +935,8 @@ fun WaystoneDialog(vm: GameViewModel) {
   val g = vm.engine ?: return
   val hero = g.hero
   val here = Waystone.entries.minByOrNull { g.world.waystonePos(it).dist(g.pos) }
+  // Session 49: a tab for each Act (and Dev, for the tester), opening on the Act the hero stands in.
+  var tab by remember { mutableStateOf(g.zone.actTab) }
   Box(
     Modifier.fillMaxSize().background(Color(0x99000000))
       .modalScrim(vm::closeModal)
@@ -935,20 +954,26 @@ fun WaystoneDialog(vm: GameViewModel) {
             lineHeight = 21.sp, maxLines = 1, softWrap = false,
           )
           Text(
-            "${StoryAct.MARCH} (${StoryAct.QUESTS}). Touch the runes to travel.", color = Color(0xFFB8D0D6),
+            when (tab) {
+              ActTab.ACT_I -> "${StoryAct.MARCH} (${StoryAct.QUESTS}). Touch the runes to travel."
+              ActTab.ACT_II -> "${Act2State.ACT_TITLE}. Touch the runes to travel."
+              ActTab.DEV -> "The tester's own road."
+            }, color = Color(0xFFB8D0D6),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
         }
         Spacer(Modifier.width(8.dp))
         CloseButton(vm::closeModal)
       }
-      Spacer(Modifier.height(8.dp))
+      Spacer(Modifier.height(6.dp))
+      ActTabs(ActTab.waystones(hero), tab) { tab = it }
+      Spacer(Modifier.height(6.dp))
       // Session 9: scrolls on short phones (the stones + the Reset Region strip).
       // Session 17: listed in campaign order (Oakhaven, Causeway, Abbey, Foundry, Highroad).
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-      // Session 43: the hidden TESTING43 Cat's way to the Trap Proving Ground, from Oakhaven's stone only.
-      if (hero.provingGround && here == Waystone.OAKHAVEN) ProvingGroundRow(vm, g.provingBlocker() == null)
-      Waystone.MENU_ORDER.forEach { w ->
+      // Session 43: the hidden tester's way to the Trap Proving Ground (Session 49: under its own tab, from any stone).
+      if (tab == ActTab.DEV && hero.provingGround) ProvingGroundRow(vm, g.provingBlocker() == null)
+      Waystone.inTab(tab).forEach { w ->
         val attuned = Waystone.attuned(hero, w)
         val blocker = Waystone.travelBlocker(hero, w)
         val isHere = w == here
@@ -986,14 +1011,25 @@ fun WaystoneDialog(vm: GameViewModel) {
           }
         }
       }
-      Spacer(Modifier.height(6.dp))
-      ResetRegionStrip(vm, g)
+      // The regions that can be reset are all Act I's.
+      if (tab == ActTab.ACT_I) {
+        Spacer(Modifier.height(6.dp))
+        ResetRegionStrip(vm, g)
+      }
       }
     }
   }
 }
 
-/** Session 43: the Trap Proving Ground's row atop Oakhaven's waystone menu (the TESTING43 hero only). */
+/** Session 49: the row of Act tabs atop the Waystone menu and the Quests view. */
+@Composable
+fun ActTabs(tabs: List<ActTab>, selected: ActTab, onPick: (ActTab) -> Unit) {
+  Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    tabs.forEach { t -> TabChip(t.label, selected == t, horizontalPadding = 18.dp, fontSize = 13.sp) { onPick(t) } }
+  }
+}
+
+/** Session 43: the Trap Proving Ground's row under the waystone menu's Dev tab (the TESTING43 hero only). */
 @Composable
 private fun ProvingGroundRow(vm: GameViewModel, open: Boolean) {
   Row(

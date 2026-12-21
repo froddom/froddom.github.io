@@ -4,7 +4,8 @@ import kotlin.math.roundToInt
 
 /** XP curve and level-derived stats. */
 object Progression {
-  const val MAX_LEVEL = 25
+  /** Session 49: 30 (was 25), the level of Act II's finale. */
+  const val MAX_LEVEL = 30
 
   /** Session 10: Levels 1–7 need this much more XP, so Act I ends around Level 4–5 instead of 7–8. */
   const val EARLY_XP_BUMP = 1.2f

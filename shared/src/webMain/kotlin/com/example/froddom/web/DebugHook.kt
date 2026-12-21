@@ -63,7 +63,11 @@ private fun snapshot(vm: GameViewModel): String {
       "\"act2\":" + g.hero.act2.let { a ->
         "{\"descentOpen\":${a.descentOpen},\"lantern\":${quote(a.lantern.name)},\"ambushes\":${a.ambushes},\"galleries\":${quote(a.galleries.name)},\"geodes\":${a.geodes},\"kragSlain\":${a.kragSlain}," +
           "\"escort\":${g.escort?.let { e -> "{\"x\":${e.pos.x},\"y\":${e.pos.y},\"hp\":${e.hp.roundToInt()},\"waypoint\":${e.waypoint},\"ambush\":${e.ambush},\"walking\":${e.walking}}" } ?: "null"}," +
-          "\"inGloom\":${g.inGloom},\"kragWarded\":${g.kragWarded()},\"liveGeodes\":${g.geodes().count { it.alive }}}"
+          "\"inGloom\":${g.inGloom},\"kragWarded\":${g.kragWarded()},\"liveGeodes\":${g.geodes().count { it.alive }}," +
+          // Session 49: Quests VII and VIII, the hero's portal and the item ceiling.
+          "\"mycelium\":${quote(a.mycelium.name)},\"valves\":${a.valves},\"canalDrained\":${g.world.canalDrained},\"throne\":${quote(a.throne.name)},\"tendrils\":${g.tendrils().count { it.alive }}," +
+          "\"vespera\":{\"alive\":${g.vespera.alive},\"awake\":${g.vespera.awake},\"warded\":${g.vesperaWarded()},\"phase\":${g.vesperaPhase()},\"hp\":${g.vespera.hp.roundToInt()}}," +
+          "\"vesperaSlain\":${a.vesperaSlain},\"portalHub\":${if (g.world.returnPortalTo == null) "null" else quote(g.portalHub)},\"itemCeiling\":${g.hero.itemCeiling},\"passives\":${g.hero.passives.size}}"
       },
       // Session 48: the nearby track's movement follows its last plate (Alternating once the Wave Train's last wall has left), and
       // "track" lists every plate of it by row with its phase and its own movement (behind the last wall: back in Alternating).
@@ -76,6 +80,7 @@ private fun snapshot(vm: GameViewModel): String {
       "\"bleed\":{\"seconds\":${g.bleedTimer},\"perSecond\":${g.bleedPerSecond}}",
       "\"vane\":" + g.inquisitor.let { v -> "{\"alive\":${v.alive},\"hp\":${v.hp.roundToInt()},\"maxHp\":${v.maxHp.roundToInt()},\"phase\":${g.vanePhase(v)},\"ward\":${v.wardUp},\"stunned\":${v.stunTimer > 0f},\"acolytes\":${g.liveAcolytes().size},\"mirrors\":${g.liveMirrors().size},\"x\":${v.pos.x},\"y\":${v.pos.y}}" },
       "\"hazards\":[" + g.hazards.joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"age\":${it.age}}" } + "]",
+      "\"props\":[" + g.world.fixedObstacles.filter { it.pos.dist(g.pos) < 14f }.joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y}}" } + "]",
       "\"crates\":[" + g.world.breakables.filter { it.pos.dist(g.pos) < 14f }
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"broken\":${it.broken},\"x\":${it.pos.x},\"y\":${it.pos.y},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
     )

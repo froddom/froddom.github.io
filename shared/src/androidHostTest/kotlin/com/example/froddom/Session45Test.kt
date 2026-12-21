@@ -185,7 +185,7 @@ class Session45Test {
     assertEquals(SpriteId.SPORE_BAT, CreatureArt.of(EnemyType.SPORE_BAT).sprite)
     assertEquals(SpriteId.BLIGHT_GEODE, CreatureArt.of(EnemyType.BLIGHT_GEODE).sprite)
     val props = world.fixedObstacles.filter { world.zoneAt(it.pos).isDeep }.map { it.kind }.toSet()
-    assertEquals(setOf(ObstacleKind.CAVE_MUSHROOMS, ObstacleKind.CAVE_CRYSTAL, ObstacleKind.MINE_CART), props)
+    assertTrue(props.containsAll(setOf(ObstacleKind.CAVE_MUSHROOMS, ObstacleKind.CAVE_CRYSTAL, ObstacleKind.MINE_CART))) // Session 49 furnished the Hold too
     // The raw sheets are committed with the source.
     val raw = File(drawables, "../../../../../raw_sprites")
     for (sheet in listOf("act2_cavern_creatures.png", "act2_cavern_props.png")) assertTrue(sheet, File(raw, sheet).exists())
@@ -349,10 +349,11 @@ class Session45Test {
     assertEquals(full, w.hp, 1f)
     repeat(40) { w.update(0.05f, Vec2.ZERO, false) }
     assertTrue("the gloom bites past its grace", w.hp < full - 1f)
-    // Progress resumes from the last ambush beaten off.
+    // Session 49: no checkpoints: a run saved halfway starts again from the trailhead.
     val resumed = intoWilds(Act2State(descentOpen = true, lantern = QuestStage.ACTIVE, ambushes = 2))
     resumed.update(0.016f, Vec2.ZERO, false)
-    assertEquals(resumed.world.pipRoad[Deepdelve.AMBUSH_AT[1]], resumed.escort!!.pos)
+    assertTrue(resumed.world.pipRoad.first().dist(resumed.escort!!.pos) < 0.1f)
+    assertEquals(0, resumed.hero.act2.ambushes)
   }
 
   // ============================================================== 6. Quest VI: three Blight-Geodes and Krag's ward

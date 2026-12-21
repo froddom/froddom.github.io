@@ -49,12 +49,14 @@ data class RiftPlan(
   val modifiers: List<RiftModifier>,
   val seed: Long,
   val empowered: Boolean = false,
+  /** Session 49: the hero's item-level ceiling when it was planned ([HeroState.itemCeiling]). */
+  val itemCeiling: Int = LootGenerator.MAX_ITEM_LEVEL,
 ) {
   fun has(m: RiftModifier): Boolean = m in modifiers
   /** Creature level: Tier 1 opens at Lv 20, +1 per tier. */
   val monsterLevel: Int get() = Rifts.monsterLevel(tier)
   /** The Rift Guardian's (and Rift loot's) item level. */
-  val itemLevel: Int get() = Rifts.itemLevel(tier)
+  val itemLevel: Int get() = Rifts.itemLevel(tier, itemCeiling)
 }
 
 /**
@@ -138,6 +140,16 @@ object Rifts {
   /** Rift creatures and drops never pass these. Session 39: drops stop at the game's endgame ceiling ([LootGenerator.MAX_ITEM_LEVEL], 25). */
   const val MAX_MONSTER_LEVEL = 99
   const val MAX_ITEM_LEVEL = LootGenerator.MAX_ITEM_LEVEL
+  /**
+   * Session 49: Tiers 1–[GATE_TIER] open one after another; the next ones wait for Matriarch Vespera's fall, which charts the way to
+   * [VESPERA_TIER] at once. A hero whose record was already past the gate before Session 49 keeps climbing as before.
+   */
+  const val GATE_TIER = 4
+  const val VESPERA_TIER = 8
+  fun pastGate(h: HeroState): Boolean = h.act2.vesperaSlain || maxTier(h) > GATE_TIER
+
+  /** Vespera has fallen: the Way-Chart reaches Tier [VESPERA_TIER]. */
+  fun openVesperaTiers(h: HeroState): HeroState = h.copy(rift = h.rift.copy(highestTier = maxOf(h.rift.highestTier, VESPERA_TIER)))
 
   fun unlocked(h: HeroState): Boolean = h.story.crownReforged
 
@@ -164,7 +176,12 @@ object Rifts {
 
   fun monsterLevel(tier: Int): Int = (19 + tier).coerceAtMost(MAX_MONSTER_LEVEL)
   /** Session 39: iLvl 20 at Tier 1, then 21 / 22 / 23, and the iLvl 25 ceiling from Tier [LootGenerator.RIFT_BASE_TIER] on. */
-  fun itemLevel(tier: Int): Int = (20 + (tier.coerceAtLeast(1) - 1) * 5 / 4).coerceIn(20, MAX_ITEM_LEVEL)
+  fun itemLevel(tier: Int, ceiling: Int = MAX_ITEM_LEVEL): Int = when {
+    tier <= GATE_TIER -> 20 + (tier.coerceAtLeast(1) - 1) * 5 / 4
+    // Session 49: with Vespera slain Tiers 5–8 drop iLvl 27, 28, 29 and 30.
+    else -> (VESPERA_BASE_LEVEL + tier).coerceAtMost(ceiling)
+  }
+  private const val VESPERA_BASE_LEVEL = 22
 
   /** A fresh Rift at [tier]: random biome and 2–3 distinct modifiers. */
   fun roll(tier: Int, random: Random): RiftPlan {
@@ -183,22 +200,24 @@ object Rifts {
   /** Why the hero can't open a Rift at [tier] right now (null if they can). */
   fun blocker(h: HeroState, tier: Int, empower: Boolean): String? = when {
     !unlocked(h) -> "The Rift Stone is cold. Garrick must reforge the Sun-Seed Crown first."
+    tier > maxTier(h) && !pastGate(h) && maxTier(h) >= GATE_TIER -> "Rift Tier $tier is beyond your Way-Chart. Defeat Matriarch Vespera in the Hollow Throne to chart Tiers ${GATE_TIER + 1}–$VESPERA_TIER."
     tier < 1 || tier > maxTier(h) -> "Rift Tier $tier is still sealed: close Tier ${maxTier(h)} first."
     empower && h.forgeShards < EMPOWER_COST -> "Empowering a Rift costs $EMPOWER_COST Forge Shards."
     else -> null
   }
 
   /**
-   * A closed Rift at [tier]: the next tier opens (always, however high: Tier 8 opens 9, 20 opens 21), the tally
+   * A closed Rift at [tier]: the next tier opens (however high: Tier 8 opens 9, 20 opens 21; Session 49: Tier 4 opens 5 only [pastGate]), the tally
    * climbs and the tier's Ledger box ticks: Standard, or (Session 20) both Standard and Empowered when the Rift was
    * Empowered, so an Empowered clear alone earns the tier's full Rift Mastery Bonus.
    */
   fun complete(h: HeroState, tier: Int, empowered: Boolean = false): HeroState {
     val r = h.rift
     val t = tier.coerceIn(1, MAX_TIER)
+    val opens = if (t == GATE_TIER && !pastGate(h)) GATE_TIER else t + 1
     return h.copy(
       rift = r.copy(
-        highestTier = min(MAX_TIER, maxOf(r.highestTier, t + 1)),
+        highestTier = min(MAX_TIER, maxOf(r.highestTier, opens)),
         completed = r.completed + 1,
         standardClears = r.standardClears + t,
         empoweredClears = if (empowered) r.empoweredClears + t else r.empoweredClears,

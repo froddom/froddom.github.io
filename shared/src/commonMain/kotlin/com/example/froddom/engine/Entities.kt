@@ -145,6 +145,17 @@ enum class EnemyType(
     "Krag, the Geode Colossus", 2600, 70, 2.0f, 1.15f, 9f, 2.0f, 2.2f, 0.7f, 6800, 1f, 25, Zone.CRYSTAL_GALLERIES, armour = 300,
     artOf = CRYSTAL_BEETLE, miniBoss = true,
   ),
+
+  // ---- Session 49: Act II's finale (Lv 26–30) ----
+  /**
+   * A halberd-and-tower-shield guard. Its shield turns aside most of any blow from the front, but it turns slowly and lowers the shield to
+   * thrust: a straight halberd lane, thrust together with whoever stands beside it.
+   */
+  CRYSTAL_SALAMANDER("Crystal Salamander", 1500, 74, 2.1f, 0.62f, 8f, 2.6f, 2.2f, 0.75f, 900, 0.5f, 27, Zone.SUNKEN_MYCELIUM, armour = 260),
+  /** One of the three Void-Root Tendril Totems that ward Vespera: rooted and harmless, it can only be severed. */
+  VOID_TENDRIL("Void-Root Tendril Totem", 1700, 0, 0f, 0.8f, 0f, 0f, 99f, 0f, 700, 0f, 28, Zone.HOLLOW_THRONE, armour = 100),
+  /** Act II's boss, in three phases ([GameEngine.vesperaPhase]); untouchable while any Tendril stands. */
+  VESPERA("Matriarch Vespera, the Glow-Queen", 10400, 60, 2.7f, 1.1f, 18f, 2.3f, 1.7f, 0.5f, 14000, 1f, 30, Zone.HOLLOW_THRONE, isBoss = true, armour = 240),
   ;
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
@@ -171,6 +182,10 @@ enum class AttackKind {
   CHARGE,
   /** Session 45: a Cave-Newt's flint-spear dash: a short telegraphed lunge from the hero's flank. */
   SPEAR_DASH,
+  /** Session 49: a Crystal Salamander's straight halberd thrust. */
+  HALBERD_THRUST,
+  /** Session 49: Matriarch Vespera: a wide lance sweep, a spore nova and its outer ring, a fan of crystal, and a chain of lunges. */
+  VENOM_LANCE, SPORE_NOVA, SHARD_BARRAGE, SERPENT_LUNGE,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -282,6 +297,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var waveTimer = 0f
   /** Movement multiplier (Vane's Phase 3 haste). */
   var hasteMul = 1f
+  /** Session 49: Vespera's fight has begun (every Tendril severed), and the lunges left in her current chain. */
+  var awake = false
+  var chain = 0
   /** Session 39: a side-cellar creature's extra levels ([Cellar.LEVEL_BONUS]); its HP, damage and drops scale with them. */
   var levelBonus = 0
   val inCellar: Boolean get() = levelBonus > 0
@@ -392,6 +410,11 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       // Session 13: the charge's lane is already clipped at the walls (pendingTarget is its far end).
       AttackKind.CHARGE -> Telegraph.Line(pos, pendingTarget, CHARGE_WIDTH, p, charge = true)
       AttackKind.SPEAR_DASH -> Telegraph.Line(pos, pos + (pendingTarget - pos).normalized() * SPEAR_DASH_LENGTH, 0.9f, p)
+      AttackKind.HALBERD_THRUST -> Telegraph.Line(pos, pos + Vec2.fromAngle(facing, THRUST_LENGTH), THRUST_WIDTH, p)
+      AttackKind.VENOM_LANCE -> Telegraph.Arc(pos, facing, LANCE_SWEEP_RADIUS, LANCE_SWEEP_ARC, p)
+      AttackKind.SPORE_NOVA -> Telegraph.Circle(pos, SPORE_NOVA_RADIUS, p)
+      AttackKind.SHARD_BARRAGE -> Telegraph.Arc(pos, facing, BARRAGE_SHOWN, BARRAGE_ARC, p)
+      AttackKind.SERPENT_LUNGE -> Telegraph.Line(pos, pendingTarget, 1.6f, p)
       AttackKind.GORE -> Telegraph.Arc(pos, facing, BOAR_GORE_RADIUS, 2.2f, p)
       AttackKind.STONE_SWIPE -> Telegraph.Arc(pos, facing, GARGOYLE_SWIPE_RADIUS, GARGOYLE_SWIPE_ARC, p)
       AttackKind.BONE_NOVA -> Telegraph.Circle(pos, BONE_NOVA_RADIUS, p)
@@ -417,6 +440,11 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       // Session 13: always a full 0.65 s, enraged or not, so the charge stays readable.
       AttackKind.CHARGE -> return CHARGE_WINDUP
       AttackKind.SPEAR_DASH -> return SPEAR_DASH_WINDUP
+      // Session 49: Vespera's telegraphs keep their length however angry she is.
+      AttackKind.VENOM_LANCE -> return 1.1f
+      AttackKind.SPORE_NOVA -> return 1.2f
+      AttackKind.SHARD_BARRAGE -> return 0.9f
+      AttackKind.SERPENT_LUNGE -> return 0.6f
       else -> type.windup
     }
     return if (enraged) base * 0.75f else base
@@ -429,7 +457,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     chargeTimer = Float.NaN; stepTimer = Float.NaN; veilTimer = 0f
     wardUp = false; acolytesCalled = false; phaseSeen = 0; mirrorsCalled = false; circleTimer = 0f; waveTimer = 0f; hasteMul = 1f
     hexTimer = 0f
-    sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f
+    sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f; awake = false; chain = 0
     clearVenom()
   }
 
@@ -450,6 +478,15 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     const val SPEAR_DASH_WINDUP = 0.5f
     const val SPEAR_DASH_HIT = 1.35f
     const val BOSS_LUNGE_LENGTH = 7.5f
+    /** Session 49: the Salamander's thrust lane; Vespera's sweep, nova, crystal fan and lunge. */
+    const val THRUST_LENGTH = 3.6f
+    const val THRUST_WIDTH = 0.9f
+    const val LANCE_SWEEP_RADIUS = 5f
+    const val LANCE_SWEEP_ARC = 2.5f
+    const val SPORE_NOVA_RADIUS = 3.4f
+    const val BARRAGE_SHOWN = 6f
+    const val BARRAGE_ARC = 1.75f
+    const val SERPENT_LUNGE_LENGTH = 8f
     const val BOAR_GORE_RADIUS = 2.0f
     const val GARGOYLE_SWIPE_RADIUS = 2.4f
     const val GARGOYLE_SWIPE_ARC = 2.4f
@@ -629,6 +666,8 @@ enum class HazardKind {
   JUDGMENT_CIRCLE, VOID_WAVE,
   /** Session 45: a lingering puff of toxic spores a Spore-Wing Cavern Bat drops as it swoops (burns [Hazard.damage] per second). */
   SPORE_PUFF,
+  /** Session 49: Vespera's spore-nova ring (a bloom of glowing spores that bursts), and a chunk of cavern ceiling about to land. */
+  SPORE_BLOOM, ROCKFALL,
 }
 
 /**
@@ -646,5 +685,7 @@ class Hazard(
   val age: Float get() = total - timeLeft
   val total = timeLeft
   var tick = 0f
+  /** Session 49: seconds of warning before a [HazardKind.SPORE_BLOOM] or [HazardKind.ROCKFALL] lands (the rest is the fade). */
+  val fuse: Float get() = total - GameEngine.BLOOM_AFTER
   val progress: Float get() = (1f - timeLeft / total).coerceIn(0f, 1f)
 }

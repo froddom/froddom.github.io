@@ -152,7 +152,9 @@ class Session32Test {
       .flatMap { f -> f.readLines().map { it.trim() }.filterNot { it.startsWith("*") || it.startsWith("/") }.map { it.substringBefore(" // ") }.flatMap { l -> strings.findAll(l).map { it.value } } }
       .filter { label.containsMatchIn(it) }
     // Session 45: Act II (the Glow-Root Depths) is a real second Act; its numeral is spelled out once, in Act2State.
-    assertEquals(listOf("\"${StoryAct.MARCH}\"", "\"${com.example.froddom.domain.Act2State.ACT_NUMERAL}\""), found)
+    // Session 49: the Act tabs and the Elder's two buttons name the Acts themselves, never a region.
+    val acts = setOf("\"${com.example.froddom.domain.ActTab.ACT_I.label}\"", "\"${com.example.froddom.domain.ElderStep.GO}\"", "\"${com.example.froddom.domain.ElderStep.STAY}\"")
+    assertEquals(listOf("\"${StoryAct.MARCH}\"", "\"${com.example.froddom.domain.Act2State.ACT_NUMERAL}\""), found.filterNot { it in acts })
   }
 
   // ---- 4. sound & haptics ----

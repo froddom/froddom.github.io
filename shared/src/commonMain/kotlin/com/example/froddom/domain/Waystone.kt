@@ -27,6 +27,11 @@ enum class Waystone(val displayName: String, val region: String) {
   BRIAR_CROSSING("Briar Hollow", "The wanderers' glade, midway to the Bogwater Fen"),
   /** Session 45: Act II's sanctuary, Deepdelve Lantern-Hold, below Vane's Court (attuned on arrival down the Descent Stair). */
   DEEPDELVE("Deepdelve Lantern-Hold", "The lantern-lit cavern hall below Vane's Court"),
+  /** Session 49: a stone at the mouth of each Act II region. */
+  FUNGAL_WILDS("The Fungal Wilds", "The tunnel mouth, where Pip's road begins"),
+  CRYSTAL_GALLERIES("The Crystal Galleries", "The tunnel mouth, west of Krag's hall"),
+  SUNKEN_MYCELIUM("The Sunken Mycelium", "The dry landing above the drowned aqueduct"),
+  HOLLOW_THRONE("The Hollow Throne", "The threshold of Vespera's antechamber"),
   ;
 
   companion object {
@@ -36,9 +41,15 @@ enum class Waystone(val displayName: String, val region: String) {
      * Session 17: the order the waystone menu lists the stones, following the campaign (town, then each
      * region as it opens). The enum order stays as it was: ordinals are the waystone NPCs' ids.
      */
-    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, BRIAR_CROSSING, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD, DEEPDELVE)
+    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, BRIAR_CROSSING, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD, DEEPDELVE, FUNGAL_WILDS, CRYSTAL_GALLERIES, SUNKEN_MYCELIUM, HOLLOW_THRONE)
 
-    /** Session 17: the creature-level band of [w]'s region (null for Oakhaven, a safe town). */
+    /** Session 49: which Act's tab of the menu lists [w]. */
+    fun tab(w: Waystone): ActTab = if (w.ordinal >= DEEPDELVE.ordinal) ActTab.ACT_II else ActTab.ACT_I
+
+    /** Session 49: the stones listed under [tab], in campaign order (none under the tester's Dev tab: it holds the Proving Ground). */
+    fun inTab(tab: ActTab): List<Waystone> = MENU_ORDER.filter { tab(it) == tab }
+
+    /** Session 17: the creature-level band of [w]'s region (null for Oakhaven and Deepdelve, safe towns). */
     fun levels(w: Waystone): IntRange? = when (w) {
       OAKHAVEN -> null
       BRIAR_CROSSING -> ActPacing.ACT_I
@@ -46,7 +57,11 @@ enum class Waystone(val displayName: String, val region: String) {
       SUNKEN_ABBEY -> ActPacing.ACT_II
       COPPERMILL_FOUNDRY -> ActPacing.ACT_III
       KINGS_HIGHROAD -> ActPacing.ACT_IV
-      DEEPDELVE -> ActPacing.ACT_V_LANTERN.first..ActPacing.ACT_V_GALLERIES.last
+      DEEPDELVE -> null
+      FUNGAL_WILDS -> ActPacing.ACT_V_LANTERN
+      CRYSTAL_GALLERIES -> ActPacing.ACT_V_GALLERIES
+      SUNKEN_MYCELIUM -> ActPacing.ACT_V_MYCELIUM
+      HOLLOW_THRONE -> ActPacing.ACT_V_THRONE
     }
 
     /** Session 30: which quest of "Act I: The Oakhaven March" [w]'s region belongs to (null for Oakhaven). */
@@ -58,6 +73,10 @@ enum class Waystone(val displayName: String, val region: String) {
       COPPERMILL_FOUNDRY -> StoryAct.III.numeral
       KINGS_HIGHROAD -> StoryAct.IV.numeral
       DEEPDELVE -> Act2State.ACT_NUMERAL
+      FUNGAL_WILDS -> Act2State.LANTERN_NUMERAL
+      CRYSTAL_GALLERIES -> Act2State.GALLERIES_NUMERAL
+      SUNKEN_MYCELIUM -> Act2State.MYCELIUM_NUMERAL
+      HOLLOW_THRONE -> Act2State.THRONE_NUMERAL
     }
 
     fun decode(s: String?): Set<Waystone> =

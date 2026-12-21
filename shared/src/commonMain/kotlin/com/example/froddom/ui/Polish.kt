@@ -75,6 +75,7 @@ internal fun DrawScope.shadow(c: Offset, rx: Float, ry: Float = rx * 0.45f, alph
 private val FireflyGold = Color(0xFFFFD75E)
 private val FireflyCore = Color(0xFFFFF6C8)
 private val PollenTint = Color(0xFFFFF0B0)
+private val SporeTint = Color(0xFF9FF0CE)
 private val DustTint = Color(0xFFE6DCC6)
 private val EmberTint = Color(0xFFFF9A3A)
 
@@ -97,6 +98,10 @@ internal fun DrawScope.drawAtmosphere(g: GameEngine, cam: Camera) {
         }
         MoteKind.POLLEN -> drawCircle(PollenTint, u * 0.035f, p, alpha = 0.6f * glow)
         MoteKind.DUST -> drawCircle(DustTint, u * 0.032f, p, alpha = 0.5f * glow)
+        MoteKind.SPORE -> {
+          drawGlow(p, u * 0.17f, SporeTint, 0.4f * glow)
+          drawCircle(SporeTint, u * 0.028f, p, alpha = 0.7f * glow)
+        }
         MoteKind.EMBER -> {
           drawGlow(p, u * 0.22f, EmberTint, 0.5f * glow)
           drawCircle(Color(0xFFFFD08A), u * 0.035f, p, alpha = glow)

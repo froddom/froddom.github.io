@@ -722,6 +722,7 @@ class GameViewModel(
     toast("Quest complete: ${com.example.froddom.domain.Chronicle.CROWN_QUEST_TITLE}", 0xFFFFC53D)
     toast("Reward: ${crown.name}", crown.rarity.color)
     toast("The Rift Stone by the well wakes: Shattered Crown Rifts are open.", 0xFFB98CFF)
+    toast("Elder Aldous has seen the Crown's light and is waiting for you.", 0xFFFFC53D)
   }
 
   // ---- Session 13: the Abbey Causeway bridge quest and the Shattered Crown Rifts ----
@@ -748,6 +749,41 @@ class GameViewModel(
     val reward = engine?.turnInGalleries() ?: return
     toast("Quest complete! +${Act2State.GALLERIES_GOLD} gold, +${Act2State.GALLERIES_XP} XP", 0xFFFFC53D)
     toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  // ---- Session 49: Quests VII and VIII, and the Elder's way down to Act II ----
+  fun acceptMycelium() {
+    if (engine?.acceptMycelium() == true) toast("Quest accepted: ${Act2State.MYCELIUM_TITLE}", 0xFFFFC53D)
+  }
+
+  fun acceptThrone() {
+    if (engine?.acceptThrone() == true) toast("Quest accepted: ${Act2State.THRONE_TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInMycelium() {
+    val reward = engine?.turnInMycelium() ?: return
+    toast("Quest complete! +${Act2State.MYCELIUM_GOLD} gold, +${Act2State.MYCELIUM_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  fun turnInThrone() {
+    val reward = engine?.turnInThrone() ?: return
+    toast("Quest complete! +${Act2State.THRONE_GOLD} gold, +${Act2State.THRONE_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  fun hearRiftTalk() {
+    if (engine?.hearRiftTalk() == true) heroVersion++
+  }
+
+  /** "Go to Act II" or "Stay in Act I": either closes the Elder's dialog; going sets the hero down in the Lantern-Hold. */
+  fun chooseAct(go: Boolean) {
+    val g = engine ?: return
+    if (g.chooseAct(go)) {
+      _state.update { it.copy(modal = Modal.NONE) }
+      saveNow()
+    }
+    drainEvents(g)
   }
 
   fun turnInCausewayQuest() {
@@ -832,7 +868,7 @@ class GameViewModel(
     }
   }
 
-  /** Session 43: the TESTING43 hero's Trap Proving Ground button (pause menu, Oakhaven's waystone). */
+  /** Session 43: the TESTING43 hero's Trap Proving Ground button (pause menu, a waystone's Dev tab). */
   fun enterProvingGround() {
     val g = engine ?: return
     if (g.enterProvingGround()) {

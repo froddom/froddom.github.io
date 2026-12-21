@@ -165,6 +165,12 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   CRYSTAL_SPIRE("sprite_prop_crystal_spire", 2.1f, single = true),
   MINE_CART("sprite_prop_mine_cart", 1.5f, single = true),
   BLIGHT_GEODE("sprite_prop_blight_geode", 1.7f, single = true),
+  // Session 49: the chained portcullis, and Act II's finale (raw_sprites/sealed_gate.png and act2_finale_boss.png).
+  SEALED_GATE("sprite_prop_sealed_gate", 1.5f, single = true),
+  VESPERA("sprite_boss_vespera", 3.3f, single = true),
+  VOID_TENDRIL("sprite_prop_void_tendril", 2.4f, single = true),
+  SLUICE_VALVE("sprite_prop_sluice_valve", 1.7f, single = true),
+  CRYSTAL_SALAMANDER("sprite_enemy_crystal_salamander", 1.8f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -248,6 +254,10 @@ object CreatureArt {
     EnemyType.SPORE_BAT to CreatureLook(SpriteId.SPORE_BAT, hover = 0.55f),
     EnemyType.BLIGHT_GEODE to CreatureLook(SpriteId.BLIGHT_GEODE),
     EnemyType.KRAG to CreatureLook(SpriteId.CRYSTAL_BEETLE),
+    // Session 49: Act II's finale.
+    EnemyType.CRYSTAL_SALAMANDER to CreatureLook(SpriteId.CRYSTAL_SALAMANDER),
+    EnemyType.VOID_TENDRIL to CreatureLook(SpriteId.VOID_TENDRIL),
+    EnemyType.VESPERA to CreatureLook(SpriteId.VESPERA),
   )
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
   private val SmelterGolem = CreatureLook(SpriteId.SMELTER_GOLEM)

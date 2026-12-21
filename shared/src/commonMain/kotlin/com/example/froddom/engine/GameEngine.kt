@@ -47,6 +47,7 @@ import com.example.froddom.domain.Stats
 import com.example.froddom.domain.Waystone
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.DevPreset
+import com.example.froddom.domain.ElderStep
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -133,6 +134,8 @@ class GameEngine(
   /** Session 39: Trial Gauntlet cellars, Vane's circles and waves, and the Rift-exclusive bases roll here, so every other stream is unchanged. */
   private val trialRandom = Random(seed * 139 + 47)
   private val riftBaseRandom = Random(seed * 151 + 19)
+  /** Session 49: Vespera's falling ceiling. */
+  private val finaleRandom = Random(seed * 157 + 29)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -220,6 +223,9 @@ class GameEngine(
   /** Session 39: slowed by a spike grate ([Traps.SPIKE_SLOW]) until this runs out. */
   var trapSlowTimer = 0f
     private set
+  /** Session 49: slowed by a Shadow Clone's blade ([CLONE_SLOW]) until this runs out. */
+  var cloneSlowTimer = 0f
+    private set
   /**
    * Session 41: a Guillotine Cleaver's Bleed: while [bleedTimer] runs, every second the hero spends moving costs [bleedPerSecond]
    * (taken every [Traps.BLEED_TICK] s, past armour). Standing still stops the bleeding; a sip of the Healing Flask stanches it.
@@ -282,8 +288,13 @@ class GameEngine(
   private val deepStart = provingStart + world.provingPatrols.size
   private val deepSpawns: List<SpawnPoint> =
     Deepdelve.WILDS_CAMPS.map { (t, p) -> SpawnPoint(t, world.wilds(p)) } + Deepdelve.GALLERY_CAMPS.map { (t, p) -> SpawnPoint(t, world.gallery(p)) } +
-      Deepdelve.GEODES.map { SpawnPoint(EnemyType.BLIGHT_GEODE, world.gallery(it)) } + SpawnPoint(EnemyType.KRAG, world.gallery(Deepdelve.KRAG_HOME))
+      Deepdelve.GEODES.map { SpawnPoint(EnemyType.BLIGHT_GEODE, world.gallery(it)) } + SpawnPoint(EnemyType.KRAG, world.gallery(Deepdelve.KRAG_HOME)) +
+      // Session 49: the Sunken Mycelium's guards and the Hollow Throne.
+      Deepdelve.MYCELIUM_CAMPS.map { (t, p) -> SpawnPoint(t, world.mycelium(p)) } +
+      Deepdelve.TENDRILS.map { SpawnPoint(EnemyType.VOID_TENDRIL, world.throne(it)) } + SpawnPoint(EnemyType.VESPERA, world.throne(Deepdelve.VESPERA_HOME))
   private val escortStart = deepStart + deepSpawns.size
+  /** Session 49: the Cave-Newts Vespera calls (summons: no loot, no quest credit). */
+  private val broodStart = escortStart + Deepdelve.AMBUSH_POOL
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -308,6 +319,9 @@ class GameEngine(
     deepSpawns.mapIndexed { i, sp -> Enemy(deepStart + i, sp.type, sp.pos).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
     List(Deepdelve.AMBUSH_POOL) { i ->
       dormant(Enemy(escortStart + i, EnemyType.CAVE_NEWT, world.pipRoad.first())).apply { escortAmbusher = true; flankSide = if (i % 2 == 0) 1f else -1f }
+    } +
+    List(Deepdelve.VESPERA_NEWTS) { i ->
+      dormant(Enemy(broodStart + i, EnemyType.CAVE_NEWT, world.throne(Deepdelve.VESPERA_HOME))).apply { minion = true; flankSide = if (i % 2 == 0) 1f else -1f }
     }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
@@ -394,9 +408,11 @@ class GameEngine(
       e.levelBonus = Cellar.LEVEL_BONUS
       e.hp = e.maxHp
     }
+    syncAct2()
     restockShop()
     redressZones()
     rollChampions(enemies)
+    keepSevered()
   }
 
   /** Session 39: rolls whether [c] is laid out as a Trial Gauntlet ([Traps.TRIAL_CHANCE]) on its own stream. */
@@ -539,7 +555,7 @@ class GameEngine(
   private fun rollChampions(list: List<Enemy>) {
     // Session 8: the Wing Wardens are always Named Rares, under their own names (Session 13: and Gatekeeper Vesper).
     list.filter { it.type.alwaysNamed && !it.pooled }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
-    Champions.roll(list.filter { !it.pooled && !it.type.alwaysNamed && it.type != EnemyType.BLIGHT_GEODE }, championOdds, championRandom)
+    Champions.roll(list.filter { !it.pooled && !it.type.alwaysNamed && it.type != EnemyType.BLIGHT_GEODE && it.type != EnemyType.VOID_TENDRIL }, championOdds, championRandom)
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -561,7 +577,7 @@ class GameEngine(
   /** The foe whose health bar the HUD should show: a boss or Named Rare that is engaged, alive and close by. */
   fun engagedBoss(): Enemy? = enemies.filter {
     val sealedIn = (it.type.isBoss && world.lairAt(it.pos)?.let { l -> world.isSealed(l) } == true) || it.riftGuardian
-    (it.type.isBoss || it.rank == MonsterRank.RARE || it.isWanderer) && it.alive && (it.hp < it.maxHp || sealedIn) && it.pos.dist(pos) < 14f &&
+    (it.type.isBoss || it.rank == MonsterRank.RARE || it.isWanderer) && it.alive && (it.hp < it.maxHp || sealedIn || it.awake) && it.pos.dist(pos) < 14f &&
       world.zoneAt(it.pos) == zone
   }.minByOrNull { if (it.type.isBoss) 0f else it.pos.dist(pos) }
 
@@ -619,6 +635,7 @@ class GameEngine(
     shieldTimer = (shieldTimer - dt).coerceAtLeast(0f)
     if (shieldTimer <= 0f) shield = 0f
     chillTimer = (chillTimer - dt).coerceAtLeast(0f)
+    cloneSlowTimer = (cloneSlowTimer - dt).coerceAtLeast(0f)
     hasteTimer = (hasteTimer - dt).coerceAtLeast(0f)
     windTimer = (windTimer - dt).coerceAtLeast(0f)
     lungeEvasionTimer = (lungeEvasionTimer - dt).coerceAtLeast(0f)
@@ -674,7 +691,7 @@ class GameEngine(
     val haste = (if (hasteTimer > 0f) Keystone.SCAVENGER_HASTE_PCT else 0) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT) + windHaste()
     val chill = if (chillTimer > 0f) MonsterMod.CHILL_SLOW else 1f
     val spikes = if (trapSlowTimer > 0f) Traps.SPIKE_SLOW else 1f
-    return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill * spikes
+    return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill * spikes * (if (cloneSlowTimer > 0f) CLONE_SLOW else 1f)
   }
 
   /** [amount] while the hero carries [kind]'s blessing, else 0. */
@@ -1294,11 +1311,17 @@ class GameEngine(
     if (drop != null) return Interaction.PickUp(drop, more = inReach.size - 1)
     val npc = world.npcs.filter {
       it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&
-        !(it.kind == NpcKind.PIP && !pipAtHome()) &&
+        !(it.kind == NpcKind.PIP && !pipAtHome()) && !(it.kind == NpcKind.SLUICE_VALVE && hero.act2.valveTurned(it.id)) &&
         eventOf(it)?.let { e -> e.stage == EventStage.ACTIVE || e.stage == EventStage.LOOTED } != true
     }
       .minByOrNull { it.pos.dist(pos) }
-    return npc?.let { if (eventOf(it)?.stage == EventStage.CLEARED) Interaction.WithNpc(it, "Open") else Interaction.WithNpc(it) }
+    return npc?.let {
+      when {
+        eventOf(it)?.stage == EventStage.CLEARED -> Interaction.WithNpc(it, "Open")
+        it.kind == NpcKind.FIELD_PORTAL && zone.isDeep -> Interaction.WithNpc(it, "To the Hold") // Session 49
+        else -> Interaction.WithNpc(it)
+      }
+    }
   }
 
   fun interact() {
@@ -1349,10 +1372,12 @@ class GameEngine(
           if (hero.act2.lantern == QuestStage.READY_TO_TURN_IN || hero.act2.lantern == QuestStage.COMPLETE) "The Lamplighter Watchpost's beacon burns bright and steady."
           else "The Watchpost's beacon is cold. Only Pip knows how to relight it.",
         )
-        NpcKind.DEEP_GATE -> events += GameEvent.Toast(
-          if (hero.act2.deepGateOpen) "The deep gate stands open on a stair down toward the Glow-Root's heart. (The descent continues in a later chapter.)"
-          else "A gate of fused crystal. Krag's bulk is wedged against it.",
-        )
+        NpcKind.DEEP_GATE -> enterMycelium()
+        // Session 49: Act II's finale.
+        NpcKind.MYCELIUM_EXIT -> teleport(world.galleryReturn)
+        NpcKind.SLUICE_VALVE -> turnValve(i.npc.id)
+        NpcKind.THRONE_GATE -> teleport(world.throneArrival)
+        NpcKind.THRONE_EXIT -> teleport(if (world.canalDrained) world.throneReturn else world.myceliumArrival)
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -1495,7 +1520,7 @@ class GameEngine(
   /** Act II's resident creatures (camps, geodes and Krag). */
   fun deepResidents(): List<Enemy> = enemies.subList(deepStart, escortStart)
   /** Quest V's ambush pool. */
-  fun escortAmbushers(): List<Enemy> = enemies.subList(escortStart, enemies.size)
+  fun escortAmbushers(): List<Enemy> = enemies.subList(escortStart, escortStart + Deepdelve.AMBUSH_POOL)
   val krag: Enemy get() = enemies.first { it.type == EnemyType.KRAG }
   fun geodes(): List<Enemy> = deepResidents().filter { it.type == EnemyType.BLIGHT_GEODE }
   /** Krag is invulnerable while any Corrupted Blight-Geode stands. */
@@ -1504,6 +1529,9 @@ class GameEngine(
   /** Quest V's escort while it walks: Pip's spot, health, the road waypoint he heads for, and the ambush in progress (if any). */
   class Escort(var pos: Vec2, var waypoint: Int) {
     var hp = Deepdelve.PIP_HP
+    /** Session 49: his Lantern Flare is spent for this run, and when it went off ([GameEngine.time]). */
+    var flareUsed = false
+    var flareAt = -9f
     var ambush = -1
     var walking = false
     var facing = 0f
@@ -1536,6 +1564,222 @@ class GameEngine(
       events += GameEvent.Banner(Act2State.ACT_TITLE, "Deepdelve Lantern-Hold: the cavern folk's last lit hall")
     }
     return true
+  }
+
+  // ---- Session 49: Act II's finale, and the Elder's way down to it ----
+
+  /** The Elder's first word after the Crown is reforged: the Rifts. He wakes Deepdelve's waystone and flags his second. */
+  fun hearRiftTalk(): Boolean = ElderStep.hearRifts(hero)?.let { setHero(it); true } ?: false
+
+  /** The Elder's second: "Go to Act II" ([go]) sets the hero down in Deepdelve Lantern-Hold, "Stay in Act I" leaves them where they are. */
+  fun chooseAct(go: Boolean): Boolean {
+    if (heroDead) return false
+    setHero(ElderStep.choose(hero) ?: return false)
+    if (go) descend() else events += GameEvent.Toast("Deepdelve Lantern-Hold now answers at every Ancient Waystone, under ${Act2State.ACT_NUMERAL}.")
+    return true
+  }
+
+  /** Through the deep gate past Krag's hall into the Sunken Mycelium. */
+  fun enterMycelium(): Boolean {
+    if (!hero.act2.deepGateOpen) {
+      events += GameEvent.Toast("A gate of fused crystal. Krag's bulk is wedged against it.")
+      return false
+    }
+    teleport(world.myceliumArrival)
+    return true
+  }
+
+  fun acceptMycelium(): Boolean = takeAct2(hero.act2.acceptMycelium(), "${Act2State.MYCELIUM_NUMERAL}: ${Act2State.MYCELIUM_TITLE}. Turn the three Sluice-Valves past the deep gate.")
+  fun acceptThrone(): Boolean = takeAct2(hero.act2.acceptThrone(), "${Act2State.THRONE_NUMERAL}: ${Act2State.THRONE_TITLE}. Sever the three Tendrils, then slay Matriarch Vespera.")
+
+  private fun takeAct2(next: Act2State, toast: String): Boolean {
+    if (next == hero.act2) return false
+    setHero(hero.copy(act2 = next))
+    events += GameEvent.Toast(toast)
+    return true
+  }
+
+  fun turnInMycelium(): Item? {
+    if (hero.act2.mycelium != QuestStage.READY_TO_TURN_IN) return null
+    return payAct2(hero.act2.turnInMycelium(), Act2State.MYCELIUM_GOLD, Act2State.MYCELIUM_SHARDS, Act2State.MYCELIUM_XP, Act2State.MYCELIUM_ITEM_LEVEL)
+  }
+
+  fun turnInThrone(): Item? {
+    if (hero.act2.throne != QuestStage.READY_TO_TURN_IN) return null
+    return payAct2(hero.act2.turnInThrone(), Act2State.THRONE_GOLD, Act2State.THRONE_SHARDS, Act2State.THRONE_XP, Act2State.THRONE_ITEM_LEVEL)
+  }
+
+  /** Quest VII: turns Sluice-Valve [i] once its Salamanders are down. It stills its own catwalk; the third drains the canal. */
+  fun turnValve(i: Int): Boolean {
+    if (i !in 0 until Act2State.VALVES || heroDead) return false
+    val at = world.mycelium(Deepdelve.VALVES[i])
+    if (hero.act2.valveTurned(i)) {
+      events += GameEvent.Toast("The valve is wide open. The water behind it has gone.")
+      return false
+    }
+    if (enemies.any { it.alive && it.type == EnemyType.CRYSTAL_SALAMANDER && it.home.dist(at) < Deepdelve.VALVE_GUARD }) {
+      events += GameEvent.Toast("Crystal Salamanders still guard this Sluice-Valve. Put them down first.")
+      return false
+    }
+    setHero(hero.copy(act2 = hero.act2.turnValve(i)))
+    cue(SoundCue.WAYSTONE)
+    effects += Fx(FxKind.HEAL, at, 0f, 1.8f, 0.8f)
+    if (world.canalDrained) {
+      cue(SoundCue.PORTAL)
+      events += GameEvent.Banner("The canal drains!", "The sunken bridge to the Hollow Throne stands clear")
+    } else {
+      events += GameEvent.Toast("The valve groans open and its catwalk falls still. ${hero.act2.valves} of ${Act2State.VALVES} turned.")
+    }
+    return true
+  }
+
+  val vespera: Enemy get() = enemies.first { it.type == EnemyType.VESPERA }
+  fun tendrils(): List<Enemy> = deepResidents().filter { it.type == EnemyType.VOID_TENDRIL }
+  /** Vespera can't be harmed, and doesn't stir, while any Void-Root Tendril stands. */
+  fun vesperaWarded(): Boolean = tendrils().any { it.alive }
+  /** The Cave-Newts Vespera has called that are up now. */
+  fun brood(): List<Enemy> = enemies.subList(broodStart, broodStart + Deepdelve.VESPERA_NEWTS).filter { it.alive }
+
+  /** Matriarch Vespera's phase: 1 above [VESPERA_PHASE_2] of her health, 2 down to [VESPERA_PHASE_3], then 3. */
+  fun vesperaPhase(v: Enemy = vespera): Int = (v.hp / v.maxHp).let { f -> if (f > VESPERA_PHASE_2) 1 else if (f > VESPERA_PHASE_3) 2 else 3 }
+
+  /** Until Vespera has fallen, a severed Tendril stays severed: through a death, a rest and a reload (the quest's count is saved). */
+  private fun keepSevered() {
+    if (hero.act2.vesperaSlain) return
+    tendrils().take(hero.act2.tendrils).forEach {
+      it.hp = 0f
+      it.state = AiState.DEAD
+    }
+  }
+
+  /** A Tendril severed; the last one breaks the ward and wakes her. */
+  private fun tendrilSevered(e: Enemy) {
+    effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, 1.8f, 0.6f)
+    val left = tendrils().count { it.alive }
+    setHero(hero.copy(act2 = hero.act2.tendrilsSevered(Act2State.TENDRILS - left)))
+    if (left > 0) {
+      events += GameEvent.Toast("A Void-Root Tendril withers. $left still feed${if (left == 1) "s" else ""} Vespera's ward.")
+      return
+    }
+    cue(SoundCue.SPLINTER)
+    vespera.takeIf { it.alive }?.let { effects += Fx(FxKind.BOSS_SLAM, it.pos, 0f, 3f, 0.7f) }
+    events += GameEvent.Banner("Vespera's ward is broken!", "The Glow-Queen rises from the Hollow Throne")
+  }
+
+  /**
+   * Session 49: Matriarch Vespera, the Glow-Queen. She sleeps behind her ward until every Tendril is severed, and settles again (whole) if
+   * the hero leaves the Hollow Throne.
+   *  1. (100–65%) wide venom-lance sweeps, and Cave-Newts called to her side.
+   *  2. (65–30%) spore novas, a burst about her and a ring of blooms further out with safe ground between, and fans of crystal shards.
+   *  3. (<30%) the ceiling comes down in telegraphed chunks while she lunges in quick chains of [SERPENT_CHAIN].
+   */
+  private fun updateVespera(dt: Float) {
+    val v = vespera
+    if (!v.alive || vesperaWarded()) return
+    if (zone != Zone.HOLLOW_THRONE) {
+      if (v.awake) calmVespera()
+      return
+    }
+    if (!v.awake) {
+      if (pos.x < world.throne(Vec2(Deepdelve.THRONE_ARENA.left, 0f)).x || heroDead) return
+      v.awake = true
+      v.state = AiState.CHASE
+      v.specialTimer = 2f
+      v.summonTimer = 3f
+    }
+    if (v.state == AiState.RETURN || v.state == AiState.IDLE) v.state = AiState.CHASE
+    val phase = vesperaPhase(v)
+    if (phase != v.phaseSeen) {
+      v.phaseSeen = phase
+      v.circleTimer = 1.5f
+      when (phase) {
+        2 -> events += GameEvent.Toast("Vespera's crown blazes. Slip between her spore rings, and mind the crystal!")
+        3 -> {
+          events += GameEvent.Toast("The cavern shakes! Watch for falling stone, and get out of her path!")
+          float("Vespera is enraged!", v.pos + Vec2(0f, -3f), FloatKind.INFO, 1.6f)
+        }
+      }
+    }
+    if (v.stunTimer > 0f) return
+    if (phase == 1) {
+      v.summonTimer -= dt
+      if (v.summonTimer <= 0f) {
+        v.summonTimer = BROOD_INTERVAL
+        callBrood(v)
+      }
+    }
+    if (phase == 3) {
+      v.circleTimer -= dt
+      if (v.circleTimer <= 0f) {
+        v.circleTimer = ROCKFALL_INTERVAL
+        shakeCeiling(v)
+      }
+    }
+    v.specialTimer -= dt
+    if (v.state != AiState.CHASE || v.specialTimer > 0f) return
+    val dist = v.pos.dist(pos)
+    val kind = when (phase) {
+      1 -> if (dist < Enemy.LANCE_SWEEP_RADIUS) AttackKind.VENOM_LANCE else return
+      2 -> { v.specialToggle = !v.specialToggle; if (v.specialToggle) AttackKind.SPORE_NOVA else AttackKind.SHARD_BARRAGE }
+      else -> { v.chain = SERPENT_CHAIN - 1; AttackKind.SERPENT_LUNGE }
+    }
+    v.specialTimer = when (phase) { 1 -> 3.6f; 2 -> 3.2f; else -> 4.4f }
+    startWindup(v, kind)
+  }
+
+  /** The hero has gone: Vespera settles on her throne, whole again, and her newts with her. */
+  private fun calmVespera() {
+    vespera.reset()
+    dismissMinions(EnemyType.CAVE_NEWT)
+  }
+
+  /** Phase 1: two Cave-Newts to her side, never more than [Deepdelve.VESPERA_NEWTS] (internal for tests). */
+  internal fun callBrood(v: Enemy): Int {
+    val free = enemies.subList(broodStart, broodStart + Deepdelve.VESPERA_NEWTS).filter { !it.alive }.take(BROOD_SIZE)
+    free.forEachIndexed { i, n ->
+      n.home = world.resolve(v.pos + Vec2.fromAngle((pos - v.pos).angle + (if (i == 0) 1.6f else -1.6f), 2.6f), n.type.radius)
+      n.reset()
+      n.levelBonus = v.level - n.type.level
+      n.hp = n.maxHp
+      n.state = AiState.CHASE
+      effects += Fx(FxKind.SHADOW_STEP, n.pos, 0f, 1.2f, 0.6f)
+    }
+    if (free.isNotEmpty()) float("To your Queen!", v.pos + Vec2(0f, -3f), FloatKind.INFO, 1.4f)
+    return free.size
+  }
+
+  /** Phase 3: [ROCKS] chunks of ceiling, the first over the hero, the rest about them (internal for tests). */
+  internal fun shakeCeiling(v: Enemy): List<Hazard> {
+    val spots = mutableListOf(pos)
+    var tries = 0
+    while (spots.size < ROCKS && tries++ < 40) {
+      val p = pos + Vec2.fromAngle(finaleRandom.nextFloat() * 2f * PI.toFloat(), 2.6f + finaleRandom.nextFloat() * 5f)
+      if (!world.isSolidAt(p) && world.zoneAt(p) == Zone.HOLLOW_THRONE && spots.none { it.dist(p) < ROCK_RADIUS * 1.6f }) spots += p
+    }
+    float("The cavern trembles!", v.pos + Vec2(0f, -3f), FloatKind.INFO, 1.2f)
+    val dmg = CombatEngine.referenceHeroHp(v.level) * ROCK_SHARE
+    return spots.map { Hazard(HazardKind.ROCKFALL, it, ROCK_RADIUS, ROCK_FUSE + BLOOM_AFTER, dmg, v.level) }.also { hazards += it }
+  }
+
+  /** The Lantern Flare: Pip's lantern flashes gold, throwing back and stunning everything near him. Once a run. */
+  private fun lanternFlare(e: Escort) {
+    e.flareUsed = true
+    e.flareAt = time
+    for (m in enemies) {
+      if (!m.alive || m.veiled || m.pos.dist(e.pos) > Deepdelve.FLARE_RADIUS + m.type.radius || world.zoneAt(m.pos) != Zone.FUNGAL_WILDS) continue
+      val away = (m.pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2(1f, 0f) else it }
+      if (m.type.speed > 0f) m.pos = world.travel(m.pos, away, Deepdelve.FLARE_KNOCKBACK, m.type.radius)
+      stun(m, Deepdelve.FLARE_STUN)
+    }
+    cue(SoundCue.SHRINE)
+    effects += Fx(FxKind.WARD_PULSE, e.pos, 0f, Deepdelve.FLARE_RADIUS, 0.7f)
+    float("Lantern Flare!", e.pos + Vec2(0f, -1.6f), FloatKind.CALLOUT, 1.4f)
+    events += GameEvent.Toast("Pip's lantern flares gold and hurls them back! It won't do that twice.")
+  }
+
+  /** Quest V's run starts over: every ambush ahead of Pip again. */
+  private fun resetEscortRun() {
+    if (hero.act2.ambushes > 0) hero.act2.escortFailed().let { if (it != hero.act2) setHero(hero.copy(act2 = it)) }
   }
 
   fun enterGalleries(): Boolean {
@@ -1575,7 +1819,7 @@ class GameEngine(
   }
 
   private fun payAct2(state: Act2State, gold: Int, shards: Int, xp: Int, itemLevel: Int): Item {
-    val reward = loot.roll(itemLevel = itemLevel.coerceAtMost(MAX_LOOT_LEVEL), minRarity = Rarity.RARE, magicFind = 30)
+    val reward = loot.roll(itemLevel = itemLevel.coerceAtMost(hero.itemCeiling), minRarity = Rarity.RARE, magicFind = 30)
     var next = hero.copy(act2 = state, gold = hero.gold + gold, forgeShards = hero.forgeShards + shards)
     next = next.addToBag(reward) ?: next.also { dropItem(reward, pos) }
     setHero(next)
@@ -1584,23 +1828,23 @@ class GameEngine(
     return reward
   }
 
-  /** Where Pip sets out from: the tunnel mouth, or the spot of the last ambush beaten off. */
-  private fun escortResume(): Int = if (hero.act2.ambushes <= 0) 0 else Deepdelve.AMBUSH_AT[hero.act2.ambushes - 1]
-
   /** Session 45: Quest V's escort, the gloom, the Act II creatures' tricks and Krag's ward. Runs every frame. */
   private fun updateDeep(dt: Float) {
     if (!zone.isDeep && escort == null) return
     if (zone == Zone.FUNGAL_WILDS && hero.act2.lantern == QuestStage.ACTIVE) {
       if (escort == null) {
-        val wp = escortResume()
-        escort = Escort(world.pipRoad[wp], wp)
+        // Session 49: one unbroken run, always from the head of the trail.
+        resetEscortRun()
+        escort = Escort(world.pipRoad[0], 0)
         gloomTimer = 0f
       }
       updateEscort(dt, escort!!)
     } else if (escort != null) {
       escort = null
+      resetEscortRun()
       escortAmbushers().forEach { if (it.alive) dormant(it) }
     }
+    updateVespera(dt)
     if (!inGloom) {
       gloomTimer = 0f
       gloomTick = 0f
@@ -1626,15 +1870,15 @@ class GameEngine(
         e.hp -= m.damage * Deepdelve.MAUL_SHARE * dt
       }
       if (e.hp <= 0f) {
+        // Session 49: the run has failed. Pip is back at the head of the trail, whole, and all three ambushes lie ahead again.
         escortAmbushers().forEach { if (it.alive) dormant(it) }
-        val wp = escortResume()
-        e.pos = world.pipRoad[wp]
-        e.waypoint = wp
-        e.hp = Deepdelve.PIP_HP
-        e.ambush = -1
-        events += GameEvent.Toast("Pip's lantern gutters and he bolts back down the road. Catch him up and try again.")
+        resetEscortRun()
+        escort = Escort(world.pipRoad[0], 0)
+        gloomTimer = -GLOOM_RETREAT
+        events += GameEvent.Toast("Pip is overwhelmed! He bolts back to the head of the trail. Meet him there to try again.")
         return
       }
+      if (!e.flareUsed && e.hp < Deepdelve.PIP_HP * Deepdelve.FLARE_AT) lanternFlare(e)
       if (escortAmbushers().none { it.alive }) {
         val n = e.ambush + 1
         e.ambush = -1
@@ -1868,7 +2112,7 @@ class GameEngine(
   }
 
   /**
-   * Opens a Town Portal beside the hero, and its other end in Oakhaven's square. There is only ever one: opening it here closes
+   * Opens a Town Portal beside the hero, and its other end in Oakhaven's square (Session 49: from Act II, in Deepdelve Lantern-Hold). There is only ever one: opening it here closes
    * the one before. It stays, both ways, until the next one is opened or a region is reset.
    */
   fun openTownPortal(): Boolean {
@@ -1889,24 +2133,27 @@ class GameEngine(
     world.setHeroPortal(spot, pos)
     effects += Fx(FxKind.BLINK, spot, 0f, 1.4f, 0.5f)
     cue(SoundCue.PORTAL)
-    events += GameEvent.Toast("A Town Portal opens to Oakhaven Watch. It stays open both ways.")
+    events += GameEvent.Toast("A Town Portal opens to $portalHub. It stays open both ways.")
     return true
   }
+
+  /** Session 49: where the hero's portal leads: Deepdelve Lantern-Hold from anywhere in Act II, else Oakhaven Watch. */
+  val portalHub: String get() = (if (world.heroPortalDeep) Zone.DEEPDELVE_HOLD else Zone.OAKHAVEN_WATCH).displayName
 
   /** Home through the hero's own portal. The Return Portal leads to wherever they stood on stepping in. */
   fun takeFieldPortal(): Boolean {
     val at = world.fieldPortal ?: return false
     if (heroDead || at.dist(pos) > TALK_RADIUS + 0.3f) return false
     world.setHeroPortal(at, pos)
-    teleport(world.returnPortalArrival)
-    events += GameEvent.Toast("Home to Oakhaven Watch. The Return Portal by the waystone leads back.")
+    teleport(world.hubPortalArrival)
+    events += GameEvent.Toast("Home to $portalHub. The Return Portal by the waystone leads back.")
     return true
   }
 
-  /** Back through Oakhaven's Return Portal to the very spot the hero left from. Both ends stay open. */
+  /** Back through the hub's Return Portal to the very spot the hero left from. Both ends stay open. */
   fun takeReturnPortal(): Boolean {
     val to = world.returnPortalTo ?: return false
-    if (heroDead || world.returnPortalSpot.dist(pos) > TALK_RADIUS + 0.3f) return false
+    if (heroDead || world.hubPortalSpot.dist(pos) > TALK_RADIUS + 0.3f) return false
     teleport(to)
     events += GameEvent.Toast("The Return Portal sets you down where you left.")
     return true
@@ -2250,7 +2497,8 @@ class GameEngine(
    *  2. (65–30%) Sanctified Judgment Circles glow on the floor for [CIRCLE_FUSE] s and erupt, while Void-Lantern Waves ([VoidWave])
    *     sweep the Court: keep moving between the safe pockets.
    *  3. (<30%) He runs [VANE_HASTE]× faster and presses in (no more Shadow-Steps), while two stationary Mirror Projections on opposite
-   *     sides of the Court lob slow, dodgeable criss-crossing bolts.
+   *     sides of the Court lob slow, dodgeable criss-crossing bolts. Session 49: [PHASE_3_CLONES] Shadow Clones close in with him, and a cut
+   *     from one slows the hero ([CLONE_SLOW]) for [CLONE_SLOW_SECONDS] s.
    * Shadow-Steps (Session 13) come every [STEP_MIN]–[STEP_MAX] s in Phases 1–2. A Rift Guardian Vane is streamlined for tight Rift
    * rooms: Shadow-Steps and Judgment Circles throughout, and his Twin Mirrors below [RIFT_MIRRORS_AT]; no Acolytes, no ward, no waves.
    */
@@ -2307,8 +2555,9 @@ class GameEngine(
       3 -> if (court) {
         v.circleTimer = 2.5f
         summonMirrors(v)
+        summonClones(v, PHASE_3_CLONES)
         float("Vane quickens!", v.pos + Vec2(0f, -2.6f), FloatKind.INFO, 1.6f)
-        events += GameEvent.Toast("Two Mirror Projections rise at the Court's edges, and Vane presses in. Mind the crossing bolts!")
+        events += GameEvent.Toast("Two Mirror Projections rise at the Court's edges, and Vane presses in. Mind the crossing bolts, and his Shadow Clones' slowing blades!")
       }
     }
   }
@@ -2699,7 +2948,7 @@ class GameEngine(
     private set
 
   /** Rolls a fresh offer at [tier] (clamped to the tiers the hero has opened). */
-  fun planRift(tier: Int): RiftPlan = Rifts.roll(tier.coerceIn(1, Rifts.maxTier(hero)), riftRandom).also { riftPlan = it }
+  fun planRift(tier: Int): RiftPlan = Rifts.roll(tier.coerceIn(1, Rifts.maxTier(hero)), riftRandom).copy(itemCeiling = hero.itemCeiling).also { riftPlan = it }
 
   /** Session 15: the player picked [tier] at the Rift Stone: roll it and remember it on the hero (saved per character). */
   fun selectRiftTier(tier: Int): RiftPlan {
@@ -2870,7 +3119,7 @@ class GameEngine(
       return
     }
     r.points += e.riftPoints
-    val itemLvl = (ilvl - 1 + random.nextInt(3)).coerceIn(Rifts.itemLevel(1), Rifts.MAX_ITEM_LEVEL)
+    val itemLvl = (ilvl - 1 + random.nextInt(3)).coerceIn(Rifts.itemLevel(1), r.plan.itemCeiling)
     val qty = Rifts.masteryQuantity(hero)
     when (e.rank) {
       MonsterRank.RARE -> {
@@ -3075,6 +3324,7 @@ class GameEngine(
     val portalClosed = closeHeroPortal()
     redressZones()
     rollChampions(enemies.filter { !it.pooled })
+    keepSevered()
     Lair.entries.forEach { resetLair(it); world.setTownPortal(it, false) }
     openedChests.clear()
     usedShrines.clear()
@@ -3293,6 +3543,18 @@ class GameEngine(
     hp = hp.coerceAtMost(stats.maxHp.toFloat())
     mana = mana.coerceAtMost(stats.maxMana.toFloat())
     dirty = true
+    syncAct2()
+  }
+
+  /** Session 49: keeps the loot's item-level ceiling and the Mycelium's valves (its catwalks and bridge) in step with the hero. */
+  private fun syncAct2() {
+    loot.ceiling = hero.itemCeiling
+    if (world.valveMask == hero.act2.valveMask) return
+    world.setValves(hero.act2.valveMask)
+    // The traps are told apart by their place in the list, which has just changed.
+    trapStruck.clear()
+    plateSounds.clear()
+    cleaverSlams.clear()
   }
 
   private fun gainXp(amount: Int) {
@@ -3400,6 +3662,7 @@ class GameEngine(
       windTimer = 0f
       stanchBleed()
       trapSlowTimer = 0f
+      cloneSlowTimer = 0f
       clearEmbers()
       val lost = hero.gold / 10
       setHero(hero.copy(gold = hero.gold - lost))
@@ -3417,6 +3680,10 @@ class GameEngine(
     wanderers().forEach { it.reset() } // Session 35: a living Wanderer goes back to its glade; a slain one stays slain
     escortAmbushers().forEach { if (it.alive) dormant(it) }
     escort = null
+    resetEscortRun()
+    calmVespera()
+    tendrils().forEach { it.reset() }
+    keepSevered()
     Lair.entries.forEach { resetLair(it) }
     hexFields.clear()
     zone = world.zoneAt(pos)
@@ -3441,6 +3708,10 @@ class GameEngine(
     }
   }
 
+  /** Session 49: does [e]'s tower shield stand between it and [from]? Not while it is stunned or has lowered the shield to thrust. */
+  fun shieldFaces(e: Enemy, from: Vec2): Boolean = e.type == EnemyType.CRYSTAL_SALAMANDER && e.alive && e.stunTimer <= 0f && e.state != AiState.WINDUP &&
+    abs(CombatEngine.angleDiff((from - e.pos).angle, e.facing)) <= SHIELD_ARC / 2f
+
   /** The hero's [hit] on [e], after Level-Gap scaling and the creature's armour. */
   fun damageEnemy(e: Enemy, hit: Hit, lifeOnHit: Boolean, venom: Boolean = false) {
     if (!e.alive || e.veiled) return
@@ -3454,8 +3725,23 @@ class GameEngine(
       }
       return
     }
+    if (e.type == EnemyType.VESPERA && vesperaWarded()) {
+      e.hitFlash = 0.12f
+      if (time - critCalledAt >= CALLOUT_GAP) {
+        critCalledAt = time
+        floats += FloatingText("WARDED", e.pos + Vec2(0f, -2.6f), FloatKind.CALLOUT, 0.9f, 0f)
+      }
+      return
+    }
+    // Session 49: a Crystal Salamander's tower shield turns most of a frontal blow aside (poison already in it still bites).
+    val shielded = !venom && shieldFaces(e, pos)
+    if (shielded && time - critCalledAt >= CALLOUT_GAP) {
+      critCalledAt = time
+      float("BLOCKED", e.pos + Vec2(0f, -1.7f), FloatKind.SHIELD, 0.9f)
+    }
     // Session 39: Vane's Blight-Shield Ward halves every hit and holds him at 65% until the Acolytes fall.
-    val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour) * (if (e.wardUp) WARD_DAMAGE_TAKEN else 1f)
+    val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour) * (if (e.wardUp) WARD_DAMAGE_TAKEN else 1f) *
+      (if (shielded) SHIELD_LEAK else 1f)
     e.hp -= amount
     if (e.wardUp) e.hp = e.hp.coerceAtLeast(e.maxHp * VANE_PHASE_2)
     e.hitFlash = 0.12f
@@ -3611,7 +3897,7 @@ class GameEngine(
         // Session 39: gear and orbs come less often on the main roads and twice as often in the side cellars ([dropScale]).
         val scale = dropScale(e)
         if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * scale) {
-          dropItem(loot.roll(itemLevel = maxOf(lootLevel(e.type, random) + e.levelBonus, huntItemLevel(e)).coerceAtMost(MAX_LOOT_LEVEL), magicFind = mf), e.pos)
+          dropItem(loot.roll(itemLevel = maxOf(lootLevel(e.type, random, hero.itemCeiling) + e.levelBonus, huntItemLevel(e)).coerceAtMost(hero.itemCeiling), magicFind = mf), e.pos)
         }
         val deep = e.type.zone != Zone.BRIAR_HOLLOW
         if (random.nextFloat() < 0.5f) {
@@ -3623,7 +3909,7 @@ class GameEngine(
         }
         val orbChance = (if (deep) CRYPT_ORB_CHANCE else ORB_CHANCE) * OrbCrafting.ORB_DROP_SCALE * scale
         if (!e.isChampion && random.nextFloat() < orbChance) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.3f, -0.4f))
-        if (!e.isChampion && random.nextFloat() < SET_CHANCE * scale) dropItem(loot.rollSetItem(lootLevel(e.type, random) + e.levelBonus), e.pos + Vec2(-0.3f, -0.4f))
+        if (!e.isChampion && random.nextFloat() < SET_CHANCE * scale) dropItem(loot.rollSetItem(lootLevel(e.type, random, hero.itemCeiling) + e.levelBonus), e.pos + Vec2(-0.3f, -0.4f))
       }
     }
   }
@@ -3633,7 +3919,7 @@ class GameEngine(
     setHero(
       hero.copy(
         flask = hero.flask.onKill(max = hero.maxFlask),
-        ledger = hero.ledger.onKill(null, e.type.name, false, e.isChampion, e.rank == MonsterRank.RARE),
+        ledger = hero.ledger.onKill(null, e.type.name, e.type.isBoss, e.isChampion, e.rank == MonsterRank.RARE),
       ),
     )
     gainXp(xp)
@@ -3643,11 +3929,36 @@ class GameEngine(
         dropShards(2 + random.nextInt(3), e.pos)
         return
       }
+      EnemyType.VOID_TENDRIL -> {
+        tendrilSevered(e)
+        dropShards(3 + random.nextInt(3), e.pos)
+        return
+      }
+      EnemyType.VESPERA -> {
+        // Session 49: her fall raises the item-level ceiling first, so her own spoils come at iLvl 30.
+        val first = !hero.act2.vesperaSlain
+        setHero(Rifts.openVesperaTiers(hero.copy(act2 = hero.act2.vesperaFell(), flask = hero.flask.refill(hero.maxFlask))))
+        dismissMinions(EnemyType.CAVE_NEWT)
+        hazards.forEach { it.timeLeft = 0f }
+        val mf = magicFind() + 30
+        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.9f, 0.3f))
+        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(0.9f, 0.3f))
+        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0f, 1.2f))
+        dropGold(700 + random.nextInt(400), e.pos + Vec2(0f, 1.9f))
+        dropShards(24 + random.nextInt(10), e.pos + Vec2(0.5f, -0.6f))
+        repeat(4) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1.5f + it, 1.7f)) }
+        dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
+        events += GameEvent.BossSlain(e.type)
+        events += if (first) GameEvent.Banner("The Glow-Queen falls!", "Way-Chart Tier ${Rifts.VESPERA_TIER} · items now reach iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}")
+        else GameEvent.Banner("The Glow-Queen falls again!", "The Glow-Root shines on")
+        cue(SoundCue.BOSS_DOWN)
+        return
+      }
       EnemyType.KRAG -> {
         setHero(hero.copy(act2 = hero.act2.kragFell(), flask = hero.flask.refill(hero.maxFlask)))
         val mf = magicFind() + 20
-        dropItem(loot.roll(itemLevel = MAX_LOOT_LEVEL, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.8f, 0.3f))
-        dropItem(loot.roll(itemLevel = MAX_LOOT_LEVEL, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.8f, 0.3f))
+        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.8f, 0.3f))
+        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.8f, 0.3f))
         dropGold(400 + random.nextInt(250), e.pos + Vec2(0f, 1f))
         dropShards(14 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
         repeat(3) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.5f)) }
@@ -3661,7 +3972,7 @@ class GameEngine(
     val mf = magicFind()
     dropChampionLoot(e, mf)
     if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * MAIN_PATH_DROP_SCALE) {
-      dropItem(loot.roll(itemLevel = lootLevel(e.type, random), magicFind = mf), e.pos)
+      dropItem(loot.roll(itemLevel = lootLevel(e.type, random, hero.itemCeiling), magicFind = mf), e.pos)
     }
     if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
     if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(1 + e.level / 6 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
@@ -3716,7 +4027,7 @@ class GameEngine(
   private fun dropChampionLoot(e: Enemy, mf: Int) {
     if (!e.isChampion) return
     // Session 39: a cellar champion drops at its own (+2) level, with twice the odds.
-    val lvl = (lootLevel(e.type, random) + e.levelBonus).coerceAtMost(MAX_LOOT_LEVEL)
+    val lvl = (lootLevel(e.type, random, hero.itemCeiling) + e.levelBonus).coerceAtMost(hero.itemCeiling)
     val more = if (e.inCellar) CELLAR_DROP_SCALE else 1f
     when (e.rank) {
       MonsterRank.MAGIC -> {
@@ -3925,6 +4236,7 @@ class GameEngine(
 
   private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
+      if (e.type == EnemyType.VOID_TENDRIL) return // Session 49: Tendrils never regrow by themselves, only with Vespera
       if (e.pooled) return // pooled summons only come back when called; Rift creatures die with their Rift
       // Session 9: a region's clock only runs while the hero is in it, so a town trip (to sell, salvage or
       // stash) doesn't repopulate it. Only [resetRegion], a campfire rest or a death brings everyone back.
@@ -3932,6 +4244,7 @@ class GameEngine(
       e.respawnTimer -= dt
       if (e.respawnTimer <= 0f && e.home.dist(pos) > 14f) {
         e.reset()
+        if (e.type == EnemyType.VESPERA) tendrils().forEach { it.reset() }
         rollChampions(listOf(e))
       }
       return
@@ -3954,7 +4267,8 @@ class GameEngine(
       return
     }
     // Session 45: a Blight-Geode is inert crystal; a beetle's splinter volley has a cooldown.
-    if (e.type == EnemyType.BLIGHT_GEODE) return
+    if (e.type == EnemyType.BLIGHT_GEODE || e.type == EnemyType.VOID_TENDRIL) return
+    if (e.type == EnemyType.VESPERA && !e.awake) return // Session 49: asleep behind her ward
     e.shardTimer = (e.shardTimer - dt).coerceAtLeast(0f)
     val slow = if (e.slowTimer > 0f) e.slowFactor else 1f
     e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
@@ -3994,10 +4308,16 @@ class GameEngine(
           e.calmTimer = 0f
           return
         }
-        e.facing = toHero.angle
+        if (e.type == EnemyType.CRYSTAL_SALAMANDER) {
+          // Session 49: heavy behind its shield, it turns slowly, so a quick hero gets round its guard.
+          val turn = CombatEngine.angleDiff(toHero.angle, e.facing)
+          e.facing += turn.coerceIn(-SHIELD_TURN * dt, SHIELD_TURN * dt)
+        } else {
+          e.facing = toHero.angle
+        }
         e.attackTimer -= dt
         championPowers(e, dt, dist)
-        if (e.type.isBoss) {
+        if (e.type.isBoss && e.type != EnemyType.VESPERA) {
           e.specialTimer -= dt
           val inReach = when (e.type) {
             EnemyType.ABBOT_HOLLOWBONE -> dist < Enemy.BONE_NOVA_RADIUS - 0.6f
@@ -4013,7 +4333,15 @@ class GameEngine(
         }
         if (deepChase(e, dt, speed, toHero, dist)) return
         val reach = e.type.attackRange + HERO_RADIUS
-        if (dist <= reach) {
+        if (e.type == EnemyType.VANE_SHADOW) {
+          // Session 49: a Shadow Clone throws its bolts on the way in, then cuts at arm's length.
+          val close = dist <= CLONE_REACH + HERO_RADIUS
+          if (e.attackTimer <= 0f && dist <= reach) startWindup(e, if (close) AttackKind.SLASH else AttackKind.WISP)
+          else if (!close) e.pos += toHero.normalized() * (speed * dt)
+        } else if (e.type == EnemyType.CRYSTAL_SALAMANDER) {
+          if (dist > reach) e.pos += toHero.normalized() * (speed * dt)
+          else if (e.attackTimer <= 0f && abs(CombatEngine.angleDiff(toHero.angle, e.facing)) < THRUST_AIM) thrustInFormation(e)
+        } else if (dist <= reach) {
           if (e.type.ranged && dist < 3.5f) {
             e.pos -= toHero.normalized() * (speed * 0.8f * dt) // keep its distance
           }
@@ -4032,12 +4360,18 @@ class GameEngine(
         e.lungeLeft -= step
         if (!e.lungeHit && e.pos.dist(pos) < e.type.radius + HERO_RADIUS + 0.3f) {
           e.lungeHit = true
-          hurtHero(e.damage * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else if (e.pendingAttack == AttackKind.SPEAR_DASH) Enemy.SPEAR_DASH_HIT else 1.8f), e)
+          if (e.pendingAttack == AttackKind.SERPENT_LUNGE) hurtHero(slam(e, AttackKind.SERPENT_LUNGE), e)
+          else hurtHero(e.damage * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else if (e.pendingAttack == AttackKind.SPEAR_DASH) Enemy.SPEAR_DASH_HIT else 1.8f), e)
         }
         // The charge stops at the first wall rather than grinding along it.
         if (world.isSolidAt(e.pos + e.lungeDir * (e.type.radius + 0.2f))) e.lungeLeft = 0f
         if (e.lungeLeft <= 0f) e.pendingAttack = null
         if (e.lungeLeft <= 0f) e.state = AiState.CHASE
+        // Session 49: Vespera's lunges come in a quick chain, each aimed anew.
+        if (e.lungeLeft <= 0f && e.chain > 0) {
+          e.chain--
+          startWindup(e, AttackKind.SERPENT_LUNGE)
+        }
       }
       AiState.RETURN -> {
         val d = e.home - e.pos
@@ -4117,6 +4451,11 @@ class GameEngine(
           effects += Fx(FxKind.JUDGEMENT, h.pos, 0f, h.radius, 0.5f)
           if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
         }
+        HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL -> if (h.tick == 0f && h.age >= h.fuse) {
+          h.tick = 1f
+          effects += Fx(if (h.kind == HazardKind.ROCKFALL) FxKind.BOSS_SLAM else FxKind.SHADOW_SLAM, h.pos, 0f, h.radius, 0.45f)
+          if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
+        }
         HazardKind.VOID_WAVE -> if (h.tick == 0f && !heroDead) {
           val sweep = h.sweep
           if (sweep != null && VoidWave.sweeps(sweep, h.age - dt, h.age, pos, HERO_RADIUS)) {
@@ -4150,6 +4489,8 @@ class GameEngine(
     EnemyType.LUNAR_SILKMOTH -> AttackKind.WISP
     EnemyType.CLOCKWORK_RELIC_SCARAB -> AttackKind.SLASH
     EnemyType.MOSS_STAG_BEETLE -> AttackKind.GORE
+    EnemyType.CRYSTAL_SALAMANDER -> AttackKind.HALBERD_THRUST
+    EnemyType.VESPERA -> AttackKind.SLASH
     else -> AttackKind.BITE
   }
 
@@ -4168,7 +4509,24 @@ class GameEngine(
     e.pendingTarget = pos
     e.facing = (pos - e.pos).angle
     e.state = AiState.WINDUP
+    // Session 49: a lunge's lane stops at the first wall, and is drawn so.
+    if (kind == AttackKind.SERPENT_LUNGE) {
+      val dir = (pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
+      e.pendingTarget = world.travel(e.pos, dir, Enemy.SERPENT_LUNGE_LENGTH, e.type.radius)
+    }
     e.windupTimer = e.windupTotal()
+  }
+
+  /** Session 49: a Crystal Salamander thrusts, and every one beside it that is free to thrusts with it, down lanes side by side. */
+  private fun thrustInFormation(lead: Enemy) {
+    for (m in enemies) {
+      if (m.type != EnemyType.CRYSTAL_SALAMANDER || !m.alive || m.state != AiState.CHASE || m.stunTimer > 0f || m.pos.dist(lead.pos) > FORMATION) continue
+      m.pendingAttack = AttackKind.HALBERD_THRUST
+      m.pendingTarget = pos
+      m.facing = lead.facing
+      m.state = AiState.WINDUP
+      m.windupTimer = m.windupTotal()
+    }
   }
 
   private fun resolveAttack(e: Enemy) {
@@ -4179,7 +4537,55 @@ class GameEngine(
     e.attackTimer = e.type.attackCooldown * (if (e.enraged) 0.75f else 1f) * e.cooldownMultiplier
     val dmg = e.damage
     when (kind) {
-      AttackKind.BITE, AttackKind.SLASH -> if (e.pos.dist(pos) <= e.type.attackRange + HERO_RADIUS + 0.35f) hurtHero(dmg, e)
+      AttackKind.BITE, AttackKind.SLASH -> {
+        val clone = e.type == EnemyType.VANE_SHADOW
+        if (e.pos.dist(pos) <= (if (clone) CLONE_REACH else e.type.attackRange) + HERO_RADIUS + 0.35f) {
+          val before = sinceHurt
+          hurtHero(dmg, e)
+          // Session 49: a cut that lands (not dodged, blocked or shrugged off) leaves the hero slowed.
+          if (clone && !heroDead && sinceHurt < before) {
+            if (cloneSlowTimer <= 0f) float("Slowed", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
+            cloneSlowTimer = CLONE_SLOW_SECONDS
+          }
+        }
+      }
+      AttackKind.HALBERD_THRUST -> {
+        val way = Vec2.fromAngle(e.facing)
+        val rel = pos - e.pos
+        val along = rel.x * way.x + rel.y * way.y
+        val off = abs(rel.x * way.y - rel.y * way.x)
+        if (along > 0f && along <= Enemy.THRUST_LENGTH + HERO_RADIUS && off <= Enemy.THRUST_WIDTH / 2f + HERO_RADIUS) hurtHero(dmg * THRUST_HIT, e)
+      }
+      AttackKind.VENOM_LANCE -> {
+        effects += Fx(FxKind.CLEAVE, e.pos, e.facing, Enemy.LANCE_SWEEP_RADIUS, 0.35f)
+        if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.LANCE_SWEEP_RADIUS, Enemy.LANCE_SWEEP_ARC, HERO_RADIUS)) hurtHero(slam(e, kind), e)
+      }
+      AttackKind.SPORE_NOVA -> {
+        effects += Fx(FxKind.SHADOW_SLAM, e.pos, 0f, Enemy.SPORE_NOVA_RADIUS, 0.55f)
+        if (e.pos.dist(pos) <= Enemy.SPORE_NOVA_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
+        // The ring behind the burst: the ground between the two is safe.
+        for (i in 0 until BLOOMS) {
+          val p = e.pos + Vec2.fromAngle(e.facing + i * 2f * PI.toFloat() / BLOOMS, BLOOM_RING)
+          if (!world.isSolidAt(p)) hazards += Hazard(HazardKind.SPORE_BLOOM, p, BLOOM_RADIUS, BLOOM_FUSE + BLOOM_AFTER, slam(e, kind) * 0.8f, e.level)
+        }
+      }
+      AttackKind.SHARD_BARRAGE -> for (volley in 0 until 2) for (i in 0 until BARRAGE) {
+        val a = e.facing + Enemy.BARRAGE_ARC * ((i + 0.5f * volley) / (BARRAGE - 0.5f) - 0.5f)
+        val d = Vec2.fromAngle(a)
+        projectiles += Projectile(
+          e.pos + d * 1.2f, d * (if (volley == 0) BARRAGE_SPEED else BARRAGE_SPEED * 0.68f), 15f, 0.24f, dmg * 0.7f, fromHero = false, source = e,
+          kind = ProjectileKind.CRYSTAL_SHARD,
+        )
+      }
+      AttackKind.SERPENT_LUNGE -> {
+        e.state = AiState.LUNGING
+        e.pendingAttack = AttackKind.SERPENT_LUNGE
+        val lane = e.pendingTarget - e.pos
+        e.lungeDir = lane.normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
+        e.lungeLeft = lane.length
+        e.lungeHit = false
+        effects += Fx(FxKind.DASH, e.pos, e.lungeDir.angle, 1.4f, 0.35f)
+      }
       AttackKind.SPIT, AttackKind.WISP -> {
         val dir = (pos - e.pos).normalized()
         if (e.type == EnemyType.VANE_MIRROR) {
@@ -4365,6 +4771,34 @@ class GameEngine(
     const val SHARD_SPREAD = 0.32f
     const val SHARD_SHARE = 0.3f
     const val KRAG_WARD_STUN = 2.5f
+    // ---- Session 49: Act II's finale ----
+    /** After a failed run the gloom holds off this long (on top of its usual grace), time to walk back to Pip. */
+    const val GLOOM_RETREAT = 25f
+    /** The Salamander's shield: how wide it covers, what gets through, how fast it turns (radians a second), and its thrust. */
+    const val SHIELD_ARC = 2.4f
+    const val SHIELD_LEAK = 0.15f
+    const val SHIELD_TURN = 1.5f
+    const val THRUST_AIM = 0.35f
+    const val THRUST_HIT = 1.4f
+    const val FORMATION = 3.4f
+    /** Matriarch Vespera. */
+    const val VESPERA_PHASE_2 = 0.65f
+    const val VESPERA_PHASE_3 = 0.30f
+    const val BROOD_INTERVAL = 11f
+    const val BROOD_SIZE = 2
+    const val BLOOMS = 10
+    const val BLOOM_RING = 6.6f
+    const val BLOOM_RADIUS = 1.5f
+    const val BLOOM_FUSE = 1.1f
+    const val BLOOM_AFTER = 0.35f
+    const val BARRAGE = 7
+    const val BARRAGE_SPEED = 8.5f
+    const val SERPENT_CHAIN = 3
+    const val ROCKS = 5
+    const val ROCK_RADIUS = 1.7f
+    const val ROCK_FUSE = 1.25f
+    const val ROCK_SHARE = 0.5f
+    const val ROCKFALL_INTERVAL = 3.6f
     const val HERO_RADIUS = 0.4f
     /** Session 41: a Guillotine Cleaver this close to the hero is heard slamming. */
     const val CLEAVER_EARSHOT = 11f
@@ -4588,7 +5022,13 @@ class GameEngine(
     const val CIRCLE_RADIUS = 2.1f
     const val CIRCLE_FUSE = 1.5f
     const val CIRCLE_AFTER = 0.35f
-    const val CIRCLE_SHARE = 0.55f
+    /** Session 49: +38% (was 0.55). */
+    const val CIRCLE_SHARE = 0.76f
+    /** Session 49: the Shadow Clones of Phase 3: how many, their blade's reach, and the slow a cut leaves. */
+    const val PHASE_3_CLONES = 2
+    const val CLONE_REACH = 1.3f
+    const val CLONE_SLOW = 0.75f
+    const val CLONE_SLOW_SECONDS = 1.5f
     const val CIRCLE_INTERVAL = 4.6f
     const val CIRCLE_INTERVAL_3 = 6.5f
     /** Void-Lantern Waves (Phase 2): the first comes this soon, then one every [WAVE_INTERVAL] s, never two at once. */
@@ -4724,7 +5164,8 @@ class GameEngine(
       Zone.SUNKEN_CRYPTS, Zone.OSSUARY_SANCTUM, Zone.ABBEY_CELLAR -> StoryAct.II
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
-      Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES -> null
+      Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES,
+      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
@@ -4740,13 +5181,13 @@ class GameEngine(
       null -> null
     }
 
-    fun lootLevel(type: EnemyType, random: Random): Int = when (type.zone) {
+    fun lootLevel(type: EnemyType, random: Random, ceiling: Int = MAX_LOOT_LEVEL): Int = when (type.zone) {
       Zone.BRIAR_HOLLOW -> ZONE_ITEM_LEVEL + random.nextInt(3)
       // Session 8: a Lv 24 Wing Warden can't roll past the game's iLvl 25 ceiling.
-      else -> (type.level - 1 + random.nextInt(4)).coerceAtMost(MAX_LOOT_LEVEL)
+      else -> (type.level - 1 + random.nextInt(4)).coerceAtMost(ceiling)
     }
 
-    /** The highest item level anything drops (the Hunts' and the Crown's iLvl 25; Session 39: the Rifts' too). */
+    /** The highest item level anything drops until Matriarch Vespera falls ([HeroState.itemCeiling]: 30 after her). */
     const val MAX_LOOT_LEVEL = LootGenerator.MAX_ITEM_LEVEL
 
     // ---- Session 39: drop rates ----

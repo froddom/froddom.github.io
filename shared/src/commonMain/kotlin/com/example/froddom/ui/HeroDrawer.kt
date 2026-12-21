@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.LootGenerator
+import com.example.froddom.domain.ActTab
+import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.ActPacing
 import com.example.froddom.domain.AbbeyQuestState
@@ -204,7 +207,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
       when (tab) {
         DrawerTab.GEAR -> GearTab(vm, hero, canSell = g.zone == Zone.OAKHAVEN_WATCH)
         DrawerTab.PASSIVES -> PassiveTab(vm, hero)
-        DrawerTab.QUEST -> QuestTab(hero)
+        DrawerTab.QUEST -> QuestTab(hero, g.zone.actTab)
         DrawerTab.CHRONICLE -> ChronicleTab(hero)
         DrawerTab.BESTIARY -> BestiaryTab(hero)
       }
@@ -478,8 +481,19 @@ private fun PassiveTab(vm: GameViewModel, hero: HeroState) {
   }
 }
 
+/** The Quests view. Session 49: one tab to an Act, opening on [here], the Act the hero is standing in. */
 @Composable
-private fun QuestTab(hero: HeroState) {
+private fun QuestTab(hero: HeroState, here: ActTab) {
+  var tab by remember { mutableStateOf(here) }
+  Column(Modifier.fillMaxSize()) {
+    ActTabs(ActTab.QUESTS, tab) { tab = it }
+    Spacer(Modifier.height(6.dp))
+    Box(Modifier.weight(1f)) { if (tab == ActTab.ACT_II) ActTwoQuests(hero) else ActOneQuests(hero) }
+  }
+}
+
+@Composable
+private fun ActOneQuests(hero: HeroState) {
   val q = hero.quest
   val a = hero.abbeyQuest
   fun status(locked: String?, stage: QuestStage, done: String): String = when {
@@ -550,41 +564,6 @@ private fun QuestTab(hero: HeroState) {
             else "Through the gate at the far end of the Foundry. Briarmaw holds the Hedge-Maze Keep at the road's southern end.",
           )
         }
-        // Session 45: the second campaign, below Vane's Court.
-        val deep = hero.act2
-        fun pipStatus(locked: String?, stage: QuestStage, done: String): String = when {
-          locked != null -> "Locked: $locked"
-          stage == QuestStage.NOT_STARTED -> "Available: speak with Pip in the Lantern-Hold."
-          stage == QuestStage.ACTIVE -> "In progress"
-          stage == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Pip!"
-          else -> done
-        }
-        Spacer(Modifier.height(12.dp))
-        SectionTitle(com.example.froddom.domain.Act2State.ACT_TITLE)
-        Spacer(Modifier.height(4.dp))
-        QuestBlock(
-          "${com.example.froddom.domain.Act2State.LANTERN_NUMERAL} · ${com.example.froddom.domain.Act2State.LANTERN_TITLE}",
-          "Area level ${ActPacing.ACT_V_LANTERN.first}–${ActPacing.ACT_V_LANTERN.last} · The Fungal Wilds",
-          pipStatus(if (!deep.descentOpen) "find the Deepdelve Descent Stair in Vane's Court." else null, deep.lantern, "Complete. The Watchpost beacon burns."),
-          listOf(
-            "Beat off the ambushes on the road (${deep.ambushes}/${com.example.froddom.domain.Act2State.AMBUSHES})" to (deep.ambushes >= com.example.froddom.domain.Act2State.AMBUSHES),
-            "See Pip safe to the Lamplighter Watchpost" to (deep.lantern == QuestStage.READY_TO_TURN_IN || deep.lantern == QuestStage.COMPLETE),
-          ),
-          "Reward: ${com.example.froddom.domain.Act2State.LANTERN_GOLD} gold, ${com.example.froddom.domain.Act2State.LANTERN_SHARDS} shards, ${com.example.froddom.domain.Act2State.LANTERN_XP} XP and an iLvl ${com.example.froddom.domain.Act2State.LANTERN_ITEM_LEVEL} Rare.",
-          "Pip walks only while you stay near. Outside his lantern's ring the gloom smothers you.",
-        )
-        Spacer(Modifier.height(10.dp))
-        QuestBlock(
-          "${com.example.froddom.domain.Act2State.GALLERIES_NUMERAL} · ${com.example.froddom.domain.Act2State.GALLERIES_TITLE}",
-          "Area level ${ActPacing.ACT_V_GALLERIES.first}–${ActPacing.ACT_V_GALLERIES.last} · The Crystal Galleries",
-          pipStatus(if (deep.lantern != QuestStage.COMPLETE) "finish \"${com.example.froddom.domain.Act2State.LANTERN_TITLE}\" first." else null, deep.galleries, "Complete. The deep gate stands open."),
-          listOf(
-            "Shatter the Corrupted Blight-Geodes (${deep.geodes}/${com.example.froddom.domain.Act2State.GEODES})" to (deep.geodes >= com.example.froddom.domain.Act2State.GEODES),
-            "Slay Krag, the Geode Colossus" to deep.kragSlain,
-          ),
-          "Reward: ${com.example.froddom.domain.Act2State.GALLERIES_GOLD} gold, ${com.example.froddom.domain.Act2State.GALLERIES_SHARDS} shards, ${com.example.froddom.domain.Act2State.GALLERIES_XP} XP and an iLvl ${com.example.froddom.domain.Act2State.GALLERIES_ITEM_LEVEL} Rare.",
-          "One geode in each side gallery: north, south and east. Krag cannot be harmed while any stands.",
-        )
         Spacer(Modifier.height(10.dp))
         Text(
           if (Rifts.unlocked(hero)) "Endgame · ${StoryAct.ENDGAME}: open at the Rift Stone, up to Tier ${Rifts.maxTier(hero)}."
@@ -615,6 +594,76 @@ private fun QuestTab(hero: HeroState) {
           "Side quests come from Elder Aldous (Errands), Quartermaster Bramwell (Bounties) and Garrick (📜 tab). " +
             "Tokens drop only while their quest runs, and the currency magnet collects them.",
           color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp,
+        )
+      }
+    }
+  }
+}
+
+/** Session 45: the second campaign, below Vane's Court. Session 49: a tab of its own, with Quests VII and VIII beside V and VI. */
+@Composable
+private fun ActTwoQuests(hero: HeroState) {
+  val a = hero.act2
+  fun status(locked: String?, stage: QuestStage, done: String): String = when {
+    locked != null -> "Locked: $locked"
+    stage == QuestStage.NOT_STARTED -> "Available: speak with Pip in the Lantern-Hold."
+    stage == QuestStage.ACTIVE -> "In progress"
+    stage == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Pip!"
+    else -> done
+  }
+  fun after(stage: QuestStage, title: String): String? = if (stage != QuestStage.COMPLETE) "finish \"$title\" first." else null
+  fun area(band: IntRange, region: String) = "Area level ${band.first}–${band.last} · $region"
+  fun reward(gold: Int, shards: Int, xp: Int, level: Int) = "Reward: $gold gold, $shards shards, $xp XP and an iLvl $level Rare."
+  Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        SectionTitle(Act2State.ACT_TITLE)
+        Spacer(Modifier.height(4.dp))
+        QuestBlock(
+          "${Act2State.LANTERN_NUMERAL} · ${Act2State.LANTERN_TITLE}", area(ActPacing.ACT_V_LANTERN, "The Fungal Wilds"),
+          status(if (!a.descentOpen) "ask Elder Aldous, or find the stair in Vane's Court." else null, a.lantern, "Complete. The Watchpost beacon burns."),
+          listOf(
+            "Beat off the ambushes in one run (${a.ambushes}/${Act2State.AMBUSHES})" to (a.ambushes >= Act2State.AMBUSHES),
+            "See Pip safe to the Lamplighter Watchpost" to (a.lantern == QuestStage.READY_TO_TURN_IN || a.lantern == QuestStage.COMPLETE),
+          ),
+          reward(Act2State.LANTERN_GOLD, Act2State.LANTERN_SHARDS, Act2State.LANTERN_XP, Act2State.LANTERN_ITEM_LEVEL),
+          "Pip walks only while you stay near, and the gloom smothers you outside his light. If he falls, the run starts again.",
+        )
+        Spacer(Modifier.height(10.dp))
+        QuestBlock(
+          "${Act2State.GALLERIES_NUMERAL} · ${Act2State.GALLERIES_TITLE}", area(ActPacing.ACT_V_GALLERIES, "The Crystal Galleries"),
+          status(after(a.lantern, Act2State.LANTERN_TITLE), a.galleries, "Complete. The deep gate stands open."),
+          listOf(
+            "Shatter the Corrupted Blight-Geodes (${a.geodes}/${Act2State.GEODES})" to (a.geodes >= Act2State.GEODES),
+            "Slay Krag, the Geode Colossus" to a.kragSlain,
+          ),
+          reward(Act2State.GALLERIES_GOLD, Act2State.GALLERIES_SHARDS, Act2State.GALLERIES_XP, Act2State.GALLERIES_ITEM_LEVEL),
+          "One geode in each side gallery: north, south and east. Krag cannot be harmed while any stands.",
+        )
+      }
+    }
+    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        QuestBlock(
+          "${Act2State.MYCELIUM_NUMERAL} · ${Act2State.MYCELIUM_TITLE}", area(ActPacing.ACT_V_MYCELIUM, Act2State.MYCELIUM_TITLE),
+          status(after(a.galleries, Act2State.GALLERIES_TITLE), a.mycelium, "Complete. The sunken bridge is down."),
+          listOf(
+            "Turn the Ancient Sluice-Valves (${a.valves}/${Act2State.VALVES})" to (a.valves >= Act2State.VALVES),
+            "Drain the canal and raise the sunken bridge" to a.canalDrained,
+          ),
+          reward(Act2State.MYCELIUM_GOLD, Act2State.MYCELIUM_SHARDS, Act2State.MYCELIUM_XP, Act2State.MYCELIUM_ITEM_LEVEL),
+          "Walk behind each wave of spikes along the catwalks. Salamanders block from the front: flank them, or strike as they thrust.",
+        )
+        Spacer(Modifier.height(10.dp))
+        QuestBlock(
+          "${Act2State.THRONE_NUMERAL} · ${Act2State.THRONE_TITLE}", area(ActPacing.ACT_V_THRONE, Act2State.THRONE_TITLE),
+          status(after(a.mycelium, Act2State.MYCELIUM_TITLE), a.throne, "Complete. The Glow-Root shines again."),
+          listOf(
+            "Sever the Void-Root Tendril Totems (${a.tendrils}/${Act2State.TENDRILS})" to (a.tendrils >= Act2State.TENDRILS),
+            "Slay Matriarch Vespera, the Glow-Queen" to a.vesperaSlain,
+          ),
+          reward(Act2State.THRONE_GOLD, Act2State.THRONE_SHARDS, Act2State.THRONE_XP, Act2State.THRONE_ITEM_LEVEL),
+          "Her fall charts Rift Tiers ${Rifts.GATE_TIER + 1}–${Rifts.VESPERA_TIER} and raises every drop's ceiling to iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}.",
         )
       }
     }

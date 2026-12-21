@@ -36,6 +36,12 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   var nextId: Long = nextId
     private set
 
+  /** Session 49: the highest item level this hero's loot can have ([HeroState.itemCeiling]; the engine keeps it current). */
+  var ceiling: Int = MAX_ITEM_LEVEL
+
+  /** [itemLevel] held within 1..[ceiling]. */
+  private fun capped(itemLevel: Int): Int = itemLevel.coerceIn(1, ceiling)
+
   /** Hands out a fresh id (e.g. for an item withdrawn from the shared stash). */
   fun reserveId(): Long = nextId++
 
@@ -93,7 +99,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
    */
   fun rollRiftBase(name: String? = null): Item {
     val base = name?.let { n -> RIFT_BASES.first { it.name == n } } ?: RIFT_BASES.random(random)
-    return build(base, if (random.nextFloat() < RIFT_BASE_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, MAX_ITEM_LEVEL)
+    return build(base, if (random.nextFloat() < RIFT_BASE_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, ceiling)
   }
 
   /** A green Set piece: a random piece of [set] (or of any set), its fixed affixes rolled for [itemLevel]. */
@@ -191,13 +197,13 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   companion object {
     /**
-     * Session 39: the endgame item-level ceiling. Nothing drops (or is made) above it: Rifts reach it at Tier [RIFT_BASE_TIER], and crafted
+     * Session 39: the endgame item-level ceiling (Session 49: until Matriarch Vespera falls, then [VESPERA_ITEM_LEVEL]). Nothing drops (or is made) above it: Rifts reach it at Tier [RIFT_BASE_TIER], and crafted
      * iLvl 25 gear stays the best there is. Raise it here when a new Act raises the bar; everything else reads this one constant.
      */
     const val MAX_ITEM_LEVEL = 25
 
-    /** [itemLevel] held within 1..[MAX_ITEM_LEVEL]. */
-    fun capped(itemLevel: Int): Int = itemLevel.coerceIn(1, MAX_ITEM_LEVEL)
+    /** Session 49: the ceiling once Matriarch Vespera has fallen ([HeroState.itemCeiling]). */
+    const val VESPERA_ITEM_LEVEL = 30
 
     /** "Keen Oak Cudgel of the Hare": first affix as prefix, second as suffix. */
     fun magicName(baseName: String, affixes: List<Affix>): String = buildString {
