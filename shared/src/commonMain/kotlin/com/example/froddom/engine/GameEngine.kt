@@ -1478,7 +1478,7 @@ class GameEngine(
       e.hasteMul = ProvingGround.GUARD_PACE
     }
     teleport(world.provingArrival, SoundCue.WAYSTONE)
-    events += GameEvent.Toast("The Trap Proving Ground: an S-bend track on a 4-phase sequence, 3.8 s checkerboard halls and a cleaver lane. The portal by the hall leads home.")
+    events += GameEvent.Toast("The Trap Proving Ground: an S-bend track on a 4-phase sequence ending in a 3-wave train, 3.4 s checkerboard halls and a cleaver lane. The portal by the hall leads home.")
     return true
   }
 

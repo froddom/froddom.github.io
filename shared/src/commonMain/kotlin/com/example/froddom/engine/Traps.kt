@@ -21,14 +21,17 @@ enum class TrapPattern {
   SEQUENCED_TRACK,
 }
 
-/** Session 45: the movements of a [TrackProgram], in the order they play (Session 46: four of them, handing off with no pause). */
+/** Session 45: the movements of a [TrackProgram], in the order they play (Session 46: four of them, handing off with no pause). Not saved. */
 enum class TrackPhase(val label: String) {
   ALTERNATING("Alternating"),
   TWO_OFF_ONE_ON("2 Off, 1 On"),
   /** Session 46: two plates up, one flat pocket stepping forward. */
   TWO_ON_ONE_OFF("2 On, 1 Off"),
-  /** Session 46 (replacing Session 45's single Cascade): a rolling wave and a second one [TrackProgram.TWIN_GAP] plates behind it. */
-  TWIN_WAVES("Twin Waves"),
+  /**
+   * Session 47 (replacing Session 46's Twin Waves, which replaced Session 45's single Cascade): a train of [TrackProgram.TRAIN_WAVES]
+   * rolling walls [TrackProgram.TRAIN_GAP] plates apart, two plates up and two flat: a moving safe pocket to walk in.
+   */
+  WAVE_TRAIN("Wave Train"),
 }
 
 /**
@@ -38,8 +41,9 @@ enum class TrackPhase(val label: String) {
  *  1. **Alternating**: every other plate (Bank A even, Bank B odd) fires in turn, with a full [OVERLAP] s when both banks are flat.
  *  2. **2 Off, 1 On**: one plate in three fires while the two after it stay flat; the live plate shifts forward one plate a step.
  *  3. **2 On, 1 Off**: two plates in three fire; the single flat pocket shifts forward one plate a step (hop into it during the shiver).
- *  4. **Twin Waves**: plates fire one after another, plate n + 1 warning [CASCADE_STEP] s after plate n (up before n retracts), and a
- *     second wave follows [TWIN_GAP] plates behind the first: step into a side refuge alcove or a corner pocket as each sweeps past.
+ *  4. **Wave Train** (Session 47): plates fire one after another, plate n + 1 warning [TRAIN_STEP] s after plate n, each held up for
+ *     [TRAIN_UP] s (two steps), and [TRAIN_WAVES] walls roll down the track [TRAIN_GAP] plates apart: two plates up, two flat, repeating,
+ *     PoE Labyrinth style. Walk in the moving flat pocket behind a wall, or wait in a side refuge or corner pocket.
  * Session 46: there is no calm between movements: each starts its first warning the instant the last strike of the one before
  * retracts, and the program repeats the same way, so at every moment some plate is shivering or up. Pure: a plate's phase follows
  * from the clock alone.
@@ -58,7 +62,7 @@ class TrackProgram(val plates: Int) {
   init {
     require(plates >= 3) { "a sequenced track needs 3+ plates" }
     val w = List(plates) { ArrayList<Window>() }
-    fun strike(i: Int, warnAt: Float) { w[i] += Window(warnAt, warnAt + WARN, warnAt + WARN + UP) }
+    fun strike(i: Int, warnAt: Float, up: Float = UP) { w[i] += Window(warnAt, warnAt + WARN, warnAt + WARN + up) }
     var t = 0f
     // 1. Alternating: Bank A warns, rises, drops flat as Bank B starts its warning (so both are flat for the warning's OVERLAP s).
     starts[0] = t
@@ -82,13 +86,10 @@ class TrackProgram(val plates: Int) {
       t += WARN + UP
     }
     ends[2] = t
-    // 4. Twin waves: a rolling wall down the track, and a second one TWIN_GAP plates behind it.
+    // 4. Wave train: TRAIN_WAVES rolling walls, TRAIN_GAP plates apart, each two plates thick (up for two steps), two flat between.
     starts[3] = t
-    for (i in 0 until plates) {
-      strike(i, t + i * CASCADE_STEP)
-      strike(i, t + (i + TWIN_GAP) * CASCADE_STEP)
-    }
-    t += (plates - 1 + TWIN_GAP) * CASCADE_STEP + WARN + UP
+    for (i in 0 until plates) for (wave in 0 until TRAIN_WAVES) strike(i, t + (i + wave * TRAIN_GAP) * TRAIN_STEP, TRAIN_UP)
+    t += (plates - 1 + (TRAIN_WAVES - 1) * TRAIN_GAP) * TRAIN_STEP + WARN + TRAIN_UP
     ends[3] = t
     windows = w
     period = t
@@ -126,7 +127,7 @@ class TrackProgram(val plates: Int) {
     val k = last(i, b)
     val win = list.getOrNull(k)
     if (win != null && b < win.up) return (b - win.warn) / WARN
-    if (win != null && b < win.end) return (b - win.up) / UP
+    if (win != null && b < win.end) return (b - win.up) / (win.end - win.up)
     val from = win?.end ?: (list.last().end - period)
     val to = list.getOrNull(k + 1)?.warn ?: (list.first().warn + period)
     if (to - from <= 1e-6f) return 1f
@@ -150,10 +151,14 @@ class TrackProgram(val plates: Int) {
     const val ALT_ROUNDS = 2
     /** Phases 2 and 3: how many steps the live plate (or the flat pocket) takes (two full turns of three). */
     const val STEPS = 6
-    /** Phase 4: plate n + 1 starts its warning this long after plate n, so it is up before n retracts. */
-    const val CASCADE_STEP = 0.8f
-    /** Session 46: phase 4's second wave runs this many plates behind the first. */
-    const val TWIN_GAP = 4
+    /** Session 47: phase 4's wave step, plate n + 1 warning this long after plate n (20 % brisker than Session 46's 0.8 s). */
+    const val TRAIN_STEP = 0.64f
+    /** Session 47: phase 4's walls follow one another this many plates apart (two up, two flat). */
+    const val TRAIN_GAP = 4
+    /** Session 47: how many walls phase 4's train sends down the track. */
+    const val TRAIN_WAVES = 3
+    /** Session 47: a train strike stays up for half the gap in steps, so each wall is exactly two plates thick as it rolls. */
+    const val TRAIN_UP = TRAIN_GAP / 2 * TRAIN_STEP
   }
 }
 
@@ -295,13 +300,13 @@ object Traps {
   val SPIKE_TIMING = TrapTiming(SPIKE_SAFE, SPIKE_WARN, SPIKE_UP)
 
   /**
-   * Session 45 (playtesting), Session 46 (a touch brisker): every alternating checkerboard runs on a [CHECKER_CYCLE] 3.8 s cycle:
-   * [CHECKER_SAFE] 1.9 s flat, [CHECKER_WARN] 0.9 s shiver, [CHECKER_UP] 1.0 s exposed, the odd bank [CHECKER_SHIFT] (half a cycle)
-   * behind, so neighbouring squares are never up together and both flat for a full [CHECKER_OVERLAP] 0.9 s twice a cycle.
+   * Session 45 (playtesting), Sessions 46–47 (a touch brisker each time): every alternating checkerboard runs on a [CHECKER_CYCLE]
+   * 3.4 s cycle: [CHECKER_SAFE] 1.7 s flat, [CHECKER_WARN] 0.8 s shiver, [CHECKER_UP] 0.9 s exposed, the odd bank [CHECKER_SHIFT] (half
+   * a cycle) behind, so neighbouring squares are never up together and both flat for a full [CHECKER_OVERLAP] 0.8 s twice a cycle.
    */
-  const val CHECKER_SAFE = 1.9f
-  const val CHECKER_WARN = 0.9f
-  const val CHECKER_UP = 1.0f
+  const val CHECKER_SAFE = 1.7f
+  const val CHECKER_WARN = 0.8f
+  const val CHECKER_UP = 0.9f
   const val CHECKER_CYCLE = CHECKER_SAFE + CHECKER_WARN + CHECKER_UP
   const val CHECKER_SHIFT = CHECKER_CYCLE / 2f
   const val CHECKER_OVERLAP = CHECKER_WARN

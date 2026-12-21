@@ -24,7 +24,8 @@ import org.junit.Test
 /**
  * Session 46: trap polish from real-device playtesting: a minor Bleed from exposed spikes, a brisker 3.8 s checkerboard with a 0.9 s
  * shared safe window, and the single-file tracks' seamless 4-phase sequence (Alternating → 2 Off, 1 On → 2 On, 1 Off → Twin Waves
- * 4 plates apart) with no dead pause between movements.
+ * 4 plates apart) with no dead pause between movements. Session 47 retunes the checkerboard to 3.4 s / 0.8 s and replaces Twin Waves
+ * with the 3-wave Wave Train: the exact numbers are pinned in [Session47Test]; this class checks what still holds for any tuning.
  */
 class Session46Test {
 
@@ -115,19 +116,17 @@ class Session46Test {
     assertTrue(g.bleedTimer >= timer - 0.05f)
   }
 
-  // ============================================================== 2. The 3.8 s checkerboard with a 0.9 s shared window
+  // ============================================================== 2. The checkerboard beat with its shared window (Session 47: 3.4 s / 0.8 s)
 
-  @Test fun theCheckerboardRunsThreePointEightWithANinthOfASecondShared() {
-    assertEquals(1.9f, Traps.CHECKER_SAFE, 0f)
-    assertEquals(0.9f, Traps.CHECKER_WARN, 0f)
-    assertEquals(1.0f, Traps.CHECKER_UP, 0f)
-    assertEquals(3.8f, Traps.CHECKER_CYCLE, 1e-5f)
-    assertEquals(0.9f, Traps.CHECKER_OVERLAP, 0f)
+  @Test fun theCheckerboardBanksShareTwoFullOverlapsACycle() {
+    assertEquals(Traps.CHECKER_SAFE + Traps.CHECKER_WARN + Traps.CHECKER_UP, Traps.CHECKER_CYCLE, 1e-5f)
+    assertEquals(Traps.CHECKER_WARN, Traps.CHECKER_OVERLAP, 0f)
+    val window = Traps.CHECKER_OVERLAP
     for (zone in listOf(Zone.PROVING_GROUND, Zone.INQUISITORS_COURT)) {
       val plates = world.trapsIn(zone).filter { it.pattern == TrapPattern.CHECKERBOARD }
       assertTrue(plates.isNotEmpty())
-      for (p in plates) assertEquals(3.8f, p.cycle, 1e-5f)
-      // Neighbours never exposed together; both flat for two full 0.9 s windows a cycle.
+      for (p in plates) assertEquals(Traps.CHECKER_CYCLE, p.cycle, 1e-5f)
+      // Neighbours never exposed together; both flat for two full overlap windows a cycle.
       var shared = 0f
       var run = 0f
       var best = 0f
@@ -138,8 +137,8 @@ class Session46Test {
         if (live.isEmpty()) { shared += 0.001f; run += 0.001f; best = maxOf(best, run) } else run = 0f
         t += 0.001f
       }
-      assertEquals("$zone: two 0.9 s windows", 1.8f, shared, 0.02f)
-      assertEquals("$zone: a full 0.9 s at once", 0.9f, best, 0.02f)
+      assertEquals("$zone: two shared windows", 2 * window, shared, 0.02f)
+      assertEquals("$zone: a full window at once", window, best, 0.02f)
     }
     // Trial cellars' Wing 2 checkerboards run the same beat.
     val g = GameEngine(endgameHero(), seed = 2, trialChance = 1f)
@@ -168,7 +167,7 @@ class Session46Test {
         t += 0.01f
       }
       assertEquals(
-        listOf(TrackPhase.ALTERNATING, TrackPhase.TWO_OFF_ONE_ON, TrackPhase.TWO_ON_ONE_OFF, TrackPhase.TWIN_WAVES), order,
+        listOf(TrackPhase.ALTERNATING, TrackPhase.TWO_OFF_ONE_ON, TrackPhase.TWO_ON_ONE_OFF, TrackPhase.WAVE_TRAIN), order,
       )
       // The spans are back to back, from 0 to the period: no gap between movements or before the program repeats.
       val spans = TrackPhase.entries.map { p.span(it) }
@@ -215,35 +214,7 @@ class Session46Test {
     assertEquals("the pocket steps forward a plate at a time", listOf(0, 1, 2, 0, 1, 2), pockets)
   }
 
-  @Test fun phaseFourSendsTwinWavesFourPlatesApart() {
-    assertEquals(4, TrackProgram.TWIN_GAP)
-    val p = TrackProgram(18)
-    val span = p.span(TrackPhase.TWIN_WAVES)
-    // Every plate strikes twice in the movement, the second strike TWIN_GAP cascade steps after the first.
-    for (i in 0 until 18) {
-      val strikes = p.windows[i].filter { it.warn >= span.start - 1e-4f }
-      assertEquals(2, strikes.size)
-      assertEquals(TrackProgram.TWIN_GAP * TrackProgram.CASCADE_STEP, strikes[1].warn - strikes[0].warn, 1e-4f)
-      assertEquals(span.start + i * TrackProgram.CASCADE_STEP, strikes[0].warn, 1e-4f)
-      assertTrue("a flat moment between the waves on plate $i", strikes[1].warn > strikes[0].end)
-    }
-    // Mid-movement two separate walls of spikes roll down the track, their fronts four plates apart.
-    var sawTwin = false
-    var t = span.start + 0.005f
-    while (t < span.endInclusive) {
-      val live = harmful(p, t)
-      val groups = live.fold(mutableListOf<MutableList<Int>>()) { acc, i -> if (acc.lastOrNull()?.last() == i - 1) acc.last() += i else acc += mutableListOf(i); acc }
-      // (Once the leading wall has reached the last plate it stops there, so compare only while both are rolling.)
-      if (groups.size == 2 && groups[1].max() < 17) {
-        sawTwin = true
-        assertEquals("fronts four plates apart at $t: $groups", TrackProgram.TWIN_GAP, groups[1].max() - groups[0].max())
-        assertTrue("a flat gap between the walls", groups[1].min() - groups[0].max() >= 2)
-      }
-      assertTrue("never more than two walls", groups.size <= 2)
-      t += 0.01f
-    }
-    assertTrue(sawTwin)
-  }
+  // Session 47: phase 4 is now the 3-wave Wave Train (Session46's Twin Waves test moved, rewritten, to Session47Test).
 
   @Test fun everySequencedTrackRunsTheFourPhaseProgram() {
     val tracks = listOf(world.trapsIn(Zone.PROVING_GROUND), world.trapsIn(Zone.ABBEY_CAUSEWAY))

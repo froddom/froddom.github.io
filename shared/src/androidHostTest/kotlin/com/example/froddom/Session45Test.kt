@@ -126,7 +126,7 @@ class Session45Test {
     assertEquals(listOf(0, 1, 2, 0, 1, 2), liveSets)
   }
 
-  // Session 46: the program's order and its last movement (now Twin Waves) are checked in Session46Test.
+  // Session 46: the program's order and its last movement (Session 47: the Wave Train) are checked in Session46Test and Session47Test.
 
   @Test fun theCausewayAndTrialWingsRunTheSequencedTrackToo() {
     assertTrue(world.trapsIn(Zone.ABBEY_CAUSEWAY).any { it.pattern == TrapPattern.SEQUENCED_TRACK })
@@ -137,7 +137,7 @@ class Session45Test {
   // ============================================================== 2. The 12 × 6 checkerboard halls on a 4.4 s cycle
 
   @Test fun theCheckerboardHallsAreTwelveBySixWithTwoSharedWindowsACycle() {
-    // Session 46: the beat itself (now 3.8 s / 0.9 s) is pinned in Session46Test; the halls and the shared windows hold either way.
+    // Session 46: the beat itself (Session 47: 3.4 s / 0.8 s) is pinned in Session47Test; the halls and the shared windows hold either way.
     val halls = world.trapsIn(Zone.PROVING_GROUND).filter { it.pattern == TrapPattern.CHECKERBOARD }.groupBy { it.box.left < World.PROVING_X + Traps.PG_HALL_B }
     assertEquals(2, halls.size)
     for ((_, plates) in halls) {

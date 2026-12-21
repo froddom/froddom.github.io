@@ -99,14 +99,15 @@ class Session41Test {
 
   @Test fun theBridgeBanksAlternateAndTheExitBladeRestsAsTheLastPlateDrops() {
     // Session 45: the bridge runs the 3-phase sequence. In its Alternating movement neighbouring sections are never exposed together,
-    // and at every moment of the whole program some plate is locked flat.
+    // and at every moment of the whole program some plate is harmless (Session 47: flat or only shivering, since the Wave Train's two
+    // flat plates between walls on a 4-plate bridge may both be in their warning).
     val rows = World().trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.pattern == TrapPattern.SEQUENCED_TRACK && it.stage == 1 }.sortedBy { it.row }
     val program = rows[0].program!!
     assertEquals(program.period, rows[0].cycle, 1e-4f)
     var t = 0f
     while (t < program.period) {
       if (rows[0].movementAt(t) == TrackPhase.ALTERNATING) for (i in 1 until rows.size) assertFalse("at $t", rows[i].harmful(t) && rows[i - 1].harmful(t))
-      assertTrue("at $t", rows.any { it.phaseAt(t) == TrapPhase.SAFE })
+      assertTrue("at $t", rows.any { it.phaseAt(t) != TrapPhase.ACTIVE })
       t += 0.05f
     }
   }
