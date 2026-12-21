@@ -262,7 +262,7 @@ private fun SlotCard(
           "Slot ${slot + 1} · Lv ${hero.level} ${hero.heroClass.title}", color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp,
           fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
-        Text(
+        GlyphText(
           "● ${hero.gold}  ◆ ${hero.forgeShards}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
           maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )

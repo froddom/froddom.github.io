@@ -158,7 +158,10 @@ fun ActionButton(
       contentAlignment = Alignment.Center,
     ) {
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(icon, fontSize = (size.value * 0.36f).sp, color = Color.White, maxLines = 1, softWrap = false, lineHeight = (size.value * 0.4f).sp)
+        // Session 44: skill icons are drawn vectors (a font fallback can't turn them into missing-glyph boxes on the web).
+        val glyph = Glyph.of(icon)
+        if (glyph != null) GlyphIcon(glyph, Color.White, (size.value * 0.36f).dp)
+        else Text(icon, fontSize = (size.value * 0.36f).sp, color = Color.White, maxLines = 1, softWrap = false, lineHeight = (size.value * 0.4f).sp)
         Text(
           label, fontSize = 10.sp, lineHeight = 11.sp, color = Color.White, fontWeight = FontWeight.Bold, fontFamily = MedievalFont,
           maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, textAlign = TextAlign.Center,
@@ -230,13 +233,13 @@ fun InteractButton(
       Spacer(Modifier.width(6.dp))
     }
     if (!loot) {
-      Text(
+      GlyphText(
         "✋ $label", color = ink, fontWeight = FontWeight.Black, fontFamily = MedievalFont, fontSize = 16.sp,
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       return@Row
     }
-    Text(
+    GlyphText(
       "✋ Pick up ", color = ink, fontWeight = FontWeight.Black, fontFamily = MedievalFont, fontSize = 15.sp,
       maxLines = 1, softWrap = false,
     )

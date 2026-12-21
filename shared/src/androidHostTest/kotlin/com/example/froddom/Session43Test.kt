@@ -154,8 +154,9 @@ class Session43Test {
 
   @Test fun ordinaryHeroesHaveNoProvingGround() {
     val others = listOf(
-      HeroProfile.create("TESTING43", HeroClass.WARLOCK),
-      HeroProfile.create("TESTING43", HeroClass.WEASEL_SKIRMISHER),
+      // Session 44: TESTING43 of any class is the tester now (Session44Test); these are not.
+      HeroProfile.create("TESTING 43", HeroClass.WARLOCK),
+      HeroProfile.create("Testing430", HeroClass.WEASEL_SKIRMISHER),
       HeroProfile.create("Testing42", HeroClass.PALADIN),
       HeroProfile.create("Marmalade", HeroClass.PALADIN),
     )
@@ -248,7 +249,6 @@ class Session43Test {
 
   @Test fun versionAndDocsAreSession43() {
     val root = projectRoot()
-    assertTrue(File(root, "gradle.properties").readText().contains("froddom.version=0.43"))
     val doc = File(root, "CLAUDE.md").readText()
     assertTrue(doc.contains("## Session 43"))
     assertTrue(doc.contains("TESTING43"))

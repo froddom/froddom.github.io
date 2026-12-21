@@ -71,7 +71,7 @@ fun LootFilterDialog(vm: GameViewModel) {
           .border(3.dp, FilterGold, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Text("🔍", fontSize = 20.sp, maxLines = 1, softWrap = false)
+          GlyphText("🔍", fontSize = 20.sp, maxLines = 1, softWrap = false)
           Spacer(Modifier.width(6.dp))
           Column(Modifier.weight(1f)) {
             Text(
@@ -114,7 +114,7 @@ fun LootFilterDialog(vm: GameViewModel) {
           val preferred = ClassBases.preferred(hero.heroClass)
           FilterRow("${hero.heroClass.title} Bases") {
             Segmented(ClassBaseMode.entries.map { it.label }, f.classBases.ordinal) { set(f.copy(classBases = ClassBaseMode.entries[it])) }
-            Text(
+            GlyphText(
               "★ " + preferred.joinToString(" · ") { it.name }, color = FilterGold, fontSize = 10.sp, lineHeight = 12.sp,
               maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp),
             )
@@ -229,7 +229,7 @@ private fun SafeRow(items: List<Pair<String, Color>>) {
       Box(
         Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A2414)).border(1.dp, col, RoundedCornerShape(8.dp))
           .padding(horizontal = 6.dp, vertical = 2.dp),
-      ) { Text("✓ $label", color = col, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+      ) { GlyphText("✓ $label", color = col, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
     }
   }
 }

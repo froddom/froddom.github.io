@@ -194,7 +194,7 @@ fun MerchantDialog(vm: GameViewModel) {
       }
       ParchmentButton(if (board) "◂ Wares" else boardLabel(hero, QuestGiver.QUARTERMASTER, "Bounties"), { board = !board })
       Spacer(Modifier.width(10.dp))
-      Text("● ${hero.gold}", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1, softWrap = false)
+      GlyphText("● ${hero.gold}", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1, softWrap = false)
       Spacer(Modifier.width(10.dp))
       CloseButton(vm::closeModal)
     }
@@ -279,7 +279,7 @@ private fun StockRow(item: Item, selected: Boolean, affordable: Boolean, onClick
       maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
     )
     Spacer(Modifier.width(4.dp))
-    Text(
+    GlyphText(
       "●${item.buyPrice}", color = if (affordable) Palette.Gold else Palette.Bad, fontSize = 12.sp, fontWeight = FontWeight.Black,
       maxLines = 1, softWrap = false,
     )
@@ -469,7 +469,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
             )
           } else if (selected == null) {
             SectionTitle("The Anvil")
-            Text(
+            GlyphText(
               "Pick a piece of gear. Salvage spare items for Forge Shards (◆), then Temper your best pieces: up to " +
                 "+${Blacksmith.BASE_TEMPER_CAP} ranks (+${Blacksmith.MAX_TEMPER} on iLvl ${Blacksmith.HIGH_TEMPER_LEVEL}+ gear), +${Blacksmith.TEMPER_PCT_PER_RANK}% to every stat per rank. " +
                 "New affixes come only from the Orb Bench.",
@@ -551,12 +551,12 @@ private fun ForgeActionCard(action: ForgeAction, item: Item?, hero: HeroState, o
         fontWeight = FontWeight.Black, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
       )
       if (cost != null && !restricted) {
-        Text(
+        GlyphText(
           "●${cost.gold}", color = if (hero.gold >= cost.gold) Palette.Gold else Palette.Bad, fontSize = 12.sp, fontWeight = FontWeight.Black,
           maxLines = 1, softWrap = false,
         )
         Spacer(Modifier.width(5.dp))
-        Text(
+        GlyphText(
           "◆${cost.shards}", color = if (hero.forgeShards >= cost.shards) ShardColor else Palette.Bad, fontSize = 12.sp,
           fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
         )
@@ -567,7 +567,7 @@ private fun ForgeActionCard(action: ForgeAction, item: Item?, hero: HeroState, o
       Row(verticalAlignment = Alignment.CenterVertically) {
         val cap = Blacksmith.maxTemper(item)
         repeat(cap) { i ->
-          Text(
+          GlyphText(
             if (i < item.temper) "★" else "☆", color = if (i < item.temper) Palette.Ember else Palette.ParchmentDark, fontSize = 15.sp,
             lineHeight = 17.sp, maxLines = 1, softWrap = false,
           )
@@ -634,7 +634,7 @@ private fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean, pri
       .padding(horizontal = 8.dp, vertical = 5.dp),
     contentAlignment = Alignment.Center,
   ) {
-    Text(
+    GlyphText(
       text, color = Palette.Ink.copy(alpha = if (enabled) 1f else 0.55f), fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp,
       maxLines = 1, softWrap = false,
     )
@@ -723,7 +723,7 @@ private fun LedgerMasteryBanner(hero: HeroState) {
       .border(1.dp, Palette.Gold.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text("✦", color = Palette.Gold, fontSize = 15.sp, maxLines = 1, softWrap = false)
+    GlyphText("✦", color = Palette.Gold, fontSize = 15.sp, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(6.dp))
     Text(
       "Rift Mastery Bonus: +$pct% Rift Loot & Shard Quantity", color = Palette.Gold, fontFamily = MedievalFont,
@@ -771,12 +771,12 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
     )
     Spacer(Modifier.height(4.dp))
     plan.modifiers.forEach { m ->
-      Text(
+      GlyphText(
         "◆ ${m.label}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
-    Text(
+    GlyphText(
       "Empower (◆${Rifts.EMPOWER_COST}): +1 modifier, better Relic & orb odds, ticks both Ledger boxes.", color = Color(0xFFB8A8D0),
       fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
@@ -841,7 +841,7 @@ private fun LedgerTick(ticked: Boolean, label: String, color: Color) {
         .border(1.5.dp, if (ticked) color else Color(0xFF6A5A80), RoundedCornerShape(3.dp)),
       contentAlignment = Alignment.Center,
     ) {
-      if (ticked) Text("✓", color = Color(0xFF1A1208), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+      if (ticked) GlyphText("✓", color = Color(0xFF1A1208), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
     }
     Spacer(Modifier.width(4.dp))
     Text(label, color = if (ticked) color else Color(0xFF9A8AB0), fontSize = 10.sp, maxLines = 1, softWrap = false)
@@ -946,7 +946,7 @@ private fun ProvingGroundRow(vm: GameViewModel, open: Boolean) {
       .border(1.dp, Palette.Gold, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text("⚙", color = Palette.Gold, fontSize = 20.sp, maxLines = 1, softWrap = false)
+    GlyphText("⚙", color = Palette.Gold, fontSize = 20.sp, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(8.dp))
     Column(Modifier.weight(1f)) {
       Text(

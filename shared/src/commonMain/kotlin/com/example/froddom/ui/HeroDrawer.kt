@@ -131,7 +131,7 @@ fun TabChip(
       .clickable(onClick = onClick).padding(horizontal = horizontalPadding, vertical = 7.dp),
     contentAlignment = Alignment.Center,
   ) {
-    Text(
+    GlyphText(
       text, color = if (selected) Palette.Ink else Palette.Parchment, fontWeight = FontWeight.Black, fontFamily = MedievalFont,
       fontSize = fontSize, lineHeight = 15.sp, maxLines = 1, softWrap = false,
     )
@@ -149,7 +149,7 @@ fun FilterChip(text: String, on: Boolean, onClick: () -> Unit) {
   ) {
     Text(if (on) "☑" else "☐", color = if (on) Palette.Good else Palette.Parchment, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(4.dp))
-    Text(text, color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    GlyphText(text, color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
   }
 }
 
@@ -186,7 +186,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
           )
-          Text("● ${hero.gold} · ◆ ${hero.forgeShards}", color = Palette.Gold, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
+          GlyphText("● ${hero.gold} · ◆ ${hero.forgeShards}", color = Palette.Gold, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
         }
       }
       Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -437,7 +437,7 @@ private fun PassiveTab(vm: GameViewModel, hero: HeroState) {
           val ks = hero.keystones
           if (ks.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
-            ks.forEach { Text("◆ ${it.displayName}", color = Palette.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+            ks.forEach { GlyphText("◆ ${it.displayName}", color = Palette.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
           }
         } else {
           Text(
@@ -602,7 +602,7 @@ private fun QuestBlock(title: String, area: String, status: String, objectives: 
 @Composable
 private fun Objective(text: String, done: Boolean) {
   Row(verticalAlignment = Alignment.CenterVertically) {
-    Text(if (done) "✔" else "○", color = if (done) Palette.Good else Palette.ParchmentDark, fontSize = 16.sp, fontWeight = FontWeight.Black)
+    GlyphText(if (done) "✔" else "○", color = if (done) Palette.Good else Palette.ParchmentDark, fontSize = 16.sp, fontWeight = FontWeight.Black)
     Spacer(Modifier.width(8.dp))
     Text(text, color = if (done) Palette.Good else Palette.Parchment, fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
   }
@@ -673,7 +673,7 @@ private fun ChronicleTab(hero: HeroState) {
           val done = Chronicle.actComplete(hero, act)
           val now = act == current
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
+            GlyphText(
               if (done) "✔" else if (now) "➤" else "○", color = if (done) Palette.Good else if (now) Palette.Gold else Palette.ParchmentDark,
               fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(20.dp), maxLines = 1, softWrap = false,
             )

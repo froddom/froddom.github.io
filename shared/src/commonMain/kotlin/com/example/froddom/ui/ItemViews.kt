@@ -71,7 +71,7 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
       )
     }
     if (rareBase || riftBase) {
-      Text(
+      GlyphText(
         "✦", Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 2.dp), color = frame, fontSize = 10.sp, lineHeight = 11.sp,
         fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
@@ -101,7 +101,7 @@ fun ParchmentButton(
       .padding(horizontal = 6.dp, vertical = 8.dp),
     contentAlignment = Alignment.Center,
   ) {
-    Text(
+    GlyphText(
       text, color = Palette.Ink.copy(alpha = if (enabled) 1f else 0.55f), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
       fontSize = fontSize, lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
     )
@@ -133,7 +133,7 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
     val base = LootGenerator.baseOf(item)
     // Session 35: a Woodland Wanderer's trophy, tagged in starlight teal.
     if (base != null && item.isRareBase) {
-      Text(
+      GlyphText(
         "✦ RARE BASE", Modifier.padding(vertical = 2.dp).clip(RoundedCornerShape(5.dp)).background(StarTeal).padding(horizontal = 6.dp, vertical = 1.dp),
         color = Color(0xFF08201E), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
@@ -144,7 +144,7 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
     }
     // Session 39: a Rift Base, tagged in Rift violet.
     if (base != null && item.isRiftBase) {
-      Text(
+      GlyphText(
         "✦ RIFT BASE", Modifier.padding(vertical = 2.dp).clip(RoundedCornerShape(5.dp)).background(RiftViolet).padding(horizontal = 6.dp, vertical = 1.dp),
         color = Color(0xFF1A0826), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
@@ -161,7 +161,7 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
       // Session 14: class-flavored bases name their flavor; the hero's own preferred ones get the gold star.
       if (base.signature) {
         val mine = hero.heroClass in base.classes
-        Text(
+        GlyphText(
           if (mine && base.flavor == hero.heroClass.title) "★ ${hero.heroClass.title} base"
           else (if (mine) "★ ${hero.heroClass.title} base · ${base.flavor}" else "${base.flavor} flavor"), color = if (mine) Palette.Gold else Color(0xFFCDB98A),
           fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
@@ -352,7 +352,7 @@ private fun UniquePowerBlock(item: Item, power: UniquePower) {
     Modifier.padding(top = 4.dp).fillMaxWidth().clip(shape).background(Color(0xFF33200A)).border(1.dp, amber.copy(alpha = 0.7f), shape)
       .padding(horizontal = 6.dp, vertical = 4.dp),
   ) {
-    Text("★ ${power.title}", color = amber, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp)
+    GlyphText("★ ${power.title}", color = amber, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp)
     Text(power.description, color = Color(0xFFFFDFA6), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
     if (item.uniqueMinLevel > 0) {
       Text("Unique · drops from iLvl ${item.uniqueMinLevel}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
@@ -441,9 +441,9 @@ const val BAG_COLUMNS = 6
 @Composable
 fun PurseText(gold: Int, shards: Int, sizeSp: Int = 15) {
   Row(verticalAlignment = Alignment.CenterVertically) {
-    Text("● $gold", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = sizeSp.sp, maxLines = 1, softWrap = false)
+    GlyphText("● $gold", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = sizeSp.sp, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(8.dp))
-    Text("◆ $shards", color = ShardColor, fontWeight = FontWeight.Black, fontSize = sizeSp.sp, maxLines = 1, softWrap = false)
+    GlyphText("◆ $shards", color = ShardColor, fontWeight = FontWeight.Black, fontSize = sizeSp.sp, maxLines = 1, softWrap = false)
   }
 }
 

@@ -123,6 +123,9 @@ Session 43 (`Session43Test`) gave every spike trap a **heavy 5.2 s mechanical cy
 two banks offset by half a beat (two shared 1.2 s safe windows per cycle), dropped the colour washes, cut the cleaver sprite to its bare blade (1.2 s telegraph,
 0.7 s slam), added **status pips** under creature health bars, and a hidden dev preset: a Ginger Cat Paladin named **TESTING43** starts at Lv 22 with the
 **Trap Proving Ground** (three courses) one tap away.
+Session 44 (`Session44Test`) made **TESTING43** work for every class (it only fired for the Cat), with 2500 gold and its class's signature weapon, rebuilt any
+TESTING43 saved below Lv 22 when its slot is played, and drew the HUD's symbols (skill icons, flask, portal, ✋, ● gold, ◆ shards, 🔍 🎒 ⏸, ⚠) as **vector glyphs**
+so no browser shows missing-glyph boxes.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -1273,3 +1276,17 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   Inquisition Sentries at `GUARD_PACE` 0.55 on `patrolBeat`, half XP, no loot or credit). `Traps.provingGround` / `provingCourses` (24–32 tiles each). The
   `PROVING_EXIT` portal (3, 29.5, clear of the Course 2 sign) leads to Oakhaven; no Town Portal from here. `enterProvingGround()` (engine and ViewModel) re-stands the guards.
 - `window.froddom.state()`: traps give `bank`; foes give `bar` and `pips`; `courses.proving`; `proving` (tester, blocker, guards).
+
+## Session 44: TESTING43 for every class, vector HUD glyphs (`Session44Test`)
+- **TESTING43** (`domain/DevPreset.kt`): `isTester` is the name alone (trimmed, any case), so a Warlock, Guardian or Weasel named TESTING43 is the tester too (v0.43 checked
+  for the Paladin and silently made the others plain Lv 1 heroes: 25 gold, Lv 1 HP). `GOLD` 2500, `SHARDS` 200; `weaponBase(class)` puts the class's signature weapon in the main hand
+  (Sun-Scepter / Bramble-Staff / Oak-Maul / Fang-Dirk); the other six Rares are unchanged. `DevPreset.promote(hero)` rebuilds a tester saved below `LEVEL` as a fresh preset;
+  `GameViewModel.playSlot` calls it and saves the result at once. Everyone else, and a tester at 22+, passes through untouched (same instance).
+- **Vector glyphs** (`ui/Glyphs.kt`): `Glyph` (each owns the characters it replaces; `Glyph.of(text)` ignores U+FE0F) and `DrawScope.drawGlyph(g, tint)` on a unit square.
+  `GlyphIcon(glyph, tint, size)` draws one; `GlyphText(text, …)` (same arguments as the `Text` calls it replaced) cuts a line with `glyphRuns` and draws each glyph as 1 em
+  `InlineTextContent` in the text's colour, falling back to a plain `Text` when there is none. `ActionButton` and `HudIconButton` draw `Glyph.of(icon)` when there is one;
+  `InteractButton`, `PurseText`, `ParchmentButton`, `TabChip`, `FilterChip`, `SmallButton`, the danger chip and every `Text("…")` literal holding a handled symbol use
+  `GlyphText` (`Session44Test.theHudDrawsItsSymbols` scans the UI for a plain `Text` literal with one). Why: in Chromium the subset Noto fallbacks render, but on the tester's
+  browser they were not used, so ⚔ ✷ ✙ ⚱ 🌀 ✋ ● ◆ came out as tofu. Symbols outside `Glyph` (dialog-only ones such as 📜 👑 🗝, slot emoji) still rely on the web fonts.
+  **A new HUD symbol needs a `Glyph` entry and a branch in `drawGlyph`.**
+

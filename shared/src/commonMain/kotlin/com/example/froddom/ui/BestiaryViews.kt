@@ -156,7 +156,7 @@ private fun BestiaryPage(e: BestiaryEntry, kills: Int, compact: Boolean) {
   Fact("Level", "${e.type.level}")
   Fact("Slain", "$kills")
   Spacer(Modifier.height(4.dp))
-  Text(if (e.kind == BestiaryKind.WANDERER) "✦ Exclusive drop" else "Drops", color = if (e.kind == BestiaryKind.WANDERER) StarTeal else Palette.Gold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+  GlyphText(if (e.kind == BestiaryKind.WANDERER) "✦ Exclusive drop" else "Drops", color = if (e.kind == BestiaryKind.WANDERER) StarTeal else Palette.Gold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
   Text(e.drop, color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
   Spacer(Modifier.height(6.dp))
   Text("“${e.lore}”", color = Color(0xFFE8C9A0), fontSize = 12.sp, lineHeight = 15.sp, fontStyle = FontStyle.Italic)

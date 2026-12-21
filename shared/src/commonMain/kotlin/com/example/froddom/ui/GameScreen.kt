@@ -369,7 +369,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
       Spacer(Modifier.height(3.dp))
       Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD) {
-          Text(
+          GlyphText(
             if (compact) "⚠ Under-leveled +${hud.dangerGap}" else "⚠ Danger: Under-leveled (+${hud.dangerGap})", color = Color(0xFFFFB4A8),
             fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xB0581A14)).padding(horizontal = 7.dp, vertical = 2.dp),
@@ -484,7 +484,11 @@ private fun HudIconButton(icon: String, badge: String?, onClick: () -> Unit) {
         // Session 30: never keeps the keyboard focus after a click, so no key can press it again mid-fight.
         .focusProperties { canFocus = false }.clickable(onClick = onClick),
       contentAlignment = Alignment.Center,
-    ) { Text(icon, fontSize = 20.sp, maxLines = 1, softWrap = false) }
+    ) {
+      // Session 44: drawn, not an emoji (the web's emoji fallback font is not always used).
+      val glyph = Glyph.of(icon)
+      if (glyph != null) GlyphIcon(glyph, Palette.Parchment, 24.dp) else Text(icon, fontSize = 20.sp, maxLines = 1, softWrap = false)
+    }
     if (badge != null) {
       Box(
         Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Gold)

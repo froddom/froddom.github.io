@@ -281,7 +281,7 @@ class GameViewModel(
     val slot = _state.value.activeSlot
     if (_state.value.slots[slot] != null) return // never overwrite a hero from the creation screen
     // Session 21: the Weasel Skirmisher starts in a Fang-Dirk and Tunic (StarterKit); the others start bare.
-    // Session 43: a Cat named TESTING43 is the hidden dev tester (Level 22, fast gear, the Trap Proving Ground).
+    // Session 43: a hero named TESTING43 is the hidden dev tester (Level 22, fast gear, the Trap Proving Ground); Session 44: any class.
     val profile = HeroProfile.create(rawName, heroClass)
     val hero = if (DevPreset.isTester(profile)) DevPreset.newHero(profile) else StarterKit.newHero(profile)
     viewModelScope.launch { repo.saveSlot(slot, hero) }
@@ -290,7 +290,10 @@ class GameViewModel(
 
   fun playSlot(slot: Int) {
     val saved = _state.value.slots.getOrNull(slot) ?: return
-    startGame(slot, saved)
+    // Session 44: a TESTING43 saved below Level 22 (before the preset, or a non-Cat one from v0.43) is rebuilt and saved at once.
+    val hero = DevPreset.promote(saved)
+    if (hero !== saved) viewModelScope.launch { repo.saveSlot(slot, hero) }
+    startGame(slot, hero)
   }
 
   /** Deletes the hero in [slot] (the title screen asks for confirmation first). The shared stash is kept. */

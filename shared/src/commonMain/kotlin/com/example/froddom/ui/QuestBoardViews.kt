@@ -110,7 +110,7 @@ fun SideQuestCard(
     }
     val done = st.stage == QuestStage.READY_TO_TURN_IN || st.stage == QuestStage.COMPLETE
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Text(if (done) "✔" else "○", color = if (done) Palette.Good else dim, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+      GlyphText(if (done) "✔" else "○", color = if (done) Palette.Good else dim, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
       Spacer(Modifier.width(6.dp))
       Text(
         if (open) q.progressText(st.progress) else "Opens with ${q.region.displayName}",

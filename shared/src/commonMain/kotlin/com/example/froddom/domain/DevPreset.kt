@@ -1,21 +1,32 @@
 package com.example.froddom.domain
 
 /**
- * Session 43: a hidden developer preset for proving traps on a real device. A **Ginger Cat Paladin** named **TESTING43** (any case)
- * starts at Level 22 with every passive point spent, fast gear (Swiftstrider Boots, a Scout's Cloak, a solid Sun-Scepter, shield,
+ * Session 43: a hidden developer preset for proving traps on a real device. A hero named **TESTING43** (any case, trimmed; Session 44:
+ * of any class, it used to be the Ginger Cat Paladin only) starts at Level 22 with every passive point spent, fast gear (Swiftstrider Boots, a Scout's Cloak, a solid Sun-Scepter, shield,
  * visor, torc and signet), every waystone attuned and every region of the campaign open up to Vane's Court, and only this hero sees
  * the **Trap Proving Ground** buttons (pause menu and Oakhaven's waystone). Everyone else's menus stay exactly as they were.
- * Nothing is saved for it: it is recognised from the hero's name and class alone.
+ * The Proving Ground buttons are recognised from the hero's name alone; the level and gear are saved like any hero's, and a tester
+ * saved below Level 22 (made before the preset, or before Session 44 in another class) is rebuilt by [promote] when its slot is played.
  */
 object DevPreset {
   const val NAME = "TESTING43"
-  val CLASS = HeroClass.PALADIN
   const val LEVEL = 22
   const val BOOTS = "Swiftstrider Boots"
   const val CLOAK = "Scout's Cloak"
 
-  /** Is [profile] the dev tester (a Cat named TESTING43, in any case)? */
-  fun isTester(profile: HeroProfile): Boolean = profile.heroClass == CLASS && profile.name.trim().equals(NAME, ignoreCase = true)
+  const val GOLD = 2500
+  const val SHARDS = 200
+
+  /** Is [profile] the dev tester (a hero of any class named TESTING43, in any case)? */
+  fun isTester(profile: HeroProfile): Boolean = profile.name.trim().equals(NAME, ignoreCase = true)
+
+  /** The tester's main-hand base: its class's signature weapon. */
+  fun weaponBase(heroClass: HeroClass): String = when (heroClass) {
+    HeroClass.PALADIN -> "Sun-Scepter"
+    HeroClass.WARLOCK -> "Bramble-Staff"
+    HeroClass.TEDDY_GUARDIAN -> "Oak-Maul"
+    HeroClass.WEASEL_SKIRMISHER -> "Fang-Dirk"
+  }
 
   /**
    * The passives a Level 22 tester holds (21 points): the whole of Valor and Swiftness short of their keystones, Swift Scavenger, and the
@@ -28,7 +39,7 @@ object DevPreset {
   )
 
   /** The tester's gear: iLvl 22 Rares on the best bases, two of them built for speed. */
-  fun gear(firstId: Long): List<Item> {
+  fun gear(firstId: Long, heroClass: HeroClass = HeroClass.PALADIN): List<Item> {
     var id = firstId
     fun piece(name: String, base: String, vararg affixes: Pair<AffixType, Int>): Item {
       val b = requireNotNull(LootGenerator.base(base)) { "unknown base $base" }
@@ -37,7 +48,7 @@ object DevPreset {
     return listOf(
       piece(BOOTS, "Windrunner Boots", AffixType.MOVE_SPEED to 14, AffixType.MAX_HP to 60, AffixType.ARMOUR to 30),
       piece(CLOAK, "Chainmoss Hauberk", AffixType.MOVE_SPEED to 10, AffixType.MAX_HP to 90, AffixType.ARMOUR to 40),
-      piece("Proving Sun-Scepter", "Sun-Scepter", AffixType.FLAT_DAMAGE to 22, AffixType.ATTACK_SPEED to 12, AffixType.CRIT_CHANCE to 8),
+      piece("Proving ${weaponBase(heroClass)}", weaponBase(heroClass), AffixType.FLAT_DAMAGE to 22, AffixType.ATTACK_SPEED to 12, AffixType.CRIT_CHANCE to 8),
       piece("Proving Bulwark", "Tower of Bark", AffixType.ARMOUR to 40, AffixType.MAX_HP to 70),
       piece("Proving Visor", "Full Visor", AffixType.MAX_HP to 70, AffixType.ARMOUR to 30),
       piece("Proving Torc", "Heartwood Torc", AffixType.MAX_HP to 60, AffixType.LIFE_ON_HIT to 6),
@@ -47,13 +58,13 @@ object DevPreset {
 
   /** A fresh TESTING43 hero for [profile]: see the class comment. */
   fun newHero(profile: HeroProfile): HeroState {
-    val gear = gear(1L)
+    val gear = gear(1L, profile.heroClass)
     val eq = gear.fold(Equipment()) { e, item -> e.equip(item).first }
     return HeroState(
       profile,
       level = LEVEL,
-      gold = 5000,
-      forgeShards = 200,
+      gold = GOLD,
+      forgeShards = SHARDS,
       equipment = eq,
       nextItemId = 1L + gear.size,
       passives = PASSIVES.toSet(),
@@ -67,4 +78,11 @@ object DevPreset {
       story = StoryState(introsSeen = StoryAct.entries.toSet()),
     )
   }
+
+  /**
+   * Session 44: the hero a saved slot should play as. A tester below [LEVEL] (saved before the preset existed, or a non-Cat
+   * TESTING43 from v0.43, which ignored other classes) is rebuilt as a fresh preset; everyone else is returned unchanged.
+   */
+  fun promote(hero: HeroState): HeroState =
+    if (isTester(hero.profile) && hero.level < LEVEL) newHero(hero.profile) else hero
 }
