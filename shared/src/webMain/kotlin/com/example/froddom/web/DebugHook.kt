@@ -53,8 +53,10 @@ private fun snapshot(vm: GameViewModel): String {
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
       // Session 39: the timed floor traps near the hero, which side cellars are Trial Gauntlets, Vane's phase and the hazards in play.
       "\"traps\":[" + g.world.traps.filter { it.center.dist(g.pos) < 24f }
-        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"phase\":${quote(it.phaseAt(g.time).name)},\"pattern\":${quote(it.pattern?.name ?: "")},\"row\":${it.row},\"col\":${it.col},\"x\":${it.center.x},\"y\":${it.center.y},\"box\":[${it.box.left},${it.box.top},${it.box.right},${it.box.bottom}],\"screen\":${scr(it.center.x, it.center.y)}}" } + "]",
-      "\"trials\":[" + g.world.cellars.joinToString(",") { "{\"zone\":${quote(it.zone.name)},\"trial\":${g.world.isTrial(it)},\"pattern\":${quote(g.world.trialPattern(it).name)}}" } + "]",
+        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"phase\":${quote(it.phaseAt(g.time).name)},\"pattern\":${quote(it.pattern?.name ?: "")},\"row\":${it.row},\"col\":${it.col},\"stage\":${it.stage},\"x\":${it.center.x},\"y\":${it.center.y},\"box\":[${it.box.left},${it.box.top},${it.box.right},${it.box.bottom}],\"screen\":${scr(it.center.x, it.center.y)}}" } + "]",
+      "\"trials\":[" + g.world.cellars.joinToString(",") { "{\"zone\":${quote(it.zone.name)},\"trial\":${g.world.isTrial(it)},\"course\":${courseJson(g.world.cellarCourse(it))}}" } + "]",
+      // Session 42: the fixed dog-leg gauntlets' centre lines.
+      "\"courses\":{\"causeway\":${courseJson(g.world.causewayCourse)},\"court\":${courseJson(g.world.courtCourse)}}",
       // Session 41: a Guillotine Cleaver's Bleed.
       "\"bleed\":{\"seconds\":${g.bleedTimer},\"perSecond\":${g.bleedPerSecond}}",
       "\"vane\":" + g.inquisitor.let { v -> "{\"alive\":${v.alive},\"hp\":${v.hp.roundToInt()},\"maxHp\":${v.maxHp.roundToInt()},\"phase\":${g.vanePhase(v)},\"ward\":${v.wardUp},\"stunned\":${v.stunTimer > 0f},\"acolytes\":${g.liveAcolytes().size},\"mirrors\":${g.liveMirrors().size},\"x\":${v.pos.x},\"y\":${v.pos.y}}" },
@@ -65,6 +67,10 @@ private fun snapshot(vm: GameViewModel): String {
   }
   return parts.joinToString(",", "{", "}")
 }
+
+/** Session 42: a gauntlet's centre line: its waypoints, length and the angle of each bend. */
+private fun courseJson(c: com.example.froddom.engine.Traps.Course): String =
+  "{\"length\":${c.length},\"turns\":[${c.turns.joinToString(",")}],\"points\":[${c.waypoints.joinToString(",") { "[${it.x},${it.y}]" }}]}"
 
 private fun exposeState(snapshot: () -> String): Unit = js("{ window.froddom = Object.freeze({ state: () => JSON.parse(snapshot()) }); }")
 

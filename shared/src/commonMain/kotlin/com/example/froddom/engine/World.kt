@@ -75,8 +75,10 @@ enum class Lair(val zone: Zone, val bossType: EnemyType, val portalName: String)
  * Session 6: [townPortal] is where the Golden Town Portal opens in the arena once the boss is slain.
  */
 class LairLayout(val lair: Lair, val originX: Float, val returnPoint: Vec2) {
-  val arrival = Vec2(originX + 4.5f, 20f)
-  val exit = Vec2(originX + 2f, 20f)
+  /** Session 42: the Court's antechamber hall moved north (y 1–7), above its dog-leg gauntlet. */
+  private val court = lair == Lair.INQUISITORS_COURT
+  val arrival = if (court) Vec2(originX + 6f, 4f) else Vec2(originX + 4.5f, 20f)
+  val exit = if (court) Vec2(originX + 2f, 4f) else Vec2(originX + 2f, 20f)
   val townPortal = Vec2(originX + 16.5f, 20f)
   val bossHome = Vec2(originX + 20f, 20f)
   val arenaCenter = Vec2(originX + 19.5f, 20f)
@@ -93,11 +95,16 @@ class LairLayout(val lair: Lair, val originX: Float, val returnPoint: Vec2) {
   /**
    * Lair-local tile rooms [left, right) × [top, bottom). Session 41: the Inquisitor's Court's antechamber narrows to a 4 × 4 stone
    * plaza (x 5–9, y 18–22) before the gate corridor, so its checkerboard of spike grates ([Traps.courtGauntlet]) cannot be walked round.
+   * Session 42: a dog-leg of two plazas: the hall (north), stage 1's plaza under it (walked south), a stone lane south and then east
+   * past the twin cleavers, and stage 2's plaza into the gate corridor.
    */
-  val rooms: List<IntArray> = if (lair == Lair.INQUISITORS_COURT) listOf(
-    intArrayOf(1, 15, 5, 25),   // antechamber hall
-    intArrayOf(5, 18, 9, 22),   // the checkerboard plaza
-    intArrayOf(9, 19, 12, 21),  // gate corridor (the Guillotine Cleaver's slot)
+  val rooms: List<IntArray> = if (court) listOf(
+    intArrayOf(1, 1, 9, 7),     // antechamber hall
+    intArrayOf(1, 7, 5, 11),    // stage 1: the first checkerboard plaza
+    intArrayOf(2, 11, 4, 21),   // the stone lane south (the first cleaver's slot)
+    intArrayOf(4, 19, 5, 21),   // the turn east (the second cleaver's slot)
+    intArrayOf(5, 18, 9, 22),   // stage 2: the second checkerboard plaza
+    intArrayOf(9, 19, 12, 21),  // gate corridor
     intArrayOf(12, 11, 27, 29), // arena
   ) else listOf(
     intArrayOf(1, 15, 9, 25),   // antechamber
@@ -308,8 +315,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   // ---- Session 13: the Abbey Causeway (local x offset CAUSEWAY_X) ----
   val causewayArrival = Vec2(CAUSEWAY_X + 4.5f, 20f)
   val causewayExit = Vec2(CAUSEWAY_X + 2.0f, 20f)
-  val postern = Vec2(CAUSEWAY_X + 53.6f, 20f)
-  val vesperHome = Vec2(CAUSEWAY_X + 50.5f, 20f)
+  /** Session 42: the gatehouse yard moved north of the dog-leg bridge (causeway-local x 43–55, y 1–8). */
+  val postern = Vec2(CAUSEWAY_X + 53.6f, 4.5f)
+  val vesperHome = Vec2(CAUSEWAY_X + 50.5f, 4.5f)
 
   // ---- Session 13: Oakhaven's Rift Stone, and the Rift box (rebuilt for every Rift) ----
   /** Session 18: on the plaza's south edge, below the fire (its plate hangs below its plinth). */
@@ -342,18 +350,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   // ---- Session 39: timed floor traps ----
   /** Which side cellars ([cellars] index) are laid out as Trial Gauntlets just now (the engine rolls them with each layout). */
   private val trials = BooleanArray(ZoneDressing.ZONES.size)
-  /** Session 41: how many Trial layouts each cellar has had, which alternates its pattern ([Traps.cellarPattern]). */
-  private val trialLayouts = IntArray(ZoneDressing.ZONES.size)
-  private val patterns = Array(ZoneDressing.ZONES.size) { Traps.cellarPattern(it, 0) }
   fun isTrial(c: Cellar): Boolean = trials[c.index]
-  /** Session 41: the Labyrinth pattern of [c]'s gauntlet (meaningful while it is a Trial). */
-  fun trialPattern(c: Cellar): TrapPattern = patterns[c.index]
-  /** Lays [c] out as a Trial Gauntlet or not; each fresh Trial layout takes the other pattern from the last one. */
+  /** Lays [c] out as a Trial Gauntlet or not (Session 42: always the L of a travelling wave and a checkerboard). */
   fun setTrial(c: Cellar, on: Boolean) {
-    val pattern = if (on) Traps.cellarPattern(c.index, trialLayouts[c.index]++) else patterns[c.index]
-    if (trials[c.index] == on && patterns[c.index] == pattern) return
+    if (trials[c.index] == on) return
     trials[c.index] = on
-    patterns[c.index] = pattern
     trapCache = null
   }
   /** The fixed gauntlets: the Abbey Causeway's east bridge and the Inquisitor's Court antechamber. Never any in a Rift. */
@@ -361,7 +362,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Traps.causewayGauntlet(CAUSEWAY_X, ActPacing.CAUSEWAY.last) + Traps.courtGauntlet(COURT_X, ActPacing.bossLevel(StoryAct.IV))
   }
   private fun buildTraps(): List<FloorTrap> =
-    fixedTraps + cellars.filter { trials[it.index] }.flatMap { Traps.cellarGauntlet(it, it.zone.levels.last, patterns[it.index]) }
+    fixedTraps + cellars.filter { trials[it.index] }.flatMap { Traps.cellarGauntlet(it, it.zone.levels.last) }
   private var trapCache: List<FloorTrap>? = null
   /** Session 41: traps laid by hand (tests only: the fire jets no longer appear in any layout). */
   private val extraTraps = ArrayList<FloorTrap>()
@@ -369,6 +370,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Every timed floor trap in the world now. */
   val traps: List<FloorTrap> get() = trapCache ?: (buildTraps() + extraTraps).also { trapCache = it }
   fun trapsIn(z: Zone): List<FloorTrap> = traps.filter { zoneAt(it.center) == z }
+
+  /** Session 42: the centre line through each dog-leg gauntlet (the Causeway's, the Court's, and a Trial cellar's). */
+  val causewayCourse: Traps.Course get() = Traps.causewayCourse(CAUSEWAY_X)
+  val courtCourse: Traps.Course get() = Traps.courtCourse(COURT_X)
+  fun cellarCourse(c: Cellar): Traps.Course = Traps.cellarCourse(c)
 
   // ---- Boss Lairs ----
   private val lairPortals = mapOf(
@@ -620,8 +626,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     intArrayOf(27, 3, 35, 8),    // north mire
     intArrayOf(29, 32, 33, 38),  // fen stair
     intArrayOf(20, 38, 42, 50),  // the sunken fen
-    intArrayOf(38, 19, 46, 21),  // east bridge (Session 41: two tiles wide, the travelling-wave track)
-    intArrayOf(46, 11, 55, 29),  // the gatehouse yard
+    intArrayOf(38, 19, 46, 21),  // east bridge (Session 41: two tiles wide; Session 42: stage 1, eight wave rows)
+    intArrayOf(43, 1, 55, 8),    // the gatehouse yard (Session 42: north of the dog-leg)
+    intArrayOf(46, 18, 49, 21),  // Session 42: the 3 × 3 stone landing at the corner
+    intArrayOf(47, 8, 49, 18),   // Session 42: the north bridge, stage 2 (two tiles wide)
   )
 
   private fun offset(rooms: List<IntArray>, x: Float) = rooms.map { intArrayOf(it[0] + x.toInt(), it[1], it[2] + x.toInt(), it[3]) }
@@ -687,7 +695,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     for (lx in dungeonFloor.indices) for (ly in 0 until height.toInt() - 1) {
       if (!dungeonFloor[lx][ly] && dungeonFloor[lx][ly + 1] && (lx + ly) % 4 == 0) {
         val p = Vec2(BRIAR_WIDTH + lx + 0.5f, ly + 0.75f)
-        if (zoneAt(p).underground && fixedNpcs.none { it.pos.dist(p) < 1.9f }) add(p)
+        // Session 42: none on a cellar's gauntlet wings, where a Trial lays its grates.
+        val feet = brazierFeet(p)
+        val onWing = cellars.any { c -> listOf(c.wing1, c.corner, c.wing2).any { w -> feet.x > w.left - 0.3f && feet.x < w.right + 0.3f && feet.y > w.top - 0.3f && feet.y < w.bottom + 0.3f } }
+        if (zoneAt(p).underground && !onWing && fixedNpcs.none { it.pos.dist(p) < 1.9f }) add(p)
       }
     }
   }
@@ -829,7 +840,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       patrol(this, hedge, hedge); patrol(this, owl); patrol(this, hedge); patrol(this, hedge, owl); patrol(this, hedge)
       guard(this, badger); guard(this, owl); guard(this, hedge); guard(this, owl); guard(this, badger); guard(this, hedge)
     }
-    // Session 41: the Inquisitor's guard, two Hedge-Knights and an Owl-Magus on the Court's checkerboard plaza (fixed, appended last).
+    // Session 41: the Inquisitor's guard on the Court's checkerboard plaza (fixed, appended last). Session 42: a Hedge-Knight and an
+    // Owl-Magus on stage 1's plaza.
     for (p in courtGuardSpots) at(if (p == courtGuardSpots.last()) owl else hedge, p)
     wildCamps = all.mapNotNull { it.first }
     settleCamps()
@@ -871,8 +883,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     }
   }
 
-  /** Session 41: where the Inquisitor's guards stand on the Court's checkerboard plaza ([Traps.courtGauntlet]). */
-  val courtGuardSpots: List<Vec2> get() = COURT_X.let { x -> listOf(Vec2(x + 6.5f, 18.6f), Vec2(x + 7.5f, 21.4f), Vec2(x + 8.5f, 19.5f)) }
+  /** Session 42: where the Inquisitor's two guards stand on stage 1's checkerboard plaza ([Traps.courtGauntlet]). */
+  val courtGuardSpots: List<Vec2> get() = COURT_X.let { x -> listOf(Vec2(x + 2.0f, 8.6f), Vec2(x + 4.0f, 10.2f)) }
 
   private fun causewaySpawns(): List<SpawnPoint> = listOf(
     // West bridge
@@ -889,10 +901,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     SpawnPoint(EnemyType.RUIN_TUSKER, cw(26f, 44f)), SpawnPoint(EnemyType.FEN_LURKER, cw(24f, 41f)),
     SpawnPoint(EnemyType.FEN_LURKER, cw(28f, 46.5f)), SpawnPoint(EnemyType.BOG_SPITTER, cw(36f, 41f)),
     SpawnPoint(EnemyType.BOG_SPITTER, cw(38f, 47f)), SpawnPoint(EnemyType.RUIN_TUSKER, cw(34f, 45f)),
-    // East bridge and the gatehouse yard, where Gatekeeper Vesper holds the postern
-    SpawnPoint(EnemyType.FEN_LURKER, cw(42f, 19.5f)),
-    SpawnPoint(EnemyType.RUIN_TUSKER, cw(49f, 14f)), SpawnPoint(EnemyType.RUIN_TUSKER, cw(49f, 26f)),
+    // The gatehouse yard, where Gatekeeper Vesper holds the postern
+    SpawnPoint(EnemyType.RUIN_TUSKER, cw(45.2f, 2.8f)), SpawnPoint(EnemyType.RUIN_TUSKER, cw(45.2f, 6.2f)),
     SpawnPoint(EnemyType.GATEKEEPER_VESPER, vesperHome),
+    // Session 42: the Inquisition's sentries on the bridge's corner landing (fixed: they never move with the layout)
+    SpawnPoint(EnemyType.INQUISITION_SENTRY, cw(47.0f, 19.0f)), SpawnPoint(EnemyType.INQUISITION_SENTRY, cw(48.2f, 20.2f)),
   )
 
   /**
@@ -921,7 +934,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   // ---- The seeded layout (Session 27) and dressing (Session 4) ----
   /** The Causeway's camps: neighbours in [spawns], by spawn index. (The wild regions' are [wildCamps].) Named foes and bosses stay put. */
   private val causewayCamps: List<List<Int>> = buildList {
-    val left = spawns.indices.filter { zoneAt(spawns[it].pos) == Zone.ABBEY_CAUSEWAY && !spawns[it].type.alwaysNamed }.toMutableList()
+    val left = spawns.indices.filter { zoneAt(spawns[it].pos) == Zone.ABBEY_CAUSEWAY && !spawns[it].type.alwaysNamed && spawns[it].type != EnemyType.INQUISITION_SENTRY }.toMutableList()
     while (left.isNotEmpty()) {
       val camp = mutableListOf(left.removeAt(0))
       do {
@@ -1292,7 +1305,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       Recipe(
         Zone.ABBEY_CAUSEWAY, interiors(causewayRooms, CAUSEWAY_X, listOf(0, 2, 3, 5, 7)),
         listOf(
-          listOf(causewayExit, causewayArrival, cw(18f, 20f), cw(31f, 20f), cw(42f, 20f), postern),
+          listOf(causewayExit, causewayArrival, cw(18f, 20f), cw(31f, 20f), cw(42f, 20f), cw(48f, 20f), cw(48f, 8f), postern),
           listOf(causewayArrival, waystoneArrival(Waystone.ABBEY_CAUSEWAY)),
           listOf(cw(31f, 5f), cw(31f, 20f), cw(31f, 35f), cw(31f, 44f)),
         ),
@@ -1594,7 +1607,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       out += Obstacle(p, 0.5f, ObstacleKind.BROKEN_COLUMN, i % 3)
     }
     for (p in listOf(cw(22f, 40f), cw(40f, 48.2f), cw(31f, 48.4f), cw(21.6f, 48f))) out += Obstacle(p, 0.55f, ObstacleKind.BUSH, 2)
-    for (p in listOf(cw(47.6f, 12.6f), cw(47.6f, 27.4f))) out += Obstacle(p, 0.55f, ObstacleKind.PILLAR, 3)
+    // Session 42: the gatehouse pillars flank the north bridge's mouth into the yard.
+    for (p in listOf(cw(45.9f, 7.0f), cw(50.1f, 7.0f))) out += Obstacle(p, 0.55f, ObstacleKind.PILLAR, 3)
     // ---- Lairs: twisted roots in the Den, bone pillars in the Sanctum, furnaces in the Works, ruins in the Court ----
     val denX = lair(Lair.ROOT_DEN).originX
     for ((i, p) in listOf(Vec2(14.5f, 13.5f), Vec2(25f, 13.5f), Vec2(14.5f, 26.5f), Vec2(25f, 26.5f), Vec2(2.5f, 16.5f), Vec2(7.5f, 23.5f)).withIndex()) {

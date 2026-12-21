@@ -154,7 +154,7 @@ data class CausewayQuestState(
     /** A Rare at iLvl 7: the gear step between Act I and the Abbey. */
     const val REWARD_ITEM_LEVEL = 7
     /** The Causeway's creatures (by `EnemyType` name), for retroactive credit from the [QuestLedger]. */
-    val CREATURES = listOf("FEN_LURKER", "BOG_SPITTER", "RUIN_TUSKER")
+    val CREATURES = listOf("FEN_LURKER", "BOG_SPITTER", "RUIN_TUSKER", "INQUISITION_SENTRY")
     const val GATEKEEPER = "GATEKEEPER_VESPER"
 
     fun decode(s: String?): CausewayQuestState = s?.split(",")?.let {

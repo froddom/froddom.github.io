@@ -232,6 +232,8 @@ class GameEngine(
   private val cleaverSlams = HashMap<Int, Long>()
   /** Which beat each spike grate (by index in [World.traps]) last struck the hero in, and the fire jets' shared burn clock. */
   private val trapStruck = HashMap<Int, Long>()
+  /** Session 42: where the hero stood when the traps last looked, so a dash or blink is checked along the whole way it covered. */
+  private var trapFrom: Vec2? = null
   private var fireTick = 0f
   /** Session 38: Wind-Stride's Haste, Twin Volley's count of basic attacks, and time toward Passive Flask Recharge's next charge. */
   var windTimer = 0f
@@ -1679,25 +1681,33 @@ class GameEngine(
   // =====================================================================================
 
   /**
-   * A spike grate that is up strikes a hero standing on it once per beat (dashes, leaps and blinks pass over it: the strike is
-   * dodged and leaves no slow); a fire jet burns everyone in its lane every [Traps.FIRE_TICK] s. Traps hurt only the hero.
+   * A spike grate that is up strikes a hero standing on it once per beat; a fire jet burns everyone in its lane every
+   * [Traps.FIRE_TICK] s. Traps hurt only the hero.
+   *
+   * Session 42: a dash, leap or blink is no longer a free pass. Raised spikes and a slamming Guillotine Cleaver catch the hero
+   * anywhere along the way covered since the last frame ([FloorTrap.crosses]), invulnerable or not: a dash is a hop into a
+   * retracted pocket, timed, never a skip over live spikes. Grates that are down or trembling stay harmless to cross.
    */
   private fun updateTraps(dt: Float) {
     trapSlowTimer = (trapSlowTimer - dt).coerceAtLeast(0f)
     fireTick -= dt
+    val from = trapFrom ?: pos
+    trapFrom = pos
     if (heroDead) return
+    val sweep = from.dist(pos).let { it > 1e-3f && it <= TRAP_SWEEP_MAX }
     var burned = false
     world.traps.forEachIndexed { i, t ->
-      if (heroDead || t.phaseAt(time) != TrapPhase.ACTIVE || !t.covers(pos, HERO_RADIUS)) return@forEachIndexed
+      if (heroDead || t.phaseAt(time) != TrapPhase.ACTIVE) return@forEachIndexed
+      val on = t.covers(pos, HERO_RADIUS) || (sweep && t.kind != TrapKind.FIRE_JET && t.crosses(from, pos, HERO_RADIUS))
+      if (!on) return@forEachIndexed
       when (t.kind) {
         TrapKind.SPIKES -> {
           val beat = t.beatIndex(time)
           if (trapStruck[i] == beat) return@forEachIndexed
           trapStruck[i] = beat
-          val dodged = invulnTimer > 0f
           effects += Fx(FxKind.SMASH, pos, 0f, 0.8f, 0.3f)
-          hurtHero(Traps.hit(TrapKind.SPIKES, t.level), null, t.level)
-          if (!dodged && !heroDead) {
+          hurtHero(Traps.hit(TrapKind.SPIKES, t.level), null, t.level, pierce = true)
+          if (!heroDead) {
             trapSlowTimer = Traps.SPIKE_SLOW_SECONDS
             float("Spiked!", pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
           }
@@ -1707,14 +1717,13 @@ class GameEngine(
           hurtHero(Traps.hit(TrapKind.FIRE_JET, t.level), null, t.level)
         }
         TrapKind.CLEAVER -> {
-          // Session 41: the blade slams once per beat; a dash under it dodges both the cut and the Bleed.
+          // Session 41: the blade slams once per beat. Session 42: dashing under it no longer dodges the cut or the Bleed.
           val beat = t.beatIndex(time)
           if (trapStruck[i] == beat) return@forEachIndexed
           trapStruck[i] = beat
-          val dodged = invulnTimer > 0f
           effects += Fx(FxKind.SMASH, pos, 0f, 1.0f, 0.35f)
-          hurtHero(Traps.hit(TrapKind.CLEAVER, t.level), null, t.level)
-          if (!dodged && !heroDead) startBleed(t.level)
+          hurtHero(Traps.hit(TrapKind.CLEAVER, t.level), null, t.level, pierce = true)
+          if (!heroDead) startBleed(t.level)
         }
       }
     }
@@ -2260,6 +2269,7 @@ class GameEngine(
     val fromLair = world.lairAt(pos)
     val fromRift = zone == Zone.SHATTERED_RIFT && world.zoneAt(to) != Zone.SHATTERED_RIFT
     pos = world.resolve(to, HERO_RADIUS)
+    trapFrom = pos
     if (fromRift && riftRun != null) collapseRift(null)
     if (fromLair != null && world.zoneAt(pos) != fromLair.zone) resetLair(fromLair)
     dashTimer = 0f
@@ -2931,10 +2941,11 @@ class GameEngine(
    * armour, then (Session 6) Sanctuary Ward retaliation, Stuffing Roar's Thorns, the Patchwork shield.
    * Every blow that connects stokes the Teddy Guardian's Rage.
    */
-  fun hurtHero(rawHit: Float, source: Enemy?, level: Int = source?.level ?: 0) {
+  fun hurtHero(rawHit: Float, source: Enemy?, level: Int = source?.level ?: 0, pierce: Boolean = false) {
     if (heroDead) return
     val raw = rawHit * CombatEngine.gapDamageTaken(level, hero.level) * blightOf(source)
-    if (invulnTimer > 0f) {
+    // Session 42: a trap's strike ([pierce]) lands through a movement skill's invulnerability.
+    if (invulnTimer > 0f && !pierce) {
       float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
       return
     }
@@ -3927,6 +3938,8 @@ class GameEngine(
     const val SIPHON_RADIUS = 3.4f
     const val SIPHON_HEAL = 0.35f
     const val BLINK_DISTANCE = 5f
+    /** Session 42: the longest move between two frames the traps sweep (a blink or dash; anything longer is a warp). */
+    const val TRAP_SWEEP_MAX = 8f
     // Teddy Bear Guardian (Session 6: Stuffing Rage)
     const val SMASH_RADIUS = 1.9f
     val SMASH_ARC = (PI * 0.62).toFloat()

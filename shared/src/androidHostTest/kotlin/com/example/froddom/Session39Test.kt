@@ -402,7 +402,7 @@ class Session39Test {
     val w = World()
     val traps = w.trapsIn(Zone.ABBEY_CAUSEWAY)
     // Session 41: a travelling wave of spike rows and a Guillotine Cleaver at the bridge's end.
-    assertTrue("spikes and a cleaver: ${traps.map { it.kind }}", traps.count { it.kind == TrapKind.SPIKES } >= 2 && traps.count { it.kind == TrapKind.CLEAVER } == 1)
+    assertTrue("spikes and a cleaver: ${traps.map { it.kind }}", traps.count { it.kind == TrapKind.SPIKES } >= 2 && traps.count { it.kind == TrapKind.CLEAVER } == 2)
     val door = w.postern + Vec2(-1f, 0f)
     assertTrue(reaches(w, w.causewayArrival, door, traps, blockTraps = false))
     assertFalse("mandatory: no way round", reaches(w, w.causewayArrival, door, traps, blockTraps = true))
@@ -450,7 +450,8 @@ class Session39Test {
       assertTrue(on.world.isTrial(c))
       val traps = on.world.trapsIn(c.zone)
       // Session 41: a travelling wave (7 rows) or a 5 × 4 checkerboard, and a Guillotine Cleaver over the vault's threshold.
-      assertEquals(if (on.world.trialPattern(c) == TrapPattern.TRAVELING_WAVE) 8 else 21, traps.size)
+      // Session 42: an L of eight wave rows, a 6 × 3 checkerboard and the cleaver before the vault.
+      assertEquals(Traps.CELLAR_ROWS + Traps.CELLAR_CHECKER_ROWS * 3 + 1, traps.size)
       assertTrue(traps.count { it.kind == TrapKind.CLEAVER } == 1 && traps.any { it.kind == TrapKind.SPIKES })
       assertTrue(reaches(on.world, c.arrival, c.chest + Vec2(0f, 1.2f), traps, blockTraps = false))
       assertFalse("they guard the back chamber", reaches(on.world, c.arrival, c.chest + Vec2(0f, 1.2f), traps, blockTraps = true))

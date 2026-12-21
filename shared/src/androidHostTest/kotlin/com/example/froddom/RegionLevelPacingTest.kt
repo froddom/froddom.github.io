@@ -105,7 +105,8 @@ class RegionLevelPacingTest {
       val n = w.spawns.count { w.zoneAt(it.pos) == z } + w.eliteSlots.count { it.zone == z || it.zone == World.CELLAR_ZONES[i] }
       assertTrue("$z: $n creatures", n / old.getValue(z).toFloat() in 1.22f..1.4f)
     }
-    assertEquals(22, w.spawns.count { w.zoneAt(it.pos) == Zone.ABBEY_CAUSEWAY })
+    // Session 42: the bridge's Fen Lurker gave way to the two Inquisition Sentries on the corner landing.
+    assertEquals(23, w.spawns.count { w.zoneAt(it.pos) == Zone.ABBEY_CAUSEWAY })
   }
 
   companion object {

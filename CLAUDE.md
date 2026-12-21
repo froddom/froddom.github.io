@@ -116,6 +116,9 @@ Session 41 (`Session41Test`) inked the spike grates (retracted / tremor / extend
 telegraph, a 0.6 s slam, a 3 s movement **Bleed** the flask stanches), and replaced the trap strips with two PoE Labyrinth patterns: a
 **travelling-wave bridge** on the Causeway (now two tiles wide) and an **alternating checkerboard plaza** with three guards in Vane's Court,
 the Trial cellars alternating between the two.
+Session 42 (`Session42Test`) turned every Trial gauntlet into a **two-stage, 90-degree dog-leg** of 18+ tiles (the Causeway's L-bend bridge with a guarded
+corner landing, two chained checkerboards with twin cleavers in Vane's Court, an L of two wings in the Trial cellars), and made raised spikes and a slamming
+cleaver catch a dash, leap or blink.
 Package / applicationId: `com.example.froddom`.
 
 ## Build, test, deploy
@@ -1202,3 +1205,30 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Layout streams**: the narrower bridge changes how many draws the Causeway camps take, so seeded Briar woods changed. `Session33Test`'s hedge-clump check is now
   "each world some, the four average ≥ 4" (about one seed in ten lays fewer than 4). `RegionLevelPacingTest` is unchanged.
 - `window.froddom.state()` traps also give `pattern`, `row`, `col`; `trials` give `pattern`; `bleed` gives `seconds` and `perSecond`.
+
+## Session 42: dog-leg gauntlets, no dashing over live traps (`Session42Test`)
+- **`Traps.Course`** (`waypoints`, `length`, `turns` in degrees, `longestLeg` / `shortestLeg`): the centre line of a gauntlet from the near edge of its first trap
+  to the far edge of its last. `World.causewayCourse`, `courtCourse`, `cellarCourse(c)`. Every course is ≥ `Traps.MIN_COURSE` 18 tiles with exactly one 90° bend,
+  each leg longer than any movement skill (5 tiles), the corner blocking line of sight between the ends. `FloorTrap.stage` is 1 before the corner and 2 after it
+  (a cleaver at the corner belongs to stage 2). `Traps.Heading` (EAST / WEST / NORTH / SOUTH) gives `rowsAlong` and `checkerboard(…, heading, stage)` their direction
+  (row 0 is the first a hero meets); the old `rowsAlongX` overload remains.
+- **Abbey Causeway** (causeway-local tiles): stage 1 is the east bridge (y 19–21, `BRIDGE_ROWS` 8 rows of 0.95 from x 38.3); the **3 × 3 stone landing** `Traps.LANDING`
+  (x 46–49, y 18–21) holds two **Inquisition Sentries** (`EnemyType.INQUISITION_SENTRY`, appended: Lv 6, Hedge-Knight art and attacks, a Bestiary page, counts for
+  Breach the Causeway; fixed spawns, kept out of `causewayCamps`); a cleaver over the north bridge's mouth (y 17.1–17.9) rests from `CORNER_LEAD` 1 s before stage 2's
+  wave opens (`NORTH_START` 2.0 s, half a beat after stage 1's); stage 2 climbs north (x 47–49, 8 rows from y 16.95) to a second cleaver and the **gatehouse yard, now
+  north** (x 43–55, y 1–8): `postern` (53.6, 4.5), `vesperHome` (50.5, 4.5), two Tuskers, the pillars flanking the bridge mouth. The old bridge Fen Lurker is gone.
+  `causewayRooms` index 7 is still the yard (dressing reads 0, 2, 3, 5, 7); the landing and north bridge are appended. Course ≈ 20.5 tiles.
+- **Inquisitor's Court** (lair-local): the antechamber hall moved north (x 1–9, y 1–7; `LairLayout.arrival` (6, 4) and `exit` (2, 4) for the Court only). Stage 1 is a
+  4 × 4 checkerboard under it (`PLAZA1_LEFT` 1, `PLAZA1_TOP` 7) walked south with **two guards** (Hedge-Knight, Owl-Magus: `courtGuardSpots`, still appended last); a
+  two-wide stone lane runs south (x 2–4, y 11–21) past the first cleaver (y 17.1–17.9), turns east past the second (x 4.1–4.9), `TWIN_STAGGER` 1 s apart so they never
+  slam together; stage 2 is Session 41's plaza (x 5–9, y 18–22) walked east into the gate corridor (its cleaver is gone). `hidesCourtPlaza` / `drawPlazaKerb` cover both
+  plazas. Course ≈ 19 tiles.
+- **Trial cellars**: the cellar's back is an L for every cellar (`Cellar.wing1` x 22–25 / y 7–15 north out of the great hall, `corner` y 4–7, `wing2` x 14–22 west,
+  `vault` x 3–14 / y 1–9 with the chest at (6.5, 4.6)); the rock between Wing 2 and the great hall is the interior wall. A Trial lays an 8-row travelling wave across
+  Wing 1 (stage 1), a 6 × 3 checkerboard across Wing 2 and a cleaver over the vault's threshold (x 14.1–14.9) (stage 2). The Session 41 pattern alternation
+  (`trialPattern` / `cellarPattern`) is gone: every Trial has both. 449 floor tiles. Course ≈ 18.9 tiles.
+- **Dash rule**: `updateTraps` remembers where the hero stood last frame (`trapFrom`, reset by `teleport`) and also checks the segment covered since
+  (`FloorTrap.crosses`, slab clipping), for moves up to `TRAP_SWEEP_MAX` 8 tiles (longer is a warp). ACTIVE spikes and a slamming cleaver hit through a dash's,
+  leap's or blink's invulnerability (`hurtHero(…, pierce = true)`), with the slow / Bleed. SAFE and WARNING grates and a resting or raised blade stay harmless to
+  dash across, so a dash is a timed hop into a pocket. Fire jets still need the hero to stand in the lane.
+- `window.froddom.state()`: traps give `stage`; `courses` gives the Causeway's and Court's `length`, `turns`, `points`; `trials` give `course` instead of `pattern`.

@@ -300,18 +300,23 @@ class Cellar(val index: Int, val region: Zone, val zone: Zone, val area: Area) {
   val exit = Vec2(x + 3.5f, y + 22f)
   val arrival = Vec2(x + 5.8f, y + 22f)
   /**
-   * Session 39 ("Pit-style" side rooms): where the first champion pack stands (the great hall), the second (the south alcove), the
-   * back vault's reward chest, and the passage to the vault that a Trial Gauntlet fills with traps ([Traps.cellarGauntlet]).
+   * Session 39 ("Pit-style" side rooms): where the first champion pack stands (the great hall), the second (the south alcove) and the
+   * back vault's Reliquary chest. Session 42: the way to the vault is an L, two wings round an interior wall: [wing1] runs north out of
+   * the great hall to the [corner], where it turns west into [wing2] and on to the vault. A Trial Gauntlet fills both wings with traps
+   * ([Traps.cellarGauntlet]).
    */
   val champions = Vec2(x + 19f, y + 21f)
   val champions2 = Vec2(x + 17f, y + 29.6f)
-  val chest = Vec2(x + 20f, y + 3.6f)
-  val gauntlet = Area(x + 17f, y + 7f, x + 22f, y + 15f)
-  val crates = listOf(Vec2(x + 14.6f, y + 3.2f), Vec2(x + 25.4f, y + 3.2f), Vec2(x + 25.4f, y + 5.6f), Vec2(x + 3.4f, y + 26.6f), Vec2(x + 13.8f, y + 32f))
-  /** Entry hall, link, great hall, south alcove, the gauntlet passage and the back vault: ~35% more floor than Session 29's 306 tiles. */
+  val chest = Vec2(x + 6.5f, y + 4.6f)
+  val wing1 = Area(x + 22f, y + 7f, x + 25f, y + 15f)
+  val corner = Area(x + 22f, y + 4f, x + 25f, y + 7f)
+  val wing2 = Area(x + 14f, y + 4f, x + 22f, y + 7f)
+  val vault = Area(x + 3f, y + 1f, x + 14f, y + 9f)
+  val crates = listOf(Vec2(x + 4.2f, y + 2.2f), Vec2(x + 12.8f, y + 2.2f), Vec2(x + 12.8f, y + 7.8f), Vec2(x + 3.4f, y + 26.6f), Vec2(x + 13.8f, y + 32f))
+  /** Entry hall, link, great hall, south alcove, Wing 1 with its corner, Wing 2 and the back vault: ~45% more floor than Session 29's 306 tiles. */
   val rooms: List<IntArray> = listOf(
     intArrayOf(2, 16, 8, 28), intArrayOf(8, 20, 12, 24), intArrayOf(12, 15, 26, 27), intArrayOf(13, 27, 21, 33),
-    intArrayOf(17, 7, 22, 15), intArrayOf(13, 2, 27, 7),
+    intArrayOf(22, 4, 25, 15), intArrayOf(14, 4, 22, 7), intArrayOf(3, 1, 14, 9),
   ).map { r -> intArrayOf(r[0] + x.toInt(), r[1] + y.toInt(), r[2] + x.toInt(), r[3] + y.toInt()) }
 
   /** Walkable tiles in all its rooms. */

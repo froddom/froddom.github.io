@@ -69,6 +69,7 @@ object Bestiary {
     creature(EnemyType.FEN_LURKER, BestiaryChapter.CAUSEWAY, "It waits beneath the duckweed with only its whiskers showing. Count the reeds as you cross; if there is one too many, run."),
     creature(EnemyType.BOG_SPITTER, BestiaryChapter.CAUSEWAY, "Fatter than its Briar cousins, and prouder. The croaking at dusk is boasting, every word of it."),
     creature(EnemyType.RUIN_TUSKER, BestiaryChapter.CAUSEWAY, "Roots for acorns among the fallen arches, and takes every pilgrim for a rival."),
+    creature(EnemyType.INQUISITION_SENTRY, BestiaryChapter.CAUSEWAY, "Posted on the bridge's corner stone with orders to let nobody linger. They linger there themselves, in all weathers, out of spite."),
     BestiaryEntry(
       EnemyType.GATEKEEPER_VESPER, BestiaryChapter.CAUSEWAY, "The way through the Abbey postern",
       "Vesper was told to admit nobody after evensong. Evensong was a hundred years ago, and the order was never taken back.",

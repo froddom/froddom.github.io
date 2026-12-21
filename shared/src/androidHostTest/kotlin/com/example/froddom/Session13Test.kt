@@ -99,7 +99,7 @@ class Session13Test {
     assertTrue("a full region of creatures: ${creatures.size}", creatures.size >= 20)
     assertTrue(creatures.all { it.level in 5..6 })
     assertEquals(
-      setOf(EnemyType.FEN_LURKER, EnemyType.BOG_SPITTER, EnemyType.RUIN_TUSKER, EnemyType.GATEKEEPER_VESPER),
+      setOf(EnemyType.FEN_LURKER, EnemyType.BOG_SPITTER, EnemyType.RUIN_TUSKER, EnemyType.GATEKEEPER_VESPER, EnemyType.INQUISITION_SENTRY), // Session 42: the corner sentries
       creatures.map { it.type }.toSet(),
     )
     // Gatekeeper Vesper is a Named Rare even with champions switched off, and stands at the postern.

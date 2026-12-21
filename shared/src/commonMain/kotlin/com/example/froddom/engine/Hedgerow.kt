@@ -47,8 +47,13 @@ class Hedgerows(private val world: World) {
 
   private val gates: List<Vec2> = world.npcs.filter { it.kind == NpcKind.HIGHROAD_EXIT || it.kind == NpcKind.LAIR_PORTAL }.map { it.pos }
 
-  val runs: List<List<Run>> = listOf(World.HIGHROAD_X.toInt() to World.WORKS_X.toInt(), World.COURT_X.toInt() to World.CAUSEWAY_X.toInt())
-    .flatMap { (x0, x1) -> outlines(x0, x1) }.map { loop -> straighten(loop).let { p -> p.indices.map { Run(p[it], p[(it + 1) % p.size]) } } }
+  /**
+   * Session 42: the Court is square, so its outline keeps every tile corner (its dog-leg gauntlet has one-tile steps where a plaza meets a
+   * lane, which straightening would turn into slanting hedges); the Highroad's is straightened.
+   */
+  val runs: List<List<Run>> = (
+    outlines(World.HIGHROAD_X.toInt(), World.WORKS_X.toInt()).map(::straighten) + outlines(World.COURT_X.toInt(), World.CAUSEWAY_X.toInt(), square = true)
+  ).map { p -> p.indices.map { Run(p[it], p[(it + 1) % p.size]) } }
 
   val pieces: List<HedgePiece> = buildList {
     runs.forEach { plant(it) }
@@ -66,7 +71,7 @@ class Hedgerows(private val world: World) {
   private fun open(x: Int, y: Int) = world.isCryptFloor(x, y)
 
   /** Every closed outline of the floor between columns [x0] and [x1], walked with the floor on the right. */
-  private fun outlines(x0: Int, x1: Int): List<List<Vec2>> {
+  private fun outlines(x0: Int, x1: Int, square: Boolean = false): List<List<Vec2>> {
     val w = x1 - x0 + 2
     fun key(x: Int, y: Int) = (y + 1) * w + (x - x0)
     // The unit edges leaving each grid corner: 0 = east, 1 = south, 2 = west, 3 = north.
@@ -91,7 +96,7 @@ class Hedgerows(private val world: World) {
         // Where two courts touch corner to corner, keep to this one's side (turn right).
         d = listOf((d + 1) % 4, d, (d + 3) % 4).firstOrNull { it in next } ?: break
       } while (true)
-      loops += points(x0 + first % w, first / w - 1, steps)
+      loops += if (square) corners(x0 + first % w, first / w - 1, steps) else points(x0 + first % w, first / w - 1, steps)
     }
     return loops
   }
@@ -108,6 +113,17 @@ class Hedgerows(private val world: World) {
         at += step
         val j = (i + 1) % n
         if (steps[j] != steps[i] && straight(i, -1) && straight(j, 1)) add(at)
+      }
+    }
+  }
+
+  /** Session 42: only the tile corners where the outline turns (a square outline, no slopes). */
+  private fun corners(x: Int, y: Int, steps: List<Int>): List<Vec2> {
+    var at = Vec2(x.toFloat(), y.toFloat())
+    return buildList {
+      for (i in steps.indices) {
+        at += when (steps[i]) { 0 -> Vec2(1f, 0f); 1 -> Vec2(0f, 1f); 2 -> Vec2(-1f, 0f); else -> Vec2(0f, -1f) }
+        if (steps[(i + 1) % steps.size] != steps[i]) add(at)
       }
     }
   }

@@ -75,7 +75,8 @@ class Session41Test {
   @Test fun theCausewayBridgeIsATwoTileTravellingWaveTrack() {
     val w = World()
     val traps = w.trapsIn(Zone.ABBEY_CAUSEWAY)
-    val rows = traps.filter { it.pattern == TrapPattern.TRAVELING_WAVE }.sortedBy { it.row }
+    // Session 42: stage 1, the east bridge (stage 2 climbs north from the corner landing: see Session42Test).
+    val rows = traps.filter { it.pattern == TrapPattern.TRAVELING_WAVE && it.stage == 1 }.sortedBy { it.row }
     assertEquals(Traps.BRIDGE_ROWS, rows.size)
     assertTrue(rows.size in 6..8)
     for ((i, r) in rows.withIndex()) {
@@ -83,21 +84,20 @@ class Session41Test {
       assertEquals("two tiles wide", 2f, r.height, 1e-4f)
       if (i > 0) assertTrue("rows run east, in order", r.box.left >= rows[i - 1].box.right - 1e-4f)
     }
-    // The bridge itself is two tiles wide now: fen water above and below the track.
+    // The bridge itself is two tiles wide: fen water above and below the track.
     val x = (rows[3].center.x).toInt()
     assertTrue(w.isSolidTile(x, Traps.BRIDGE_TOP.toInt() - 1))
     assertFalse(w.isSolidTile(x, Traps.BRIDGE_TOP.toInt()))
     assertFalse(w.isSolidTile(x, Traps.BRIDGE_BOTTOM.toInt() - 1))
     assertTrue(w.isSolidTile(x, Traps.BRIDGE_BOTTOM.toInt()))
-    // A Guillotine Cleaver guards the exit, past the last row.
-    val cleaver = traps.single { it.kind == TrapKind.CLEAVER }
-    assertTrue(cleaver.box.left >= rows.last().box.right)
-    assertEquals(Traps.BRIDGE_TOP, cleaver.box.top, 1e-4f)
-    assertEquals(Traps.BRIDGE_BOTTOM, cleaver.box.bottom, 1e-4f)
+    // A Guillotine Cleaver guards the far exit, past the last row of stage 2.
+    val north = traps.filter { it.pattern == TrapPattern.TRAVELING_WAVE && it.stage == 2 }.sortedBy { it.row }
+    val exit = traps.filter { it.kind == TrapKind.CLEAVER }.minBy { it.box.top }
+    assertTrue(exit.box.bottom <= north.last().box.top)
   }
 
   @Test fun theWaveRipplesRowByRowWithATwoRowSafePocket() {
-    val rows = World().trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.pattern == TrapPattern.TRAVELING_WAVE }.sortedBy { it.row }
+    val rows = World().trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.pattern == TrapPattern.TRAVELING_WAVE && it.stage == 1 }.sortedBy { it.row }
     assertEquals(Traps.BEAT, rows[0].cycle, 1e-4f)
     // Each row's safe window opens exactly one row-delay after the row before it.
     for (i in 1 until rows.size) {
@@ -121,9 +121,9 @@ class Session41Test {
     assertEquals(TrapPhase.WARNING, rows[2].phaseAt(mid))
     assertEquals(TrapPhase.ACTIVE, rows[5].phaseAt(mid))
     assertEquals(TrapPhase.ACTIVE, rows[6].phaseAt(mid))
-    // The cleaver at the end is at rest from the moment the pocket reaches the last row, and slams before the next wave arrives.
-    val cleaver = World().trapsIn(Zone.ABBEY_CAUSEWAY).single { it.kind == TrapKind.CLEAVER }
-    val last = Traps.waveOpens(rows.size - 1)
+    // The cleaver at the end of stage 2 is at rest from the moment that wave's pocket reaches its last row, and slams before the next.
+    val cleaver = World().trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.kind == TrapKind.CLEAVER }.minBy { it.box.top }
+    val last = Traps.waveOpens(rows.size - 1, Traps.NORTH_START)
     var s = last
     while (s < last + Traps.WAVE_SAFE + 0.6f) {
       assertEquals("the blade rests while the pocket leaves the bridge ($s)", TrapPhase.SAFE, cleaver.phaseAt(s))
@@ -137,9 +137,10 @@ class Session41Test {
   @Test fun theCourtPlazaIsAnAlternatingCheckerboardWithGuardsAndACleaver() {
     val w = World()
     val traps = w.trapsIn(Zone.INQUISITORS_COURT)
-    val squares = traps.filter { it.pattern == TrapPattern.CHECKERBOARD }
+    // Session 42: stage 2's plaza (stage 1's and the twin cleavers: see Session42Test).
+    val squares = traps.filter { it.pattern == TrapPattern.CHECKERBOARD && it.stage == 2 }
     assertEquals(16, squares.size) // 4 × 4
-    assertEquals(1, traps.count { it.kind == TrapKind.CLEAVER })
+    assertEquals(2, traps.count { it.kind == TrapKind.CLEAVER })
     val even = squares.filter { (it.row + it.col) % 2 == 0 }
     val odd = squares.filter { (it.row + it.col) % 2 == 1 }
     assertEquals(8, even.size)
@@ -162,35 +163,31 @@ class Session41Test {
     for (a in squares) for (b in squares) {
       if (kotlin.math.abs(a.row - b.row) + kotlin.math.abs(a.col - b.col) == 1) assertTrue((a.row + a.col) % 2 != (b.row + b.col) % 2)
     }
-    // The Inquisitor's guards stand on the plaza.
-    val guards = w.spawns.takeLast(3)
-    assertEquals(listOf(EnemyType.HEDGE_KNIGHT, EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS), guards.map { it.type })
+    // The Inquisitor's guards stand on a plaza (Session 42: two of them, on stage 1's).
+    val guards = w.spawns.takeLast(2)
+    assertEquals(listOf(EnemyType.HEDGE_KNIGHT, EnemyType.OWL_MAGUS), guards.map { it.type })
+    val all = traps.filter { it.pattern == TrapPattern.CHECKERBOARD }
     for (gd in guards) {
       assertEquals(Zone.INQUISITORS_COURT, w.zoneAt(gd.pos))
-      assertTrue("on the plaza: ${gd.pos}", squares.any { it.covers(gd.pos) })
+      assertTrue("on a plaza: ${gd.pos}", all.any { it.covers(gd.pos) })
     }
     // The plaza is the way to Vane: arrival and the arena are on either side of it.
     val l = w.lair(Lair.INQUISITORS_COURT)
     assertTrue(squares.none { it.covers(l.arrival, 0.4f) })
   }
 
-  @Test fun trialCellarsAlternateBetweenTheTwoPatterns() {
+  @Test fun trialCellarsLayBothPatterns() {
+    // Session 42: every Trial lays the L: Wing 1's travelling wave, then Wing 2's checkerboard and the cleaver before the vault.
     val g = GameEngine(endgameHero(), seed = 5, trialChance = 1f)
     val c = g.world.cellars.first()
-    val seen = ArrayList<TrapPattern>()
-    repeat(4) {
+    repeat(3) {
+      g.world.setTrial(c, false)
       g.world.setTrial(c, true)
-      seen += g.world.trialPattern(c)
       val traps = g.world.trapsIn(c.zone)
       assertEquals(1, traps.count { it.kind == TrapKind.CLEAVER })
-      assertTrue(traps.filter { it.kind == TrapKind.SPIKES }.all { it.pattern == g.world.trialPattern(c) })
+      assertEquals(setOf(TrapPattern.TRAVELING_WAVE, TrapPattern.CHECKERBOARD), traps.mapNotNull { it.pattern }.toSet())
       assertTrue("no fire strips any more", traps.none { it.kind == TrapKind.FIRE_JET })
     }
-    assertEquals(listOf(seen[0], seen[1], seen[0], seen[1]), seen)
-    assertTrue(seen[0] != seen[1])
-    // Both kinds appear across the cellars of one layout too, and never in a Rift.
-    val patterns = g.world.cellars.map { g.world.trialPattern(it) }.toSet()
-    assertEquals(2, patterns.size)
     assertTrue(g.world.trapsIn(Zone.SHATTERED_RIFT).isEmpty())
   }
 
@@ -213,7 +210,7 @@ class Session41Test {
     assertEquals(0.6f, Traps.CLEAVER_IMPACT, 0f)
     assertEquals(3.0f, Traps.BLEED_SECONDS, 0f)
     val g = onCauseway()
-    val t = g.world.trapsIn(Zone.ABBEY_CAUSEWAY).single { it.kind == TrapKind.CLEAVER }
+    val t = g.world.trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.kind == TrapKind.CLEAVER }.minBy { it.box.top }
     assertEquals(Traps.BEAT, t.cycle, 1e-4f)
     // Drawn: hanging at rest, winched up through the telegraph, down on the slot on impact.
     assertEquals(CLEAVER_REST_HEIGHT, cleaverHeight(t, -t.offset + 1.5f), 1e-3f)
@@ -267,7 +264,7 @@ class Session41Test {
 
   @Test fun aFullHealthHeroMayStillDrinkToStanchABleed() {
     val g = onCauseway()
-    val t = g.world.trapsIn(Zone.ABBEY_CAUSEWAY).single { it.kind == TrapKind.CLEAVER }
+    val t = g.world.trapsIn(Zone.ABBEY_CAUSEWAY).filter { it.kind == TrapKind.CLEAVER }.minBy { it.box.top }
     g.placeHero(t.center + Vec2(3f, 0f))
     g.waitFor(t, TrapPhase.WARNING)
     g.placeHero(t.center)

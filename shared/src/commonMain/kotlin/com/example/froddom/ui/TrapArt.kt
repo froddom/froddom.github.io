@@ -77,34 +77,45 @@ internal fun DrawScope.drawTraps(g: GameEngine, cam: Camera) {
 
 private val BloodRed = Color(0xFF8E1414)
 
+/** Session 42: the Court's two checkerboard plazas (stage 1 under the hall, stage 2 before the gate), as their north-west corners. */
+private val courtPlazas: List<Vec2> = listOf(
+  Vec2(World.COURT_X + Traps.PLAZA1_LEFT, Traps.PLAZA1_TOP),
+  Vec2(World.COURT_X + Traps.PLAZA_LEFT, Traps.PLAZA_TOP),
+)
+
 /**
  * Session 41: the hedge along the south edge of the Court's checkerboard plaza would stand in front of its last row of grates and
  * hide it (the plaza is only four tiles deep), so it is left out and a low stone kerb ([drawPlazaKerb]) marks that edge instead.
+ * Session 42: the same for both plazas of the dog-leg.
  */
 internal fun hidesCourtPlaza(p: HedgePiece): Boolean {
   if (p.deep) return false
-  val left = World.COURT_X + Traps.PLAZA_LEFT
-  val south = Traps.PLAZA_TOP + Traps.PLAZA_SIZE
-  return p.feet.x > left - 0.3f && p.feet.x < left + Traps.PLAZA_SIZE + 0.6f && p.feet.y > south - 0.45f && p.feet.y < south + 0.9f
+  val n = Traps.PLAZA_SIZE
+  return courtPlazas.any { c ->
+    val south = c.y + n
+    p.feet.x > c.x - 0.3f && p.feet.x < c.x + n + 0.6f && p.feet.y > south - 0.45f && p.feet.y < south + 0.9f
+  }
 }
 
 private val KerbStone = Color(0xFF8D877C)
 private val KerbShade = Color(0xFF4E4A44)
 
-/** The low stone kerb along the south edge of the Court's plaza, in place of the hedge ([hidesCourtPlaza]). */
+/** The low stone kerb along the south edge of each of the Court's plazas, in place of the hedge ([hidesCourtPlaza]). */
 private fun DrawScope.drawPlazaKerb(cam: Camera) {
   val u = cam.unit
-  val left = World.COURT_X + Traps.PLAZA_LEFT
-  val y = Traps.PLAZA_TOP + Traps.PLAZA_SIZE
-  val a = cam.s(Vec2(left - 0.05f, y))
-  val b = cam.s(Vec2(left + Traps.PLAZA_SIZE + 0.15f, y))
-  if (!cam.visible(Vec2(left + Traps.PLAZA_SIZE / 2f, y), Traps.PLAZA_SIZE.toFloat())) return
-  drawRect(KerbShade, Offset(a.x, a.y), Size(b.x - a.x, u * 0.34f))
-  drawRect(KerbStone, Offset(a.x, a.y), Size(b.x - a.x, u * 0.2f))
-  var x = a.x
-  while (x < b.x) {
-    drawLine(KerbShade, Offset(x, a.y), Offset(x, a.y + u * 0.2f), u * 0.03f)
-    x += u * 0.55f
+  val n = Traps.PLAZA_SIZE.toFloat()
+  for (c in courtPlazas) {
+    val y = c.y + n
+    if (!cam.visible(Vec2(c.x + n / 2f, y), n)) continue
+    val a = cam.s(Vec2(c.x - 0.05f, y))
+    val b = cam.s(Vec2(c.x + n + 0.15f, y))
+    drawRect(KerbShade, Offset(a.x, a.y), Size(b.x - a.x, u * 0.34f))
+    drawRect(KerbStone, Offset(a.x, a.y), Size(b.x - a.x, u * 0.2f))
+    var x = a.x
+    while (x < b.x) {
+      drawLine(KerbShade, Offset(x, a.y), Offset(x, a.y + u * 0.2f), u * 0.03f)
+      x += u * 0.55f
+    }
   }
 }
 

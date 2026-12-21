@@ -221,6 +221,8 @@ class NewRegionsTest {
     val boss = g.bossOf(lair)
     g.park(except = setOf(boss.id))
     boss.stunTimer = 999f
+    // Session 42: the Court's hall is north of its dog-leg gauntlet: start from the gate corridor, past the traps.
+    if (lair == Lair.INQUISITORS_COURT) g.placeHero(Vec2(g.world.lair(lair).originX + 9.5f, 20f))
     g.walk(g.world.lair(lair).bossHome + Vec2(-4f, 0f))
     boss.stunTimer = 0f
     boss.state = AiState.CHASE

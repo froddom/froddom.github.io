@@ -121,6 +121,15 @@ enum class EnemyType(
   ),
   /** One of Vane's two stationary Mirror Projections (Phase 3, and a Rift Guardian Vane's Twin Mirrors): slow criss-crossing bolts. */
   VANE_MIRROR("Mirror Projection", 1100, 30, 0f, 0.8f, 40f, 40f, 2.6f, 0.4f, 300, 0f, 20, Zone.KINGS_HIGHROAD, ranged = true, armour = 60, artOf = INQUISITOR_VANE),
+
+  // ---- Session 42: the Abbey Causeway's dog-leg bridge ----
+  /**
+   * One of the two Inquisition Sentries Vane posted on the stone landing at the corner of the Causeway's gauntlet: a Lv 6 knight in
+   * the Hedge-Knight's armour (and attacks), there to keep a hero standing on the landing while the bridge's wave runs on.
+   */
+  INQUISITION_SENTRY(
+    "Inquisition Sentry", 200, 19, 2.4f, 0.5f, 6.5f, 1.2f, 1.5f, 0.45f, 80, 0.4f, 6, Zone.ABBEY_CAUSEWAY, armour = 16, artOf = HEDGE_KNIGHT,
+  ),
   ;
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
