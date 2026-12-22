@@ -142,38 +142,8 @@ field, are at the end of `CHANGELOG.md`.)*
 
 *(Session 49, Act II's finale, the furnished Hold, Act tabs, the act-aware Town Portal, Quests VII and IX, Vespera and the iLvl 30 ceiling, is at the end of `CHANGELOG.md`.)*
 
-## Session 50: item levels on a curve, leaner early Rifts, mine workings in the walls, Krag's Geode Slam (`Session50Test`)
-- **Item levels** (`domain/ItemLevelCurve.kt` `DropTier`): a zone's top level (`zone.levels.last`; +2 in a side cellar) or a Rift Tier's iLvl is a true
-  **ceiling**, and every drop rolls 0–5 below it. NORMAL (creatures, crates) 5 % at the ceiling / 25 % 1–2 below / 70 % 3–5 below; ELITE (champions,
-  Wanderers, chests, event caches) about 1.3 higher; BOSS (bosses, Krag, Rift Guardians) 20 % at the ceiling. `GameEngine.dropLevel(e)` rolls it once per item on
-  its own `levelRandom`; `HeroState.itemCeiling` still caps all. Quest rewards, the shop and Blighted Hunt minimums are fixed as before.
-- **Rifts**: Tiers 1–4 stop at iLvl 22 (`Rifts.EARLY_ITEM_LEVEL`) and pay `EARLY_MATERIALS` 0.65 of the shards and orbs (`riftMaterials`, own stream;
-  the Guardian's guaranteed Regals stay). A hero ≥ 3 levels above the creatures gets 40 % of the XP (`Rifts.xpScale`, Rifts only). Before Vespera falls the Rift Stone
-  lists sealed tiers with a `Glyph.LOCK` (`lockedTiers`, `lockReason`) under a banner (`unlockHint`). Rift Bases roll on the curve too.
-- **Pip** mends `Deepdelve.MEND_SHARE` 12 % of his health over 6 s of walking after each beaten ambush (`Escort.mend`), never past full.
-- **Mine workings** (`engine/CavernWalls.kt`, `World.wallProps`): boarded shafts, braces, lantern alcoves and rubble in the north walls of all five
-  caverns, from `raw_sprites/cavern_wall_props.png`. Hashed, no random stream, no collision; clear of braziers, fixtures, spikes and each other. The
-  Mycelium's chambers got a rock face to stand them in (`World.isMyceliumRock`, drawing only). The hook lists nearby `wallProps`.
-- **Geode Slam** (`AttackKind.GEODE_SLAM`, every 6.5 s): a 1.1 s arc telegraph (4.2 tiles, 2.1 rad), 0.55 of reference HP, and `knockBack` 3.8 tiles.
-  Rock, a pillar or a standing Blight-Geode in the way: `wallSlam`, +0.20 and `heroStunTimer` 1.25 s. `GameEngine.helpless` (flying or stunned) blocks
-  moving, skills, flask and `interact`; a dodged slam throws nobody (`hurtHero` returns false), a blocked one still does. Version 0.50.
-
-## Session 51: Krag's hunt, Act II region resets, Pip's portal, the Lantern Flare, the open valve (`Session51Test`)
-- **Region Reset covers Act II** (`ResetArea` `WILDS` / `GALLERIES` / `MYCELIUM` / `THRONE`, `tab`, `ResetArea.inTab`; the strip shows the open tab's
-  regions). Rule in `DESIGN_STANDARDS.md`: every non-hub combat region is registered (tested over `Zone.entries`). `GameEngine.resetDeep`: Pip's run
-  restarts, valves stay turned. **Wards stay down once a boss's quest is won** (`Act2State.geodesDone` / `tendrilsDone`, `keepWardsDown`), so Krag
-  and Vespera return ready to fight on a reset, rest, death or reload. Act II has no loot chests today; the reset re-arms any that are added.
-- **Krag** (`engine/KragTactics.kt`, `GameEngine.huntWithKrag`): `KragTactics.flank` picks the side from which a slam throws the hero into a wall or
-  standing geode within `WALL_REACH` 3.5 and he circles there (`arc`), with a 1.7-tile lunge step every 2.6 s within 5 tiles; `backed` heroes are
-  slammed `SLAM_EAGER` 2.8 s sooner. Around corners `CavePaths` (half-tile A*, one grid per body size, geodes as `Block`s) gives the waypoints;
-  he never teleports, also walking home. `LEASH` 25 reaches every geode. The east gallery's mouth is 6 tiles wide (was 4).
-- **Seismic Fissure** (`HazardKind.SEISMIC_FISSURE`): the slam's own arc burns `FISSURE_SHARE` 0.06 of reference HP a second for `FISSURE_SECONDS` 3.5,
-  not through walls (`inFissure`); drawn as light only (`drawFissure`).
-- **Pip's farewell** (`GameEngine.pipFarewell`, `openPipPortal`): a Town Portal to the Hold at `Deepdelve.PIP_PORTAL` (it replaces the hero's own);
-  he waves 1.6 s, then walks through. **Lantern Flare** burst (`LanternFlare`, 0.65 s, pure): hop, ×1.18 swell, additive gold, 28 motes;
-  `Enemy.dazzled` = golden stun sparks.
-- `SpriteId.valve(turned)` swaps in `sprite_prop_sluice_valve_open`. The Hold's fence stakes (`TIMBER`) are gone; a lantern post stands by the smithy instead. The
-  hook adds `act2.valveSprites`, `krag`, `resettable`, `farewell`, `escort.flare`. Version 0.51.
+*(Sessions 50 and 51, the item-level curve, the mine workings in the walls, Krag's Geode Slam and hunt, Act II region resets, Pip's portal and the open valve,
+are at the end of `CHANGELOG.md`.)*
 
 ## Session 52: Vespera's action poses, the Petrified Root-Vaults, the Throne's islands and Void-Surge (`Session52Test`)
 - **Vespera** wears `SpriteId.vespera(VesperaPose.of(e))` (`CreatureArt.of(e)`): CAST through `VENOM_LANCE` / `SPORE_NOVA` / `SHARD_BARRAGE`, LUNGE through
@@ -217,7 +187,7 @@ field, are at the end of `CHANGELOG.md`.)*
 - **Sockets** (`PassiveTree.sockets`: `jl`, `jm`, `jp`; not in `nodes`, cost no point) stand halfway between each theme's rival Keystones; either Keystone opens its socket.
   Each reaches the six nodes within `SOCKET_RADIUS` 0.42. `HeroState.runes` (saved as `item=socket:<id>;…` lines); `socketRune` swaps, `unsocketRune` needs bag room. After
   a respec a rune stays put but sleeps (`CrownRunes.bonus` skips closed sockets). Amplification: benefits only (no Keystone drawback), all ranks, summed, then rounded.
-- **Drops** (rare chase loot; own `runeRandom` stream, after all other loot): Guardians 12 % on Tiers 1–4, 25 % on 5+ (30 % Empowered), Krag 25 %, Vespera 30 %.
+- **Drops** (rare chase loot; own `runeRandom` stream, after all other loot): Guardians 4 % on Tiers 1–3, 6 % on Tier 4 (Session 57), 25 % on 5+ (30 % Empowered), Krag 25 %, Vespera 30 %.
   Tier 5+, Krag and Vespera roll the amplification twice and keep the better (`prime`).
 - **Garrick's Runes tab** (`ForgeTab.RUNES`, `RuneBench`): every orb works on a slotted rune as on gear, one orb a use (`OrbCrafting` → `CrownRunes.crafted`: affixes from the rune's
   pool, a Rare holds 3); salvage as usual. Runes are **drop-only** (Session 55 removed forging). There is no Essence currency.
@@ -261,3 +231,14 @@ field, are at the end of `CHANGELOG.md`.)*
 - **Vane's approach** (`Traps.courtGauntlet`, `LairLayout.rooms`): stage 2 is 6 tiles wide, x 4–10: landing, two touching rows of three plates (**no stone between them**: the user tried it and disliked it),
   landing, then the 2-tile gate square before the middle plates. The lane south is x 1–3.
 - **Slicer**: `Prop.peel` strips a glow painted as a fade into the magenta page. TESTING43 carries one of each chase Unique. The hook adds `uniques`, `snares`. Version 0.56.
+
+## Session 57: Rift XP ceilings, rarer early Crown-Runes, tempered affix ranges (`Session57Test`)
+- **Rift XP** (`Rifts.xpScale(heroLevel, tier)`, used by `GameEngine.killXp` for creatures and Guardians alike; closing a Rift pays no other XP): `BASE_XP` 0.40 ×
+  `overlevelScale`: full up to the tier's `levelCeiling` (19, 20, 21, 22, 25, 27, 29, 31), then -40 points a level (0.6, 0.2) down to `OVERLEVEL_FLOOR` 0.05, so 2 % of
+  the raw XP. It replaces Session 50's 3-levels-above-the-creatures rule. Tier 3 after Tier 3 from Lv 20 gives Lv 22 after three, 23 after four, and stalls at 24. Loot is untouched.
+- **Crown-Runes**: Guardians 4 % on Tiers 1–3 (`EARLY_GUARDIAN_CHANCE`), 6 % on Tier 4 (`GATE_GUARDIAN_CHANCE`), Empowered or not; Tiers 5+, Krag and Vespera as before.
+  The empty Jewel Socket's text is `NO_RUNES_HINT` (`ui/PassiveWeb.kt`).
+- **Tooltips**: `affixLines` (`ui/ItemViews.kt`) prints the value and `LootGenerator.temperedAffixRange`, both after the Temper (`Item.temperPct`). Rolling and the Moonstone
+  still use the untempered `itemAffixRange`.
+- **The Lantern-Hold's north wall is 3 tiles of rock** (`World.holdRockRow`, `HOLD_ROCK_ROWS`; drawing only, in `drawCaveWall`), round the corners of both steps down too: the
+  mine workings are up to 2.35 tiles tall and stuck out of the void over the old one-tile face. The other caverns still have that one-tile face. Version 0.57.

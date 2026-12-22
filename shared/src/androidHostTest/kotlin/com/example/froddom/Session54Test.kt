@@ -135,7 +135,7 @@ class Session54Test {
 
   @Test fun riftGuardiansDropThemByTier() {
     fun plan(t: Int, emp: Boolean = false) = RiftPlan(t, RiftBiome.entries.first(), emptyList(), 1L, emp)
-    for (t in 1..4) assertEquals(0.12f, CrownRunes.guardianChance(plan(t)), 0f)
+    for (t in 1..4) assertEquals(if (t < 4) 0.04f else 0.06f, CrownRunes.guardianChance(plan(t)), 0f) // Session 57 (was 12%)
     for (t in 5..8) { assertEquals(0.25f, CrownRunes.guardianChance(plan(t)), 0f); assertEquals(0.30f, CrownRunes.guardianChance(plan(t, true)), 0f) }
     val done = RegionQuestState(QuestStage.COMPLETE, 16, true)
     val h = endgameHero(30).copy(foundryQuest = done, highroadQuest = done, story = StoryState(crownReforged = true), rift = RiftState(highestTier = 8), act2 = deep)

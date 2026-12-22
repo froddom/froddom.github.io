@@ -219,10 +219,22 @@ object Rifts {
   const val EARLY_MATERIALS = 0.65f
   fun materialScale(tier: Int): Float = if (tier <= GATE_TIER) EARLY_MATERIALS else 1f
 
-  /** Session 50: a hero this many levels above a Rift's creatures gets only [OVERLEVEL_XP] of their XP. */
-  const val OVERLEVEL_GAP = 3
-  const val OVERLEVEL_XP = 0.4f
-  fun xpScale(heroLevel: Int, monsterLevel: Int): Float = if (heroLevel - monsterLevel >= OVERLEVEL_GAP) OVERLEVEL_XP else 1f
+  /** Session 57: Rifts are for loot, not levels: their creatures and Guardians give this share of the XP they would give outside. */
+  const val BASE_XP = 0.4f
+  /** Session 57: each level above a tier's [levelCeiling] takes this much more off its XP, down to [OVERLEVEL_FLOOR] of it. */
+  const val OVERLEVEL_STEP = 0.4f
+  const val OVERLEVEL_FLOOR = 0.05f
+  private val LEVEL_CEILINGS = listOf(19, 20, 21, 22, 25, 27, 29, 31)
+
+  /** The highest hero level [tier] still pays its full XP to: 19–22 for Tiers 1–4, 25, 27, 29 and 31 for Tiers 5–8 (one more a tier past them). */
+  fun levelCeiling(tier: Int): Int = LEVEL_CEILINGS[(tier - 1).coerceIn(LEVEL_CEILINGS.indices)] + (tier - LEVEL_CEILINGS.size).coerceAtLeast(0)
+
+  /** What a hero of [heroLevel] keeps of [tier]'s XP: all of it up to the ceiling, then 60%, 20% and [OVERLEVEL_FLOOR]. */
+  fun overlevelScale(heroLevel: Int, tier: Int): Float =
+    (1f - OVERLEVEL_STEP * (heroLevel - levelCeiling(tier)).coerceAtLeast(0)).coerceAtLeast(OVERLEVEL_FLOOR)
+
+  /** Everything a Rift does to the XP of its creatures and its Guardian. */
+  fun xpScale(heroLevel: Int, tier: Int): Float = BASE_XP * overlevelScale(heroLevel, tier)
 
   /** Session 50: the sealed tiers the Rift Stone lists under the open ones, up to [VESPERA_TIER]; past the gate only free ones can be sealed (the rest need Crests). */
   fun lockedTiers(h: HeroState): IntRange = freeTier(h) + 1..(if (pastGate(h)) GATE_TIER else VESPERA_TIER)

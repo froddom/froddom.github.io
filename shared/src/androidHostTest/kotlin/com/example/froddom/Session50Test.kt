@@ -144,10 +144,8 @@ class Session50Test {
     assertTrue("orbs ×$orbs", orbs in 0.52f..0.78f)
   }
 
-  @Test fun outgrowingARiftByThreeLevelsCostsSixtyPercentOfItsXp() {
-    assertEquals(1f, Rifts.xpScale(25, 23), 0f)
-    assertEquals(0.4f, Rifts.xpScale(26, 23), 0f)
-    assertEquals(1f, Rifts.xpScale(20, 27), 0f)
+  /** Session 57: by one level past the tier's ceiling now, not by three past its creatures. */
+  @Test fun outgrowingARiftCostsMostOfItsXp() {
     fun xp(level: Int): Int {
       val g = engine(crowned(level))
       g.placeHero(g.world.riftStone + Vec2(0f, 1.2f))
@@ -156,7 +154,7 @@ class Session50Test {
       return g.killXp(g.enemies.first { it.rift && it.alive }.apply { promote(com.example.froddom.engine.MonsterRank.NORMAL) })
     }
     assertEquals(23, Rifts.monsterLevel(4))
-    assertEquals(xp(25) * 0.4f, xp(26).toFloat(), 1f)
+    assertEquals(xp(22) * 0.6f, xp(23).toFloat(), 1f)
     // The wilds are untouched.
     val rat = { l: Int -> engine(hero(level = l)).let { g -> g.killXp(g.enemies.first { it.type == EnemyType.BRIAR_RAT }) } }
     assertEquals(rat(3), rat(20))
@@ -363,6 +361,6 @@ class Session50Test {
   @Test fun versionIs050OrLater() {
     val v = Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt()
     assertTrue(v >= 50)
-    assertTrue(File(root, "CLAUDE.md").readText().let { "## Session 50" in it && it.length < 35_000 })
+    assertTrue("archived in Session 57", File(root, "CHANGELOG.md").readText().contains("## Session 50"))
   }
 }

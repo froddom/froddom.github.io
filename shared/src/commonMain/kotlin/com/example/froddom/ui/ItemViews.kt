@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.Affix
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.ChaseUnique
@@ -151,6 +152,12 @@ fun DetailColumn(item: Any?, modifier: Modifier = Modifier, spacing: Dp = 0.dp, 
   }
 }
 
+/** The tooltip line of [item]'s affix [a]: its value and the range it can roll, both after the item's Temper. */
+internal fun affixLines(item: Item, a: Affix): List<String> {
+  val range = LootGenerator.temperedAffixRange(item, a.type)
+  return a.stats.scaledPct(item.temperPct).lines().map { "${it.text}  [${range.first}–${range.last}${if (it.text.contains('%')) "%" else ""}]" }
+}
+
 /** Item tooltip: name, rarity line, level requirement, temper, stats, and the delta versus what is equipped. */
 @Composable
 fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifier = Modifier) {
@@ -222,17 +229,16 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
     item.power?.let { UniquePowerBlock(item, it) }
     if (item.temper > 0) {
       Text(
-        "Tempered +${item.temper}/${Blacksmith.maxTemper(item)} · +${item.temper * Blacksmith.TEMPER_PCT_PER_RANK}% stats", color = Palette.Ember,
+        "Tempered +${item.temper}/${Blacksmith.maxTemper(item)} · +${item.temperPct}% stats", color = Palette.Ember,
         fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
     // Session 8: Forging Potential, the item's crafting budget.
     ForgingPotentialMeter(item, Modifier.padding(top = 2.dp))
     Spacer(Modifier.height(4.dp))
-    val pct = item.temper * Blacksmith.TEMPER_PCT_PER_RANK
     // Session 14: a dedicated Implicit block (the base's native stats, kept through every orb and Temper), then the
     // affixes grouped into Prefixes and Suffixes.
-    val implicitLines = item.implicit.scaledPct(pct).lines()
+    val implicitLines = item.implicit.scaledPct(item.temperPct).lines()
     if (implicitLines.isNotEmpty()) {
       TooltipHeading("Implicit")
       implicitLines.forEach { StatText(it.text, Color(0xFFF5D98B)) }
@@ -241,17 +247,14 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
       Box(Modifier.padding(vertical = 3.dp).fillMaxWidth().height(1.dp).background(Color(0xFF6B5A40)))
     }
     val affixColor = if (item.rarity == Rarity.SET) Color(item.rarity.color) else Color(0xFF8FB8FF)
-    // Session 13: every affix shows the [min–max] its tier can roll (what a Moonstone of Refinement rerolls within).
+    // Session 13: every affix shows the [min–max] its tier can roll (what a Moonstone of Refinement rerolls within);
+    // Session 57: on a Tempered item, both the value and the range are after its Temper.
     val (prefixes, suffixes) = item.affixes.partition { it.type.isPrefix }
     for ((heading, group) in listOf("Prefixes" to prefixes, "Suffixes" to suffixes)) {
       if (group.isEmpty()) continue
       TooltipHeading(heading)
       group.forEach { a ->
-        val range = LootGenerator.itemAffixRange(item, a.type)
-        a.stats.scaledPct(pct).lines().forEach {
-          val unit = if (it.text.contains('%')) "%" else ""
-          StatText("${it.text}  [${range.first}–${range.last}$unit]", affixColor)
-        }
+        affixLines(item, a).forEach { StatText(it, affixColor) }
       }
     }
     item.unique?.takeIf { it.flavor.isNotEmpty() }?.let { u ->

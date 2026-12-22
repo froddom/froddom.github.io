@@ -45,13 +45,13 @@ object CrownRunes {
   /** A Rare rune's affixes; a Magic one has 1 or 2. */
   const val RARE_AFFIXES = 3
 
-  /** Garrick's price for a rune of a random colour. */
-
   const val NOT_WORN = "Set it in a Jewel Socket on the Passive Web"
 
   // ---- drops ----
   // Rare chase loot: a hero only ever sockets three.
-  const val EARLY_GUARDIAN_CHANCE = 0.12f
+  /** Session 57: a surprise on Tiers 1–3 and at the gate (both were 12%). */
+  const val EARLY_GUARDIAN_CHANCE = 0.04f
+  const val GATE_GUARDIAN_CHANCE = 0.06f
   const val GUARDIAN_CHANCE = 0.25f
   const val EMPOWERED_GUARDIAN_CHANCE = 0.30f
   const val KRAG_CHANCE = 0.25f
@@ -61,11 +61,12 @@ object CrownRunes {
   /** Session 55: the most a Crest's modifiers can raise a Guardian's odds to. */
   const val MAX_GUARDIAN_CHANCE = 0.8f
 
-  /** A Rift Guardian's odds of leaving one: 12% up to Tier [Rifts.GATE_TIER], 25% past it (30% Empowered), and more by the Crest's [RiftJuice.runes]. */
+  /** A Rift Guardian's odds of leaving one: 4% on Tiers 1–3, 6% on Tier [Rifts.GATE_TIER], 25% past it (30% Empowered), and more by the Crest's [RiftJuice.runes]. */
   fun guardianChance(plan: RiftPlan): Float = (baseChance(plan) * (1f + plan.juice.runes / 100f)).coerceAtMost(MAX_GUARDIAN_CHANCE)
 
   private fun baseChance(plan: RiftPlan): Float = when {
-    plan.tier <= Rifts.GATE_TIER -> EARLY_GUARDIAN_CHANCE
+    plan.tier < Rifts.GATE_TIER -> EARLY_GUARDIAN_CHANCE
+    plan.tier == Rifts.GATE_TIER -> GATE_GUARDIAN_CHANCE
     plan.empowered -> EMPOWERED_GUARDIAN_CHANCE
     else -> GUARDIAN_CHANCE
   }

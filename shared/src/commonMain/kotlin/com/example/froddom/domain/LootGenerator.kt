@@ -443,6 +443,12 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       return if (UniqueItems.of(item)?.lines?.isNotEmpty() == true) ParodyRelic.boosted(r.first)..ParodyRelic.boosted(r.last) else r
     }
 
+    /** Session 57: the [itemAffixRange] as [item]'s Temper ranks leave it, grown and rounded exactly like the stat itself ([Stats.scaledPct]). */
+    fun temperedAffixRange(item: Item, type: AffixType): IntRange {
+      fun tempered(v: Int) = v + (v * item.temperPct / 100f).roundToInt()
+      return itemAffixRange(item, type).let { tempered(it.first)..tempered(it.last) }
+    }
+
     private val RARE_FIRST = listOf("Briar", "Gloom", "Mossy", "Hollow", "Blight", "Dusk", "Bramble", "Ember", "Rook", "Thistle")
     private val RARE_SECOND = listOf("Bite", "Ward", "Fang", "Whisper", "Grip", "Hymn", "Mantle", "Spur", "Coil", "Song")
   }

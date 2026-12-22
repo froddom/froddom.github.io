@@ -929,8 +929,9 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
       fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
     // Session 50: say so before a hero who has outgrown the tier goes in for the XP.
-    if (Rifts.xpScale(hero.level, plan.monsterLevel) < 1f) Text(
-      "You have outgrown this tier: ${((1f - Rifts.OVERLEVEL_XP) * 100).roundToInt()}% less XP.", color = Color(0xFFFFB38A), fontSize = 10.sp,
+    val kept = Rifts.overlevelScale(hero.level, plan.tier)
+    if (kept < 1f) Text(
+      "You have outgrown this tier (Lv ${Rifts.levelCeiling(plan.tier)}): ${((1f - kept) * 100).roundToInt()}% less XP.", color = Color(0xFFFFB38A), fontSize = 10.sp,
       lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
   }

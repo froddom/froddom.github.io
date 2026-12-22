@@ -489,7 +489,7 @@ private fun SocketDetail(vm: GameViewModel, hero: HeroState, socket: JewelSocket
     Spacer(Modifier.height(7.dp))
     val bagged = hero.bag.filter { it.rune != null }
     Text(
-      if (bagged.isEmpty()) "No Crown-Runes in your bag. Rift Guardians, Krag and Vespera drop them; Garrick forges them." else "In your bag:",
+      if (bagged.isEmpty()) NO_RUNES_HINT else "In your bag:",
       color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp,
     )
     bagged.forEach { rune ->
@@ -585,3 +585,6 @@ private fun WebPill(text: String, enabled: Boolean = true, danger: Boolean = fal
     )
   }
 }
+
+/** What a Jewel Socket says while the bag holds no Crown-Rune: where they come from (they are drop-only since Session 55). */
+internal const val NO_RUNES_HINT = "Rare chase drop from Shattered Crown Rift Guardians, Krag, and Vespera."

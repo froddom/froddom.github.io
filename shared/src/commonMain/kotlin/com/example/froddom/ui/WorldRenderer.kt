@@ -2937,7 +2937,9 @@ private val WallShade = Color(0x24100A06)
 
 /** Session 49: everything in the caverns that isn't floor: a face of stacked rounded boulders under a mossy lip, or deep earth. */
 private fun DrawScope.drawCaveWall(world: World, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float, pal: DungeonPalette) {
-  if (world.isSolidTile(ix, iy + 1)) {
+  // Session 57: in the Hold the face goes on up behind the mine workings; only its top row wears the mossy lip.
+  val rock = world.holdRockRow(ix, iy)
+  if (rock == 0 && world.isSolidTile(ix, iy + 1)) {
     drawRect(CaveEarth, tl, sz)
     if ((h ushr 7) % 4 == 0) drawGlowOval(tl + Offset(u * 0.5f, u * 0.5f), u * 0.55f, u * 0.4f, Color(0xFF2E251D), 0.8f)
     return
@@ -2951,10 +2953,15 @@ private fun DrawScope.drawCaveWall(world: World, ix: Int, iy: Int, h: Int, tl: O
     drawRoundRect(lerp(pal.face, pal.faceDark, 0.12f + 0.25f * row), Offset(tl.x + u * split, y), Size(u * (0.98f - split), u * 0.39f), corner)
     drawRoundRect(Color(0x14FFF0D0), Offset(tl.x + u * 0.06f, y + u * 0.03f), Size(u * (split - 0.12f), u * 0.13f), corner)
   }
+  // Darker than the floor, and darker the higher it goes, with a deep line where it meets the ground: it reads as standing up.
+  if (rock > 0) drawRect(Color.Black, tl, sz, alpha = 0.2f + 0.09f * (rock - 1))
+  if (rock == 1) for (k in 1..3) drawRect(WallFootLine, tl + Offset(0f, u * (1f - 0.07f * k)), Size(u + 1f, u * 0.07f * k + 1f))
+  if (rock > 0 && world.holdRockRow(ix, iy - 1) > 0) return
   drawRect(pal.cap, tl, Size(u + 1f, u * 0.13f))
   for (k in 0 until 3) drawOval(pal.cap, tl + Offset(u * (0.32f * k + (h ushr (3 * k + 5)) % 8 / 100f), u * 0.05f), Size(u * 0.34f, u * (0.14f + (h ushr (k + 9)) % 8 / 100f)))
 }
 private val CaveEarth = Color(0xFF1E1813)
+private val WallFootLine = Color(0x3A080402)
 
 /**
  * Session 49: the Sunken Mycelium lies in black water: off the stone there is only the still canal, or, once the three Sluice-Valves have

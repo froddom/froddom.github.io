@@ -887,6 +887,16 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     return !isCryptFloor(ix, iy) && Deepdelve.MYCELIUM_CHAMBERS.any { r -> lx >= r[0] - 1 && lx <= r[2] && iy >= r[1] - 3 && iy < r[1] }
   }
 
+  /**
+   * Session 57: the Lantern-Hold's north wall stands [HOLD_ROCK_ROWS] tiles tall (drawing only), so its mine workings, taller than a tile, are
+   * set in stone and not in the dark above it. The row (1 at the floor) of tile ([ix], [iy]), or 0 if it isn't part of that wall. The rock
+   * runs a tile past each end of a stretch, round the corners of the step down.
+   */
+  fun holdRockRow(ix: Int, iy: Int): Int {
+    if (ix < holdBox.left.toInt() || ix >= holdBox.right.toInt() || isCryptFloor(ix, iy)) return 0
+    return (1..HOLD_ROCK_ROWS).firstOrNull { row -> (ix - 1..ix + 1).any { isCryptFloor(it, iy + row) && (0 until row).none { up -> isCryptFloor(it, iy + up) } } } ?: 0
+  }
+
   /** Session 50: the mine workings along the caverns' north walls (drawing only). */
   val wallProps: List<WallProp> by lazy { CavernWalls.lay(this) }
 
@@ -1922,6 +1932,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     /** Session 43: the hidden Trap Proving Ground, east of the Rift box. */
     const val PROVING_X = RIFT_X + RIFT_W + 4f
     /** Session 45: Act II's three cavern boxes, east of the Proving Ground: the Lantern-Hold, the Fungal Wilds, the Crystal Galleries. */
+    const val HOLD_ROCK_ROWS = 3
     const val DEEP_X = PROVING_X + ProvingGround.W + 4f
     const val WILDS_X = DEEP_X + Deepdelve.HOLD_W + 4f
     const val GALLERY_X = WILDS_X + Deepdelve.WILDS_W + 4f

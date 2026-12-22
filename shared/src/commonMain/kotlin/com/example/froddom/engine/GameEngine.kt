@@ -4462,9 +4462,10 @@ class GameEngine(
   /**
    * XP for slaying [e]: its rank-scaled XP, trimmed for the first region's creatures (Session 10, [CombatEngine.xpScale]) and, since
    * Session 30's extra packs, for every common creature of the four wild regions ([CombatEngine.WILD_PACK_XP]).
+   * Session 57: a Rift's creatures and Guardian are cut by [Rifts.xpScale] instead.
    */
   fun killXp(e: Enemy): Int =
-    (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) Rifts.xpScale(hero.level, riftRun?.plan?.monsterLevel ?: e.level) else packXp(e.type)) * (if (e.inCellar) CELLAR_XP else 1f)).roundToInt().coerceAtLeast(1)
+    (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) Rifts.xpScale(hero.level, riftRun?.plan?.tier ?: 1) else packXp(e.type)) * (if (e.inCellar) CELLAR_XP else 1f)).roundToInt().coerceAtLeast(1)
 
   /** Magic find: the Swift Scavenger keystone, a Shrine of Fortune, a Rift's modifiers and (Session 35) the Wanderers' trophies. */
   internal fun magicFind(): Int =

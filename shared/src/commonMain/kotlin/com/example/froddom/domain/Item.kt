@@ -116,7 +116,9 @@ data class Item(
 ) {
   /** The item's own stats before Tempering. */
   val rawStats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })
-  val stats: Stats get() = rawStats.scaledPct(temper * Blacksmith.TEMPER_PCT_PER_RANK)
+  /** What the Temper ranks add to every stat, in percent. */
+  val temperPct: Int get() = temper * Blacksmith.TEMPER_PCT_PER_RANK
+  val stats: Stats get() = rawStats.scaledPct(temperPct)
   /** Session 56: which named Unique this is, if it is one. */
   val unique: UniqueItem? get() = UniqueItems.of(this)
   /** Session 56: held in both hands ([ItemBase.twoHanded]). */
