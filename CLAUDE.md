@@ -258,6 +258,6 @@ field, are at the end of `CHANGELOG.md`.)*
 - **Every Unique is a chase drop** (`LootDrop.isChase`): pillar, plate, chime.
 - **UI**: `MaterialGrid` / `MaterialDetail` (Forge Shards + all orbs, tappable) replace `OrbPouchGrid`; the Equipped panel, orb list, Anvil and Runes tabs scroll in `DetailColumn` with its "More below" fade. Tiles are 42 dp when the drawer is
   under 300 dp tall. `drawItemIcon` draws `SpriteId.crest(tier)` / `unique(u)` / `rune(r)` everywhere.
-- **Vane's approach** (`Traps.courtGauntlet`, `LairLayout.rooms`): stage 2 is 6 tiles wide, x 4–11: landing, three plates, a 1-tile stone `THRESHOLD` (`checkerboard(gap)`), three plates, landing, then the
-  2-tile gate (`gateX` + 11 in the Court) square before the middle plates. The lane south is x 1–3.
+- **Vane's approach** (`Traps.courtGauntlet`, `LairLayout.rooms`): stage 2 is 6 tiles wide, x 4–10: landing, two touching rows of three plates (**no stone between them**: the user tried it and disliked it),
+  landing, then the 2-tile gate square before the middle plates. The lane south is x 1–3.
 - **Slicer**: `Prop.peel` strips a glow painted as a fade into the magenta page. TESTING43 carries one of each chase Unique. The hook adds `uniques`, `snares`. Version 0.56.
