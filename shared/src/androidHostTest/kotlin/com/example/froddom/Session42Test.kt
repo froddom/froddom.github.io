@@ -303,10 +303,11 @@ class Session42Test {
     for (f in sources) assertFalse("${f.name} matches `when (minOf(`", Regex("""when \((minOf|maxOf)\(""").containsMatchIn(f.readText()))
   }
 
-  @Test fun claudeMdDescribesSession42() {
+  /** Session 53: its notes now live in the design history. */
+  @Test fun theChangelogDescribesSession42() {
     var dir: File? = File("").absoluteFile
     while (dir != null && !File(dir, "CLAUDE.md").isFile) dir = dir.parentFile
-    val md = File(dir ?: error("no project root"), "CLAUDE.md").readText()
-    assertTrue(md.contains("Session 42"))
+    val md = File(dir ?: error("no project root"), "CHANGELOG.md").readText()
+    assertTrue(md.contains("## Session 42: dog-leg gauntlets"))
   }
 }

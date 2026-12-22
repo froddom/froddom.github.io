@@ -5,7 +5,6 @@ import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.engine.Lair
 import com.example.froddom.engine.Area
-import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.Progression
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Waystone
@@ -148,8 +147,9 @@ class Session43Test {
       assertTrue("weapon, shield, helm, amulet and ring too", h.equipment.items.size >= 7)
       for (item in h.equipment.items.values) assertTrue("${item.name} wearable", item.requiredLevel <= h.level)
       // Its passive points are spent along legal links, none left over.
-      val taken = mutableSetOf<String>()
-      for (id in DevPreset.PASSIVES) { assertTrue("$id", PassiveTree.canAllocate(id, taken, 1)); taken += id }
+      var taken = h.copy(passives = emptySet(), passiveRanks = emptyMap())
+      for (id in DevPreset.PASSIVES) { val next = taken.allocate(id); assertTrue("$id is reachable", next != null); taken = next!! }
+      assertEquals(h.passives to h.passiveRanks, taken.passives to taken.passiveRanks)
       assertEquals(0, h.unspentPoints)
       // Every waystone, Vane's Court open.
       for (w in Waystone.entries) assertTrue("$w", Waystone.attuned(h, w))
@@ -258,7 +258,7 @@ class Session43Test {
   @Test fun versionAndDocsAreSession43() {
     val root = projectRoot()
     val doc = File(root, "CLAUDE.md").readText()
-    assertTrue(doc.contains("## Session 43"))
+    assertTrue("archived in Session 53", File(root, "CHANGELOG.md").readText().contains("## Session 43: the plate cycle"))
     assertTrue(doc.contains("TESTING43"))
   }
 

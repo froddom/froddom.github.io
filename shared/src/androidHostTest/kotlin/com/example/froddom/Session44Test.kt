@@ -6,7 +6,6 @@ import com.example.froddom.domain.DevPreset
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
-import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.SaveCodec
 import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.Skill
@@ -50,7 +49,7 @@ class Session44Test {
     assertEquals("$where: gold", DevPreset.GOLD, h.gold)
     assertEquals(2500, h.gold)
     assertTrue("$where: Proving Ground", h.provingGround)
-    assertEquals("$where: passives", 28, h.passives.size)
+    assertEquals("$where: passives", 28, h.pointsSpent)
     assertEquals(0, h.unspentPoints)
     assertEquals(DevPreset.BOOTS, h.equipment[Slot.BOOTS]?.name)
     assertEquals(DevPreset.CLOAK, h.equipment[Slot.CHEST]?.name)
@@ -110,9 +109,9 @@ class Session44Test {
   }
 
   @Test fun theTesterPassivesAreLegal() {
-    val taken = mutableSetOf<String>()
-    for (id in DevPreset.PASSIVES) { assertTrue(id, PassiveTree.canAllocate(id, taken, 1)); taken += id }
-    assertEquals(DevPreset.LEVEL - 1, taken.size)
+    var h = HeroState(HeroProfile.create("Marmalade", HeroClass.PALADIN), level = DevPreset.LEVEL)
+    for (id in DevPreset.PASSIVES) h = h.allocate(id) ?: error("couldn't take $id")
+    assertEquals(DevPreset.LEVEL - 1, h.pointsSpent)
   }
 
   // ---- glyphs ----

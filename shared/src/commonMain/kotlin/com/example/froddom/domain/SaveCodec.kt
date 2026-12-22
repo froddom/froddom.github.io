@@ -19,7 +19,7 @@ package com.example.froddom.domain
  * `keys=` (Lair Seal Keys), `side=` (side quests), `filters=` (loot filter) and a 10th item field (Forging
  * Potential); Session 12 `tally=`; Session 13 `causeway=` (the bridge quest), `rift=` (highest Rift Tier, Rifts
  * closed) and three more stat values (Damage Reduction, Cooldown Reduction, Find); Session 14 four more (Holy, Shadow,
- * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group); Session 53 `ranks=` (Capstone ranks above the first, `pc1:3,mc1:2`): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
@@ -33,6 +33,7 @@ object SaveCodec {
     appendLine("xp=${s.xp}")
     appendLine("gold=${s.gold}")
     appendLine("passives=${s.passives.sorted().joinToString(",")}")
+    if (s.passiveRanks.isNotEmpty()) appendLine("ranks=${PassiveTree.encodeRanks(s.passiveRanks)}")
     appendLine("flask=${s.flask.charges},${s.flask.killProgress}")
     appendLine("quest=${s.quest.stage.name},${s.quest.briarKills},${s.quest.grimfangSlain}")
     appendLine("nextItemId=${s.nextItemId}")
@@ -81,7 +82,9 @@ object SaveCodec {
     val quest2 = kv["quest2"]?.split(",")?.let { AbbeyQuestState(QuestStage.valueOf(it[0]), it[1].toInt(), it[2].toBoolean()) }
       ?: AbbeyQuestState()
     val level = (kv["level"]?.toInt() ?: 1).coerceIn(1, Progression.MAX_LEVEL)
-    val passives = kv["passives"].orEmpty().split(",").filter { PassiveTree.node(it) != null }.toSet()
+    val passives = PassiveTree.withoutRivals(kv["passives"].orEmpty().split(",").filter { PassiveTree.node(it) != null })
+    val ranks = PassiveTree.decodeRanks(kv["ranks"], passives)
+    val affordable = PassiveTree.spent(passives, ranks) <= level - 1
     val hero = HeroState(
       profile = profile,
       level = level,
@@ -89,7 +92,8 @@ object SaveCodec {
       gold = kv["gold"]?.toInt() ?: 0,
       equipment = Equipment(worn.associateBy { it.slot }),
       bag = bag.take(HeroState.BAG_CAPACITY),
-      passives = if (passives.size <= level - 1) passives else emptySet(),
+      passives = if (affordable) passives else emptySet(),
+      passiveRanks = if (affordable) ranks else emptyMap(),
       flask = flask,
       quest = quest,
       nextItemId = kv["nextItemId"]?.toLong() ?: ((worn + bag).maxOfOrNull { it.id } ?: 0L) + 1,

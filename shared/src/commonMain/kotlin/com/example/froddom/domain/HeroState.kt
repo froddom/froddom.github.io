@@ -12,6 +12,8 @@ data class HeroState(
   val equipment: Equipment = Equipment(),
   val bag: List<Item> = emptyList(),
   val passives: Set<String> = emptySet(),
+  /** Session 53: the ranks of the outer ring's Capstones above the first (node id to rank 2..3); a node in [passives] alone is at rank 1. */
+  val passiveRanks: Map<String, Int> = emptyMap(),
   val flask: Flask = Flask(),
   val quest: QuestState = QuestState(),
   val nextItemId: Long = 1L,
@@ -43,11 +45,11 @@ data class HeroState(
   /** Session 29: picks this hero's own maps of the wild regions: the same every time they are played, so the automap stays true. */
   val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF
   val heroClass: HeroClass get() = profile.heroClass
-  /** Session 49: the highest item level that drops or is made for this hero: 25, or 30 once Matriarch Vespera has fallen. */
+  /** Session 49: the highest item level that drops or is made for this hero: 29 (Session 53, was 25), or 30 once Matriarch Vespera has fallen. */
   val itemCeiling: Int get() = if (act2.vesperaSlain) LootGenerator.VESPERA_ITEM_LEVEL else LootGenerator.MAX_ITEM_LEVEL
   /** Session 43: the hidden TESTING43 Cat ([DevPreset]): only this hero sees the Trap Proving Ground. */
   val provingGround: Boolean get() = DevPreset.isTester(profile)
-  val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives)
+  val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives, passiveRanks)
   /** Session 38: the Unique powers at work, and how many charges the Healing Flask holds with them. */
   val powers: Set<UniquePower> get() = equipment.powers
   val maxFlask: Int get() = Flask.MAX_CHARGES + if (UniquePower.EXTRA_FLASK in powers) 1 else 0
@@ -61,7 +63,10 @@ data class HeroState(
   fun attune(w: Waystone): HeroState = if (w in waystones) this else copy(waystones = waystones + w)
 
   /** One point per level gained, minus the ones already spent. */
-  val unspentPoints: Int get() = (level - 1) - passives.size
+  val unspentPoints: Int get() = (level - 1) - pointsSpent
+  /** Session 53: every passive point spent, each Capstone rank counting as one. */
+  val pointsSpent: Int get() = PassiveTree.spent(passives, passiveRanks)
+  fun rank(nodeId: String): Int = PassiveTree.rank(nodeId, passives, passiveRanks)
   val xpToNext: Int get() = Progression.xpToNext(level)
   val bagFull: Boolean get() = bag.size >= BAG_CAPACITY
 
@@ -79,8 +84,21 @@ data class HeroState(
     return copy(level = lvl, xp = x) to gained
   }
 
-  fun allocate(nodeId: String): HeroState? =
-    if (PassiveTree.canAllocate(nodeId, passives, unspentPoints)) copy(passives = passives + nodeId) else null
+  fun canAllocate(nodeId: String): Boolean = PassiveTree.canAllocate(nodeId, passives, unspentPoints, passiveRanks)
+
+  /** Spends a point on [nodeId]: takes it, or (Session 53) raises an owned Capstone by a rank. Null if it can't be. */
+  fun allocate(nodeId: String): HeroState? = when {
+    !canAllocate(nodeId) -> null
+    nodeId in passives -> copy(passiveRanks = passiveRanks + (nodeId to rank(nodeId) + 1))
+    else -> copy(passives = passives + nodeId)
+  }
+
+  /** Session 53: what unlearning the whole web costs in gold. */
+  val respecCost: Int get() = pointsSpent * PassiveTree.RESPEC_GOLD_PER_POINT
+
+  /** Session 53: every point back (Capstone ranks and Keystones too) for [respecCost] gold. Null with nothing spent or too little gold. */
+  fun respec(): HeroState? =
+    if (passives.isEmpty() || gold < respecCost) null else copy(gold = gold - respecCost, passives = emptySet(), passiveRanks = emptyMap())
 
   fun addToBag(item: Item): HeroState? = if (bagFull) null else copy(bag = bag + item)
 
@@ -167,7 +185,7 @@ data class HeroState(
   /** The stat sheet change from equipping [item] instead of what is in its slot. */
   fun deltaIfEquipped(item: Item): Stats {
     val (eq, _) = equipment.equip(item)
-    return Progression.stats(heroClass, level, eq, passives) - stats
+    return Progression.stats(heroClass, level, eq, passives, passiveRanks) - stats
   }
 
   companion object {

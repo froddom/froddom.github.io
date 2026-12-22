@@ -493,17 +493,18 @@ class Session39Test {
 
   // ============================================================== 6. Item levels and Rift Bases
 
-  @Test fun itemLevelsStopAtTwentyFive() {
+  /** Session 53: the ceiling before Vespera is 29 (was 25). */
+  @Test fun itemLevelsStopAtTheCeiling() {
     val loot = LootGenerator(Random(9))
-    assertEquals(25, LootGenerator.MAX_ITEM_LEVEL)
+    assertEquals(29, LootGenerator.MAX_ITEM_LEVEL)
     repeat(200) {
-      assertEquals(25, loot.roll(40).itemLevel)
-      assertEquals(25, loot.rollBase(60).itemLevel)
+      assertEquals(29, loot.roll(40).itemLevel)
+      assertEquals(29, loot.rollBase(60).itemLevel)
     }
-    assertTrue(loot.rollSetItem(99).itemLevel <= 25)
+    assertTrue(loot.rollSetItem(99).itemLevel <= 29)
     assertEquals(22, Rifts.itemLevel(1)) // Session 50 (was 20)
     assertTrue(Rifts.itemLevel(4) < 25)
-    for (t in 5..60) assertEquals("Tier $t", 25, Rifts.itemLevel(t))
+    for (t in 5..60) assertEquals("Tier $t", minOf(22 + t, 29), Rifts.itemLevel(t))
   }
 
   @Test fun riftBasesNeverDropOutsideTierFiveRifts() {
@@ -520,7 +521,7 @@ class Session39Test {
     val ring = loot.rollRiftBase("Opaline Signet")
     assertTrue(ring.isRiftBase)
     assertEquals(Slot.RING, ring.slot)
-    assertEquals(25, ring.itemLevel)
+    assertEquals(29, ring.itemLevel)
     assertTrue(ring.rarity == Rarity.MAGIC || ring.rarity == Rarity.RARE)
     assertEquals(14, ring.implicit.damagePct)
     assertEquals(10, ring.implicit.magicFindPct)

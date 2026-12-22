@@ -674,6 +674,7 @@ class GameEngine(
     heroStunTimer = (heroStunTimer - dt).coerceAtLeast(0f)
     hasteTimer = (hasteTimer - dt).coerceAtLeast(0f)
     windTimer = (windTimer - dt).coerceAtLeast(0f)
+    stepTimer = (stepTimer - dt).coerceAtLeast(0f)
     lungeEvasionTimer = (lungeEvasionTimer - dt).coerceAtLeast(0f)
     cloakTimer = (cloakTimer - dt).coerceAtLeast(0f)
     sinceSmoke += dt
@@ -928,7 +929,9 @@ class GameEngine(
     cooldownTotals[slot.ordinal] = cd
     sinceAction = 0f
     val from = pos
+    castSkill = slot != SkillSlot.ATTACK
     perform(skill)
+    keystoneCast(slot)
     if (slot == SkillSlot.ATTACK) countAttack() else if (slot == SkillSlot.DASH) stride(from)
     return true
   }
@@ -1018,21 +1021,49 @@ class GameEngine(
     return target
   }
 
-  /** A skill's mana cost after Eldritch Overcharge. */
-  fun manaCost(skill: Skill): Int =
-    if (hero.has(Keystone.ELDRITCH_OVERCHARGE)) (skill.manaCost * Keystone.OVERCHARGE_MANA_COST).roundToInt() else skill.manaCost
+  /** A skill's mana cost after Eldritch Overcharge and Lantern Conduit. */
+  fun manaCost(skill: Skill): Int {
+    val scale = (if (hero.has(Keystone.ELDRITCH_OVERCHARGE)) Keystone.OVERCHARGE_MANA_COST else 1f) *
+      (if (hero.has(Keystone.LANTERN_CONDUIT)) Keystone.CONDUIT_MANA_COST else 1f)
+    return if (scale == 1f) skill.manaCost else (skill.manaCost * scale).roundToInt()
+  }
 
   /** Set as each skill fires: Eldritch Overcharge's bonus applies while above half mana. */
   private var overcharged = false
 
+  /** Session 53: the last thing cast was a skill (not the basic attack), for Overcharged Arcanist; and Shadow-Step Skirmisher's window. */
+  private var castSkill = false
+  internal var stepTimer = 0f
+    private set
+
+  /** Session 53: what the outer Keystones make of a hit before its crit roll. */
+  private fun keystoneDamage(): Float {
+    var m = 1f
+    if (hero.has(Keystone.IRONCLAD_BASTION)) m *= Keystone.BASTION_DAMAGE
+    if (hero.has(Keystone.BLOODTHIRSTY_VANGUARD)) m *= if (hp < stats.maxHp / 2f) Keystone.VANGUARD_BLOODIED_DAMAGE else Keystone.VANGUARD_DAMAGE
+    if (stepTimer > 0f && hero.has(Keystone.SHADOW_STEP_SKIRMISHER)) m *= Keystone.STEP_DAMAGE
+    if (castSkill && hero.has(Keystone.OVERCHARGED_ARCANIST)) m *= Keystone.ARCANIST_DAMAGE
+    return m
+  }
+
+  /** Session 53: what casting [slot] itself does for the outer Keystones (a stroll through a safe zone costs no life). */
+  private fun keystoneCast(slot: SkillSlot) {
+    if (slot == SkillSlot.DASH) stepTimer = Keystone.STEP_SECONDS
+    if (slot == SkillSlot.ATTACK || zone.safe) return
+    if (hero.has(Keystone.LANTERN_CONDUIT)) healHero(stats.maxHp * Keystone.CONDUIT_HEAL)
+    if (hero.has(Keystone.OVERCHARGED_ARCANIST)) hp = (hp - stats.maxHp * Keystone.ARCANIST_BURN).coerceAtLeast(minOf(hp, 1f))
+  }
+
   /** Session 14: [tag] adds the matching class-base damage stat ([DamageTag.bonusPct]). */
   private fun hit(multiplier: Float, tag: DamageTag = DamageTag.PLAIN, critMultiplier: Float = CombatEngine.CRIT_MULTIPLIER): Hit {
-    var m = if (overcharged) multiplier * Keystone.OVERCHARGE_DAMAGE else multiplier
+    var m = (if (overcharged) multiplier * Keystone.OVERCHARGE_DAMAGE else multiplier) * keystoneDamage()
     if (blessing == ShrineKind.SMITING) m *= 1f + Blessing.SMITING_PCT / 100f
     // Session 21: Smoke & Cloak makes the next hit (whichever skill lands it) a sure Critical Strike.
     val forced = sureCrit
     sureCrit = false
-    return CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random, tag, critMultiplier, forced)
+    val h = CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random, tag, critMultiplier, forced)
+    if (!hero.has(Keystone.DEADEYE_HAWK)) return h
+    return h.copy(amount = h.amount * if (h.crit) Keystone.HAWK_CRIT else Keystone.HAWK_PLAIN)
   }
 
   /** What a skill sounds like as it leaves the hero (its blows sound for themselves as they land). */
@@ -3857,6 +3888,16 @@ class GameEngine(
   fun sell(item: Item): Boolean = hero.sell(item)?.let { setHero(it); true } ?: false
   fun allocate(nodeId: String): Boolean = hero.allocate(nodeId)?.let { setHero(it); true } ?: false
 
+  /** Session 53: why the Passive Web can't be unlearned right now, or null. Only in a safe zone, so no build is swapped mid-fight. */
+  fun respecBlocker(): String? = when {
+    hero.passives.isEmpty() -> "No passive points spent yet."
+    !zone.safe -> "Return to a safe haven to respec."
+    hero.gold < hero.respecCost -> "A respec costs ${hero.respecCost} gold."
+    else -> null
+  }
+
+  fun respec(): Boolean = if (respecBlocker() != null) false else hero.respec()?.let { setHero(it); true } ?: false
+
   fun buy(item: Item): Boolean {
     if (item !in shopStock) return false
     val next = hero.buy(item) ?: return false
@@ -3998,6 +4039,8 @@ class GameEngine(
     }
     var dmg = CombatEngine.mitigate(raw, stats.armour)
     if (hero.has(Keystone.IRON_STUFFING)) dmg *= Keystone.IRON_DAMAGE_TAKEN
+    if (hero.has(Keystone.IRONCLAD_BASTION)) dmg *= Keystone.BASTION_DAMAGE_TAKEN
+    if (hero.has(Keystone.BLOODTHIRSTY_VANGUARD)) dmg *= Keystone.VANGUARD_DAMAGE_TAKEN
     // Session 13: Damage Reduction (Harlequin's Nightcap, String of Whiskers), capped.
     if (stats.damageReductionPct > 0) dmg *= 1f - stats.damageReductionPct.coerceAtMost(MAX_DAMAGE_REDUCTION) / 100f
     if (source != null && source.has(MonsterMod.CHILLING) && !hero.has(Keystone.IRON_STUFFING)) {
@@ -4047,6 +4090,7 @@ class GameEngine(
       cloakTimer = 0f
       sureCrit = false
       windTimer = 0f
+      stepTimer = 0f
       stanchBleed()
       trapSlowTimer = 0f
       cloneSlowTimer = 0f

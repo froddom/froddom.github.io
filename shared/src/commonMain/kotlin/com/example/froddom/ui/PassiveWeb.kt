@@ -1,0 +1,463 @@
+package com.example.froddom.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.PassiveNode
+import com.example.froddom.domain.PassiveTree
+import com.example.froddom.domain.StatKind
+import com.example.froddom.domain.Stats
+import com.example.froddom.ui.theme.MedievalFont
+import com.example.froddom.ui.theme.Palette
+import kotlinx.coroutines.delay
+
+/** Session 53: how the Passive Web is being looked at: [zoom] 1 shows the whole web, and [pan] slides it (pixels). */
+data class WebCamera(val zoom: Float = 1f, val pan: Offset = Offset.Zero) {
+  companion object {
+    const val MAX_ZOOM = 3.5f
+    const val STEP = 1.35f
+  }
+}
+
+/**
+ * Session 53: the Passive Web laid out on a [size] canvas under [camera] (pure). The whole web, outer ring included, always fits at zoom 1,
+ * stretched to the canvas' shape; the pan stops at the web's own edges, so it can't be lost off screen.
+ */
+class WebLayout(private val size: Size, private val density: Float, private val camera: WebCamera) {
+  private val halfX = (size.width / 2f - PAD_X * density).coerceAtLeast(1f)
+  private val halfY = (size.height / 2f - (if (size.height > TALL * density) PAD_Y_TALL else PAD_Y) * density).coerceAtLeast(1f)
+  private val unitX = halfX / PassiveTree.RING_X * camera.zoom
+  private val unitY = halfY / PassiveTree.RING_Y * camera.zoom
+  private val pan = clamped(camera.pan, camera.zoom)
+
+  /** How large nodes and their text are drawn: 1 on a canvas (or a zoom) with room for full-size nodes. */
+  val scale: Float = (minOf(unitX, unitY) / density / FULL_SIZE_UNIT).coerceIn(0.6f, 1.3f)
+
+  /** Neighbours on the ring stand too close for long names side by side: those take two lines. */
+  val narrow: Boolean = unitX * 0.44f < NARROW_GAP * density
+
+  fun at(x: Float, y: Float) = Offset(
+    size.width / 2f + pan.x + (x - PassiveTree.CENTER_X) * unitX,
+    size.height / 2f + pan.y + (y - PassiveTree.CENTER_Y) * unitY,
+  )
+  fun at(n: PassiveNode): Offset = at(n.x, n.y)
+
+  fun radius(n: PassiveNode): Float = density * scale * when {
+    n.keystone != null -> KEYSTONE_R
+    n.maxRank > 1 -> CAPSTONE_R
+    else -> NODE_R
+  }
+
+  /** The node under a tap, with a finger's slack. */
+  fun hit(tap: Offset): PassiveNode? =
+    PassiveTree.nodes.minByOrNull { (at(it) - tap).getDistance() - radius(it) }?.takeIf { (at(it) - tap).getDistance() < radius(it) + 14 * density }
+
+  /** [camera] zoomed by [factor] about [point] (which stays put under the finger or cursor), then slid by [slide]. */
+  fun moved(point: Offset, factor: Float, slide: Offset = Offset.Zero): WebCamera {
+    val zoom = (camera.zoom * factor).coerceIn(1f, WebCamera.MAX_ZOOM)
+    val rel = point - Offset(size.width / 2f, size.height / 2f)
+    return WebCamera(zoom, clamped(rel - (rel - pan) * (zoom / camera.zoom) + slide, zoom))
+  }
+
+  private fun clamped(p: Offset, zoom: Float): Offset {
+    val maxX = halfX * (zoom - 1f)
+    val maxY = halfY * (zoom - 1f)
+    return Offset(p.x.coerceIn(-maxX, maxX), p.y.coerceIn(-maxY, maxY))
+  }
+
+  companion object {
+    /** Margins (dp) that leave room for the outer ring's nodes and names. */
+    const val PAD_X = 34f
+    const val PAD_Y = 36f
+    /** A canvas over [TALL] dp high has full-size nodes, and room for two-line names over them. */
+    const val PAD_Y_TALL = 46f
+    const val TALL = 400f
+    const val NARROW_GAP = 125f
+    const val FULL_SIZE_UNIT = 215f
+    const val NODE_R = 12f
+    const val CAPSTONE_R = 16f
+    const val KEYSTONE_R = 19f
+  }
+}
+
+/** Two-letter stat glyph shown inside a passive node: its first stat, or a Capstone's largest. */
+private fun nodeGlyph(n: PassiveNode): String = when (n.bonus.lines().let { l -> if (n.maxRank > 1) l.maxByOrNull { it.value } else l.firstOrNull() }?.kind) {
+  StatKind.MAX_HP -> "HP"
+  StatKind.MAX_MANA -> "MP"
+  StatKind.ARMOUR -> "AR"
+  StatKind.FLAT_DAMAGE -> "+D"
+  StatKind.DAMAGE_PCT -> "D%"
+  StatKind.SPELL_POWER -> "SP"
+  StatKind.ATTACK_SPEED -> "AS"
+  StatKind.CAST_SPEED -> "CS"
+  StatKind.CRIT -> "CR"
+  StatKind.MOVE_SPEED -> "MS"
+  StatKind.LIFE_ON_HIT -> "LH"
+  StatKind.BLOCK -> "BL"
+  StatKind.DAMAGE_REDUCTION -> "DR"
+  StatKind.COOLDOWN_REDUCTION -> "CD"
+  StatKind.FIND -> "GF"
+  StatKind.HOLY_DAMAGE -> "HD"
+  StatKind.SHADOW_DAMAGE -> "SD"
+  StatKind.HEAVY_HIT -> "HH"
+  StatKind.EVASION -> "EV"
+  StatKind.MAGIC_FIND -> "MF"
+  StatKind.PICKUP_RADIUS -> "PR"
+  StatKind.SHRINE_DURATION -> "SH"
+  StatKind.LIFE_REGEN -> "LR"
+  StatKind.ARMOUR_PCT -> "A%"
+  null -> ""
+}
+
+private val NodeDark = Color(0xFF1A120A)
+private val LinkDark = Color(0xFF5A4A30)
+private val LockRed = Color(0xFFB8503C)
+
+/** The Passive Web tab: the web beside its detail pane, or above it where the window is taller than wide. */
+@Composable
+fun PassiveTab(vm: GameViewModel, hero: HeroState) {
+  var selectedId by remember { mutableStateOf<String?>(null) }
+  var camera by remember { mutableStateOf(WebCamera()) }
+  var canvas by remember { mutableStateOf(Size.Zero) }
+  val density = LocalDensity.current.density
+  val zoomBy = { factor: Float -> camera = WebLayout(canvas, density, camera).moved(Offset(canvas.width / 2f, canvas.height / 2f), factor) }
+  val web: @Composable (Modifier) -> Unit = { m ->
+    SectionBox(m) { WebCanvas(hero, selectedId, { camera }, { camera = it }, { canvas = it }, { selectedId = it }) }
+  }
+  val pane: @Composable (Modifier) -> Unit = { m -> NodePane(vm, hero, selectedId, camera.zoom, zoomBy, { camera = WebCamera() }, m) }
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    if (maxHeight > maxWidth) {
+      Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        web(Modifier.weight(1f).fillMaxWidth())
+        pane(Modifier.height(230.dp).fillMaxWidth())
+      }
+    } else {
+      Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        web(Modifier.weight(1f).fillMaxHeight())
+        pane(Modifier.width(250.dp).fillMaxHeight())
+      }
+    }
+  }
+}
+
+@Composable
+private fun WebCanvas(
+  hero: HeroState, selectedId: String?, camera: () -> WebCamera, onCamera: (WebCamera) -> Unit, onSize: (Size) -> Unit, onSelect: (String) -> Unit,
+) {
+  val tm = rememberTextMeasurer(cacheSize = 96)
+  Canvas(
+    Modifier.fillMaxSize().clipToBounds().onSizeChanged { onSize(Size(it.width.toFloat(), it.height.toFloat())) }
+      // One finger (or the mouse) slides, two pinch, the wheel zooms about the cursor.
+      .pointerInput(Unit) {
+        detectTransformGestures { centroid, slide, zoom, _ ->
+          onCamera(WebLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera()).moved(centroid, zoom, slide))
+        }
+      }
+      .pointerInput(Unit) {
+        awaitPointerEventScope {
+          while (true) {
+            val e = awaitPointerEvent()
+            val c = e.changes.firstOrNull()
+            if (e.type != PointerEventType.Scroll || c == null || c.scrollDelta.y == 0f) continue
+            val factor = if (c.scrollDelta.y < 0f) WHEEL_STEP else 1f / WHEEL_STEP
+            onCamera(WebLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera()).moved(c.position, factor))
+            c.consume()
+          }
+        }
+      }
+      .pointerInput(Unit) {
+        detectTapGestures { tap -> WebLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera()).hit(tap)?.let { onSelect(it.id) } }
+      },
+  ) {
+    drawWeb(hero, selectedId, WebLayout(size, density, camera()), tm)
+  }
+}
+
+private const val WHEEL_STEP = 1.15f
+
+private fun DrawScope.drawWeb(hero: HeroState, selectedId: String?, web: WebLayout, tm: TextMeasurer) {
+  val s = web.scale
+  val centre = web.at(PassiveTree.CENTER_X, PassiveTree.CENTER_Y)
+  PassiveTree.nodes.filter { it.root }.forEach { drawLine(Color(0xFF8A7A5A), centre, web.at(it), 3.dp.toPx() * s) }
+  PassiveTree.links.forEach { (a, b) ->
+    val lit = a in hero.passives && b in hero.passives
+    drawLine(if (lit) Palette.Gold else LinkDark, web.at(PassiveTree.node(a)!!), web.at(PassiveTree.node(b)!!), (if (lit) 4f else 2.5f).dp.toPx() * s)
+  }
+  // Rival Keystones: a broken red tie that no point ever travels along.
+  val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx() * s, 5.dp.toPx() * s))
+  PassiveTree.outerNodes.forEach { n ->
+    val rival = n.keystone?.rival?.takeIf { it > n.keystone } ?: return@forEach
+    drawLine(LockRed.copy(alpha = 0.8f), web.at(n), web.at(PassiveTree.node(rival.nodeId)!!), 2.dp.toPx() * s, pathEffect = dash)
+  }
+  drawCircle(Palette.Parchment, 8.dp.toPx() * s, centre)
+  PassiveTree.nodes.forEach { n -> drawNode(hero, n, n.id == selectedId, web, tm) }
+  // Names last, so no node or line runs over one. The selected node's goes on top of all.
+  PassiveTree.nodes.filter { it.id != selectedId && (it.outer && s >= NAMES_FROM || it.keystone != null && s >= INNER_NAMES_FROM) }.forEach { drawName(hero, it, web, tm) }
+  selectedId?.let { PassiveTree.node(it) }?.let { drawName(hero, it, web, tm) }
+}
+
+/** Below these scales the outer ring's nodes, and the inner corner Keystones, are named only while selected. */
+private const val NAMES_FROM = 0.66f
+private const val INNER_NAMES_FROM = 0.75f
+
+private fun DrawScope.drawNode(hero: HeroState, n: PassiveNode, selected: Boolean, web: WebLayout, tm: TextMeasurer) {
+  val p = web.at(n)
+  val r = web.radius(n)
+  val s = web.scale
+  val rank = hero.rank(n.id)
+  val owned = rank > 0
+  val available = hero.canAllocate(n.id)
+  val locked = PassiveTree.lockedBy(n.id, hero.passives) != null
+  val branch = Color(n.branch.color)
+  val ring = when {
+    selected -> Color.White
+    locked -> LockRed
+    available -> Palette.Gold
+    n.keystone != null -> if (owned) Palette.Gold else Palette.Gold.copy(alpha = 0.5f)
+    owned -> Palette.Ink
+    else -> branch.copy(alpha = 0.5f)
+  }
+  val stroke = Stroke((if (available || selected) 3.5f else if (n.keystone != null) 2.5f else 2f).dp.toPx() * s)
+  if (n.keystone != null) {
+    // Keystones: a big gilded diamond; a locked one is dark, rimmed in red, with a padlock.
+    val d = Path().apply { moveTo(p.x, p.y - r); lineTo(p.x + r, p.y); lineTo(p.x, p.y + r); lineTo(p.x - r, p.y); close() }
+    if (owned) drawCircle(branch.copy(alpha = 0.35f), r * 1.35f, p)
+    drawPath(d, if (owned) branch else NodeDark)
+    drawPath(d, ring, style = stroke)
+    if (locked) {
+      val g = r * 0.52f
+      inset(p.x - g, p.y - g, size.width - p.x - g, size.height - p.y - g) { drawGlyph(Glyph.LOCK, LockRed) }
+    } else drawCircle(if (owned) Palette.Ink else if (available) Palette.Gold else Palette.Gold.copy(alpha = 0.5f), 4.dp.toPx() * s, p)
+    return
+  }
+  drawCircle(if (owned) branch else NodeDark, r, p)
+  drawCircle(ring, r, p, style = stroke)
+  if (n.maxRank > 1) drawCircle(if (owned) Palette.Ink.copy(alpha = 0.6f) else branch.copy(alpha = 0.5f), r * 0.76f, p, style = Stroke(1.dp.toPx() * s))
+  val glyph = tm.measure(
+    nodeGlyph(n), TextStyle(color = if (owned) Palette.Ink else branch.copy(alpha = 0.9f), fontSize = (8 * s).sp, lineHeight = (10 * s).sp, fontWeight = FontWeight.Black),
+    softWrap = false, maxLines = 1,
+  )
+  drawText(glyph, topLeft = p - Offset(glyph.size.width / 2f, glyph.size.height / 2f))
+  if (n.maxRank > 1) {
+    // The rank badge, on the node's side that faces the centre: its name takes the other side.
+    val full = rank == n.maxRank
+    val badge = tm.measure(
+      "$rank/${n.maxRank}",
+      TextStyle(color = if (full) Palette.Ink else if (owned) Palette.Gold else Palette.ParchmentDark, fontSize = (9 * s).sp, lineHeight = (11 * s).sp, fontWeight = FontWeight.Black),
+      softWrap = false, maxLines = 1,
+    )
+    val box = Size(badge.size.width + 8.dp.toPx() * s, badge.size.height + 1.dp.toPx() * s)
+    val at = Offset(p.x - box.width / 2f, if (n.y < PassiveTree.CENTER_Y) p.y + r * 0.72f else p.y - r * 0.72f - box.height)
+    val corner = CornerRadius(box.height / 2f)
+    drawRoundRect(if (full) Palette.Gold else NodeDark, at, box, corner)
+    drawRoundRect(if (owned) Palette.Gold else branch.copy(alpha = 0.6f), at, box, corner, style = Stroke(1.2.dp.toPx() * s))
+    drawText(badge, topLeft = at + Offset((box.width - badge.size.width) / 2f, (box.height - badge.size.height) / 2f))
+  }
+}
+
+/** [n]'s name on a dark plate, held inside the canvas. */
+private fun DrawScope.drawName(hero: HeroState, n: PassiveNode, web: WebLayout, tm: TextMeasurer) {
+  val p = web.at(n)
+  val r = web.radius(n)
+  val gap = 2.dp.toPx()
+  val color = when {
+    PassiveTree.lockedBy(n.id, hero.passives) != null -> Color(0xFFD8907E)
+    n.keystone != null -> Palette.Gold
+    else -> Palette.Parchment
+  }
+  val sp = 10f * web.scale.coerceIn(0.8f, 1.1f)
+  // A long name at the ring's sides takes two lines, so it doesn't reach into the inner web; on a narrow web every long one does.
+  val side = n.outer && kotlin.math.abs(n.x - PassiveTree.CENTER_X) > PassiveTree.RING_X - 0.01f
+  val text = if (n.outer && (side || web.narrow) && n.name.length > 14) n.name.replaceFirst(' ', '\n') else n.name
+  val style = TextStyle(
+    color = color, fontSize = sp.sp, lineHeight = (sp + 2f).sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont, textAlign = TextAlign.Center,
+  )
+  val layout = tm.measure(text, style, softWrap = false, maxLines = 2)
+  // Outer nodes and the corner Keystones are named on their outward side, where the web has nothing else; the rest on their inward side.
+  val above = (n.y < PassiveTree.CENTER_Y) == (n.outer || n.keystone != null)
+  val tx = p.x - layout.size.width / 2f
+  val ty = if (above) p.y - r - gap - layout.size.height else p.y + r + gap
+  if (p.x < -r || p.y < -r || p.x > size.width + r || p.y > size.height + r) return
+  val pad = 3.dp.toPx()
+  val tl = Offset(
+    tx.coerceIn(pad, (size.width - layout.size.width - pad).coerceAtLeast(pad)), ty.coerceIn(0f, (size.height - layout.size.height).coerceAtLeast(0f)),
+  )
+  drawRoundRect(Color(0xE02A1C10), tl - Offset(pad, 0f), Size(layout.size.width + 2 * pad, layout.size.height.toFloat()), CornerRadius(4.dp.toPx()))
+  drawText(layout, topLeft = tl)
+}
+
+@Composable
+private fun NodePane(
+  vm: GameViewModel, hero: HeroState, selectedId: String?, zoom: Float, zoomBy: (Float) -> Unit, showAll: () -> Unit, modifier: Modifier,
+) {
+  var confirming by remember { mutableStateOf(false) }
+  LaunchedEffect(confirming) { if (confirming) { delay(3000); confirming = false } }
+  SectionBox(modifier) {
+    SectionTitle("Passive Points: ${hero.unspentPoints}")
+    Text(
+      "${hero.pointsSpent} spent. Grow outward from a root by the centre to the outer Mastery Ring.", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp,
+    )
+    Spacer(Modifier.height(4.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+      WebPill("-", enabled = zoom > 1.01f) { zoomBy(1f / WebCamera.STEP) }
+      WebPill("+", enabled = zoom < WebCamera.MAX_ZOOM - 0.01f) { zoomBy(WebCamera.STEP) }
+      WebPill("Fit", enabled = zoom > 1.01f) { showAll() }
+      Spacer(Modifier.weight(1f))
+      if (hero.passives.isNotEmpty()) {
+        WebPill(if (confirming) "Confirm?" else "Respec · ${hero.respecCost}g", danger = confirming) {
+          if (confirming) { confirming = false; vm.respec() } else confirming = true
+        }
+      }
+    }
+    Spacer(Modifier.height(5.dp))
+    val node = selectedId?.let { PassiveTree.node(it) }
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+      if (node == null) WebHelp(hero) else NodeDetail(hero, node)
+    }
+    if (node != null) {
+      val can = hero.canAllocate(node.id)
+      val rank = hero.rank(node.id)
+      ParchmentButton(
+        when {
+          PassiveTree.lockedBy(node.id, hero.passives) != null -> "🔒 Locked by its rival"
+          rank > 0 && rank == node.maxRank -> if (node.maxRank > 1) "Mastered $rank/${node.maxRank}" else "Allocated"
+          can && node.maxRank > 1 -> "Allocate rank ${rank + 1}/${node.maxRank}"
+          can -> "Allocate"
+          hero.unspentPoints <= 0 -> "No points"
+          else -> "Not connected"
+        },
+        { vm.allocate(node.id) }, Modifier.fillMaxWidth(), primary = can, enabled = can,
+      )
+    }
+  }
+}
+
+@Composable
+private fun WebHelp(hero: HeroState) {
+  Text(
+    "Tap a node to inspect it. Drag to move the web; pinch, scroll or use + and - to zoom.\nDiamonds are Keystones; on the outer ring, taking one locks its rival. Ringed Capstones there take up to ${PassiveTree.CAPSTONE_RANKS} points.",
+    color = Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp,
+  )
+  val ks = hero.keystones
+  if (ks.isNotEmpty()) {
+    Spacer(Modifier.height(6.dp))
+    ks.forEach { GlyphText("◆ ${it.displayName}", color = Palette.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+  }
+}
+
+@Composable
+private fun NodeDetail(hero: HeroState, node: PassiveNode) {
+  val rank = hero.rank(node.id)
+  Text(
+    node.name, color = Color(node.branch.color), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 20.sp,
+    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+  )
+  Text(
+    (if (node.keystone != null) "Major Keystone · " else if (node.maxRank > 1) "Rank $rank/${node.maxRank} · " else "") + node.branch.displayName,
+    color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+  )
+  Spacer(Modifier.height(4.dp))
+  val lockedBy = PassiveTree.lockedBy(node.id, hero.passives)
+  if (lockedBy != null) {
+    GlyphText(
+      "🔒 Locked by ${lockedBy.displayName}: you can hold only one of the two. Respec to choose again.",
+      color = Color(0xFFE8907A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+    )
+    Spacer(Modifier.height(3.dp))
+  }
+  node.keystone?.let { k ->
+    Text(k.description, color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(3.dp))
+  }
+  if (node.maxRank == 1) StatLines(node.bonus) else {
+    if (rank > 0) StatLines(PassiveTree.bonusAt(node, rank))
+    if (rank < node.maxRank) {
+      Text(if (rank == 0) "At rank 1:" else "At rank ${rank + 1}:", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
+      StatLines(PassiveTree.bonusAt(node, rank + 1), faded = rank > 0)
+    }
+  }
+  val rival = node.keystone?.rival
+  if (rival != null && lockedBy == null) {
+    Spacer(Modifier.height(3.dp))
+    Text(
+      if (rank > 0) "Locks its rival, ${rival.displayName}." else "Taking it locks its rival, ${rival.displayName}.",
+      color = Color(0xFFE8907A), fontSize = 11.sp, lineHeight = 14.sp,
+    )
+  }
+}
+
+@Composable
+private fun StatLines(stats: Stats, faded: Boolean = false) {
+  stats.lines().forEach {
+    Text(
+      it.text, color = (if (it.value >= 0) Palette.Good else Palette.Bad).copy(alpha = if (faded) 0.65f else 1f), fontSize = 13.sp, lineHeight = 16.sp,
+      fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+    )
+  }
+}
+
+@Composable
+private fun WebPill(text: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(8.dp)
+  Box(
+    Modifier.clip(shape).background(if (danger) Palette.Blood else if (enabled) Palette.Leather else Color(0xFF3A3024)).border(1.5.dp, Palette.Ink, shape)
+      .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 9.dp, vertical = 5.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text, color = if (enabled) Palette.Parchment else Color(0xFF8A7A5A), fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
+    )
+  }
+}

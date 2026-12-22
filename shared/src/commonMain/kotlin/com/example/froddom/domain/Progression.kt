@@ -18,14 +18,14 @@ object Progression {
   }
 
   /** The hero's full stat sheet: class base + per-level growth + gear + passives. */
-  fun stats(heroClass: HeroClass, level: Int, equipment: Equipment, passives: Set<String>): Stats {
+  fun stats(heroClass: HeroClass, level: Int, equipment: Equipment, passives: Set<String>, ranks: Map<String, Int> = emptyMap()): Stats {
     val growth = Stats(
       maxHp = heroClass.hpPerLevel * (level - 1),
       maxMana = heroClass.manaPerLevel * (level - 1),
       armour = heroClass.armourPerLevel * (level - 1),
       flatDamage = level - 1,
     )
-    val total = heroClass.baseStats + growth + equipment.stats + PassiveTree.bonus(passives)
+    val total = heroClass.baseStats + growth + equipment.stats + PassiveTree.bonus(passives, ranks)
     // Session 35: the Amber-Root Carapace thickens all the armour the hero has, wherever it comes from.
     return if (total.armourPct == 0) total else total.copy(armour = total.armour + (total.armour * total.armourPct / 100f).roundToInt())
   }

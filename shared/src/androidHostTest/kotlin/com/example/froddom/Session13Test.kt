@@ -338,7 +338,7 @@ class Session13Test {
     assertEquals(4, Rifts.maxTier(h.copy(story = h.story.copy(huntsCompleted = 3))))
     assertNotNull("empowering costs shards", Rifts.blocker(h.copy(forgeShards = 3), 1, true))
     assertEquals("Session 50: Tiers 1-4 stop at 22", 22, Rifts.itemLevel(1))
-    assertEquals("Session 39: item levels stop at 25", 25, Rifts.itemLevel(10))
+    assertEquals("Session 53: item levels stop at 29", 29, Rifts.itemLevel(10))
   }
 
   @Test fun riftLayoutsAreProceduralAndFullyConnected() {

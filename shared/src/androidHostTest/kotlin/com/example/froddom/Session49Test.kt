@@ -9,7 +9,6 @@ import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.LootGenerator
-import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.QuestBadge
 import com.example.froddom.domain.QuestBadges
 import com.example.froddom.domain.QuestGiver
@@ -623,7 +622,7 @@ class Session49Test {
 
   @Test fun herFallCompletesTheActRaisesTheCeilingAndChartsTierEight() {
     val g = throneRoom()
-    assertEquals(25, g.hero.itemCeiling)
+    assertEquals("Session 53 (was 25)", 29, g.hero.itemCeiling)
     g.tendrils().forEach { g.slayIt(it) }
     g.placeHero(g.vespera.pos + Vec2(-3f, 0f))
     g.tick()
@@ -660,7 +659,7 @@ class Session49Test {
 
   @Test fun lootStopsAtTheHerosOwnCeiling() {
     val loot = LootGenerator(Random(3))
-    assertEquals(25, loot.roll(40).itemLevel)
+    assertEquals(29, loot.roll(40).itemLevel)
     loot.ceiling = 30
     repeat(50) { assertEquals(30, loot.roll(40).itemLevel); assertEquals(30, loot.rollBase(33).itemLevel); assertEquals(30, loot.rollRiftBase().itemLevel) }
     // A white iLvl 30 base keeps its level through the forge and the orbs, so crafting reaches 30 with it.
@@ -690,10 +689,11 @@ class Session49Test {
     for (c in HeroClass.entries) {
       val t = DevPreset.newHero(HeroProfile.create("TESTING43", c))
       assertEquals(29, t.level)
-      assertEquals(28, t.passives.size)
+      assertEquals(28, t.pointsSpent)
       assertEquals("every point spent", 0, t.unspentPoints)
-      val taken = mutableSetOf<String>()
-      for (id in DevPreset.PASSIVES) { assertTrue("$id is reachable", PassiveTree.canAllocate(id, taken, 1)); taken += id }
+      var taken = t.copy(passives = emptySet(), passiveRanks = emptyMap())
+      for (id in DevPreset.PASSIVES) { val next = taken.allocate(id); assertTrue("$id is reachable", next != null); taken = next!! }
+      assertEquals(t.passives to t.passiveRanks, taken.passives to taken.passiveRanks)
       val worn = t.equipment.items.values
       assertTrue(worn.all { it.itemLevel == 28 && it.rarity == Rarity.RARE })
       assertTrue("movement boots", t.equipment.items.getValue(Slot.BOOTS).stats.moveSpeedPct > 0)

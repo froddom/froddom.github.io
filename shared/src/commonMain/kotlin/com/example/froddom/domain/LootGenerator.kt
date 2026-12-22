@@ -197,10 +197,10 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   companion object {
     /**
-     * Session 39: the endgame item-level ceiling (Session 49: until Matriarch Vespera falls, then [VESPERA_ITEM_LEVEL]). Nothing drops (or is made) above it: Rifts reach it at Tier [RIFT_BASE_TIER], and crafted
-     * iLvl 25 gear stays the best there is. Raise it here when a new Act raises the bar; everything else reads this one constant.
+     * The item-level ceiling until Matriarch Vespera falls (then [VESPERA_ITEM_LEVEL]): nothing drops or is made above it. Session 53: 29
+     * (was 25 from Session 39), the top of the Petrified Root-Vaults, so iLvl 26–29 upgrades can be earned on the way to her.
      */
-    const val MAX_ITEM_LEVEL = 25
+    const val MAX_ITEM_LEVEL = 29
 
     /** Session 49: the ceiling once Matriarch Vespera has fallen ([HeroState.itemCeiling]). */
     const val VESPERA_ITEM_LEVEL = 30
@@ -365,13 +365,14 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
      * Their strong implicits are fixed at every item level.
      */
     val RIFT_BASES = listOf(
-      ItemBase("Opaline Signet", Slot.RING, 3, MAX_ITEM_LEVEL, rift = true) { Stats(damagePct = 14, magicFindPct = 10) },
-      ItemBase("Crown-Guard Greathelm", Slot.HEAD, 3, MAX_ITEM_LEVEL, rift = true) { Stats(armourPct = 22, maxHp = 35) },
+      ItemBase("Opaline Signet", Slot.RING, 3, RIFT_BASE_LEVEL, rift = true) { Stats(damagePct = 14, magicFindPct = 10) },
+      ItemBase("Crown-Guard Greathelm", Slot.HEAD, 3, RIFT_BASE_LEVEL, rift = true) { Stats(armourPct = 22, maxHp = 35) },
       // Froddom has no cloak slot: the cloak is worn as body armour.
-      ItemBase("Phantom-Weave Cloak", Slot.CHEST, 3, MAX_ITEM_LEVEL, rift = true) { Stats(evasionPct = 14, moveSpeedPct = 12) },
+      ItemBase("Phantom-Weave Cloak", Slot.CHEST, 3, RIFT_BASE_LEVEL, rift = true) { Stats(evasionPct = 14, moveSpeedPct = 12) },
     )
     /** The lowest Rift Tier whose Guardian and Named Rares can drop a Rift Base, and how often one is Rare rather than Magic. */
     const val RIFT_BASE_TIER = 5
+    private const val RIFT_BASE_LEVEL = 25
     const val RIFT_BASE_RARE_CHANCE = 0.4f
     private val riftNames = RIFT_BASES.map { it.name }.toSet()
     fun isRiftBase(baseName: String): Boolean = baseName in riftNames

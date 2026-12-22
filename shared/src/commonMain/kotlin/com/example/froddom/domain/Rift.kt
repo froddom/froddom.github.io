@@ -137,7 +137,7 @@ object Rifts {
   const val MASTERY_BONUS_CAP = 100
   const val MIN_MODS = 2
   const val MAX_MODS = 3
-  /** Rift creatures and drops never pass these. Session 39: drops stop at the game's endgame ceiling ([LootGenerator.MAX_ITEM_LEVEL], 25). */
+  /** Rift creatures and drops never pass these. Session 39: drops stop at the game's endgame ceiling ([LootGenerator.MAX_ITEM_LEVEL], 29 since Session 53). */
   const val MAX_MONSTER_LEVEL = 99
   const val MAX_ITEM_LEVEL = LootGenerator.MAX_ITEM_LEVEL
   /**
@@ -177,7 +177,7 @@ object Rifts {
   fun monsterLevel(tier: Int): Int = (19 + tier).coerceAtMost(MAX_MONSTER_LEVEL)
   /**
    * The ceiling of a tier's loot. Session 50: iLvl [EARLY_ITEM_LEVEL] for Tiers 1–[GATE_TIER] (iLvl 23–30 wait in Act 2 and past the gate), then
-   * the hero's own ceiling: 25, or with Vespera slain 27, 28, 29 and 30 for Tiers 5–8.
+   * 27, 28, 29 and 30 for Tiers 5–8, held to the hero's own ceiling (29 until Vespera falls, for a record from before the gate).
    */
   fun itemLevel(tier: Int, ceiling: Int = MAX_ITEM_LEVEL): Int = when {
     tier <= GATE_TIER -> EARLY_ITEM_LEVEL.coerceAtMost(ceiling)

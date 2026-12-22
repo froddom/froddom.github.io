@@ -30,15 +30,28 @@ object DevPreset {
   }
 
   /**
-   * The passives a Level 29 tester holds (28 points): the whole of Valor and Swiftness short of their keystones, Swift Scavenger, and
-   * all of Stuffing & Grit short of its keystone, with the first three of Hexcraft. Every node is reachable from a root or an earlier one ([PassiveTree.canAllocate], tested).
+   * The points a Level 29 tester spends (28), in order. Session 53: an outer-ring build: 20 on the inner web out to its rim (Swift
+   * Scavenger with them), then Falcon's Eye 3/3 with Deadeye Hawk, Warbrand 2/3 with Bloodthirsty Vanguard, and Heartwood 1/3. An id listed
+   * again is another rank. Every step is legal ([PassiveTree.canAllocate], tested).
    */
   val PASSIVES: List<String> = listOf(
+    "v1", "v2", "v3", "v4", "v5", "v7", "v8",
+    "s1", "s2", "s3", "s4", "s5", "s7", "s8", "sk",
+    "g1", "g2", "g3", "g4", "g8",
+    "pc1", "pc1", "pc1", "pk1",
+    "mc1", "mc1", "mk2",
+    "mc2",
+  )
+
+  /** The Level 29 tester's passives before Session 53; [promote] trades exactly these for [PASSIVES]. */
+  private val PASSIVES_V52: Set<String> = setOf(
     "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8",
     "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "sk",
     "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8",
     "h1", "h2", "h3",
   )
+
+  private val RANKS: Map<String, Int> = PASSIVES.groupingBy { it }.eachCount().filterValues { it > 1 }
 
   /** The tester's gear: iLvl 28 Rares on the best bases, two of them built for speed. */
   fun gear(firstId: Long, heroClass: HeroClass = HeroClass.PALADIN): List<Item> {
@@ -70,6 +83,7 @@ object DevPreset {
       equipment = eq,
       nextItemId = 1L + gear.size,
       passives = PASSIVES.toSet(),
+      passiveRanks = RANKS,
       quest = QuestState(QuestStage.COMPLETE, QuestState.REQUIRED_KILLS, true),
       causewayQuest = CausewayQuestState(QuestStage.COMPLETE, CausewayQuestState.REQUIRED_KILLS, true),
       abbeyQuest = AbbeyQuestState(QuestStage.COMPLETE, AbbeyQuestState.REQUIRED_KILLS, true),
@@ -86,9 +100,14 @@ object DevPreset {
   /**
    * Session 44: the hero a saved slot should play as. A tester below [LEVEL] (saved before the preset existed, or a non-Cat
    * TESTING43 from v0.43, which ignored other classes) is rebuilt as a fresh preset; everyone else is returned unchanged. Session 52: a
-   * tester saved before a region was added has its waystone attuned too.
+   * tester saved before a region was added has its waystone attuned too; Session 53: one still on the old preset's passives gets the new build.
    */
-  fun promote(hero: HeroState): HeroState =
-    if (isTester(hero.profile) && hero.level < LEVEL) newHero(hero.profile)
-    else if (isTester(hero.profile) && hero.waystones.size < Waystone.entries.size) hero.copy(waystones = Waystone.entries.toSet()) else hero
+  fun promote(hero: HeroState): HeroState {
+    if (!isTester(hero.profile)) return hero
+    if (hero.level < LEVEL) return newHero(hero.profile)
+    var h = hero
+    if (h.waystones.size < Waystone.entries.size) h = h.copy(waystones = Waystone.entries.toSet())
+    if (h.passives == PASSIVES_V52) h = h.copy(passives = PASSIVES.toSet(), passiveRanks = RANKS)
+    return h
+  }
 }

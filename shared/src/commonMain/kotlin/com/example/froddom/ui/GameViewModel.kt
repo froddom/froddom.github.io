@@ -687,6 +687,7 @@ class GameViewModel(
   fun sell(item: Item) = engine?.sell(item)
   fun buy(item: Item) = engine?.buy(item)?.also { if (!it) toast("Not enough gold, or your bag is full.") }
   fun allocate(id: String) = engine?.allocate(id)
+  fun respec() = engine?.let { g -> g.respecBlocker()?.let { toast(it) } ?: run { if (g.respec()) toast("Every passive point is yours again.", 0xFFFFC53D) } }
   fun acceptQuest() {
     engine?.acceptQuest()
     toast("Quest accepted: ${QuestState.TITLE}", 0xFFFFC53D)

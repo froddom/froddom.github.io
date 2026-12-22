@@ -77,6 +77,12 @@ private fun snapshot(vm: GameViewModel): String {
           "\"resettable\":[${com.example.froddom.domain.ResetArea.entries.filter { g.areaUnlocked(it) }.joinToString(",") { quote(it.name) }}]," +
           "\"vesperaSlain\":${a.vesperaSlain},\"portalHub\":${if (g.world.returnPortalTo == null) "null" else quote(g.portalHub)},\"itemCeiling\":${g.hero.itemCeiling},\"passives\":${g.hero.passives.size}}"
       },
+      // Session 53: the Passive Web: points, Capstone ranks, Keystones held and the rivals they lock.
+      "\"web\":" + g.hero.let { h ->
+        "{\"spent\":${h.pointsSpent},\"unspent\":${h.unspentPoints},\"gold\":${h.gold},\"nodes\":[${h.passives.joinToString(",") { quote(it) }}]," +
+          "\"ranks\":{${com.example.froddom.domain.PassiveTree.outerNodes.filter { it.maxRank > 1 }.joinToString(",") { "${quote(it.id)}:${h.rank(it.id)}" }}}," +
+          "\"keystones\":[${h.keystones.joinToString(",") { quote(it.displayName) }}],\"locked\":[${h.keystones.mapNotNull { it.rival }.joinToString(",") { quote(it.displayName) }}]}"
+      },
       // Session 48: the nearby track's movement follows its last plate (Alternating once the Wave Train's last wall has left), and
       // "track" lists every plate of it by row with its phase and its own movement (behind the last wall: back in Alternating).
       g.world.traps.firstOrNull { it.program != null && it.center.dist(g.pos) < 30f }.let { near ->

@@ -133,25 +133,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 
 *(The condensed notes of Sessions 40 and 41, ground hazards, foley and the Guillotine Cleaver, are at the end of `CHANGELOG.md`.)*
 
-## Session 42: dog-leg gauntlets, no dashing over live traps (`Session42Test`)
-- `Traps.Course` (`waypoints`, `length`, `turns`, legs): every gauntlet ≥ `MIN_COURSE` 18 tiles, one 90° bend, each leg longer than a movement
-  skill, the corner blocking sight. `FloorTrap.stage` 1 / 2; `Traps.Heading` orders rows.
-- **Causeway**: east bridge (stage 1) → 3 × 3 landing `Traps.LANDING` with two **Inquisition Sentries** → cleaver → north bridge (stage 2) →
-  the gatehouse yard (now north: postern, Vesper). **Court**: hall north, checkerboard 1 south, a stone lane past two staggered cleavers
-  (`TWIN_STAGGER`), checkerboard 2 east into the gate corridor. **Trial cellars**: L-shaped back (`Cellar.wing1` → `corner` → `wing2` → vault).
-- Dash rule: `updateTraps` sweeps `trapFrom` → `pos` (≤ `TRAP_SWEEP_MAX` 8 tiles; reset by `teleport`).
-- JS fall-through fix: `World.pushOutOfBox` / `pushOutOfHub` compare with `<=` (see Browser testing).
-
-## Session 43: the plate cycle, 2 × 2 plates, the bare blade, status pips, TESTING43, the Proving Ground (`Session43Test`)
-- Banks: `Traps.plate(box, level, bank, start, …)`; Bank B half a cycle behind; never exposed together. `plateSounds` click / clank once per
-  plate per strike (a plate's first sighting is silent).
-- Drawing (`TrapArt.PlateLook`): no colour washes; WARNING = warn plate shivering ±1.5 dp; EXPOSED = extended plate ×1.12 over a black drop shadow.
-- The cleaver sprite is the bare blade (`Prop.crop_top` / `strip_runs` in the slicer).
-- **Status pips** (`Enemy.statusPips`: POISON with Venom stacks, HEX, CHILL): any creature with a status shows its bar; one y-sorted `overheads`
-  pass draws plate / label, bar and pips together, shifted as one clear of the HUD.
-- **TESTING43** (`domain/DevPreset.kt`): see Session 44. **Proving Ground** (`engine/ProvingGround.kt`, `Zone.PROVING_GROUND` at
-  `World.PROVING_X` 736, 46 × 48, level 20): Course 1 track, Course 2 checkerboard halls, Course 3 a cleaver lane with two slow patrol guards
-  (`Enemy.proving`, half XP, no loot). `PROVING_EXIT` → Oakhaven; no Town Portal; `provingBlocker()` refuses non-testers.
+*(Sessions 42 and 43, the dog-leg gauntlets, the plate cycle, status pips and the Proving Ground, are at the end of `CHANGELOG.md`.)*
 
 ## Session 44: TESTING43 for every class, vector HUD glyphs (`Session44Test`)
 - `DevPreset.isTester` = the trimmed name "TESTING43" in any case, any class: Lv 22, 2500 gold, ◆200, 21 passives, the class's signature
@@ -292,5 +274,20 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
   Broodguard + Stalker pair (`guardOf`, `tendrilGuards()`) and a `VOID_PULSE` every 6 s (1.2 s telegraph, 4.2 tiles, 2.6-tile throw, 1.5 s slow).
   **Void-Surge** (`VoidSurge`, `Enemy.surge` = severed Tendrils, max 2, 0 once none stands): +25 % damage, +15 % move and attack speed a stack, violet glow.
   Its guards stand a level up (`THRONE_GUARD_BONUS`; `inCellar` ignores the deep zones). A severed Tendril's guards stay down until Vespera has fallen.
-- The zone's iLvl ceiling is 29, but `HeroState.itemCeiling` still caps a hero at 25 until Vespera falls. The hook adds `act2.vaults`, `seals`, `throneOpen`, `surge`,
+- The zone's iLvl ceiling is 29, but `HeroState.itemCeiling` caps a hero at 29 until Vespera falls (Session 53; was 25). The hook adds `act2.vaults`, `seals`, `throneOpen`, `surge`,
   `vesperaSprite` / `State` / `Facing`, `slowed`. Version 0.52.
+
+## Session 53: the iLvl 29 cap, the outer Mastery Ring, rival Keystones, respecs (`Session53Test`)
+- **iLvl**: `LootGenerator.MAX_ITEM_LEVEL` (the ceiling before Vespera) is 29 (was 25); 30 still waits for her fall, Rift Tiers 1–4 stay at 22, and Tiers 5+
+  (only open that early to pre-Session 49 records) stop at 29. Blighted Hunts and the quest rewards keep their own fixed levels (25 for Quests VI–VIII).
+- **Passive Web** = `PassiveTree.innerNodes` (the old 36, untouched) + `outerNodes` (12, coordinates beyond 0..1, `RING_X` / `RING_Y`). Six **Capstones**
+  (`maxRank` 3, `bonus` is per rank) hang off the inner rim: Warbrand `mc1`, Heartwood `mc2`, Falcon's Eye `pc1`, Windrunner `pc2`, Hearthlight `lc1`, Glow-Root
+  `lc2`. Behind them three **rival Keystone** pairs (`Keystone.rival`, `PassiveTree.lockedBy`): `mk1` Ironclad Bastion / `mk2` Bloodthirsty Vanguard,
+  `pk1` Deadeye Hawk / `pk2` Shadow-Step Skirmisher, `lk1` Lantern Conduit / `lk2` Overcharged Arcanist. Rules in `GameEngine.keystoneDamage` / `keystoneCast` / `hurtHero`.
+- **State**: `HeroState.passives` holds every owned node, `passiveRanks` only ranks above 1 (saved `ranks=pc1:3,…`, written when not empty). Count points with
+  `pointsSpent`, never `passives.size`. Decoding drops unknown ranks and the second of two rivals.
+- **Respec** (new: there was none): `HeroState.respec`, the whole web for `RESPEC_GOLD_PER_POINT` 10 gold a point, in safe zones only (`GameEngine.respecBlocker`).
+- **`ui/PassiveWeb.kt`** (moved out of `HeroDrawer`): `WebCamera` / `WebLayout` (pure, tested): zoom 1 fits the whole ring, up to 3.5×; drag, pinch, wheel, `-` / `+` / `Fit`.
+  Taller-than-wide windows stack the pane under the web (phones held upright still get the web page's "turn your device" note).
+- **TESTING43**: Falcon's Eye 3/3 + Deadeye Hawk, Warbrand 2/3 + Bloodthirsty Vanguard, Heartwood 1/3, Swift Scavenger; one saved with the v0.52 passives is moved to it by
+  `promote`. The hook adds `web` (`spent`, `unspent`, `nodes`, `ranks`, `keystones`, `locked`). Version 0.53.

@@ -1316,3 +1316,23 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   is taken every `BLEED_TICK` past armour; standing still stops it; `drinkFlask` stanches it (drinkable at full HP while bleeding); a lethal
   tick goes through `heroFalls()`. Blood drips trail a bleeding hero.
 - Vane's Court narrows into checkerboard plazas with fixed guards (`World.courtGuardSpots`, appended last in `World.spawns`).
+
+## Session 42: dog-leg gauntlets, no dashing over live traps (`Session42Test`)
+- `Traps.Course` (`waypoints`, `length`, `turns`, legs): every gauntlet ≥ `MIN_COURSE` 18 tiles, one 90° bend, each leg longer than a movement
+  skill, the corner blocking sight. `FloorTrap.stage` 1 / 2; `Traps.Heading` orders rows.
+- **Causeway**: east bridge (stage 1) → 3 × 3 landing `Traps.LANDING` with two **Inquisition Sentries** → cleaver → north bridge (stage 2) →
+  the gatehouse yard (now north: postern, Vesper). **Court**: hall north, checkerboard 1 south, a stone lane past two staggered cleavers
+  (`TWIN_STAGGER`), checkerboard 2 east into the gate corridor. **Trial cellars**: L-shaped back (`Cellar.wing1` → `corner` → `wing2` → vault).
+- Dash rule: `updateTraps` sweeps `trapFrom` → `pos` (≤ `TRAP_SWEEP_MAX` 8 tiles; reset by `teleport`).
+- JS fall-through fix: `World.pushOutOfBox` / `pushOutOfHub` compare with `<=` (see Browser testing).
+
+## Session 43: the plate cycle, 2 × 2 plates, the bare blade, status pips, TESTING43, the Proving Ground (`Session43Test`)
+- Banks: `Traps.plate(box, level, bank, start, …)`; Bank B half a cycle behind; never exposed together. `plateSounds` click / clank once per
+  plate per strike (a plate's first sighting is silent).
+- Drawing (`TrapArt.PlateLook`): no colour washes; WARNING = warn plate shivering ±1.5 dp; EXPOSED = extended plate ×1.12 over a black drop shadow.
+- The cleaver sprite is the bare blade (`Prop.crop_top` / `strip_runs` in the slicer).
+- **Status pips** (`Enemy.statusPips`: POISON with Venom stacks, HEX, CHILL): any creature with a status shows its bar; one y-sorted `overheads`
+  pass draws plate / label, bar and pips together, shifted as one clear of the HUD.
+- **TESTING43** (`domain/DevPreset.kt`): see Session 44. **Proving Ground** (`engine/ProvingGround.kt`, `Zone.PROVING_GROUND` at
+  `World.PROVING_X` 736, 46 × 48, level 20): Course 1 track, Course 2 checkerboard halls, Course 3 a cleaver lane with two slow patrol guards
+  (`Enemy.proving`, half XP, no loot). `PROVING_EXIT` → Oakhaven; no Town Portal; `provingBlocker()` refuses non-testers.

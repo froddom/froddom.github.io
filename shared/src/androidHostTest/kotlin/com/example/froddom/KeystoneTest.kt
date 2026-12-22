@@ -26,9 +26,10 @@ class KeystoneTest {
 
   private fun HeroState.with(k: Keystone) = copy(passives = passives + k.nodeId)
 
-  @Test fun fourMajorKeystonesCapTheOuterCorners() {
-    assertEquals(4, Keystone.entries.size)
-    Keystone.entries.forEach { k ->
+  @Test fun fourMajorKeystonesCapTheInnerWebsCorners() {
+    val inner = Keystone.entries.filter { it.rival == null }
+    assertEquals(4, inner.size)
+    inner.forEach { k ->
       val node = PassiveTree.node(k.nodeId)!!
       assertEquals(k, node.keystone)
       assertTrue("${k.name} sits in a corner", (node.x < 0.1f || node.x > 0.9f) && (node.y < 0.1f || node.y > 0.9f))
@@ -43,7 +44,7 @@ class KeystoneTest {
       }
       assertTrue("${k.name} is $steps steps out", steps >= 4)
     }
-    assertEquals(setOf("Iron Stuffing", "Eldritch Overcharge", "Righteous Bulwark", "Swift Scavenger"), Keystone.entries.map { it.displayName }.toSet())
+    assertEquals(setOf("Iron Stuffing", "Eldritch Overcharge", "Righteous Bulwark", "Swift Scavenger"), inner.map { it.displayName }.toSet())
     // Reachable by allocation along the links.
     var h = hero(level = 20)
     for (id in listOf("g1", "g2", "g4", "g8", "gk")) h = h.allocate(id) ?: error("couldn't take $id")
