@@ -110,7 +110,7 @@ object Bestiary {
     creature(EnemyType.BLIGHT_GEODE, BestiaryChapter.DEPTHS, "Not a creature at all, but a wound in the rock that Vane's blight festered. It hums, and Krag hums with it."),
     BestiaryEntry(
       EnemyType.KRAG, BestiaryChapter.DEPTHS, "The way through the deep cavern gate",
-      "The oldest beetle in the Galleries, and the largest thing in them. The cavern folk used to polish his shell at midsummer. Now he lets nobody near.",
+      "The oldest beetle in the Galleries, and the largest thing in them. The cavern folk used to polish his shell at midsummer. Now he lets nobody near. When he rears up, get out from in front of him, and never stand with your back to a wall.",
     ),
     creature(EnemyType.CRYSTAL_SALAMANDER, BestiaryChapter.DEPTHS, "Guards of the old aqueduct, shoulder to shoulder behind crystal. Nothing gets through that shield from the front, so go round it, or wait: it drops when they thrust."),
     creature(EnemyType.VOID_TENDRIL, BestiaryChapter.DEPTHS, "The root of something that was never planted. Three of them pour their light into Vespera, and while one stands she cannot be touched."),

@@ -161,7 +161,7 @@ class ChampionMonsterTest {
       val items: List<Item> = g.drops.mapNotNull { it.item }
       val bases = items.filter { it.rarity == Rarity.NORMAL }
       assertTrue("a white crafting base", bases.isNotEmpty())
-      assertTrue("bases drop above the Hollow's usual iLvl 2-4", bases.all { it.itemLevel >= GameEngine.ZONE_ITEM_LEVEL + 2 })
+      assertTrue("bases roll on the champions' curve, under the Hollow's iLvl 6", bases.all { it.itemLevel in 2..6 })
       assertTrue(items.any { it.rarity >= Rarity.MAGIC })
     }
   }

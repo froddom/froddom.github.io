@@ -6,6 +6,7 @@ import com.example.froddom.domain.ParodyRelic
 import com.example.froddom.domain.UniquePower
 import com.example.froddom.domain.RiftBiome
 import com.example.froddom.domain.RiftModifier
+import com.example.froddom.domain.DropTier
 import com.example.froddom.domain.RiftPlan
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.acceptCausewayQuest
@@ -136,6 +137,9 @@ class GameEngine(
   private val riftBaseRandom = Random(seed * 151 + 19)
   /** Session 49: Vespera's falling ceiling. */
   private val finaleRandom = Random(seed * 157 + 29)
+  /** Session 50: how far under its ceiling each drop's item level lands ([DropTier]), and which early-Rift materials are held back. */
+  private val levelRandom = Random(seed * 163 + 37)
+  private val materialRandom = Random(seed * 167 + 43)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -226,6 +230,15 @@ class GameEngine(
   /** Session 49: slowed by a Shadow Clone's blade ([CLONE_SLOW]) until this runs out. */
   var cloneSlowTimer = 0f
     private set
+  /** Session 50: stunned by being thrown into a wall: no walking, skills, flask or talk until this runs out. */
+  var heroStunTimer = 0f
+    private set
+  /** Session 50: Krag's Geode Slam throwing the hero: which way, how many tiles are left, and the level of the blow. */
+  private var knockDir = Vec2.ZERO
+  private var knockLeft = 0f
+  private var knockLevel = 0
+  /** Session 50: thrown through the air or stunned: the hero can do nothing. */
+  val helpless: Boolean get() = knockLeft > 0f || heroStunTimer > 0f
   /**
    * Session 41: a Guillotine Cleaver's Bleed: while [bleedTimer] runs, every second the hero spends moving costs [bleedPerSecond]
    * (taken every [Traps.BLEED_TICK] s, past armour). Standing still stops the bleeding; a sip of the Healing Flask stanches it.
@@ -469,11 +482,11 @@ class GameEngine(
   }
 
   /**
-   * A Wanderer's spoils: [Wanderers.BASE_CHANCE] of the time its exclusive base, two levels above it; otherwise something Magic or better.
+   * A Wanderer's spoils: [Wanderers.BASE_CHANCE] of the time its exclusive base; otherwise something Magic or better.
    * Always a purse (the Niffler-Mole's sack is three times as full), an orb and, past Briar Hollow, Forge Shards.
    */
   private fun dropWandererSpoils(e: Enemy, mf: Int) {
-    val lvl = e.type.level + 2
+    val lvl = dropLevel(e)
     if (wandererRandom.nextFloat() < Wanderers.BASE_CHANCE) {
       val item = loot.rollWandererBase(Wanderers.baseOf(e.type).name, lvl)
       dropItem(item, e.pos + Vec2(0f, 0.5f))
@@ -636,6 +649,7 @@ class GameEngine(
     if (shieldTimer <= 0f) shield = 0f
     chillTimer = (chillTimer - dt).coerceAtLeast(0f)
     cloneSlowTimer = (cloneSlowTimer - dt).coerceAtLeast(0f)
+    heroStunTimer = (heroStunTimer - dt).coerceAtLeast(0f)
     hasteTimer = (hasteTimer - dt).coerceAtLeast(0f)
     windTimer = (windTimer - dt).coerceAtLeast(0f)
     lungeEvasionTimer = (lungeEvasionTimer - dt).coerceAtLeast(0f)
@@ -714,7 +728,10 @@ class GameEngine(
 
   private fun moveHero(dt: Float, move: Vec2) {
     val m = if (move.length > 1f) move.normalized() else move
-    if (dashTimer > 0f) {
+    if (helpless) {
+      walking = false
+      if (knockLeft > 0f) flyBack(dt)
+    } else if (dashTimer > 0f) {
       val step = minOf(dt, dashTimer)
       dashTimer -= step
       // Sub-step fast movement so a dash can't tunnel through a crypt wall.
@@ -739,6 +756,51 @@ class GameEngine(
     pos = world.resolve(pos, HERO_RADIUS)
     val z = world.zoneAt(pos)
     if (z != zone) enterZone(z)
+  }
+
+  /** Session 50: throws the hero [KNOCK_DISTANCE] tiles along [dir]; whatever they were doing is broken off. */
+  private fun knockBack(dir: Vec2, level: Int) {
+    knockDir = dir
+    knockLeft = KNOCK_DISTANCE
+    knockLevel = level
+    dashTimer = 0f
+    leaping = false
+    cycloneTimer = 0f
+  }
+
+  /** The throw, step by step: it glances along a wall, but one square in its way (or a standing Blight-Geode) ends it in a [wallSlam]. */
+  private fun flyBack(dt: Float) {
+    var left = minOf(KNOCK_SPEED * dt, knockLeft)
+    while (left > 1e-3f) {
+      val s = minOf(left, 0.2f)
+      val next = pos + knockDir * s
+      val held = world.resolve(next, HERO_RADIUS)
+      val gone = held - pos
+      val hitGeode = enemies.any { it.type == EnemyType.BLIGHT_GEODE && it.alive && it.pos.dist(next) < it.type.radius + HERO_RADIUS && it.pos.dist(next) < it.pos.dist(pos) }
+      if (hitGeode || gone.x * knockDir.x + gone.y * knockDir.y < s * 0.5f) {
+        wallSlam()
+        return
+      }
+      pos = held
+      left -= s
+      knockLeft -= s
+    }
+    if (knockLeft <= 1e-3f) knockLeft = 0f
+  }
+
+  /** Session 50: thrown into rock, a pillar or a geode: bonus damage and [WALL_STUN] seconds of stun. */
+  private fun wallSlam() {
+    knockLeft = 0f
+    effects += Fx(FxKind.BOSS_SLAM, pos + knockDir * HERO_RADIUS, 0f, 1.6f, 0.4f)
+    cue(SoundCue.SPLINTER)
+    float("Wall Slam!", pos + Vec2(0f, -1.7f), FloatKind.CALLOUT, 1.3f)
+    hurtHero(CombatEngine.referenceHeroHp(knockLevel) * CombatEngine.WALL_SLAM_SHARE, null, knockLevel)
+    if (!heroDead) heroStunTimer = WALL_STUN
+  }
+
+  private fun steady() {
+    knockLeft = 0f
+    heroStunTimer = 0f
   }
 
   /**
@@ -806,7 +868,7 @@ class GameEngine(
   // =====================================================================================
 
   fun useSkill(slot: SkillSlot): Boolean {
-    if (heroDead) return false
+    if (heroDead || helpless) return false
     val skill = hero.heroClass.skill(slot)
     if (cooldowns[slot.ordinal] > 0f) return false
     if (zone.safe && slot != SkillSlot.DASH) return false
@@ -1282,7 +1344,7 @@ class GameEngine(
   }
 
   fun drinkFlask(): Boolean {
-    if (heroDead) return false
+    if (heroDead || helpless) return false
     // Session 41: a bleeding hero may always drink: the flask stanches a Guillotine Cleaver's Bleed.
     if (hp >= stats.maxHp && bleedTimer <= 0f) {
       float("Full health", pos, FloatKind.INFO)
@@ -1325,6 +1387,7 @@ class GameEngine(
   }
 
   fun interact() {
+    if (helpless) return
     when (val i = interaction()) {
       is Interaction.PickUp -> pickUp(i.drop)
       is Interaction.WithNpc -> when (i.npc.kind) {
@@ -1441,8 +1504,8 @@ class GameEngine(
     ev.stage = EventStage.LOOTED
     val lvl = chestLevel(ev.region)
     val at = ev.npc.pos + Vec2(0f, 0.9f)
-    dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.RARE, magicFind = magicFind()), at + Vec2(-0.7f, 0.5f))
-    if (random.nextFloat() < 0.5f) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
+    dropItem(loot.roll(itemLevel = chestItemLevel(ev.region), minRarity = Rarity.RARE, magicFind = magicFind()), at + Vec2(-0.7f, 0.5f))
+    if (random.nextFloat() < 0.5f) dropItem(loot.roll(itemLevel = chestItemLevel(ev.region), minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
     dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(0f, 0.3f))
     dropUnmaking(OrbCrafting.UNMAKING_CHEST, at + Vec2(-0.2f, 0.9f))
     dropGold(lvl * 4 + random.nextInt(lvl * 4), at + Vec2(0f, 0.8f))
@@ -1535,6 +1598,8 @@ class GameEngine(
     var ambush = -1
     var walking = false
     var facing = 0f
+    /** Session 50: health still to come back on this stretch of road ([Deepdelve.MEND_SHARE] after each ambush). */
+    var mend = 0f
   }
   var escort: Escort? = null
     private set
@@ -1882,6 +1947,7 @@ class GameEngine(
       if (escortAmbushers().none { it.alive }) {
         val n = e.ambush + 1
         e.ambush = -1
+        e.mend = Deepdelve.PIP_HP * Deepdelve.MEND_SHARE
         setHero(hero.copy(act2 = hero.act2.ambushCleared(n)))
         events += GameEvent.Toast("Ambush $n of ${Act2State.AMBUSHES} beaten off. Pip lifts his lantern and walks on.")
       }
@@ -1902,6 +1968,9 @@ class GameEngine(
     }
     e.walking = pos.dist(e.pos) < Deepdelve.PIP_FOLLOW
     if (!e.walking) return
+    val mended = minOf(e.mend, Deepdelve.PIP_HP * Deepdelve.MEND_SHARE * dt / Deepdelve.MEND_SECONDS)
+    e.mend -= mended
+    e.hp = (e.hp + mended).coerceAtMost(Deepdelve.PIP_HP)
     val target = road[e.waypoint]
     val d = target - e.pos
     val step = Deepdelve.PIP_SPEED * dt
@@ -1937,7 +2006,7 @@ class GameEngine(
   /** Spring the next ambush now (tests). */
   internal fun forceEscortWaypoint(i: Int) { escort?.let { it.waypoint = i; it.pos = world.pipRoad[minOf(i, world.pipRoad.lastIndex)] } }
 
-  /** Session 45: a Spore-Wing Bat's swoop and a Cave-Newt's flank. Returns true when it moved the creature itself. */
+  /** Session 45: a Spore-Wing Bat's swoop, a Cave-Newt's flank and (Session 50) Krag's Geode Slam. Returns true when it moved the creature itself. */
   private fun deepChase(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
     when (e.type) {
       EnemyType.SPORE_BAT -> {
@@ -1974,6 +2043,14 @@ class GameEngine(
           return true
         }
       }
+      EnemyType.KRAG -> {
+        e.specialTimer -= dt
+        if (e.specialTimer <= 0f && dist < Enemy.GEODE_SLAM_RADIUS && world.lineOfSight(e.pos, pos)) {
+          e.specialTimer = GEODE_SLAM_INTERVAL
+          startWindup(e, AttackKind.GEODE_SLAM)
+          return true
+        }
+      }
       else -> Unit
     }
     return false
@@ -2001,7 +2078,7 @@ class GameEngine(
     if (left == 0) {
       val k = krag
       if (k.alive) {
-        k.stunTimer = KRAG_WARD_STUN
+        stun(k, KRAG_WARD_STUN) // Session 50: it breaks off a slam he was winding up
         effects += Fx(FxKind.BOSS_SLAM, k.pos, 0f, 2.6f, 0.6f)
       }
       events += GameEvent.Banner("Krag's ward shatters!", "The Geode Colossus can be harmed")
@@ -2829,7 +2906,7 @@ class GameEngine(
     val lvl = b.zone.levels.first + random.nextInt(b.zone.levels.last - b.zone.levels.first + 1)
     if (random.nextFloat() < BREAKABLE_GOLD_CHANCE) dropGold(1 + lvl + random.nextInt(lvl * 2 + 4), b.pos + Vec2(0.2f, 0.3f))
     if (random.nextFloat() < BREAKABLE_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) dropOrb(OrbCrafting.randomOrb(loot), b.pos + Vec2(-0.3f, 0.2f))
-    if (random.nextFloat() < BREAKABLE_ITEM_CHANCE) dropItem(loot.roll(itemLevel = lvl, magicFind = magicFind()), b.pos)
+    if (random.nextFloat() < BREAKABLE_ITEM_CHANCE) dropItem(loot.roll(itemLevel = DropTier.NORMAL.roll(b.zone.levels.last, levelRandom), magicFind = magicFind()), b.pos)
     // Session 12: every smashed crate is tallied, so the crate quest counts ones broken before it was taken.
     setHero(hero.copy(ledger = hero.ledger.onCrate(huntRegionOf(b.zone))))
     if (huntRegionOf(b.zone) == HuntRegion.BRIAR_HOLLOW) advanceSide { it.objective == SideObjective.CRATES }
@@ -2848,6 +2925,9 @@ class GameEngine(
 
   private fun chestLevel(z: Zone): Int = if (huntRegionOf(z) == HuntRegion.BRIAR_HOLLOW && !z.isCellar) 4 else (z.levels.first + z.levels.last) / 2
 
+  /** Session 50: a chest's gear rolls like a champion's, under its zone's ceiling. */
+  private fun chestItemLevel(z: Zone): Int = DropTier.ELITE.roll(z.levels.last, levelRandom)
+
   private fun openChest(npc: Npc) {
     if (!openedChests.add(npc.id)) return
     val z = world.zoneAt(npc.pos)
@@ -2857,7 +2937,7 @@ class GameEngine(
     dropGold(if (huntRegionOf(z) == HuntRegion.BRIAR_HOLLOW) 8 + random.nextInt(15) else lvl * 3 + random.nextInt(lvl * 4), at + Vec2(0f, 0.5f))
     dropUnmaking(OrbCrafting.UNMAKING_CHEST, at + Vec2(-0.2f, 0.7f))
     // Session 29: a cellar's chest, with champions standing over it, is never without gear.
-    if (random.nextFloat() < 0.5f || world.cellars.any { it.zone == z }) dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
+    if (random.nextFloat() < 0.5f || world.cellars.any { it.zone == z }) dropItem(loot.roll(itemLevel = chestItemLevel(z), minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
     world.cellars.firstOrNull { it.zone == z }?.let { dropCellarHoard(it, lvl, at) }
     effects += Fx(FxKind.HEAL, npc.pos, 0f, 1.0f, 0.5f)
     float("Treasure!", npc.pos + Vec2(0f, -1.2f), FloatKind.GOLD, 1.2f)
@@ -2869,12 +2949,12 @@ class GameEngine(
    */
   private fun dropCellarHoard(c: Cellar, lvl: Int, at: Vec2) {
     val mf = magicFind() + CELLAR_MAGIC_FIND
-    dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.RARE, magicFind = mf), at + Vec2(-0.8f, 0.7f))
+    dropItem(loot.roll(itemLevel = chestItemLevel(c.zone), minRarity = Rarity.RARE, magicFind = mf), at + Vec2(-0.8f, 0.7f))
     val trial = world.isTrial(c)
     repeat(1 + random.nextInt(2) + (if (trial) 1 else 0)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-1.2f + i * 0.8f, 1.4f)) }
     dropShards(2 + lvl / 3 + random.nextInt(4), at + Vec2(1.2f, 1.2f))
     if (trial) {
-      dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.RARE, magicFind = mf + 15), at + Vec2(1.0f, -0.3f))
+      dropItem(loot.roll(itemLevel = chestItemLevel(c.zone), minRarity = Rarity.RARE, magicFind = mf + 15), at + Vec2(1.0f, -0.3f))
       float("Trial Hoard!", at + Vec2(0f, -1.6f), FloatKind.GOLD, 1.6f)
     }
   }
@@ -2897,6 +2977,7 @@ class GameEngine(
     val fromRift = zone == Zone.SHATTERED_RIFT && world.zoneAt(to) != Zone.SHATTERED_RIFT
     pos = world.resolve(to, HERO_RADIUS)
     trapFrom = pos
+    steady()
     if (fromRift && riftRun != null) collapseRift(null)
     if (fromLair != null && world.zoneAt(pos) != fromLair.zone) resetLair(fromLair)
     dashTimer = 0f
@@ -3106,7 +3187,7 @@ class GameEngine(
     gainXp(xp)
     val r = riftRun ?: return
     val mf = magicFind()
-    val ilvl = r.plan.itemLevel
+    val stock = Rifts.materialScale(r.plan.tier)
     if (e.riftGuardian) {
       r.guardianSlain = true
       dismissVaneSummons()
@@ -3119,32 +3200,45 @@ class GameEngine(
       return
     }
     r.points += e.riftPoints
-    val itemLvl = (ilvl - 1 + random.nextInt(3)).coerceIn(Rifts.itemLevel(1), r.plan.itemCeiling)
     val qty = Rifts.masteryQuantity(hero)
     when (e.rank) {
       MonsterRank.RARE -> {
-        repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { riftOrb(r, e.pos + Vec2(-0.5f + it, -0.5f), champion = true) }
-        if (OrbCrafting.trophyExalt(loot, boss = false)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
-        dropUnmaking(OrbCrafting.UNMAKING_RARE, e.pos + Vec2(0f, -0.9f))
-        dropItem(loot.rollBase(itemLvl + 1), e.pos + Vec2(-0.7f, 0.5f))
-        dropItem(loot.roll(itemLevel = itemLvl + 1, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
-        if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < RIFT_BASE_NAMED_CHANCE) dropRiftBase(e.pos + Vec2(0f, 1.0f))
+        repeat(riftMaterials(r, OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1))) { riftOrb(r, e.pos + Vec2(-0.5f + it, -0.5f), champion = true) }
+        if (OrbCrafting.trophyExalt(loot, boss = false) && riftMaterials(r, 1) > 0) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
+        dropUnmaking(OrbCrafting.UNMAKING_RARE * stock, e.pos + Vec2(0f, -0.9f))
+        dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.7f, 0.5f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
+        if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < RIFT_BASE_NAMED_CHANCE) dropRiftBase(e, e.pos + Vec2(0f, 1.0f))
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.MAGIC -> {
-        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) riftOrb(r, e.pos + Vec2(0.5f, -0.3f), champion = true)
-        dropUnmaking(OrbCrafting.UNMAKING_MAGIC, e.pos + Vec2(0f, -0.9f))
-        if (random.nextFloat() < MAGIC_BASE_CHANCE * qty) dropItem(loot.rollBase(itemLvl), e.pos + Vec2(-0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock) riftOrb(r, e.pos + Vec2(0.5f, -0.3f), champion = true)
+        dropUnmaking(OrbCrafting.UNMAKING_MAGIC * stock, e.pos + Vec2(0f, -0.9f))
+        if (random.nextFloat() < MAGIC_BASE_CHANCE * qty) dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.5f, -0.3f))
       }
       MonsterRank.NORMAL -> {
         if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * RIFT_DROP_BONUS * qty) {
-          dropItem(loot.roll(itemLevel = itemLvl, magicFind = mf), e.pos)
+          dropItem(loot.roll(itemLevel = dropLevel(e), magicFind = mf), e.pos)
         }
-        if (random.nextFloat() < RIFT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE) riftOrb(r, e.pos + Vec2(0.3f, -0.4f))
+        if (random.nextFloat() < RIFT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock) riftOrb(r, e.pos + Vec2(0.3f, -0.4f))
       }
     }
     if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
-    if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(masteryScaled(1 + e.level / 6 + random.nextInt(3), qty), e.pos + Vec2(-0.4f, 0.3f))
+    if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropRiftShards(r, masteryScaled(1 + e.level / 6 + random.nextInt(3), qty), e.pos + Vec2(-0.4f, 0.3f))
+  }
+
+  /** Session 50: [n] orbs or shards after the early tiers' cut ([Rifts.materialScale]), the odd fraction rolled for; never fewer than [atLeast]. */
+  private fun riftMaterials(r: RiftRun, n: Int, atLeast: Int = 0): Int {
+    val scale = Rifts.materialScale(r.plan.tier)
+    if (scale >= 1f) return n
+    val want = n * scale
+    val whole = want.toInt()
+    return (whole + (if (materialRandom.nextFloat() < want - whole) 1 else 0)).coerceAtLeast(atLeast)
+  }
+
+  private fun dropRiftShards(r: RiftRun, n: Int, at: Vec2) {
+    val left = riftMaterials(r, n)
+    if (left > 0) dropShards(left, at)
   }
 
   /** [n] scaled by the Rift Mastery quantity [qty] (Session 15), rounded, never below [n]. */
@@ -3164,41 +3258,41 @@ class GameEngine(
   }
 
   /**
-   * The Guardian's hoard: a Rare+ and a Magic+ at the Rift's item level (iLvl 20 at Tier 1, +1 per tier), boosted
+   * The Guardian's hoard: a Rare+ and a Magic+ on the boss curve under the Rift's item level, boosted
    * odds at a Relic and at a parody Relic, boosted endgame orbs (Moonstone, Chaos, Exalt), gold and shards.
    * Empowered Rifts raise every one of those odds.
    */
   private fun dropGuardianLoot(e: Enemy, r: RiftRun, mf: Int) {
-    val ilvl = r.plan.itemLevel
+    val stock = Rifts.materialScale(r.plan.tier)
     val emp = r.plan.empowered
     val at = e.pos
     val qty = Rifts.masteryQuantity(hero)
-    dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(-0.8f, 0.2f))
-    dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0.8f, 0.3f))
-    if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
+    dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(-0.8f, 0.2f))
+    dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0.8f, 0.3f))
+    if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
     if (random.nextFloat() < guardianParodyChance(r.plan)) {
-      dropItem(loot.parodyRelic(ParodyRelic.entries[random.nextInt(ParodyRelic.entries.size)], ilvl), at + Vec2(-1.2f, -0.6f))
+      dropItem(loot.parodyRelic(ParodyRelic.entries[random.nextInt(ParodyRelic.entries.size)], dropLevel(e)), at + Vec2(-1.2f, -0.6f))
     }
-    if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(ilvl), at + Vec2(1.2f, -0.6f))
+    if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e)), at + Vec2(1.2f, -0.6f))
     // Session 15 Rift Mastery Bonus: its share of an extra Magic+ item (a full one past +100%), more orbs and shards.
-    if (random.nextFloat() < qty - 1f) dropItem(loot.roll(itemLevel = ilvl, minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0f, 1.9f))
+    if (random.nextFloat() < qty - 1f) dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0f, 1.9f))
     val orbs = masteryScaled((2 + r.plan.tier / 3).coerceAtMost(6) + (if (emp) 1 else 0), qty)
-    repeat(orbs) { dropOrb(OrbCrafting.boostedOrb(loot), at + Vec2(-1.5f + it * 0.6f, 1.4f)) }
-    // Session 20: guaranteed Oak-Galls of Regal (1–2, Empowered 2–3, +1 per 10 tiers).
-    repeat(OrbCrafting.guardianRegals(loot, r.plan.tier, emp)) { dropOrb(CraftOrb.REGAL, at + Vec2(-1.2f + it * 0.6f, 2.2f)) }
-    if (random.nextFloat() < GUARDIAN_MOONSTONE + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.MOONSTONE, at + Vec2(1.5f, 1.0f))
-    if (random.nextFloat() < GUARDIAN_CHAOS + (if (emp) EMPOWER_ORB_BONUS else 0f)) dropOrb(CraftOrb.CHAOS, at + Vec2(1.8f, 0.2f))
-    if (random.nextFloat() < GUARDIAN_EXALT + (if (emp) EMPOWER_ORB_BONUS / 2f else 0f)) dropOrb(CraftOrb.EXALT, at + Vec2(-1.8f, 0.2f))
-    dropUnmaking(OrbCrafting.UNMAKING_GUARDIAN + (if (emp) EMPOWER_ORB_BONUS else 0f), at + Vec2(-1.5f, 1.0f))
+    repeat(riftMaterials(r, orbs)) { dropOrb(OrbCrafting.boostedOrb(loot), at + Vec2(-1.5f + it * 0.6f, 1.4f)) }
+    // Session 20: guaranteed Oak-Galls of Regal (1–2, Empowered 2–3, +1 per 10 tiers). Session 50: an early tier's cut never takes the guaranteed ones.
+    repeat(riftMaterials(r, OrbCrafting.guardianRegals(loot, r.plan.tier, emp), atLeast = if (emp) 2 else 1)) { dropOrb(CraftOrb.REGAL, at + Vec2(-1.2f + it * 0.6f, 2.2f)) }
+    if (random.nextFloat() < (GUARDIAN_MOONSTONE + (if (emp) EMPOWER_ORB_BONUS else 0f)) * stock) dropOrb(CraftOrb.MOONSTONE, at + Vec2(1.5f, 1.0f))
+    if (random.nextFloat() < (GUARDIAN_CHAOS + (if (emp) EMPOWER_ORB_BONUS else 0f)) * stock) dropOrb(CraftOrb.CHAOS, at + Vec2(1.8f, 0.2f))
+    if (random.nextFloat() < (GUARDIAN_EXALT + (if (emp) EMPOWER_ORB_BONUS / 2f else 0f)) * stock) dropOrb(CraftOrb.EXALT, at + Vec2(-1.8f, 0.2f))
+    dropUnmaking((OrbCrafting.UNMAKING_GUARDIAN + (if (emp) EMPOWER_ORB_BONUS else 0f)) * stock, at + Vec2(-1.5f, 1.0f))
     dropGold(e.level * 14 + random.nextInt(e.level * 8), at + Vec2(0f, 1.0f))
-    dropShards(masteryScaled(6 + r.plan.tier * 2 + random.nextInt(6), qty), at + Vec2(0.5f, -0.4f))
+    dropRiftShards(r, masteryScaled(6 + r.plan.tier * 2 + random.nextInt(6), qty), at + Vec2(0.5f, -0.4f))
     // Session 39: from Tier 5, a chance at one of the three Rift Bases (rolled on its own stream, after everything else).
-    if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < riftBaseChance(r.plan)) dropRiftBase(at + Vec2(1.9f, 1.7f))
+    if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < riftBaseChance(r.plan)) dropRiftBase(e, at + Vec2(1.9f, 1.7f))
   }
 
   /** Session 39: a Rift Base on the ground, announced like a Wanderer's trophy. */
-  private fun dropRiftBase(at: Vec2) {
-    val item = loot.rollRiftBase()
+  private fun dropRiftBase(e: Enemy, at: Vec2) {
+    val item = loot.rollRiftBase(itemLevel = dropLevel(e))
     dropItem(item, at)
     float("RIFT BASE!", at + Vec2(0f, -1.7f), FloatKind.INFO, 2f)
     events += GameEvent.Starlight("✦ Rift Base! ${item.baseName}", rift = true)
@@ -3447,6 +3541,19 @@ class GameEngine(
     return if (source != null && !source.rift && huntRegionOf(source.type.zone) == hunt.region) hunt.damageTakenMultiplier else 1f
   }
 
+  /** Session 50: which item-level curve [e]'s spoils roll on. */
+  private fun dropTier(e: Enemy): DropTier = when {
+    e.riftGuardian || e.type.isBoss || e.type == EnemyType.KRAG -> DropTier.BOSS
+    e.isChampion || e.isWanderer -> DropTier.ELITE
+    else -> DropTier.NORMAL
+  }
+
+  /** Session 50: a fresh item level for one of [e]'s drops: under the open Rift's ceiling, or its zone's. */
+  private fun dropLevel(e: Enemy): Int {
+    val r = riftRun
+    return if (e.rift && r != null) dropTier(e).roll(r.plan.itemLevel, levelRandom) else lootLevel(e.type, levelRandom, dropTier(e), e.levelBonus)
+  }
+
   private fun huntItemLevel(e: Enemy): Int {
     val hunt = hero.story.hunt ?: return 0
     return if (!e.rift && huntRegionOf(e.type.zone) == hunt.region) hunt.lootItemLevel else 0
@@ -3581,15 +3688,15 @@ class GameEngine(
   /**
    * Enemy damage to the hero: Level-Gap scaling by the attacker's [level], dodge while dashing, block,
    * armour, then (Session 6) Sanctuary Ward retaliation, Stuffing Roar's Thorns, the Patchwork shield.
-   * Every blow that connects stokes the Teddy Guardian's Rage.
+   * Every blow that connects stokes the Teddy Guardian's Rage. False if it was dodged (Session 50); a blocked blow still counts as landing.
    */
-  fun hurtHero(rawHit: Float, source: Enemy?, level: Int = source?.level ?: 0, pierce: Boolean = false) {
-    if (heroDead) return
+  fun hurtHero(rawHit: Float, source: Enemy?, level: Int = source?.level ?: 0, pierce: Boolean = false): Boolean {
+    if (heroDead) return false
     val raw = rawHit * CombatEngine.gapDamageTaken(level, hero.level) * blightOf(source)
     // Session 42: a trap's strike ([pierce]) lands through a movement skill's invulnerability.
     if (invulnTimer > 0f && !pierce) {
       float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
-      return
+      return false
     }
     // Session 14: Evasion (Shadow Hood) slips a creature's blow entirely (never a boss's or a floor hazard's, so the
     // telegraphed rings still demand a dodge); rolled only when the hero has any, so the random stream is unchanged.
@@ -3597,7 +3704,7 @@ class GameEngine(
     val evasion = evasionChance()
     if (evasion > 0 && source != null && !source.type.isBoss && random.nextInt(100) < evasion) {
       float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
-      return
+      return false
     }
     sinceCombat = 0f
     hurtFlash = SpriteAnimation.FLASH_TIME
@@ -3608,7 +3715,7 @@ class GameEngine(
         healHero(stats.maxHp * Keystone.BULWARK_HEAL)
         if (source != null && source.alive) damageEnemy(source, Hit(raw, false), lifeOnHit = false)
       }
-      return
+      return true
     }
     var dmg = CombatEngine.mitigate(raw, stats.armour)
     if (hero.has(Keystone.IRON_STUFFING)) dmg *= Keystone.IRON_DAMAGE_TAKEN
@@ -3630,7 +3737,7 @@ class GameEngine(
       dmg -= absorbed
       if (shield <= 0.01f) { shield = 0f; shieldTimer = 0f }
       float("(${absorbed.roundToInt().coerceAtLeast(1)})", pos + Vec2(0.3f, -0.9f), FloatKind.SHIELD)
-      if (dmg <= 0f) return
+      if (dmg <= 0f) return true
     }
     hp -= dmg
     sinceHurt = 0f
@@ -3639,6 +3746,7 @@ class GameEngine(
     }
     float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0f, -0.5f), FloatKind.HURT)
     if (hp <= 0f) heroFalls()
+    return true
   }
 
   /** The hero's HP has run out: the death and everything it clears (Session 41: pulled out of [hurtHero] for the Bleed). */
@@ -3663,6 +3771,7 @@ class GameEngine(
       stanchBleed()
       trapSlowTimer = 0f
       cloneSlowTimer = 0f
+      steady()
       clearEmbers()
       val lost = hero.gold / 10
       setHero(hero.copy(gold = hero.gold - lost))
@@ -3776,7 +3885,7 @@ class GameEngine(
    * Session 30's extra packs, for every common creature of the four wild regions ([CombatEngine.WILD_PACK_XP]).
    */
   fun killXp(e: Enemy): Int =
-    (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) 1f else packXp(e.type)) * (if (e.inCellar) CELLAR_XP else 1f)).roundToInt().coerceAtLeast(1)
+    (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) Rifts.xpScale(hero.level, riftRun?.plan?.monsterLevel ?: e.level) else packXp(e.type)) * (if (e.inCellar) CELLAR_XP else 1f)).roundToInt().coerceAtLeast(1)
 
   /** Magic find: the Swift Scavenger keystone, a Shrine of Fortune, a Rift's modifiers and (Session 35) the Wanderers' trophies. */
   internal fun magicFind(): Int =
@@ -3866,28 +3975,28 @@ class GameEngine(
     when {
       e.isWanderer -> dropWandererSpoils(e, mf)
       e.type.isBoss && e.type != EnemyType.GRIMFANG -> {
-        // The Abbot, the Foreman and the Inquisitor: loot at their own level, scaled gold and shards.
+        // The Abbot, the Foreman and the Inquisitor: loot under their region's ceiling, scaled gold and shards.
         val lvl = e.type.level
-        dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.RARE, magicFind = 20 + mf), e.pos + Vec2(-0.7f, 0.2f))
-        dropItem(loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, magicFind = 10 + mf), e.pos + Vec2(0.7f, 0.3f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RARE, magicFind = 20 + mf), e.pos + Vec2(-0.7f, 0.2f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = 10 + mf), e.pos + Vec2(0.7f, 0.3f))
         dropGold(lvl * 12 + random.nextInt(lvl * 8), e.pos + Vec2(0f, 0.9f))
         dropShards(lvl / 2 + random.nextInt(6), e.pos + Vec2(0.4f, -0.5f))
         repeat(OrbCrafting.scaledCount(loot, 3, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.4f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.2f, -0.4f))
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -0.9f))
-        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(e.type.level), e.pos + Vec2(-1.2f, -0.4f))
+        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(-1.2f, -0.4f))
         openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
         cue(SoundCue.BOSS_DOWN)
       }
       e.type.isBoss -> {
-        dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.RARE, magicFind = 10 + mf), e.pos + Vec2(-0.6f, 0.2f))
-        dropItem(loot.roll(itemLevel = BOSS_ITEM_LEVEL, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.6f, 0.3f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RARE, magicFind = 10 + mf), e.pos + Vec2(-0.6f, 0.2f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.6f, 0.3f))
         dropGold(60 + random.nextInt(50), e.pos + Vec2(0f, 0.8f))
         repeat(OrbCrafting.scaledCount(loot, 2, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, 1.3f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.1f, -0.4f))
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -0.9f))
-        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(BOSS_ITEM_LEVEL), e.pos + Vec2(-1.1f, -0.4f))
+        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(-1.1f, -0.4f))
         openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
         cue(SoundCue.BOSS_DOWN)
@@ -3897,7 +4006,7 @@ class GameEngine(
         // Session 39: gear and orbs come less often on the main roads and twice as often in the side cellars ([dropScale]).
         val scale = dropScale(e)
         if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * scale) {
-          dropItem(loot.roll(itemLevel = maxOf(lootLevel(e.type, random, hero.itemCeiling) + e.levelBonus, huntItemLevel(e)).coerceAtMost(hero.itemCeiling), magicFind = mf), e.pos)
+          dropItem(loot.roll(itemLevel = maxOf(dropLevel(e), huntItemLevel(e)), magicFind = mf), e.pos)
         }
         val deep = e.type.zone != Zone.BRIAR_HOLLOW
         if (random.nextFloat() < 0.5f) {
@@ -3909,7 +4018,7 @@ class GameEngine(
         }
         val orbChance = (if (deep) CRYPT_ORB_CHANCE else ORB_CHANCE) * OrbCrafting.ORB_DROP_SCALE * scale
         if (!e.isChampion && random.nextFloat() < orbChance) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.3f, -0.4f))
-        if (!e.isChampion && random.nextFloat() < SET_CHANCE * scale) dropItem(loot.rollSetItem(lootLevel(e.type, random, hero.itemCeiling) + e.levelBonus), e.pos + Vec2(-0.3f, -0.4f))
+        if (!e.isChampion && random.nextFloat() < SET_CHANCE * scale) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(-0.3f, -0.4f))
       }
     }
   }
@@ -3935,15 +4044,15 @@ class GameEngine(
         return
       }
       EnemyType.VESPERA -> {
-        // Session 49: her fall raises the item-level ceiling first, so her own spoils come at iLvl 30.
+        // Session 49: her fall raises the item-level ceiling first, so her own spoils can reach iLvl 30.
         val first = !hero.act2.vesperaSlain
         setHero(Rifts.openVesperaTiers(hero.copy(act2 = hero.act2.vesperaFell(), flask = hero.flask.refill(hero.maxFlask))))
         dismissMinions(EnemyType.CAVE_NEWT)
         hazards.forEach { it.timeLeft = 0f }
         val mf = magicFind() + 30
-        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.9f, 0.3f))
-        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(0.9f, 0.3f))
-        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0f, 1.2f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.9f, 0.3f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(0.9f, 0.3f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0f, 1.2f))
         dropGold(700 + random.nextInt(400), e.pos + Vec2(0f, 1.9f))
         dropShards(24 + random.nextInt(10), e.pos + Vec2(0.5f, -0.6f))
         repeat(4) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1.5f + it, 1.7f)) }
@@ -3957,8 +4066,8 @@ class GameEngine(
       EnemyType.KRAG -> {
         setHero(hero.copy(act2 = hero.act2.kragFell(), flask = hero.flask.refill(hero.maxFlask)))
         val mf = magicFind() + 20
-        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.8f, 0.3f))
-        dropItem(loot.roll(itemLevel = hero.itemCeiling, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.8f, 0.3f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.8f, 0.3f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.8f, 0.3f))
         dropGold(400 + random.nextInt(250), e.pos + Vec2(0f, 1f))
         dropShards(14 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
         repeat(3) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.5f)) }
@@ -3972,7 +4081,7 @@ class GameEngine(
     val mf = magicFind()
     dropChampionLoot(e, mf)
     if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * MAIN_PATH_DROP_SCALE) {
-      dropItem(loot.roll(itemLevel = lootLevel(e.type, random, hero.itemCeiling), magicFind = mf), e.pos)
+      dropItem(loot.roll(itemLevel = dropLevel(e), magicFind = mf), e.pos)
     }
     if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
     if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(1 + e.level / 6 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
@@ -4020,29 +4129,27 @@ class GameEngine(
   }
 
   /**
-   * Champion spoils: Magic pack members often drop an orb and sometimes a crafting base a level
-   * above the area; a Named Rare always drops 1–2 orbs, a crafting base two levels up and a Magic+
-   * item, and has the best odds at a Set piece.
+   * Champion spoils: Magic pack members often drop an orb and sometimes a crafting base; a Named Rare always drops 1–2 orbs, a
+   * crafting base and a Magic+ item (Session 50: all on the higher [DropTier.ELITE] curve), and has the best odds at a Set piece.
    */
   private fun dropChampionLoot(e: Enemy, mf: Int) {
     if (!e.isChampion) return
-    // Session 39: a cellar champion drops at its own (+2) level, with twice the odds.
-    val lvl = (lootLevel(e.type, random, hero.itemCeiling) + e.levelBonus).coerceAtMost(hero.itemCeiling)
+    // Session 39: a cellar champion drops under a ceiling 2 levels higher, with twice the odds.
     val more = if (e.inCellar) CELLAR_DROP_SCALE else 1f
     when (e.rank) {
       MonsterRank.MAGIC -> {
         if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * more) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.5f, -0.3f))
         dropUnmaking(OrbCrafting.UNMAKING_MAGIC, e.pos + Vec2(0f, -0.9f))
-        if (random.nextFloat() < MAGIC_BASE_CHANCE * more) dropItem(loot.rollBase(lvl + 1), e.pos + Vec2(-0.5f, -0.3f))
-        if (random.nextFloat() < MAGIC_SET_CHANCE * more) dropItem(loot.rollSetItem(lvl + 1), e.pos + Vec2(0f, -0.7f))
+        if (random.nextFloat() < MAGIC_BASE_CHANCE * more) dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_SET_CHANCE * more) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(0f, -0.7f))
       }
       MonsterRank.RARE -> {
         repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, -0.5f)) }
         if (OrbCrafting.trophyExalt(loot, boss = false)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
         dropUnmaking(OrbCrafting.UNMAKING_RARE, e.pos + Vec2(0f, -0.9f))
-        dropItem(loot.rollBase(lvl + 2), e.pos + Vec2(-0.7f, 0.5f))
-        dropItem(loot.roll(itemLevel = lvl + 2, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
-        if (random.nextFloat() < RARE_SET_CHANCE * more) dropItem(loot.rollSetItem(lvl + 2), e.pos + Vec2(0f, 0.9f))
+        dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.7f, 0.5f))
+        dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
+        if (random.nextFloat() < RARE_SET_CHANCE * more) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(0f, 0.9f))
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.NORMAL -> Unit
@@ -4560,6 +4667,14 @@ class GameEngine(
         effects += Fx(FxKind.CLEAVE, e.pos, e.facing, Enemy.LANCE_SWEEP_RADIUS, 0.35f)
         if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.LANCE_SWEEP_RADIUS, Enemy.LANCE_SWEEP_ARC, HERO_RADIUS)) hurtHero(slam(e, kind), e)
       }
+      AttackKind.GEODE_SLAM -> {
+        effects += Fx(FxKind.BOSS_SLAM, e.pos + Vec2.fromAngle(e.facing, Enemy.GEODE_SLAM_RADIUS * 0.5f), 0f, Enemy.GEODE_SLAM_RADIUS * 0.5f, 0.5f)
+        effects += Fx(FxKind.CLEAVE, e.pos, e.facing, Enemy.GEODE_SLAM_RADIUS, 0.35f)
+        // A dodged slam throws nobody; a blocked one still does.
+        if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.GEODE_SLAM_RADIUS, Enemy.GEODE_SLAM_ARC, HERO_RADIUS) && hurtHero(slam(e, kind), e) && !heroDead) {
+          knockBack((pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }, e.level)
+        }
+      }
       AttackKind.SPORE_NOVA -> {
         effects += Fx(FxKind.SHADOW_SLAM, e.pos, 0f, Enemy.SPORE_NOVA_RADIUS, 0.55f)
         if (e.pos.dist(pos) <= Enemy.SPORE_NOVA_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
@@ -4771,6 +4886,11 @@ class GameEngine(
     const val SHARD_SPREAD = 0.32f
     const val SHARD_SHARE = 0.3f
     const val KRAG_WARD_STUN = 2.5f
+    // ---- Session 50: Krag's Geode Slam: seconds between slams, how far and fast it throws, and the stun of hitting a wall ----
+    const val GEODE_SLAM_INTERVAL = 6.5f
+    const val KNOCK_DISTANCE = 3.8f
+    const val KNOCK_SPEED = 13f
+    const val WALL_STUN = 1.25f
     // ---- Session 49: Act II's finale ----
     /** After a failed run the gloom holds off this long (on top of its usual grace), time to walk back to Pip. */
     const val GLOOM_RETREAT = 25f
@@ -4928,8 +5048,6 @@ class GameEngine(
     const val CHAMPION_RESPAWN_MIN = 180f
     const val CHAMPION_RESPAWN_MAX = 210f
     const val BOSS_RESPAWN = 180f
-    const val ZONE_ITEM_LEVEL = 2
-    const val BOSS_ITEM_LEVEL = 6
     const val CRYPT_SHARD_CHANCE = 0.3f
     const val MAX_FLOATS = 40
     /** Least time (s) between two "CRIT!" or two "DODGE" callouts. */
@@ -5181,14 +5299,11 @@ class GameEngine(
       null -> null
     }
 
-    fun lootLevel(type: EnemyType, random: Random, ceiling: Int = MAX_LOOT_LEVEL): Int = when (type.zone) {
-      Zone.BRIAR_HOLLOW -> ZONE_ITEM_LEVEL + random.nextInt(3)
-      // Session 8: a Lv 24 Wing Warden can't roll past the game's iLvl 25 ceiling.
-      else -> (type.level - 1 + random.nextInt(4)).coerceAtMost(ceiling)
-    }
-
-    /** The highest item level anything drops until Matriarch Vespera falls ([HeroState.itemCeiling]: 30 after her). */
-    const val MAX_LOOT_LEVEL = LootGenerator.MAX_ITEM_LEVEL
+    /**
+     * Session 50: the item level of one drop from [type]: on [tier]'s curve under its zone's top level (+[bonus] in a side cellar). The hero's
+     * own ceiling ([HeroState.itemCeiling]) is applied on top by [LootGenerator].
+     */
+    fun lootLevel(type: EnemyType, random: Random, tier: DropTier = DropTier.NORMAL, bonus: Int = 0): Int = tier.roll(type.zone.levels.last + bonus, random)
 
     // ---- Session 39: drop rates ----
     /** Common creatures on the main roads (outside the side cellars and the Rifts) drop gear, orbs and Sets this much as often. */

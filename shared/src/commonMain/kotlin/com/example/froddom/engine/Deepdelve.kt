@@ -162,6 +162,8 @@ object Deepdelve {
     intArrayOf(35, 33, 47, 36),  // the sunken bridge ([BRIDGE])
     intArrayOf(47, 30, 58, 40),  // the far landing, before the Hollow Throne
   )
+  /** Session 50: the chambers and the passage among [MYCELIUM_ROOMS] (not the catwalks or the bridge): each has a rock face to its north. */
+  val MYCELIUM_CHAMBERS: List<IntArray> = listOf(0, 1, 2, 4, 6, 8, 10).map { MYCELIUM_ROOMS[it] }
   val MYCELIUM_ARRIVAL = Vec2(4.6f, 30f)
   val MYCELIUM_EXIT = Vec2(2.2f, 30f)
   val MYCELIUM_WAYSTONE = Vec2(5f, 26.9f)
@@ -233,6 +235,9 @@ object Deepdelve {
   /** Session 49: once a run, the first time Pip is driven below this share of his health, his lantern flares. */
   const val FLARE_AT = 0.5f
   const val FLARE_RADIUS = 5f
+  /** Session 50: walking on from a beaten ambush, Pip mends this share of his health over [MEND_SECONDS] of walking (the shortest leg takes ~7.7 s). */
+  const val MEND_SHARE = 0.12f
+  const val MEND_SECONDS = 6f
   const val FLARE_KNOCKBACK = 2.6f
   const val FLARE_STUN = 1.5f
   /** How long the hero can stand in the gloom before it smothers, then this share of an on-level hero's HP each second. */

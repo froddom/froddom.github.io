@@ -65,13 +65,13 @@ class SunkenAbbeyTest {
     assertTrue("wraiths shoot from range", EnemyType.CANDLE_WRAITH.ranged)
   }
 
-  @Test fun cryptLootRollsItemLevelsSixToThirteen() {
+  @Test fun cryptLootRollsItemLevelsUnderTheAbbotsThirteen() {
     val rnd = Random(5)
     crypt.filter { !it.isBoss }.forEach { t ->
       val levels = List(500) { GameEngine.lootLevel(t, rnd) }.toSet()
-      assertTrue("${t.name}: $levels", levels.all { it in 6..13 })
+      assertTrue("${t.name}: $levels", levels.all { it in 8..13 })
     }
-    briar.filter { !it.isBoss }.forEach { t -> assertTrue(List(200) { GameEngine.lootLevel(t, rnd) }.all { it in 2..4 }) }
+    briar.filter { !it.isBoss }.forEach { t -> assertTrue(List(200) { GameEngine.lootLevel(t, rnd) }.all { it in 1..6 }) }
   }
 
   @Test fun abbotDropsHighLevelLootAndShards() {
@@ -80,7 +80,7 @@ class SunkenAbbeyTest {
     // Two guaranteed drops (a Set piece may come on top).
     val items = g.drops.mapNotNull { it.item }.filter { it.rarity != Rarity.SET }
     assertEquals(2, items.size)
-    assertTrue(items.all { it.itemLevel == EnemyType.ABBOT_HOLLOWBONE.level })
+    assertTrue(items.all { it.itemLevel in EnemyType.ABBOT_HOLLOWBONE.level - 4..EnemyType.ABBOT_HOLLOWBONE.level })
     assertTrue(items.any { it.rarity >= Rarity.RARE })
     assertTrue(g.drops.any { it.shards > 0 })
   }

@@ -375,6 +375,14 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_prop_mine_cart", feet_y=0.9, limit=160, despill="wood"),
     Prop("sprite_prop_blight_geode", feet_y=0.88, limit=160, despill="violet"),
   ]),
+  # Session 50: the caverns' old mine workings, set into the north walls. feet_y = where each meets the floor; the rubble's ore crystals
+  # are violet on purpose.
+  "cavern_wall_props": (2, 2, 160, "foliage", [
+    Prop("sprite_prop_boarded_shaft", feet_y=0.95, limit=160),
+    Prop("sprite_prop_wall_brace", feet_y=0.96, limit=160),
+    Prop("sprite_prop_wall_alcove", feet_y=0.96, limit=160),
+    Prop("sprite_prop_pickaxe_rubble", feet_y=0.86, limit=160, despill="violet"),
+  ]),
   # Session 49: the chained oak-and-iron portcullis of every sealed cavern way. The page shows between its bars.
   "sealed_gate": (1, 1, 160, "foliage", [Prop("sprite_prop_sealed_gate", feet_y=0.96, limit=160)]),
   # Session 49: Act II's finale. The Glow-Queen is cut at 200 px. The totem's glow is violet on purpose; the salamander faces left on

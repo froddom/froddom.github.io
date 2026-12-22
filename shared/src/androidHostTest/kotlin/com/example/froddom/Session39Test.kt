@@ -501,7 +501,7 @@ class Session39Test {
       assertEquals(25, loot.rollBase(60).itemLevel)
     }
     assertTrue(loot.rollSetItem(99).itemLevel <= 25)
-    assertEquals(20, Rifts.itemLevel(1))
+    assertEquals(22, Rifts.itemLevel(1)) // Session 50 (was 20)
     assertTrue(Rifts.itemLevel(4) < 25)
     for (t in 5..60) assertEquals("Tier $t", 25, Rifts.itemLevel(t))
   }

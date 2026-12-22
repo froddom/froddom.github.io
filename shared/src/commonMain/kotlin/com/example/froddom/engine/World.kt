@@ -855,6 +855,18 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Where the brazier of torch spot [t] has its feet: on the floor, hard against the wall. */
   fun brazierFeet(t: Vec2): Vec2 = t + Vec2(0f, 0.5f)
 
+  /**
+   * Session 50: the rock the Sunken Mycelium's chambers are cut from: a band behind each one's north side, up out of the black water, for the
+   * mine workings to stand in (drawing only; it was never walkable). Its catwalks and bridge keep open water on both sides.
+   */
+  fun isMyceliumRock(ix: Int, iy: Int): Boolean {
+    val lx = ix - MYCELIUM_X.toInt()
+    return !isCryptFloor(ix, iy) && Deepdelve.MYCELIUM_CHAMBERS.any { r -> lx >= r[0] - 1 && lx <= r[2] && iy >= r[1] - 3 && iy < r[1] }
+  }
+
+  /** Session 50: the mine workings along the caverns' north walls (drawing only). */
+  val wallProps: List<WallProp> by lazy { CavernWalls.lay(this) }
+
   private fun cw(x: Float, y: Float) = Vec2(CAUSEWAY_X + x, y)
 
   /** Everywhere a hero is set down or walks up to: camps keep [CAMP_CLEARANCE] tiles off these. */

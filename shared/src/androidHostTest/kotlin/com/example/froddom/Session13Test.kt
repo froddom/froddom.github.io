@@ -337,7 +337,7 @@ class Session13Test {
     // Backward compatibility: an old save's finished Blighted Hunts count toward the tier.
     assertEquals(4, Rifts.maxTier(h.copy(story = h.story.copy(huntsCompleted = 3))))
     assertNotNull("empowering costs shards", Rifts.blocker(h.copy(forgeShards = 3), 1, true))
-    assertEquals(20, Rifts.itemLevel(1))
+    assertEquals("Session 50: Tiers 1-4 stop at 22", 22, Rifts.itemLevel(1))
     assertEquals("Session 39: item levels stop at 25", 25, Rifts.itemLevel(10))
   }
 
@@ -404,7 +404,7 @@ class Session13Test {
     assertEquals(2, g.hero.rift.highestTier)
     val loot = g.drops.drop(before)
     val items = loot.mapNotNull { it.item }
-    assertTrue("a Rare+ at the Rift's item level", items.any { it.rarity >= Rarity.RARE && it.itemLevel >= 20 })
+    assertTrue("a Rare+ under the Rift's ceiling", items.any { it.rarity >= Rarity.RARE && it.itemLevel in 17..22 })
     assertTrue("orbs", loot.count { it.orb != null } >= 2)
     val portal = g.world.npcs.single { it.kind == NpcKind.RIFT_EXIT && it.id == 1 }
     assertEquals(Zone.SHATTERED_RIFT, g.world.zoneAt(portal.pos))
