@@ -186,6 +186,8 @@ enum class AttackKind {
   HALBERD_THRUST,
   /** Session 49: Matriarch Vespera: a wide lance sweep, a spore nova and its outer ring, a fan of crystal, and a chain of lunges. */
   VENOM_LANCE, SPORE_NOVA, SHARD_BARRAGE, SERPENT_LUNGE,
+  /** Session 50: Krag's Geode Slam: a wide frontal arc that throws the hero back. */
+  GEODE_SLAM,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -412,6 +414,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.SPEAR_DASH -> Telegraph.Line(pos, pos + (pendingTarget - pos).normalized() * SPEAR_DASH_LENGTH, 0.9f, p)
       AttackKind.HALBERD_THRUST -> Telegraph.Line(pos, pos + Vec2.fromAngle(facing, THRUST_LENGTH), THRUST_WIDTH, p)
       AttackKind.VENOM_LANCE -> Telegraph.Arc(pos, facing, LANCE_SWEEP_RADIUS, LANCE_SWEEP_ARC, p)
+      AttackKind.GEODE_SLAM -> Telegraph.Arc(pos, facing, GEODE_SLAM_RADIUS, GEODE_SLAM_ARC, p)
       AttackKind.SPORE_NOVA -> Telegraph.Circle(pos, SPORE_NOVA_RADIUS, p)
       AttackKind.SHARD_BARRAGE -> Telegraph.Arc(pos, facing, BARRAGE_SHOWN, BARRAGE_ARC, p)
       AttackKind.SERPENT_LUNGE -> Telegraph.Line(pos, pendingTarget, 1.6f, p)
@@ -441,7 +444,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.CHARGE -> return CHARGE_WINDUP
       AttackKind.SPEAR_DASH -> return SPEAR_DASH_WINDUP
       // Session 49: Vespera's telegraphs keep their length however angry she is.
-      AttackKind.VENOM_LANCE -> return 1.1f
+      AttackKind.VENOM_LANCE, AttackKind.GEODE_SLAM -> return 1.1f
       AttackKind.SPORE_NOVA -> return 1.2f
       AttackKind.SHARD_BARRAGE -> return 0.9f
       AttackKind.SERPENT_LUNGE -> return 0.6f
@@ -484,6 +487,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     const val LANCE_SWEEP_RADIUS = 5f
     const val LANCE_SWEEP_ARC = 2.5f
     const val SPORE_NOVA_RADIUS = 3.4f
+    /** Session 50: Krag's Geode Slam (radians across). */
+    const val GEODE_SLAM_RADIUS = 4.2f
+    const val GEODE_SLAM_ARC = 2.1f
     const val BARRAGE_SHOWN = 6f
     const val BARRAGE_ARC = 1.75f
     const val SERPENT_LUNGE_LENGTH = 8f

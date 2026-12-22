@@ -3,7 +3,7 @@
 Top-down Diablo II / Path of Exile-style ARPG in the medieval woodland realm of **Froddom**. Four classes (Ginger Cat Paladin, Mole Warlock,
 Teddy Bear Guardian, Weasel Skirmisher), six save slots, the Oakhaven Watch hub, the campaign **"Act I: The Oakhaven March"** (Quests I–IV:
 Briar Hollow → Abbey Causeway → Sunken Abbey → Coppermill Foundry → King's Highroad, bosses Grimfang / Abbot Hollowbone / Foreman Ironwhisker /
-High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49; Quests V–VIII, final boss Matriarch Vespera) below Vane's Court. One Kotlin
+High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49, 50; Quests V–VIII, final boss Matriarch Vespera) below Vane's Court. One Kotlin
 Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-JS fallback). Package / applicationId: `com.example.froddom`.
 
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
@@ -30,7 +30,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   `settings.gradle.kts`. **Kotlin 2.3.20 Wasm bug**: recompiling the wasmJs klib over its old output crashes, so `shared/build.gradle.kts`
   deletes it first and `gradle.properties` turns Wasm / JS-klib incremental compilation off (drop both on Kotlin 2.4+).
 - Version: `froddom.version` in `gradle.properties` (**bump it each session**) is the APK's `versionName` (`versionCode` = the part after the
-  dot) and, with `git rev-parse --short HEAD`, the generated `BuildInfo.LABEL` shown top-left on the title screen (`v0.48 · <hash>`).
+  dot) and, with `git rev-parse --short HEAD`, the generated `BuildInfo.LABEL` shown top-left on the title screen (`v0.50 · <hash>`).
   **Commit the source before `publishWebToDocs`, then commit `docs/` separately**, so the web label names the source commit (uncommitted
   changes outside `docs/` add `+dirty`; an untracked `raw_sprites/*.png` does too: add it to `.git/info/exclude` only while publishing).
 - Signed release APK: `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk` (R8 + resource shrinking, ~4 MB).
@@ -256,3 +256,19 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - **Art**: `drawCaveFloor` / `drawCaveWall` / `drawCanal` (rounded stones, no line work), `AirMood.GLOW_DUST`, `drawSealedGate` (sealed doors and lair
   gates), wards as mote streams (`drawLightStream`). Hold props: `HOLD_PROPS` / `SMITH_PROPS` / `TRADER_PROPS`.
 - **TESTING43**: Lv 29 (older ones promoted on load), 28 passives, iLvl 28 Rares, every waystone; Quests V–VIII unstarted. Version 0.49.
+
+## Session 50: item levels on a curve, leaner early Rifts, mine workings in the walls, Krag's Geode Slam (`Session50Test`)
+- **Item levels** (`domain/ItemLevelCurve.kt` `DropTier`): a zone's top level (`zone.levels.last`; +2 in a side cellar) or a Rift Tier's iLvl is a true
+  **ceiling**, and every drop rolls 0–5 below it. NORMAL (creatures, crates) 5 % at the ceiling / 25 % 1–2 below / 70 % 3–5 below; ELITE (champions,
+  Wanderers, chests, event caches) about 1.3 higher; BOSS (bosses, Krag, Rift Guardians) 20 % at the ceiling. `GameEngine.dropLevel(e)` rolls it once per item on
+  its own `levelRandom`; `HeroState.itemCeiling` still caps all. Quest rewards, the shop and Blighted Hunt minimums are fixed as before.
+- **Rifts**: Tiers 1–4 stop at iLvl 22 (`Rifts.EARLY_ITEM_LEVEL`) and pay `EARLY_MATERIALS` 0.65 of the shards and orbs (`riftMaterials`, own stream;
+  the Guardian's guaranteed Regals stay). A hero ≥ 3 levels above the creatures gets 40 % of the XP (`Rifts.xpScale`, Rifts only). The Rift Stone
+  lists sealed tiers with a `Glyph.LOCK` (`lockedTiers`, `lockReason`) under a banner (`unlockHint`). Rift Bases roll on the curve too.
+- **Pip** mends `Deepdelve.MEND_SHARE` 12 % of his health over 6 s of walking after each beaten ambush (`Escort.mend`), never past full.
+- **Mine workings** (`engine/CavernWalls.kt`, `World.wallProps`): boarded shafts, braces, lantern alcoves and rubble in the north walls of all five
+  caverns, from `raw_sprites/cavern_wall_props.png`. Hashed, no random stream, no collision; clear of braziers, fixtures, spikes and each other. The
+  Mycelium's chambers got a rock face to stand them in (`World.isMyceliumRock`, drawing only). The hook lists nearby `wallProps`.
+- **Geode Slam** (`AttackKind.GEODE_SLAM`, every 6.5 s): a 1.1 s arc telegraph (4.2 tiles, 2.1 rad), 0.55 of reference HP, and `knockBack` 3.8 tiles.
+  Rock, a pillar or a standing Blight-Geode in the way: `wallSlam`, +0.20 and `heroStunTimer` 1.25 s. `GameEngine.helpless` (flying or stunned) blocks
+  moving, skills, flask and `interact`; a dodged slam throws nobody (`hurtHero` returns false), a blocked one still does. Version 0.50.

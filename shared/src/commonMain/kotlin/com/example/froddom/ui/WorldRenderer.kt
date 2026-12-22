@@ -66,6 +66,8 @@ import com.example.froddom.engine.ScreenShake
 import com.example.froddom.engine.Telegraph
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
+import com.example.froddom.engine.WallProp
+import com.example.froddom.engine.WallPropKind
 import com.example.froddom.engine.Zone
 import com.example.froddom.engine.treeHeight
 import com.example.froddom.ui.theme.MedievalFont
@@ -322,6 +324,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   g.world.grid.forNear(cam.center.x, cam.center.y, cam.width / u / 2f + 4f, cam.height / u / 2f + 4f) { o ->
     if (cam.visible(o.pos, 4f)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos, (o.kind == ObstacleKind.HEDGE || o.kind == ObstacleKind.THORNS) && g.world.blighted(o)) }
   }
+  // Session 50: the old mine workings set into the caverns' walls.
+  if (g.zone.isDeep) for (w in g.world.wallProps) if (w.zone == g.zone && cam.visible(w.pos, 3f)) bodies += w.pos.y to { drawWallProp(w, cam.s(w.pos), u) }
   // Session 33: the hedgerows along the King's Highroad and round Vane's Court.
   if (g.zone == Zone.KINGS_HIGHROAD || g.zone == Zone.INQUISITORS_COURT) {
     for (p in g.world.hedgerows.pieces) if (cam.visible(p.feet, 2.5f) && !hidesCourtPlaza(p)) bodies += p.sort to { drawHedge(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
@@ -1315,7 +1319,7 @@ internal fun heroMotion(g: GameEngine): SpriteMotion {
     sinceAction = if (spinning || leaping || (g.dashTimer > 0f && !fourFrame)) 0.06f else g.sinceAction, hitFlash = g.hurtFlash,
     runFrames = fourFrame, dashing = g.dashTimer > 0f && !leaping,
     hurt = fourFrame && !spinning && !leaping && (
-      g.hurtFlash > 0f || g.sinceSmoke < SMOKE_POSE_HOLD || (g.sinceHurt < HURT_POSE_HOLD && g.sinceAction > SpriteAnimation.ACTION_HOLD)
+      g.helpless || g.hurtFlash > 0f || g.sinceSmoke < SMOKE_POSE_HOLD || (g.sinceHurt < HURT_POSE_HOLD && g.sinceAction > SpriteAnimation.ACTION_HOLD)
     ),
   )
 }
@@ -1388,6 +1392,11 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
       val a = g.time * 2f + i * 1.57f
       drawLine(Color(0xFFCFF4FF), c + Offset(cos(a) * r * 1.3f, -r + sin(a) * r * 1.3f), c + Offset(cos(a) * r * 1.7f, -r + sin(a) * r * 1.7f), u * 0.04f)
     }
+  }
+  if (g.heroStunTimer > 0f) for (i in 0 until 5) {
+    // Session 50: stunned: motes of light reeling round the hero's head.
+    val a = g.time * 5f + i * 1.257f
+    drawGlow(c + Offset(cos(a) * u * 0.5f, -u * 1.55f + sin(a) * u * 0.17f), u * 0.2f, Palette.Gold, 0.85f)
   }
   // Facing pointer, so aim is readable.
   val tip = c + Offset(cos(g.facing), sin(g.facing)) * (u * 0.85f)
@@ -1808,7 +1817,7 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
   }
   if (zone.isDeep) {
     if (world.isCryptFloor(ix, iy) && !world.isSolidTile(ix, iy)) drawCaveFloor(world, zone, ix, iy, h, tl, sz, u, pal)
-    else if (zone == Zone.SUNKEN_MYCELIUM) drawCanal(world, ix, iy, h, tl, sz, u)
+    else if (zone == Zone.SUNKEN_MYCELIUM && !world.isMyceliumRock(ix, iy)) drawCanal(world, ix, iy, h, tl, sz, u)
     else drawCaveWall(world, ix, iy, h, tl, sz, u, pal)
     return
   }
@@ -2818,7 +2827,23 @@ private fun DrawScope.drawCaveLight(g: GameEngine, cam: Camera, above: Boolean) 
     }
     if (col != null && cam.visible(o.pos, 3f)) drawGlow(cam.s(o.pos) + Offset(0f, -u * 0.4f), u * 2.4f, col, k * (0.9f + 0.15f * sin(g.time * 1.7f + o.pos.x)))
   }
+  // Session 50: the lanterns burning in the wall alcoves.
+  for (w in g.world.wallProps) if (w.kind == WallPropKind.WALL_ALCOVE && w.zone == g.zone && cam.visible(w.pos, 4f)) {
+    drawGlow(cam.s(w.pos) + Offset(0f, -u * (if (above) 0.75f else 0.1f)), u * (if (above) 1.3f else 2.4f), LanternAmber, k * 1.1f + flick * sin(w.pos.x * 1.7f))
+  }
   g.escort?.let { e -> if (g.zone == Zone.FUNGAL_WILDS) drawGlow(cam.s(e.pos), u * Deepdelve.LANTERN_RADIUS, LanternAmber, k + flick) }
+}
+
+/** Session 50: a mine working in the cavern wall, its foot on the floor line. */
+private fun DrawScope.drawWallProp(w: WallProp, c: Offset, u: Float) {
+  val id = when (w.kind) {
+    WallPropKind.BOARDED_SHAFT -> SpriteId.BOARDED_SHAFT
+    WallPropKind.WALL_BRACE -> SpriteId.WALL_BRACE
+    WallPropKind.WALL_ALCOVE -> SpriteId.WALL_ALCOVE
+    WallPropKind.PICKAXE_RUBBLE -> SpriteId.PICKAXE_RUBBLE
+  }
+  drawGlowOval(c, u * w.kind.width * 0.52f, u * 0.26f, Color.Black, 0.5f)
+  drawSprite(id, SpriteFrame(SpritePose.IDLE, facingRight = !w.mirror), c, u)
 }
 
 /** The Fungal Wilds' smothering gloom during Quest V: dark everywhere but the ring of Pip's lantern (darker still past it). */

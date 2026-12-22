@@ -171,6 +171,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   VOID_TENDRIL("sprite_prop_void_tendril", 2.4f, single = true),
   SLUICE_VALVE("sprite_prop_sluice_valve", 1.7f, single = true),
   CRYSTAL_SALAMANDER("sprite_enemy_crystal_salamander", 1.8f, single = true),
+  // Session 50: the mine workings in the caverns' north walls (raw_sprites/cavern_wall_props.png; heights: WallPropKind).
+  BOARDED_SHAFT("sprite_prop_boarded_shaft", 2.3f, single = true),
+  WALL_BRACE("sprite_prop_wall_brace", 2.35f, single = true),
+  WALL_ALCOVE("sprite_prop_wall_alcove", 1.9f, single = true),
+  PICKAXE_RUBBLE("sprite_prop_pickaxe_rubble", 1.02f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {

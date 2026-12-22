@@ -9,7 +9,7 @@ import kotlin.random.Random
  * biome (which region's creatures and boss), 2–3 rolled [RiftModifier]s, and an optional Empower (+1 modifier
  * for [Rifts.EMPOWER_COST] Forge Shards, with better Relic and orb drops). Slaying creatures fills a progress bar;
  * at 100% an empowered Rift Guardian (one of the four bosses, scaled to the tier) appears beside the hero, and
- * felling it drops iLvl 20–30+ loot, unlocks the next tier and opens a portal home.
+ * felling it drops loot up to the tier's item level, unlocks the next tier and opens a portal home.
  *
  * They replace the flat Blighted Hunt loop: a hunt already running in an old save (`hunt=`) can still be
  * finished and handed in, every hunt completed counts toward the highest Rift Tier unlocked ([Rifts.maxTier]),
@@ -55,7 +55,7 @@ data class RiftPlan(
   fun has(m: RiftModifier): Boolean = m in modifiers
   /** Creature level: Tier 1 opens at Lv 20, +1 per tier. */
   val monsterLevel: Int get() = Rifts.monsterLevel(tier)
-  /** The Rift Guardian's (and Rift loot's) item level. */
+  /** The highest item level this Rift's loot can have (Session 50: a true ceiling; every drop rolls under it, [DropTier]). */
   val itemLevel: Int get() = Rifts.itemLevel(tier, itemCeiling)
 }
 
@@ -175,13 +175,43 @@ object Rifts {
   fun masteryQuantity(h: HeroState): Float = 1f + masteryBonusPct(h) / 100f
 
   fun monsterLevel(tier: Int): Int = (19 + tier).coerceAtMost(MAX_MONSTER_LEVEL)
-  /** Session 39: iLvl 20 at Tier 1, then 21 / 22 / 23, and the iLvl 25 ceiling from Tier [LootGenerator.RIFT_BASE_TIER] on. */
+  /**
+   * The ceiling of a tier's loot. Session 50: iLvl [EARLY_ITEM_LEVEL] for Tiers 1–[GATE_TIER] (iLvl 23–30 wait in Act 2 and past the gate), then
+   * the hero's own ceiling: 25, or with Vespera slain 27, 28, 29 and 30 for Tiers 5–8.
+   */
   fun itemLevel(tier: Int, ceiling: Int = MAX_ITEM_LEVEL): Int = when {
-    tier <= GATE_TIER -> 20 + (tier.coerceAtLeast(1) - 1) * 5 / 4
-    // Session 49: with Vespera slain Tiers 5–8 drop iLvl 27, 28, 29 and 30.
+    tier <= GATE_TIER -> EARLY_ITEM_LEVEL.coerceAtMost(ceiling)
     else -> (VESPERA_BASE_LEVEL + tier).coerceAtMost(ceiling)
   }
   private const val VESPERA_BASE_LEVEL = 22
+  const val EARLY_ITEM_LEVEL = 22
+
+  /** Session 50: Tiers 1–[GATE_TIER] pay this share of the Forge Shards and orbs, so a run of early Rifts doesn't overgear a hero for Act 2. */
+  const val EARLY_MATERIALS = 0.65f
+  fun materialScale(tier: Int): Float = if (tier <= GATE_TIER) EARLY_MATERIALS else 1f
+
+  /** Session 50: a hero this many levels above a Rift's creatures gets only [OVERLEVEL_XP] of their XP. */
+  const val OVERLEVEL_GAP = 3
+  const val OVERLEVEL_XP = 0.4f
+  fun xpScale(heroLevel: Int, monsterLevel: Int): Float = if (heroLevel - monsterLevel >= OVERLEVEL_GAP) OVERLEVEL_XP else 1f
+
+  /** Session 50: the sealed tiers the Rift Stone lists under the open ones: all of them up to [VESPERA_TIER] before the gate opens, then the next. */
+  fun lockedTiers(h: HeroState): IntRange = (maxTier(h) + 1).let { if (pastGate(h)) it..it else it..VESPERA_TIER }
+
+  /** What opens the sealed [tier], in a few words. */
+  fun lockReason(h: HeroState, tier: Int): String =
+    if (tier > GATE_TIER && !pastGate(h)) "Slay Matriarch Vespera" else "Close Tier ${tier - 1}"
+
+  /** Session 50: the Rift Stone's banner: what the hero has to do for higher tiers and better loot. */
+  fun unlockHint(h: HeroState): String {
+    val top = LootGenerator.VESPERA_ITEM_LEVEL
+    val vespera = "Defeat Matriarch Vespera at the end of ${Act2State.ACT_NUMERAL} to"
+    return when {
+      h.act2.vesperaSlain -> "${Act2State.ACT_NUMERAL} complete: iLvl $top gear unlocked. Close Tier ${maxTier(h)} to open Tier ${maxTier(h) + 1}"
+      pastGate(h) -> "$vespera unlock iLvl $top gear"
+      else -> "$vespera unlock Rift Tiers ${GATE_TIER + 1}–$VESPERA_TIER & iLvl $top gear"
+    }
+  }
 
   /** A fresh Rift at [tier]: random biome and 2–3 distinct modifiers. */
   fun roll(tier: Int, random: Random): RiftPlan {

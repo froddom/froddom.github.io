@@ -206,7 +206,7 @@ class NewRegionsTest {
     assertFalse(g.world.isSealed(Lair.FOREMANS_WORKS))
     assertTrue(g.hero.foundryQuest.bossSlain)
     val items = g.drops.mapNotNull { it.item }
-    assertTrue(items.count { it.itemLevel == EnemyType.FOREMAN_IRONWHISKER.level } >= 2)
+    assertTrue(items.count { it.itemLevel in EnemyType.FOREMAN_IRONWHISKER.level - 4..EnemyType.FOREMAN_IRONWHISKER.level } >= 2)
     assertTrue(items.any { it.rarity >= Rarity.RARE })
     assertTrue(g.drops.any { it.shards > 0 } && g.drops.count { it.orb != null } >= 3)
 
@@ -273,10 +273,10 @@ class NewRegionsTest {
   @Test fun deeperRegionsDropDeeperLoot() {
     val rnd = Random(9)
     creatures(Zone.COPPERMILL_FOUNDRY).filter { !it.isBoss }.forEach { t ->
-      assertTrue(List(300) { GameEngine.lootLevel(t, rnd) }.all { it in 10..17 })
+      assertTrue(List(300) { GameEngine.lootLevel(t, rnd) }.all { it in 11..16 })
     }
     creatures(Zone.KINGS_HIGHROAD).filter { !it.isBoss }.forEach { t ->
-      assertTrue(List(300) { GameEngine.lootLevel(t, rnd) }.all { it in 14..22 })
+      assertTrue(List(300) { GameEngine.lootLevel(t, rnd) }.all { it in 16..21 })
     }
   }
 }

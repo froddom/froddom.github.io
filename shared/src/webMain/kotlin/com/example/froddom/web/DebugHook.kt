@@ -81,6 +81,10 @@ private fun snapshot(vm: GameViewModel): String {
       "\"vane\":" + g.inquisitor.let { v -> "{\"alive\":${v.alive},\"hp\":${v.hp.roundToInt()},\"maxHp\":${v.maxHp.roundToInt()},\"phase\":${g.vanePhase(v)},\"ward\":${v.wardUp},\"stunned\":${v.stunTimer > 0f},\"acolytes\":${g.liveAcolytes().size},\"mirrors\":${g.liveMirrors().size},\"x\":${v.pos.x},\"y\":${v.pos.y}}" },
       "\"hazards\":[" + g.hazards.joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"age\":${it.age}}" } + "]",
       "\"props\":[" + g.world.fixedObstacles.filter { it.pos.dist(g.pos) < 14f }.joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y}}" } + "]",
+      // Session 50: the mine workings in the cavern walls near the hero, and the hero's stun.
+      "\"wallProps\":[" + (if (g.zone.isDeep) g.world.wallProps.filter { it.zone == g.zone && it.pos.dist(g.pos) < 24f } else emptyList())
+        .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y}}" } + "]",
+      "\"stunned\":${g.heroStunTimer}",
       "\"crates\":[" + g.world.breakables.filter { it.pos.dist(g.pos) < 14f }
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"broken\":${it.broken},\"x\":${it.pos.x},\"y\":${it.pos.y},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",
     )

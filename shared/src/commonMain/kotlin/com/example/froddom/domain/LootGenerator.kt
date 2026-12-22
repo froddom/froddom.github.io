@@ -94,12 +94,12 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   }
 
   /**
-   * Session 39: one of the three Rift Bases ([RIFT_BASES], or the one named [name]), Magic or ([RIFT_BASE_RARE_CHANCE]) Rare, always at the
-   * endgame ceiling [MAX_ITEM_LEVEL]. Only a Shattered Crown Rift of Tier [RIFT_BASE_TIER]+ calls this: [roll], [rollBase] and the shop never can.
+   * Session 39: one of the three Rift Bases ([RIFT_BASES], or the one named [name]), Magic or ([RIFT_BASE_RARE_CHANCE]) Rare, at
+   * [itemLevel] (Session 50: the Rift rolls it under its tier's ceiling, [DropTier]). Only a Shattered Crown Rift of Tier [RIFT_BASE_TIER]+ calls this: [roll], [rollBase] and the shop never can.
    */
-  fun rollRiftBase(name: String? = null): Item {
+  fun rollRiftBase(name: String? = null, itemLevel: Int = ceiling): Item {
     val base = name?.let { n -> RIFT_BASES.first { it.name == n } } ?: RIFT_BASES.random(random)
-    return build(base, if (random.nextFloat() < RIFT_BASE_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, ceiling)
+    return build(base, if (random.nextFloat() < RIFT_BASE_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, capped(itemLevel))
   }
 
   /** A green Set piece: a random piece of [set] (or of any set), its fixed affixes rolled for [itemLevel]. */
@@ -362,7 +362,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
     /**
      * Session 39: the three Rift Bases, kept out of [BASES] like the Wanderers' (no creature, chest, boss or shop outside a Rift can roll one).
-     * Their strong implicits are fixed at every item level, and they always drop at the iLvl [MAX_ITEM_LEVEL] ceiling.
+     * Their strong implicits are fixed at every item level.
      */
     val RIFT_BASES = listOf(
       ItemBase("Opaline Signet", Slot.RING, 3, MAX_ITEM_LEVEL, rift = true) { Stats(damagePct = 14, magicFindPct = 10) },

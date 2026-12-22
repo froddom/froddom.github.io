@@ -1,5 +1,6 @@
 package com.example.froddom.ui
 
+import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.ElderStep
@@ -79,6 +80,7 @@ import com.example.froddom.domain.elderDialogue
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
+import kotlin.math.roundToInt
 
 @Composable
 private fun NpcPortrait(kind: NpcKind, modifier: Modifier) {
@@ -753,6 +755,8 @@ fun RiftDialog(vm: GameViewModel) {
       }
       Spacer(Modifier.height(6.dp))
       LedgerMasteryBanner(hero)
+      Spacer(Modifier.height(4.dp))
+      RiftUnlockBanner(hero)
       Spacer(Modifier.height(6.dp))
       if (wide) {
         Row(Modifier.weight(1f, fill = false)) {
@@ -765,7 +769,8 @@ fun RiftDialog(vm: GameViewModel) {
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (plan.tier - 3).coerceAtLeast(0))
             androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
               items(maxTier, key = { it + 1 }) { i -> RiftLedgerRow(vm, hero, i + 1, i + 1 == plan.tier) }
-              item { RiftLedgerSealed(hero, maxTier) }
+              val locked = Rifts.lockedTiers(hero).toList()
+              items(locked.size, key = { locked[it] }) { i -> RiftLockedRow(hero, locked[i]) }
             }
           }
         }
@@ -776,7 +781,7 @@ fun RiftDialog(vm: GameViewModel) {
           Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF262034)).padding(8.dp)) {
             RiftLedgerHeader(maxTier)
             for (t in 1..maxTier) RiftLedgerRow(vm, hero, t, t == plan.tier)
-            RiftLedgerSealed(hero, maxTier)
+            for (t in Rifts.lockedTiers(hero)) RiftLockedRow(hero, t)
           }
         }
       }
@@ -821,7 +826,7 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
         lineHeight = 20.sp, maxLines = 1, softWrap = false,
       )
       Text(
-        "Highest unlocked: Tier $maxTier · Monsters Lv ${plan.monsterLevel} · Loot iLvl ${plan.itemLevel}+", color = Color(0xFFCFC0E0),
+        "Highest unlocked: Tier $maxTier · Monsters Lv ${plan.monsterLevel} · Loot up to iLvl ${plan.itemLevel}", color = Color(0xFFCFC0E0),
         fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
@@ -850,6 +855,11 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
     GlyphText(
       "Empower (◆${Rifts.EMPOWER_COST}): +1 modifier, better Relic & orb odds, ticks both Ledger boxes.", color = Color(0xFFB8A8D0),
       fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
+    // Session 50: say so before a hero who has outgrown the tier goes in for the XP.
+    if (Rifts.xpScale(hero.level, plan.monsterLevel) < 1f) Text(
+      "You have outgrown this tier: ${((1f - Rifts.OVERLEVEL_XP) * 100).roundToInt()}% less XP.", color = Color(0xFFFFB38A), fontSize = 10.sp,
+      lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
   }
   Spacer(Modifier.height(8.dp))
@@ -919,13 +929,40 @@ private fun LedgerTick(ticked: Boolean, label: String, color: Color) {
   }
 }
 
+/** Session 50: a sealed tier under the open ones: a lock, what waits there, and what opens it. */
 @Composable
-private fun RiftLedgerSealed(hero: HeroState, maxTier: Int) {
-  Text(
-    if (maxTier == Rifts.GATE_TIER && !Rifts.pastGate(hero)) "Tiers ${Rifts.GATE_TIER + 1}–${Rifts.VESPERA_TIER} sealed: defeat Matriarch Vespera."
-    else "Tier ${maxTier + 1} sealed: close Tier $maxTier to open it.", color = Color(0xFF8A7AA0), fontSize = 10.sp, lineHeight = 12.sp,
-    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, start = 4.dp),
-  )
+private fun RiftLockedRow(hero: HeroState, tier: Int) {
+  val dim = Color(0xFF8A7AA0)
+  Row(
+    Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF221C30)).padding(horizontal = 8.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text("T$tier", color = dim, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(38.dp))
+    Text(
+      "Lv ${Rifts.monsterLevel(tier)} · iLvl ${Rifts.itemLevel(tier, LootGenerator.VESPERA_ITEM_LEVEL)}", color = dim, fontSize = 10.sp, lineHeight = 12.sp,
+      maxLines = 1, softWrap = false,
+    )
+    Spacer(Modifier.weight(1f))
+    GlyphIcon(Glyph.LOCK, Palette.Gold.copy(alpha = 0.8f), 13.dp)
+    Spacer(Modifier.width(4.dp))
+    Text(Rifts.lockReason(hero, tier), color = Color(0xFFB8A8D0), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
+  }
+}
+
+/** Session 50: how the next Rift Tiers and better loot are unlocked ([Rifts.unlockHint]). */
+@Composable
+private fun RiftUnlockBanner(hero: HeroState) {
+  Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2238)).padding(horizontal = 10.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    GlyphIcon(Glyph.LOCK, Palette.Gold, 13.dp)
+    Spacer(Modifier.width(6.dp))
+    Text(
+      Rifts.unlockHint(hero), color = Color(0xFFE6C8FF), fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 13.sp,
+      maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
+  }
 }
 
 /** The Ancient Waystone menu: every waystone (town + region entrances), with Travel for attuned ones and where you stand marked. */

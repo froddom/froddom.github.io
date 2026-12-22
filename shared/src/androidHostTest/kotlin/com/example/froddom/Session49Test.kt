@@ -633,7 +633,7 @@ class Session49Test {
     assertEquals(30, g.hero.itemCeiling)
     assertEquals(8, Rifts.maxTier(g.hero))
     val gear = g.drops.mapNotNull { it.item }.filter { it.rarity != Rarity.SET }
-    assertTrue("her spoils are iLvl 30: ${gear.map { it.itemLevel }}", gear.count { it.itemLevel == 30 } >= 3)
+    assertTrue("Session 50: her spoils roll under iLvl 30: ${gear.map { it.itemLevel }}", gear.size >= 3 && gear.all { it.itemLevel in 26..30 })
     assertTrue(g.events.any { it is GameEvent.Banner && "Way-Chart Tier 8" in (it.sub ?: "") })
     assertEquals(30, g.turnInThrone()!!.itemLevel)
     assertEquals(QuestStage.COMPLETE, g.hero.act2.throne)
@@ -641,7 +641,7 @@ class Session49Test {
     // Tiers 1 to 4 are still there, and 5 to 8 drop up to iLvl 30.
     for (t in 1..8) assertNull(Rifts.blocker(g.hero.copy(story = g.hero.story.copy(crownReforged = true)), t, empower = false))
     assertEquals(listOf(27, 28, 29, 30), (5..8).map { g.planRift(it).itemLevel })
-    assertEquals(listOf(20, 21, 22, 23), (1..4).map { g.planRift(it).itemLevel })
+    assertEquals(listOf(22, 22, 22, 22), (1..4).map { g.planRift(it).itemLevel })
   }
 
   // ============================================================== 10. Rift gate and the iLvl 30 ceiling

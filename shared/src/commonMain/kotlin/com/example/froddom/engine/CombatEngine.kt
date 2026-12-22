@@ -70,8 +70,13 @@ object CombatEngine {
     AttackKind.VENOM_LANCE -> 0.60f
     AttackKind.SPORE_NOVA -> 0.62f
     AttackKind.SERPENT_LUNGE -> 0.45f
+    // Session 50: Krag's; a wall behind the hero adds [WALL_SLAM_SHARE].
+    AttackKind.GEODE_SLAM -> 0.55f
     else -> null
   }
+
+  /** Session 50: the extra hit of being thrown into a wall, as a share of an on-level hero's Max HP. */
+  const val WALL_SLAM_SHARE = 0.20f
 
   /**
    * Raw damage of a level-[bossLevel] boss's telegraphed [kind] ring: [bossSlamShare] of

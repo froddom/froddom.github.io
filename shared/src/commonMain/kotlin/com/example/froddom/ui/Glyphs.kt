@@ -42,7 +42,7 @@ enum class Glyph(vararg val chars: String) {
   SWORDS("⚔"), STARBURST("✷"), HOLY_CROSS("✙"), CHEVRONS("»"), SPARK("✦"), FLOWER("❋"), RINGS("◎"), ZIGZAG("↯"), ORB("◉"),
   SPIRAL("🌀"), SUNBURST("❂"), LEAP("⤼"), CADUCEUS("⚚"), FAN("⁂"), CLOUD("☁"), ARROW("➶"),
   FLASK("⚱"), HAND("✋"), COIN("●"), SHARD("◆"), MAGNIFIER("🔍"), PACK("🎒"), PAUSE("⏸"), WARNING("⚠"), GEAR("⚙"),
-  STAR("★"), CHECK("✔", "✓"), DICE("🎲");
+  STAR("★"), CHECK("✔", "✓"), DICE("🎲"), LOCK("🔒");
 
   companion object {
     private val byChar: Map<String, Glyph> = entries.flatMap { g -> g.chars.map { it to g } }.toMap()
@@ -271,6 +271,12 @@ fun DrawScope.drawGlyph(g: Glyph, tint: Color) {
     Glyph.STAR -> star(0.5f, 0.54f, 0.46f, 0.19f, 5)
     Glyph.CHECK -> drawPath(Path().apply { val a = p(0.14f, 0.52f); val b = p(0.4f, 0.78f); val c = p(0.88f, 0.2f); moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y) },
       tint, style = Stroke(0.13f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    Glyph.LOCK -> {
+      drawArc(tint, 180f, 180f, false, p(0.29f, 0.1f), Size(0.42f * s, 0.5f * s), style = Stroke(0.1f * s))
+      line(p(0.29f, 0.35f), p(0.29f, 0.48f), 0.1f); line(p(0.71f, 0.35f), p(0.71f, 0.48f), 0.1f)
+      drawRoundRect(tint, p(0.16f, 0.44f), Size(0.68f * s, 0.48f * s), androidx.compose.ui.geometry.CornerRadius(0.09f * s))
+      drawCircle(dark, 0.075f * s, p(0.5f, 0.64f)); line(p(0.5f, 0.66f), p(0.5f, 0.78f), 0.06f, dark)
+    }
     Glyph.DICE -> {
       drawRoundRect(tint, p(0.12f, 0.12f), Size(0.76f * s, 0.76f * s), androidx.compose.ui.geometry.CornerRadius(0.16f * s))
       for ((x, y) in listOf(0.3f to 0.3f, 0.5f to 0.5f, 0.7f to 0.7f, 0.7f to 0.3f, 0.3f to 0.7f)) drawCircle(dark, 0.07f * s, p(x, y))
