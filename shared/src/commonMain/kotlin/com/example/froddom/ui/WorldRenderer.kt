@@ -266,6 +266,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   // Session 45: warm lantern pools and mushroom glow on the cavern floor.
   if (g.zone.isDeep) drawCaveLight(g, cam, above = false)
   // Session 39: the timed floor traps.
+  if (g.zone == Zone.HOLLOW_THRONE) drawThroneIslands(g, cam)
   drawTraps(g, cam)
   if (g.zone == Zone.PROVING_GROUND) drawProvingSigns(g, cam, tm)
   // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out (Session 39: a Void-Lantern Wave spans the Court), so they are drawn whenever they exist.
@@ -453,8 +454,10 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.DEEP_GATE -> if (g.hero.act2.deepGateOpen) "The Sunken Mycelium · Lv 26–28" else "Deep Cavern Gate (sealed)"
       NpcKind.SLUICE_VALVE -> if (npcActive(g, n)) "Ancient Sluice-Valve" else "Sluice-Valve (open)"
       NpcKind.MYCELIUM_EXIT -> "To the Crystal Galleries"
-      NpcKind.THRONE_GATE -> "The Hollow Throne · Lv 28–30"
-      NpcKind.THRONE_EXIT -> "To the Sunken Mycelium"
+      NpcKind.THRONE_GATE -> if (g.hero.act2.throneOpen) "The Hollow Throne · Lv 28–30" else "Hollow Throne (${g.hero.act2.seals}/3 seals broken)"
+      NpcKind.THRONE_EXIT -> "To the Root-Vaults"
+      NpcKind.VAULTS_GATE -> "The Petrified Root-Vaults · Lv 27–29"
+      NpcKind.VAULTS_EXIT -> "To the Sunken Mycelium"
     }
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
@@ -482,8 +485,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.LAIR_EXIT -> 2.3f
       NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
       NpcKind.PIP -> 1.95f
-      NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.THRONE_GATE -> 3.2f
-      NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT -> 2.55f
+      NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.THRONE_GATE, NpcKind.VAULTS_GATE -> 3.2f
+      NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT -> 2.55f
       NpcKind.SLUICE_VALVE -> 1.9f
       NpcKind.WATCHPOST -> 2.2f
       else -> 1.75f
@@ -534,7 +537,13 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   for (p in g.projectiles) {
     val c = cam.s(p.pos)
     val src = p.source?.type
-    if (p.kind == ProjectileKind.CRYSTAL_SHARD) {
+    if (p.kind == ProjectileKind.VENOM_DART) {
+      // Session 52: a Stalker's dart: a short green streak of venom with a pale point.
+      val back = Offset(p.vel.x, p.vel.y) / p.vel.length * (u * 0.14f)
+      for (k in 1..4) drawGlow(c - back * k.toFloat(), u * (0.24f - 0.035f * k), Color(0xFF8BE04A), 0.6f - 0.11f * k)
+      drawGlow(c, u * 0.3f, Color(0xFFB6F05A), 0.7f)
+      drawCircle(Color(0xFFF2FFD8), u * 0.07f, c)
+    } else if (p.kind == ProjectileKind.CRYSTAL_SHARD) {
       // Session 45: a splinter off a Crystal-Shell Beetle's shell: a spinning violet-white sliver.
       drawGlow(c, p.radius * u * 2.6f, Color(0xFFB48CFF), 0.45f)
       rotate(degrees(p.vel.angle.toDouble()).toFloat(), pivot = c) {
@@ -1004,6 +1013,10 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
     // Session 49: the Lantern-Hold's stores.
     ObstacleKind.STORE_CRATE -> drawProp(SpriteId.CRATE, c, u, r * 1.5f, mirror = o.variant % 2 == 1)
     ObstacleKind.STORE_BARREL -> drawProp(SpriteId.BARREL, c, u, r * 1.5f, mirror = o.variant % 2 == 1)
+    ObstacleKind.PETRIFIED_ARCH -> {
+      drawGlowOval(c + Offset(0f, -u * 0.95f), u * 0.8f, u * 1.1f, Color(0xFF120D16), 0.95f) // the dark behind it
+      drawProp(SpriteId.PETRIFIED_ARCH, c, u, r * 1.3f, mirror = o.variant % 2 == 1)
+    }
   }
 }
 
@@ -1024,6 +1037,7 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
   NpcKind.DESCENT_STAIR -> g.hero.act2.descentOpen
   NpcKind.GALLERY_TUNNEL -> g.hero.act2.galleriesOpen
   NpcKind.DEEP_GATE -> g.hero.act2.deepGateOpen
+  NpcKind.THRONE_GATE -> g.hero.act2.throneOpen
   NpcKind.SLUICE_VALVE -> !g.hero.act2.valveTurned(n.id)
   NpcKind.WATCHPOST -> g.hero.act2.galleriesOpen
   else -> true
@@ -1072,12 +1086,13 @@ fun DrawScope.drawNpc(
     NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> Unit
     NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> drawExitStairs(c, u, time, mirror)
     // Session 45: Act II's stairs, tunnels, Pip's stand-in, the Watchpost beacon and the deep gate.
-    NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT -> {
+    NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT -> {
       drawExitStairs(c, u, time, mirror)
       if (kind == NpcKind.DESCENT_STAIR && active) drawGlow(c, u * 1.2f, Color(0xFFFFB347), 0.35f)
     }
     NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL -> drawCryptEntrance(c, u, time, active)
-    NpcKind.DEEP_GATE, NpcKind.THRONE_GATE -> drawCryptEntrance(c, u, time, active)
+    NpcKind.DEEP_GATE -> drawCryptEntrance(c, u, time, active)
+    NpcKind.VAULTS_GATE, NpcKind.THRONE_GATE -> drawPetrifiedGate(c, u, time, active) // Session 52
     // Session 49: a Sluice-Valve glints until it is turned; then (Session 51) it stands open, spray and cool light rising from its outfall.
     NpcKind.SLUICE_VALVE -> {
       drawProp(SpriteId.valve(turned = !active), c, u, u * 0.9f)
@@ -1222,6 +1237,15 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   if (e.type == EnemyType.ABBOT_HOLLOWBONE) drawCircle(Color(0x449B5ACF), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   if (e.type == EnemyType.FOREMAN_IRONWHISKER) drawCircle(Color(0x44FF8A2A), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   if (e.type == EnemyType.VESPERA) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.6f, MushroomGlow, 0.32f + 0.06f * sin(e.animTime * 3f))
+  // Session 52: the Chrysalis Seals' amber (dim while the Warden still wards his), and Void-Surge: violet fire, brighter by the stack.
+  if (e.type == EnemyType.AMBER_CHRYSALIS) drawGlow(c + Offset(0f, -r), r * 2.6f, LanternAmber, 0.3f + 0.08f * sin(e.animTime * 2f))
+  if (e.surge > 0) {
+    drawGlow(c + Offset(0f, -r), r * (2.2f + 0.7f * e.surge), Color(0xFFA24DFF), 0.32f * e.surge + 0.06f * sin(e.animTime * 6f))
+    for (i in 0 until 5 * e.surge) {
+      val p = (e.animTime * 0.8f + i * 0.217f).let { it - floor(it) }
+      drawGlow(c + Offset(r * 1.3f * sin(i * 2.4f + e.animTime), -u * 1.9f * p), u * 0.16f, Color(0xFFD0A0FF), 0.7f * (1f - p))
+    }
+  }
   if (e.type == EnemyType.INQUISITOR_VANE) drawCircle(Color(0x44FFE08A), r * (2.0f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.8f))
   val clone = isVaneDouble(e)
   if (e.minion && !clone && e.type != EnemyType.INQUISITOR_ACOLYTE) drawOval(Color(0x449BD14A), Offset(c.x - r * 1.2f, c.y - r * 0.45f), Size(r * 2.4f, r * 0.9f))
@@ -1737,6 +1761,10 @@ private val CavePalette = DungeonPalette(
 private val AqueductPalette = DungeonPalette(
   Color(0xFF6C6B54), Color(0xFF5B5B48), Color(0xFF38392B), Color(0xFF504E3C), Color(0xFF2C2B21), Color(0xFF5E7144),
 )
+// Session 52: the Root-Vaults: stone the colour of old bark and resin.
+private val VaultPalette = DungeonPalette(
+  Color(0xFF7A6750), Color(0xFF685642), Color(0xFF3E3022), Color(0xFF66503A), Color(0xFF382A1E), Color(0xFF8A6A38),
+)
 private val GalleryPalette = DungeonPalette(
   Color(0xFF6E6070), Color(0xFF5D5160), Color(0xFF3A313C), Color(0xFF544757), Color(0xFF2F2733), Color(0xFF7A6A92),
 )
@@ -1827,6 +1855,7 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
     Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS -> CavePalette
     Zone.CRYSTAL_GALLERIES, Zone.HOLLOW_THRONE -> GalleryPalette
     Zone.SUNKEN_MYCELIUM -> AqueductPalette
+    Zone.PETRIFIED_VAULTS -> VaultPalette
     else -> CryptPalette
   }
   if (zone.isDeep) {
@@ -2324,6 +2353,19 @@ private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
         drawCircle(Color(0xFFE8FFF6), u * 0.06f, c + Offset(cos(a) * r * 0.7f * p, sin(a) * r * 0.5f * p - u * 0.8f * p * p), alpha = 0.8f * fade)
       }
     }
+    // Session 52: a Tendril's pulse: violet light swelling to the edge of its reach, ringed so the way out is plain.
+    HazardKind.VOID_PULSE -> {
+      val p = (h.age / h.fuse).coerceIn(0f, 1f)
+      val fade = if (h.age < h.fuse) 1f else (h.timeLeft / GameEngine.BLOOM_AFTER).coerceIn(0f, 1f)
+      drawCircle(VoidPulse, r, c, alpha = (0.1f + 0.16f * p) * fade)
+      drawGlow(c, r * (0.3f + 0.9f * p), if (h.age < h.fuse) VoidPulse else Color.White, (0.3f + 0.4f * p) * fade)
+      drawCircle(Color(0xFFE6CCFF), r, c, alpha = 0.7f * fade, style = Stroke(u * 0.05f))
+      for (i in 0 until 16) {
+        // Motes drawn in to the root while it gathers.
+        val a = i * 0.393f + h.age * 0.8f
+        drawGlow(c + Offset(cos(a), sin(a)) * (r * (1f - 0.75f * p)), u * 0.16f, Color(0xFF9FF0D8), 0.7f * fade)
+      }
+    }
     HazardKind.ROCKFALL -> {
       val p = (h.age / h.fuse).coerceIn(0f, 1f)
       val fade = if (h.age < h.fuse) 1f else (h.timeLeft / GameEngine.BLOOM_AFTER).coerceIn(0f, 1f)
@@ -2745,11 +2787,12 @@ object Act2Badge {
     val a = hero.act2
     if (!a.descentOpen) return null
     return when {
-      listOf(a.lantern, a.galleries, a.mycelium, a.throne).any { it == com.example.froddom.domain.QuestStage.READY_TO_TURN_IN } -> QuestBadge.TURN_IN
+      listOf(a.lantern, a.galleries, a.mycelium, a.vaults, a.throne).any { it == com.example.froddom.domain.QuestStage.READY_TO_TURN_IN } -> QuestBadge.TURN_IN
       a.lantern == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
       a.lantern == com.example.froddom.domain.QuestStage.COMPLETE && a.galleries == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
       a.galleries == com.example.froddom.domain.QuestStage.COMPLETE && a.mycelium == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
-      a.mycelium == com.example.froddom.domain.QuestStage.COMPLETE && a.throne == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
+      a.mycelium == com.example.froddom.domain.QuestStage.COMPLETE && a.vaults == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
+      a.vaults == com.example.froddom.domain.QuestStage.COMPLETE && a.throne == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
       else -> null
     }
   }
@@ -2758,6 +2801,7 @@ object Act2Badge {
 private val LanternAmber = Color(0xFFFFB347)
 private val MushroomGlow = Color(0xFF7DF0C8)
 private val CrystalGlow = Color(0xFFB48CFF)
+private val VoidPulse = Color(0xFFA24DFF)
 
 /** The flagstones of one cavern tile, as left, top, width and height in tiles: whole, split either way, or four odd stones. */
 private val CaveStones = arrayOf(
@@ -2874,6 +2918,7 @@ private fun DrawScope.drawCaveLight(g: GameEngine, cam: Camera, above: Boolean) 
     val col = when (o.kind) {
       ObstacleKind.CAVE_MUSHROOMS -> MushroomGlow
       ObstacleKind.CAVE_CRYSTAL -> CrystalGlow
+      ObstacleKind.PETRIFIED_ARCH -> LanternAmber
       else -> null
     }
     if (col != null && cam.visible(o.pos, 3f)) drawGlow(cam.s(o.pos) + Offset(0f, -u * 0.4f), u * 2.4f, col, k * (0.9f + 0.15f * sin(g.time * 1.7f + o.pos.x)))
@@ -2989,6 +3034,50 @@ private fun DrawScope.drawGeodeWard(g: GameEngine, cam: Camera) {
   for (geo in g.geodes()) if (geo.alive) drawLightStream(cam.s(geo.pos) + Offset(0f, -u * 0.9f), kc, u, g.time, CrystalGlow)
   drawWardGlow(kc, u * 2.8f, g.time, CrystalGlow)
 }
+
+/** Session 52: the spike hall's four islands: each a raised block of the cavern's own stone, its south face in shade above the plates. */
+private fun DrawScope.drawThroneIslands(g: GameEngine, cam: Camera) {
+  val u = cam.unit
+  val rise = u * ISLAND_RISE
+  val corner = CornerRadius(u * 0.3f, u * 0.3f)
+  for (i in g.world.throneIslands) {
+    val mid = Vec2((i.left + i.right) / 2f, (i.top + i.bottom) / 2f)
+    if (!cam.visible(mid, 4f)) continue
+    val tl = Offset(cam.sx(i.left), cam.sy(i.top))
+    val sz = Size(cam.sx(i.right) - tl.x, cam.sy(i.bottom) - tl.y)
+    // Its shadow over the plates, its shaded side, then the top it stands on, laid with worn flags.
+    drawGlowOval(cam.s(mid) + Offset(u * 0.1f, u * 0.35f), sz.width * 0.68f, sz.height * 0.64f, Color.Black, 0.6f)
+    drawRoundRect(GalleryPalette.faceDark, tl, sz, corner)
+    val top = Size(sz.width, sz.height - rise)
+    drawRoundRect(GalleryPalette.face, tl, Size(sz.width, sz.height - rise * 0.55f), corner)
+    drawRoundRect(IslandMortar, tl, top, corner)
+    val cols = 3
+    val rows = 3
+    for (row in 0 until rows) for (col in 0 until cols) {
+      val shift = if (row % 2 == 0) 0f else 0.35f
+      val w = (top.width - u * 0.24f) / (cols + shift)
+      val hgt = (top.height - u * 0.24f) / rows
+      val x = tl.x + u * 0.12f + (if (col == 0) 0f else w * (col + shift))
+      val wide = if (col == 0) w * (1f + shift) else w
+      val tone = 0.35f + 0.13f * ((row * 5 + col * 3 + i.left.toInt()) % 5)
+      val at = Offset(x + u * 0.03f, tl.y + u * 0.12f + hgt * row + u * 0.03f)
+      val flag = Size(wide - u * 0.06f, hgt - u * 0.06f)
+      drawRoundRect(lerp(IslandDark, IslandLight, tone), at, flag, CornerRadius(u * 0.14f, u * 0.14f))
+      drawRoundRect(Color(0x1AFFF4E0), at + Offset(flag.width * 0.06f, flag.height * 0.06f), Size(flag.width * 0.86f, flag.height * 0.42f), CornerRadius(u * 0.12f, u * 0.12f))
+    }
+    // Moss in the joints and creeping over the rim, as on the floor about it.
+    for (k in 0 until 7) {
+      val h = (i.left.toInt() * 31 + i.top.toInt() * 17 + k * 57) % 100
+      val at = tl + Offset(top.width * (0.08f + 0.84f * h / 100f), top.height * (0.1f + 0.86f * ((h * 7 + k * 13) % 100) / 100f))
+      drawGlowOval(at, u * (0.3f + 0.03f * k), u * (0.18f + 0.02f * k), CaveMoss, 0.4f)
+    }
+    drawGlow(cam.s(mid) + Offset(0f, -rise), u * 2f, CrystalGlow, 0.12f)
+  }
+}
+private const val ISLAND_RISE = 0.42f
+private val IslandMortar = Color(0xFF4A404E)
+private val IslandDark = Color(0xFF6E6374)
+private val IslandLight = Color(0xFF94889A)
 
 /** Session 49: while a Void-Root Tendril stands its light streams to Matriarch Vespera, asleep behind her ward. */
 private fun DrawScope.drawTendrilWard(g: GameEngine, cam: Camera) {

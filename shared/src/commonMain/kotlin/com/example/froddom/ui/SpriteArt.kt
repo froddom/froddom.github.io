@@ -31,6 +31,7 @@ import com.example.froddom.engine.SpriteAnimation
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpriteMotion
 import com.example.froddom.engine.SpritePose
+import com.example.froddom.engine.VesperaPose
 import com.example.froddom.engine.Zone
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -168,6 +169,9 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   // Session 49: the chained portcullis, and Act II's finale (raw_sprites/sealed_gate.png and act2_finale_boss.png).
   SEALED_GATE("sprite_prop_sealed_gate", 1.5f, single = true),
   VESPERA("sprite_boss_vespera", 3.3f, single = true),
+  /** Session 52: her two action poses ([com.example.froddom.engine.VesperaPose]), sized so that her crown and coils keep the idle pose's size. */
+  VESPERA_CAST("sprite_boss_vespera_cast", 3.75f, single = true),
+  VESPERA_LUNGE("sprite_boss_vespera_lunge", 2.8f, single = true),
   VOID_TENDRIL("sprite_prop_void_tendril", 2.4f, single = true),
   SLUICE_VALVE("sprite_prop_sluice_valve", 1.7f, single = true),
   /** Session 51: the same valve once turned, its wheel drawn at the shut one's size. */
@@ -178,6 +182,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   WALL_BRACE("sprite_prop_wall_brace", 2.35f, single = true),
   WALL_ALCOVE("sprite_prop_wall_alcove", 1.9f, single = true),
   PICKAXE_RUBBLE("sprite_prop_pickaxe_rubble", 1.02f, single = true),
+  // Session 52: the Petrified Root-Vaults (raw_sprites/petrified_root_vaults.png).
+  AMBER_CHRYSALIS("sprite_prop_amber_chrysalis", 2.2f, single = true),
+  BROODGUARD("sprite_enemy_broodguard", 2.0f, single = true),
+  SPORE_STALKER("sprite_enemy_spore_stalker", 1.6f, single = true),
+  PETRIFIED_ARCH("sprite_prop_petrified_arch", 3.1f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -205,6 +214,13 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
 
     /** Session 51: a Sluice-Valve, shut or [turned] (which is saved with the hero, so a loaded game shows it right away). */
     fun valve(turned: Boolean): SpriteId = if (turned) SLUICE_VALVE_OPEN else SLUICE_VALVE
+
+    /** Session 52: Matriarch Vespera at rest, casting, or lunging. */
+    fun vespera(pose: VesperaPose): SpriteId = when (pose) {
+      VesperaPose.IDLE -> VESPERA
+      VesperaPose.CAST -> VESPERA_CAST
+      VesperaPose.LUNGE -> VESPERA_LUNGE
+    }
 
     fun of(k: NpcKind): SpriteId? = when (k) {
       NpcKind.ELDER -> ELDER_ALDOUS
@@ -268,7 +284,12 @@ object CreatureArt {
     EnemyType.CRYSTAL_SALAMANDER to CreatureLook(SpriteId.CRYSTAL_SALAMANDER),
     EnemyType.VOID_TENDRIL to CreatureLook(SpriteId.VOID_TENDRIL),
     EnemyType.VESPERA to CreatureLook(SpriteId.VESPERA),
+    EnemyType.BROODGUARD to CreatureLook(SpriteId.BROODGUARD),
+    EnemyType.SPORE_STALKER to CreatureLook(SpriteId.SPORE_STALKER),
+    EnemyType.AMBER_CHRYSALIS to CreatureLook(SpriteId.AMBER_CHRYSALIS),
   )
+  private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }
+
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
   private val SmelterGolem = CreatureLook(SpriteId.SMELTER_GOLEM)
 
@@ -290,6 +311,7 @@ object CreatureArt {
    * look of its creatures' region. In the four quest regions that look is kept for the key-bearer itself.
    */
   fun of(e: Enemy): CreatureLook {
+    if (e.type == EnemyType.VESPERA) return vesperaLooks[VesperaPose.of(e).ordinal]
     val elite = e.isElite && !e.type.alwaysNamed && (e.rift || e.type.zone == Zone.ABBEY_CAUSEWAY)
     return of((if (elite) wardenOf(e.type.zone) else null) ?: e.type, e.isChampion)
   }

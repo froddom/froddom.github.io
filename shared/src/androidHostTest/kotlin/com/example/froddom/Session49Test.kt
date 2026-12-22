@@ -286,7 +286,7 @@ class Session49Test {
     assertEquals(listOf("Act I", "Act II"), ActTab.QUESTS.map { it.label })
     assertEquals(listOf(Waystone.OAKHAVEN, Waystone.BRIAR_CROSSING, Waystone.ABBEY_CAUSEWAY, Waystone.SUNKEN_ABBEY, Waystone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD), Waystone.inTab(ActTab.ACT_I))
     assertEquals(
-      listOf(Waystone.DEEPDELVE, Waystone.FUNGAL_WILDS, Waystone.CRYSTAL_GALLERIES, Waystone.SUNKEN_MYCELIUM, Waystone.HOLLOW_THRONE), Waystone.inTab(ActTab.ACT_II),
+      listOf(Waystone.DEEPDELVE, Waystone.FUNGAL_WILDS, Waystone.CRYSTAL_GALLERIES, Waystone.SUNKEN_MYCELIUM, Waystone.PETRIFIED_VAULTS, Waystone.HOLLOW_THRONE), Waystone.inTab(ActTab.ACT_II),
     )
     assertEquals("every stone is on one tab", Waystone.entries.toSet(), (Waystone.inTab(ActTab.ACT_I) + Waystone.inTab(ActTab.ACT_II)).toSet())
     for (z in Zone.entries) assertEquals("$z", if (z.isDeep) ActTab.ACT_II else ActTab.ACT_I, z.actTab)
@@ -469,7 +469,7 @@ class Session49Test {
     assertEquals(Zone.SUNKEN_MYCELIUM, g.zone)
     assertTrue(g.acceptMycelium())
     val w = g.world
-    val far = w.throneReturn
+    val far = w.vaultsReturn
     assertFalse("black water bars the way", w.walkable(w.myceliumArrival, far))
     for (v in Deepdelve.VALVES) assertTrue("valve $v can be reached", w.walkable(w.myceliumArrival, w.mycelium(v) + Vec2(0f, 1.2f)))
     assertEquals(3, Deepdelve.CATWALKS.size)
@@ -491,8 +491,8 @@ class Session49Test {
     assertEquals(QuestBadge.TURN_IN, Act2Badge.of(g.hero))
     assertNotNull(g.turnInMycelium())
     assertEquals(QuestStage.COMPLETE, g.hero.act2.mycelium)
-    g.use(NpcKind.THRONE_GATE)
-    assertEquals(Zone.HOLLOW_THRONE, g.zone)
+    g.use(NpcKind.VAULTS_GATE) // Session 52: the Root-Vaults lie across the bridge, the Throne beyond them
+    assertEquals(Zone.PETRIFIED_VAULTS, g.zone)
     // The drained canal survives a save, and a new session opens with the bridge up.
     val again = engine(SaveCodec.decode(SaveCodec.encode(g.hero))!!)
     assertTrue(again.world.canalDrained)

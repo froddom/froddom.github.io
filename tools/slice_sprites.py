@@ -395,6 +395,18 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   ]),
   # Session 51: a turned Sluice-Valve: runes lit, grate up, water pouring out (feet_y = the middle of the block's footprint, behind the splash).
   "sluice_valve_open": (1, 1, 160, "foliage", [Prop("sprite_prop_sluice_valve_open", feet_x=0.45, feet_y=0.88, limit=160)]),
+  # Session 52: Matriarch Vespera's two action poses, cut at her 200 px. Both face left on the page. The lunge's feet are the belly's lowest
+  # coil; its trident reaches far ahead of it. Her crystals and the spell's smoke are violet on purpose.
+  "vespera_cast": (1, 1, 200, "violet", [Prop("sprite_boss_vespera_cast", feet_x=0.42, feet_y=0.93, limit=200, flip=True)]),
+  "vespera_lunge": (1, 1, 200, "violet", [Prop("sprite_boss_vespera_lunge", feet_x=0.42, feet_y=0.96, limit=200, flip=True)]),
+  # Session 52: the Petrified Root-Vaults. The Broodguard faces left on the page (axe first). The chrysalis' heart is violet on purpose;
+  # the page shows through the arch.
+  "petrified_root_vaults": (2, 2, 160, "rim", [
+    Prop("sprite_prop_amber_chrysalis", feet_x=0.5, feet_y=0.92, limit=160, despill="violet"),
+    Prop("sprite_enemy_broodguard", feet_x=0.52, feet_y=0.95, limit=160, flip=True, despill="violet"),
+    Prop("sprite_enemy_spore_stalker", feet_x=0.48, feet_y=0.95, limit=160),
+    Prop("sprite_prop_petrified_arch", feet_x=0.5, feet_y=0.93, limit=160, despill="foliage"),
+  ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }

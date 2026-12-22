@@ -1299,3 +1299,20 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   The Compose field is `readOnly` underneath. Android is unchanged (`nativeTextInput` null).
 - The top tracker shows the Act II quest line (`act2Line`, `HudState.act2`) in the deep zones.
 - `window.froddom.state()` adds `act2` (stage, ambushes, geodes, escort, inGloom, kragWarded) and `trackPhase`.
+
+<!-- moved from CLAUDE.md in Session 52 -->
+## Session 40: hand-inked ground hazards, creature labels, grounded foley (`Session40Test`)
+- `raw_sprites/hazard_pools.png` → `sprite_pool_molten` / `grate_ember` / `pool_blight` / `pool_void`, drawn top-down by `ui/HazardArt.drawDecal`
+  **sized by width** (never `drawSprite`). `HazardArt.of(HazardKind | TrapKind)` maps slag pools, fire-jet grates and Judgment circles; others stay code-drawn.
+- **Bog puddles** (`engine/BogPools.kt`): stateless hashed scenery (no damage) in Briar Hollow, the Causeway and the Abbey; no random stream.
+- `Enemy.showsNameLabel` (wounded plain creatures): `drawCreatureLabel` above the bar; `labelShift` keeps label and bar clear of the HUD.
+- Foley: every `SfxSynth` cue is a 25–80 ms grain through two 3.2 kHz low-passes; four short `MOMENTS`; `SoundEngine.MIX` 0.7.
+
+## Session 41: inked Trial traps, the Guillotine Cleaver (`Session41Test`)
+- `raw_sprites/trial_traps.png` → `sprite_trap_spikes_retracted` / `_warn` / `_extended` (shared scale, feet mid-plate) and `sprite_trap_cleaver`.
+  `HazardArt.spikes(phase)`; `TrapArt.drawInkedGrate` stretches a decal per plate (`drawDecalRect`).
+- **Guillotine Cleaver** (`TrapKind.CLEAVER`): drawn by `drawCleaverSlot` + `drawCleaverBlade` (a y-sorted body at `cleaverHeight`).
+- **Bleed** (`GameEngine.bleedTimer` / `bleedPerSecond` / `bleeding`, `updateBleed`): damage builds only on frames the hero moves (`walking`),
+  is taken every `BLEED_TICK` past armour; standing still stops it; `drinkFlask` stanches it (drinkable at full HP while bleeding); a lethal
+  tick goes through `heroFalls()`. Blood drips trail a bleeding hero.
+- Vane's Court narrows into checkerboard plazas with fixed guards (`World.courtGuardSpots`, appended last in `World.spawns`).

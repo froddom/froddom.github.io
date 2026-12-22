@@ -65,7 +65,8 @@ class Session27Test {
     val cavern = setOf("sprite_prop_glow_mushrooms", "sprite_prop_crystal_spire", "sprite_prop_mine_cart", "sprite_prop_blight_geode",
       "sprite_prop_sealed_gate", "sprite_prop_void_tendril", "sprite_prop_sluice_valve", // these three: Session 49
       "sprite_prop_boarded_shaft", "sprite_prop_wall_brace", "sprite_prop_wall_alcove", "sprite_prop_pickaxe_rubble", // Session 50
-      "sprite_prop_sluice_valve_open") // Session 51
+      "sprite_prop_sluice_valve_open", // Session 51
+      "sprite_prop_amber_chrysalis", "sprite_prop_petrified_arch") // Session 52
     for ((n, m) in SpriteManifest.frames) if ("_prop_" in n || "_shrine_" in n) assertTrue(n, maxOf(m.width, m.height) <= if (n in cavern) 160 else 128)
   }
 

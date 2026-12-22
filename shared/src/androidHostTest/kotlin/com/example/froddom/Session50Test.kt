@@ -241,7 +241,7 @@ class Session50Test {
   @Test fun everyCavernsNorthWallsHoldTheMineWorkings() {
     val w = World(3)
     assertEquals("the same map, the same props", w.wallProps, CavernWalls.lay(World(3)))
-    for (z in listOf(Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES, Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE)) {
+    for (z in listOf(Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES, Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS)) {
       val here = w.wallProps.filter { it.zone == z }
       assertEquals("$z has every kind: ${here.map { it.kind }}", WallPropKind.entries.toSet(), here.map { it.kind }.toSet())
       for (p in here) {

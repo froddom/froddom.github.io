@@ -78,6 +78,9 @@ object CombatEngine {
   /** Session 50: the extra hit of being thrown into a wall, as a share of an on-level hero's Max HP. */
   const val WALL_SLAM_SHARE = 0.20f
 
+  /** Session 52: a Void-Root Tendril's pulse, as a share of an on-level hero's Max HP. */
+  const val VOID_PULSE_SHARE = 0.14f
+
   /** Session 51: standing in a Seismic Fissure, per second, as a share of an on-level hero's Max HP. */
   const val FISSURE_SHARE = 0.06f
 

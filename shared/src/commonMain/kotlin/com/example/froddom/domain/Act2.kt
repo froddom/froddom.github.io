@@ -12,14 +12,16 @@ package com.example.froddom.domain
  * Session 49 finishes the Act, with Pip still the quest giver:
  *
  * - **Quest VII, The Sunken Mycelium** (Lv 26–28), past the deep gate: turn three Sluice-Valves to drain the black-water canal, which
- *   lowers the sunken bridge to the Hollow Throne.
- * - **Quest VIII, The Hollow Throne** (Lv 28–30): sever three Void-Root Tendril Totems to break Matriarch Vespera's ward, then slay her.
+ *   raises the sunken bridge to the Petrified Root-Vaults.
+ * - **Quest VIII, The Root-Vault Wardens** (Session 52, Lv 27–29): shatter the three Amber-Resin Chrysalis Seals to open the sealed
+ *   archway to the Hollow Throne.
+ * - **Quest IX, The Hollow Throne** (Lv 28–30): sever three Void-Root Tendril Totems to break Matriarch Vespera's ward, then slay her.
  *   Her fall raises the item-level ceiling to 30 and opens Rift Tiers 5–8 ([Rifts]).
  *
  * Quest V is one unbroken run since Session 49: [ambushes] counts this run's and falls back to 0 when it fails.
  *
  * Saved as `act2=<descentOpen>,<introSeen>,<lantern stage>,<ambushes>,<galleries stage>,<geodes>,<kragSlain>,<mycelium stage>,<valve
- * mask>,<throne stage>,<tendrils>,<vesperaSlain>,<riftTalkHeard>,<actChoiceMade>` (additive: an older, shorter line reads the defaults for
+ * mask>,<throne stage>,<tendrils>,<vesperaSlain>,<riftTalkHeard>,<actChoiceMade>,<vaults stage>,<seal mask>` (additive: an older, shorter line reads the defaults for
  * what it lacks, and a corrupt one for everything).
  */
 data class Act2State(
@@ -37,25 +39,35 @@ data class Act2State(
   /** Session 49, Quest VII: which Sluice-Valves have been turned (a bit each). */
   val mycelium: QuestStage = QuestStage.NOT_STARTED,
   val valveMask: Int = 0,
-  /** Session 49, Quest VIII: Tendril Totems severed (0..3) and Matriarch Vespera slain. */
+  /** Session 49, Quest IX (VIII until Session 52): Tendril Totems severed (0..3) and Matriarch Vespera slain. */
   val throne: QuestStage = QuestStage.NOT_STARTED,
   val tendrils: Int = 0,
   val vesperaSlain: Boolean = false,
   /** Session 49: the Elder's two steps after the Crown is reforged ([ElderStep]). */
   val riftTalkHeard: Boolean = false,
   val actChoiceMade: Boolean = false,
+  /** Session 52, Quest VIII: which Amber-Resin Chrysalis Seals have been shattered (a bit each). */
+  val vaults: QuestStage = QuestStage.NOT_STARTED,
+  val sealMask: Int = 0,
 ) {
   val valves: Int get() = (0 until VALVES).count { valveTurned(it) }
   fun valveTurned(i: Int): Boolean = valveMask and (1 shl i) != 0
-  /** All three valves turned: the canal is drained and the sunken bridge to the Hollow Throne is down. */
+  /** All three valves turned: the canal is drained and the sunken bridge to the Petrified Root-Vaults is up. */
   val canalDrained: Boolean get() = valves >= VALVES
+  val seals: Int get() = (0 until SEALS).count { sealBroken(it) }
+  fun sealBroken(i: Int): Boolean = sealMask and (1 shl i) != 0
+  /**
+   * Session 52: the archway from the Root-Vaults to the Hollow Throne opens with the third seal. A hero who had already begun (or won) the
+   * Throne's quest before the Vaults were dug keeps their way in.
+   */
+  val throneOpen: Boolean get() = seals >= SEALS || throne != QuestStage.NOT_STARTED || vesperaSlain
   /** The deeper cavern gate in the Crystal Galleries stands open once Krag has fallen. */
   val deepGateOpen: Boolean get() = kragSlain
   /** The Crystal Galleries' tunnel opens once Pip is home safe (Quest V turned in, or ready to be). */
   val galleriesOpen: Boolean get() = lantern == QuestStage.READY_TO_TURN_IN || lantern == QuestStage.COMPLETE
 
   /**
-   * Session 51: Quest VI's or VIII's objective is met: the wards that led up to its boss are done with for good. From then on Krag and Vespera
+   * Session 51: Quest VI's or IX's objective is met: the wards that led up to its boss are done with for good. From then on Krag and Vespera
    * come back (Reset Region, a rest, a death, a reload) ready to fight, with no Blight-Geode or Tendril to bring down again.
    */
   val geodesDone: Boolean get() = kragSlain && (galleries == QuestStage.READY_TO_TURN_IN || galleries == QuestStage.COMPLETE)
@@ -80,6 +92,7 @@ data class Act2State(
   private fun settle(): Act2State = copy(
     galleries = if (galleries == QuestStage.ACTIVE && kragSlain && geodes >= GEODES) QuestStage.READY_TO_TURN_IN else galleries,
     mycelium = if (mycelium == QuestStage.ACTIVE && canalDrained) QuestStage.READY_TO_TURN_IN else mycelium,
+    vaults = if (vaults == QuestStage.ACTIVE && seals >= SEALS) QuestStage.READY_TO_TURN_IN else vaults,
     throne = if (throne == QuestStage.ACTIVE && vesperaSlain) QuestStage.READY_TO_TURN_IN else throne,
   )
   /** Session 49: Quest V failed (Pip fell, or the hero left him): the next run starts over with every ambush ahead. */
@@ -92,16 +105,23 @@ data class Act2State(
   fun turnValve(i: Int): Act2State = if (i !in 0 until VALVES) this else copy(valveMask = valveMask or (1 shl i)).settle()
   fun turnInMycelium(): Act2State = if (mycelium == QuestStage.READY_TO_TURN_IN) copy(mycelium = QuestStage.COMPLETE) else this
 
-  // ---- Quest VIII ----
+  // ---- Quest VIII (Session 52) ----
+  fun acceptVaults(): Act2State =
+    if (mycelium == QuestStage.COMPLETE && vaults == QuestStage.NOT_STARTED) copy(vaults = QuestStage.ACTIVE).settle() else this
+  /** Seal [i] shattered (kept even before the quest is taken, like a turned valve). */
+  fun shatterSeal(i: Int): Act2State = if (i !in 0 until SEALS) this else copy(sealMask = sealMask or (1 shl i)).settle()
+  fun turnInVaults(): Act2State = if (vaults == QuestStage.READY_TO_TURN_IN) copy(vaults = QuestStage.COMPLETE) else this
+
+  // ---- Quest IX ----
   fun acceptThrone(): Act2State =
-    if (mycelium == QuestStage.COMPLETE && throne == QuestStage.NOT_STARTED) copy(throne = QuestStage.ACTIVE).settle() else this
+    if (vaults == QuestStage.COMPLETE && throne == QuestStage.NOT_STARTED) copy(throne = QuestStage.ACTIVE).settle() else this
   /** [n] totems are down in this visit. */
   fun tendrilsSevered(n: Int): Act2State = copy(tendrils = maxOf(tendrils, n.coerceIn(0, TENDRILS)))
   fun vesperaFell(): Act2State = copy(vesperaSlain = true, tendrils = TENDRILS).settle()
   fun turnInThrone(): Act2State = if (throne == QuestStage.READY_TO_TURN_IN) copy(throne = QuestStage.COMPLETE) else this
 
   fun encode(): String = "$descentOpen,$introSeen,${lantern.name},$ambushes,${galleries.name},$geodes,$kragSlain," +
-    "${mycelium.name},$valveMask,${throne.name},$tendrils,$vesperaSlain,$riftTalkHeard,$actChoiceMade"
+    "${mycelium.name},$valveMask,${throne.name},$tendrils,$vesperaSlain,$riftTalkHeard,$actChoiceMade,${vaults.name},$sealMask"
 
   /** What Pip says, by where the two quests stand. */
   fun pipDialogue(heroName: String): String = when {
@@ -123,15 +143,21 @@ data class Act2State(
     galleries == QuestStage.READY_TO_TURN_IN -> "Krag is rubble and the deep gate stands open! The Glow-Root's heart lies below, $heroName. Take this, with the Hold's thanks."
     mycelium == QuestStage.NOT_STARTED ->
       "Past the deep gate lies the Sunken Mycelium, our old aqueduct, drowned in black water. Matriarch Vespera, the Glow-Queen, sits beyond " +
-        "it on the Hollow Throne. Turn the three Sluice-Valves and the canal will drain and the sunken bridge come down. Crystal Salamanders " +
+        "it on the Hollow Throne, behind the old Root-Vaults. Turn the three Sluice-Valves and the canal will drain and the sunken bridge come down. Crystal Salamanders " +
         "guard them behind their shields, and the catwalks roll with spikes. (Lv ${ActPacing.ACT_V_MYCELIUM.first}–${ActPacing.ACT_V_MYCELIUM.last})"
     mycelium == QuestStage.ACTIVE -> "$valves of $VALVES Sluice-Valves turned. Strike the Salamanders from the side: nothing gets through those shields head-on."
-    mycelium == QuestStage.READY_TO_TURN_IN -> "I heard it from here: the whole canal gurgling away! The bridge to the Hollow Throne is down. Well done, $heroName."
-    throne == QuestStage.NOT_STARTED ->
-      "Then it's time. Three Void-Root Tendrils feed Vespera a ward no blade can pierce. Sever all three in the crystal antechamber, minding the " +
-        "checkerboard, then end her. The Glow-Root will light again. (Lv ${ActPacing.ACT_V_THRONE.first}–${ActPacing.ACT_V_THRONE.last})"
-    throne == QuestStage.ACTIVE -> "Sever the three Void-Root Tendrils, then face Matriarch Vespera. The Hold keeps a lantern lit for you, $heroName."
+    mycelium == QuestStage.READY_TO_TURN_IN -> "I heard it from here: the whole canal gurgling away! The bridge to the Petrified Root-Vaults is up. Well done, $heroName."
     throne == QuestStage.READY_TO_TURN_IN -> "Vespera is fallen! Look up, $heroName: the Glow-Root is shining. The Hold will sing of you as long as there are lamps to light."
+    vaults == QuestStage.NOT_STARTED ->
+      "Beyond the bridge are the Petrified Root-Vaults, where the Glow-Root's oldest limbs turned to stone. The Glow-Queen has sealed the archway " +
+        "to her throne with three Amber-Resin Chrysalis Seals. Her Broodguards will throw you off your feet with those shields, and the " +
+        "Spore-Mire Stalkers' darts turn your legs to lead. Shatter all three. (Lv ${ActPacing.ACT_V_VAULTS.first}–${ActPacing.ACT_V_VAULTS.last})"
+    vaults == QuestStage.ACTIVE -> "$seals of $SEALS Chrysalis Seals shattered. The last one feeds on the Root-Vault Warden himself: it won't crack while he stands."
+    vaults == QuestStage.READY_TO_TURN_IN -> "The amber has burst and the archway stands open! There's nothing between you and the Glow-Queen now, $heroName. Take this first."
+    throne == QuestStage.NOT_STARTED ->
+      "Then it's time. Three Void-Root Tendrils feed Vespera a ward no blade can pierce. Sever all three about the crystal antechamber: hop the spikes " +
+        "from island to island, and mind that every Tendril you cut drives the guards of the rest wilder. Then end her. The Glow-Root will light again. (Lv ${ActPacing.ACT_V_THRONE.first}–${ActPacing.ACT_V_THRONE.last})"
+    throne == QuestStage.ACTIVE -> "Sever the three Void-Root Tendrils, then face Matriarch Vespera. The Hold keeps a lantern lit for you, $heroName."
     else -> "The lamps are lit from here to the Hollow Throne, and every one of them is your doing, $heroName. Your Way-Chart reaches Rift Tier ${Rifts.VESPERA_TIER} now: go and see."
   }
 
@@ -143,7 +169,14 @@ data class Act2State(
     const val MYCELIUM_TITLE = "The Sunken Mycelium"
     const val THRONE_TITLE = "The Hollow Throne"
     const val MYCELIUM_NUMERAL = "Quest VII"
-    const val THRONE_NUMERAL = "Quest VIII"
+    const val SEALS = 3
+    const val VAULTS_TITLE = "The Root-Vault Wardens"
+    const val VAULTS_NUMERAL = "Quest VIII"
+    const val THRONE_NUMERAL = "Quest IX"
+    const val VAULTS_GOLD = 4000
+    const val VAULTS_SHARDS = 120
+    const val VAULTS_XP = 38000
+    const val VAULTS_ITEM_LEVEL = 25
     const val MYCELIUM_GOLD = 3000
     const val MYCELIUM_SHARDS = 90
     const val MYCELIUM_XP = 30000
@@ -190,6 +223,8 @@ data class Act2State(
         vesperaSlain = p.getOrNull(11) == "true",
         riftTalkHeard = p.getOrNull(12) == "true",
         actChoiceMade = p.getOrNull(13) == "true",
+        vaults = p.getOrNull(14)?.let(::stage) ?: QuestStage.NOT_STARTED,
+        sealMask = (p.getOrNull(15)?.toIntOrNull() ?: 0) and ((1 shl SEALS) - 1),
       )
     }
   }

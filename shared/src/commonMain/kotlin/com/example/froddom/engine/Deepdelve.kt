@@ -16,8 +16,13 @@ package com.example.froddom.engine
  * - **The Sunken Mycelium** ([MYCELIUM_W] × [MYCELIUM_H], x 0 = [World.MYCELIUM_X]): Lv 26–28. A drowned aqueduct: a cistern hall, three
  *   narrow catwalks under a rolling wave of spikes ([CATWALKS]), each to a chamber where Crystal Salamanders guard a Sluice-Valve
  *   ([VALVES]), and the sunken bridge ([BRIDGE]), solid water until all three valves are turned.
- * - **The Hollow Throne** ([THRONE_W] × [THRONE_H], x 0 = [World.THRONE_X]): Lv 28–30. A checkerboard crystal antechamber ([CHECKER]) with a
- *   Void-Root Tendril Totem beyond each of three of its sides ([TENDRILS]), then Matriarch Vespera's arena.
+ * - **The Hollow Throne** ([THRONE_W] × [THRONE_H], x 0 = [World.THRONE_X]): Lv 28–30. A checkerboard crystal antechamber ([CHECKER], Session
+ *   52: 20 × 20 tiles about four contested stone islands, [ISLANDS]) with a Void-Root Tendril Totem beyond each of three of its sides
+ *   ([TENDRILS]), each with its own pair of guards ([TENDRIL_GUARDS]), then Matriarch Vespera's arena.
+ *
+ * Session 52 digs a region between those two (its box lies east of the Throne's, so nothing older moved):
+ * - **The Petrified Root-Vaults** ([VAULTS_W] × [VAULTS_H], x 0 = [World.VAULTS_X]): Lv 27–29. A nave with a vault north and south and the
+ *   Warden's hall east, an Amber-Resin Chrysalis Seal in each ([SEALS]), and the sealed archway to the Throne ([VAULT_THRONE_GATE]).
  */
 object Deepdelve {
   const val HOLD_W = 30f
@@ -28,8 +33,10 @@ object Deepdelve {
   const val GALLERY_H = 46f
   const val MYCELIUM_W = 60f
   const val MYCELIUM_H = 60f
-  const val THRONE_W = 64f
+  const val THRONE_W = 73f
   const val THRONE_H = 44f
+  const val VAULTS_W = 66f
+  const val VAULTS_H = 50f
 
   // ---- Deepdelve Lantern-Hold (hold-local) ----
   val HOLD_ROOMS: List<IntArray> = listOf(
@@ -162,7 +169,7 @@ object Deepdelve {
     intArrayOf(35, 23, 45, 25),  // the east catwalk
     intArrayOf(45, 14, 57, 27),  // the east valve chamber
     intArrayOf(35, 33, 47, 36),  // the sunken bridge ([BRIDGE])
-    intArrayOf(47, 30, 58, 40),  // the far landing, before the Hollow Throne
+    intArrayOf(47, 30, 58, 40),  // the far landing, before the Root-Vaults
   )
   /** Session 50: the chambers and the passage among [MYCELIUM_ROOMS] (not the catwalks or the bridge): each has a rock face to its north. */
   val MYCELIUM_CHAMBERS: List<IntArray> = listOf(0, 1, 2, 4, 6, 8, 10).map { MYCELIUM_ROOMS[it] }
@@ -171,9 +178,10 @@ object Deepdelve {
   val MYCELIUM_WAYSTONE = Vec2(5f, 26.9f)
   /** The sunken bridge over the black-water canal: under water (solid) until every valve is turned. */
   val BRIDGE = intArrayOf(35, 33, 47, 36)
-  val THRONE_GATE = Vec2(55.6f, 35f)
-  /** Where stepping back out of the Hollow Throne sets the hero down. */
-  val THRONE_RETURN = Vec2(52.6f, 35.4f)
+  /** The way on across the bridge: the Petrified Root-Vaults (Session 52; it led to the Throne before). */
+  val VAULTS_GATE = Vec2(55.6f, 35f)
+  /** Where stepping back out of the Root-Vaults sets the hero down. */
+  val VAULTS_RETURN = Vec2(52.6f, 35.4f)
   /** The three Sluice-Valves: north, south and east. Each stills its own catwalk. */
   val VALVES: List<Vec2> = listOf(Vec2(25f, 4.4f), Vec2(25f, 55.4f), Vec2(53.4f, 17.4f))
   /** Each valve's catwalk as 2 × 2 plates, from the cistern hall outward. */
@@ -205,25 +213,87 @@ object Deepdelve {
   val THRONE_ROOMS: List<IntArray> = listOf(
     intArrayOf(1, 17, 10, 27),   // the threshold
     intArrayOf(10, 20, 13, 24),  // passage
-    intArrayOf(13, 14, 27, 30),  // the checkerboard antechamber ([CHECKER])
-    intArrayOf(17, 8, 23, 14),   // the north alcove (a tendril)
-    intArrayOf(17, 30, 23, 36),  // the south alcove (a tendril)
-    intArrayOf(27, 14, 31, 30),  // the east strip (a tendril, and the way on)
-    intArrayOf(31, 20, 35, 24),  // the throne gate
-    intArrayOf(35, 8, 62, 36),   // Matriarch Vespera's arena
+    intArrayOf(13, 12, 33, 32),  // the checkerboard antechamber ([CHECKER])
+    intArrayOf(18, 4, 28, 12),   // the north alcove (a tendril)
+    intArrayOf(18, 32, 28, 40),  // the south alcove (a tendril)
+    intArrayOf(33, 12, 40, 32),  // the east strip (a tendril, and the way on)
+    intArrayOf(40, 20, 44, 24),  // the throne gate
+    intArrayOf(44, 8, 71, 36),   // Matriarch Vespera's arena
   )
   val THRONE_ARRIVAL = Vec2(4.6f, 22f)
   val THRONE_EXIT = Vec2(2.2f, 22f)
   val THRONE_WAYSTONE = Vec2(5.4f, 18.9f)
-  /** The antechamber floor: 7 rows deep by 8 across of 2 × 2 plates, wall to wall. */
-  val CHECKER = Area(13f, 14f, 27f, 30f)
-  val TENDRILS: List<Vec2> = listOf(Vec2(20f, 10.4f), Vec2(20f, 33.8f), Vec2(29.2f, 16.4f))
-  val VESPERA_HOME = Vec2(51f, 22f)
-  val THRONE_ARENA = Area(35f, 8f, 62f, 36f)
+  /** The antechamber floor: 10 rows deep by 10 across of 2 × 2 plates, wall to wall but for the [ISLANDS]. */
+  val CHECKER = Area(13f, 12f, 33f, 32f)
+  /**
+   * Session 52: four raised stone islands in the spikes, each where four plates would lie: west (off the door), north and south (off the
+   * alcoves) and east (off the strip). A dash reaches from one to the next.
+   */
+  val ISLANDS: List<Area> = listOf(Area(15f, 20f, 19f, 24f), Area(21f, 14f, 25f, 18f), Area(21f, 26f, 25f, 30f), Area(27f, 20f, 31f, 24f))
+  /** Who holds each island, and where: they never step off it. */
+  val ISLAND_GUARDS: List<Pair<EnemyType, Vec2>> = listOf(
+    EnemyType.BROODGUARD to Vec2(17.6f, 22f), EnemyType.SPORE_STALKER to Vec2(23f, 16f),
+    EnemyType.SPORE_STALKER to Vec2(23f, 28f), EnemyType.BROODGUARD to Vec2(29.4f, 22f),
+  )
+  val TENDRILS: List<Vec2> = listOf(Vec2(23f, 7.2f), Vec2(23f, 37.2f), Vec2(37f, 15.6f))
+  /** Session 52: each Tendril's own pair of guards. */
+  val TENDRIL_GUARDS: List<List<Pair<EnemyType, Vec2>>> = listOf(
+    listOf(EnemyType.BROODGUARD to Vec2(21f, 9.6f), EnemyType.SPORE_STALKER to Vec2(25.6f, 6.4f)),
+    listOf(EnemyType.BROODGUARD to Vec2(21f, 34.6f), EnemyType.SPORE_STALKER to Vec2(25.6f, 38f)),
+    listOf(EnemyType.BROODGUARD to Vec2(35.6f, 18f), EnemyType.SPORE_STALKER to Vec2(38.4f, 13.6f)),
+  )
+  /** Levels the Throne's Broodguards and Stalkers stand above their kin in the Root-Vaults. */
+  const val THRONE_GUARD_BONUS = 1
+  val VESPERA_HOME = Vec2(60f, 22f)
+  val THRONE_ARENA = Area(44f, 8f, 71f, 36f)
   val THRONE_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
-    Vec2(8.6f, 18.6f) to CavePropKind.CRYSTAL, Vec2(8.6f, 25.4f) to CavePropKind.CRYSTAL, Vec2(29.4f, 28.4f) to CavePropKind.CRYSTAL,
-    Vec2(37f, 10f) to CavePropKind.CRYSTAL, Vec2(37f, 34f) to CavePropKind.MUSHROOMS, Vec2(60f, 10f) to CavePropKind.MUSHROOMS,
-    Vec2(60f, 34f) to CavePropKind.CRYSTAL, Vec2(59.8f, 22f) to CavePropKind.CRYSTAL,
+    Vec2(8.6f, 18.6f) to CavePropKind.CRYSTAL, Vec2(8.6f, 25.4f) to CavePropKind.CRYSTAL, Vec2(38.4f, 30.4f) to CavePropKind.CRYSTAL,
+    Vec2(46f, 10f) to CavePropKind.CRYSTAL, Vec2(46f, 34f) to CavePropKind.MUSHROOMS, Vec2(69f, 10f) to CavePropKind.MUSHROOMS,
+    Vec2(69f, 34f) to CavePropKind.CRYSTAL, Vec2(68.8f, 22f) to CavePropKind.CRYSTAL,
+    Vec2(19.2f, 38.8f) to CavePropKind.MUSHROOMS, Vec2(26.8f, 34f) to CavePropKind.CRYSTAL,
+  )
+
+  // ---- Session 52: The Petrified Root-Vaults (vaults-local) ----
+  val VAULTS_ROOMS: List<IntArray> = listOf(
+    intArrayOf(1, 20, 11, 30),   // the stone landing
+    intArrayOf(11, 23, 16, 27),  // passage
+    intArrayOf(16, 15, 36, 35),  // the nave
+    intArrayOf(24, 11, 28, 15),  // passage north
+    intArrayOf(19, 3, 34, 11),   // the north vault (a seal)
+    intArrayOf(24, 35, 28, 39),  // passage south
+    intArrayOf(19, 39, 34, 48),  // the south vault (a seal)
+    intArrayOf(36, 22, 41, 28),  // passage east
+    intArrayOf(41, 13, 57, 37),  // the Warden's hall (a seal)
+    intArrayOf(47, 10, 51, 13),  // up to
+    intArrayOf(44, 4, 54, 10),   // the Warden's hoard
+    intArrayOf(57, 22, 60, 28),  // passage
+    intArrayOf(60, 20, 65, 30),  // the sealed archway
+  )
+  val VAULTS_ARRIVAL = Vec2(4.6f, 25f)
+  val VAULTS_EXIT = Vec2(2.2f, 25f)
+  val VAULTS_WAYSTONE = Vec2(5.4f, 21.9f)
+  /** The archway to the Hollow Throne, shut until the third seal is shattered, and where stepping back out of it sets the hero down. */
+  val VAULT_THRONE_GATE = Vec2(63f, 25f)
+  val VAULT_THRONE_RETURN = Vec2(60.6f, 25.6f)
+  /** The three Amber-Resin Chrysalis Seals: north, south, and the Warden's own. */
+  val SEALS: List<Vec2> = listOf(Vec2(26.5f, 5.6f), Vec2(26.5f, 45f), Vec2(54f, 25f))
+  /** The seal that feeds on the Root-Vault Warden: whole while he lives. */
+  const val WARDEN_SEAL = 2
+  val VAULTS_CHESTS: List<Vec2> = listOf(Vec2(32f, 5f), Vec2(21f, 46.4f), Vec2(49f, 6f))
+  val VAULTS_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
+    Vec2(19.4f, 16f) to CavePropKind.ARCH, Vec2(32.6f, 16f) to CavePropKind.ARCH, Vec2(44f, 14f) to CavePropKind.ARCH, Vec2(54f, 14f) to CavePropKind.ARCH,
+    Vec2(9.4f, 21.4f) to CavePropKind.MUSHROOMS, Vec2(9.4f, 28.8f) to CavePropKind.CRYSTAL, Vec2(17.6f, 33.4f) to CavePropKind.MUSHROOMS,
+    Vec2(34.4f, 33.4f) to CavePropKind.MINE_CART, Vec2(20.6f, 5f) to CavePropKind.CRYSTAL, Vec2(32.6f, 9.6f) to CavePropKind.MUSHROOMS,
+    Vec2(32.4f, 46.4f) to CavePropKind.CRYSTAL, Vec2(20.4f, 40.6f) to CavePropKind.MUSHROOMS, Vec2(42.8f, 35.4f) to CavePropKind.CRYSTAL,
+    Vec2(55.2f, 35.4f) to CavePropKind.MUSHROOMS, Vec2(45.4f, 8.6f) to CavePropKind.MINE_CART, Vec2(63.4f, 28.8f) to CavePropKind.MUSHROOMS,
+  )
+  /** Two Broodguards or more before every seal with Stalkers behind them, a picket in the nave, and the Warden in his hall. */
+  val VAULTS_CAMPS: List<Pair<EnemyType, Vec2>> = listOf(
+    EnemyType.BROODGUARD to Vec2(24.6f, 8f), EnemyType.BROODGUARD to Vec2(28.4f, 8f), EnemyType.SPORE_STALKER to Vec2(30.4f, 6f),
+    EnemyType.BROODGUARD to Vec2(26.5f, 42.4f), EnemyType.SPORE_STALKER to Vec2(22.6f, 43.6f), EnemyType.SPORE_STALKER to Vec2(30.4f, 43.6f),
+    EnemyType.BROODGUARD to Vec2(28f, 25f), EnemyType.SPORE_STALKER to Vec2(23f, 19f), EnemyType.SPORE_STALKER to Vec2(23f, 31f), EnemyType.SPORE_STALKER to Vec2(33.6f, 20f),
+    EnemyType.ROOT_WARDEN to Vec2(50f, 25f), EnemyType.BROODGUARD to Vec2(47f, 19f), EnemyType.BROODGUARD to Vec2(47f, 31f),
+    EnemyType.SPORE_STALKER to Vec2(53f, 18f), EnemyType.SPORE_STALKER to Vec2(53f, 32f), EnemyType.SPORE_STALKER to Vec2(51.6f, 8f),
   )
   /** How many Cave-Newts Vespera can have about her at once. */
   const val VESPERA_NEWTS = 4
@@ -258,6 +328,8 @@ enum class CavePropKind(val radius: Float) {
   MUSHROOMS(0.7f), CRYSTAL(0.75f), MINE_CART(0.8f),
   // Session 49: the Hold's workshop and market.
   SMITHY(1f), ANVIL(0.32f), FORGE(0.6f), STALL(0.95f), CRATE(0.42f), BARREL(0.38f), LANTERN(0.15f),
+  /** Session 52: a petrified root-archway with its lantern, against a vault wall. */
+  ARCH(1f),
 }
 
 /** Session 45: a cavern prop standing in an Act II area (world tiles). */

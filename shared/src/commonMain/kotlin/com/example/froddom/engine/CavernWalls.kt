@@ -37,6 +37,7 @@ object CavernWalls {
   fun lay(world: World): List<WallProp> = listOf(
     Zone.DEEPDELVE_HOLD to world.holdBox, Zone.FUNGAL_WILDS to world.wildsBox, Zone.CRYSTAL_GALLERIES to world.galleryBox,
     Zone.SUNKEN_MYCELIUM to world.myceliumBox, Zone.HOLLOW_THRONE to world.throneBox,
+    Zone.PETRIFIED_VAULTS to world.vaultsBox,
   ).flatMap { (zone, box) -> layZone(world, zone, box) }
 
   private fun layZone(world: World, zone: Zone, box: Area): List<WallProp> {
@@ -76,6 +77,7 @@ object CavernWalls {
     if (world.torches.any { abs(world.brazierFeet(it).y - foot.y) < IN_FRONT && !clear(it.x, BRAZIER) }) return false
     if (world.fixedNpcs.any { abs(it.pos.y - foot.y) < 3f && !clear(it.pos.x, FIXTURE) }) return false
     if (world.fixedObstacles.any { it.pos.y > foot.y - 1f && it.pos.y < foot.y + IN_FRONT && !clear(it.pos.x, it.radius) }) return false
+    if (world.chests.any { abs(it.y - foot.y) < IN_FRONT && !clear(it.x, 0.7f) }) return false
     // Never over the spikes: the checkerboard and the catwalks run right up to the wall.
     return !overlaps(Deepdelve.CHECKER, World.THRONE_X, foot, half) && Deepdelve.CATWALKS.flatten().none { overlaps(it, World.MYCELIUM_X, foot, half) }
   }

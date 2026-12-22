@@ -113,7 +113,11 @@ object Bestiary {
       "The oldest beetle in the Galleries, and the largest thing in them. The cavern folk used to polish his shell at midsummer. Now he lets nobody near. When he rears up, get out from in front of him, and never stand with your back to a wall.",
     ),
     creature(EnemyType.CRYSTAL_SALAMANDER, BestiaryChapter.DEPTHS, "Guards of the old aqueduct, shoulder to shoulder behind crystal. Nothing gets through that shield from the front, so go round it, or wait: it drops when they thrust."),
-    creature(EnemyType.VOID_TENDRIL, BestiaryChapter.DEPTHS, "The root of something that was never planted. Three of them pour their light into Vespera, and while one stands she cannot be touched."),
+    creature(EnemyType.BROODGUARD, BestiaryChapter.DEPTHS, "Stag-beetles sworn to the Glow-Queen, plated twice over. When the spiked shield goes back, get out from in front of it: the blow is nothing to where it throws you."),
+    creature(EnemyType.SPORE_STALKER, BestiaryChapter.DEPTHS, "A hood, a blowpipe and a great deal of patience. The darts hardly hurt. It is the two slow steps you take afterwards that do."),
+    creature(EnemyType.ROOT_WARDEN, BestiaryChapter.DEPTHS, "Gorrath asked to be the one who shut the Vaults, and the amber took him at his word. The last seal drinks from him still, and will not crack while he stands."),
+    creature(EnemyType.AMBER_CHRYSALIS, BestiaryChapter.DEPTHS, "Resin a thousand years old, and something in it that has not finished growing. Three of them hold the archway to the Hollow Throne."),
+    creature(EnemyType.VOID_TENDRIL, BestiaryChapter.DEPTHS, "The root of something that was never planted. Three of them pour their light into Vespera, and while one stands she cannot be touched. It throws back whoever comes close; cut one, and the guards of the others go wild."),
     boss(
       EnemyType.VESPERA, BestiaryChapter.DEPTHS, "Way-Chart Tier 8, and items up to iLvl 30",
       "She was the Glow-Root's gardener once, and lit the caverns from end to end. Then the blight came down through the roots, and she would not let the garden go.",

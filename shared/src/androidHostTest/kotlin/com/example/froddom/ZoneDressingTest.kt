@@ -75,7 +75,7 @@ class ZoneDressingTest {
         w.slagPools.map { it.pos }
       things.forEach { p ->
         assertFalse("$seed: $p on a wall", w.isSolidAt(p))
-        assertTrue("$seed: $p in a dressed zone", w.zoneAt(p) in ZoneDressing.LAYOUT_ZONES + World.CELLAR_ZONES)
+        assertTrue("$seed: $p in a dressed zone", w.zoneAt(p) in ZoneDressing.LAYOUT_ZONES + World.CELLAR_ZONES + Zone.PETRIFIED_VAULTS) // Session 52: the Vaults' chests are hand-placed
         if (w.zoneAt(p) !in World.CELLAR_ZONES) assertTrue("$seed: $p crowds a landmark", w.fixedNpcs.none { it.pos.dist(p) < 3f })
       }
       assertTrue(w.breakables.all { b -> b.zone == w.zoneAt(b.pos) })

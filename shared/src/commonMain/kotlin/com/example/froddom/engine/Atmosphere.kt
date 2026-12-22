@@ -29,7 +29,7 @@ object Atmosphere {
     Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> AirMood.EMBER_DUST
     Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND -> AirMood.NONE
     // Session 49: faintly glowing dust drifts through all of Act II's caverns.
-    Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES, Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE -> AirMood.GLOW_DUST
+    Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES, Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS -> AirMood.GLOW_DUST
   }
 
   /** Calls [draw] with (kind, world x, world y, brightness 0..1) for every lit mote over the given world rectangle. */

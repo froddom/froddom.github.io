@@ -231,6 +231,11 @@ class GameEngine(
   /** Session 49: slowed by a Shadow Clone's blade ([CLONE_SLOW]) until this runs out. */
   var cloneSlowTimer = 0f
     private set
+  /** Session 52: a Spore-Mire Stalker's venom, and a Void-Root Tendril's pulse. Only the heavier of the two slows. */
+  var toxinTimer = 0f
+    private set
+  var pulseSlowTimer = 0f
+    private set
   /** Session 50: stunned by being thrown into a wall: no walking, skills, flask or talk until this runs out. */
   var heroStunTimer = 0f
     private set
@@ -238,6 +243,7 @@ class GameEngine(
   private var knockDir = Vec2.ZERO
   private var knockLeft = 0f
   private var knockLevel = 0
+  private var knockSlams = true
   /** Session 50: thrown through the air or stunned: the hero can do nothing. */
   val helpless: Boolean get() = knockLeft > 0f || heroStunTimer > 0f
   /**
@@ -305,7 +311,11 @@ class GameEngine(
       Deepdelve.GEODES.map { SpawnPoint(EnemyType.BLIGHT_GEODE, world.gallery(it)) } + SpawnPoint(EnemyType.KRAG, world.gallery(Deepdelve.KRAG_HOME)) +
       // Session 49: the Sunken Mycelium's guards and the Hollow Throne.
       Deepdelve.MYCELIUM_CAMPS.map { (t, p) -> SpawnPoint(t, world.mycelium(p)) } +
-      Deepdelve.TENDRILS.map { SpawnPoint(EnemyType.VOID_TENDRIL, world.throne(it)) } + SpawnPoint(EnemyType.VESPERA, world.throne(Deepdelve.VESPERA_HOME))
+      Deepdelve.TENDRILS.map { SpawnPoint(EnemyType.VOID_TENDRIL, world.throne(it)) } + SpawnPoint(EnemyType.VESPERA, world.throne(Deepdelve.VESPERA_HOME)) +
+      // Session 52: the Petrified Root-Vaults and their three seals, then the Throne's island and Tendril guards.
+      Deepdelve.VAULTS_CAMPS.map { (t, p) -> SpawnPoint(t, world.vaults(p)) } + Deepdelve.SEALS.map { SpawnPoint(EnemyType.AMBER_CHRYSALIS, world.vaults(it)) } +
+      Deepdelve.ISLAND_GUARDS.map { (t, p) -> SpawnPoint(t, world.throne(p)) } +
+      Deepdelve.TENDRIL_GUARDS.flatten().map { (t, p) -> SpawnPoint(t, world.throne(p)) }
   private val escortStart = deepStart + deepSpawns.size
   /** Session 49: the Cave-Newts Vespera calls (summons: no loot, no quest credit). */
   private val broodStart = escortStart + Deepdelve.AMBUSH_POOL
@@ -415,11 +425,20 @@ class GameEngine(
 
   /** Session 27: the areas walked since their layout was last rolled (see [freshenWilds]). */
   private val trodden = mutableSetOf<ResetArea>()
+  /** Session 52: which Tendrils the hero has severed this session. */
+  private val severed = mutableSetOf<Int>()
 
   init {
     // Session 39: the side cellars' creatures stand two levels above their region ("Pit-style" side rooms).
     for (e in enemies) if (!e.pooled && world.zoneAt(e.home).isCellar) {
       e.levelBonus = Cellar.LEVEL_BONUS
+      e.hp = e.maxHp
+    }
+    // Session 52: the Hollow Throne's guards know their post.
+    islandGuards().forEachIndexed { i, e -> e.post = world.throneIslands[i] }
+    tendrilGuards().forEachIndexed { i, e -> e.guardOf = i / 2 }
+    (islandGuards() + tendrilGuards()).forEach { e ->
+      e.levelBonus = Deepdelve.THRONE_GUARD_BONUS
       e.hp = e.maxHp
     }
     syncAct2()
@@ -569,7 +588,7 @@ class GameEngine(
   private fun rollChampions(list: List<Enemy>) {
     // Session 8: the Wing Wardens are always Named Rares, under their own names (Session 13: and Gatekeeper Vesper).
     list.filter { it.type.alwaysNamed && !it.pooled }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
-    Champions.roll(list.filter { !it.pooled && !it.type.alwaysNamed && it.type != EnemyType.BLIGHT_GEODE && it.type != EnemyType.VOID_TENDRIL }, championOdds, championRandom)
+    Champions.roll(list.filter { !it.pooled && !it.type.alwaysNamed && !it.type.isTotem }, championOdds, championRandom)
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -650,6 +669,8 @@ class GameEngine(
     if (shieldTimer <= 0f) shield = 0f
     chillTimer = (chillTimer - dt).coerceAtLeast(0f)
     cloneSlowTimer = (cloneSlowTimer - dt).coerceAtLeast(0f)
+    toxinTimer = (toxinTimer - dt).coerceAtLeast(0f)
+    pulseSlowTimer = (pulseSlowTimer - dt).coerceAtLeast(0f)
     heroStunTimer = (heroStunTimer - dt).coerceAtLeast(0f)
     hasteTimer = (hasteTimer - dt).coerceAtLeast(0f)
     windTimer = (windTimer - dt).coerceAtLeast(0f)
@@ -706,7 +727,8 @@ class GameEngine(
     val haste = (if (hasteTimer > 0f) Keystone.SCAVENGER_HASTE_PCT else 0) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT) + windHaste()
     val chill = if (chillTimer > 0f) MonsterMod.CHILL_SLOW else 1f
     val spikes = if (trapSlowTimer > 0f) Traps.SPIKE_SLOW else 1f
-    return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill * spikes * (if (cloneSlowTimer > 0f) CLONE_SLOW else 1f)
+    return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill * spikes * (if (cloneSlowTimer > 0f) CLONE_SLOW else 1f) *
+      (if (toxinTimer > 0f) TOXIN_SLOW else if (pulseSlowTimer > 0f) PULSE_SLOW else 1f)
   }
 
   /** [amount] while the hero carries [kind]'s blessing, else 0. */
@@ -759,10 +781,14 @@ class GameEngine(
     if (z != zone) enterZone(z)
   }
 
-  /** Session 50: throws the hero [KNOCK_DISTANCE] tiles along [dir]; whatever they were doing is broken off. */
-  private fun knockBack(dir: Vec2, level: Int) {
+  /**
+   * Session 50: throws the hero [distance] tiles along [dir]; whatever they were doing is broken off. Session 52: only Krag's throw
+   * [slams] them into what stands in the way; a lesser one just ends there.
+   */
+  private fun knockBack(dir: Vec2, level: Int, distance: Float = KNOCK_DISTANCE, slams: Boolean = true) {
     knockDir = dir
-    knockLeft = KNOCK_DISTANCE
+    knockLeft = distance
+    knockSlams = slams
     knockLevel = level
     dashTimer = 0f
     leaping = false
@@ -779,7 +805,7 @@ class GameEngine(
       val gone = held - pos
       val hitGeode = enemies.any { it.type == EnemyType.BLIGHT_GEODE && it.alive && it.pos.dist(next) < it.type.radius + HERO_RADIUS && it.pos.dist(next) < it.pos.dist(pos) }
       if (hitGeode || gone.x * knockDir.x + gone.y * knockDir.y < s * 0.5f) {
-        wallSlam()
+        if (knockSlams) wallSlam() else knockLeft = 0f
         return
       }
       pos = held
@@ -1440,8 +1466,11 @@ class GameEngine(
         // Session 49: Act II's finale.
         NpcKind.MYCELIUM_EXIT -> teleport(world.galleryReturn)
         NpcKind.SLUICE_VALVE -> turnValve(i.npc.id)
-        NpcKind.THRONE_GATE -> teleport(world.throneArrival)
-        NpcKind.THRONE_EXIT -> teleport(if (world.canalDrained) world.throneReturn else world.myceliumArrival)
+        // Session 52: the Root-Vaults lie between the Mycelium's bridge and the Throne.
+        NpcKind.VAULTS_GATE -> teleport(world.vaultsArrival)
+        NpcKind.VAULTS_EXIT -> teleport(if (world.canalDrained) world.vaultsReturn else world.myceliumArrival)
+        NpcKind.THRONE_GATE -> enterThrone()
+        NpcKind.THRONE_EXIT -> teleport(world.throneReturn)
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -1666,6 +1695,7 @@ class GameEngine(
   }
 
   fun acceptMycelium(): Boolean = takeAct2(hero.act2.acceptMycelium(), "${Act2State.MYCELIUM_NUMERAL}: ${Act2State.MYCELIUM_TITLE}. Turn the three Sluice-Valves past the deep gate.")
+  fun acceptVaults(): Boolean = takeAct2(hero.act2.acceptVaults(), "${Act2State.VAULTS_NUMERAL}: ${Act2State.VAULTS_TITLE}. Shatter the three Chrysalis Seals across the bridge.")
   fun acceptThrone(): Boolean = takeAct2(hero.act2.acceptThrone(), "${Act2State.THRONE_NUMERAL}: ${Act2State.THRONE_TITLE}. Sever the three Tendrils, then slay Matriarch Vespera.")
 
   private fun takeAct2(next: Act2State, toast: String): Boolean {
@@ -1678,6 +1708,66 @@ class GameEngine(
   fun turnInMycelium(): Item? {
     if (hero.act2.mycelium != QuestStage.READY_TO_TURN_IN) return null
     return payAct2(hero.act2.turnInMycelium(), Act2State.MYCELIUM_GOLD, Act2State.MYCELIUM_SHARDS, Act2State.MYCELIUM_XP, Act2State.MYCELIUM_ITEM_LEVEL)
+  }
+
+  fun turnInVaults(): Item? {
+    if (hero.act2.vaults != QuestStage.READY_TO_TURN_IN) return null
+    return payAct2(hero.act2.turnInVaults(), Act2State.VAULTS_GOLD, Act2State.VAULTS_SHARDS, Act2State.VAULTS_XP, Act2State.VAULTS_ITEM_LEVEL)
+  }
+
+  // ---- Session 52: the Petrified Root-Vaults and the Hollow Throne's guards ----
+
+  /** The three Chrysalis Seals, north, south and the Warden's (indices as in [Deepdelve.SEALS]). */
+  fun seals(): List<Enemy> = deepResidents().filter { it.type == EnemyType.AMBER_CHRYSALIS }
+  val rootWarden: Enemy get() = enemies.first { it.type == EnemyType.ROOT_WARDEN }
+  /** The Warden's own seal can't be cracked while he lives. */
+  fun sealWarded(e: Enemy): Boolean = e.type == EnemyType.AMBER_CHRYSALIS && rootWarden.alive && e.id == seals()[Deepdelve.WARDEN_SEAL].id
+  /** Who holds the spike hall's islands, and each Tendril's pair (two by two). */
+  fun islandGuards(): List<Enemy> = deepResidents().let { d -> d.subList(d.size - TENDRIL_PAIRS - Deepdelve.ISLAND_GUARDS.size, d.size - TENDRIL_PAIRS) }
+  fun tendrilGuards(): List<Enemy> = deepResidents().takeLast(TENDRIL_PAIRS)
+  /** Void-Surge: how many Tendrils have been severed in this fight, while any still stands to feed the guards. */
+  fun voidSurge(): Int = tendrils().count { !it.alive }.let { if (it >= Act2State.TENDRILS) 0 else it }
+
+  /** Through the archway to the Hollow Throne, once the third seal is shattered. */
+  fun enterThrone(): Boolean {
+    if (!hero.act2.throneOpen) {
+      events += GameEvent.Toast("Amber resin seals the archway. ${hero.act2.seals} of ${Act2State.SEALS} Chrysalis Seals shattered.")
+      return false
+    }
+    teleport(world.throneArrival)
+    return true
+  }
+
+  private fun sealShattered(e: Enemy) {
+    effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, 2f, 0.6f)
+    cue(SoundCue.SPLINTER)
+    val wasOpen = hero.act2.throneOpen
+    setHero(hero.copy(act2 = hero.act2.shatterSeal(seals().indexOfFirst { it.id == e.id })))
+    if (hero.act2.seals < Act2State.SEALS) {
+      events += GameEvent.Toast("The Chrysalis Seal bursts! ${hero.act2.seals} of ${Act2State.SEALS} shattered.")
+    } else if (wasOpen) {
+      events += GameEvent.Toast("The last Chrysalis Seal bursts!")
+    } else {
+      cue(SoundCue.PORTAL)
+      events += GameEvent.Banner("The Chrysalis Seals are broken!", "The archway to the Hollow Throne stands open")
+    }
+  }
+
+  /** The Hollow Throne's guards take their Void-Surge, and each standing Tendril near the hero gathers its pulse. */
+  private fun updateThrone(dt: Float) {
+    if (zone != Zone.HOLLOW_THRONE) return
+    val surge = voidSurge()
+    for (g in tendrilGuards()) g.surge = surge
+    if (heroDead) return
+    for (t in tendrils()) {
+      if (!t.alive) continue
+      t.specialTimer -= dt
+      if (t.specialTimer > 0f || t.pos.dist(pos) > PULSE_SIGHT || !world.lineOfSight(t.pos, pos)) continue
+      t.specialTimer = PULSE_INTERVAL
+      hazards += Hazard(
+        HazardKind.VOID_PULSE, t.pos, PULSE_RADIUS, PULSE_FUSE + BLOOM_AFTER, CombatEngine.referenceHeroHp(t.level) * CombatEngine.VOID_PULSE_SHARE, t.level,
+      )
+    }
   }
 
   fun turnInThrone(): Item? {
@@ -1702,7 +1792,7 @@ class GameEngine(
     effects += Fx(FxKind.HEAL, at, 0f, 1.8f, 0.8f)
     if (world.canalDrained) {
       cue(SoundCue.PORTAL)
-      events += GameEvent.Banner("The canal drains!", "The sunken bridge to the Hollow Throne stands clear")
+      events += GameEvent.Banner("The canal drains!", "The sunken bridge to the Petrified Root-Vaults stands clear")
     } else {
       events += GameEvent.Toast("The valve groans open and its catwalk falls still. ${hero.act2.valves} of ${Act2State.VALVES} turned.")
     }
@@ -1721,10 +1811,13 @@ class GameEngine(
 
   /**
    * What the hero has done to a boss's ward stays done, through a death, a rest, a region reset and a reload: a severed Tendril (the quest's
-   * count is saved) and, Session 51, every Blight-Geode once Krag's quest is won. So a boss fought again is there to be fought at once.
+   * count is saved), a shattered Chrysalis Seal (Session 52) and, Session 51, every Blight-Geode once Krag's quest is won. So a boss fought again is there to be fought at once.
    */
   private fun keepWardsDown() {
-    val down = tendrils().take(if (hero.act2.tendrilsDone) Act2State.TENDRILS else hero.act2.tendrils) + (if (hero.act2.geodesDone) geodes() else emptyList())
+    // Session 52: just those the hero cut, when this session saw it (the save only counts them); and their guards don't come back either.
+    val cut = if (hero.act2.tendrilsDone) setOf(0, 1, 2) else severed.takeIf { it.size == hero.act2.tendrils } ?: (0 until hero.act2.tendrils).toSet()
+    val down = tendrils().filterIndexed { i, _ -> i in cut } + (if (hero.act2.geodesDone) geodes() else emptyList()) +
+      seals().filterIndexed { i, _ -> hero.act2.sealBroken(i) } + (if (hero.act2.tendrilsDone) emptyList() else tendrilGuards().filter { it.guardOf in cut })
     down.forEach {
       it.hp = 0f
       it.state = AiState.DEAD
@@ -1735,10 +1828,12 @@ class GameEngine(
   /** A Tendril severed; the last one breaks the ward and wakes her. */
   private fun tendrilSevered(e: Enemy) {
     effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, 1.8f, 0.6f)
+    severed += tendrils().indexOfFirst { it.id == e.id }
     val left = tendrils().count { it.alive }
     setHero(hero.copy(act2 = hero.act2.tendrilsSevered(Act2State.TENDRILS - left)))
     if (left > 0) {
-      events += GameEvent.Toast("A Void-Root Tendril withers. $left still feed${if (left == 1) "s" else ""} Vespera's ward.")
+      events += GameEvent.Toast("A Void-Root Tendril withers. $left still feed${if (left == 1) "s" else ""} Vespera's ward, and the void surges through the guards!")
+      for (g in tendrilGuards()) if (g.alive) effects += Fx(FxKind.SHADOW_STEP, g.pos, 0f, 1.6f, 0.6f)
       return
     }
     cue(SoundCue.SPLINTER)
@@ -1925,6 +2020,7 @@ class GameEngine(
       resetEscortRun()
       escortAmbushers().forEach { if (it.alive) dormant(it) }
     }
+    updateThrone(dt)
     updateVespera(dt)
     if (!inGloom) {
       gloomTimer = 0f
@@ -2055,6 +2151,16 @@ class GameEngine(
   /** Session 45: a Spore-Wing Bat's swoop, a Cave-Newt's flank and (Session 51) Krag's hunt. Returns true when it moved the creature itself. */
   private fun deepChase(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
     when (e.type) {
+      EnemyType.BROODGUARD, EnemyType.ROOT_WARDEN -> {
+        // Session 52: whenever the shield is ready and the hero before it, the slam comes first.
+        e.slamTimer -= dt
+        if (e.slamTimer <= 0f && dist < Enemy.SHIELD_SLAM_RADIUS && world.lineOfSight(e.pos, pos)) {
+          e.slamTimer = Enemy.SHIELD_SLAM_INTERVAL * e.cooldownMultiplier
+          startWindup(e, AttackKind.SHIELD_SLAM)
+          return true
+        }
+      }
+      EnemyType.SPORE_STALKER -> return stalk(e, dt, speed, toHero, dist)
       EnemyType.SPORE_BAT -> {
         e.sporeTimer -= dt
         if (e.sporeTimer <= 0f && dist < 7f) {
@@ -2093,6 +2199,39 @@ class GameEngine(
       else -> Unit
     }
     return false
+  }
+
+  /**
+   * Session 52: a Spore-Mire Stalker holds the hero at blowpipe range: it gives ground when crowded, closes when far or out of sight, and
+   * sidles round in between, a dart whenever one is loaded.
+   */
+  private fun stalk(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
+    val sight = world.lineOfSight(e.pos, pos)
+    val reach = e.type.attackRange + HERO_RADIUS
+    if (sight && dist <= reach && e.attackTimer <= 0f) {
+      startWindup(e, AttackKind.VENOM_DART)
+      return true
+    }
+    val ahead = toHero.normalized()
+    val side = Vec2(-ahead.y, ahead.x) * e.flankSide
+    val way = when {
+      !sight || dist > reach -> ahead
+      dist < STALK_NEAR -> ahead * -1f + side * 0.5f
+      else -> side
+    }.normalized()
+    val step = way * (speed * (if (sight && dist in STALK_NEAR..reach) 0.55f else 1f) * dt)
+    if (sight && !world.walkableFor(e, e.pos + way * 0.3f)) e.flankSide = -e.flankSide
+    e.pos += step
+    return true
+  }
+
+  /** Can [e] stand at [p] without being pushed (a wall, a prop, or the edge of the island it holds)? */
+  private fun World.walkableFor(e: Enemy, p: Vec2): Boolean = resolve(p, e.type.radius).dist(p) < 0.05f && e.post?.let { holdPost(e, it, p).dist(p) < 0.05f } != false
+
+  /** Session 52: the nearest spot to [p] on [post] with [e]'s whole body on the stone. */
+  private fun holdPost(e: Enemy, post: Area, p: Vec2): Vec2 {
+    val r = e.type.radius
+    return Vec2(p.x.coerceIn(post.left + r, post.right - r), p.y.coerceIn(post.top + r, post.bottom - r))
   }
 
   /** Session 51: where Krag's bulk fits in the Crystal Galleries (their walls and props never move). */
@@ -3478,7 +3617,8 @@ class GameEngine(
     ResetArea.WILDS -> hero.act2.descentOpen || Waystone.FUNGAL_WILDS in hero.waystones
     ResetArea.GALLERIES -> hero.act2.galleriesOpen || Waystone.CRYSTAL_GALLERIES in hero.waystones
     ResetArea.MYCELIUM -> hero.act2.deepGateOpen || Waystone.SUNKEN_MYCELIUM in hero.waystones
-    ResetArea.THRONE -> hero.act2.canalDrained || Waystone.HOLLOW_THRONE in hero.waystones
+    ResetArea.VAULTS -> hero.act2.canalDrained || Waystone.PETRIFIED_VAULTS in hero.waystones
+    ResetArea.THRONE -> hero.act2.throneOpen || Waystone.HOLLOW_THRONE in hero.waystones
     else -> area.huntRegion?.let { regionUnlocked(it) } == true
   }
 
@@ -3490,7 +3630,7 @@ class GameEngine(
    * (champions re-rolled), its wild zone gets a fresh seeded layout (crates, chests, shrine, slag, elite
    * camp site), its lairs reset with their Golden Town Portals closed, and unclaimed loot on its floor is
    * lost. Other areas are untouched (Session 17: Briar Hollow and the Abbey Causeway reset separately).
-   * Session 51: Act II's four combat regions too. Their halls are hand-made, so only what lives there comes back; turned valves stay
+   * Session 51: Act II's combat regions too. Their halls are hand-made, so only what lives there comes back; turned valves stay
    * turned, and a boss whose quest is won stands ready with its wards already down ([keepWardsDown]).
    * The hero must stand at a waystone.
    */
@@ -3910,6 +4050,8 @@ class GameEngine(
       stanchBleed()
       trapSlowTimer = 0f
       cloneSlowTimer = 0f
+      toxinTimer = 0f
+      pulseSlowTimer = 0f
       steady()
       clearEmbers()
       val lost = hero.gold / 10
@@ -3978,6 +4120,15 @@ class GameEngine(
       if (time - critCalledAt >= CALLOUT_GAP) {
         critCalledAt = time
         floats += FloatingText("WARDED", e.pos + Vec2(0f, -2.6f), FloatKind.CALLOUT, 0.9f, 0f)
+      }
+      return
+    }
+    // Session 52: the Warden's seal drinks from him as fast as it is struck.
+    if (sealWarded(e)) {
+      e.hitFlash = 0.12f
+      if (time - critCalledAt >= CALLOUT_GAP) {
+        critCalledAt = time
+        floats += FloatingText("WARDED", e.pos + Vec2(0f, -2.2f), FloatKind.CALLOUT, 0.9f, 0f)
       }
       return
     }
@@ -4182,6 +4333,12 @@ class GameEngine(
         dropShards(3 + random.nextInt(3), e.pos)
         return
       }
+      EnemyType.AMBER_CHRYSALIS -> {
+        sealShattered(e)
+        dropShards(3 + random.nextInt(3), e.pos + Vec2(0f, 0.6f))
+        return
+      }
+      EnemyType.ROOT_WARDEN -> events += GameEvent.Toast("Gorrath falls, and the last Chrysalis Seal dims. It can be shattered now.")
       EnemyType.VESPERA -> {
         // Session 49: her fall raises the item-level ceiling first, so her own spoils can reach iLvl 30.
         val first = !hero.act2.vesperaSlain
@@ -4485,7 +4642,7 @@ class GameEngine(
 
   private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
-      if (e.type == EnemyType.VOID_TENDRIL) return // Session 49: Tendrils never regrow by themselves
+      if (e.type == EnemyType.VOID_TENDRIL || e.type == EnemyType.AMBER_CHRYSALIS) return // Session 49: Tendrils (52: and seals) never regrow by themselves
       if (e.pooled) return // pooled summons only come back when called; Rift creatures die with their Rift
       // Session 9: a region's clock only runs while the hero is in it, so a town trip (to sell, salvage or
       // stash) doesn't repopulate it. Only [resetRegion], a campfire rest or a death brings everyone back.
@@ -4516,7 +4673,7 @@ class GameEngine(
       return
     }
     // Session 45: a Blight-Geode is inert crystal; a beetle's splinter volley has a cooldown.
-    if (e.type == EnemyType.BLIGHT_GEODE || e.type == EnemyType.VOID_TENDRIL) return
+    if (e.type.isTotem) return
     if (e.type == EnemyType.VESPERA && !e.awake) return // Session 49: asleep behind her ward
     e.shardTimer = (e.shardTimer - dt).coerceAtLeast(0f)
     val slow = if (e.slowTimer > 0f) e.slowFactor else 1f
@@ -4551,7 +4708,7 @@ class GameEngine(
         if (heroTargetable() && dist < e.type.aggroRange && world.lineOfSight(e.pos, pos)) e.state = AiState.CHASE
       }
       AiState.CHASE -> {
-        if (!heroTargetable() || e.pos.dist(e.home) > leash || world.zoneAt(e.pos) != zone) {
+        if (!heroTargetable() || e.pos.dist(e.home) > leash || world.zoneAt(e.pos) != zone || e.post != null && dist > POST_SIGHT) {
           e.state = AiState.RETURN
           e.returnTimer = 0f
           e.calmTimer = 0f
@@ -4645,10 +4802,11 @@ class GameEngine(
     }
     // Creatures never set foot in Oakhaven Watch.
     e.pos = world.pushOutOfHub(world.resolve(e.pos, e.type.radius), e.type.radius)
+    e.post?.let { e.pos = holdPost(e, it, e.pos) } // Session 52: an island's guard never leaves it
   }
 
   /** How far a creature chases from home before going back (Session 6: +40%, 18.2 tiles; bosses 15.4). */
-  fun leashOf(e: Enemy): Float = if (e.type == EnemyType.KRAG) KragTactics.LEASH else if (e.type.isBoss) BOSS_LEASH_RADIUS else LEASH_RADIUS
+  fun leashOf(e: Enemy): Float = if (e.type == EnemyType.KRAG) KragTactics.LEASH else if (e.type.isBoss) BOSS_LEASH_RADIUS else if (e.guardOf >= 0) GUARD_LEASH else LEASH_RADIUS
 
   /** Molten champions leave burning footprints; Arcane ones loose slow, pulsing orbs at the hero. */
   private fun championPowers(e: Enemy, dt: Float, dist: Float) {
@@ -4716,6 +4874,15 @@ class GameEngine(
           effects += Fx(if (h.kind == HazardKind.ROCKFALL) FxKind.BOSS_SLAM else FxKind.SHADOW_SLAM, h.pos, 0f, h.radius, 0.45f)
           if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
         }
+        // Session 52: a Tendril's pulse throws back and slows whoever is still in its light when it bursts (not through a wall).
+        HazardKind.VOID_PULSE -> if (h.tick == 0f && h.age >= h.fuse) {
+          h.tick = 1f
+          effects += Fx(FxKind.SHADOW_SLAM, h.pos, 0f, h.radius, 0.45f)
+          if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS && world.lineOfSight(h.pos, pos) && hurtHero(h.damage, null, h.level) && !heroDead) {
+            pulseSlowTimer = PULSE_SLOW_SECONDS
+            knockBack((pos - h.pos).normalized().let { if (it == Vec2.ZERO) Vec2(0f, 1f) else it }, h.level, PULSE_KNOCK, slams = false)
+          }
+        }
         HazardKind.VOID_WAVE -> if (h.tick == 0f && !heroDead) {
           val sweep = h.sweep
           if (sweep != null && VoidWave.sweeps(sweep, h.age - dt, h.age, pos, HERO_RADIUS)) {
@@ -4754,7 +4921,8 @@ class GameEngine(
     EnemyType.CLOCKWORK_RELIC_SCARAB -> AttackKind.SLASH
     EnemyType.MOSS_STAG_BEETLE -> AttackKind.GORE
     EnemyType.CRYSTAL_SALAMANDER -> AttackKind.HALBERD_THRUST
-    EnemyType.VESPERA -> AttackKind.SLASH
+    EnemyType.VESPERA, EnemyType.BROODGUARD -> AttackKind.SLASH
+    EnemyType.SPORE_STALKER -> AttackKind.VENOM_DART
     else -> AttackKind.BITE
   }
 
@@ -4796,6 +4964,7 @@ class GameEngine(
   private fun resolveAttack(e: Enemy) {
     val kind = e.pendingAttack
     e.pendingAttack = null
+    e.lastAttack = kind
     e.sinceAction = 0f
     e.state = AiState.CHASE
     e.attackTimer = e.type.attackCooldown * (if (e.enraged) 0.75f else 1f) * e.cooldownMultiplier
@@ -4835,6 +5004,17 @@ class GameEngine(
         if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.GEODE_SLAM_RADIUS, Enemy.GEODE_SLAM_ARC, HERO_RADIUS) && hurtHero(slam(e, kind), e) && !heroDead) {
           knockBack((pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }, e.level)
         }
+      }
+      AttackKind.SHIELD_SLAM -> {
+        effects += Fx(FxKind.CLEAVE, e.pos, e.facing, Enemy.SHIELD_SLAM_RADIUS, 0.3f)
+        // Session 52: as with Krag's, a dodged slam throws nobody.
+        if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.SHIELD_SLAM_RADIUS, Enemy.SHIELD_SLAM_ARC, HERO_RADIUS) && hurtHero(dmg * Enemy.SHIELD_SLAM_HIT, e) && !heroDead) {
+          knockBack((pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }, e.level, SHIELD_KNOCK, slams = false)
+        }
+      }
+      AttackKind.VENOM_DART -> {
+        val dir = (pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
+        projectiles += Projectile(e.pos + dir * 0.6f, dir * DART_SPEED, DART_RANGE, 0.2f, dmg, fromHero = false, source = e, kind = ProjectileKind.VENOM_DART)
       }
       AttackKind.SPORE_NOVA -> {
         effects += Fx(FxKind.SHADOW_SLAM, e.pos, 0f, Enemy.SPORE_NOVA_RADIUS, 0.55f)
@@ -5006,7 +5186,13 @@ class GameEngine(
         }
       } else if (!heroDead && pos.dist(p.pos) <= HERO_RADIUS + p.radius) {
         p.dead = true
+        val before = sinceHurt
         hurtHero(p.damage, p.source)
+        // Session 52: a dart that breaks the skin (not dodged, blocked or shrugged off) leaves its venom in the hero's legs.
+        if (p.kind == ProjectileKind.VENOM_DART && !heroDead && sinceHurt < before) {
+          if (toxinTimer <= 0f) float("Envenomed", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
+          toxinTimer = TOXIN_SECONDS
+        }
       }
     }
     projectiles.removeAll { it.dead }
@@ -5084,6 +5270,28 @@ class GameEngine(
     const val ROCK_FUSE = 1.25f
     const val ROCK_SHARE = 0.5f
     const val ROCKFALL_INTERVAL = 3.6f
+    // ---- Session 52: the Root-Vaults' creatures and the Hollow Throne's guards ----
+    /** A Stalker's dart, and its venom: this much of the hero's speed is left, for this long. */
+    const val DART_SPEED = 9f
+    const val DART_RANGE = 10f
+    const val TOXIN_SLOW = 0.65f
+    const val TOXIN_SECONDS = 2f
+    /** Nearer than this a Stalker gives ground. */
+    const val STALK_NEAR = 4.5f
+    /** How far a Broodguard's shield-slam throws the hero. */
+    const val SHIELD_KNOCK = 3.2f
+    /** A standing Tendril's pulse: seen from this near, this wide, its wind-up and rest, its throw, and what it leaves of the hero's speed. */
+    const val PULSE_SIGHT = 6.5f
+    const val PULSE_RADIUS = 4.2f
+    const val PULSE_FUSE = 1.2f
+    const val PULSE_INTERVAL = 6f
+    const val PULSE_KNOCK = 2.6f
+    const val PULSE_SLOW = 0.7f
+    const val PULSE_SLOW_SECONDS = 1.5f
+    /** A Tendril's guards don't stray from it; an island's lose interest past this. */
+    const val GUARD_LEASH = 10f
+    const val POST_SIGHT = 13f
+    private const val TENDRIL_PAIRS = 6
     const val HERO_RADIUS = 0.4f
     /** Session 41: a Guillotine Cleaver this close to the hero is heard slamming. */
     const val CLEAVER_EARSHOT = 11f
@@ -5448,7 +5656,7 @@ class GameEngine(
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
       Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES,
-      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE -> null
+      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
@@ -5458,6 +5666,7 @@ class GameEngine(
       Zone.FUNGAL_WILDS -> ResetArea.WILDS
       Zone.CRYSTAL_GALLERIES -> ResetArea.GALLERIES
       Zone.SUNKEN_MYCELIUM -> ResetArea.MYCELIUM
+      Zone.PETRIFIED_VAULTS -> ResetArea.VAULTS
       Zone.HOLLOW_THRONE -> ResetArea.THRONE
       else -> huntRegionOf(z)?.let { ResetArea.of(it) }
     }

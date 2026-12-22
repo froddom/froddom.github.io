@@ -78,15 +78,17 @@ object DevPreset {
       waystones = Waystone.entries.toSet(),
       sealKeys = SealKey.entries.toSet(),
       story = StoryState(introsSeen = StoryAct.entries.toSet()),
-      // Session 45: the Deepdelve Descent Stair stands open. Quests V–VIII are untouched, so each can be tested; the waystones skip their gates.
+      // Session 45: the Deepdelve Descent Stair stands open. Quests V–IX are untouched, so each can be tested; the waystones skip their gates.
       act2 = Act2State(descentOpen = true),
     )
   }
 
   /**
    * Session 44: the hero a saved slot should play as. A tester below [LEVEL] (saved before the preset existed, or a non-Cat
-   * TESTING43 from v0.43, which ignored other classes) is rebuilt as a fresh preset; everyone else is returned unchanged.
+   * TESTING43 from v0.43, which ignored other classes) is rebuilt as a fresh preset; everyone else is returned unchanged. Session 52: a
+   * tester saved before a region was added has its waystone attuned too.
    */
   fun promote(hero: HeroState): HeroState =
-    if (isTester(hero.profile) && hero.level < LEVEL) newHero(hero.profile) else hero
+    if (isTester(hero.profile) && hero.level < LEVEL) newHero(hero.profile)
+    else if (isTester(hero.profile) && hero.waystones.size < Waystone.entries.size) hero.copy(waystones = Waystone.entries.toSet()) else hero
 }

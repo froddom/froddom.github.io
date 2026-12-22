@@ -751,7 +751,7 @@ class GameViewModel(
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 
-  // ---- Session 49: Quests VII and VIII, and the Elder's way down to Act II ----
+  // ---- Session 49: Quests VII to IX, and the Elder's way down to Act II ----
   fun acceptMycelium() {
     if (engine?.acceptMycelium() == true) toast("Quest accepted: ${Act2State.MYCELIUM_TITLE}", 0xFFFFC53D)
   }
@@ -763,6 +763,16 @@ class GameViewModel(
   fun turnInMycelium() {
     val reward = engine?.turnInMycelium() ?: return
     toast("Quest complete! +${Act2State.MYCELIUM_GOLD} gold, +${Act2State.MYCELIUM_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  fun acceptVaults() {
+    if (engine?.acceptVaults() == true) toast("Quest accepted: ${Act2State.VAULTS_TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInVaults() {
+    val reward = engine?.turnInVaults() ?: return
+    toast("Quest complete! +${Act2State.VAULTS_GOLD} gold, +${Act2State.VAULTS_XP} XP", 0xFFFFC53D)
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 

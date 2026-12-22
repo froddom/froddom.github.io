@@ -67,6 +67,10 @@ private fun snapshot(vm: GameViewModel): String {
           // Session 49: Quests VII and VIII, the hero's portal and the item ceiling.
           "\"mycelium\":${quote(a.mycelium.name)},\"valves\":${a.valves},\"canalDrained\":${g.world.canalDrained},\"throne\":${quote(a.throne.name)},\"tendrils\":${g.tendrils().count { it.alive }}," +
           "\"vespera\":{\"alive\":${g.vespera.alive},\"awake\":${g.vespera.awake},\"warded\":${g.vesperaWarded()},\"phase\":${g.vesperaPhase()},\"hp\":${g.vespera.hp.roundToInt()}}," +
+          // Session 52: Quest VIII's seals, the way to the Throne, the Void-Surge, and what Vespera wears.
+          "\"vaults\":${quote(a.vaults.name)},\"seals\":[${g.seals().joinToString(",") { "{\"alive\":${it.alive},\"warded\":${g.sealWarded(it)}}" }}],\"throneOpen\":${a.throneOpen},\"surge\":${g.voidSurge()}," +
+          "\"vesperaSprite\":${quote(com.example.froddom.ui.CreatureArt.of(g.vespera).sprite.base)},\"vesperaState\":${quote(g.vespera.state.name)},\"vesperaFacing\":${g.vespera.facing}," +
+          "\"slowed\":{\"toxin\":${g.toxinTimer},\"pulse\":${g.pulseSlowTimer}}," +
           // Session 51: each valve's sprite, Pip's farewell, Krag's whereabouts and which regions the waystone can reset.
           "\"valveSprites\":[${(0 until com.example.froddom.domain.Act2State.VALVES).joinToString(",") { quote(com.example.froddom.ui.SpriteId.valve(a.valveTurned(it)).base) }}]," +
           "\"farewell\":${g.pipFarewell != null},\"krag\":{\"alive\":${g.krag.alive},\"x\":${g.krag.pos.x},\"y\":${g.krag.pos.y},\"state\":${quote(g.krag.state.name)}}," +

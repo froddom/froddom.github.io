@@ -227,8 +227,10 @@ fun PipDialog(vm: GameViewModel) {
             a.galleries == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.GALLERIES_TITLE}" to vm::turnInGalleries
             a.galleries == QuestStage.COMPLETE && a.mycelium == QuestStage.NOT_STARTED -> "Accept: ${Act2State.MYCELIUM_TITLE}" to vm::acceptMycelium
             a.mycelium == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.MYCELIUM_TITLE}" to vm::turnInMycelium
-            a.mycelium == QuestStage.COMPLETE && a.throne == QuestStage.NOT_STARTED -> "Accept: ${Act2State.THRONE_TITLE}" to vm::acceptThrone
             a.throne == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.THRONE_TITLE}" to vm::turnInThrone
+            a.mycelium == QuestStage.COMPLETE && a.vaults == QuestStage.NOT_STARTED -> "Accept: ${Act2State.VAULTS_TITLE}" to vm::acceptVaults
+            a.vaults == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.VAULTS_TITLE}" to vm::turnInVaults
+            a.vaults == QuestStage.COMPLETE && a.throne == QuestStage.NOT_STARTED -> "Accept: ${Act2State.THRONE_TITLE}" to vm::acceptThrone
             else -> null
           }
           if (pick != null) ParchmentButton(pick.first, { pick.second() }, primary = true)

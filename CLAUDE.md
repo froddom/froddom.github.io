@@ -3,7 +3,7 @@
 Top-down Diablo II / Path of Exile-style ARPG in the medieval woodland realm of **Froddom**. Four classes (Ginger Cat Paladin, Mole Warlock,
 Teddy Bear Guardian, Weasel Skirmisher), six save slots, the Oakhaven Watch hub, the campaign **"Act I: The Oakhaven March"** (Quests I–IV:
 Briar Hollow → Abbey Causeway → Sunken Abbey → Coppermill Foundry → King's Highroad, bosses Grimfang / Abbot Hollowbone / Foreman Ironwhisker /
-High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49, 50; Quests V–VIII, final boss Matriarch Vespera) below Vane's Court. One Kotlin
+High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court. One Kotlin
 Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-JS fallback). Package / applicationId: `com.example.froddom`.
 
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
@@ -131,21 +131,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - Gauntlets are 90° dog-legs of ≥ 18 tiles (`Traps.Course`, `World.causewayCourse` / `courtCourse` / `cellarCourse`); never in Rifts.
 - Sounds: `TRAP_CLICK` on warning, `TRAP_CLANK` as spikes rise, `SPLINTER` for a cleaver, within `CLEAVER_EARSHOT` 11.
 
-## Session 40: hand-inked ground hazards, creature labels, grounded foley (`Session40Test`)
-- `raw_sprites/hazard_pools.png` → `sprite_pool_molten` / `grate_ember` / `pool_blight` / `pool_void`, drawn top-down by `ui/HazardArt.drawDecal`
-  **sized by width** (never `drawSprite`). `HazardArt.of(HazardKind | TrapKind)` maps slag pools, fire-jet grates and Judgment circles; others stay code-drawn.
-- **Bog puddles** (`engine/BogPools.kt`): stateless hashed scenery (no damage) in Briar Hollow, the Causeway and the Abbey; no random stream.
-- `Enemy.showsNameLabel` (wounded plain creatures): `drawCreatureLabel` above the bar; `labelShift` keeps label and bar clear of the HUD.
-- Foley: every `SfxSynth` cue is a 25–80 ms grain through two 3.2 kHz low-passes; four short `MOMENTS`; `SoundEngine.MIX` 0.7.
-
-## Session 41: inked Trial traps, the Guillotine Cleaver (`Session41Test`)
-- `raw_sprites/trial_traps.png` → `sprite_trap_spikes_retracted` / `_warn` / `_extended` (shared scale, feet mid-plate) and `sprite_trap_cleaver`.
-  `HazardArt.spikes(phase)`; `TrapArt.drawInkedGrate` stretches a decal per plate (`drawDecalRect`).
-- **Guillotine Cleaver** (`TrapKind.CLEAVER`): drawn by `drawCleaverSlot` + `drawCleaverBlade` (a y-sorted body at `cleaverHeight`).
-- **Bleed** (`GameEngine.bleedTimer` / `bleedPerSecond` / `bleeding`, `updateBleed`): damage builds only on frames the hero moves (`walking`),
-  is taken every `BLEED_TICK` past armour; standing still stops it; `drinkFlask` stanches it (drinkable at full HP while bleeding); a lethal
-  tick goes through `heroFalls()`. Blood drips trail a bleeding hero.
-- Vane's Court narrows into checkerboard plazas with fixed guards (`World.courtGuardSpots`, appended last in `World.spawns`).
+*(The condensed notes of Sessions 40 and 41, ground hazards, foley and the Guillotine Cleaver, are at the end of `CHANGELOG.md`.)*
 
 ## Session 42: dog-leg gauntlets, no dashing over live traps (`Session42Test`)
 - `Traps.Course` (`waypoints`, `length`, `turns`, legs): every gauntlet ≥ `MIN_COURSE` 18 tiles, one 90° bend, each leg longer than a movement
@@ -248,7 +234,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
   while a Crystal Salamander posted within `VALVE_GUARD` 8 lives; a turned valve stills its catwalk, the third drains the canal (`World.setValves`,
   `canalDrained`) and `BRIDGE` tiles become walkable. **Crystal Salamander**: its shield lets `SHIELD_LEAK` through from the front, not from behind,
   mid-thrust or stunned; neighbours thrust together (`thrustInFormation`).
-- **Quest VIII** (`Zone.HOLLOW_THRONE`, Lv 28–30): checkerboard antechamber (`CHECKER`), three Void-Root Tendrils ward **Vespera** (asleep, immune).
+- **Quest VIII, now IX** (`Zone.HOLLOW_THRONE`, Lv 28–30): checkerboard antechamber (`CHECKER`), three Void-Root Tendrils ward **Vespera** (asleep, immune).
   Severed Tendrils stay severed (`keepWardsDown`: death, rest, reset, reload; Session 51: for good once she has fallen).
   `vesperaPhase()` 1 > 65 % lances + Cave-Newt brood; 2 > 30 % `SPORE_NOVA` + bloom ring + `SHARD_BARRAGE`; 3 rockfalls + `SERPENT_LUNGE`.
 - **Endgame**: Rift Tiers stop at `Rifts.GATE_TIER` 4 until Vespera falls, then `VESPERA_TIER` 8 is charted (older records stand). iLvl ceiling is
@@ -289,3 +275,22 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
   `Enemy.dazzled` = golden stun sparks.
 - `SpriteId.valve(turned)` swaps in `sprite_prop_sluice_valve_open`. The Hold's fence stakes (`TIMBER`) are gone; a lantern post stands by the smithy instead. The
   hook adds `act2.valveSprites`, `krag`, `resettable`, `farewell`, `escort.flare`. Version 0.51.
+
+## Session 52: Vespera's action poses, the Petrified Root-Vaults, the Throne's islands and Void-Surge (`Session52Test`)
+- **Vespera** wears `SpriteId.vespera(VesperaPose.of(e))` (`CreatureArt.of(e)`): CAST through `VENOM_LANCE` / `SPORE_NOVA` / `SHARD_BARRAGE`, LUNGE through
+  `SERPENT_LUNGE`'s wind-up and flight, each held `HOLD` 0.35 s after landing (`Enemy.lastAttack`). Sheets `vespera_cast.png` / `vespera_lunge.png` (200 px, flipped
+  to face right like all art).
+- **Zone.PETRIFIED_VAULTS** (Lv 27–29, `World.VAULTS_X`, east of the Throne's box so nothing older moved; `Deepdelve.VAULTS_*`). The way down is
+  Mycelium bridge → `VAULTS_GATE` → Vaults → `THRONE_GATE` (now in the Vaults) → Throne. Waystone and `ResetArea.VAULTS` registered; `DevPreset.promote` gives older
+  testers a new region's waystone. Three fixed chests come **first** in `World.chests`, so a redress never shifts their ids.
+- **Quest VIII, The Root-Vault Wardens** (the Throne's is now Quest IX; `Act2State.vaults`, `sealMask`, `throneOpen`): shatter three `AMBER_CHRYSALIS`
+  seals; the third is `sealWarded` while **Gorrath, the Root-Vault Warden** (`ROOT_WARDEN`, Broodguard art) lives. Shattered seals stay down for good. Saves already on
+  the Throne's quest keep `throneOpen` and are still offered Quest VIII.
+- **Broodguard**: `SHIELD_SLAM` (0.8 s arc, 2.9 tiles, every 5 s) throws `SHIELD_KNOCK` 3.2 tiles; `knockBack(slams = false)` never wall-stuns.
+  **Stalker** (`GameEngine.stalk`): keeps 4.5–7.9 tiles off, sidles, `VENOM_DART` slows to `TOXIN_SLOW` 0.65 for 2 s if it wounds. `EnemyType.isTotem` = geode / tendril / seal.
+- **Hollow Throne**: `CHECKER` is 20 × 20 tiles with four 4 × 4 `ISLANDS` (no plates; `drawThroneIslands`), each held by a guard bound to `Enemy.post`. Every Tendril has a
+  Broodguard + Stalker pair (`guardOf`, `tendrilGuards()`) and a `VOID_PULSE` every 6 s (1.2 s telegraph, 4.2 tiles, 2.6-tile throw, 1.5 s slow).
+  **Void-Surge** (`VoidSurge`, `Enemy.surge` = severed Tendrils, max 2, 0 once none stands): +25 % damage, +15 % move and attack speed a stack, violet glow.
+  Its guards stand a level up (`THRONE_GUARD_BONUS`; `inCellar` ignores the deep zones). A severed Tendril's guards stay down until Vespera has fallen.
+- The zone's iLvl ceiling is 29, but `HeroState.itemCeiling` still caps a hero at 25 until Vespera falls. The hook adds `act2.vaults`, `seals`, `throneOpen`, `surge`,
+  `vesperaSprite` / `State` / `Facing`, `slowed`. Version 0.52.

@@ -600,7 +600,7 @@ private fun ActOneQuests(hero: HeroState) {
   }
 }
 
-/** Session 45: the second campaign, below Vane's Court. Session 49: a tab of its own, with Quests VII and VIII beside V and VI. */
+/** Session 45: the second campaign, below Vane's Court. Session 49: a tab of its own, with Quests VII to IX beside V and VI. */
 @Composable
 private fun ActTwoQuests(hero: HeroState) {
   val a = hero.act2
@@ -646,7 +646,7 @@ private fun ActTwoQuests(hero: HeroState) {
       Column(Modifier.verticalScroll(rememberScrollState())) {
         QuestBlock(
           "${Act2State.MYCELIUM_NUMERAL} · ${Act2State.MYCELIUM_TITLE}", area(ActPacing.ACT_V_MYCELIUM, Act2State.MYCELIUM_TITLE),
-          status(after(a.galleries, Act2State.GALLERIES_TITLE), a.mycelium, "Complete. The sunken bridge is down."),
+          status(after(a.galleries, Act2State.GALLERIES_TITLE), a.mycelium, "Complete. The sunken bridge is up."),
           listOf(
             "Turn the Ancient Sluice-Valves (${a.valves}/${Act2State.VALVES})" to (a.valves >= Act2State.VALVES),
             "Drain the canal and raise the sunken bridge" to a.canalDrained,
@@ -656,8 +656,19 @@ private fun ActTwoQuests(hero: HeroState) {
         )
         Spacer(Modifier.height(10.dp))
         QuestBlock(
+          "${Act2State.VAULTS_NUMERAL} · ${Act2State.VAULTS_TITLE}", area(ActPacing.ACT_V_VAULTS, "The Petrified Root-Vaults"),
+          status(after(a.mycelium, Act2State.MYCELIUM_TITLE), a.vaults, "Complete. The archway stands open."),
+          listOf(
+            "Shatter the Amber-Resin Chrysalis Seals (${a.seals}/${Act2State.SEALS})" to (a.seals >= Act2State.SEALS),
+            "Open the archway to the Hollow Throne" to a.throneOpen,
+          ),
+          reward(Act2State.VAULTS_GOLD, Act2State.VAULTS_SHARDS, Act2State.VAULTS_XP, Act2State.VAULTS_ITEM_LEVEL),
+          "One seal north, one south, one in the Warden's hall: that one holds while he lives. Step aside when a shield goes back.",
+        )
+        Spacer(Modifier.height(10.dp))
+        QuestBlock(
           "${Act2State.THRONE_NUMERAL} · ${Act2State.THRONE_TITLE}", area(ActPacing.ACT_V_THRONE, Act2State.THRONE_TITLE),
-          status(after(a.mycelium, Act2State.MYCELIUM_TITLE), a.throne, "Complete. The Glow-Root shines again."),
+          status(if (a.throne == QuestStage.NOT_STARTED) after(a.vaults, Act2State.VAULTS_TITLE) else null, a.throne, "Complete. The Glow-Root shines again."),
           listOf(
             "Sever the Void-Root Tendril Totems (${a.tendrils}/${Act2State.TENDRILS})" to (a.tendrils >= Act2State.TENDRILS),
             "Slay Matriarch Vespera, the Glow-Queen" to a.vesperaSlain,

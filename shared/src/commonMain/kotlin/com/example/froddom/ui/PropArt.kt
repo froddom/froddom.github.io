@@ -209,6 +209,23 @@ internal fun DrawScope.drawCryptEntrance(c: Offset, u: Float, time: Float, open:
   drawSealedGate(c + Offset(-u * 0.12f, -u * 0.36f), u)
 }
 
+/**
+ * Session 52: a petrified root-archway as a way through: violet-green light in its mouth while it is [open], else the chained portcullis
+ * across it under a crust of amber light.
+ */
+internal fun DrawScope.drawPetrifiedGate(c: Offset, u: Float, time: Float, open: Boolean) {
+  shadow(c, u * 1.5f, u * 0.5f)
+  val mouth = c + Offset(0f, -u * 1.05f)
+  if (open) drawGlowOval(mouth, u * 0.85f, u * 1.15f, Color(0xFF1C1424), 0.95f)
+  drawSprite(SpriteId.PETRIFIED_ARCH, Still, c, u)
+  if (open) {
+    drawGlow(mouth, u * 0.95f, Color(0xFF7DF0C8), 0.26f + 0.08f * sin(time * 2.5f))
+    return
+  }
+  drawSealedGate(c + Offset(0f, -u * 0.3f), u, 1.1f)
+  drawGlow(mouth, u * 1.3f, Color(0xFFFFA53A), 0.3f + 0.08f * sin(time * 1.8f))
+}
+
 /** The hand-inked chained portcullis, its feet at [c]: across every sealed archway and sealed arena gate. */
 internal fun DrawScope.drawSealedGate(c: Offset, u: Float, sizeMul: Float = 1f) {
   drawGlowOval(c, u * 0.75f * sizeMul, u * 0.2f * sizeMul, Color(0xFF120C08), 0.7f)

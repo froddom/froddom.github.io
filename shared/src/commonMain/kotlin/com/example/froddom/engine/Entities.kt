@@ -156,7 +156,23 @@ enum class EnemyType(
   VOID_TENDRIL("Void-Root Tendril Totem", 1700, 0, 0f, 0.8f, 0f, 0f, 99f, 0f, 700, 0f, 28, Zone.HOLLOW_THRONE, armour = 100),
   /** Act II's boss, in three phases ([GameEngine.vesperaPhase]); untouchable while any Tendril stands. */
   VESPERA("Matriarch Vespera, the Glow-Queen", 10400, 60, 2.7f, 1.1f, 18f, 2.3f, 1.7f, 0.5f, 14000, 1f, 30, Zone.HOLLOW_THRONE, isBoss = true, armour = 240),
+
+  // ---- Session 52: the Petrified Root-Vaults (Lv 27–29) and the Hollow Throne's guards ----
+  /** A stag-beetle in plate behind a spiked tower shield: it cuts with its axe, and slams the shield to throw the hero back. */
+  BROODGUARD("Glow-Queen Broodguard", 1600, 72, 2.2f, 0.68f, 8f, 1.5f, 2.0f, 0.55f, 960, 0.5f, 28, Zone.PETRIFIED_VAULTS, armour = 340),
+  /** A hooded toad with a blowpipe: it keeps its distance, sidling about, and its venom darts slow whoever they hit. */
+  SPORE_STALKER("Spore-Mire Stalker", 780, 54, 3.0f, 0.5f, 10f, 7.5f, 2.1f, 0.6f, 820, 0.4f, 27, Zone.PETRIFIED_VAULTS, ranged = true, armour = 90),
+  /** The Elite who keeps the third Chrysalis Seal whole: a Broodguard a head taller, always a Named Rare. */
+  ROOT_WARDEN(
+    "Gorrath, the Root-Vault Warden", 2300, 80, 2.3f, 0.85f, 10f, 1.7f, 1.8f, 0.55f, 4200, 1f, 29, Zone.PETRIFIED_VAULTS, armour = 360,
+    artOf = BROODGUARD, miniBoss = true,
+  ),
+  /** One of the three Amber-Resin Chrysalis Seals on the archway to the Hollow Throne: rooted and harmless, it can only be shattered. */
+  AMBER_CHRYSALIS("Amber-Resin Chrysalis Seal", 1600, 0, 0f, 0.85f, 0f, 0f, 99f, 0f, 700, 0f, 28, Zone.PETRIFIED_VAULTS, armour = 100),
   ;
+
+  /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
+  val isTotem: Boolean get() = this == BLIGHT_GEODE || this == VOID_TENDRIL || this == AMBER_CHRYSALIS
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
   val maxHp: Int get() = (baseHp * CombatEngine.levelHpScale(level)).roundToInt()
@@ -188,6 +204,8 @@ enum class AttackKind {
   VENOM_LANCE, SPORE_NOVA, SHARD_BARRAGE, SERPENT_LUNGE,
   /** Session 50: Krag's Geode Slam: a wide frontal arc that throws the hero back. */
   GEODE_SLAM,
+  /** Session 52: a Broodguard's shield-slam (a short frontal arc that throws the hero back), and a Stalker's slowing dart. */
+  SHIELD_SLAM, VENOM_DART,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -312,9 +330,18 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   /** Session 49: Vespera's fight has begun (every Tendril severed), and the lunges left in her current chain. */
   var awake = false
   var chain = 0
+  /** Session 52: the attack it last landed or loosed (which of Vespera's poses to hold for a moment after, [VesperaPose]). */
+  var lastAttack: AttackKind? = null
+  /** Session 52: seconds to a Broodguard's next shield-slam. */
+  var slamTimer = SHIELD_SLAM_FIRST
+  /** Session 52: the stone island it holds and never steps off (the Hollow Throne's spike hall), or null. */
+  var post: Area? = null
+  /** Session 52: which Void-Root Tendril it guards (−1: none), and its [VoidSurge] stacks: one for every Tendril severed so far. */
+  var guardOf = -1
+  var surge = 0
   /** Session 39: a side-cellar creature's extra levels ([Cellar.LEVEL_BONUS]); its HP, damage and drops scale with them. */
   var levelBonus = 0
-  val inCellar: Boolean get() = levelBonus > 0
+  val inCellar: Boolean get() = levelBonus > 0 && !type.zone.isDeep // Session 52: the Throne's guards stand a level higher too
 
   // ---- Session 13: Shattered Crown Rift creatures (a fixed pool, re-formed for every Rift) ----
   /** One of the Rift pool: never respawns, never counts for quests, collapses with its Rift. */
@@ -374,7 +401,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
         levelBonus > 0 -> type.baseDamage * CombatEngine.levelDamageScale(type.level + levelBonus)
         else -> type.damage.toFloat()
       }
-      ) * rank.damageMultiplier
+      ) * rank.damageMultiplier * VoidSurge.damage(surge)
   /** Rift creatures give [RIFT_XP_PER_LEVEL] × their Rift level (a Guardian ×[RIFT_GUARDIAN_XP]) instead of their table XP. */
   val xp: Int
     get() = ((if (riftLevel > 0) RIFT_XP_PER_LEVEL * riftLevel * (if (riftGuardian) RIFT_GUARDIAN_XP else 1f) else type.xp.toFloat()) *
@@ -382,8 +409,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   fun has(mod: MonsterMod) = mod in mods
   /** Vane mid-Shadow-Step: gone from the world for [veilTimer] seconds (untargetable, harmless). */
   val veiled: Boolean get() = veilTimer > 0f
-  val speedMultiplier: Float get() = (if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_MOVE else 1f) * riftSpeedMul
-  val cooldownMultiplier: Float get() = if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_COOLDOWN else 1f
+  val speedMultiplier: Float get() = (if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_MOVE else 1f) * riftSpeedMul * VoidSurge.speed(surge)
+  val cooldownMultiplier: Float get() = (if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_COOLDOWN else 1f) / VoidSurge.speed(surge)
   val isChampion: Boolean get() = rank != MonsterRank.NORMAL
   /** Session 34: a high-threat encounter (Wing Warden, Gatekeeper Vesper, any Named Rare): it stands in a golden-crimson ring. */
   val isElite: Boolean get() = (rank == MonsterRank.RARE || type.alwaysNamed) && !type.isBoss && !minion
@@ -425,6 +452,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.HALBERD_THRUST -> Telegraph.Line(pos, pos + Vec2.fromAngle(facing, THRUST_LENGTH), THRUST_WIDTH, p)
       AttackKind.VENOM_LANCE -> Telegraph.Arc(pos, facing, LANCE_SWEEP_RADIUS, LANCE_SWEEP_ARC, p)
       AttackKind.GEODE_SLAM -> Telegraph.Arc(pos, facing, GEODE_SLAM_RADIUS, GEODE_SLAM_ARC, p)
+      AttackKind.SHIELD_SLAM -> Telegraph.Arc(pos, facing, SHIELD_SLAM_RADIUS, SHIELD_SLAM_ARC, p)
       AttackKind.SPORE_NOVA -> Telegraph.Circle(pos, SPORE_NOVA_RADIUS, p)
       AttackKind.SHARD_BARRAGE -> Telegraph.Arc(pos, facing, BARRAGE_SHOWN, BARRAGE_ARC, p)
       AttackKind.SERPENT_LUNGE -> Telegraph.Line(pos, pendingTarget, 1.6f, p)
@@ -458,6 +486,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.SPORE_NOVA -> return 1.2f
       AttackKind.SHARD_BARRAGE -> return 0.9f
       AttackKind.SERPENT_LUNGE -> return 0.6f
+      AttackKind.SHIELD_SLAM -> return SHIELD_SLAM_WINDUP // always readable, surging or not
       else -> type.windup
     }
     return if (enraged) base * 0.75f else base
@@ -472,6 +501,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     hexTimer = 0f
     sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f; awake = false; chain = 0
     stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false
+    lastAttack = null; slamTimer = SHIELD_SLAM_FIRST
     clearVenom()
   }
 
@@ -501,6 +531,13 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     /** Session 50: Krag's Geode Slam (radians across). */
     const val GEODE_SLAM_RADIUS = 4.2f
     const val GEODE_SLAM_ARC = 2.1f
+    /** Session 52: a Broodguard's shield-slam: reach and width (radians), wind-up, hit (× its damage), and the seconds between two. */
+    const val SHIELD_SLAM_RADIUS = 2.9f
+    const val SHIELD_SLAM_ARC = 1.9f
+    const val SHIELD_SLAM_WINDUP = 0.8f
+    const val SHIELD_SLAM_HIT = 1.15f
+    const val SHIELD_SLAM_INTERVAL = 5f
+    const val SHIELD_SLAM_FIRST = 0.8f
     const val BARRAGE_SHOWN = 6f
     const val BARRAGE_ARC = 1.75f
     const val SERPENT_LUNGE_LENGTH = 8f
@@ -539,6 +576,39 @@ data class StatusPip(val kind: StatusKind, val stacks: Int) {
 enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE, SHOCKWAVE,
   /** Session 45: a splinter a Crystal-Shell Beetle (or Krag) throws back at whoever strikes its shell. */
   CRYSTAL_SHARD,
+  /** Session 52: a Spore-Mire Stalker's dart: whoever it wounds is slowed ([GameEngine.TOXIN_SECONDS]). */
+  VENOM_DART,
+}
+
+/**
+ * Session 52: every Void-Root Tendril severed drives the guards of those still standing wilder: a stack each of +25% damage and +15% move
+ * and attack speed (two at most: by the third there is nothing left to guard).
+ */
+object VoidSurge {
+  const val MAX = 2
+  const val DAMAGE = 0.25f
+  const val SPEED = 0.15f
+  fun damage(stacks: Int): Float = 1f + DAMAGE * stacks
+  fun speed(stacks: Int): Float = 1f + SPEED * stacks
+}
+
+/** Session 52: which of her three sprites Matriarch Vespera wears. */
+enum class VesperaPose {
+  IDLE, CAST, LUNGE;
+
+  companion object {
+    /** How long a pose is held after its attack lands. */
+    const val HOLD = 0.35f
+
+    fun of(e: Enemy): VesperaPose {
+      val kind = if (e.state == AiState.WINDUP || e.state == AiState.LUNGING) e.pendingAttack else e.lastAttack.takeIf { e.sinceAction < HOLD }
+      return when (kind) {
+        AttackKind.VENOM_LANCE, AttackKind.SPORE_NOVA, AttackKind.SHARD_BARRAGE -> CAST
+        AttackKind.SERPENT_LUNGE -> LUNGE
+        else -> IDLE
+      }
+    }
+  }
 }
 
 class Projectile(
@@ -687,6 +757,8 @@ enum class HazardKind {
   SPORE_BLOOM, ROCKFALL,
   /** Session 51: the glowing rift Krag's Geode Slam leaves over its whole arc ([Hazard.angle] its middle): it burns [Hazard.damage] per second. */
   SEISMIC_FISSURE,
+  /** Session 52: a standing Void-Root Tendril's pulse: light gathers for [Hazard.fuse] seconds, then bursts, throwing back and slowing the hero. */
+  VOID_PULSE,
 }
 
 /**

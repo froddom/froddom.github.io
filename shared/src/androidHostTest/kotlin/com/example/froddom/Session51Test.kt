@@ -55,7 +55,7 @@ class Session51Test {
 
   private val actDone = Act2State(
     descentOpen = true, introSeen = true, lantern = QuestStage.COMPLETE, ambushes = 3, galleries = QuestStage.COMPLETE, geodes = 3, kragSlain = true,
-    mycelium = QuestStage.COMPLETE, valveMask = 7, throne = QuestStage.COMPLETE, tendrils = 3, vesperaSlain = true,
+    mycelium = QuestStage.COMPLETE, valveMask = 7, vaults = QuestStage.COMPLETE, sealMask = 7, throne = QuestStage.COMPLETE, tendrils = 3, vesperaSlain = true,
   )
 
   // ============================================================== 1. The open Sluice-Valve
@@ -327,7 +327,7 @@ class Session51Test {
 
   private val deep = mapOf(
     ResetArea.WILDS to Zone.FUNGAL_WILDS, ResetArea.GALLERIES to Zone.CRYSTAL_GALLERIES,
-    ResetArea.MYCELIUM to Zone.SUNKEN_MYCELIUM, ResetArea.THRONE to Zone.HOLLOW_THRONE,
+    ResetArea.MYCELIUM to Zone.SUNKEN_MYCELIUM, ResetArea.VAULTS to Zone.PETRIFIED_VAULTS, ResetArea.THRONE to Zone.HOLLOW_THRONE,
   )
   private fun atHoldStone(h: HeroState, odds: ChampionOdds = ChampionOdds.NONE) = engine(h, odds).also { it.placeHero(it.world.waystoneArrival(Waystone.DEEPDELVE)) }
 
@@ -345,7 +345,7 @@ class Session51Test {
   @Test fun aResetBringsBackEveryFoeOfThatRegionAlone() {
     for ((area, z) in deep) {
       val g = atHoldStone(hero(level = 29).copy(act2 = actDone))
-      val wards = setOf(EnemyType.BLIGHT_GEODE, EnemyType.VOID_TENDRIL)
+      val wards = setOf(EnemyType.BLIGHT_GEODE, EnemyType.VOID_TENDRIL, EnemyType.AMBER_CHRYSALIS)
       val all = g.deepResidents()
       all.forEach { it.hp = 0f; it.state = AiState.DEAD; it.respawnTimer = Float.POSITIVE_INFINITY }
       g.dropGold(5, g.world.wilds(Vec2(30f, 14f)))
@@ -365,8 +365,7 @@ class Session51Test {
   @Test fun elitesAreRolledAfreshOnReset() {
     val g = atHoldStone(hero(level = 29).copy(act2 = actDone), ChampionOdds(magicPack = 1f, rare = 0f))
     for ((area, z) in deep) {
-      if (z == Zone.HOLLOW_THRONE) continue // only Vespera and her Tendrils live there
-      val pack = g.deepResidents().filter { g.world.zoneAt(it.home) == z && it.type != EnemyType.BLIGHT_GEODE && it.type != EnemyType.KRAG }
+      val pack = g.deepResidents().filter { g.world.zoneAt(it.home) == z && !it.type.isTotem && !it.type.isBoss && !it.type.alwaysNamed && it.type != EnemyType.KRAG }
       pack.forEach { it.promote(MonsterRank.NORMAL); g.slayIt(it) }
       assertTrue(g.resetArea(area))
       assertTrue("$area has Elites again", pack.any { it.alive && it.isChampion })
