@@ -240,5 +240,6 @@ are at the end of `CHANGELOG.md`.)*
   The empty Jewel Socket's text is `NO_RUNES_HINT` (`ui/PassiveWeb.kt`).
 - **Tooltips**: `affixLines` (`ui/ItemViews.kt`) prints the value and `LootGenerator.temperedAffixRange`, both after the Temper (`Item.temperPct`). Rolling and the Moonstone
   still use the untempered `itemAffixRange`.
-- **The Lantern-Hold's north wall is 3 tiles of rock** (`World.holdRockRow`, `HOLD_ROCK_ROWS`; drawing only, in `drawCaveWall`), round the corners of both steps down too: the
-  mine workings are up to 2.35 tiles tall and stuck out of the void over the old one-tile face. The other caverns still have that one-tile face. Version 0.57.
+- **The Lantern-Hold's north wall is masonry to the top of the map** (`World.holdRockRow`, drawing only; `drawHoldMasonry` with `drawHoldWallLight` over the gloom), along both
+  steps down too: the mine workings are up to 2.35 tiles tall and stuck out of the void over the old one-tile face. The user wants it to read clearly as a stone wall, not a dark
+  outline. The other caverns still have the one-tile boulder face. Version 0.57.

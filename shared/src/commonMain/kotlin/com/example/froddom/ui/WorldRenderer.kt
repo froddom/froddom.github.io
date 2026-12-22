@@ -673,6 +673,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       if (!cam.visible(t)) continue
       drawBrazierHalo(cam.s(g.world.brazierFeet(t)), u, g.time, t.x, 2.6f)
     }
+    if (g.zone == Zone.DEEPDELVE_HOLD) drawHoldWallLight(g, cam)
   }
 
   // Floating damage numbers & labels
@@ -2937,9 +2938,14 @@ private val WallShade = Color(0x24100A06)
 
 /** Session 49: everything in the caverns that isn't floor: a face of stacked rounded boulders under a mossy lip, or deep earth. */
 private fun DrawScope.drawCaveWall(world: World, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float, pal: DungeonPalette) {
-  // Session 57: in the Hold the face goes on up behind the mine workings; only its top row wears the mossy lip.
+  // Session 57: the Hold's whole north wall is masonry, up behind its mine workings.
   val rock = world.holdRockRow(ix, iy)
-  if (rock == 0 && world.isSolidTile(ix, iy + 1)) {
+  if (rock > 0) {
+    drawHoldMasonry(ix, iy, tl, sz, u, foot = rock == 1)
+    if (world.holdRockRow(ix, iy - 1) == 0) drawWallCap(h, tl, u, pal)
+    return
+  }
+  if (world.isSolidTile(ix, iy + 1)) {
     drawRect(CaveEarth, tl, sz)
     if ((h ushr 7) % 4 == 0) drawGlowOval(tl + Offset(u * 0.5f, u * 0.5f), u * 0.55f, u * 0.4f, Color(0xFF2E251D), 0.8f)
     return
@@ -2953,12 +2959,49 @@ private fun DrawScope.drawCaveWall(world: World, ix: Int, iy: Int, h: Int, tl: O
     drawRoundRect(lerp(pal.face, pal.faceDark, 0.12f + 0.25f * row), Offset(tl.x + u * split, y), Size(u * (0.98f - split), u * 0.39f), corner)
     drawRoundRect(Color(0x14FFF0D0), Offset(tl.x + u * 0.06f, y + u * 0.03f), Size(u * (split - 0.12f), u * 0.13f), corner)
   }
-  // Darker than the floor, and darker the higher it goes, with a deep line where it meets the ground: it reads as standing up.
-  if (rock > 0) drawRect(Color.Black, tl, sz, alpha = 0.2f + 0.09f * (rock - 1))
-  if (rock == 1) for (k in 1..3) drawRect(WallFootLine, tl + Offset(0f, u * (1f - 0.07f * k)), Size(u + 1f, u * 0.07f * k + 1f))
-  if (rock > 0 && world.holdRockRow(ix, iy - 1) > 0) return
+  drawWallCap(h, tl, u, pal)
+}
+
+/** The mossy lip along the top of a cavern wall. */
+private fun DrawScope.drawWallCap(h: Int, tl: Offset, u: Float, pal: DungeonPalette) {
   drawRect(pal.cap, tl, Size(u + 1f, u * 0.13f))
   for (k in 0 until 3) drawOval(pal.cap, tl + Offset(u * (0.32f * k + (h ushr (3 * k + 5)) % 8 / 100f), u * 0.05f), Size(u * 0.34f, u * (0.14f + (h ushr (k + 9)) % 8 / 100f)))
+}
+
+/**
+ * Session 57: one tile of the Lantern-Hold's stone wall: three courses of dressed blocks, each a tile long and laid half over the ones below, so
+ * they run on unbroken from tile to tile. Paler than the floor's flags; the [foot] of the wall has a deep line where it meets them.
+ */
+private fun DrawScope.drawHoldMasonry(ix: Int, iy: Int, tl: Offset, sz: Size, u: Float, foot: Boolean) {
+  drawRect(MasonryMortar, tl, sz)
+  for (row in 0 until 3) {
+    val course = iy * 3 + row
+    val y = tl.y + u * (row / 3f + 0.02f)
+    val joint = if (course % 2 == 0) 0.3f else 0.8f
+    for (k in 0..1) {
+      // The block on the left began in the tile before.
+      val left = tl.x + if (k == 0) 0f else u * (joint + 0.02f)
+      val right = tl.x + if (k == 0) u * (joint - 0.02f) else u + 1f
+      val tone = (((ix - 1 + k) * 73 + course * 151) xor (course * 37)).mod(9) / 8f
+      val size = Size(right - left, u * 0.295f)
+      drawRect(lerp(MasonryDark, MasonryPale, tone), Offset(left, y), size)
+      drawRect(MasonryLit, Offset(left, y), Size(size.width, u * 0.05f))
+      drawRect(WallShade, Offset(left, y + u * 0.235f), Size(size.width, u * 0.06f))
+    }
+  }
+  if (foot) for (k in 1..3) drawRect(WallFootLine, tl + Offset(0f, u * (1f - 0.07f * k)), Size(u + 1f, u * 0.07f * k + 1f))
+}
+private val MasonryMortar = Color(0xFF3B3226)
+private val MasonryDark = Color(0xFF85775F)
+private val MasonryPale = Color(0xFFA19276)
+private val MasonryLit = Color(0x30FFF0D0)
+
+/** Lantern light on the Hold's stonework, laid over the gloom so the wall is seen from across the hall. */
+private fun DrawScope.drawHoldWallLight(g: GameEngine, cam: Camera) {
+  val u = cam.unit
+  for (w in g.world.wallProps) if (w.zone == Zone.DEEPDELVE_HOLD && cam.visible(w.pos, 4f)) {
+    drawGlow(cam.s(w.pos) + Offset(0f, -u * 1.1f), u * 2.8f, LanternAmber, 0.2f + 0.02f * sin(g.time * 5f + w.pos.x))
+  }
 }
 private val CaveEarth = Color(0xFF1E1813)
 private val WallFootLine = Color(0x3A080402)

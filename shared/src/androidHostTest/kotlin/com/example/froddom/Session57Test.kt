@@ -176,7 +176,7 @@ class Session57Test {
     for (x in 2 until 28) {
       val top = if (x in 5 until 25) 3 else 6
       assertTrue(w.isCryptFloor(x0 + x, top) && !w.isCryptFloor(x0 + x, top - 1))
-      for (row in 1..3) assertEquals("column $x", row, w.holdRockRow(x0 + x, top - row))
+      for (row in 1..top) assertEquals("column $x", row, w.holdRockRow(x0 + x, top - row))
       assertEquals("never on the floor", 0, w.holdRockRow(x0 + x, top))
     }
     for (x in listOf(4, 25)) for (y in 0..5) assertTrue("the corner of the step, $x, $y", w.holdRockRow(x0 + x, y) > 0)
