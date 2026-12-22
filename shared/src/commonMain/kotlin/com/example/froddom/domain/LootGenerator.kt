@@ -21,6 +21,8 @@ data class ItemBase(
   val wanderer: String = "",
   /** Session 39: a Rift Base ([LootGenerator.RIFT_BASES]): only Shattered Crown Rifts of Tier [LootGenerator.RIFT_BASE_TIER]+ drop it. */
   val rift: Boolean = false,
+  /** Session 56: a two-handed weapon: nothing fits in the off hand beside it. */
+  val twoHanded: Boolean = false,
   val implicit: (Int) -> Stats,
 ) {
   /** Session 14: a class-flavored signature base (Sun-Scepter, Bramble-Staff, ..., Shadow Hood). */
@@ -50,26 +52,41 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   fun nextFloat(): Float = random.nextFloat()
 
   /**
-   * One random drop. Session 13: about one Relic in [ParodyRelic.POOL_ODDS] at iLvl [ParodyRelic.MIN_ITEM_LEVEL]+
-   * is one of the parody Relics instead (unless [parodies] is off, e.g. for the reforged Crown).
+   * One random drop. Session 56: a Relic is always one of the Uniques whose window holds its item level ([UniqueItems]), drawn by weight, more
+   * often one that [source] favours; [areaLevel] is the ceiling of the place it falls in ([UniqueItems.levelIn]). [parodies] off leaves only the
+   * plain legends (the reforged Crown). If no Unique is made for [slot] at that level, it is a Rare.
    */
-  fun roll(itemLevel: Int, minRarity: Rarity = Rarity.NORMAL, slot: Slot? = null, magicFind: Int = 0, parodies: Boolean = true): Item {
+  fun roll(
+    itemLevel: Int, minRarity: Rarity = Rarity.NORMAL, slot: Slot? = null, magicFind: Int = 0, parodies: Boolean = true, areaLevel: Int = itemLevel, source: UniqueSource? = null,
+  ): Item {
     val rarity = maxOf(rollRarity(magicFind), minRarity)
     val level = capped(itemLevel)
-    if (parodies && rarity == Rarity.RELIC && level >= ParodyRelic.MIN_ITEM_LEVEL && random.nextInt(ParodyRelic.POOL_ODDS) == 0) {
-      ParodyRelic.eligible(slot, level).takeIf { it.isNotEmpty() }?.let { return parodyRelic(it.random(random), level) }
-    }
+    if (rarity == Rarity.RELIC) rollUnique(itemLevel, slot, areaLevel, source, parodies)?.let { return it }
     val base = basesFor(level, slot).random(random)
-    return build(base, rarity, level)
+    return build(base, if (rarity == Rarity.RELIC) Rarity.RARE else rarity, level)
   }
 
-  /** Session 13: one of the parody Relics at [itemLevel]: its fixed lines rolled in the Relic range, boosted. */
-  fun parodyRelic(relic: ParodyRelic, itemLevel: Int): Item {
-    val level = capped(itemLevel)
-    val base = BASES.first { it.name == relic.baseName }
-    val affixes = relic.affixes.map { t -> Affix(t, ParodyRelic.boosted(rollValue(t, level, Rarity.RELIC))) }
-    return Item(nextId++, relic.displayName, relic.slot, Rarity.RELIC, level, base.implicit(level), affixes, base.name)
+  /** Session 56: a Unique out of the drop table (see [roll]), or null if none is made for [slot] at this level. */
+  fun rollUnique(itemLevel: Int, slot: Slot? = null, areaLevel: Int = itemLevel, source: UniqueSource? = null, parodies: Boolean = true): Item? {
+    val level = capped(UniqueItems.levelIn(itemLevel, areaLevel))
+    val pool = UniqueItems.eligible(level, slot, source).filter { parodies || it is RelicLegend }
+    return if (pool.isEmpty()) null else unique(UniqueItems.pick(pool, source, random), level, slot)
   }
+
+  /** Session 13: [unique] itself at [itemLevel] (held inside its window): its base's implicit and its lines rolled for that level. */
+  fun unique(unique: UniqueItem, itemLevel: Int, slot: Slot? = null): Item {
+    val level = capped(itemLevel).coerceIn(unique.window)
+    val base = when (unique) {
+      is ParodyRelic -> base(unique.baseName)!!
+      is ChaseUnique -> base(unique.baseName)!!
+      is RelicLegend -> basesFor(level, slot).filter { unique.fits(it.slot) }.random(random)
+    }
+    val affixes = if (unique.lines.isEmpty()) rollAffixes(Rarity.RELIC.maxAffixes, level, Rarity.RELIC)
+    else unique.lines.map { t -> Affix(t, ParodyRelic.boosted(rollValue(t, level, Rarity.RELIC))) }
+    return Item(nextId++, unique.displayName, base.slot, Rarity.RELIC, level, base.implicit(level), affixes, base.name)
+  }
+
+  fun parodyRelic(relic: ParodyRelic, itemLevel: Int): Item = unique(relic, itemLevel)
 
   /**
    * A Normal crafting base: a white item of the best base tier [itemLevel] allows, for orb crafting.
@@ -144,7 +161,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     val affixes = rollAffixes(count, level, rarity)
     return Item(
       id = nextId++,
-      name = nameFor(base, rarity, affixes, level),
+      name = nameFor(base, rarity, affixes),
       slot = base.slot,
       rarity = rarity,
       itemLevel = level,
@@ -186,13 +203,11 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
   private fun basesFor(level: Int, slot: Slot?): List<ItemBase> =
     BASES.filter { it.minLevel <= level && (slot == null || it.slot == slot) }
 
-  private fun nameFor(base: ItemBase, rarity: Rarity, affixes: List<Affix>, level: Int): String = when (rarity) {
+  private fun nameFor(base: ItemBase, rarity: Rarity, affixes: List<Affix>): String = when (rarity) {
     Rarity.NORMAL -> base.name
     Rarity.MAGIC -> magicName(base.name, affixes)
     Rarity.RARE -> rareName(base.name)
-    // Session 38: a Relic is one of the named legends that drop at this level and are made for this slot.
-    Rarity.RELIC -> RelicLegend.eligible(base.slot, level).random(random).displayName
-    Rarity.SET -> base.name
+    Rarity.RELIC, Rarity.SET -> base.name // named by [unique] / [setItem]
   }
 
   companion object {
@@ -377,7 +392,20 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     private val riftNames = RIFT_BASES.map { it.name }.toSet()
     fun isRiftBase(baseName: String): Boolean = baseName in riftNames
 
-    private val baseByName = (BASES + WANDERER_BASES + RIFT_BASES).associateBy { it.name }
+    /**
+     * Session 56: the [ChaseUnique]s' own bases, kept out of [BASES] too: only those Uniques are made on them. The Great-Maul fills both hands, and hits
+     * for what a weapon and an off-hand give together.
+     */
+    val UNIQUE_BASES = listOf(
+      ItemBase("Geode Great-Maul", Slot.MAIN_HAND, 3, UniqueItems.DEEP_LEVEL, twoHanded = true) { Stats(flatDamage = 16 + 3 * it, heavyHitPct = 15 + it / 2, critChance = 5 + it / 5) },
+      ItemBase("Venom-Spire", Slot.MAIN_HAND, 3, 24) { Stats(flatDamage = 4 + it + it / 4, spellPowerPct = 14 + it / 2, castSpeedPct = 8 + it / 3) },
+      ItemBase("Chitin Aegis", Slot.OFF_HAND, 3, 24) { Stats(armour = 22 + 5 * it, blockChance = 12 + it / 3) },
+      ItemBase("Void-Root Striders", Slot.BOOTS, 3, UniqueItems.DEEP_LEVEL) { Stats(moveSpeedPct = 12 + it / 3, armour = 6 + it) },
+      ItemBase("Sun-Lantern", Slot.OFF_HAND, 3, UniqueItems.DEEP_LEVEL) { Stats(maxMana = 20 + 4 * it, spellPowerPct = 6 + it / 3, magicFindPct = 4 + it / 3) },
+      ItemBase("Shatterer's Signet", Slot.RING, 3, 25) { (it / 3).let { n -> Stats(damagePct = 4 + n, spellPowerPct = n, holyDamagePct = n, shadowDamagePct = n, heavyHitPct = n) } },
+    )
+
+    private val baseByName = (BASES + WANDERER_BASES + RIFT_BASES + UNIQUE_BASES).associateBy { it.name }
 
     fun base(name: String): ItemBase? = baseByName[name]
 
@@ -408,11 +436,11 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       return min..hi.roundToInt().coerceAtLeast(min)
     }
 
-    /** The [affixRange] of [item]'s [type] line: the parody Relics' lines are boosted ([ParodyRelic.BOOST]). */
+    /** The [affixRange] of [item]'s [type] line: a Unique's fixed lines are boosted ([ParodyRelic.BOOST]). */
     fun itemAffixRange(item: Item, type: AffixType): IntRange {
       val r = affixRange(type, item.itemLevel, item.rarity)
       if (item.slot == Slot.CROWN_RUNE) return CrownRunes.share(r)
-      return if (ParodyRelic.of(item) != null) ParodyRelic.boosted(r.first)..ParodyRelic.boosted(r.last) else r
+      return if (UniqueItems.of(item)?.lines?.isNotEmpty() == true) ParodyRelic.boosted(r.first)..ParodyRelic.boosted(r.last) else r
     }
 
     private val RARE_FIRST = listOf("Briar", "Gloom", "Mossy", "Hollow", "Blight", "Dusk", "Bramble", "Ember", "Rook", "Thistle")

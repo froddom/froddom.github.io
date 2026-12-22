@@ -77,10 +77,14 @@ object DevPreset {
   }
   private const val REGALS = 5
 
+  /** Session 56: one of each chase Unique, to try their powers with. */
+  fun chaseUniques(firstId: Long): List<Item> = LootGenerator(kotlin.random.Random(56), firstId).let { g -> ChaseUnique.entries.map { g.unique(it, ITEM_LEVEL) } }
+
   /** A fresh TESTING43 hero for [profile]: see the class comment. */
   fun newHero(profile: HeroProfile): HeroState {
     val gear = gear(1L, profile.heroClass)
     val runes = crownRunes(1L + gear.size)
+    val uniques = chaseUniques(1L + gear.size + runes.size)
     val eq = gear.fold(Equipment()) { e, item -> e.equip(item).first }
     return HeroState(
       profile,
@@ -88,9 +92,9 @@ object DevPreset {
       gold = GOLD,
       forgeShards = SHARDS,
       equipment = eq,
-      bag = runes,
+      bag = runes + uniques,
       orbs = OrbPouch().add(CraftOrb.REGAL, REGALS),
-      nextItemId = 1L + gear.size + runes.size,
+      nextItemId = 1L + gear.size + runes.size + uniques.size,
       passives = PASSIVES.toSet(),
       passiveRanks = RANKS,
       quest = QuestState(QuestStage.COMPLETE, QuestState.REQUIRED_KILLS, true),
@@ -121,6 +125,10 @@ object DevPreset {
     if (h.runes.isEmpty() && h.bag.none { it.rune != null } && h.bag.size + CrownRune.entries.size <= HeroState.BAG_CAPACITY) {
       val runes = crownRunes(h.nextItemId)
       h = h.copy(bag = h.bag + runes, nextItemId = h.nextItemId + runes.size)
+    }
+    if ((h.bag + h.equipment.items.values).none { ChaseUnique.of(it) != null } && h.bag.size + ChaseUnique.entries.size <= HeroState.BAG_CAPACITY) {
+      val uniques = chaseUniques(h.nextItemId)
+      h = h.copy(bag = h.bag + uniques, nextItemId = h.nextItemId + uniques.size)
     }
     return h
   }

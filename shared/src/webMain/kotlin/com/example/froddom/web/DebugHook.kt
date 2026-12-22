@@ -95,6 +95,8 @@ private fun snapshot(vm: GameViewModel): String {
           "\"foes\":${g.enemies.count { it.rift && it.alive }}}"
       },
       "\"crests\":[${g.hero.bag.mapNotNull { i -> i.crest?.let { c -> "{\"tier\":${c.tier},\"rarity\":${quote(i.rarity.name)},\"mods\":[${c.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
+      "\"uniques\":[${g.hero.bag.mapNotNull { i -> i.unique?.let { "{\"name\":${quote(i.name)},\"iLvl\":${i.itemLevel}}" } }.joinToString(",")}]",
+      "\"snares\":${g.snares.size}",
       "\"orbs\":{${com.example.froddom.domain.CraftOrb.entries.joinToString(",") { "${quote(it.name)}:${g.hero.orbs[it]}" }}}",
       "\"chase\":[${g.drops.filter { it.isChase }.joinToString(",") { "{\"name\":${quote(it.chaseName)},\"age\":${it.age},\"x\":${it.pos.x},\"y\":${it.pos.y},\"screen\":${scr(it.pos.x, it.pos.y)}}" }}]",
       // Session 48: the nearby track's movement follows its last plate (Alternating once the Wave Train's last wall has left), and

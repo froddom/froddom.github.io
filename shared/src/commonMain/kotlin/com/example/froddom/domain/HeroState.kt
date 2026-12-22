@@ -104,9 +104,14 @@ data class HeroState(
 
   fun addToBag(item: Item): HeroState? = if (bagFull) null else copy(bag = bag + item)
 
-  /** Why [item] can't be worn by this hero (its level requirement), or null if it can. */
-  fun equipBlocker(item: Item): String? =
-    if (item.slot == Slot.CROWN_RUNE) CrownRunes.NOT_WORN else if (item.slot == Slot.RIFT_CREST) RiftCrests.NOT_WORN else if (item.requiredLevel > level) "Requires Lv ${item.requiredLevel}" else null
+  /** Why [item] can't be worn by this hero (its level requirement; Session 56: no bag room for both hands' gear), or null if it can. */
+  fun equipBlocker(item: Item): String? = when {
+    item.slot == Slot.CROWN_RUNE -> CrownRunes.NOT_WORN
+    item.slot == Slot.RIFT_CREST -> RiftCrests.NOT_WORN
+    item.requiredLevel > level -> "Requires Lv ${item.requiredLevel}"
+    equipment[item.slot] != null && equipment.displacedBy(item) != null && bagFull -> "Needs a free bag slot"
+    else -> null
+  }
 
   fun canEquip(item: Item): Boolean = equipBlocker(item) == null
 
@@ -117,8 +122,9 @@ data class HeroState(
   fun equip(item: Item): HeroState? {
     if (bag.none { it.id == item.id }) return null
     if (!canEquip(item)) return null
+    val other = equipment.displacedBy(item)
     val (eq, old) = equipment.equip(item)
-    val newBag = bag.filterNot { it.id == item.id } + listOfNotNull(old)
+    val newBag = bag.filterNot { it.id == item.id } + listOfNotNull(old, other)
     return copy(equipment = eq, bag = newBag)
   }
 

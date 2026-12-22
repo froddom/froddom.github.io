@@ -140,29 +140,7 @@ field, are at the end of `CHANGELOG.md`.)*
 
 *(Sessions 46–48, the 3.4 s checkerboards, the 4-phase sequenced track with its Wave Train and the rolling hand-off, are at the end of `CHANGELOG.md`.)*
 
-## Session 49: Act II's finale, the furnished Hold, Act tabs, the Elder's way down (`Session49Test`)
-- **Quest V** is one unbroken run: `GameEngine.resetEscortRun` (Pip at 0 HP, the hero falling or leaving the Wilds) puts Pip back at `pipRoad[0]`
-  with full health and `ambushes` 0; a saved halfway run starts over too. `PIP_HP` 1540. **Lantern Flare** (`Escort.flareUsed`, once a run, first time
-  below `FLARE_AT` 0.5): foes within `FLARE_RADIUS` 5 thrown back `FLARE_KNOCKBACK` 2.6 tiles and stunned `FLARE_STUN` 1.5 s.
-- **Act-aware Town Portal**: `Zone.isDeep` decides the hub (`World.hubPortalSpot`, `heroPortalDeep`, `GameEngine.portalHub`): Act II regions → the
-  Lantern-Hold (`Deepdelve.HOLD_PORTAL`), all else → Oakhaven. A lair's golden portal always leads to Oakhaven.
-- **Act tabs** (`domain/ActGuide.kt` `ActTab`, `Zone.actTab`, `ui ActTabs`): Quests and Waystone menu open on the hero's Act; the tester's `Dev` tab
-  holds the Proving Ground. `Waystone.inTab(tab)`. New stones: `FUNGAL_WILDS`, `CRYSTAL_GALLERIES`, `SUNKEN_MYCELIUM`, `HOLLOW_THRONE`.
-- **Elder Badger Aldous** (`ElderStep`, `Act2State.riftTalkHeard` / `actChoiceMade`): once the Crown is reforged, RIFTS talk → at once ACT_II with
-  `Go to Act II` / `Stay in Act I` (`GameEngine.hearRiftTalk` / `chooseAct`). The Descent Stair stays the second way. (Bramwell is the Quartermaster.)
-- **Vane**: `CIRCLE_SHARE` 0.76 (was 0.55); a Shadow Clone's cut slows (`CLONE_SLOW` 0.75 for `CLONE_SLOW_SECONDS` 1.5, `cloneSlowTimer`).
-- **Quest VII** (`Zone.SUNKEN_MYCELIUM`, `World.MYCELIUM_X`, Lv 26–28): three Sluice-Valves (`Act2State.valveMask`, `GameEngine.turnValve`), each barred
-  while a Crystal Salamander posted within `VALVE_GUARD` 8 lives; a turned valve stills its catwalk, the third drains the canal (`World.setValves`,
-  `canalDrained`) and `BRIDGE` tiles become walkable. **Crystal Salamander**: its shield lets `SHIELD_LEAK` through from the front, not from behind,
-  mid-thrust or stunned; neighbours thrust together (`thrustInFormation`).
-- **Quest VIII, now IX** (`Zone.HOLLOW_THRONE`, Lv 28–30): checkerboard antechamber (`CHECKER`), three Void-Root Tendrils ward **Vespera** (asleep, immune).
-  Severed Tendrils stay severed (`keepWardsDown`: death, rest, reset, reload; Session 51: for good once she has fallen).
-  `vesperaPhase()` 1 > 65 % lances + Cave-Newt brood; 2 > 30 % `SPORE_NOVA` + bloom ring + `SHARD_BARRAGE`; 3 rockfalls + `SERPENT_LUNGE`.
-- **Endgame**: Rift Tiers stop at `Rifts.GATE_TIER` 4 until Vespera falls, then `VESPERA_TIER` 8 is charted (older records stand; Tiers 5–8 by Rift Crest since Session 55). iLvl ceiling is
-  per hero: `HeroState.itemCeiling` 25 → `LootGenerator.VESPERA_ITEM_LEVEL` 30 (set on `LootGenerator.ceiling`; `RiftPlan.itemCeiling`). `MAX_LEVEL` 30.
-- **Art**: `drawCaveFloor` / `drawCaveWall` / `drawCanal` (rounded stones, no line work), `AirMood.GLOW_DUST`, `drawSealedGate` (sealed doors and lair
-  gates), wards as mote streams (`drawLightStream`). Hold props: `HOLD_PROPS` / `SMITH_PROPS` / `TRADER_PROPS`.
-- **TESTING43**: Lv 29 (older ones promoted on load), 28 passives, iLvl 28 Rares, every waystone; Quests V–VIII unstarted. Version 0.49.
+*(Session 49, Act II's finale, the furnished Hold, Act tabs, the act-aware Town Portal, Quests VII and IX, Vespera and the iLvl 30 ceiling, is at the end of `CHANGELOG.md`.)*
 
 ## Session 50: item levels on a curve, leaner early Rifts, mine workings in the walls, Krag's Geode Slam (`Session50Test`)
 - **Item levels** (`domain/ItemLevelCurve.kt` `DropTier`): a zone's top level (`zone.levels.last`; +2 in a side cellar) or a Rift Tier's iLvl is a true
@@ -266,3 +244,18 @@ field, are at the end of `CHANGELOG.md`.)*
 - **Crown-Runes can't be forged any more**: only Guardians, Krag and Vespera drop them. `DetailColumn` (`ui/ItemViews.kt`) is the scrolling pane for every item card: a fade and
   "More below" while text waits underneath, back to the top for each item.
 - The hook adds `rift`, `crests`, `orbs`, `chase`. Version 0.55.
+
+## Session 56: Unique drop windows, six chase Uniques, Crest sprites, the scrolling materials list (`Session56Test`)
+- **One Unique table** (`domain/UniquePower.kt`): `UniqueItem` (`minItemLevel..maxItemLevel` = `window`, `slots`, `weight`, `boostedBy`, `riftOnly`, fixed `lines`) over `RelicLegend`, `ParodyRelic`
+  and `ChaseUnique`; `UniqueItems.eligible / pick`, `Item.unique`. `LootGenerator.roll` draws every Relic from it by weight (`BOOST` ×5 for a `UniqueSource`: KRAG, VESPERA, RIFT). No Unique for a forced
+  slot at that level → a Rare. **Never raise a `minItemLevel`** (it is also the level requirement of saved items).
+- **Windows**: Act I's Uniques end at iLvl 15–21; Thousand Thorns 17–30, Hollow Oak 18–30 and Stone of Gordon 20–30 carry on. `areaLevel` (the zone's or Rift's ceiling) ≥ `DEEP_LEVEL` 22 lifts a
+  Unique's level to at least 22, so a low roll in the deep never brings an Act I one. **Creature drops go through `GameEngine.spoils(e, …)`**, chests and crates pass `areaLevel`.
+- **Chase Uniques** (own `UNIQUE_BASES`, fixed lines × `ParodyRelic.BOOST`; powers scale with iLvl in `UniqueMight`, text from `UniquePower.describe(iLvl)`): Geode-Breaker Maul (crit → `settleQuakes`, once a
+  second; bosses aren't staggered), Venom-Spire Staff (`applyVenom`, Mana on Kill), Chitin Aegis (`sporePulse`), Void-Root Striders (`VoidSnare`, `snareTimer`), Sun-Lantern (`updateSunLantern`, `auraScale`,
+  `itemQuantity`), Crown-Shatterer's Signet (Rifts only; `shattererDamage`). `dropBossUnique`: Krag 6 %, Vespera 8 % on `uniqueRandom` (`seed * 181 + 71`), on top of their normal loot.
+- **Two-handed** (`ItemBase.twoHanded`, the Maul only): `Equipment.displacedBy` puts the other hand's item in the bag; `equipBlocker` asks for a free slot when both hands are full.
+- **Every Unique is a chase drop** (`LootDrop.isChase`): pillar, plate, chime.
+- **UI**: `MaterialGrid` / `MaterialDetail` (Forge Shards + all orbs, tappable) replace `OrbPouchGrid`; the Equipped panel, orb list, Anvil and Runes tabs scroll in `DetailColumn` with its "More below" fade. Tiles are 42 dp when the drawer is
+  under 300 dp tall. `drawItemIcon` draws `SpriteId.crest(tier)` / `unique(u)` / `rune(r)` everywhere.
+- **Slicer**: `Prop.peel` strips a glow painted as a fade into the magenta page. TESTING43 carries one of each chase Unique. The hook adds `uniques`, `snares`. Version 0.56.

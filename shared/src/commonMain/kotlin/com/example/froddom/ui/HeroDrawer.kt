@@ -216,6 +216,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
 private sealed interface Pick {
   data class Worn(val slot: Slot) : Pick
   data class Bagged(val id: Long) : Pick
+  data class Pouch(val material: Material) : Pick
 }
 
 @Composable
@@ -225,31 +226,36 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
   // every column on screen (fixed 196 + 250 dp panels left it ~136 dp, below six 24 dp tiles).
   BoxWithConstraints(Modifier.fillMaxSize()) {
   val compact = maxWidth < 700.dp
-  val tile = if (compact) 42.dp else 52.dp
+  // Session 56: a phone's browser leaves the drawer ~260 dp: smaller tiles there, and the panel scrolls, so no material is ever out of reach.
+  val tile = if (compact || maxHeight < 300.dp) 42.dp else 52.dp
   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     SectionBox(Modifier.width(if (compact) 178.dp else 196.dp).fillMaxHeight()) {
-      SectionTitle("Equipped")
-      Spacer(Modifier.height(4.dp))
-      Slot.GEAR.chunked(3).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          row.forEach { slot ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (compact) tile + 8.dp else tile + 4.dp)) {
-              ItemTile(hero.equipment[slot], slot, pick == Pick.Worn(slot), tile, { pick = Pick.Worn(slot) })
-              Text(
-                slot.displayName, color = Palette.ParchmentDark, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, softWrap = false,
-                overflow = TextOverflow.Clip,
-              )
+      DetailColumn(null, Modifier.weight(1f)) {
+        SectionTitle("Equipped")
+        Spacer(Modifier.height(4.dp))
+        Slot.GEAR.chunked(3).forEach { row ->
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            row.forEach { slot ->
+              Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (tile < 50.dp) tile + 8.dp else tile + 4.dp)) {
+                ItemTile(hero.equipment[slot], slot, pick == Pick.Worn(slot), tile, { pick = Pick.Worn(slot) })
+                Text(
+                  slot.displayName, color = Palette.ParchmentDark, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, softWrap = false,
+                  overflow = TextOverflow.Clip,
+                )
+              }
             }
           }
+          Spacer(Modifier.height(4.dp))
         }
+        Spacer(Modifier.height(2.dp))
+        SectionTitle("Materials")
         Spacer(Modifier.height(4.dp))
+        MaterialGrid(hero, (pick as? Pick.Pouch)?.material, { pick = Pick.Pouch(it) }, compact = true)
+        Spacer(Modifier.height(4.dp))
+        Text(
+          "Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}", color = Palette.ParchmentDark, fontSize = 11.sp, maxLines = 1, softWrap = false,
+        )
       }
-      Spacer(Modifier.weight(1f))
-      OrbPouchGrid(hero.orbs, compact = true)
-      Spacer(Modifier.height(3.dp))
-      Text(
-        "Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}", color = Palette.ParchmentDark, fontSize = 11.sp, maxLines = 1, softWrap = false,
-      )
     }
     SectionBox(Modifier.weight(1f).fillMaxHeight()) {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -264,12 +270,13 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
       val selected: Item? = when (val p = pick) {
         is Pick.Worn -> hero.equipment[p.slot]
         is Pick.Bagged -> hero.bag.firstOrNull { it.id == p.id }
-        null -> null
+        is Pick.Pouch, null -> null
       }
+      val material = (pick as? Pick.Pouch)?.material
       // Session 11: a fresh scroll state per pick, so the Hero Sheet always opens at its top (its "Hero Sheet"
       // heading never starts clipped after an item's longer detail had been scrolled).
-      DetailColumn(selected?.id, Modifier.weight(1f)) {
-        if (selected == null) HeroSheet(hero) else ItemDetail(selected, hero, equipped = pick is Pick.Worn)
+      DetailColumn(material ?: selected?.id, Modifier.weight(1f)) {
+        if (material != null) MaterialDetail(material, hero) else if (selected == null) HeroSheet(hero) else ItemDetail(selected, hero, equipped = pick is Pick.Worn)
       }
       if (selected != null) {
         Spacer(Modifier.height(6.dp))

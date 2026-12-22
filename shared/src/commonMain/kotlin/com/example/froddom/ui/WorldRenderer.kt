@@ -46,6 +46,8 @@ import com.example.froddom.engine.WildEvent
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.FloatKind
 import com.example.froddom.engine.FxKind
+import com.example.froddom.domain.ChaseUnique
+import com.example.froddom.domain.UniquePower
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Hazard
 import com.example.froddom.engine.BogPools
@@ -215,6 +217,23 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       drawThorn(p, u * 0.35f, a)
     }
   }
+  // Session 56: a Void-Root Snare: violet and teal light creeping over the ground, motes sinking back into the middle.
+  for (sn in g.snares) {
+    val c = cam.s(sn.pos)
+    val a = ((sn.total - sn.timeLeft) / 0.25f).coerceIn(0f, 1f) * (sn.timeLeft / 0.8f).coerceIn(0f, 1f)
+    drawGlowOval(c, sn.radius * u * 1.15f, sn.radius * u * 0.95f, Color(0xFF7A3FD0), 0.55f * a)
+    drawGlowOval(c, sn.radius * u * 0.6f, sn.radius * u * 0.48f, Color(0xFF4FE0D0), 0.35f * a)
+    for (i in 0 until 14) {
+      val p = (g.time * 0.45f + i * 0.37f) % 1f
+      val ang = i * 2.4f + p * 1.6f
+      val d = sn.radius * u * (1f - p)
+      drawCircle(Color(if (i % 3 == 0) 0xFF7FF0E0 else 0xFFB98CFF).copy(alpha = a * sin(p * PI.toFloat())), u * 0.055f, c + Offset(cos(ang) * d, sin(ang) * d * 0.8f))
+    }
+  }
+  // Session 56: the Oakhaven Sun-Lantern's light round its bearer, reaching past the ring it sears.
+  if (UniquePower.SUN_LANTERN in g.powers && !g.heroDead) {
+    drawGlow(cam.s(g.pos), u * GameEngine.SEAR_RADIUS * 1.7f, Color(0xFFFFC765), 0.3f + 0.03f * sin(g.time * 5.1f))
+  }
   // Session 21: the Weasel's Smoke & Cloak cloud: drifting plum-grey puffs that thin out as it fades.
   for (sm in g.smokes) {
     val c = cam.s(sm.pos)
@@ -305,6 +324,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       val rareBase = d.item.isRareBase
       val riftBase = d.item.isRiftBase
       val rune = d.item.rune
+      val unique = ChaseUnique.of(d.item)
       val col = if (rareBase) StarTeal else if (riftBase) RiftViolet else Color(rune?.color ?: d.item.rarity.color)
       val pillar = if (rareBase || riftBase || rune != null) lootPillarHeight(com.example.froddom.domain.Rarity.RELIC) else lootPillarHeight(d.item.rarity)
       if (d.isChase) {
@@ -315,7 +335,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
         val beam = (1f - (d.age / 1.2f).coerceAtMost(1f)) * 0.6f + 0.25f
         drawRect(col.copy(alpha = beam * 0.5f), Offset(c.x - u * 0.08f, c.y - u * 1.6f), Size(u * 0.16f, u * 1.6f))
       }
-      if (rune != null) drawRune(rune, c + Offset(0f, -u * 0.2f), u * 0.62f) else if (d.item.crest != null) drawCrest(d.item.crest.tier, c + Offset(0f, -u * 0.25f), u * 0.8f) else drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
+      if (rune != null) drawRune(rune, c + Offset(0f, -u * 0.2f), u * 0.62f) else if (d.item.crest != null) drawCrest(d.item.crest.tier, c + Offset(0f, -u * 0.25f), u * 0.8f)
+      else if (unique != null) drawUnique(unique, c + Offset(0f, -u * 0.25f), u * 0.8f) else drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
       if (rareBase) drawRareBaseSparkles(c, u, g.time + d.id)
       // Session 14 Loot Filter: the hero's preferred class base wears a pulsing gold star over its beam.
       if (g.lootHighlighted(d)) drawClassBaseStar(c + Offset(0f, -u * 1.85f), u * 0.26f, g.time + d.id)
@@ -374,7 +395,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   bodies.sortBy { it.first }
   bodies.forEach { it.second(this) }
   // Session 55: Exalts, Crown-Runes and Rift Crests, seen from the edge of the screen and through any fight.
-  for (d in g.drops) if (d.isChase && cam.visible(d.pos, CHASE_PILLAR)) drawChasePillar(cam.s(d.pos), u, d.age, g.time + d.id)
+  for (d in g.drops) if (d.isChase && g.lootVisible(d) && cam.visible(d.pos, CHASE_PILLAR)) drawChasePillar(cam.s(d.pos), u, d.age, g.time + d.id)
   if (onOverworld) drawLanternHalos(g.world.lanterns, cam, g.time)
   // Session 45: Krag's geode-fed ward, and the gloom of the Fungal Wilds closing round Pip's lantern.
   if (g.zone == Zone.CRYSTAL_GALLERIES) drawGeodeWard(g, cam)
@@ -1587,6 +1608,25 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
         drawLine(Palette.Gold.copy(alpha = fade), c + Offset(cos(a), sin(a)) * (r * p * 0.5f), c + Offset(cos(a), sin(a)) * (r * p), u * 0.08f)
       }
     }
+    FxKind.GEODE_QUAKE -> {
+      // Session 56: amber light running out through the ground, with chips of geode thrown up along it.
+      drawGlowOval(c, r * (0.5f + 0.8f * p), r * (0.4f + 0.65f * p), Color(0xFFFFA62B), 0.85f * fade)
+      drawGlowOval(c, r * 0.6f * (1f - 0.5f * p), r * 0.45f * (1f - 0.5f * p), Color(0xFFFFF0C0), 0.8f * fade)
+      for (i in 0 until 16) {
+        val a = i * 2.399f
+        val d = r * p * (0.55f + 0.45f * ((i * 7) % 5) / 4f)
+        val hop = u * (0.5f + 0.2f * (i % 3)) * 4f * p * (1f - p)
+        drawCircle(Color(if (i % 3 == 0) 0xFFC79BFF else 0xFFFFC860).copy(alpha = fade), u * (0.05f + 0.025f * (i % 3)), c + Offset(cos(a) * d, sin(a) * d * 0.8f - hop))
+      }
+    }
+    FxKind.SPORE_PULSE -> {
+      drawGlowOval(c, r * (0.4f + 0.75f * p), r * (0.35f + 0.6f * p), Color(0xFF4FE0C0), 0.6f * fade)
+      for (i in 0 until 20) {
+        val a = i * 2.399f
+        val d = r * (0.15f + 0.85f * p) * (0.5f + 0.5f * ((i * 3) % 7) / 6f)
+        drawCircle(Color(if (i % 4 == 0) 0xFFC79BFF else 0xFF9FFFE4).copy(alpha = fade), u * (0.05f + 0.02f * (i % 3)), c + Offset(cos(a) * d, sin(a) * d * 0.8f - u * 0.5f * p))
+      }
+    }
     FxKind.NOVA -> {
       drawCircle(Palette.Void.copy(alpha = 0.35f * fade), r * p, c)
       drawCircle(Color(0xFFE0B0FF).copy(alpha = fade), r * p, c, style = Stroke(u * 0.12f))
@@ -2310,7 +2350,7 @@ private fun DrawScope.drawRareBaseTag(item: com.example.froddom.domain.Item, c: 
 private fun DrawScope.drawChasePlates(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
   val placed = ArrayList<Rect>()
   for (d in g.drops) {
-    if (!d.isChase || !cam.visible(d.pos)) continue
+    if (!d.isChase || !g.lootVisible(d) || !cam.visible(d.pos)) continue
     val c = cam.s(d.pos)
     val accent = Color(d.chaseColor)
     val name = tm.measure(d.chaseName, TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)

@@ -117,13 +117,17 @@ data class Item(
   /** The item's own stats before Tempering. */
   val rawStats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })
   val stats: Stats get() = rawStats.scaledPct(temper * Blacksmith.TEMPER_PCT_PER_RANK)
+  /** Session 56: which named Unique this is, if it is one. */
+  val unique: UniqueItem? get() = UniqueItems.of(this)
+  /** Session 56: held in both hands ([ItemBase.twoHanded]). */
+  val twoHanded: Boolean get() = slot == Slot.MAIN_HAND && LootGenerator.base(baseName)?.twoHanded == true
   /**
    * Session 38: the lowest item level this Unique drops at (0 for everything else), and its rule-breaking power, if it has one. The
    * reforged Sun-Seed Crown is handed over, never dropped.
    */
-  val uniqueMinLevel: Int get() = ParodyRelic.of(this)?.minItemLevel ?: RelicLegend.of(this)?.minItemLevel ?: 0
+  val uniqueMinLevel: Int get() = unique?.minItemLevel ?: 0
   val power: UniquePower?
-    get() = ParodyRelic.of(this)?.power ?: RelicLegend.of(this)?.power
+    get() = unique?.power
       ?: UniquePower.EXTRA_FLASK.takeIf { rarity == Rarity.RELIC && name == Chronicle.CROWN_NAME }
   /**
    * The hero level needed to equip this (Session 4): see [requiredLevelFor]. Session 38: never below what its Unique's lowest drop asks,
@@ -168,12 +172,25 @@ data class Equipment(val items: Map<Slot, Item> = emptyMap()) {
   operator fun get(slot: Slot): Item? = items[slot]
   val stats: Stats get() = Stats.sum(items.values.map { it.stats }) + ItemSet.bonus(this)
   /** Session 38: the powers of the Uniques worn. */
-  val powers: Set<UniquePower> get() = items.values.mapNotNull { it.power }.toSet()
+  val powers: Set<UniquePower> get() = powerLevels.keys
+  /** Session 56: each power worn, with the item level it works at (the higher of two). */
+  val powerLevels: Map<UniquePower, Int>
+    get() = buildMap { for (i in items.values) i.power?.let { p -> put(p, maxOf(i.itemLevel, get(p) ?: 0)) } }
 
   /** How many pieces of [set] are worn. */
   fun piecesOf(set: ItemSet): Int = items.values.count { it.set == set }
 
-  /** Equips [item]; returns the new equipment and whatever it replaced. */
-  fun equip(item: Item): Pair<Equipment, Item?> = Equipment(items + (item.slot to item)) to items[item.slot]
+  /** Session 56: what wearing [item] takes out of the *other* hand: the off-hand for a two-handed weapon, a two-handed weapon for an off-hand. */
+  fun displacedBy(item: Item): Item? = when {
+    item.twoHanded -> items[Slot.OFF_HAND]
+    item.slot == Slot.OFF_HAND -> items[Slot.MAIN_HAND]?.takeIf { it.twoHanded }
+    else -> null
+  }
+
+  /** Equips [item]; returns the new equipment and whatever it replaced in its slot. The other hand is emptied too if it must be ([displacedBy]). */
+  fun equip(item: Item): Pair<Equipment, Item?> {
+    val other = displacedBy(item)
+    return Equipment((if (other == null) items else items - other.slot) + (item.slot to item)) to items[item.slot]
+  }
   fun unequip(slot: Slot): Pair<Equipment, Item?> = Equipment(items - slot) to items[slot]
 }

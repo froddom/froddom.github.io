@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.Chronicle
+import com.example.froddom.domain.ChaseUnique
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.ForgingPotential
@@ -48,8 +49,6 @@ import com.example.froddom.domain.Item
 import com.example.froddom.domain.ItemSet
 import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.LootGenerator
-import com.example.froddom.domain.OrbPouch
-import com.example.froddom.domain.ParodyRelic
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.StatKind
@@ -73,7 +72,9 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
     val glyph = (item?.slot ?: slot)?.icon ?: ""
     val rune = item?.rune
     val crest = item?.crest
-    if (rune != null) RuneIcon(rune, Modifier.size(size * 0.78f)) else if (crest != null) CrestIcon(crest.tier, Modifier.size(size * 0.84f)) else Text(glyph, fontSize = (size.value * 0.42f).sp, color = Color.White.copy(alpha = if (item == null) 0.3f else 1f), maxLines = 1, softWrap = false)
+    val unique = item?.let(ChaseUnique::of)
+    if (rune != null) RuneIcon(rune, Modifier.size(size * 0.78f)) else if (crest != null) CrestIcon(crest.tier, Modifier.size(size * 0.8f))
+    else if (unique != null) UniqueIcon(unique, Modifier.size(size * 0.8f)) else Text(glyph, fontSize = (size.value * 0.42f).sp, color = Color.White.copy(alpha = if (item == null) 0.3f else 1f), maxLines = 1, softWrap = false)
     if (item != null && item.temper > 0) {
       Text(
         "+${item.temper}", Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp), color = Palette.Ember, fontSize = 9.sp,
@@ -130,14 +131,15 @@ fun EquipButton(item: Item, hero: HeroState, onEquip: () -> Unit, modifier: Modi
 
 /**
  * Session 55: the scrolling column every item card sits in. It starts at the top for each new [item], leaves room under its last line, and while more waits
- * below, its foot fades out under a small "More below" cue: a phone shows no scrollbar, so a card cut mid-line looked broken.
+ * below, its foot fades out under a small "More below" cue: a phone shows no scrollbar, so a card cut mid-line looked broken. Session 56: the forge's
+ * lists and the worn gear with its materials scroll in it too ([spacing] apart).
  */
 @Composable
-fun DetailColumn(item: Long?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun DetailColumn(item: Any?, modifier: Modifier = Modifier, spacing: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
   val scroll = key(item) { rememberScrollState() }
   val fade = remember { Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF2A1C10), Color(0xFF2A1C10))) }
   Box(modifier.fillMaxWidth()) {
-    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(spacing)) {
       content()
       Spacer(Modifier.height(10.dp))
     }
@@ -154,14 +156,19 @@ fun DetailColumn(item: Long?, modifier: Modifier = Modifier, content: @Composabl
 fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifier = Modifier) {
   item.crest?.let { return CrestDetail(item, it, modifier) }
   Column(modifier) {
-    Text(
-      item.name, color = Color(item.rarity.color), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp,
-      lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-    )
-    Text(
-      "${item.rarity.displayName} ${item.slot.displayName} · iLvl ${item.itemLevel}", color = Palette.ParchmentDark, fontSize = 11.sp,
-      lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      ChaseUnique.of(item)?.let { UniqueIcon(it, Modifier.padding(end = 6.dp).size(46.dp)) }
+      Column(Modifier.weight(1f)) {
+        Text(
+          item.name, color = Color(item.rarity.color), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp,
+          lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          "${item.rarity.displayName} ${if (item.twoHanded) "Two-Handed Weapon" else item.slot.displayName} · iLvl ${item.itemLevel}", color = Palette.ParchmentDark, fontSize = 11.sp,
+          lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
     val base = LootGenerator.baseOf(item)
     // Session 35: a Woodland Wanderer's trophy, tagged in starlight teal.
     if (base != null && item.isRareBase) {
@@ -247,9 +254,9 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
         }
       }
     }
-    ParodyRelic.of(item)?.let { pr ->
+    item.unique?.takeIf { it.flavor.isNotEmpty() }?.let { u ->
       Text(
-        pr.flavor.trim('"').let { "“$it”" }, color = Color(0xFFE8C9A0), fontSize = 10.sp, lineHeight = 12.sp, fontStyle = FontStyle.Italic,
+        u.flavor.trim('"').let { "“$it”" }, color = Color(0xFFE8C9A0), fontSize = 10.sp, lineHeight = 12.sp, fontStyle = FontStyle.Italic,
         modifier = Modifier.padding(top = 2.dp),
       )
     }
@@ -282,8 +289,8 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
     } else {
       val current = hero.equipment[item.slot]
       Text(
-        if (current == null) "If equipped (slot empty):" else "If equipped, vs ${current.name}:", color = Palette.ParchmentDark,
-        fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        listOfNotNull(current, hero.equipment.displacedBy(item)).joinToString(" and ") { it.name }.let { if (it.isEmpty()) "If equipped (slot empty):" else "If equipped, vs $it:" }, color = Palette.ParchmentDark,
+        fontSize = 11.sp, lineHeight = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
       )
       val delta = hero.deltaIfEquipped(item).lines()
       // Session 38: a Unique's power matters more than its numbers, so say when the swap would give one up.
@@ -357,26 +364,39 @@ fun SetBlock(set: ItemSet, hero: HeroState) {
   }
 }
 
+/** Session 56: one of the crafting materials in the pouch: a Woodland Crafting Orb or, with no [orb], the Forge Shards. */
+data class Material(val orb: CraftOrb?) {
+  val name: String get() = orb?.displayName ?: "Forge Shards"
+  val color: Color get() = orb?.let { Color(it.color) } ?: ShardColor
+  fun count(hero: HeroState): Int = orb?.let { hero.orbs[it] } ?: hero.forgeShards
+
+  companion object {
+    val ALL: List<Material> = listOf(Material(null)) + CraftOrb.entries.map { Material(it) }
+  }
+}
+
 /**
- * Session 38: the orb pouch as a grid of equal pills on two rows (four, then three), each an orb's icon and count. It was one row,
- * which ran off the Orb Bench's right edge once there were six orbs. [compact] is the Pack's slimmer version.
+ * Session 38: the crafting materials as a grid of equal pills on two rows, each an icon and a count (Session 56: the Forge Shards lead them, and a tap on
+ * one says what it is: [MaterialDetail]). [compact] is the Pack's slimmer version.
  */
 @Composable
-fun OrbPouchGrid(orbs: OrbPouch, modifier: Modifier = Modifier, compact: Boolean = false) {
-  val perRow = (CraftOrb.entries.size + 1) / 2
+fun MaterialGrid(hero: HeroState, picked: Material?, onPick: (Material) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
   val shape = RoundedCornerShape(7.dp)
-  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp)) {
-    CraftOrb.entries.chunked(perRow).forEach { row ->
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)) {
-        row.forEach { o ->
-          val n = orbs[o]
+  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)) {
+    Material.ALL.chunked(4).forEach { row ->
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        row.forEach { m ->
+          val n = m.count(hero)
           val held = n > 0
           Row(
-            Modifier.weight(1f).clip(shape).background(Color(0xFF3A2814)).border(1.dp, if (held) Color(o.color).copy(alpha = 0.7f) else Color(0xFF5A4A34), shape)
-              .padding(vertical = if (compact) 2.dp else 5.dp),
+            Modifier.weight(1f).clip(shape).background(if (m == picked) Color(0xFF5A4020) else Color(0xFF3A2814))
+              .border(1.dp, if (m == picked) Color.White else if (held) m.color.copy(alpha = 0.7f) else Color(0xFF5A4A34), shape).clickable { onPick(m) }
+              .padding(vertical = if (compact) 5.dp else 7.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(o.icon, color = Color(o.color).copy(alpha = if (held) 1f else 0.5f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
+            GlyphText(
+              m.orb?.icon ?: "◆", color = m.color.copy(alpha = if (held) 1f else 0.5f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
+            )
             Spacer(Modifier.width(2.dp))
             Text(
               if (n > 999) "999+" else "$n", color = if (held) Palette.Parchment else Palette.ParchmentDark, fontSize = if (n > 99) 9.sp else 12.sp, lineHeight = 15.sp,
@@ -384,11 +404,29 @@ fun OrbPouchGrid(orbs: OrbPouch, modifier: Modifier = Modifier, compact: Boolean
             )
           }
         }
-        // The short row keeps the same columns.
-        if (row.size < perRow) Spacer(Modifier.weight((perRow - row.size).toFloat()))
       }
     }
   }
+}
+
+/** Session 56: what a crafting material is, how many the hero has and where it is used. */
+@Composable
+fun MaterialDetail(m: Material, hero: HeroState) {
+  GlyphText(
+    "${m.orb?.icon ?: "◆"} ${m.name}", color = m.color, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, lineHeight = 18.sp,
+  )
+  Text("You have ${m.count(hero)}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+  Spacer(Modifier.height(4.dp))
+  Text(m.orb?.description ?: "Garrick tempers gear with them and trades them for orbs.", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp)
+  Spacer(Modifier.height(4.dp))
+  GlyphText(
+    when {
+      m.orb == null -> "Salvage gear for more, or gather them in the wilds."
+      m.orb.forSale -> "Used at Garrick's Orb Bench. He sells one for ◆${m.orb.shardPrice}."
+      else -> "Used at Garrick's Orb Bench. Never for sale, only found."
+    },
+    color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp,
+  )
 }
 
 /** Session 38: a Unique's rule-breaking power, in amber: the first thing its card says after who can wear it. */
@@ -401,9 +439,9 @@ private fun UniquePowerBlock(item: Item, power: UniquePower) {
       .padding(horizontal = 6.dp, vertical = 4.dp),
   ) {
     GlyphText("★ ${power.title}", color = amber, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp)
-    Text(power.description, color = Color(0xFFFFDFA6), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
-    if (item.uniqueMinLevel > 0) {
-      Text("Unique · drops from iLvl ${item.uniqueMinLevel}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
+    Text(power.describe(item.itemLevel), color = Color(0xFFFFDFA6), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
+    item.unique?.let { u ->
+      Text("Unique · drops at iLvl ${u.minItemLevel}–${u.maxItemLevel}" + (if (u.riftOnly) ", in Rifts only" else ""), color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
     }
   }
 }

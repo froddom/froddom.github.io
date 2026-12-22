@@ -13,7 +13,6 @@ import com.example.froddom.domain.Item
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.OrbCrafting
 import com.example.froddom.domain.OrbPouch
-import com.example.froddom.domain.ParodyRelic
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.RegionQuestState
@@ -24,7 +23,9 @@ import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Stats
 import com.example.froddom.domain.StoryState
+import com.example.froddom.domain.UniqueItems
 import com.example.froddom.domain.UniquePower
+import com.example.froddom.domain.UniqueSource
 import com.example.froddom.engine.CombatEngine
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EnemyType
@@ -80,7 +81,7 @@ class Session38Test {
     // The Rift Guardians' bonus Uniques too: they were 14% and 17% at Tier 1.
     val plan = Rifts.roll(1, Random(1)).copy(empowered = false)
     assertEquals(0.035f, GameEngine.guardianRelicChance(plan), 1e-5f)
-    assertEquals(0.0425f, GameEngine.guardianParodyChance(plan), 1e-5f)
+    assertEquals(0.0425f, GameEngine.guardianUniqueChance(plan), 1e-5f)
   }
 
   @Test fun theRollsThatAreNoLongerUniquesBecomeRaresAndTheRestAreUnchanged() {
@@ -103,17 +104,19 @@ class Session38Test {
         assertNotNull(item.name, item.power)
         RelicLegend.of(item)?.let { assertTrue("${item.name} as ${item.slot}", it.slots.isEmpty() || item.slot in it.slots) }
       }
+      // Session 56: nor above the last one of its window.
+      for (item in seen) assertTrue("${item.name} at iLvl $lvl", lvl in item.unique!!.window)
       assertEquals("Attacks Pierce at iLvl $lvl", lvl >= 17, seen.any { it.power == UniquePower.ATTACKS_PIERCE })
     }
-    val names = List(6000) { gen.roll(25, minRarity = Rarity.RELIC).name }.toSet()
-    assertEquals("every Unique still drops", RelicLegend.entries.map { it.displayName }.toSet() + ParodyRelic.entries.map { it.displayName }, names)
+    val names = (1..30).flatMap { lvl -> List(400) { gen.roll(lvl, minRarity = Rarity.RELIC, source = UniqueSource.RIFT).name } }.toSet()
+    assertEquals("every Unique still drops", UniqueItems.ALL.filter { it.minItemLevel <= 29 }.map { it.displayName }.toSet(), names)
   }
 
   @Test fun everySlotAlwaysHasAUniqueToOffer() {
     val gen = LootGenerator(Random(8))
     for (slot in Slot.GEAR) for (lvl in 1..25) assertEquals(slot, gen.roll(lvl, Rarity.RELIC, slot, parodies = false).slot)
     assertTrue(RelicLegend.entries.filter { it.power == UniquePower.ATTACKS_PIERCE }.all { it.minItemLevel >= 17 })
-    assertEquals("every power is on something", UniquePower.entries.toSet(), RelicLegend.entries.map { it.power }.toSet())
+    assertEquals("every power is on something", UniquePower.entries.toSet(), UniqueItems.ALL.map { it.power }.toSet())
   }
 
   @Test fun anOldLowLevelCopyStillAsksForItsUniquesLevel() {

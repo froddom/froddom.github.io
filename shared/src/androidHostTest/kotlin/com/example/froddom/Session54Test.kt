@@ -364,14 +364,15 @@ class Session54Test {
 
   @Test fun theTesterCarriesOneOfEach() {
     val t = DevPreset.newHero(HeroProfile.create("TESTING43", HeroClass.PALADIN))
-    assertEquals(CrownRune.entries.toList(), t.bag.map { it.rune })
+    val runes = t.bag.filter { it.rune != null } // (Session 56: the chase Uniques lie beside them)
+    assertEquals(CrownRune.entries.toList(), runes.map { it.rune })
     assertEquals(listOf("jm", "jp"), PassiveTree.sockets.filter { it.open(t.passives) }.map { it.id })
-    assertTrue(t.bag.all { t.socketBlocker("jp", it) == null })
+    assertTrue(runes.all { t.socketBlocker("jp", it) == null })
     assertEquals(t, DevPreset.promote(t))
     val old = DevPreset.promote(t.copy(bag = emptyList()))
-    assertEquals(4, old.bag.map { it.id }.toSet().size)
+    assertEquals(4, old.bag.filter { it.rune != null }.map { it.id }.toSet().size)
     assertEquals(old, DevPreset.promote(old))
-    val set = t.socketRune("jp", t.bag[0])!!.copy(bag = emptyList())
+    val set = t.socketRune("jp", runes[0])!!.let { h -> h.copy(bag = h.bag.filter { it.rune == null }) }
     assertEquals("a socketed rune counts", set, DevPreset.promote(set))
   }
 

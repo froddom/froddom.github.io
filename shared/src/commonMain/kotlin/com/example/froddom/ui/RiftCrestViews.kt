@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,14 +48,19 @@ private val Plain = Color(0xFFCFC0E0)
 @Composable
 fun CrestDetail(item: Item, crest: RiftCrest, modifier: Modifier = Modifier) {
   Column(modifier) {
-    Text(
-      item.name, color = Color(item.rarity.color), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp, lineHeight = 19.sp,
-      maxLines = 2, overflow = TextOverflow.Ellipsis,
-    )
-    Text(
-      "${item.rarity.displayName} Rift Crest · Monsters Lv ${Rifts.monsterLevel(crest.tier)} · Max iLvl ${item.itemLevel}", color = Palette.ParchmentDark, fontSize = 11.sp,
-      lineHeight = 13.sp,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      CrestIcon(crest.tier, Modifier.padding(end = 6.dp).size(46.dp))
+      Column(Modifier.weight(1f)) {
+        Text(
+          item.name, color = Color(item.rarity.color), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp, lineHeight = 19.sp,
+          maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          "${item.rarity.displayName} Rift Crest · Monsters Lv ${Rifts.monsterLevel(crest.tier)} · Max iLvl ${item.itemLevel}", color = Palette.ParchmentDark, fontSize = 11.sp,
+          lineHeight = 13.sp,
+        )
+      }
+    }
     Spacer(Modifier.height(4.dp))
     if (crest.mods.isEmpty()) {
       Text("No modifiers yet. An Acorn of Transmutation wakes it.", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp)

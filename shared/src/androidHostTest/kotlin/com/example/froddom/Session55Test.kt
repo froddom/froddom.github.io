@@ -473,7 +473,7 @@ class Session55Test {
     assertEquals(Rarity.RARE.color, LootDrop(1, Vec2.ZERO, RiftCrests.of(8, brutal, 9)).chaseColor)
     val g = plainEngine(champion())
     g.dropOrb(CraftOrb.CHAOS, g.pos)
-    g.dropItem(LootGenerator(Random(2)).roll(28, Rarity.RELIC), g.pos)
+    g.dropItem(LootGenerator(Random(2)).rollSetItem(28), g.pos) // (Session 56: a Unique is a jackpot too)
     assertTrue(g.drops.none { it.isChase } && SoundCue.CHASE_DROP !in g.cues)
     assertTrue("taller than a Relic's", CHASE_PILLAR > lootPillarHeight(Rarity.RELIC) * 1.5f)
   }

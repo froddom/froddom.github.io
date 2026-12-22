@@ -1,10 +1,13 @@
 package com.example.froddom.domain
 
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
 /**
  * Session 38: the rule-breaking powers only Unique (Relic) items carry. No affix, orb or Temper can give one. They act while the item is
  * worn ([HeroState.powers]), and two items with the same power count once.
  */
-enum class UniquePower(val title: String, val description: String) {
+enum class UniquePower(val title: String, val description: String, private val scaled: ((Int) -> String)? = null) {
   ATTACKS_PIERCE(
     "Attacks Pierce",
     "Your projectiles pierce every foe, +20% damage per foe passed through (up to +60%). Melee swings reach 30% further and wider.",
@@ -14,30 +17,183 @@ enum class UniquePower(val title: String, val description: String) {
   TWIN_VOLLEY("Twin Volley", "Every 3rd basic attack looses a second bolt or, in melee, a piercing shockwave."),
   EMBER_STEP("Ember-Step", "Your movement skill leaves a trail of embers that burns foes for 3 seconds."),
   WIND_STRIDE("Wind-Stride", "Your movement skill grants 2 seconds of Haste: +30% movement, attack and cast speed."),
+  // ---- Session 56: Act II's and the deep Rifts' chase Uniques. Their numbers grow with the item level ([UniqueMight]). ----
+  GEODE_SHOCKWAVE(
+    "Amber Geode Shockwave", "Critical hits split the ground: a shockwave deals part of the blow to every foe around and staggers them.",
+    { "Critical hits split the ground: every foe within 2.6 tiles takes ${UniqueMight.shockwavePct(it)}% of the blow and staggers. At most once a second." },
+  ),
+  LUMINOUS_VENOM(
+    "Bioluminescent Venom", "Spell hits apply stacking venom, and every kill restores Mana.",
+    { "Spell hits add a stack of venom (up to 5): each deals ${UniqueMight.venomPct(it)}% of the hit a second for 4 seconds. +${UniqueMight.manaOnKill(it)} Mana on Kill." },
+  ),
+  SPORE_PULSE(
+    "Spore-Pulse", "Blocking releases spores that slow the attackers around you and mend you.",
+    { "Blocking a blow slows every foe within 3.2 tiles by 45% for 2 seconds and restores ${UniqueMight.sporeHealPct(it)}% of your Max HP. At most once a second." },
+  ),
+  VOID_SNARE(
+    "Void-Root Snare", "Your movement skill leaves a snare that slows foes, and hastens you.",
+    { "Your movement skill leaves a snare that slows foes by 55% for 3.5 seconds, and grants you +${UniqueMight.snareHastePct(it)}% movement, attack and cast speed for 2 seconds." },
+  ),
+  SUN_LANTERN(
+    "Light of Oakhaven", "A wide lantern light sears nearby foes, strengthens your auras and draws out more items.",
+    {
+      "Its light sears foes within 3 tiles for ${UniqueMight.lanternSearPct(it)}% of a hit every second. Your Ward, Hex, Siphon, Cyclone and ember trails deal " +
+        "+${UniqueMight.lanternAuraPct(it)}% damage. +${UniqueMight.lanternQuantityPct(it)}% Item Quantity."
+    },
+  ),
+  CROWN_SHATTER(
+    "Crown-Shatterer", "Critical Strikes hit harder, and all your damage grows inside Shattered Crown Rifts.",
+    { "+${UniqueMight.signetCritPct(it)}% Critical Strike damage. Inside Shattered Crown Rifts, all your damage is +${UniqueMight.signetRiftPct(it)}%." },
+  ),
+  ;
+
+  /** What it does on an item of [itemLevel]: the Session 56 powers say their numbers at that level. */
+  fun describe(itemLevel: Int): String = scaled?.invoke(itemLevel) ?: description
+}
+
+/** Session 56: how strong each chase power is at an item level. Every one grows across its Unique's whole window and stops at its ends. */
+object UniqueMight {
+  private fun ramp(level: Int, window: IntRange, from: Float, to: Float): Int =
+    (from + (to - from) * (level.coerceIn(window) - window.first) / (window.last - window.first)).roundToInt()
+
+  fun shockwavePct(level: Int): Int = ramp(level, ChaseUnique.GEODE_BREAKER_MAUL.window, 40f, 56f)
+  fun venomPct(level: Int): Int = ramp(level, ChaseUnique.VENOM_SPIRE_STAFF.window, 9f, 15f)
+  fun manaOnKill(level: Int): Int = ramp(level, ChaseUnique.VENOM_SPIRE_STAFF.window, 6f, 12f)
+  fun sporeHealPct(level: Int): Int = ramp(level, ChaseUnique.CHITIN_AEGIS.window, 3f, 6f)
+  fun snareHastePct(level: Int): Int = ramp(level, ChaseUnique.STRIDER_BOOTS.window, 20f, 36f)
+  fun lanternSearPct(level: Int): Int = ramp(level, ChaseUnique.SUN_LANTERN.window, 24f, 40f)
+  fun lanternAuraPct(level: Int): Int = ramp(level, ChaseUnique.SUN_LANTERN.window, 25f, 41f)
+  fun lanternQuantityPct(level: Int): Int = ramp(level, ChaseUnique.SUN_LANTERN.window, 6f, 10f)
+  fun signetCritPct(level: Int): Int = ramp(level, ChaseUnique.CROWN_SIGNET.window, 20f, 35f)
+  fun signetRiftPct(level: Int): Int = ramp(level, ChaseUnique.CROWN_SIGNET.window, 10f, 20f)
+}
+
+/** Session 56: whose spoils a Unique can be likelier in. */
+enum class UniqueSource { KRAG, VESPERA, RIFT }
+
+/**
+ * Session 56: every named Unique ([RelicLegend], [ParodyRelic], [ChaseUnique]) in one drop table ([UniqueItems]). It drops only at item
+ * levels inside its [window], so the early ones never crowd the deep caverns and Rifts; its base's stats and its affix lines are rolled for the item level it drops at.
+ */
+sealed interface UniqueItem {
+  val displayName: String
+  val minItemLevel: Int
+  val maxItemLevel: Int
+  val power: UniquePower
+  /** The slots it is made for (empty = any). */
+  val slots: Set<Slot>
+  /** Its share of the Unique drops at a level where it can drop at all, before [boostedBy]. */
+  val weight: Int
+  /** The sources that favour it, [UniqueItems.BOOST] times. */
+  val boostedBy: Set<UniqueSource> get() = emptySet()
+  /** Only Shattered Crown Rifts drop it. */
+  val riftOnly: Boolean get() = false
+  val flavor: String get() = ""
+  /** Its fixed affix lines, in order, or empty for five random ones. */
+  val lines: List<AffixType> get() = emptyList()
+  val window: IntRange get() = minItemLevel..maxItemLevel
+  fun fits(slot: Slot): Boolean = slots.isEmpty() || slot in slots
+}
+
+object UniqueItems {
+  /** From this item level the deep Uniques drop, and Act I's no longer do. */
+  const val DEEP_LEVEL = 22
+  const val BOOST = 5
+  val ALL: List<UniqueItem> = RelicLegend.entries + ParodyRelic.entries + ChaseUnique.entries
+  private val byName = ALL.associateBy { it.displayName }
+
+  fun of(item: Item): UniqueItem? = if (item.rarity == Rarity.RELIC) byName[item.name] else null
+
+  /** What can drop at [itemLevel] (for [slot], if given) out of [source]'s spoils. */
+  fun eligible(itemLevel: Int, slot: Slot? = null, source: UniqueSource? = null): List<UniqueItem> =
+    ALL.filter { itemLevel in it.window && (slot == null || it.fits(slot)) && (!it.riftOnly || source == UniqueSource.RIFT) }
+
+  fun weightOf(u: UniqueItem, source: UniqueSource?): Int = if (source != null && source in u.boostedBy) u.weight * BOOST else u.weight
+
+  fun pick(pool: List<UniqueItem>, source: UniqueSource?, random: Random): UniqueItem {
+    var r = random.nextInt(pool.sumOf { weightOf(it, source) })
+    for (u in pool) {
+      r -= weightOf(u, source)
+      if (r < 0) return u
+    }
+    return pool.last()
+  }
+
+  /**
+   * The item level of a Unique rolled at [itemLevel] in a place whose own ceiling is [areaLevel]: a deep place's Uniques are never under
+   * [DEEP_LEVEL], so a low roll there can't bring back one of Act I's.
+   */
+  fun levelIn(itemLevel: Int, areaLevel: Int): Int = if (areaLevel >= DEEP_LEVEL) maxOf(itemLevel, DEEP_LEVEL) else itemLevel
 }
 
 /**
- * Session 38: the named Relics. Each has its own [power], the lowest item level it drops at ([minItemLevel]) and the [slots] it is made
- * for (empty = any). [MARMALADES_LAST_STAND] fits every slot from iLvl 1, so any Relic roll always finds a legend. Identified by
+ * Session 56: the chase Uniques of Act II and the deep Rifts, each on a base of its own ([LootGenerator.UNIQUE_BASES]) with fixed lines (boosted like a
+ * [ParodyRelic]'s). Identified by [displayName], which is the saved item name: never rename one.
+ */
+enum class ChaseUnique(
+  override val displayName: String, val slot: Slot, val baseName: String, override val lines: List<AffixType>,
+  override val minItemLevel: Int, override val power: UniquePower, override val flavor: String,
+  override val boostedBy: Set<UniqueSource> = emptySet(), override val riftOnly: Boolean = false,
+) : UniqueItem {
+  GEODE_BREAKER_MAUL(
+    "Krag's Geode-Breaker Maul", Slot.MAIN_HAND, "Geode Great-Maul", listOf(AffixType.FLAT_DAMAGE, AffixType.CRIT_CHANCE, AffixType.SKILL_DAMAGE, AffixType.MAX_HP),
+    22, UniquePower.GEODE_SHOCKWAVE, "\"He called it a pebble. The mountain called it a warning.\"", setOf(UniqueSource.KRAG, UniqueSource.RIFT),
+  ),
+  VENOM_SPIRE_STAFF(
+    "Vespera's Venom-Spire Staff", Slot.MAIN_HAND, "Venom-Spire", listOf(AffixType.SKILL_DAMAGE, AffixType.CAST_SPEED, AffixType.CRIT_CHANCE, AffixType.MAX_MANA),
+    24, UniquePower.LUMINOUS_VENOM, "\"It still glows for her, a little, when nobody is looking.\"", setOf(UniqueSource.VESPERA, UniqueSource.RIFT),
+  ),
+  CHITIN_AEGIS(
+    "Glow-Queen's Chitin Aegis", Slot.OFF_HAND, "Chitin Aegis", listOf(AffixType.ARMOUR, AffixType.MAX_HP, AffixType.DAMAGE_REDUCTION, AffixType.LIFE_ON_HIT),
+    24, UniquePower.SPORE_PULSE, "\"Shed, not surrendered.\"", setOf(UniqueSource.VESPERA, UniqueSource.RIFT),
+  ),
+  STRIDER_BOOTS(
+    "Void-Root Strider Boots", Slot.BOOTS, "Void-Root Striders", listOf(AffixType.MOVE_SPEED, AffixType.MAX_HP, AffixType.ARMOUR, AffixType.COOLDOWN_REDUCTION),
+    22, UniquePower.VOID_SNARE, "\"The roots remember every step, and hold on to the ones behind you.\"",
+  ),
+  SUN_LANTERN(
+    "Oakhaven Sun-Lantern Relic", Slot.OFF_HAND, "Sun-Lantern", listOf(AffixType.SKILL_DAMAGE, AffixType.MAX_MANA, AffixType.TREASURE_FIND, AffixType.MAX_HP),
+    22, UniquePower.SUN_LANTERN, "\"Lit from the Watch's first hearth. It has never once gone out.\"",
+  ),
+  CROWN_SIGNET(
+    "Crown-Shatterer's Signet", Slot.RING, "Shatterer's Signet", listOf(AffixType.SKILL_DAMAGE, AffixType.CRIT_CHANCE, AffixType.FLAT_DAMAGE, AffixType.MAX_HP),
+    25, UniquePower.CROWN_SHATTER, "\"Whoever broke the Crown kept the best piece.\"", setOf(UniqueSource.RIFT), riftOnly = true,
+  ),
+  ;
+
+  override val maxItemLevel: Int get() = LootGenerator.VESPERA_ITEM_LEVEL
+  override val slots: Set<Slot> get() = setOf(slot)
+  override val weight: Int get() = 10
+
+  companion object {
+    private val byName = entries.associateBy { it.displayName }
+    fun of(item: Item): ChaseUnique? = if (item.rarity == Rarity.RELIC) byName[item.name] else null
+  }
+}
+
+/**
+ * Session 38: the named Relics. Each has its own [power], the item levels it drops at (Session 56: [minItemLevel]..[maxItemLevel]) and the [slots] it is made
+ * for (empty = any). [MARMALADES_LAST_STAND] fits every slot from iLvl 1. Act I's end by iLvl 21; [THOUSAND_THORNS] and [CROWN_OF_THE_HOLLOW_OAK]
+ * belong to its last stretch and grow on through the endgame. Identified by
  * [displayName], which is the saved item name: never rename one. Relics from older saves gain their legend's power by that name.
  */
-enum class RelicLegend(val displayName: String, val minItemLevel: Int, val power: UniquePower, val slots: Set<Slot> = emptySet()) {
-  MARMALADES_LAST_STAND("Marmalade's Last Stand", 1, UniquePower.EXTRA_FLASK),
-  ALDOUSS_OATH("Aldous's Oath", 4, UniquePower.WIND_STRIDE),
-  MOONWHISKER("Moonwhisker", 10, UniquePower.EMBER_STEP, setOf(Slot.BOOTS, Slot.CHEST, Slot.RING, Slot.AMULET)),
-  SUNPAW_RELIQUARY("Sunpaw Reliquary", 12, UniquePower.FLASK_RECHARGE, setOf(Slot.OFF_HAND, Slot.RING, Slot.AMULET)),
-  OLD_BURROW_KING("The Old Burrow King", 13, UniquePower.FLASK_RECHARGE, setOf(Slot.HEAD, Slot.CHEST)),
-  GRIMFANGS_BANE("Grimfang's Bane", 14, UniquePower.TWIN_VOLLEY, setOf(Slot.MAIN_HAND, Slot.RING, Slot.AMULET)),
-  THOUSAND_THORNS("The Thousand Thorns", 17, UniquePower.ATTACKS_PIERCE, setOf(Slot.MAIN_HAND, Slot.OFF_HAND)),
-  CROWN_OF_THE_HOLLOW_OAK("Crown of the Hollow Oak", 18, UniquePower.ATTACKS_PIERCE, setOf(Slot.HEAD)),
+enum class RelicLegend(
+  override val displayName: String, override val minItemLevel: Int, override val maxItemLevel: Int, override val power: UniquePower, override val slots: Set<Slot> = emptySet(),
+) : UniqueItem {
+  MARMALADES_LAST_STAND("Marmalade's Last Stand", 1, 15, UniquePower.EXTRA_FLASK),
+  ALDOUSS_OATH("Aldous's Oath", 4, 19, UniquePower.WIND_STRIDE),
+  MOONWHISKER("Moonwhisker", 10, 19, UniquePower.EMBER_STEP, setOf(Slot.BOOTS, Slot.CHEST, Slot.RING, Slot.AMULET)),
+  SUNPAW_RELIQUARY("Sunpaw Reliquary", 12, 19, UniquePower.FLASK_RECHARGE, setOf(Slot.OFF_HAND, Slot.RING, Slot.AMULET)),
+  OLD_BURROW_KING("The Old Burrow King", 13, 21, UniquePower.FLASK_RECHARGE, setOf(Slot.HEAD, Slot.CHEST)),
+  GRIMFANGS_BANE("Grimfang's Bane", 14, 21, UniquePower.TWIN_VOLLEY, setOf(Slot.MAIN_HAND, Slot.RING, Slot.AMULET)),
+  THOUSAND_THORNS("The Thousand Thorns", 17, 30, UniquePower.ATTACKS_PIERCE, setOf(Slot.MAIN_HAND, Slot.OFF_HAND)),
+  CROWN_OF_THE_HOLLOW_OAK("Crown of the Hollow Oak", 18, 30, UniquePower.ATTACKS_PIERCE, setOf(Slot.HEAD)),
   ;
+
+  override val weight: Int get() = 10
 
   companion object {
     private val byName = entries.associateBy { it.displayName }
     fun of(item: Item): RelicLegend? = if (item.rarity == Rarity.RELIC) byName[item.name] else null
-
-    /** The legends a Relic for [slot] at [itemLevel] can be (never empty from iLvl 1). */
-    fun eligible(slot: Slot, itemLevel: Int): List<RelicLegend> =
-      entries.filter { itemLevel >= it.minItemLevel && (it.slots.isEmpty() || slot in it.slots) }
   }
 }

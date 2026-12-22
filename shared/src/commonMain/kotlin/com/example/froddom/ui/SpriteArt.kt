@@ -22,7 +22,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.example.froddom.domain.ChaseUnique
 import com.example.froddom.domain.CrownRune
+import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EnemyType
@@ -193,6 +195,17 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   RUNE_EMERALD_GALE("sprite_rune_emerald_gale", 0.6f, single = true),
   RUNE_SAPPHIRE_LANTERN("sprite_rune_sapphire_lantern", 0.6f, single = true),
   RUNE_AMETHYST_VOID("sprite_rune_amethyst_void", 0.6f, single = true),
+  // Session 56: the Rift Crests of Tiers 5-8 and the six chase Uniques, icons as well.
+  CREST_TIER5("sprite_crest_tier5", 0.6f, single = true),
+  CREST_TIER6("sprite_crest_tier6", 0.6f, single = true),
+  CREST_TIER7("sprite_crest_tier7", 0.6f, single = true),
+  CREST_TIER8("sprite_crest_tier8", 0.6f, single = true),
+  UNIQUE_GEODE_MAUL("sprite_unique_geode_maul", 0.6f, single = true),
+  UNIQUE_VENOM_STAFF("sprite_unique_venom_staff", 0.6f, single = true),
+  UNIQUE_CHITIN_AEGIS("sprite_unique_chitin_aegis", 0.6f, single = true),
+  UNIQUE_STRIDER_BOOTS("sprite_unique_strider_boots", 0.6f, single = true),
+  UNIQUE_SUN_LANTERN("sprite_unique_sun_lantern", 0.6f, single = true),
+  UNIQUE_CROWN_SIGNET("sprite_unique_crown_signet", 0.6f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -212,6 +225,21 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
     }
 
     /** Session 54: each Crown-Rune's jewel. */
+    /** Session 56: a Rift Crest's icon by its tier. */
+    fun crest(tier: Int): SpriteId = when {
+      tier <= 5 -> CREST_TIER5
+      tier == 6 -> CREST_TIER6
+      tier == 7 -> CREST_TIER7
+      else -> CREST_TIER8
+    }
+    fun unique(u: ChaseUnique): SpriteId = when (u) {
+      ChaseUnique.GEODE_BREAKER_MAUL -> UNIQUE_GEODE_MAUL
+      ChaseUnique.VENOM_SPIRE_STAFF -> UNIQUE_VENOM_STAFF
+      ChaseUnique.CHITIN_AEGIS -> UNIQUE_CHITIN_AEGIS
+      ChaseUnique.STRIDER_BOOTS -> UNIQUE_STRIDER_BOOTS
+      ChaseUnique.SUN_LANTERN -> UNIQUE_SUN_LANTERN
+      ChaseUnique.CROWN_SIGNET -> UNIQUE_CROWN_SIGNET
+    }
     fun rune(r: CrownRune): SpriteId = when (r) {
       CrownRune.CRIMSON_VALOR -> RUNE_CRIMSON_VALOR
       CrownRune.EMERALD_GALE -> RUNE_EMERALD_GALE
@@ -454,54 +482,51 @@ fun SpriteFigure(
   }
 }
 
-/** Session 54: [rune]'s jewel centred on [c], [height] px tall (a soft disc of its colour until the sprite has loaded). */
-fun DrawScope.drawRune(rune: CrownRune, c: Offset, height: Float, alpha: Float = 1f) {
-  val name = SpriteId.rune(rune).base
-  val img = SpriteBank.images[name]
-  val meta = SpriteManifest.frames[name]
+/** An item's icon sprite centred on [c], fitted into a square [size] px wide (a soft disc of [tint] until it has loaded). */
+private fun DrawScope.drawItemIcon(id: SpriteId, c: Offset, size: Float, tint: Color, alpha: Float = 1f) {
+  val img = SpriteBank.images[id.base]
+  val meta = SpriteManifest.frames[id.base]
   if (img == null || meta == null) {
-    drawCircle(Color(rune.color).copy(alpha = 0.8f * alpha), height * 0.35f, c)
+    drawCircle(tint.copy(alpha = 0.8f * alpha), size * 0.35f, c)
     return
   }
-  val w = height * meta.width / meta.height
-  drawImage(
-    img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset((c.x - w / 2f).roundToInt(), (c.y - height / 2f).roundToInt()),
-    IntSize(w.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)), alpha = alpha, filterQuality = FilterQuality.Medium,
-  )
-}
-
-/**
- * Session 55: a Rift Crest of [tier] centred on [c], [height] px tall: a chip of the waking Rift Stone, standing in a glow that warms from violet
- * (Tier 5) to crimson and gold (Tier 8).
- */
-fun DrawScope.drawCrest(tier: Int, c: Offset, height: Float) {
-  val tint = crestTint(tier)
-  drawGlowOval(c, height * 0.62f, height * 0.62f, tint, 0.75f)
-  val name = "sprite_rift_stone_active"
-  val img = SpriteBank.images[name]
-  val meta = SpriteManifest.frames[name]
-  if (img == null || meta == null) {
-    drawCircle(tint.copy(alpha = 0.8f), height * 0.3f, c)
-    return
-  }
-  val h = height * 0.92f
-  val w = h * meta.width / meta.height
+  val k = size / maxOf(meta.width, meta.height)
+  val w = meta.width * k
+  val h = meta.height * k
   drawImage(
     img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset((c.x - w / 2f).roundToInt(), (c.y - h / 2f).roundToInt()),
-    IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1)), filterQuality = FilterQuality.Medium,
+    IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1)), alpha = alpha, filterQuality = FilterQuality.Medium,
   )
 }
 
+/** Session 54: [rune]'s jewel centred on [c], [height] px tall. */
+fun DrawScope.drawRune(rune: CrownRune, c: Offset, height: Float, alpha: Float = 1f) = drawItemIcon(SpriteId.rune(rune), c, height, Color(rune.color), alpha)
+
+/** Session 55: a Rift Crest of [tier] centred on [c], [height] px tall, in its tier's glow (Session 56: each tier has its own crest). */
+fun DrawScope.drawCrest(tier: Int, c: Offset, height: Float) {
+  val tint = crestTint(tier)
+  drawGlowOval(c, height * 0.6f, height * 0.6f, tint, 0.4f)
+  drawItemIcon(SpriteId.crest(tier), c, height, tint)
+}
+
+/** Session 56: a chase Unique's own art centred on [c], [height] px tall. */
+fun DrawScope.drawUnique(u: ChaseUnique, c: Offset, height: Float) = drawItemIcon(SpriteId.unique(u), c, height, Color(Rarity.RELIC.color))
+
 fun crestTint(tier: Int): Color = when {
-  tier <= 5 -> Color(0xFFB07CFF)
-  tier == 6 -> Color(0xFFE070D8)
-  tier == 7 -> Color(0xFFFF6A5A)
-  else -> Color(0xFFFFC04A)
+  tier <= 5 -> Color(0xFF5FC8F0)
+  tier == 6 -> Color(0xFF5FD88A)
+  tier == 7 -> Color(0xFFB07CFF)
+  else -> Color(0xFFFF5A4A)
 }
 
 @Composable
 fun CrestIcon(tier: Int, modifier: Modifier) {
   Canvas(modifier) { drawCrest(tier, Offset(size.width / 2f, size.height / 2f), size.height) }
+}
+
+@Composable
+fun UniqueIcon(unique: ChaseUnique, modifier: Modifier) {
+  Canvas(modifier) { drawUnique(unique, Offset(size.width / 2f, size.height / 2f), size.height) }
 }
 
 /** Session 54: [rune]'s jewel filling a small canvas. */

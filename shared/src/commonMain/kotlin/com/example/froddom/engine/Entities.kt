@@ -1,5 +1,6 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.SealKey
@@ -656,6 +657,12 @@ class SmokeCloud(val pos: Vec2, val radius: Float, var timeLeft: Float) {
   fun contains(p: Vec2, margin: Float = 0f) = pos.dist(p) <= radius + margin
 }
 
+/** Session 56: a Void-Root Snare, left where the Void-Root Striders' wearer sprang from: creatures in it crawl ([GameEngine.SNARE_SLOW]). */
+class VoidSnare(val pos: Vec2, val radius: Float, var timeLeft: Float) {
+  val total = timeLeft
+  fun contains(p: Vec2, margin: Float = 0f) = pos.dist(p) <= radius + margin
+}
+
 /** Session 38: an Ember-Step's burning trail, from where the movement skill began to where it has got to. */
 class EmberTrail(val from: Vec2, var to: Vec2, var timeLeft: Float, val tickDamage: Float) {
   val total = timeLeft
@@ -672,6 +679,8 @@ enum class FxKind {
   SHADOW_STEP, RIFT_BURST,
   // Session 21: the Weasel's twin-dirk Viper Slash, the Shadow-Step Lunge streak ([Fx.radius] = its length), a smoke puff.
   VIPER, LUNGE, SMOKE,
+  // Session 56: Krag's Geode-Breaker's amber shockwave, and the Chitin Aegis' burst of spores.
+  GEODE_QUAKE, SPORE_PULSE,
 }
 
 /** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */
@@ -740,8 +749,8 @@ class LootDrop(
   /** Gold, shards, orbs and quest tokens are vacuumed up; gear waits for the Loot button. */
   val isCurrency: Boolean get() = item == null
 
-  /** Session 55: a jackpot, shown by a golden-crimson pillar, a name plate and a chime: a Starlight Exalt, a Crown-Rune or a Rift Crest. */
-  val isChase: Boolean get() = orb == CraftOrb.EXALT || item?.rune != null || item?.crest != null
+  /** Session 55: a jackpot, shown by a golden-crimson pillar, a name plate and a chime: a Starlight Exalt, a Crown-Rune, a Rift Crest or (Session 56) any Unique. */
+  val isChase: Boolean get() = orb == CraftOrb.EXALT || item?.rune != null || item?.crest != null || item?.rarity == Rarity.RELIC
   val chaseName: String get() = item?.name ?: orb?.displayName.orEmpty()
   /** The colour of its name plate: the item's rarity, or the Exalt's own. */
   val chaseColor: Long get() = item?.rarity?.color ?: orb?.color ?: 0xFFFFFFFF

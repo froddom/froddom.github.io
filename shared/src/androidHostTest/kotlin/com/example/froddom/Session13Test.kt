@@ -424,7 +424,7 @@ class Session13Test {
     assertTrue(run.plan.empowered)
     assertTrue(run.plan.modifiers.size >= 3)
     assertEquals(shards - Rifts.EMPOWER_COST, g.hero.forgeShards)
-    assertTrue(GameEngine.guardianParodyChance(run.plan) > GameEngine.guardianParodyChance(run.plan.copy(empowered = false)))
+    assertTrue(GameEngine.guardianUniqueChance(run.plan) > GameEngine.guardianUniqueChance(run.plan.copy(empowered = false)))
   }
 
   @Test fun dyingInARiftCollapsesItAndTheEntrancePortalAbandonsIt() {
@@ -444,9 +444,10 @@ class Session13Test {
 
   @Test fun parodyRelicsJoinTheRelicPool() {
     val gen = LootGenerator(Random(13))
-    val relics = List(1200) { gen.roll(itemLevel = 22, minRarity = Rarity.RELIC) }
+    // Session 56: every Unique has a window of item levels; at iLvl 14-19 (and 20-21 for the Stone of Gordon) all four parodies are in theirs.
+    val relics = List(1200) { gen.roll(itemLevel = if (it % 2 == 0) 14 else 20, minRarity = Rarity.RELIC) }
     val parodies = relics.mapNotNull { ParodyRelic.of(it) }
-    assertTrue("about 1 Relic in ${ParodyRelic.POOL_ODDS}: ${parodies.size}", parodies.size in 120..300)
+    assertTrue("about 1 Relic in 6: ${parodies.size}", parodies.size in 120..300)
     assertEquals(ParodyRelic.entries.toSet(), parodies.toSet())
     for (p in ParodyRelic.entries) {
       val item = gen.parodyRelic(p, 24)
@@ -474,9 +475,9 @@ class Session13Test {
 
   @Test fun riftGuardiansBoostTheParodyOdds() {
     val plan = Rifts.roll(1, Random(1))
-    val wild = 1f / ParodyRelic.POOL_ODDS * 0.01f // a Relic (~1%) that happens to be a parody
-    assertTrue(GameEngine.guardianParodyChance(plan) > 10 * wild)
-    assertTrue(GameEngine.guardianParodyChance(plan.copy(tier = 10)) > GameEngine.guardianParodyChance(plan))
+    val wild = 1f / 6 * 0.01f // a Relic (~1%) that happens to be a parody
+    assertTrue(GameEngine.guardianUniqueChance(plan) > 10 * wild)
+    assertTrue(GameEngine.guardianUniqueChance(plan.copy(tier = 10)) > GameEngine.guardianUniqueChance(plan))
   }
 
   @Test fun damageReductionAndFindStatsWork() {

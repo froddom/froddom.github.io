@@ -9,57 +9,56 @@ import kotlin.math.roundToInt
  * Identified by [displayName] (persisted as the item's name, like Set pieces).
  */
 enum class ParodyRelic(
-  val displayName: String,
+  override val displayName: String,
   val slot: Slot,
   /** The real [LootGenerator.BASES] entry it is made on (sets its implicit and level requirement). */
   val baseName: String,
   val affixes: List<AffixType>,
-  /** Session 38: the lowest item level it drops at, and its rule-breaking power. */
-  val minItemLevel: Int,
-  val power: UniquePower,
-  val flavor: String,
-) {
+  /** Session 38: the lowest item level it drops at (Session 56: and the highest), and its rule-breaking power. */
+  override val minItemLevel: Int,
+  override val maxItemLevel: Int,
+  override val power: UniquePower,
+  override val flavor: String,
+) : UniqueItem {
   STONE_OF_GORDON(
     "The Stone of Gordon", Slot.RING, "Gold Signet",
     listOf(AffixType.SKILL_DAMAGE, AffixType.CRIT_CHANCE, AffixType.TREASURE_FIND, AffixType.MAX_MANA),
-    20, UniquePower.ATTACKS_PIERCE,
+    20, 30, UniquePower.ATTACKS_PIERCE,
     "\"Not to be confused with a far more famous ring. Gordon was a toad, and he was very proud of this pebble.\"",
   ),
   HARLEQUINS_NIGHTCAP(
     "Harlequin's Nightcap", Slot.HEAD, "Wool Hood",
     listOf(AffixType.DAMAGE_REDUCTION, AffixType.MAX_HP, AffixType.COOLDOWN_REDUCTION, AffixType.MAX_MANA),
-    14, UniquePower.EXTRA_FLASK,
+    14, 21, UniquePower.EXTRA_FLASK,
     "\"Shakes off the blows, the bad dreams and the cooldowns. The bobble jingles only for heroes.\"",
   ),
   WIND_UP_BURRITO(
     "Wind-Up Burrito", Slot.OFF_HAND, "Toadstool Tome",
     listOf(AffixType.ATTACK_SPEED, AffixType.CAST_SPEED, AffixType.FLAT_DAMAGE),
-    12, UniquePower.TWIN_VOLLEY,
+    12, 19, UniquePower.TWIN_VOLLEY,
     "\"Wind it twice, aim it at the problem. Do not eat the burrito.\"",
   ),
   STRING_OF_WHISKERS(
     "String of Whiskers", Slot.AMULET, "Bone Charm",
     listOf(AffixType.LIFE_ON_HIT, AffixType.DAMAGE_REDUCTION, AffixType.ARMOUR),
-    10, UniquePower.FLASK_RECHARGE,
+    10, 19, UniquePower.FLASK_RECHARGE,
     "\"Every whisker a trophy, every trophy a tickle. The original owners would like them back.\"",
   ),
   ;
 
+  override val slots: Set<Slot> get() = setOf(slot)
+  override val lines: List<AffixType> get() = affixes
+  /** Session 56: less common than a legend: at iLvl 12-19 about one Unique in six is a parody. */
+  override val weight: Int get() = 4
+
   companion object {
-    /** Parody lines roll this much above a normal Relic's. */
+    /** Parody lines (and Session 56's [ChaseUnique]s') roll this much above a normal Relic's. */
     const val BOOST = 1.25f
-    /** The lowest item level any parody Relic drops at (each has its own [minItemLevel]). */
-    val MIN_ITEM_LEVEL: Int = entries.minOf { it.minItemLevel }
-    /** Of every random Relic rolled at iLvl [MIN_ITEM_LEVEL]+, about one in [POOL_ODDS] is a parody. */
-    const val POOL_ODDS = 6
 
     fun of(item: Item): ParodyRelic? =
       if (item.rarity != Rarity.RELIC) null else entries.firstOrNull { it.displayName == item.name }
 
-    /** The parody Relics fitting [slot] (null = any) that drop at [itemLevel]. */
-    fun eligible(slot: Slot?, itemLevel: Int): List<ParodyRelic> = entries.filter { itemLevel >= it.minItemLevel && (slot == null || it.slot == slot) }
-
-    /** The value one of [relic]'s [type] lines rolls at [level]: the Relic roll, boosted. */
+    /** The value a fixed line rolls at: the Relic roll, boosted. */
     fun boosted(value: Int): Int = (value * BOOST).roundToInt().coerceAtLeast(1)
   }
 }

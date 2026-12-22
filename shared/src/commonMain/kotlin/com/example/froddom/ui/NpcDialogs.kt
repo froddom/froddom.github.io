@@ -497,6 +497,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
     mutableStateOf(if (first == QuestStage.NOT_STARTED || first == QuestStage.READY_TO_TURN_IN) ForgeTab.QUESTS else ForgeTab.ANVIL)
   }
   val bench = tab == ForgeTab.ORBS
+  var material by remember { mutableStateOf<Material?>(null) }
   // Session 20: after the Crown turn-in the card stays up for the rest of the visit, celebrating.
   var crownJustReforged by remember { mutableStateOf(false) }
   val jobsTab = tab == ForgeTab.QUESTS
@@ -539,9 +540,9 @@ fun BlacksmithDialog(vm: GameViewModel) {
           if (selected == null && bench) {
             SectionTitle("The Orb Bench")
             Spacer(Modifier.height(4.dp))
-            OrbPouchGrid(hero.orbs) // above the advice, so both rows are in view on the smallest phones
+            MaterialGrid(hero, material, { material = if (material == it) null else it }) // above the advice, so both rows are in view on the smallest phones
             Spacer(Modifier.height(6.dp))
-            Text(
+            material?.let { MaterialDetail(it, hero) } ?: Text(
               "Slot an item, then slam orbs into it one at a time. Hunt high item-level Normal bases (Tier 3 from iLvl 11): " +
                 "Transmute → Alter until it's good → Regal → Exalt. Chaos rerolls a Rare from scratch; a Moonstone " +
                 "rerolls every value within the [min–max] beside it, and an Orb of Unmaking strikes out one affix at random.",
@@ -584,7 +585,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
           return@SectionBox
         }
         if (bench) {
-          Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          DetailColumn(tab, Modifier.weight(1f), spacing = 4.dp) {
             CraftOrb.entries.forEach { orb ->
               OrbCard(orb, selected, hero, onUse = { if (selected != null) vm.craftOrb(selected, orb) }, onBuy = { vm.buyOrb(orb) })
             }
@@ -595,7 +596,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
           }
           return@SectionBox
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        DetailColumn(tab, Modifier.weight(1f), spacing = 5.dp) {
           ForgeAction.entries.forEach { action ->
             ForgeActionCard(action, selected, hero) { if (selected != null) vm.forge(selected, action) }
           }
@@ -625,7 +626,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
 @Composable
 private fun ColumnScope.RuneBench(vm: GameViewModel, hero: HeroState, selected: Item?, onSelect: (Long?) -> Unit) {
   val rune = selected?.takeIf { it.rune != null }
-  Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+  DetailColumn(ForgeTab.RUNES, Modifier.weight(1f), spacing = 5.dp) {
     // The four colours there are to find.
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
       CrownRune.entries.forEach { RuneIcon(it, Modifier.weight(1f).height(36.dp)) }

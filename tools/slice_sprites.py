@@ -273,6 +273,8 @@ class Prop:
   # narrower than strip_runs px in a row (what is left of a chain below the cut) and keep only the largest blob (the bare blade).
   crop_top: float = 0.0
   strip_runs: int = 0
+  # Session 56: peel a glow painted as a fade into the page off the art, from the outside in (see peel_halo); the game draws its own light.
+  peel: bool = False
 
 
 # Session 27 world props and state sprites: sheet -> (columns, rows, longest side in px, magenta clean-up, cells in reading
@@ -412,6 +414,21 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   "crown_runes": (2, 2, 128, "rim", [
     Prop("sprite_rune_crimson_valor", feet_y=0.5, limit=128), Prop("sprite_rune_emerald_gale", feet_y=0.5, limit=128),
     Prop("sprite_rune_sapphire_lantern", feet_y=0.5, limit=128), Prop("sprite_rune_amethyst_void", feet_y=0.5, limit=128, despill="violet"),
+  ]),
+  # Session 56: the Rift Crests of Tiers 5-8, icons for the bag, the altar and the ground (feet = their middle). Tier 7's gem is violet on purpose.
+  "rift_crests": (2, 2, 128, "rim", [
+    Prop("sprite_crest_tier5", feet_y=0.5, limit=128), Prop("sprite_crest_tier6", feet_y=0.5, limit=128),
+    Prop("sprite_crest_tier7", feet_y=0.5, limit=128), Prop("sprite_crest_tier8", feet_y=0.5, limit=128),
+  ]),
+  # Session 56: the six chase Uniques of Act II and the deep Rifts, icons too. The amethyst, the staff's halo and the chitin are violet on
+  # purpose; the Sun-Lantern's and the Signet's painted glow is peeled off.
+  "act2_uniques": (3, 2, 128, "rim", [
+    Prop("sprite_unique_geode_maul", feet_y=0.5, limit=128, despill="violet"),
+    Prop("sprite_unique_venom_staff", feet_y=0.5, limit=128, despill="violet"),
+    Prop("sprite_unique_chitin_aegis", feet_y=0.5, limit=128, despill="violet"),
+    Prop("sprite_unique_strider_boots", feet_y=0.5, limit=128),
+    Prop("sprite_unique_sun_lantern", feet_y=0.5, limit=128, peel=True),
+    Prop("sprite_unique_crown_signet", feet_y=0.5, limit=128, peel=True),
   ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
@@ -829,6 +846,32 @@ def crop_to_blade(cell: Image.Image, top: float, min_run: int) -> Image.Image:
   return out
 
 
+def peel_halo(cell: Image.Image, reach: int = 45) -> Image.Image:
+  """Session 56: see Prop.peel. Clears see-through and hot-pink pixels reached from the page without crossing solid, unpinked paint."""
+  out = cell.copy()
+  w, h = out.size
+  px = pixels(out)
+
+  def halo(c: tuple[int, ...]) -> bool:
+    r, g, b, a = c
+    return a < 235 or (r > 150 and b > g + 18 and r > g + 60)
+
+  dist = [0 if c[3] == 0 else -1 for c in px]
+  q = deque(i for i, d in enumerate(dist) if d == 0)
+  while q:
+    i = q.popleft()
+    if dist[i] >= reach:
+      continue
+    x, y = i % w, i // w
+    for j in (i - 1 if x else -1, i + 1 if x < w - 1 else -1, i - w if y else -1, i + w if y < h - 1 else -1):
+      if j >= 0 and dist[j] < 0 and halo(px[j]):
+        dist[j] = dist[i] + 1
+        px[j] = (0, 0, 0, 0)
+        q.append(j)
+  out.putdata(px)
+  return out
+
+
 def slice_props(path: Path) -> list[Frame]:
   """Session 27: cuts a world-prop sheet into its grid cells (see PROP_SHEETS); the frames share one group scale."""
   cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
@@ -854,6 +897,8 @@ def slice_props(path: Path) -> list[Frame]:
       cell = rebuild_halo(cell, raw.crop(box), prop.halo)
     if prop.haze:
       cell.putalpha(cell.getchannel("A").point(lambda v, k=prop.haze: v if v >= k else 0))
+    if prop.peel:
+      cell = peel_halo(cell)
     if prop.crop_top:
       cell = crop_to_blade(cell, prop.crop_top, prop.strip_runs)
     alpha = cell.getchannel("A").tobytes()
