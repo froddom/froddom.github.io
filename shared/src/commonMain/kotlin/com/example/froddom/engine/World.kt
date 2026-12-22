@@ -142,8 +142,8 @@ enum class ObstacleKind {
   SMITHY, ANVIL,
   // Session 45: the Act II caverns' glowing mushroom clusters, crystal spires and abandoned mine-carts.
   CAVE_MUSHROOMS, CAVE_CRYSTAL, MINE_CART,
-  // Session 49: the Lantern-Hold's stores and roof timbers (solid dressing, not breakable).
-  STORE_CRATE, STORE_BARREL, TIMBER_POST,
+  // Session 49: the Lantern-Hold's stores (solid dressing, not breakable).
+  STORE_CRATE, STORE_BARREL,
 }
 
 /** A round blocker (tree trunk, rock, cottage...). */
@@ -894,7 +894,6 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       CavePropKind.CRATE -> ObstacleKind.STORE_CRATE
       CavePropKind.BARREL -> ObstacleKind.STORE_BARREL
       CavePropKind.LANTERN -> ObstacleKind.LANTERN
-      CavePropKind.TIMBER -> ObstacleKind.TIMBER_POST
     }
     return (Deepdelve.HOLD_PROPS + Deepdelve.SMITH_PROPS + Deepdelve.TRADER_PROPS).mapIndexed { i, (p, k) -> Obstacle(Vec2(DEEP_X, 0f) + p, k.radius, kind(k), i) } +
       Deepdelve.WILDS_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(WILDS_X, 0f) + p, k.radius, kind(k), i) } +

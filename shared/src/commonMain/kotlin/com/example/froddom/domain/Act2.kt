@@ -54,6 +54,13 @@ data class Act2State(
   /** The Crystal Galleries' tunnel opens once Pip is home safe (Quest V turned in, or ready to be). */
   val galleriesOpen: Boolean get() = lantern == QuestStage.READY_TO_TURN_IN || lantern == QuestStage.COMPLETE
 
+  /**
+   * Session 51: Quest VI's or VIII's objective is met: the wards that led up to its boss are done with for good. From then on Krag and Vespera
+   * come back (Reset Region, a rest, a death, a reload) ready to fight, with no Blight-Geode or Tendril to bring down again.
+   */
+  val geodesDone: Boolean get() = kragSlain && (galleries == QuestStage.READY_TO_TURN_IN || galleries == QuestStage.COMPLETE)
+  val tendrilsDone: Boolean get() = vesperaSlain
+
   fun openDescent(): Act2State = if (descentOpen) this else copy(descentOpen = true)
 
   // ---- Quest V ----
@@ -105,7 +112,7 @@ data class Act2State(
         "lantern's light, mind: the gloom out there smothers. And the newts and spore-bats will come for us, three times over, with no place to stop between. (Lv ${ActPacing.ACT_V_LANTERN.first}–${ActPacing.ACT_V_LANTERN.last})"
     lantern == QuestStage.ACTIVE ->
       "I'll wait for you at the mouth of the Fungal Wilds. Keep close: my lantern is all that holds the gloom back. ($ambushes of $AMBUSHES ambushes beaten off)"
-    lantern == QuestStage.READY_TO_TURN_IN -> "The Watchpost beacon burns again! I scurried home through the mole-runs. Here, $heroName, you've earned this."
+    lantern == QuestStage.READY_TO_TURN_IN -> "The Watchpost beacon burns again! What a sight, and what a short walk home through that portal. Here, $heroName, you've earned this."
     galleries == QuestStage.NOT_STARTED ->
       "Now the worse news. Past the Watchpost the Crystal Galleries have gone violet. Three Blight-Geodes pour their corruption into " +
         "Krag, the old Geode Colossus, and while they stand nothing can scratch his shell. Shatter all three, then put Krag down: the " +

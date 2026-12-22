@@ -47,6 +47,7 @@ import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Stats
 import com.example.froddom.domain.Waystone
 import com.example.froddom.domain.Act2State
+import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.DevPreset
 import com.example.froddom.domain.ElderStep
 import kotlin.math.PI
@@ -425,7 +426,7 @@ class GameEngine(
     restockShop()
     redressZones()
     rollChampions(enemies)
-    keepSevered()
+    keepWardsDown()
   }
 
   /** Session 39: rolls whether [c] is laid out as a Trial Gauntlet ([Traps.TRIAL_CHANCE]) on its own stream. */
@@ -1600,8 +1601,18 @@ class GameEngine(
     var facing = 0f
     /** Session 50: health still to come back on this stretch of road ([Deepdelve.MEND_SHARE] after each ambush). */
     var mend = 0f
+    /** Session 51: how far through the Lantern Flare's burst he is at [now] (0–1), or null when it isn't playing. */
+    fun flareProgress(now: Float): Float? = ((now - flareAt) / LanternFlare.SECONDS).takeIf { flareUsed && it in 0f..1f }
   }
   var escort: Escort? = null
+    private set
+
+  /** Session 51: Pip at the end of his road: a word of thanks, then through the Town Portal he has opened ([Deepdelve.PIP_PORTAL]). */
+  class Farewell(var pos: Vec2) {
+    var age = 0f
+    val walking: Boolean get() = age >= Deepdelve.FAREWELL_SECONDS
+  }
+  var pipFarewell: Farewell? = null
     private set
   /** Seconds the hero has stood outside Pip's lantern light (the gloom smothers past [Deepdelve.GLOOM_GRACE]). */
   var gloomTimer = 0f
@@ -1708,12 +1719,16 @@ class GameEngine(
   /** Matriarch Vespera's phase: 1 above [VESPERA_PHASE_2] of her health, 2 down to [VESPERA_PHASE_3], then 3. */
   fun vesperaPhase(v: Enemy = vespera): Int = (v.hp / v.maxHp).let { f -> if (f > VESPERA_PHASE_2) 1 else if (f > VESPERA_PHASE_3) 2 else 3 }
 
-  /** Until Vespera has fallen, a severed Tendril stays severed: through a death, a rest and a reload (the quest's count is saved). */
-  private fun keepSevered() {
-    if (hero.act2.vesperaSlain) return
-    tendrils().take(hero.act2.tendrils).forEach {
+  /**
+   * What the hero has done to a boss's ward stays done, through a death, a rest, a region reset and a reload: a severed Tendril (the quest's
+   * count is saved) and, Session 51, every Blight-Geode once Krag's quest is won. So a boss fought again is there to be fought at once.
+   */
+  private fun keepWardsDown() {
+    val down = tendrils().take(if (hero.act2.tendrilsDone) Act2State.TENDRILS else hero.act2.tendrils) + (if (hero.act2.geodesDone) geodes() else emptyList())
+    down.forEach {
       it.hp = 0f
       it.state = AiState.DEAD
+      it.respawnTimer = Float.POSITIVE_INFINITY
     }
   }
 
@@ -1835,9 +1850,9 @@ class GameEngine(
       val away = (m.pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2(1f, 0f) else it }
       if (m.type.speed > 0f) m.pos = world.travel(m.pos, away, Deepdelve.FLARE_KNOCKBACK, m.type.radius)
       stun(m, Deepdelve.FLARE_STUN)
+      m.dazzled = true
     }
     cue(SoundCue.SHRINE)
-    effects += Fx(FxKind.WARD_PULSE, e.pos, 0f, Deepdelve.FLARE_RADIUS, 0.7f)
     float("Lantern Flare!", e.pos + Vec2(0f, -1.6f), FloatKind.CALLOUT, 1.4f)
     events += GameEvent.Toast("Pip's lantern flares gold and hurls them back! It won't do that twice.")
   }
@@ -1895,6 +1910,7 @@ class GameEngine(
 
   /** Session 45: Quest V's escort, the gloom, the Act II creatures' tricks and Krag's ward. Runs every frame. */
   private fun updateDeep(dt: Float) {
+    updateFarewell(dt)
     if (!zone.isDeep && escort == null) return
     if (zone == Zone.FUNGAL_WILDS && hero.act2.lantern == QuestStage.ACTIVE) {
       if (escort == null) {
@@ -1963,7 +1979,7 @@ class GameEngine(
       escort = null
       cue(SoundCue.SHRINE)
       effects += Fx(FxKind.HEAL, world.watchpost, 0f, 2.2f, 1f)
-      events += GameEvent.Banner("The Watchpost burns again!", "Pip scurries home through the mole-runs: meet him in the Lantern-Hold")
+      openPipPortal(e.pos)
       return
     }
     e.walking = pos.dist(e.pos) < Deepdelve.PIP_FOLLOW
@@ -1980,6 +1996,36 @@ class GameEngine(
     } else {
       e.pos += d.normalized() * step
       e.facing = d.angle
+    }
+  }
+
+  /** Session 51: Quest V is done: Pip says his goodbye and opens the way home beside the Watchpost. It is the hero's to use as well. */
+  private fun openPipPortal(from: Vec2) {
+    pipFarewell = Farewell(from)
+    val at = world.wilds(Deepdelve.PIP_PORTAL)
+    world.setHeroPortal(at, pos)
+    effects += Fx(FxKind.BLINK, at, 0f, 1.4f, 0.5f)
+    cue(SoundCue.PORTAL)
+    float("We did it! The beacon's lit!", from + Vec2(0f, -1.9f), FloatKind.INFO, 2.4f)
+    events += GameEvent.Banner("The Watchpost burns again!", "Pip opens a Town Portal to $portalHub: step through to turn in Quest V")
+  }
+
+  private fun updateFarewell(dt: Float) {
+    val f = pipFarewell ?: return
+    if (zone != Zone.FUNGAL_WILDS) { // the hero went on ahead
+      pipFarewell = null
+      return
+    }
+    f.age += dt
+    if (!f.walking) return
+    val d = world.wilds(Deepdelve.PIP_PORTAL) - f.pos
+    val step = Deepdelve.FAREWELL_SPEED * dt
+    if (d.length > step) {
+      f.pos += d.normalized() * step
+    } else {
+      pipFarewell = null
+      effects += Fx(FxKind.BLINK, world.wilds(Deepdelve.PIP_PORTAL), 0f, 1.2f, 0.5f)
+      cue(SoundCue.PORTAL)
     }
   }
 
@@ -2006,7 +2052,7 @@ class GameEngine(
   /** Spring the next ambush now (tests). */
   internal fun forceEscortWaypoint(i: Int) { escort?.let { it.waypoint = i; it.pos = world.pipRoad[minOf(i, world.pipRoad.lastIndex)] } }
 
-  /** Session 45: a Spore-Wing Bat's swoop, a Cave-Newt's flank and (Session 50) Krag's Geode Slam. Returns true when it moved the creature itself. */
+  /** Session 45: a Spore-Wing Bat's swoop, a Cave-Newt's flank and (Session 51) Krag's hunt. Returns true when it moved the creature itself. */
   private fun deepChase(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
     when (e.type) {
       EnemyType.SPORE_BAT -> {
@@ -2043,17 +2089,86 @@ class GameEngine(
           return true
         }
       }
-      EnemyType.KRAG -> {
-        e.specialTimer -= dt
-        if (e.specialTimer <= 0f && dist < Enemy.GEODE_SLAM_RADIUS && world.lineOfSight(e.pos, pos)) {
-          e.specialTimer = GEODE_SLAM_INTERVAL
-          startWindup(e, AttackKind.GEODE_SLAM)
-          return true
-        }
-      }
+      EnemyType.KRAG -> return huntWithKrag(e, dt, speed, dist)
       else -> Unit
     }
     return false
+  }
+
+  /** Session 51: where Krag's bulk fits in the Crystal Galleries (their walls and props never move). */
+  internal val kragPaths: CavePaths by lazy { CavePaths(world, world.galleryBox, EnemyType.KRAG.radius) }
+  private fun geodeBlocks(): List<CavePaths.Block> = geodes().filter { it.alive }.map { CavePaths.Block(it.pos, it.type.radius) }
+
+  /**
+   * Session 51: Krag's hunt ([KragTactics]). His stride stays heavy, but he never lets up: he works round to where a slam would throw the hero
+   * into a wall or a geode, steps in with a short lunge from [KragTactics.STEP_RANGE], and slams the sooner once their back is to the rock.
+   * Out of sight behind a corner, he walks round it. Returns true when he has moved or begun a slam (false: his fists are free).
+   */
+  private fun huntWithKrag(e: Enemy, dt: Float, speed: Float, dist: Float): Boolean {
+    e.specialTimer -= dt
+    e.lungeStepTimer -= dt
+    val sight = world.lineOfSight(e.pos, pos)
+    val rocks = geodes().filter { it.alive }.map { it.pos }
+    if (sight && dist < Enemy.GEODE_SLAM_RADIUS && (e.specialTimer <= 0f || e.specialTimer <= KragTactics.SLAM_EAGER && KragTactics.backed(world, e.pos, pos, rocks))) {
+      e.specialTimer = GEODE_SLAM_INTERVAL
+      e.stepLeft = 0f
+      startWindup(e, AttackKind.GEODE_SLAM)
+      return true
+    }
+    if (e.stepLeft > 0f) {
+      val s = minOf(KragTactics.STEP_SPEED * dt, e.stepLeft)
+      e.stepLeft -= s
+      e.pos += e.stepDir * s
+      if (dist < e.type.radius + HERO_RADIUS + 0.2f) e.stepLeft = 0f
+      return true
+    }
+    if (dist <= e.type.attackRange + HERO_RADIUS && e.attackTimer <= 0f) return false
+    val blocks = geodeBlocks()
+    var goal = pos
+    if (sight && dist < KragTactics.FLANK_RANGE) {
+      // Where he wants to stand is worked out a few times a second, not every frame.
+      e.flankTimer -= dt
+      if (e.flankTimer <= 0f || e.flankSpot == null) {
+        e.flankTimer = KRAG_THINK
+        e.flankSpot = KragTactics.flank(world, kragPaths, e.pos, pos, rocks, blocks)?.let { it - pos }
+      }
+      val spot = e.flankSpot?.let { pos + it }
+      if (spot != null) {
+        if (spot.dist(e.pos) < 0.25f) return true // he has the hero where he wants them, and waits on the slam
+        goal = KragTactics.arc(e.pos, pos, spot).takeIf { kragPaths.fits(it, blocks) } ?: spot
+      } else if (dist <= KragTactics.STAND) return true
+      if (e.lungeStepTimer <= 0f && dist in KragTactics.STEP_MIN..KragTactics.STEP_RANGE) {
+        val way = (goal - e.pos).normalized()
+        val far = minOf(KragTactics.STEP_LENGTH, goal.dist(e.pos))
+        if (far > 0.6f && kragPaths.clear(e.pos, e.pos + way * far, blocks)) {
+          e.lungeStepTimer = KragTactics.STEP_INTERVAL
+          e.stepDir = way
+          e.stepLeft = far
+          e.sinceAction = 0f
+          return true
+        }
+      }
+    } else {
+      e.flankSpot = null
+    }
+    walkKrag(e, goal, speed * dt, dt, blocks)
+    return true
+  }
+
+  /** Session 51: one stride of Krag's toward [goal]: straight there when the way is clear, else round the corner by [CavePaths.route]. */
+  private fun walkKrag(e: Enemy, goal: Vec2, step: Float, dt: Float, blocks: List<CavePaths.Block>) {
+    e.routeTimer -= dt
+    if (kragPaths.clear(e.pos, goal, blocks)) {
+      e.route = emptyList()
+      e.routeTimer = 0f
+    } else if (e.routeTimer <= 0f) {
+      e.routeTimer = KRAG_ROUTE
+      e.route = kragPaths.route(e.pos, goal, blocks)
+    }
+    while (e.route.isNotEmpty() && e.route.first().dist(e.pos) < 0.2f) e.route = e.route.drop(1)
+    val to = e.route.firstOrNull() ?: goal
+    val d = to - e.pos
+    if (d.length > 1e-3f) e.pos += d.normalized() * minOf(step, d.length)
   }
 
   /** Session 45: a Crystal-Shell Beetle (or Krag) struck throws a brief fan of crystal splinters back at the hero. */
@@ -3357,8 +3472,15 @@ class GameEngine(
   }
 
   /** Session 17: can [area] be reset? The Causeway opens with the First Waystone Key (Grimfang slain). */
-  fun areaUnlocked(area: ResetArea): Boolean =
-    if (area == ResetArea.CAUSEWAY) hero.causewayUnlocked else regionUnlocked(area.huntRegion)
+  fun areaUnlocked(area: ResetArea): Boolean = when (area) {
+    ResetArea.CAUSEWAY -> hero.causewayUnlocked
+    // Session 51: Act II's, once their way in is open or their own waystone answers.
+    ResetArea.WILDS -> hero.act2.descentOpen || Waystone.FUNGAL_WILDS in hero.waystones
+    ResetArea.GALLERIES -> hero.act2.galleriesOpen || Waystone.CRYSTAL_GALLERIES in hero.waystones
+    ResetArea.MYCELIUM -> hero.act2.deepGateOpen || Waystone.SUNKEN_MYCELIUM in hero.waystones
+    ResetArea.THRONE -> hero.act2.canalDrained || Waystone.HOLLOW_THRONE in hero.waystones
+    else -> area.huntRegion?.let { regionUnlocked(it) } == true
+  }
 
   /** Resets [region]'s main area (Briar Hollow for Act I; the Causeway has its own [ResetArea]). */
   fun resetRegion(region: HuntRegion): Boolean = resetArea(ResetArea.of(region))
@@ -3368,6 +3490,8 @@ class GameEngine(
    * (champions re-rolled), its wild zone gets a fresh seeded layout (crates, chests, shrine, slag, elite
    * camp site), its lairs reset with their Golden Town Portals closed, and unclaimed loot on its floor is
    * lost. Other areas are untouched (Session 17: Briar Hollow and the Abbey Causeway reset separately).
+   * Session 51: Act II's four combat regions too. Their halls are hand-made, so only what lives there comes back; turned valves stay
+   * turned, and a boss whose quest is won stands ready with its wards already down ([keepWardsDown]).
    * The hero must stand at a waystone.
    */
   fun resetArea(area: ResetArea): Boolean {
@@ -3397,14 +3521,29 @@ class GameEngine(
       openedChests.removeAll { world.zoneAt(world.chests[it]) == c.zone }
       world.breakables.forEach { if (it.zone == c.zone) it.broken = false }
     }
+    if (area.tab == ActTab.ACT_II) resetDeep(area, inRegion)
     wildEvents.filter { resetAreaOf(it.region) == area }.forEach { if (it.stage == EventStage.ACTIVE) dismissAmbush(); it.reset() }
     drops.removeAll { inRegion(it.pos) }
     hazards.removeAll { inRegion(it.pos) }
     closeHeroPortal()
     if (inRegion(pos)) pos = world.resolve(pos, HERO_RADIUS)
     effects += Fx(FxKind.BLINK, pos, facing, 1.4f, 0.5f)
-    events += GameEvent.Toast("The waystone hums: ${area.areaName} stirs anew. Fresh paths, and every foe returns.")
+    events += GameEvent.Toast("The waystone hums: ${area.areaName} stirs anew. ${if (area.tab == ActTab.ACT_II) "Every foe returns." else "Fresh paths, and every foe returns."}")
     return true
+  }
+
+  /** Session 51: what only an Act II region has: Pip's run, Vespera's newts, chests outside the dressed zones, and wards already broken. */
+  private fun resetDeep(area: ResetArea, inRegion: (Vec2) -> Boolean) {
+    if (area == ResetArea.WILDS && escort != null) {
+      escortAmbushers().forEach { if (it.alive) dormant(it) }
+      escort = null
+      resetEscortRun()
+    }
+    if (area == ResetArea.WILDS) pipFarewell = null
+    if (area == ResetArea.THRONE) dismissMinions(EnemyType.CAVE_NEWT)
+    openedChests.removeAll { inRegion(world.chests[it]) }
+    projectiles.removeAll { inRegion(it.pos) }
+    keepWardsDown()
   }
 
   /** Campfire rest: full heal, flask refill, the wilds repopulate and the Quartermaster restocks. */
@@ -3418,7 +3557,7 @@ class GameEngine(
     val portalClosed = closeHeroPortal()
     redressZones()
     rollChampions(enemies.filter { !it.pooled })
-    keepSevered()
+    keepWardsDown()
     Lair.entries.forEach { resetLair(it); world.setTownPortal(it, false) }
     openedChests.clear()
     usedShrines.clear()
@@ -3792,7 +3931,7 @@ class GameEngine(
     resetEscortRun()
     calmVespera()
     tendrils().forEach { it.reset() }
-    keepSevered()
+    keepWardsDown()
     Lair.entries.forEach { resetLair(it) }
     hexFields.clear()
     zone = world.zoneAt(pos)
@@ -4064,6 +4203,8 @@ class GameEngine(
         return
       }
       EnemyType.KRAG -> {
+        val first = !hero.act2.kragSlain
+        hazards.forEach { if (it.kind == HazardKind.SEISMIC_FISSURE) it.timeLeft = 0f }
         setHero(hero.copy(act2 = hero.act2.kragFell(), flask = hero.flask.refill(hero.maxFlask)))
         val mf = magicFind() + 20
         dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.8f, 0.3f))
@@ -4072,7 +4213,8 @@ class GameEngine(
         dropShards(14 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
         repeat(3) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.5f)) }
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
-        events += GameEvent.Banner("Krag, the Geode Colossus, falls!", "The deeper cavern gate grinds open")
+        events += if (first) GameEvent.Banner("Krag, the Geode Colossus, falls!", "The deeper cavern gate grinds open")
+        else GameEvent.Banner("Krag, the Geode Colossus, falls again!", "The deep gate stands open")
         cue(SoundCue.BOSS_DOWN)
         return
       }
@@ -4343,7 +4485,7 @@ class GameEngine(
 
   private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
-      if (e.type == EnemyType.VOID_TENDRIL) return // Session 49: Tendrils never regrow by themselves, only with Vespera
+      if (e.type == EnemyType.VOID_TENDRIL) return // Session 49: Tendrils never regrow by themselves
       if (e.pooled) return // pooled summons only come back when called; Rift creatures die with their Rift
       // Session 9: a region's clock only runs while the hero is in it, so a town trip (to sell, salvage or
       // stash) doesn't repopulate it. Only [resetRegion], a campfire rest or a death brings everyone back.
@@ -4351,7 +4493,6 @@ class GameEngine(
       e.respawnTimer -= dt
       if (e.respawnTimer <= 0f && e.home.dist(pos) > 14f) {
         e.reset()
-        if (e.type == EnemyType.VESPERA) tendrils().forEach { it.reset() }
         rollChampions(listOf(e))
       }
       return
@@ -4371,6 +4512,7 @@ class GameEngine(
     }
     if (e.stunTimer > 0f) {
       e.stunTimer -= dt
+      if (e.stunTimer <= 0f) e.dazzled = false
       return
     }
     // Session 45: a Blight-Geode is inert crystal; a beetle's splinter volley has a cooldown.
@@ -4485,6 +4627,9 @@ class GameEngine(
         e.returnTimer += dt
         if (d.length < 0.4f) {
           e.state = AiState.IDLE
+        } else if (e.type == EnemyType.KRAG) {
+          walkKrag(e, e.home, speed * 1.3f * dt, dt, geodeBlocks()) // Session 51: on foot all the way, round every corner
+          e.facing = ((e.route.firstOrNull() ?: e.home) - e.pos).angle
         } else if (e.returnTimer > RETURN_GIVE_UP) {
           e.snapHome() // stuck behind a wall or pillar: pop home (wounds and all) rather than grind against it
           return
@@ -4503,7 +4648,7 @@ class GameEngine(
   }
 
   /** How far a creature chases from home before going back (Session 6: +40%, 18.2 tiles; bosses 15.4). */
-  fun leashOf(e: Enemy): Float = if (e.type.isBoss) BOSS_LEASH_RADIUS else LEASH_RADIUS
+  fun leashOf(e: Enemy): Float = if (e.type == EnemyType.KRAG) KragTactics.LEASH else if (e.type.isBoss) BOSS_LEASH_RADIUS else LEASH_RADIUS
 
   /** Molten champions leave burning footprints; Arcane ones loose slow, pulsing orbs at the hero. */
   private fun championPowers(e: Enemy, dt: Float, dist: Float) {
@@ -4531,6 +4676,14 @@ class GameEngine(
         HazardKind.FLAME_TRAIL, HazardKind.SLAG_POOL, HazardKind.SPORE_PUFF -> {
           h.tick -= dt
           if (h.tick <= 0f && !heroDead && h.pos.dist(pos) < h.radius + HERO_RADIUS) {
+            h.tick = HAZARD_TICK
+            hurtHero(h.damage * HAZARD_TICK, null, h.level)
+          }
+        }
+        // Session 51: a bite every HAZARD_TICK while the hero stands on the split ground, never through a wall.
+        HazardKind.SEISMIC_FISSURE -> {
+          h.tick -= dt
+          if (h.tick <= 0f && !heroDead && inFissure(h, pos)) {
             h.tick = HAZARD_TICK
             hurtHero(h.damage * HAZARD_TICK, null, h.level)
           }
@@ -4583,6 +4736,10 @@ class GameEngine(
     }
     hazards.removeAll { it.timeLeft <= 0f }
   }
+
+  /** Session 51: is [p] on the ground a Geode Slam has split (the slam's own arc)? */
+  fun inFissure(h: Hazard, p: Vec2): Boolean =
+    CombatEngine.inArc(h.pos, h.angle, p, h.radius, Enemy.GEODE_SLAM_ARC, HERO_RADIUS) && world.lineOfSight(h.pos, p)
 
   private fun basicAttack(t: EnemyType): AttackKind = if (t == EnemyType.VANE_SHADOW || t == EnemyType.VANE_MIRROR) AttackKind.WISP else when (val type = t.art) {
     EnemyType.BRIAR_TOAD -> AttackKind.SPIT
@@ -4670,6 +4827,10 @@ class GameEngine(
       AttackKind.GEODE_SLAM -> {
         effects += Fx(FxKind.BOSS_SLAM, e.pos + Vec2.fromAngle(e.facing, Enemy.GEODE_SLAM_RADIUS * 0.5f), 0f, Enemy.GEODE_SLAM_RADIUS * 0.5f, 0.5f)
         effects += Fx(FxKind.CLEAVE, e.pos, e.facing, Enemy.GEODE_SLAM_RADIUS, 0.35f)
+        // Session 51: whatever it hits, the ground it lands on stays split and burning.
+        hazards += Hazard(
+          HazardKind.SEISMIC_FISSURE, e.pos, Enemy.GEODE_SLAM_RADIUS, FISSURE_SECONDS, CombatEngine.referenceHeroHp(e.level) * CombatEngine.FISSURE_SHARE, e.level, e.facing,
+        ).apply { tick = HAZARD_TICK }
         // A dodged slam throws nobody; a blocked one still does.
         if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.GEODE_SLAM_RADIUS, Enemy.GEODE_SLAM_ARC, HERO_RADIUS) && hurtHero(slam(e, kind), e) && !heroDead) {
           knockBack((pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }, e.level)
@@ -4888,6 +5049,10 @@ class GameEngine(
     const val KRAG_WARD_STUN = 2.5f
     // ---- Session 50: Krag's Geode Slam: seconds between slams, how far and fast it throws, and the stun of hitting a wall ----
     const val GEODE_SLAM_INTERVAL = 6.5f
+    /** Session 51: the Seismic Fissure a slam leaves behind, and how often Krag thinks over where to stand and which way to walk. */
+    const val FISSURE_SECONDS = 3.5f
+    const val KRAG_THINK = 0.25f
+    const val KRAG_ROUTE = 0.35f
     const val KNOCK_DISTANCE = 3.8f
     const val KNOCK_SPEED = 13f
     const val WALL_STUN = 1.25f
@@ -5288,8 +5453,14 @@ class GameEngine(
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
     /** Session 17: the waystone Reset Region area [z] belongs to (the Causeway apart from Briar Hollow). */
-    fun resetAreaOf(z: Zone): ResetArea? =
-      if (z == Zone.ABBEY_CAUSEWAY) ResetArea.CAUSEWAY else huntRegionOf(z)?.let { ResetArea.of(it) }
+    fun resetAreaOf(z: Zone): ResetArea? = when (z) {
+      Zone.ABBEY_CAUSEWAY -> ResetArea.CAUSEWAY
+      Zone.FUNGAL_WILDS -> ResetArea.WILDS
+      Zone.CRYSTAL_GALLERIES -> ResetArea.GALLERIES
+      Zone.SUNKEN_MYCELIUM -> ResetArea.MYCELIUM
+      Zone.HOLLOW_THRONE -> ResetArea.THRONE
+      else -> huntRegionOf(z)?.let { ResetArea.of(it) }
+    }
 
     fun huntRegionOf(z: Zone): HuntRegion? = when (actOf(z)) {
       StoryAct.I -> HuntRegion.BRIAR_HOLLOW

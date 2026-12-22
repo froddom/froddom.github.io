@@ -104,16 +104,24 @@ enum class Waystone(val displayName: String, val region: String) {
  * Session 17: what the waystone's Reset Region strip can reset, in campaign order. The Abbey Causeway is
  * Act I ([HuntRegion.BRIAR_HOLLOW]) for story and hunts, but resets on its own button, apart from Briar Hollow.
  */
-enum class ResetArea(val shortName: String, val areaName: String, val huntRegion: HuntRegion) {
+enum class ResetArea(val shortName: String, val areaName: String, val huntRegion: HuntRegion?, val tab: ActTab = ActTab.ACT_I) {
   BRIAR("Briar", "Briar Hollow", HuntRegion.BRIAR_HOLLOW),
   CAUSEWAY("Causeway", "The Abbey Causeway", HuntRegion.BRIAR_HOLLOW),
   ABBEY("Abbey", "Sunken Abbey Crypts", HuntRegion.SUNKEN_ABBEY),
   FOUNDRY("Foundry", "The Coppermill Foundry", HuntRegion.COPPERMILL),
   HIGHROAD("Highroad", "King's Blighted Highroad", HuntRegion.HIGHROAD),
+  // Session 51: Act II's four combat regions (Deepdelve Lantern-Hold, like Oakhaven, is a safe hub and has nothing to reset).
+  WILDS("Wilds", "The Fungal Wilds", null, ActTab.ACT_II),
+  GALLERIES("Galleries", "The Crystal Galleries", null, ActTab.ACT_II),
+  MYCELIUM("Mycelium", "The Sunken Mycelium", null, ActTab.ACT_II),
+  THRONE("Throne", "The Hollow Throne", null, ActTab.ACT_II),
   ;
 
   companion object {
     /** The main area of a hunt region (Briar Hollow for Act I). */
     fun of(region: HuntRegion): ResetArea = entries.first { it.huntRegion == region }
+
+    /** Session 51: the regions the waystone's strip offers under [tab]. */
+    fun inTab(tab: ActTab): List<ResetArea> = entries.filter { it.tab == tab }
   }
 }

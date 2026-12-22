@@ -53,16 +53,13 @@ object Deepdelve {
   val HOLD_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
     Vec2(4f, 10.5f) to CavePropKind.MUSHROOMS, Vec2(27f, 23f) to CavePropKind.MUSHROOMS, Vec2(14.5f, 24.8f) to CavePropKind.MUSHROOMS,
     Vec2(25.3f, 7.8f) to CavePropKind.CRYSTAL, Vec2(21.5f, 24.7f) to CavePropKind.MINE_CART, Vec2(6.5f, 7.2f) to CavePropKind.MINE_CART,
-    // Session 49: more light along the walls, and the timber props that hold the roof up.
+    // Session 49: more light along the walls.
     Vec2(20.2f, 7.2f) to CavePropKind.MUSHROOMS, Vec2(3.2f, 15.4f) to CavePropKind.CRYSTAL, Vec2(17.8f, 24.8f) to CavePropKind.CRYSTAL,
-    Vec2(2.6f, 13f) to CavePropKind.TIMBER, Vec2(27.4f, 10.6f) to CavePropKind.TIMBER, Vec2(9.4f, 6.9f) to CavePropKind.TIMBER,
-    Vec2(22.9f, 6.9f) to CavePropKind.TIMBER, Vec2(3f, 22.6f) to CavePropKind.TIMBER, Vec2(24.6f, 23.4f) to CavePropKind.TIMBER,
   )
   /** Session 49: Forge-Badger Hollis's workshop about [HOLD_SMITH]: an open timber smithy with its tool racks, the anvil, the furnace, stores. */
   val SMITH_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
     Vec2(23.3f, 18.6f) to CavePropKind.SMITHY, Vec2(21.8f, 19.3f) to CavePropKind.ANVIL, Vec2(24.4f, 20.6f) to CavePropKind.FORGE,
-    Vec2(26f, 19f) to CavePropKind.CRATE, Vec2(22.6f, 21f) to CavePropKind.BARREL, Vec2(20.9f, 16.8f) to CavePropKind.TIMBER,
-    Vec2(25.8f, 16.8f) to CavePropKind.TIMBER,
+    Vec2(26f, 19f) to CavePropKind.CRATE, Vec2(22.6f, 21f) to CavePropKind.BARREL, Vec2(25.8f, 16.8f) to CavePropKind.LANTERN,
   )
   /** Session 49: Trader Wick's market about [HOLD_TRADER]: his stall, crates, supply barrels, a loaded mine-cart and a lantern. */
   val TRADER_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
@@ -118,6 +115,11 @@ object Deepdelve {
     listOf(EnemyType.CAVE_NEWT, EnemyType.CAVE_NEWT, EnemyType.SPORE_BAT, EnemyType.SPORE_BAT, EnemyType.CAVE_NEWT),
   )
   const val AMBUSH_POOL = 5
+  /** Session 51: where Pip opens the way home at the end of his road, beside the Watchpost's beacon. */
+  val PIP_PORTAL = Vec2(66f, 23.4f)
+  /** Session 51: Pip's goodbye: this long over his words, then he walks through the portal at this pace. */
+  const val FAREWELL_SECONDS = 1.6f
+  const val FAREWELL_SPEED = 2.8f
 
   // ---- The Crystal Galleries (gallery-local) ----
   val GALLERY_ROOMS: List<IntArray> = listOf(
@@ -126,7 +128,7 @@ object Deepdelve {
     intArrayOf(15, 12, 40, 34),  // the great crystal hall (Krag's)
     intArrayOf(24, 3, 32, 12),   // the north gallery (a geode)
     intArrayOf(24, 34, 32, 43),  // the south gallery (a geode)
-    intArrayOf(40, 6, 50, 16),   // the east gallery (a geode)
+    intArrayOf(40, 6, 50, 18),   // the east gallery (a geode); Session 51: its L-corner off the hall is 6 tiles wide (was 4)
     intArrayOf(40, 20, 54, 28),  // the deep gate's antechamber
   )
   val GALLERY_ARRIVAL = Vec2(4.6f, 23f)
@@ -137,7 +139,7 @@ object Deepdelve {
   val GEODES: List<Vec2> = listOf(Vec2(28f, 6.5f), Vec2(28f, 39.5f), Vec2(46.5f, 10f))
   val DEEP_GATE = Vec2(52.2f, 24f)
   val GALLERY_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
-    Vec2(17f, 14f) to CavePropKind.CRYSTAL, Vec2(38f, 14f) to CavePropKind.CRYSTAL, Vec2(17f, 32f) to CavePropKind.CRYSTAL,
+    Vec2(17f, 14f) to CavePropKind.CRYSTAL, Vec2(35f, 13.4f) to CavePropKind.CRYSTAL, Vec2(17f, 32f) to CavePropKind.CRYSTAL,
     Vec2(38f, 32f) to CavePropKind.CRYSTAL, Vec2(25.5f, 4.5f) to CavePropKind.CRYSTAL, Vec2(30.5f, 41.5f) to CavePropKind.CRYSTAL,
     Vec2(48.5f, 7.5f) to CavePropKind.CRYSTAL, Vec2(8.5f, 19.5f) to CavePropKind.MINE_CART, Vec2(42f, 26.5f) to CavePropKind.MUSHROOMS,
   )
@@ -255,7 +257,7 @@ object Deepdelve {
 enum class CavePropKind(val radius: Float) {
   MUSHROOMS(0.7f), CRYSTAL(0.75f), MINE_CART(0.8f),
   // Session 49: the Hold's workshop and market.
-  SMITHY(1f), ANVIL(0.32f), FORGE(0.6f), STALL(0.95f), CRATE(0.42f), BARREL(0.38f), LANTERN(0.15f), TIMBER(0.3f),
+  SMITHY(1f), ANVIL(0.32f), FORGE(0.6f), STALL(0.95f), CRATE(0.42f), BARREL(0.38f), LANTERN(0.15f),
 }
 
 /** Session 45: a cavern prop standing in an Act II area (world tiles). */

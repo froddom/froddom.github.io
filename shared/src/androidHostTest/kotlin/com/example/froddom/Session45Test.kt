@@ -390,9 +390,10 @@ class Session45Test {
     g.use(NpcKind.GALLERY_EXIT)
     assertNotNull(g.turnInGalleries())
     assertEquals(QuestStage.COMPLETE, g.hero.act2.galleries)
-    // A rest at the Lantern Hearth raises the geodes again, so Krag is warded anew.
+    // A rest at the Lantern Hearth brings Krag back; Session 51: his quest is won, so no geode wards him again.
     g.rest()
-    assertTrue(g.kragWarded())
+    assertTrue(krag.alive)
+    assertFalse(g.kragWarded())
   }
 
   @Test fun theGalleriesStayShutUntilPipIsHome() {

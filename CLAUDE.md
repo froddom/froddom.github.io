@@ -9,7 +9,7 @@ Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-J
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
 browser-testing rules and the recent sessions. When it grows past ~30k, move the oldest session sections verbatim to the end of
 **`CHANGELOG.md`** (the full design history of Sessions 1–45, archived 2026-12-21) and leave a one-line pointer here. Look things up in
-`CHANGELOG.md` (grep by class, constant or session) before re-deriving older systems.
+`CHANGELOG.md` (grep by class, constant or session) before re-deriving older systems. Permanent content and art rules: **`DESIGN_STANDARDS.md`**.
 
 ## Build, test, deploy
 - SDK: `ANDROID_HOME=$HOME/android-sdk` (ignore macOS `sdk.dir` warnings; `local.properties` is git-ignored).
@@ -249,7 +249,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
   `canalDrained`) and `BRIDGE` tiles become walkable. **Crystal Salamander**: its shield lets `SHIELD_LEAK` through from the front, not from behind,
   mid-thrust or stunned; neighbours thrust together (`thrustInFormation`).
 - **Quest VIII** (`Zone.HOLLOW_THRONE`, Lv 28–30): checkerboard antechamber (`CHECKER`), three Void-Root Tendrils ward **Vespera** (asleep, immune).
-  Until she has fallen, severed Tendrils stay severed (`keepSevered`: death, rest, reload).
+  Severed Tendrils stay severed (`keepWardsDown`: death, rest, reset, reload; Session 51: for good once she has fallen).
   `vesperaPhase()` 1 > 65 % lances + Cave-Newt brood; 2 > 30 % `SPORE_NOVA` + bloom ring + `SHARD_BARRAGE`; 3 rockfalls + `SERPENT_LUNGE`.
 - **Endgame**: Rift Tiers stop at `Rifts.GATE_TIER` 4 until Vespera falls, then `VESPERA_TIER` 8 is charted (older records stand). iLvl ceiling is
   per hero: `HeroState.itemCeiling` 25 → `LootGenerator.VESPERA_ITEM_LEVEL` 30 (set on `LootGenerator.ceiling`; `RiftPlan.itemCeiling`). `MAX_LEVEL` 30.
@@ -272,3 +272,20 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - **Geode Slam** (`AttackKind.GEODE_SLAM`, every 6.5 s): a 1.1 s arc telegraph (4.2 tiles, 2.1 rad), 0.55 of reference HP, and `knockBack` 3.8 tiles.
   Rock, a pillar or a standing Blight-Geode in the way: `wallSlam`, +0.20 and `heroStunTimer` 1.25 s. `GameEngine.helpless` (flying or stunned) blocks
   moving, skills, flask and `interact`; a dodged slam throws nobody (`hurtHero` returns false), a blocked one still does. Version 0.50.
+
+## Session 51: Krag's hunt, Act II region resets, Pip's portal, the Lantern Flare, the open valve (`Session51Test`)
+- **Region Reset covers Act II** (`ResetArea` `WILDS` / `GALLERIES` / `MYCELIUM` / `THRONE`, `tab`, `ResetArea.inTab`; the strip shows the open tab's
+  regions). Rule in `DESIGN_STANDARDS.md`: every non-hub combat region is registered (tested over `Zone.entries`). `GameEngine.resetDeep`: Pip's run
+  restarts, valves stay turned. **Wards stay down once a boss's quest is won** (`Act2State.geodesDone` / `tendrilsDone`, `keepWardsDown`), so Krag
+  and Vespera return ready to fight on a reset, rest, death or reload. Act II has no loot chests today; the reset re-arms any that are added.
+- **Krag** (`engine/KragTactics.kt`, `GameEngine.huntWithKrag`): `KragTactics.flank` picks the side from which a slam throws the hero into a wall or
+  standing geode within `WALL_REACH` 3.5 and he circles there (`arc`), with a 1.7-tile lunge step every 2.6 s within 5 tiles; `backed` heroes are
+  slammed `SLAM_EAGER` 2.8 s sooner. Around corners `CavePaths` (half-tile A*, one grid per body size, geodes as `Block`s) gives the waypoints;
+  he never teleports, also walking home. `LEASH` 25 reaches every geode. The east gallery's mouth is 6 tiles wide (was 4).
+- **Seismic Fissure** (`HazardKind.SEISMIC_FISSURE`): the slam's own arc burns `FISSURE_SHARE` 0.06 of reference HP a second for `FISSURE_SECONDS` 3.5,
+  not through walls (`inFissure`); drawn as light only (`drawFissure`).
+- **Pip's farewell** (`GameEngine.pipFarewell`, `openPipPortal`): a Town Portal to the Hold at `Deepdelve.PIP_PORTAL` (it replaces the hero's own);
+  he waves 1.6 s, then walks through. **Lantern Flare** burst (`LanternFlare`, 0.65 s, pure): hop, ×1.18 swell, additive gold, 28 motes;
+  `Enemy.dazzled` = golden stun sparks.
+- `SpriteId.valve(turned)` swaps in `sprite_prop_sluice_valve_open`. The Hold's fence stakes (`TIMBER`) are gone; a lantern post stands by the smithy instead. The
+  hook adds `act2.valveSprites`, `krag`, `resettable`, `farewell`, `escort.flare`. Version 0.51.

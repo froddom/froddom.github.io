@@ -92,6 +92,7 @@ internal object SpriteManifest {
     "sprite_prop_pickaxe_rubble" to SpriteFrameMeta(160, 125, 80.0f, 105.6f, 103),
     "sprite_prop_sealed_gate" to SpriteFrameMeta(152, 160, 75.9f, 151.8f, 149),
     "sprite_prop_sluice_valve" to SpriteFrameMeta(160, 146, 80.0f, 132.9f, 130),
+    "sprite_prop_sluice_valve_open" to SpriteFrameMeta(119, 160, 53.9f, 139.3f, 137),
     "sprite_prop_void_tendril" to SpriteFrameMeta(146, 160, 73.1f, 145.5f, 143),
     "sprite_prop_wall_alcove" to SpriteFrameMeta(153, 160, 76.4f, 151.8f, 149),
     "sprite_prop_wall_brace" to SpriteFrameMeta(153, 160, 76.3f, 151.8f, 149),

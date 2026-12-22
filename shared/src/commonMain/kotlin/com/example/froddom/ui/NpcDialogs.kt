@@ -1048,10 +1048,10 @@ fun WaystoneDialog(vm: GameViewModel) {
           }
         }
       }
-      // The regions that can be reset are all Act I's.
-      if (tab == ActTab.ACT_I) {
+      // Session 51: each Act's combat regions under its own tab.
+      if (ResetArea.inTab(tab).isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
-        ResetRegionStrip(vm, g)
+        ResetRegionStrip(vm, g, tab)
       }
       }
     }
@@ -1096,21 +1096,22 @@ private fun ProvingGroundRow(vm: GameViewModel, open: Boolean) {
  * one (fresh layout, every pack and boss back). The first tap arms a region, the second confirms.
  */
 @Composable
-private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.GameEngine) {
-  var armed by remember { mutableStateOf<ResetArea?>(null) }
+private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.GameEngine, tab: ActTab) {
+  var armed by remember(tab) { mutableStateOf<ResetArea?>(null) }
   Text(
     "Reset Region", color = Color(0xFF9FEFFF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 14.sp,
     lineHeight = 16.sp, maxLines = 1, softWrap = false,
   )
   Text(
-    "Reset one for a fresh layout and every foe back. Its loot is lost, and your Town Portal closes.",
+    if (tab == ActTab.ACT_II) "Reset one to bring back every foe, Elite and beaten boss. Its loot is lost, and your Town Portal closes."
+    else "Reset one for a fresh layout and every foe back. Its loot is lost, and your Town Portal closes.",
     color = Color(0xFFB8D0D6), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
   )
   Spacer(Modifier.height(4.dp))
   // Session 17: five areas (the Causeway apart from Briar Hollow); tighter gaps and a 12 sp label keep all
   // five on one row down to the 640 dp compact phone.
   Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-    ResetArea.entries.forEach { r ->
+    ResetArea.inTab(tab).forEach { r ->
       val label = if (armed == r) "Confirm?" else "↻ " + r.shortName
       ParchmentButton(
         label,

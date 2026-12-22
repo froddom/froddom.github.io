@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.PathEffect
@@ -65,6 +66,7 @@ import com.example.froddom.engine.ScrapVortex
 import com.example.froddom.engine.ScreenShake
 import com.example.froddom.engine.Telegraph
 import com.example.froddom.engine.Vec2
+import com.example.froddom.engine.LanternFlare
 import com.example.froddom.engine.World
 import com.example.froddom.engine.WallProp
 import com.example.froddom.engine.WallPropKind
@@ -267,7 +269,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   drawTraps(g, cam)
   if (g.zone == Zone.PROVING_GROUND) drawProvingSigns(g, cam, tm)
   // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out (Session 39: a Void-Lantern Wave spans the Court), so they are drawn whenever they exist.
-  for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || h.kind == HazardKind.VOID_WAVE || cam.visible(h.pos)) drawHazard(h, cam, g.time)
+  for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || h.kind == HazardKind.VOID_WAVE || cam.visible(h.pos, 5f)) {
+    if (h.kind == HazardKind.SEISMIC_FISSURE) drawFissure(h, g.world, cam, g.time) else drawHazard(h, cam, g.time)
+  }
   drawVaneWard(g, cam)
   for (e in g.enemies) {
     if (e.veiled) {
@@ -362,6 +366,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (!g.heroDead) bodies += g.pos.y to { drawHero(g, cam, ink) }
   // Session 45: Pip on the Fungal Wilds road, lantern held high.
   g.escort?.let { e -> if (g.zone == Zone.FUNGAL_WILDS && cam.visible(e.pos)) bodies += e.pos.y to { drawEscortPip(g, e, cam) } }
+  g.pipFarewell?.let { f -> if (cam.visible(f.pos)) bodies += f.pos.y to { drawPipFarewell(g, f, cam) } }
   bodies.sortBy { it.first }
   bodies.forEach { it.second(this) }
   if (onOverworld) drawLanternHalos(g.world.lanterns, cam, g.time)
@@ -369,7 +374,10 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (g.zone == Zone.CRYSTAL_GALLERIES) drawGeodeWard(g, cam)
   if (g.zone == Zone.HOLLOW_THRONE) drawTendrilWard(g, cam)
   if (g.zone.isDeep) drawCaveLight(g, cam, above = true)
-  if (g.escort != null && g.zone == Zone.FUNGAL_WILDS) drawGloom(g, cam)
+  if (g.escort != null && g.zone == Zone.FUNGAL_WILDS) {
+    drawGloom(g, cam)
+    drawLanternFlare(g, cam)
+  }
 
   // Session 26: melee swings and the hero's blows landing (a slain creature still shows the blow that felled it).
   for (e in g.enemies) {
@@ -993,13 +1001,9 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
     ObstacleKind.CAVE_MUSHROOMS -> drawProp(SpriteId.GLOW_MUSHROOMS, c, u, r * 1.3f, sizeMul = 0.8f + (o.variant % 3) * 0.12f, mirror = o.variant % 2 == 1)
     ObstacleKind.CAVE_CRYSTAL -> drawProp(SpriteId.CRYSTAL_SPIRE, c, u, r * 1.3f, sizeMul = 0.85f + (o.variant % 3) * 0.1f, mirror = o.variant % 2 == 1)
     ObstacleKind.MINE_CART -> drawProp(SpriteId.MINE_CART, c, u, r * 1.4f, mirror = o.variant % 2 == 1)
-    // Session 49: the Lantern-Hold's stores and roof timbers.
+    // Session 49: the Lantern-Hold's stores.
     ObstacleKind.STORE_CRATE -> drawProp(SpriteId.CRATE, c, u, r * 1.5f, mirror = o.variant % 2 == 1)
     ObstacleKind.STORE_BARREL -> drawProp(SpriteId.BARREL, c, u, r * 1.5f, mirror = o.variant % 2 == 1)
-    ObstacleKind.TIMBER_POST -> {
-      shadow(c, u * 0.4f, u * 0.18f)
-      drawSprite(SpriteId.PALISADE_V, SpriteFrame(SpritePose.IDLE, facingRight = o.variant % 2 == 0), c, u, alpha = canopyAlpha)
-    }
   }
 }
 
@@ -1074,13 +1078,13 @@ fun DrawScope.drawNpc(
     }
     NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL -> drawCryptEntrance(c, u, time, active)
     NpcKind.DEEP_GATE, NpcKind.THRONE_GATE -> drawCryptEntrance(c, u, time, active)
-    // Session 49: a Sluice-Valve glints until it is turned; then cool light and spray rise from it.
+    // Session 49: a Sluice-Valve glints until it is turned; then (Session 51) it stands open, spray and cool light rising from its outfall.
     NpcKind.SLUICE_VALVE -> {
-      drawProp(SpriteId.SLUICE_VALVE, c, u, u * 0.9f)
+      drawProp(SpriteId.valve(turned = !active), c, u, u * 0.9f)
       if (active) drawGlow(c + Offset(0f, -u * 0.9f), u * 1.1f, Color(0xFFFFC25E), 0.2f + 0.1f * sin(time * 2.4f))
       else for (k in 0 until 6) {
         val p = (time * 0.5f + k / 6f).let { it - floor(it) }
-        drawGlow(c + Offset(u * 0.5f * sin(k * 2.3f), -u * 1.1f * p), u * 0.28f, Color(0xFF8FE8E0), 0.4f * (1f - p))
+        drawGlow(c + Offset(u * (0.3f + 0.45f * sin(k * 2.3f)), -u * 0.7f * p), u * 0.26f, Color(0xFF8FE8E0), 0.35f * (1f - p))
       }
     }
     NpcKind.PIP -> drawPipFallback(c, u, time)
@@ -1256,7 +1260,17 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
     drawSealKeyGlyph(kp, u * 0.22f, key)
   }
   val top = u * (sprite.heightTiles * sizeMul + look.hover)
-  if (e.stunTimer > 0f) {
+  if (e.stunTimer > 0f && e.dazzled) {
+    // Session 51: dazzled by Pip's Lantern Flare: golden sparks wheel and wink over its head.
+    val life = (e.stunTimer / Deepdelve.FLARE_STUN).coerceIn(0f, 1f)
+    for (i in 0 until 6) {
+      val a = e.animTime * 4.5f + i * 1.047f
+      val at = c + Offset(cos(a) * r * 1.1f, -top - u * 0.05f + sin(a) * r * 0.32f)
+      val wink = 0.55f + 0.45f * sin(e.animTime * 13f + i * 2.4f)
+      drawGlow(at, u * 0.26f, FlareGold, (0.35f + 0.65f * life) * wink)
+      drawGlow(at, u * 0.1f, Color.White, wink)
+    }
+  } else if (e.stunTimer > 0f) {
     for (i in 0 until 3) {
       val a = e.animTime * 5f + i * 2.1f
       drawCircle(Palette.Gold, u * 0.07f, c + Offset(cos(a) * r * 0.8f, -top + sin(a) * r * 0.25f))
@@ -2253,6 +2267,42 @@ private fun DrawScope.drawRareBaseTag(item: com.example.froddom.domain.Item, c: 
   drawText(name, topLeft = Offset(c.x - name.size.width / 2f, tl.y + tag.size.height))
 }
 
+/**
+ * Session 51: the ground Krag's Geode Slam has split, in light alone: amber and amethyst welling up over the slam's whole arc, brightest where
+ * the fissures run, and crystal embers rising off it. It flares as it opens and gutters out over its last half second.
+ */
+private fun DrawScope.drawFissure(h: Hazard, world: World, cam: Camera, time: Float) {
+  val u = cam.unit
+  val fade = (h.timeLeft / 0.6f).coerceIn(0f, 1f) * (h.age / 0.12f).coerceIn(0f, 1f)
+  val flare = (1f - h.age / 0.5f).coerceIn(0f, 1f)
+  // Pools of light on rings out from his fists, more of them further out, so the glow fills the arc edge to edge.
+  for (ring in 0 until 4) {
+    val d = h.radius * (0.2f + 0.24f * ring)
+    val n = 2 + ring * 2
+    for (i in 0 until n) {
+      val at = h.pos + Vec2.fromAngle(h.angle + Enemy.GEODE_SLAM_ARC * ((i + 0.5f) / n - 0.5f), d)
+      if (world.isSolidAt(at) || !world.lineOfSight(h.pos, at)) continue
+      val k = ring * 5 + i
+      val pulse = 0.8f + 0.2f * sin(time * 3.1f + k * 1.9f)
+      val c = cam.s(at)
+      drawGlowOval(c, u * 1.15f, u * 0.85f, if (k % 3 != 1) FissureAmber else CrystalGlow, (0.8f + 0.2f * flare) * pulse * fade)
+      drawGlowOval(c, u * 0.55f, u * 0.32f, if (k % 3 != 1) Color(0xFFFFE2A0) else Color(0xFFE9D8FF), (0.8f + 0.2f * flare) * pulse * fade)
+    }
+  }
+  for (i in 0 until 22) {
+    val seed = (i * 7919 + 31) % 101 / 101f
+    val p = (time * (0.55f + 0.3f * seed) + seed * 5f).let { it - floor(it) }
+    val at = h.pos + Vec2.fromAngle(h.angle + Enemy.GEODE_SLAM_ARC * ((i * 0.618f).let { it - floor(it) } - 0.5f), h.radius * (0.2f + 0.75f * seed))
+    if (world.isSolidAt(at) || !world.lineOfSight(h.pos, at)) continue
+    val c = cam.s(at) + Offset(u * 0.12f * sin(time * 3f + i), -u * 1.3f * p)
+    val a = sin(p * PI.toFloat()) * fade
+    drawGlow(c, u * (0.3f - 0.12f * p), if (i % 3 == 0) CrystalGlow else FissureAmber, 0.9f * a)
+    drawGlow(c, u * 0.1f, Color.White, a)
+  }
+}
+private val FissureAmber = Color(0xFFFFA53C)
+private val FlareGold = Color(0xFFFFD866)
+
 private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
   val u = cam.unit
   val c = cam.s(h.pos)
@@ -2261,6 +2311,7 @@ private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
     HazardKind.SCRAP_RING -> drawScrapVortex(h, cam, time)
     HazardKind.JUDGMENT_CIRCLE -> drawJudgmentCircle(h, cam, time)
     HazardKind.VOID_WAVE -> drawVoidWave(h, cam, time)
+    HazardKind.SEISMIC_FISSURE -> Unit // drawFissure: it needs the walls
     // Session 49: Vespera's ring of spores swells with light, then bursts; the ceiling's rubble falls onto its own growing shadow.
     HazardKind.SPORE_BLOOM -> {
       val p = (h.age / h.fuse).coerceIn(0f, 1f)
@@ -2869,23 +2920,54 @@ private fun DrawScope.drawEscortPip(g: GameEngine, e: GameEngine.Escort, cam: Ca
   val c = cam.s(e.pos)
   shadow(c, u * 0.45f)
   val faceRight = cos(e.facing) >= 0f
-  val f = SpriteAnimation.frame(SpriteMotion(g.time, moving = e.walking, facingRight = faceRight, sinceAction = 99f, phase = 0.3f))
-  if (!drawSprite(SpriteId.LAMPLIGHTER, f, c, u)) drawPipFallback(c, u, g.time)
-  val lamp = c + Offset(if (faceRight) u * 0.55f else -u * 0.55f, -u * 1.25f)
-  drawGlow(lamp, u * 0.9f, LanternAmber, 0.7f + 0.1f * sin(g.time * 9f))
-  drawCircle(Color(0xFFFFF0C0), u * 0.1f, lamp)
-  // Session 49: the Lantern Flare: a flash of gold that floods his whole circle and dies away.
-  val flare = 1f - (g.time - e.flareAt) / 1.1f
-  if (flare > 0f) {
-    drawGlow(lamp, u * Deepdelve.FLARE_RADIUS * (1.5f - 0.5f * flare), Color(0xFFFFD866), 0.85f * flare)
-    drawGlow(lamp, u * 1.8f, Color.White, 0.9f * flare * flare)
-  }
+  // Session 51: his Lantern Flare: up he hops with the lantern raised, a size larger and lit gold from within.
+  val flare = e.flareProgress(g.time)
+  drawPip(g.time, c, u, faceRight, e.walking, hop = flare?.let { LanternFlare.hop(it) } ?: 0f, scale = flare?.let { LanternFlare.scale(it) } ?: 1f, glow = flare?.let { LanternFlare.glow(it) } ?: 0f)
   if (e.ambush >= 0 || e.hp < Deepdelve.PIP_HP) {
     val w = u * 1.1f
     val top = c.y - u * 2.1f
     drawRect(Color(0xCC120C06), Offset(c.x - w / 2f, top), Size(w, u * 0.12f))
     drawRect(LanternAmber, Offset(c.x - w / 2f, top), Size(w * (e.hp / Deepdelve.PIP_HP).coerceIn(0f, 1f), u * 0.12f))
   }
+}
+
+/** Pip with his lantern, [hop] tiles off the ground, [scale] times his size, [glow] of gold light added over him (Session 51). */
+private fun DrawScope.drawPip(time: Float, ground: Offset, u: Float, faceRight: Boolean, walking: Boolean, hop: Float = 0f, scale: Float = 1f, glow: Float = 0f) {
+  val c = ground - Offset(0f, u * hop)
+  val f = SpriteAnimation.frame(SpriteMotion(time, moving = walking, facingRight = faceRight, sinceAction = 99f, phase = 0.3f))
+  if (!drawSprite(SpriteId.LAMPLIGHTER, f, c, u, scale)) drawPipFallback(c, u, time)
+  if (glow > 0f) drawSprite(SpriteId.LAMPLIGHTER, f, c, u, scale, alpha = 0.75f * glow, colorFilter = FlareTint, blendMode = BlendMode.Plus)
+  val lamp = c + Offset(if (faceRight) u * 0.55f else -u * 0.55f, -u * 1.25f) * scale
+  drawGlow(lamp, u * (0.9f + 0.9f * glow), LanternAmber, 0.7f + 0.1f * sin(time * 9f))
+  drawCircle(Color(0xFFFFF0C0), u * 0.1f, lamp)
+}
+private val FlareTint = ColorFilter.tint(Color(0xFFFFC24A), BlendMode.Modulate)
+
+/** Session 51: the Lantern Flare's wave: a bloom of warm gold swelling to the edge of the knockback, and embers thrown out with it. */
+private fun DrawScope.drawLanternFlare(g: GameEngine, cam: Camera) {
+  val e = g.escort ?: return
+  val p = e.flareProgress(g.time) ?: return
+  val u = cam.unit
+  val c = cam.s(e.pos)
+  val fade = (1f - p) * (1f - p)
+  drawGlow(c - Offset(0f, u * 0.6f), u * (1f + LanternFlare.reach(p) * 1.15f), FlareGold, 0.8f * fade)
+  drawGlow(c - Offset(0f, u * 0.9f), u * (0.8f + 1.4f * p), Color(0xFFFFF6DC), 0.9f * fade)
+  for (i in 0 until LanternFlare.MOTES) {
+    val m = LanternFlare.mote(i, p)
+    val at = c + Offset(m.offset.x, m.offset.y) * u
+    drawGlow(at, u * m.size * 2.6f, FlareGold, m.alpha)
+    drawGlow(at, u * m.size, Color.White, m.alpha)
+  }
+}
+
+/** Session 51: Pip at the Watchpost, hopping for joy, then off through his portal. */
+private fun DrawScope.drawPipFarewell(g: GameEngine, f: GameEngine.Farewell, cam: Camera) {
+  val u = cam.unit
+  val c = cam.s(f.pos)
+  shadow(c, u * 0.45f)
+  val portal = g.world.wilds(Deepdelve.PIP_PORTAL)
+  val hop = if (f.walking) 0f else 0.22f * abs(sin(f.age * 7f))
+  drawPip(g.time, c, u, faceRight = (if (f.walking) portal.x else g.pos.x) >= f.pos.x, walking = f.walking, hop = hop)
 }
 
 /** Pip before his sprite has loaded: a small brown mole in a hood with a lantern. */

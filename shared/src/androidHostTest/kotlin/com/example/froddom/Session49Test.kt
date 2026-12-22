@@ -258,11 +258,11 @@ class Session49Test {
     val w = World()
     fun near(at: Vec2, r: Float = 6f) = w.fixedObstacles.filter { it.pos.dist(w.hold(at)) < r }.map { it.kind }
     val smith = near(Deepdelve.HOLD_SMITH)
-    for (k in listOf(ObstacleKind.ANVIL, ObstacleKind.FORGE, ObstacleKind.SMITHY, ObstacleKind.TIMBER_POST)) assertTrue("$k by Hollis", k in smith)
+    for (k in listOf(ObstacleKind.ANVIL, ObstacleKind.FORGE, ObstacleKind.SMITHY, ObstacleKind.LANTERN)) assertTrue("$k by Hollis", k in smith)
     val trader = near(Deepdelve.HOLD_TRADER)
     for (k in listOf(ObstacleKind.STALL, ObstacleKind.STORE_CRATE, ObstacleKind.STORE_BARREL, ObstacleKind.MINE_CART, ObstacleKind.LANTERN)) assertTrue("$k by Wick", k in trader)
     val hold = w.fixedObstacles.filter { w.zoneAt(it.pos) == Zone.DEEPDELVE_HOLD }.groupingBy { it.kind }.eachCount()
-    assertTrue("$hold", hold.getValue(ObstacleKind.TIMBER_POST) >= 4 && hold.getValue(ObstacleKind.CAVE_CRYSTAL) >= 3 && hold.getValue(ObstacleKind.CAVE_MUSHROOMS) >= 4)
+    assertTrue("$hold", hold.getValue(ObstacleKind.CAVE_CRYSTAL) >= 3 && hold.getValue(ObstacleKind.CAVE_MUSHROOMS) >= 4)
     // Nothing is buried in a wall, on an NPC, or in the way of the portal.
     for (o in w.fixedObstacles.filter { w.zoneAt(it.pos).isDeep }) {
       assertFalse("${o.kind} at ${o.pos} in the rock", w.isSolidAt(o.pos))

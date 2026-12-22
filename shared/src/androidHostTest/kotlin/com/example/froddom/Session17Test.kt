@@ -1,6 +1,7 @@
 package com.example.froddom
 
 import com.example.froddom.domain.ActPacing
+import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.ResetArea
 import com.example.froddom.domain.Waystone
 import com.example.froddom.engine.Enemy
@@ -46,7 +47,7 @@ class Session17Test {
   }
 
   @Test fun causewayResetsApartFromBriarHollow() {
-    assertEquals(listOf("Briar", "Causeway", "Abbey", "Foundry", "Highroad"), ResetArea.entries.map { it.shortName })
+    assertEquals(listOf("Briar", "Causeway", "Abbey", "Foundry", "Highroad"), ResetArea.inTab(ActTab.ACT_I).map { it.shortName })
     assertFalse("sealed until Grimfang falls", plainEngine(hero()).areaUnlocked(ResetArea.CAUSEWAY))
 
     val g = plainEngine(veteranHero())

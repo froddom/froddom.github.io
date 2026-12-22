@@ -170,6 +170,8 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   VESPERA("sprite_boss_vespera", 3.3f, single = true),
   VOID_TENDRIL("sprite_prop_void_tendril", 2.4f, single = true),
   SLUICE_VALVE("sprite_prop_sluice_valve", 1.7f, single = true),
+  /** Session 51: the same valve once turned, its wheel drawn at the shut one's size. */
+  SLUICE_VALVE_OPEN("sprite_prop_sluice_valve_open", 2.1f, single = true),
   CRYSTAL_SALAMANDER("sprite_enemy_crystal_salamander", 1.8f, single = true),
   // Session 50: the mine workings in the caverns' north walls (raw_sprites/cavern_wall_props.png; heights: WallPropKind).
   BOARDED_SHAFT("sprite_prop_boarded_shaft", 2.3f, single = true),
@@ -200,6 +202,9 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       ShrineKind.SMITING -> SHRINE_POWER
       ShrineKind.FORTUNE -> SHRINE_RENEWAL
     }
+
+    /** Session 51: a Sluice-Valve, shut or [turned] (which is saved with the hero, so a loaded game shows it right away). */
+    fun valve(turned: Boolean): SpriteId = if (turned) SLUICE_VALVE_OPEN else SLUICE_VALVE
 
     fun of(k: NpcKind): SpriteId? = when (k) {
       NpcKind.ELDER -> ELDER_ALDOUS

@@ -267,6 +267,16 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var shardTimer = 0f
   /** Session 45: which flank a Cave-Newt circles to (+1 / −1), and how long it has circled. */
   var flankSide = 1f
+  /** Session 51: Krag's hunt: his lunge step (which way, how far still to go, seconds to the next), and the route he is walking round a corner. */
+  var stepDir: Vec2 = Vec2.ZERO
+  var stepLeft = 0f
+  var lungeStepTimer = 0f
+  var route: List<Vec2> = emptyList()
+  var routeTimer = 0f
+  /** Where he means to stand, from the hero ([KragTactics.flank]). */
+  var flankSpot: Vec2? = null
+  /** Session 51: its stun is the Lantern Flare's (golden sparks over its head until it ends). */
+  var dazzled = false
   var flankTimer = 0f
   /** Session 43: a beat this creature walks there and back while idle (the Proving Ground's guards), or null. */
   var patrolBeat: List<Vec2>? = null
@@ -461,6 +471,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     wardUp = false; acolytesCalled = false; phaseSeen = 0; mirrorsCalled = false; circleTimer = 0f; waveTimer = 0f; hasteMul = 1f
     hexTimer = 0f
     sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f; awake = false; chain = 0
+    stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false
     clearVenom()
   }
 
@@ -674,6 +685,8 @@ enum class HazardKind {
   SPORE_PUFF,
   /** Session 49: Vespera's spore-nova ring (a bloom of glowing spores that bursts), and a chunk of cavern ceiling about to land. */
   SPORE_BLOOM, ROCKFALL,
+  /** Session 51: the glowing rift Krag's Geode Slam leaves over its whole arc ([Hazard.angle] its middle): it burns [Hazard.damage] per second. */
+  SEISMIC_FISSURE,
 }
 
 /**

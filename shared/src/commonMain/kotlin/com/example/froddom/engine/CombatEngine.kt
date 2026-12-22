@@ -78,6 +78,9 @@ object CombatEngine {
   /** Session 50: the extra hit of being thrown into a wall, as a share of an on-level hero's Max HP. */
   const val WALL_SLAM_SHARE = 0.20f
 
+  /** Session 51: standing in a Seismic Fissure, per second, as a share of an on-level hero's Max HP. */
+  const val FISSURE_SHARE = 0.06f
+
   /**
    * Raw damage of a level-[bossLevel] boss's telegraphed [kind] ring: [bossSlamShare] of
    * [referenceHeroHp] (roughly 2.5–5× the Session 4 hits). The engine still applies level gap, block,

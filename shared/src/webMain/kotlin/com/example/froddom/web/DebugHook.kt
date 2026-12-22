@@ -62,11 +62,15 @@ private fun snapshot(vm: GameViewModel): String {
       // Session 45: Act II: the Descent Stair, Quests V and VI, Pip's escort and the gloom, Krag's geode ward; and the trap program phase.
       "\"act2\":" + g.hero.act2.let { a ->
         "{\"descentOpen\":${a.descentOpen},\"lantern\":${quote(a.lantern.name)},\"ambushes\":${a.ambushes},\"galleries\":${quote(a.galleries.name)},\"geodes\":${a.geodes},\"kragSlain\":${a.kragSlain}," +
-          "\"escort\":${g.escort?.let { e -> "{\"x\":${e.pos.x},\"y\":${e.pos.y},\"hp\":${e.hp.roundToInt()},\"waypoint\":${e.waypoint},\"ambush\":${e.ambush},\"walking\":${e.walking}}" } ?: "null"}," +
+          "\"escort\":${g.escort?.let { e -> "{\"x\":${e.pos.x},\"y\":${e.pos.y},\"hp\":${e.hp.roundToInt()},\"waypoint\":${e.waypoint},\"ambush\":${e.ambush},\"walking\":${e.walking},\"flareUsed\":${e.flareUsed},\"flare\":${e.flareProgress(g.time) ?: -1f}}" } ?: "null"}," +
           "\"inGloom\":${g.inGloom},\"kragWarded\":${g.kragWarded()},\"liveGeodes\":${g.geodes().count { it.alive }}," +
           // Session 49: Quests VII and VIII, the hero's portal and the item ceiling.
           "\"mycelium\":${quote(a.mycelium.name)},\"valves\":${a.valves},\"canalDrained\":${g.world.canalDrained},\"throne\":${quote(a.throne.name)},\"tendrils\":${g.tendrils().count { it.alive }}," +
           "\"vespera\":{\"alive\":${g.vespera.alive},\"awake\":${g.vespera.awake},\"warded\":${g.vesperaWarded()},\"phase\":${g.vesperaPhase()},\"hp\":${g.vespera.hp.roundToInt()}}," +
+          // Session 51: each valve's sprite, Pip's farewell, Krag's whereabouts and which regions the waystone can reset.
+          "\"valveSprites\":[${(0 until com.example.froddom.domain.Act2State.VALVES).joinToString(",") { quote(com.example.froddom.ui.SpriteId.valve(a.valveTurned(it)).base) }}]," +
+          "\"farewell\":${g.pipFarewell != null},\"krag\":{\"alive\":${g.krag.alive},\"x\":${g.krag.pos.x},\"y\":${g.krag.pos.y},\"state\":${quote(g.krag.state.name)}}," +
+          "\"resettable\":[${com.example.froddom.domain.ResetArea.entries.filter { g.areaUnlocked(it) }.joinToString(",") { quote(it.name) }}]," +
           "\"vesperaSlain\":${a.vesperaSlain},\"portalHub\":${if (g.world.returnPortalTo == null) "null" else quote(g.portalHub)},\"itemCeiling\":${g.hero.itemCeiling},\"passives\":${g.hero.passives.size}}"
       },
       // Session 48: the nearby track's movement follows its last plate (Alternating once the Wave Train's last wall has left), and
