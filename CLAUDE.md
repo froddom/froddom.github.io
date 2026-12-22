@@ -241,9 +241,9 @@ field, are at the end of `CHANGELOG.md`.)*
   a respec a rune stays put but sleeps (`CrownRunes.bonus` skips closed sockets). Amplification: benefits only (no Keystone drawback), all ranks, summed, then rounded.
 - **Drops** (rare chase loot; own `runeRandom` stream, after all other loot): Guardians 12 % on Tiers 1–4, 25 % on 5+ (30 % Empowered), Krag 25 %, Vespera 30 %.
   Tier 5+, Krag and Vespera roll the amplification twice and keep the better (`prime`).
-- **Garrick's Runes tab** (`ForgeTab.RUNES`, `RuneBench`): forge one (Magic, hero's level) for ◆25 + 150 gold; below it every orb works
-  on a rune as on gear, one orb a use (`OrbCrafting` → `CrownRunes.crafted`: affixes from the rune's pool, a Rare holds 3); salvage as usual. There is no Essence currency.
-  **Colour rule**: random, 25 % each (`CrownRunes.randomColor`), on every drop and forging, never the player's choice; no orb changes it (nor the name, own stats or amplification).
+- **Garrick's Runes tab** (`ForgeTab.RUNES`, `RuneBench`): every orb works on a slotted rune as on gear, one orb a use (`OrbCrafting` → `CrownRunes.crafted`: affixes from the rune's
+  pool, a Rare holds 3); salvage as usual. Runes are **drop-only** (Session 55 removed forging). There is no Essence currency.
+  **Colour rule**: random, 25 % each (`CrownRunes.randomColor`), on every drop, never the player's choice; no orb changes it (nor the name, own stats or amplification).
 - **UI**: `PassiveWeb.kt` `drawAuras` (radial light over the reach, a halo behind each amplified node), `drawSocket`, `SocketDetail`; `drawRune` / `RuneIcon` in `SpriteArt.kt`.
 - Quest VII pays an iLvl 27 Rare, Quest VIII iLvl 29. TESTING43 carries one of each rune and 5 Regals (`promote` hands a tester without any a set).
 - The hook's `web` adds `sockets`, `bagRunes`, `maxHp`, `shards`. Version 0.54.
@@ -263,4 +263,6 @@ field, are at the end of `CHANGELOG.md`.)*
   (`OrbCrafting.guardianExaltChance`). Guardians from Tier 3 up drop a Chaos 75 % of the time.
 - **Chase drops** (`LootDrop.isChase`: Exalt, Crown-Rune, Crest): `drawChasePillar` (`ui/Polish.kt`, additive light over the bodies), `drawChasePlates`, `SoundCue.CHASE_DROP` (the one
   bell in `SfxSynth.CHIMES`), a `Starlight` toast; an Exalt lies `CHASE_LINGER` 2.4 s before the magnet. A Crest's icon is the Rift Stone sprite in a tier-coloured glow.
+- **Crown-Runes can't be forged any more**: only Guardians, Krag and Vespera drop them. `DetailColumn` (`ui/ItemViews.kt`) is the scrolling pane for every item card: a fade and
+  "More below" while text waits underneath, back to the top for each item.
 - The hook adds `rift`, `crests`, `orbs`, `chase`. Version 0.55.

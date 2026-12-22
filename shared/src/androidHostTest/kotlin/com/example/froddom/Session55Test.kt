@@ -440,6 +440,16 @@ class Session55Test {
     assertTrue("$chaos Thistles from 40 Tier 3 Guardians", chaos >= 40)
   }
 
+  @Test fun crownRunesAreFoundNeverMade() {
+    val src = File(root, "shared/src/commonMain/kotlin").walk().filter { it.extension == "kt" }.joinToString("\n") { it.readText() }
+    for (gone in listOf("forgeRune", "Forge a Crown-Rune", "FORGE_SHARDS", "FORGE_GOLD")) assertFalse(gone, gone in src)
+    assertTrue("Rare drop from Rift Guardians & " in src)
+    val rune = CrownRunes.roll(CrownRune.EMERALD_GALE, 28, Rarity.RARE, 7, Random(1))
+    val g = plainEngine(champion().copy(bag = listOf(rune)))
+    assertTrue("orbs still work a found one", g.craftOrb(rune, CraftOrb.CHAOS) is ForgeResult.Success)
+    assertTrue("and it still salvages", g.salvage(g.hero.bag.single()) > 0)
+  }
+
   // ============================================================== 8. The pillar and the chime
 
   @Test fun jackpotsAreMarkedAnnouncedAndHeard() {

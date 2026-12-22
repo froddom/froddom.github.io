@@ -688,18 +688,13 @@ class GameViewModel(
   fun buy(item: Item) = engine?.buy(item)?.also { if (!it) toast("Not enough gold, or your bag is full.") }
   fun allocate(id: String) = engine?.allocate(id)
   fun respec() = engine?.let { g -> g.respecBlocker()?.let { toast(it) } ?: run { if (g.respec()) toast("Every passive point is yours again.", 0xFFFFC53D) } }
-  /** Session 54: the Passive Web's Jewel Sockets, and Garrick's Crown-Rune bench. */
+  /** Session 54: the Passive Web's Jewel Sockets. */
   fun socketRune(socketId: String, item: Item) {
     val g = engine ?: return
     val blocker = g.hero.socketBlocker(socketId, item)
     if (g.socketRune(socketId, item)) toast("${item.name} set.", item.rune?.color ?: item.rarity.color) else toast(blocker ?: "It won't fit.")
   }
   fun unsocketRune(socketId: String) { if (engine?.unsocketRune(socketId) == false) toast("Your bag is full.") }
-  fun forgeRune(): Item? = when (val r = engine?.forgeRune()) {
-    is ForgeResult.Success -> r.item.also { toast("Forged: ${it.name}", it.rune?.color ?: it.rarity.color) }
-    is ForgeResult.Failure -> { toast(r.reason); null }
-    null -> null
-  }
 
   fun acceptQuest() {
     engine?.acceptQuest()

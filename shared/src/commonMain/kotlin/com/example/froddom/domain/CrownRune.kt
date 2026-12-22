@@ -36,7 +36,7 @@ enum class CrownRune(val displayName: String, val color: Long, val flavor: Strin
 }
 
 /**
- * Session 54: rolling, forging and socketing Crown-Runes (pure). A socketed rune gives its own stats and amplifies what the allocated
+ * Session 54: rolling, reforging and socketing Crown-Runes (pure). A socketed rune gives its own stats and amplifies what the allocated
  * passives within its socket's radius give by its rolled [Item.amplify] percent.
  */
 object CrownRunes {
@@ -46,8 +46,6 @@ object CrownRunes {
   const val RARE_AFFIXES = 3
 
   /** Garrick's price for a rune of a random colour. */
-  const val FORGE_SHARDS = 25
-  const val FORGE_GOLD = 150
 
   const val NOT_WORN = "Set it in a Jewel Socket on the Passive Web"
 
@@ -104,7 +102,7 @@ object CrownRunes {
     )
   }
 
-  /** A new rune's colour, dropped or forged: an even one in four, never the player's to choose, and never changed by an orb. */
+  /** A dropped rune's colour: an even one in four, never the player's to choose, and never changed by an orb. */
   fun randomColor(random: Random): CrownRune = CrownRune.entries[random.nextInt(CrownRune.entries.size)]
 
   /** A drop: a rune of a random colour, Rare with [DROP_RARE_CHANCE]. */
@@ -114,20 +112,6 @@ object CrownRunes {
   }
 
   // ---- Garrick's bench ----
-
-  fun forgeBlocker(hero: HeroState): String? = when {
-    hero.forgeShards < FORGE_SHARDS -> "Not enough Forge Shards (need $FORGE_SHARDS)."
-    hero.gold < FORGE_GOLD -> "Not enough gold (need $FORGE_GOLD)."
-    hero.bagFull -> "Your bag is full."
-    else -> null
-  }
-
-  /** Forges a Magic rune of a random colour at the hero's own level into the bag, under the id [id]. */
-  fun forge(hero: HeroState, id: Long, random: Random): ForgeResult {
-    forgeBlocker(hero)?.let { return ForgeResult.Failure(it) }
-    val made = roll(randomColor(random), minOf(hero.level, hero.itemCeiling), Rarity.MAGIC, id, random)
-    return ForgeResult.Success(hero.copy(forgeShards = hero.forgeShards - FORGE_SHARDS, gold = hero.gold - FORGE_GOLD, bag = hero.bag + made), made)
-  }
 
   /**
    * [orb] used on a Crown-Rune, by the same rules as on gear ([OrbCrafting.restriction]), except that new affixes come from the rune's own

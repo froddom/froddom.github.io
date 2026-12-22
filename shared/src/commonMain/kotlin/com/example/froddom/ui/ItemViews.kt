@@ -7,20 +7,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,25 +37,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.draw.alpha
-import com.example.froddom.domain.HeroClass
-import com.example.froddom.domain.LootFilter
-import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.Blacksmith
+import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.CrownRunes
+import com.example.froddom.domain.ForgingPotential
+import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
-import com.example.froddom.domain.ForgingPotential
 import com.example.froddom.domain.ItemSet
+import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.LootGenerator
-import com.example.froddom.domain.ParodyRelic
-import com.example.froddom.domain.UniquePower
-import androidx.compose.ui.text.font.FontStyle
 import com.example.froddom.domain.OrbPouch
+import com.example.froddom.domain.ParodyRelic
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.StatKind
+import com.example.froddom.domain.UniquePower
 import com.example.froddom.engine.CombatEngine
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
@@ -119,6 +126,27 @@ fun ParchmentButton(
 fun EquipButton(item: Item, hero: HeroState, onEquip: () -> Unit, modifier: Modifier = Modifier) {
   val req = hero.equipBlocker(item)
   ParchmentButton(req ?: "Equip", onEquip, modifier, primary = req == null, enabled = req == null)
+}
+
+/**
+ * Session 55: the scrolling column every item card sits in. It starts at the top for each new [item], leaves room under its last line, and while more waits
+ * below, its foot fades out under a small "More below" cue: a phone shows no scrollbar, so a card cut mid-line looked broken.
+ */
+@Composable
+fun DetailColumn(item: Long?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+  val scroll = key(item) { rememberScrollState() }
+  val fade = remember { Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF2A1C10), Color(0xFF2A1C10))) }
+  Box(modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+      content()
+      Spacer(Modifier.height(10.dp))
+    }
+    if (scroll.canScrollForward) {
+      Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(30.dp).background(fade), contentAlignment = Alignment.BottomCenter) {
+        Text("More below", color = Palette.Gold, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+      }
+    }
+  }
 }
 
 /** Item tooltip: name, rarity line, level requirement, temper, stats, and the delta versus what is equipped. */
@@ -255,7 +283,7 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
       val current = hero.equipment[item.slot]
       Text(
         if (current == null) "If equipped (slot empty):" else "If equipped, vs ${current.name}:", color = Palette.ParchmentDark,
-        fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
       )
       val delta = hero.deltaIfEquipped(item).lines()
       // Session 38: a Unique's power matters more than its numbers, so say when the swap would give one up.

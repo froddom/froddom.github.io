@@ -144,7 +144,7 @@ class GameEngine(
   /** Session 50: how far under its ceiling each drop's item level lands ([DropTier]), and which early-Rift materials are held back. */
   private val levelRandom = Random(seed * 163 + 37)
   private val materialRandom = Random(seed * 167 + 43)
-  /** Session 54: Crown-Runes, dropped and forged, on their own stream. */
+  /** Session 54: dropped Crown-Runes, on their own stream. */
   private val runeRandom = Random(seed * 173 + 59)
   /** Session 55: Rift Crests, Exalts from Act II's bosses, and the crits of a Crest's creatures, on their own stream. */
   private val crestRandom = Random(seed * 179 + 67)
@@ -3970,9 +3970,6 @@ class GameEngine(
   /** Session 54: the Passive Web's Jewel Sockets. */
   fun socketRune(socketId: String, item: Item): Boolean = hero.socketRune(socketId, item)?.let { setHero(it); true } ?: false
   fun unsocketRune(socketId: String): Boolean = hero.unsocketRune(socketId)?.let { setHero(it); true } ?: false
-
-  /** Session 54: Garrick forges a Crown-Rune of a random colour for shards and gold. */
-  fun forgeRune(): ForgeResult = crafted(CrownRunes.forgeBlocker(hero)?.let { ForgeResult.Failure(it) } ?: CrownRunes.forge(hero, loot.reserveId(), runeRandom))
 
   private fun crafted(result: ForgeResult): ForgeResult {
     if (result is ForgeResult.Success) setHero(QuestBoard.crafted(result.hero))

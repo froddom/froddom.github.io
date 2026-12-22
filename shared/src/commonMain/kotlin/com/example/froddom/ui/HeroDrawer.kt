@@ -268,8 +268,7 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
       }
       // Session 11: a fresh scroll state per pick, so the Hero Sheet always opens at its top (its "Hero Sheet"
       // heading never starts clipped after an item's longer detail had been scrolled).
-      val sheetScroll = key(selected?.id) { rememberScrollState() }
-      Column(Modifier.weight(1f).verticalScroll(sheetScroll)) {
+      DetailColumn(selected?.id, Modifier.weight(1f)) {
         if (selected == null) HeroSheet(hero) else ItemDetail(selected, hero, equipped = pick is Pick.Worn)
       }
       if (selected != null) {

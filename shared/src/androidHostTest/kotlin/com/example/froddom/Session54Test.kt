@@ -157,27 +157,10 @@ class Session54Test {
 
   // ============================================================== 4. Garrick's bench
 
-  @Test fun garrickForgesAMagicRuneForShardsAndGold() {
-    val h = hero(level = 24).copy(gold = 200, forgeShards = 30)
-    val g = plainEngine(h)
-    val r = g.forgeRune() as ForgeResult.Success
-    assertNotNull(r.item.rune)
-    assertEquals(Rarity.MAGIC to 24, r.item.rarity to r.item.itemLevel)
-    assertEquals(listOf(r.item), g.hero.bag)
-    assertEquals(50 to 5, g.hero.gold to g.hero.forgeShards)
-    assertTrue("too poor for a second", g.forgeRune() is ForgeResult.Failure)
-    assertEquals("nothing taken", 50 to 5, g.hero.gold to g.hero.forgeShards)
-    assertNotNull(CrownRunes.forgeBlocker(h.copy(gold = 149)))
-    assertNotNull(CrownRunes.forgeBlocker(h.copy(bag = List(HeroState.BAG_CAPACITY) { rune(id = it + 1L) })))
-  }
-
   @Test fun theColourIsAnEvenRollAndNoOrbChangesIt() {
-    val rich = hero(level = 28).copy(gold = 1000, forgeShards = 1000)
     val random = Random(12)
-    val forged = (1..4000).map { (CrownRunes.forge(rich, 1, random) as ForgeResult.Success).item.rune!! }.groupingBy { it }.eachCount()
     val dropped = (1..4000).map { CrownRunes.rollDrop(28, true, 1, random).rune!! }.groupingBy { it }.eachCount()
     for (c in CrownRune.entries) {
-      assertEquals("forged $c", 0.25f, forged.getValue(c) / 4000f, 0.03f)
       assertEquals("dropped $c", 0.25f, dropped.getValue(c) / 4000f, 0.03f)
       var r = rune(c, rarity = Rarity.MAGIC)
       val loot = LootGenerator(Random(3))
@@ -234,7 +217,6 @@ class Session54Test {
     assertTrue(shards > 0)
     assertEquals(1 + shards, g.hero.forgeShards)
     assertTrue(g.hero.bag.isEmpty())
-    assertTrue("a rune salvages for less than a forging costs", Blacksmith.salvageValue(rune(level = 30)) < CrownRunes.FORGE_SHARDS)
   }
 
   @Test fun aRuneIsNeverWornSoldAsGearOrFiltered() {
