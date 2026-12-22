@@ -119,13 +119,13 @@ class Session41Test {
     val traps = w.trapsIn(Zone.INQUISITORS_COURT)
     // Session 42: stage 2's plaza (stage 1's and the twin cleavers: see Session42Test).
     val squares = traps.filter { it.pattern == TrapPattern.CHECKERBOARD && it.stage == 2 }
-    assertEquals(4, squares.size) // Session 43: 2 × 2 plates of 2 × 2 tiles
+    assertEquals(6, squares.size) // Session 56: two rows of three 2 × 2-tile plates
     assertTrue(squares.all { it.width == 2f && it.height == 2f })
     assertEquals(2, traps.count { it.kind == TrapKind.CLEAVER })
     val even = squares.filter { (it.row + it.col) % 2 == 0 }
     val odd = squares.filter { (it.row + it.col) % 2 == 1 }
-    assertEquals(2, even.size)
-    assertEquals(2, odd.size)
+    assertEquals(3, even.size)
+    assertEquals(3, odd.size)
     assertTrue(even.all { it.bank == 0 } && odd.all { it.bank == 1 })
     var t = 0f
     while (t < Traps.BEAT * 2) {

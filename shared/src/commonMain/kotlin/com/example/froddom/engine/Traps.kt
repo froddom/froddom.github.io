@@ -484,19 +484,19 @@ object Traps {
   /**
    * The alternating checkerboard: a hall of [cell]-tile plates (Session 43: [PLATE], 2 × 2), [rows] deep along [heading] and [cols]
    * across, filling the box from ([left], [top]). Row 0 is the first a hero meets. Even plates ((row + col) % 2 == 0) are Bank A, odd
-   * ones Bank B, half a cycle behind: one bank is always flat, and both are for 1.2 s twice a cycle.
+   * ones Bank B, half a cycle behind: one bank is always flat, and both are for 1.2 s twice a cycle. Session 56: [gap] tiles of safe floor part one row from the next.
    */
   fun checkerboard(
-    left: Float, top: Float, cols: Int, rows: Int, cell: Float, level: Int, heading: Heading, stage: Int = 0, start: Float = 0f,
+    left: Float, top: Float, cols: Int, rows: Int, cell: Float, level: Int, heading: Heading, stage: Int = 0, start: Float = 0f, gap: Float = 0f,
   ): List<FloorTrap> {
     val out = ArrayList<FloorTrap>(cols * rows)
     val along = heading == Heading.EAST || heading == Heading.WEST
-    val deep = rows * cell
+    val deep = rows * cell + (rows - 1) * gap
     for (r in 0 until rows) for (c in 0 until cols) {
       // Distance along the heading from the hall's near edge, and across it.
       val d = when (heading) {
-        Heading.EAST, Heading.SOUTH -> r * cell
-        Heading.WEST, Heading.NORTH -> deep - (r + 1) * cell
+        Heading.EAST, Heading.SOUTH -> r * (cell + gap)
+        Heading.WEST, Heading.NORTH -> deep - r * (cell + gap) - cell
       }
       val box = if (along) Area(left + d, top + c * cell, left + d + cell, top + (c + 1) * cell)
       else Area(left + c * cell, top + d, left + (c + 1) * cell, top + d + cell)
@@ -587,37 +587,47 @@ object Traps {
   }
 
   // ---- The Inquisitor's Court (lair-local tiles) ----
-  /** Stage 2, the hall before the gate corridor (x 5–9, y 18–22), crossed west → east: 2 × 2 plates of 2 × 2 tiles. */
+  /**
+   * Stage 2, the hall before the gate (x 4–11, y 17–23), crossed west → east. Session 56: a stone landing (x 4–5), three plates abreast (x 5–7), a
+   * [THRESHOLD] of safe stone, three more (x 8–10) and a landing at the gate (x 10–11). It was two plates abreast with no stone between, and the gate
+   * opened on the seam between two opposite plates; now the middle plates lie square before it.
+   */
   const val PLAZA_LEFT = 5f
-  const val PLAZA_TOP = 18f
-  /** Its side in tiles. */
-  const val PLAZA_SIZE = 4
+  const val PLAZA_TOP = 17f
+  const val PLAZA_ACROSS = 3
+  const val PLAZA_DEEP = 2
+  const val THRESHOLD = 1f
+  /** Where its landings begin and end. */
+  const val APPROACH_LEFT = 4f
+  const val APPROACH_RIGHT = 11f
+  /** The side of stage 1's plaza in tiles. */
+  const val PLAZA1_SIZE = 4
   /** Stage 1, the hall under the antechamber (x 1–5, y 7–11), crossed north → south. */
   const val PLAZA1_LEFT = 1f
   const val PLAZA1_TOP = 7f
-  /** The dog-leg between them: a two-wide stone lane south (x 2–4, y 11–21), then east (x 4–5, y 19–21) into stage 2. */
-  const val LANE_LEFT = 2f
-  const val LANE_RIGHT = 4f
+  /** The dog-leg between them: a two-wide stone lane south (x 1–3, y 11–21), then east (x 3–4, y 19–21) into stage 2. */
+  const val LANE_LEFT = 1f
+  const val LANE_RIGHT = 3f
   /** The twin staggered cleavers at the corner: one across the south lane, one across the turn east, a second apart. */
   const val TWIN_STAGGER = 1.0f
 
   /**
-   * Session 42: the Inquisitor's Court, two alternating checkerboards on a dog-leg (Session 43: each 2 × 2 plates of 2 × 2 tiles). Stage 1
+   * Session 42: the Inquisitor's Court, two alternating checkerboards of 2 × 2-tile plates on a dog-leg. Stage 1
    * lies under the antechamber hall and is walked south, with two of the Inquisitor's guards on it; the stone lane then turns east past twin
    * staggered Guillotine Cleavers into stage 2, which leads to the gate corridor and Vane.
    */
   fun courtGauntlet(originX: Float, level: Int): List<FloorTrap> {
-    val n = PLAZA_SIZE / PLATE.toInt()
+    val n = PLAZA1_SIZE / PLATE.toInt()
     return checkerboard(originX + PLAZA1_LEFT, PLAZA1_TOP, n, n, PLATE, level, Heading.SOUTH, stage = 1) +
       cleaver(Area(originX + LANE_LEFT, 17.1f, originX + LANE_RIGHT, 17.9f), level, offset = 0f, stage = 2) +
-      cleaver(Area(originX + 4.1f, 19f, originX + 4.9f, 21f), level, offset = -TWIN_STAGGER, stage = 2) +
-      checkerboard(originX + PLAZA_LEFT, PLAZA_TOP, n, n, PLATE, level, Heading.EAST, stage = 2)
+      cleaver(Area(originX + LANE_RIGHT + 0.1f, 19f, originX + LANE_RIGHT + 0.9f, 21f), level, offset = -TWIN_STAGGER, stage = 2) +
+      checkerboard(originX + PLAZA_LEFT, PLAZA_TOP, PLAZA_ACROSS, PLAZA_DEEP, PLATE, level, Heading.EAST, stage = 2, gap = THRESHOLD)
   }
 
   fun courtCourse(originX: Float): Course {
     val lane = (LANE_LEFT + LANE_RIGHT) / 2f
-    val y = PLAZA_TOP + PLAZA_SIZE / 2f
-    return Course(listOf(Vec2(originX + lane, PLAZA1_TOP), Vec2(originX + lane, y), Vec2(originX + PLAZA_LEFT + PLAZA_SIZE, y)))
+    val y = PLAZA_TOP + PLAZA_ACROSS * PLATE / 2f
+    return Course(listOf(Vec2(originX + lane, PLAZA1_TOP), Vec2(originX + lane, y), Vec2(originX + PLAZA_LEFT + PLAZA_DEEP * PLATE + THRESHOLD, y)))
   }
 
   // ---- Trial cellars ----

@@ -28,6 +28,9 @@ import com.example.froddom.engine.GameEvent
 import com.example.froddom.engine.Hit
 import com.example.froddom.engine.SoundCue
 import com.example.froddom.engine.Vec2
+import com.example.froddom.engine.World
+import com.example.froddom.engine.Lair
+import com.example.froddom.engine.TrapKind
 import com.example.froddom.engine.Zone
 import com.example.froddom.ui.Material
 import com.example.froddom.ui.SpriteId
@@ -261,6 +264,49 @@ class Session56Test {
     assertTrue(g.openRift())
     assertEquals(Zone.SHATTERED_RIFT, g.zone)
     assertEquals(1f + UniqueMight.signetRiftPct(28) / 100f, g.shattererDamage(), 1e-5f)
+  }
+
+  // ---- The way into Vane's courtyard ----
+
+  @Test fun theLastPlazaHasSafeStoneBetweenItsSpikesAndBeforeTheGate() {
+    val w = World()
+    val x = World.COURT_X
+    val gate = w.lair(Lair.INQUISITORS_COURT)
+    val plates = w.trapsIn(Zone.INQUISITORS_COURT).filter { it.stage == 2 && it.kind == TrapKind.SPIKES }
+    val near = plates.filter { it.row == 0 }
+    val far = plates.filter { it.row == 1 }
+    // Wall to wall: nobody walks round a row, and the stone between and beyond them is clear for a whole body.
+    for (row in listOf(near, far)) assertEquals(6f, row.sumOf { it.height.toDouble() }.toFloat(), 1e-4f)
+    val stone = listOf(x + 4.5f, (near[0].box.right + far[0].box.left) / 2f, gate.gateX - 0.5f)
+    for (sx in stone) for (y in 17 until 23) {
+      val p = Vec2(sx, y + 0.5f)
+      assertTrue("$p", !w.isSolidTile(p.x.toInt(), p.y.toInt()) && w.traps.none { it.covers(p, GameEngine.HERO_RADIUS) })
+    }
+    // The two-tile gateway opens on the middle plates, never on the seam between two that strike in turn.
+    assertEquals(2, gate.gateBottom - gate.gateTop)
+    for (y in listOf(16, 23)) assertTrue(w.isSolidTile(gate.gateX - 1, y))
+    for (row in listOf(near, far)) assertEquals(1, row.count { it.box.top <= gate.gateTop && it.box.bottom >= gate.gateBottom })
+  }
+
+  @Test fun aCleanlyTimedWalkToVaneIsNeverClipped() {
+    val g = plainEngine(endgameHero(29).copy(equipment = com.example.froddom.domain.Equipment()))
+    g.park()
+    val x = World.COURT_X
+    val mid = g.world.trapsIn(Zone.INQUISITORS_COURT).filter { it.stage == 2 && it.kind == TrapKind.SPIKES && it.box.top == 19f }.sortedBy { it.row }
+    assertEquals(2, mid.size)
+    for (y in listOf(19.6f, 20f, 20.4f)) {
+      g.placeHero(Vec2(x + 4.5f, y))
+      val hp = g.hp
+      for ((plate, to) in mid.zip(listOf(x + 7.5f, x + 10.5f))) {
+        // Wait on the stone for the plate to drop, then walk straight over it.
+        var guard = 0
+        while (!plate.harmful(g.time) && guard++ < 600) g.idle(1)
+        while (plate.harmful(g.time) && guard++ < 1200) g.idle(1)
+        g.walk(Vec2(to, y))
+        assertEquals("at ${g.pos}", to, g.pos.x, 0.2f)
+      }
+      assertTrue("clipped: $hp -> ${g.hp}", g.hp >= hp)
+    }
   }
 
   // ---- 5. Materials and the tester ----

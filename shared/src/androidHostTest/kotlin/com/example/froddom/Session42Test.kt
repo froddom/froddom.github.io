@@ -111,10 +111,11 @@ class Session42Test {
     checkCourse("Court", w, w.courtCourse, traps)
     for (stage in 1..2) {
       val squares = traps.filter { it.stage == stage && it.pattern == TrapPattern.CHECKERBOARD }
-      // Session 43: a 4 × 4-tile plaza of 2 × 2 plates.
-      assertEquals("2 × 2 plates in stage $stage", 4, squares.size)
+      // Session 43: a 4 × 4-tile plaza of 2 × 2 plates; Session 56: stage 2 is three plates across.
+      val across = if (stage == 1) 2 else 3
+      assertEquals("2 × 2 plates in stage $stage", 2 * across, squares.size)
       assertEquals(2, squares.map { it.row }.toSet().size)
-      assertEquals(2, squares.map { it.col }.toSet().size)
+      assertEquals(across, squares.map { it.col }.toSet().size)
       // Opposite phases on the two parities.
       var t = 0f
       while (t < Traps.BEAT) {

@@ -101,8 +101,8 @@ class LairLayout(val lair: Lair, val originX: Float, val returnPoint: Vec2) {
   val townPortal = Vec2(originX + 16.5f, 20f)
   val bossHome = Vec2(originX + 20f, 20f)
   val arenaCenter = Vec2(originX + 19.5f, 20f)
-  /** The gate: tiles x in [gateX, gateX + 1), y in [19, 21). */
-  val gateX = originX.toInt() + 10
+  /** The gate: tiles x in [gateX, gateX + 1), y in [19, 21). Session 56: the Court's stands in the arena's own wall, past a landing. */
+  val gateX = originX.toInt() + (if (court) 11 else 10)
   val gateTop = 19
   val gateBottom = 21
 
@@ -112,18 +112,18 @@ class LairLayout(val lair: Lair, val originX: Float, val returnPoint: Vec2) {
   fun inArena(p: Vec2) = p.x >= originX + ARENA_ENTRY && p.x < originX + LAIR_W
 
   /**
-   * Lair-local tile rooms [left, right) × [top, bottom). Session 41: the Inquisitor's Court's antechamber narrows to a 4 × 4 stone
-   * plaza (x 5–9, y 18–22) before the gate corridor, so its checkerboard of spike grates ([Traps.courtGauntlet]) cannot be walked round.
+   * Lair-local tile rooms [left, right) × [top, bottom). Session 41: the Inquisitor's Court's antechamber narrows to a stone
+   * hall (Session 56: x 4–11, y 17–23) before the gate, so its checkerboard of spike grates ([Traps.courtGauntlet]) cannot be walked round.
    * Session 42: a dog-leg of two plazas: the hall (north), stage 1's plaza under it (walked south), a stone lane south and then east
-   * past the twin cleavers, and stage 2's plaza into the gate corridor.
+   * past the twin cleavers, and stage 2's hall to the gate.
    */
   val rooms: List<IntArray> = if (court) listOf(
     intArrayOf(1, 1, 9, 7),     // antechamber hall
     intArrayOf(1, 7, 5, 11),    // stage 1: the first checkerboard plaza
-    intArrayOf(2, 11, 4, 21),   // the stone lane south (the first cleaver's slot)
-    intArrayOf(4, 19, 5, 21),   // the turn east (the second cleaver's slot)
-    intArrayOf(5, 18, 9, 22),   // stage 2: the second checkerboard plaza
-    intArrayOf(9, 19, 12, 21),  // gate corridor
+    intArrayOf(1, 11, 3, 21),   // the stone lane south (the first cleaver's slot)
+    intArrayOf(3, 19, 4, 21),   // the turn east (the second cleaver's slot)
+    intArrayOf(4, 17, 11, 23),  // stage 2: landing, plates, threshold, plates, landing
+    intArrayOf(11, 19, 12, 21), // the gateway
     intArrayOf(12, 11, 27, 29), // arena
   ) else listOf(
     intArrayOf(1, 15, 9, 25),   // antechamber

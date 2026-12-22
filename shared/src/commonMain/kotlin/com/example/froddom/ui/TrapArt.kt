@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.example.froddom.engine.Area
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.FloorTrap
@@ -77,23 +78,22 @@ internal fun DrawScope.drawTraps(g: GameEngine, cam: Camera) {
 
 private val BloodRed = Color(0xFF8E1414)
 
-/** Session 42: the Court's two checkerboard plazas (stage 1 under the hall, stage 2 before the gate), as their north-west corners. */
-private val courtPlazas: List<Vec2> = listOf(
-  Vec2(World.COURT_X + Traps.PLAZA1_LEFT, Traps.PLAZA1_TOP),
-  Vec2(World.COURT_X + Traps.PLAZA_LEFT, Traps.PLAZA_TOP),
+/** Session 42: the Court's two checkerboard plazas (stage 1 under the hall, stage 2 with its landings before the gate). */
+private val courtPlazas: List<Area> = listOf(
+  Area(World.COURT_X + Traps.PLAZA1_LEFT, Traps.PLAZA1_TOP, World.COURT_X + Traps.PLAZA1_LEFT + Traps.PLAZA1_SIZE, Traps.PLAZA1_TOP + Traps.PLAZA1_SIZE),
+  Area(World.COURT_X + Traps.APPROACH_LEFT, Traps.PLAZA_TOP, World.COURT_X + Traps.APPROACH_RIGHT, Traps.PLAZA_TOP + Traps.PLAZA_ACROSS * Traps.PLATE),
 )
 
 /**
  * Session 41: the hedge along the south edge of the Court's checkerboard plaza would stand in front of its last row of grates and
- * hide it (the plaza is only four tiles deep), so it is left out and a low stone kerb ([drawPlazaKerb]) marks that edge instead.
+ * hide it (the plazas are only a few tiles deep), so it is left out and a low stone kerb ([drawPlazaKerb]) marks that edge instead.
  * Session 42: the same for both plazas of the dog-leg.
  */
 internal fun hidesCourtPlaza(p: HedgePiece): Boolean {
   if (p.deep) return false
-  val n = Traps.PLAZA_SIZE
   return courtPlazas.any { c ->
-    val south = c.y + n
-    p.feet.x > c.x - 0.3f && p.feet.x < c.x + n + 0.6f && p.feet.y > south - 0.45f && p.feet.y < south + 0.9f
+    val south = c.bottom
+    p.feet.x > c.left - 0.3f && p.feet.x < c.right + 0.6f && p.feet.y > south - 0.45f && p.feet.y < south + 0.9f
   }
 }
 
@@ -103,12 +103,11 @@ private val KerbShade = Color(0xFF4E4A44)
 /** The low stone kerb along the south edge of each of the Court's plazas, in place of the hedge ([hidesCourtPlaza]). */
 private fun DrawScope.drawPlazaKerb(cam: Camera) {
   val u = cam.unit
-  val n = Traps.PLAZA_SIZE.toFloat()
   for (c in courtPlazas) {
-    val y = c.y + n
-    if (!cam.visible(Vec2(c.x + n / 2f, y), n)) continue
-    val a = cam.s(Vec2(c.x - 0.05f, y))
-    val b = cam.s(Vec2(c.x + n + 0.15f, y))
+    val y = c.bottom
+    if (!cam.visible(Vec2((c.left + c.right) / 2f, y), c.right - c.left)) continue
+    val a = cam.s(Vec2(c.left - 0.05f, y))
+    val b = cam.s(Vec2(c.right + 0.15f, y))
     drawRect(KerbShade, Offset(a.x, a.y), Size(b.x - a.x, u * 0.34f))
     drawRect(KerbStone, Offset(a.x, a.y), Size(b.x - a.x, u * 0.2f))
     var x = a.x
