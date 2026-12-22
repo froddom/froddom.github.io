@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.Act2State
+import com.example.froddom.domain.Act3State
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.ActPacing
 import com.example.froddom.domain.AbbeyQuestState
@@ -315,7 +316,7 @@ private fun QuestTab(hero: HeroState, here: ActTab) {
   Column(Modifier.fillMaxSize()) {
     ActTabs(ActTab.QUESTS, tab) { tab = it }
     Spacer(Modifier.height(6.dp))
-    Box(Modifier.weight(1f)) { if (tab == ActTab.ACT_II) ActTwoQuests(hero) else ActOneQuests(hero) }
+    Box(Modifier.weight(1f)) { when (tab) { ActTab.ACT_II -> ActTwoQuests(hero); ActTab.ACT_III -> ActThreeQuests(hero); else -> ActOneQuests(hero) } }
   }
 }
 
@@ -504,6 +505,37 @@ private fun ActTwoQuests(hero: HeroState) {
           "Her fall charts Rift Tiers ${Rifts.GATE_TIER + 1}–${Rifts.VESPERA_TIER} and raises every drop's ceiling to iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}.",
         )
       }
+    }
+  }
+}
+
+/** Session 60: the third campaign, above the caverns: Quest X. */
+@Composable
+private fun ActThreeQuests(hero: HeroState) {
+  val a = hero.act3
+  val open = Act3State.liftOpen(hero)
+  SectionBox(Modifier.fillMaxSize()) {
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+      SectionTitle(Act3State.ACT_TITLE)
+      Spacer(Modifier.height(4.dp))
+      QuestBlock(
+        "${Act3State.ASCENT_NUMERAL} · ${Act3State.ASCENT_TITLE}",
+        "Area level ${ActPacing.ACT_VI_APPROACH.first}–${ActPacing.ACT_VI_APPROACH.last} · The Sunstone Approach",
+        when {
+          !open -> "Locked: slay Matriarch Vespera to unseal the Sunstone Lift."
+          !a.ascended -> "Ride the Sunstone Lift, on the Lantern-Hold's north shelf."
+          a.ascent == QuestStage.NOT_STARTED -> "Available: speak with Juniper at the Hearth Outpost."
+          a.ascent == QuestStage.ACTIVE -> "In progress"
+          a.ascent == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Juniper!"
+          else -> "Complete. The road to Highreach is lit."
+        },
+        listOf(
+          "Light the Sunstone Beacons (${a.beacons}/${Act3State.BEACONS})" to (a.beacons >= Act3State.BEACONS),
+          "Defeat Aurek, the Watchtower Gate Captain" to a.captainSlain,
+        ),
+        "Reward: ${Act3State.ASCENT_GOLD} gold, ${Act3State.ASCENT_SHARDS} shards, ${Act3State.ASCENT_XP} XP and an iLvl ${Act3State.ASCENT_ITEM_LEVEL} Rare.",
+        "One beacon north of the first terrace, one south, one in the upper court; clear each one's garrison first. Cross behind the sun-blades. Gear up here is iLvl ${ActPacing.ACT_VI_APPROACH.first}–${ActPacing.ACT_VI_APPROACH.last}.",
+      )
     }
   }
 }

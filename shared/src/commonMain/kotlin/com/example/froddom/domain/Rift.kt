@@ -210,7 +210,7 @@ object Rifts {
    */
   fun itemLevel(tier: Int, ceiling: Int = MAX_ITEM_LEVEL): Int = when {
     tier <= GATE_TIER -> EARLY_ITEM_LEVEL.coerceAtMost(ceiling)
-    else -> (VESPERA_BASE_LEVEL + tier).coerceAtMost(ceiling)
+    else -> (VESPERA_BASE_LEVEL + tier).coerceAtMost(minOf(ceiling, LootGenerator.VESPERA_ITEM_LEVEL)) // Session 60: iLvl 31+ is Act III's
   }
   private const val VESPERA_BASE_LEVEL = 22
   const val EARLY_ITEM_LEVEL = 22

@@ -1,0 +1,65 @@
+package com.example.froddom.engine
+
+import kotlin.math.floor
+
+/**
+ * Session 60: the kinds of Smooth-Patrolling Track Trap. [radius] is the body that strikes, [speed] tiles a second, [hitShare] the blow and [burnShare] the
+ * burn it leaves (over [TrackTrap.BURN_SECONDS]) as shares of an on-level hero's Max HP, [knock] how many tiles it throws.
+ */
+enum class TrackKind(val displayName: String, val radius: Float, val speed: Float, val hitShare: Float, val burnShare: Float, val knock: Float) {
+  /** Act II: a heavy crystal-rimmed stone wheel rolling along a groove in the floor. All of it is weight. */
+  GEODE_WHEEL("Rolling Geode-Wheel", 0.8f, 3.4f, 0.18f, 0f, 2.6f),
+  /** Act III: a blazing sunstone blade gliding along a carved limestone track. Part of it is fire. */
+  SUN_PENDULUM("Swinging Sunstone Pendulum", 0.72f, 2.3f, 0.12f, 0.08f, 1.5f),
+}
+
+/**
+ * Session 60: one hazard that never stops: it glides from [from] to [to] and back at a steady speed, for ever. Where it is follows from the clock
+ * alone ([posAt]), so it is as smooth as the frame rate and needs no state. Unlike the timed floor traps ([FloorTrap]) it has no safe phase: what is
+ * safe is the rest of its track, so a hero watches it pass and crosses behind it. [offset] (seconds) sets neighbours apart.
+ */
+class TrackTrap(val kind: TrackKind, val from: Vec2, val to: Vec2, val level: Int, val offset: Float = 0f) {
+  val length: Float = from.dist(to)
+  /** There and back. */
+  val period: Float = 2f * length / kind.speed
+  val center: Vec2 = (from + to) * 0.5f
+  val dir: Vec2 = (to - from).normalized()
+
+  /** How far along the track it is, 0..[length]. */
+  fun alongAt(time: Float): Float {
+    val s = (time + offset) / period
+    val u = (s - floor(s)) * 2f * length
+    return if (u <= length) u else 2f * length - u
+  }
+  fun posAt(time: Float): Vec2 = from + dir * alongAt(time)
+  /** +1 on the way to [to], -1 on the way back. */
+  fun headingAt(time: Float): Float = ((time + offset) / period).let { if (it - floor(it) < 0.5f) 1f else -1f }
+  /** How far a wheel has turned (radians): it rolls without slipping, forward and back. */
+  fun rollAt(time: Float): Float = alongAt(time) / kind.radius
+
+  /**
+   * Does it touch a body of radius [r] that moved from [a] to [b] during the [dt] seconds up to [time]? Both move, so it is the gap between them that is
+   * swept: neither a dash nor a slow frame can carry the hero through it.
+   */
+  fun strikes(a: Vec2, b: Vec2, r: Float, time: Float, dt: Float): Boolean =
+    CombatEngine.distToSegment(Vec2.ZERO, a - posAt(time - dt), b - posAt(time)) <= kind.radius + r
+
+  /** Which way it throws a hero at [p]: off the track, to the side they are on, so they are never tossed along it into the next pass. */
+  fun throwFrom(p: Vec2): Vec2 {
+    val side = Vec2(-dir.y, dir.x)
+    val rel = p - center
+    return if (rel.x * side.x + rel.y * side.y >= 0f) side else side * -1f
+  }
+
+  val hit: Float get() = CombatEngine.referenceHeroHp(level) * kind.hitShare
+  val burnPerSecond: Float get() = CombatEngine.referenceHeroHp(level) * kind.burnShare / BURN_SECONDS
+
+  companion object {
+    /** After a blow the same trap can't strike again for this long (the hero is still being thrown clear). */
+    const val REST = 0.9f
+    const val BURN_SECONDS = 1.6f
+    const val BURN_TICK = 0.4f
+    /** Its rumble (or hum) carries this far. */
+    const val EARSHOT = 8f
+  }
+}

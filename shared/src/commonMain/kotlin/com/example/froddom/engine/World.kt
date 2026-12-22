@@ -48,6 +48,8 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   HOLLOW_THRONE("The Hollow Throne", false, underground = true, levels = ActPacing.ACT_V_THRONE),
   /** Session 52: between those two on the way down. */
   PETRIFIED_VAULTS("The Petrified Root-Vaults", false, underground = true, levels = ActPacing.ACT_V_VAULTS),
+  /** Session 60: Act III, Chapter 1: the citadel road above the caverns, in full sun ([SunstoneApproach]). Its Hearth Outpost is a safe corner of it. */
+  SUNSTONE_APPROACH("The Sunstone Approach", false, levels = ActPacing.ACT_VI_APPROACH),
   ;
 
   /** Session 45: one of Act II's cavern areas (the Hold or its regions). */
@@ -55,7 +57,9 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
     this == HOLLOW_THRONE || this == PETRIFIED_VAULTS
 
   /** Session 49: the Act whose tab the Quests view and the Waystone menu open on for a hero standing here. */
-  val actTab: ActTab get() = if (isDeep) ActTab.ACT_II else ActTab.ACT_I
+  val actTab: ActTab get() = if (isDeep) ActTab.ACT_II else if (isSpire) ActTab.ACT_III else ActTab.ACT_I
+  /** Session 60: one of Act III's areas. */
+  val isSpire: Boolean get() = this == SUNSTONE_APPROACH
 
   /** Session 39: one of the four side cellars. */
   val isCellar: Boolean get() = name.endsWith("_CELLAR")
@@ -246,6 +250,13 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   /** Session 52: from the Mycelium's far landing into the Petrified Root-Vaults, and back. */
   VAULTS_GATE("The Petrified Root-Vaults", "Enter", 0.6f),
   VAULTS_EXIT("Archway to the Sunken Mycelium", "Return", 0.5f),
+  // ---- Session 60: Act III ----
+  /** The lift from the Lantern-Hold's north shelf up to the Sunstone Approach (sealed until Vespera falls; it always asks first), and the one back down. */
+  SUNSTONE_LIFT("Sunstone Lift", "Ascend", 0.7f),
+  RETURN_LIFT("Lift to the Lantern-Hold", "Descend", 0.7f),
+  /** Quest X's giver at the Hearth Outpost, and its three beacons ([Npc.id] 0-2). */
+  JUNIPER("Juniper the Beacon-Keeper", "Talk"),
+  SUNSTONE_BEACON("Sunstone Beacon", "Light", 0.55f),
 }
 
 /**
@@ -275,7 +286,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * [redress] on every zone reset. Oakhaven, the Boss Lairs and the Abbey Causeway are hand-made.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
-  val width = VAULTS_X + Deepdelve.VAULTS_W + 2f
+  val width = SPIRE_X + SunstoneApproach.W + 2f
   /** Session 29: 144 tiles, for the big regions (the lairs, the Causeway and the Rift box stay within the top [CLASSIC_H]). */
   val height = WORLD_H
 
@@ -393,6 +404,18 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Session 52: the Petrified Root-Vaults, between the two on the way down. */
   val vaultsBox = Area(VAULTS_X, 0f, VAULTS_X + Deepdelve.VAULTS_W, Deepdelve.VAULTS_H)
   fun vaults(v: Vec2) = Vec2(VAULTS_X + v.x, v.y)
+  // ---- Session 60: Act III ----
+  val spireBox = Area(SPIRE_X, 0f, SPIRE_X + SunstoneApproach.W, SunstoneApproach.H)
+  fun spire(v: Vec2) = Vec2(SPIRE_X + v.x, v.y)
+  val spireArrival get() = spire(SunstoneApproach.ARRIVAL)
+  /** Where the lift back down sets the hero: beside its foot on the Lantern-Hold's north shelf. */
+  val liftReturn get() = hold(Deepdelve.SUN_LIFT + Vec2(-0.4f, 1.9f))
+  /** Is [p] in the Hearth Outpost? Creatures keep out, and never notice a hero inside. */
+  fun inOutpost(p: Vec2): Boolean = p.x >= SPIRE_X && SunstoneApproach.OUTPOST.let { o -> p.x - SPIRE_X < o.right && p.y > o.top && p.y < o.bottom }
+  /** Session 60: every Smooth-Patrolling Track Trap: Act II's Geode-Wheels and Act III's Sunstone Pendulums. They never move or stop. */
+  val tracks: List<TrackTrap> = Deepdelve.tracks(GALLERY_X, VAULTS_X) + SunstoneApproach.tracks(SPIRE_X)
+  /** Where a saved game wakes a hero whose Act has this hub ([Waystone.hub]). */
+  fun resumeSpot(hub: Waystone): Vec2 = if (hub == Waystone.OAKHAVEN) heroSpawn else waystoneArrival(hub)
   val vaultsArrival get() = vaults(Deepdelve.VAULTS_ARRIVAL)
   /** Back out of the Root-Vaults, across the Mycelium's bridge. */
   val vaultsReturn get() = mycelium(Deepdelve.VAULTS_RETURN)
@@ -560,8 +583,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     if (moved || deep != heroPortalDeep) rebuildNpcs()
   }
 
-  /** Session 49: does the hero's portal belong to Act II (it was cast in its caverns, so its other end stands in the Lantern-Hold)? */
-  val heroPortalDeep: Boolean get() = returnPortalTo?.let { zoneAt(it).isDeep } == true
+  /** Session 49: does the hero's portal belong to Act II (it was cast in its caverns, or since Session 60 up in Act III, so its other end stands in the Lantern-Hold)? */
+  val heroPortalDeep: Boolean get() = returnPortalTo?.let { zoneAt(it).let { z -> z.isDeep || z.isSpire } } == true
   /** Session 49: the hub end of the hero's portal, and where stepping home through it sets them down. */
   val hubPortalSpot: Vec2 get() = if (heroPortalDeep) hold(Deepdelve.HOLD_PORTAL) else returnPortalSpot
   val hubPortalArrival: Vec2 get() = if (heroPortalDeep) hold(Deepdelve.HOLD_PORTAL) + Vec2(0f, 1.2f) else returnPortalArrival
@@ -624,6 +647,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Waystone.SUNKEN_MYCELIUM to Vec2(MYCELIUM_X, 0f) + Deepdelve.MYCELIUM_WAYSTONE,
     Waystone.HOLLOW_THRONE to Vec2(THRONE_X, 0f) + Deepdelve.THRONE_WAYSTONE,
     Waystone.PETRIFIED_VAULTS to Vec2(VAULTS_X, 0f) + Deepdelve.VAULTS_WAYSTONE,
+    Waystone.SUNSTONE_APPROACH to Vec2(SPIRE_X, 0f) + SunstoneApproach.WAYSTONE,
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
@@ -667,7 +691,13 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.VAULTS_EXIT, vaults(Deepdelve.VAULTS_EXIT)),
     Npc(NpcKind.THRONE_GATE, vaults(Deepdelve.VAULT_THRONE_GATE)),
     Npc(NpcKind.THRONE_EXIT, throne(Deepdelve.THRONE_EXIT)),
-  ) + Deepdelve.VALVES.mapIndexed { i, v -> Npc(NpcKind.SLUICE_VALVE, mycelium(v), i) } + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
+    // Session 60: the way up to Act III, and the Hearth Outpost (the third hearth and stash).
+    Npc(NpcKind.SUNSTONE_LIFT, hold(Deepdelve.SUN_LIFT)),
+    Npc(NpcKind.RETURN_LIFT, spire(SunstoneApproach.LIFT)),
+    Npc(NpcKind.JUNIPER, spire(SunstoneApproach.JUNIPER)),
+    Npc(NpcKind.CAMPFIRE, spire(SunstoneApproach.HEARTH), 2),
+    Npc(NpcKind.STASH, spire(SunstoneApproach.STASH), 2),
+  ) + SunstoneApproach.BEACONS.mapIndexed { i, b -> Npc(NpcKind.SUNSTONE_BEACON, spire(b), i) } + Deepdelve.VALVES.mapIndexed { i, v -> Npc(NpcKind.SLUICE_VALVE, mycelium(v), i) } + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +
     cellars.map { Npc(NpcKind.CELLAR_DOOR, cellarDoor(it), it.index) } + cellars.map { Npc(NpcKind.CELLAR_EXIT, it.exit, it.index) } + events
@@ -803,7 +833,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       causewayFloor + cellars.flatMap { it.rooms } + offset(ProvingGround.ROOMS, PROVING_X) +
       offset(Deepdelve.HOLD_ROOMS, DEEP_X) + offset(Deepdelve.WILDS_ROOMS, WILDS_X) + offset(Deepdelve.GALLERY_ROOMS, GALLERY_X) +
       offset(Deepdelve.MYCELIUM_ROOMS, MYCELIUM_X) + offset(Deepdelve.THRONE_ROOMS, THRONE_X) +
-      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X)
+      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X)
     for (r in rooms) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = true
   }
 
@@ -927,7 +957,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       Deepdelve.GALLERY_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(GALLERY_X, 0f) + p, k.radius, kind(k), i) } +
       Deepdelve.MYCELIUM_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(MYCELIUM_X, 0f) + p, k.radius, kind(k), i) } +
       Deepdelve.THRONE_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(THRONE_X, 0f) + p, k.radius, kind(k), i) } +
-      Deepdelve.VAULTS_PROPS.mapIndexed { i, (p, k) -> Obstacle(vaults(p), k.radius, kind(k), i) }
+      Deepdelve.VAULTS_PROPS.mapIndexed { i, (p, k) -> Obstacle(vaults(p), k.radius, kind(k), i) } +
+      SunstoneApproach.PROPS.mapIndexed { i, (p, k) -> Obstacle(spire(p), k.radius, kind(k), i) } + SunstoneApproach.PILLARS.mapIndexed { i, p -> Obstacle(spire(p), 0.5f, ObstacleKind.PILLAR, i) }
   }
 
   /**
@@ -1239,6 +1270,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= SPIRE_X -> Zone.SUNSTONE_APPROACH
     p.x >= VAULTS_X -> Zone.PETRIFIED_VAULTS
     p.x >= THRONE_X -> Zone.HOLLOW_THRONE
     p.x >= MYCELIUM_X -> Zone.SUNKEN_MYCELIUM
@@ -1271,6 +1303,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= SPIRE_X -> spireBox
     p.x >= VAULTS_X -> vaultsBox
     p.x >= THRONE_X -> throneBox
     p.x >= MYCELIUM_X -> myceliumBox
@@ -1933,6 +1966,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val THRONE_X = MYCELIUM_X + Deepdelve.MYCELIUM_W + 4f
     /** Session 52: the Petrified Root-Vaults (dug last, so furthest east; the way down leads through it to the Throne). */
     const val VAULTS_X = THRONE_X + Deepdelve.THRONE_W + 4f
+    /** Session 60: Act III's Sunstone Approach. */
+    const val SPIRE_X = VAULTS_X + Deepdelve.VAULTS_W + 4f
     /** Session 29: world height (was 80). The lairs, the Causeway and the Rifts keep to the top [CLASSIC_H] rows. */
     const val WORLD_H = 144f
     const val CLASSIC_H = 80f

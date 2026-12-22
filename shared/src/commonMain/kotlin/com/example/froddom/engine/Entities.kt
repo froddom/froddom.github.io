@@ -170,10 +170,26 @@ enum class EnemyType(
   ),
   /** One of the three Amber-Resin Chrysalis Seals on the archway to the Hollow Throne: rooted and harmless, it can only be shattered. */
   AMBER_CHRYSALIS("Amber-Resin Chrysalis Seal", 1600, 0, 0f, 0.85f, 0f, 0f, 99f, 0f, 700, 0f, 28, Zone.PETRIFIED_VAULTS, armour = 100),
+
+  // ---- Session 60: Act III, the Sunstone Approach (Lv 31–34) ----
+  /** A disciplined marksman: it holds its distance and draws a long line before each arbalest bolt, which passes through whatever it strikes. */
+  HIGHREACH_CROSSBOW("Highreach Crossbow Sentinel", 980, 74, 2.8f, 0.5f, 11.5f, 9.5f, 2.4f, 0.9f, 1150, 0.4f, 31, Zone.SUNSTONE_APPROACH, ranged = true, armour = 130),
+  /** A quick skirmisher: it dashes in for a double scimitar slash, and calls its falcon down on the hero in a glint of sun. */
+  SUN_FALCONER("Sun-Crested Falconer", 1250, 62, 3.7f, 0.5f, 10f, 1.5f, 1.5f, 0.35f, 1250, 0.45f, 32, Zone.SUNSTONE_APPROACH, armour = 170),
+  /** A badger in clockwork plate: slow, heavily armoured and never knocked back; its bell-hammer rings out a shockwave after a full second's wind-up. */
+  BELL_WARDEN("Clockwork Bell-Warden", 2300, 88, 1.8f, 0.78f, 8f, 1.7f, 2.2f, 0.6f, 1700, 0.6f, 33, Zone.SUNSTONE_APPROACH, armour = 420),
+  /** Quest X's quarry: the Bell-Warden who keeps the Watchtower gate, always a Named Rare. */
+  GATE_CAPTAIN(
+    "Aurek, the Watchtower Gate Captain", 3600, 92, 2.1f, 0.95f, 11f, 1.9f, 1.8f, 0.55f, 8000, 1f, 34, Zone.SUNSTONE_APPROACH, armour = 440,
+    artOf = BELL_WARDEN, miniBoss = true,
+  ),
   ;
 
   /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
   val isTotem: Boolean get() = this == BLIGHT_GEODE || this == VOID_TENDRIL || this == AMBER_CHRYSALIS
+
+  /** Session 60: too heavy for any blow, pull or flare of the hero's to move. */
+  val immovable: Boolean get() = art == BELL_WARDEN
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
   val maxHp: Int get() = (baseHp * CombatEngine.levelHpScale(level)).roundToInt()
@@ -209,6 +225,8 @@ enum class AttackKind {
   SHIELD_SLAM, VENOM_DART,
   /** Session 58: Krag's Geode Bull-Charge ([KragFight]): a long telegraphed run that ends in a stagger if it meets a wall. */
   BULL_CHARGE,
+  /** Session 60: the Falconer's dash into two cuts, the same two standing, and its falcon's dive; the Bell-Warden's ring; the Sentinel's piercing bolt. */
+  FALCON_DASH, TWIN_SLASH, SUN_DIVE, BELL_SHOCKWAVE, ARBALEST_BOLT,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -350,6 +368,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   /** Session 58: Krag's Bull-Charge: where the run began, and whether his stun is the stagger of running into a wall. */
   var laneFrom: Vec2 = Vec2.ZERO
   var staggered = false
+  /** Session 60: seconds to a Falconer's next dive, and to the second cut of the pair it is in the middle of (0: none). */
+  var diveTimer = DIVE_FIRST
+  var secondCut = 0f
+  var springTimer = 0f
   /** Session 58: share of its usual health (Krag's called beetles, [KragFight.BROOD_HP]). */
   var hpShare = 1f
   /** Session 39: a side-cellar creature's extra levels ([Cellar.LEVEL_BONUS]); its HP, damage and drops scale with them. */
@@ -470,6 +492,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.SPORE_NOVA -> Telegraph.Circle(pos, SPORE_NOVA_RADIUS, p)
       AttackKind.SHARD_BARRAGE -> Telegraph.Arc(pos, facing, BARRAGE_SHOWN, BARRAGE_ARC, p)
       AttackKind.SERPENT_LUNGE -> Telegraph.Line(pos, pendingTarget, 1.6f, p)
+      AttackKind.FALCON_DASH -> Telegraph.Line(pos, pendingTarget, 1f, p)
+      AttackKind.SUN_DIVE -> Telegraph.Circle(pendingTarget, SUN_DIVE_RADIUS, p)
+      AttackKind.BELL_SHOCKWAVE -> Telegraph.Circle(pos, BELL_RADIUS, p)
+      AttackKind.ARBALEST_BOLT -> Telegraph.Line(pos, pendingTarget, BOLT_LANE_WIDTH, p)
       AttackKind.GORE -> Telegraph.Arc(pos, facing, BOAR_GORE_RADIUS, 2.2f, p)
       AttackKind.STONE_SWIPE -> Telegraph.Arc(pos, facing, GARGOYLE_SWIPE_RADIUS, GARGOYLE_SWIPE_ARC, p)
       AttackKind.BONE_NOVA -> Telegraph.Circle(pos, BONE_NOVA_RADIUS, p)
@@ -501,6 +527,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.SPORE_NOVA -> return 1.2f
       AttackKind.SHARD_BARRAGE -> return 0.9f
       AttackKind.SERPENT_LUNGE -> return 0.6f
+      AttackKind.FALCON_DASH -> return FALCON_DASH_WINDUP
+      AttackKind.SUN_DIVE -> return SUN_DIVE_WINDUP
+      AttackKind.BELL_SHOCKWAVE -> return BELL_WINDUP
       AttackKind.SHIELD_SLAM -> return SHIELD_SLAM_WINDUP // always readable, surging or not
       else -> type.windup
     }
@@ -516,7 +545,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     hexTimer = 0f
     sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f; awake = false; chain = 0
     stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false; staggered = false
-    lastAttack = null; slamTimer = SHIELD_SLAM_FIRST
+    lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = DIVE_FIRST; secondCut = 0f; springTimer = 0f
     clearVenom()
   }
 
@@ -573,6 +602,23 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     const val CHARGE_WINDUP = 0.65f
     const val CHARGE_WIDTH = 1.7f
     const val CHARGE_LENGTH = 12f
+    // ---- Session 60: Act III's garrison ----
+    const val FALCON_DASH_LENGTH = 4.6f
+    const val FALCON_DASH_WINDUP = 0.4f
+    /** Each of the Falconer's two cuts (× its damage), and the beat between them. */
+    const val TWIN_CUT = 0.65f
+    const val CUT_GAP = 0.2f
+    const val SPRING_REACH = 3.4f
+    const val SUN_DIVE_RADIUS = 1.6f
+    const val SUN_DIVE_WINDUP = 0.8f
+    const val SUN_DIVE_HIT = 1.3f
+    const val DIVE_FIRST = 2.5f
+    const val DIVE_INTERVAL = 7f
+    const val BELL_RADIUS = 4f
+    const val BELL_WINDUP = 1f
+    const val BELL_INTERVAL = 6f
+    const val BOLT_LANE = 12f
+    const val BOLT_LANE_WIDTH = 0.7f
     const val RIFT_XP_PER_LEVEL = 16f
     const val RIFT_GUARDIAN_XP = 14f
   }
@@ -593,6 +639,8 @@ enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE, SHOCKWAVE,
   CRYSTAL_SHARD,
   /** Session 52: a Spore-Mire Stalker's dart: whoever it wounds is slowed ([GameEngine.TOXIN_SECONDS]). */
   VENOM_DART,
+  /** Session 60: a Highreach Sentinel's arbalest bolt: it flies on through the hero (and strikes once). */
+  ARBALEST_BOLT,
 }
 
 /**

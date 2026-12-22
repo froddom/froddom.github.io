@@ -289,7 +289,7 @@ class Session52Test {
     assertEquals(tab.indexOf(Waystone.SUNKEN_MYCELIUM) + 1, tab.indexOf(Waystone.PETRIFIED_VAULTS))
     assertEquals(tab.indexOf(Waystone.HOLLOW_THRONE) - 1, tab.indexOf(Waystone.PETRIFIED_VAULTS))
     assertEquals(ActPacing.ACT_V_VAULTS, Waystone.levels(Waystone.PETRIFIED_VAULTS))
-    assertEquals("saved ordinals never move", Waystone.entries.lastIndex, Waystone.PETRIFIED_VAULTS.ordinal)
+    assertEquals("saved ordinals never move", 11, Waystone.PETRIFIED_VAULTS.ordinal)
     val tester = DevPreset.newHero(HeroProfile("TESTING43", HeroClass.PALADIN))
     assertTrue(Waystone.PETRIFIED_VAULTS in tester.waystones)
     val older = tester.copy(waystones = tester.waystones - Waystone.PETRIFIED_VAULTS)

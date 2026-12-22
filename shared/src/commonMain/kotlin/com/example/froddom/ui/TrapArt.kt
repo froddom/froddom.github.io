@@ -56,6 +56,7 @@ private fun FloorTrap.vertical(): Boolean = nozzle?.let { it.y < box.top || it.y
 
 /** Every trap on screen, on the ground layer (under the bodies). */
 internal fun DrawScope.drawTraps(g: GameEngine, cam: Camera) {
+  drawTrackGrooves(g, cam) // Session 60
   for (t in g.world.traps) {
     if (!cam.visible(t.center, max(t.box.right - t.box.left, t.box.bottom - t.box.top) / 2f + 2f)) continue
     when (t.kind) {

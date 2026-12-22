@@ -430,6 +430,20 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_unique_sun_lantern", feet_y=0.5, limit=128, peel=True),
     Prop("sprite_unique_crown_signet", feet_y=0.5, limit=128, peel=True),
   ]),
+  # Session 60: Act III, the Sunstone Approach. The Bell-Warden faces left on the sheet. The light painted round the beacon's crystal and the
+  # Falconer's blade as a fade into the page turns to warm light.
+  "act3_spire_enemies": (2, 2, 128, "rim", [
+    Prop("sprite_enemy_sun_falconer", feet_x=0.5, feet_y=0.95, limit=128, halo_box=(290, 330, 460, 450)),
+    Prop("sprite_enemy_bell_warden", feet_x=0.5, feet_y=0.95, limit=128, flip=True),
+    Prop("sprite_enemy_highreach_crossbow", feet_x=0.45, feet_y=0.95, limit=128),
+    Prop("sprite_prop_sunstone_beacon", feet_x=0.5, feet_y=0.93, limit=128, fire=0.36),
+  ]),
+  # Session 60: the track traps' wheel (feet = its hub: it turns) and pendulum blade, the citadel's banner (feet = its rod) and the Sunstone Lift.
+  # Painted by tools/make_track_props.py.
+  "act3_track_props": (2, 2, 160, "violet", [
+    Prop("sprite_trap_geode_wheel", feet_y=0.5, limit=160), Prop("sprite_trap_sun_pendulum", feet_y=0.96, limit=160, despill="rim"),
+    Prop("sprite_prop_sun_banner", feet_y=0.05, limit=160, despill="rim"), Prop("sprite_prop_sunstone_lift", feet_y=0.5, limit=192, despill="rim"),
+  ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }
@@ -1026,6 +1040,21 @@ def write_manifest(frames: list[Frame]) -> None:
   MANIFEST.write_text("\n".join(lines))
 
 
+def update_manifest(frames: list[Frame]) -> None:
+  """Session 60: replaces (or adds) only [frames]' lines."""
+  lines = MANIFEST.read_text().split("\n")
+  end = lines.index("  )")
+  for f in frames:
+    line = f'    "{f.name}" to SpriteFrameMeta({f.width}, {f.height}, {f.anchor_x}f, {f.anchor_y}f, {f.body_height}),'
+    at = next((i for i, l in enumerate(lines) if l.startswith(f'    "{f.name}" ')), None)
+    if at is None:
+      lines.insert(end, line)
+      end += 1
+    else:
+      lines[at] = line
+  MANIFEST.write_text("\n".join(lines))
+
+
 def write_preview(frames: list[Frame], preview: Path) -> None:
   """Idle and action of each sprite side by side, feet anchors on one baseline, on a grass tone."""
   preview.mkdir(parents=True, exist_ok=True)
@@ -1064,11 +1093,12 @@ def write_preview(frames: list[Frame], preview: Path) -> None:
 def main() -> int:
   ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   ap.add_argument("--preview", type=Path, help="also write contact sheets to this directory")
+  ap.add_argument("--only", action="append", metavar="SHEET", help="cut just these prop sheets and update their lines in the manifest (the full run stays the check of record)")
   args = ap.parse_args()
   OUT.mkdir(parents=True, exist_ok=True)
   frames: list[Frame] = []
   keys: dict[str, tuple[int, int, int]] = {}
-  for sheet, sprites in SHEETS.items():
+  for sheet, sprites in ({} if args.only else SHEETS).items():
     path = SHEET_DIRS.get(sheet, RAW) / f"{sheet}.png"
     if not path.exists():
       print(f"skip {sheet}: {path} is missing", file=sys.stderr)
@@ -1080,7 +1110,7 @@ def main() -> int:
       keys[f.name] = (255, 0, 255) if key[1] < 128 else (0, 255, 0)
     print(f"{sheet}: {len(got)} frames")
     frames.extend(got)
-  for sheet in PROP_SHEETS:
+  for sheet in args.only or PROP_SHEETS:
     path = RAW / f"{sheet}.png"
     if not path.exists():
       print(f"skip {sheet}: {path} is missing", file=sys.stderr)
@@ -1110,7 +1140,10 @@ def main() -> int:
     status = "ok" if not problems else "; ".join(problems)
     failed |= bool(problems)
     print(f"  {f.name:42s} {f.width:4d}x{f.height:<4d} feet=({f.anchor_x:6.1f},{f.anchor_y:6.1f}) body={f.body_height:4d}  {status}")
-  write_manifest(frames)
+  if args.only:
+    update_manifest(frames)
+  else:
+    write_manifest(frames)
   if args.preview:
     write_preview(frames, args.preview)
   if failed:

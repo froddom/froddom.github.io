@@ -1493,3 +1493,20 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   Taller-than-wide windows stack the pane under the web (phones held upright still get the web page's "turn your device" note).
 - **TESTING43**: Falcon's Eye 3/3 + Deadeye Hawk, Warbrand 2/3 + Bloodthirsty Vanguard, Heartwood 1/3, Swift Scavenger; one saved with the v0.52 passives is moved to it by
   `promote`. The hook adds `web` (`spent`, `unspent`, `nodes`, `ranks`, `keystones`, `locked`). Version 0.53.
+
+## Session 54: Crown-Runes and the Passive Web's Jewel Sockets (`Session54Test`)
+- **Crown-Runes** (`domain/CrownRune.kt`: `CrownRune` = Crimson Valor, Emerald Gale, Sapphire Lantern, Amethyst Void-Heart; rules in `CrownRunes`) are `Item`s in
+  `Slot.CROWN_RUNE`, found by `baseName` (`Item.rune`). That slot is never worn, rolled or sold: **use `Slot.GEAR`, not `Slot.entries`**, for gear. Magic (1–2) or Rare
+  (3 affixes from the rune's own pool, at `AFFIX_SHARE` half of gear's ranges). `Item.amplify` (11th saved field) is rolled in `amplifyRange` (8 + iLvl / 4, +0–8).
+  The Loot Filter never hides one; Temper refuses it, orbs do not.
+- **Sockets** (`PassiveTree.sockets`: `jl`, `jm`, `jp`; not in `nodes`, cost no point) stand halfway between each theme's rival Keystones; either Keystone opens its socket.
+  Each reaches the six nodes within `SOCKET_RADIUS` 0.42. `HeroState.runes` (saved as `item=socket:<id>;…` lines); `socketRune` swaps, `unsocketRune` needs bag room. After
+  a respec a rune stays put but sleeps (`CrownRunes.bonus` skips closed sockets). Amplification: benefits only (no Keystone drawback), all ranks, summed, then rounded.
+- **Drops** (rare chase loot; own `runeRandom` stream, after all other loot): Guardians 4 % on Tiers 1–3, 6 % on Tier 4 (Session 57), 25 % on 5+ (30 % Empowered), Krag 25 %, Vespera 30 %.
+  Tier 5+, Krag and Vespera roll the amplification twice and keep the better (`prime`).
+- **Garrick's Runes tab** (`ForgeTab.RUNES`, `RuneBench`): every orb works on a slotted rune as on gear, one orb a use (`OrbCrafting` → `CrownRunes.crafted`: affixes from the rune's
+  pool, a Rare holds 3); salvage as usual. Runes are **drop-only** (Session 55 removed forging). There is no Essence currency.
+  **Colour rule**: random, 25 % each (`CrownRunes.randomColor`), on every drop, never the player's choice; no orb changes it (nor the name, own stats or amplification).
+- **UI**: `PassiveWeb.kt` `drawAuras` (radial light over the reach, a halo behind each amplified node), `drawSocket`, `SocketDetail`; `drawRune` / `RuneIcon` in `SpriteArt.kt`.
+- Quest VII pays an iLvl 27 Rare, Quest VIII iLvl 29. TESTING43 carries one of each rune and 5 Regals (`promote` hands a tester without any a set).
+- The hook's `web` adds `sockets`, `bagRunes`, `maxHp`, `shards`. Version 0.54.

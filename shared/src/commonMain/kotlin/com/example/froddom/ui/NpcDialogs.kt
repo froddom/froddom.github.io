@@ -2,6 +2,8 @@ package com.example.froddom.ui
 
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.Act2State
+import com.example.froddom.domain.Act3State
+import com.example.froddom.domain.ActPacing
 import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.ElderStep
 import androidx.compose.foundation.Canvas
@@ -241,6 +243,70 @@ fun PipDialog(vm: GameViewModel) {
         }
       }
     }
+  }
+}
+
+/** Session 60: the frame of a talk at the foot of the screen, as Pip's is: portrait, name, Act, what is said and the buttons. */
+@Composable
+private fun TalkFrame(vm: GameViewModel, kind: NpcKind, name: String, act: String, text: String, buttons: @Composable () -> Unit) {
+  Box(
+    Modifier.fillMaxSize().background(Color(0x99000000)).modalScrim(vm::closeModal).windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
+    contentAlignment = Alignment.BottomCenter,
+  ) {
+    Row(
+      Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).swallowTaps().background(Palette.Parchment)
+        .border(3.dp, Palette.Ink, RoundedCornerShape(16.dp)).padding(12.dp),
+      verticalAlignment = Alignment.Top,
+    ) {
+      NpcPortrait(kind, Modifier.size(92.dp))
+      Spacer(Modifier.width(12.dp))
+      Column(Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+          Text(name, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp, color = Palette.Leather, maxLines = 1, softWrap = false)
+          Spacer(Modifier.width(10.dp))
+          Text(
+            act, fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp, color = Palette.Ember,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+          )
+        }
+        Spacer(Modifier.height(4.dp))
+        Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
+          Text(text, color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp, fontFamily = MedievalFont)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+      }
+    }
+  }
+}
+
+/** Session 60: Juniper the Beacon-Keeper, Act III's quest giver (Quest X), at the Hearth Outpost. */
+@Composable
+fun JuniperDialog(vm: GameViewModel) {
+  @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
+  val hero = (vm.engine ?: return).hero
+  TalkFrame(vm, NpcKind.JUNIPER, "Juniper the Beacon-Keeper", Act3State.ACT_TITLE, hero.act3.juniperDialogue(hero.profile.name)) {
+    when (hero.act3.ascent) {
+      QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act3State.ASCENT_TITLE}", vm::acceptAscent, primary = true)
+      QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act3State.ASCENT_TITLE}", vm::turnInAscent, primary = true)
+      else -> Unit
+    }
+    ParchmentButton("Farewell", vm::closeModal)
+  }
+}
+
+/** Session 60: the Sunstone Lift asks before it moves: nothing happens until the hero says yes. */
+@Composable
+fun SunLiftDialog(vm: GameViewModel) {
+  @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
+  val hero = (vm.engine ?: return).hero
+  val early = hero.level < ActPacing.ACT_VI_APPROACH.first
+  TalkFrame(
+    vm, NpcKind.SUNSTONE_LIFT, "Sunstone Lift", Act3State.ACT_TITLE,
+    "${Act3State.LIFT_PROMPT}\n\nYou can come back whenever you like: a lift and a waystone at the top lead home." + (if (early) " You are Lv ${hero.level}: the garrison up there will hit hard." else ""),
+  ) {
+    ParchmentButton("Ascend", vm::ascendLift, primary = true)
+    ParchmentButton("Stay here", vm::closeModal)
   }
 }
 
@@ -1085,6 +1151,7 @@ fun WaystoneDialog(vm: GameViewModel) {
             when (tab) {
               ActTab.ACT_I -> "${StoryAct.MARCH} (${StoryAct.QUESTS}). Touch the runes to travel."
               ActTab.ACT_II -> "${Act2State.ACT_TITLE}. Touch the runes to travel."
+              ActTab.ACT_III -> "${Act3State.ACT_TITLE}. Touch the runes to travel."
               ActTab.DEV -> "The tester's own road."
             }, color = Color(0xFFB8D0D6),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
@@ -1194,7 +1261,7 @@ private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.Ga
     lineHeight = 16.sp, maxLines = 1, softWrap = false,
   )
   Text(
-    if (tab == ActTab.ACT_II) "Reset one to bring back every foe, Elite and beaten boss. Its loot is lost, and your Town Portal closes."
+    if (tab != ActTab.ACT_I) "Reset one to bring back every foe, Elite and beaten boss. Its loot is lost, and your Town Portal closes."
     else "Reset one for a fresh layout and every foe back. Its loot is lost, and your Town Portal closes.",
     color = Color(0xFFB8D0D6), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
   )

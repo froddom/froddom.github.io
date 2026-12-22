@@ -36,6 +36,7 @@ import com.example.froddom.domain.QuestBadges
 import com.example.froddom.domain.QuestGiver
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.engine.Deepdelve
+import com.example.froddom.engine.AttackKind
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.Breakable
 import com.example.froddom.engine.Enemy
@@ -199,7 +200,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   val ink = Stroke(width = u * 0.055f)
   val inCrypt = g.zone.underground
   val onOverworld = g.world.areaAt(g.pos) == g.world.overworld
-  drawGround(g.world, cam)
+  drawGround(g.world, cam, g.time)
   if (inCrypt) drawBrazierPools(g.world, cam, g.time)
   if (onOverworld) {
     drawTrail(g.world, cam)
@@ -307,6 +308,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     }
     val t = e.telegraph() ?: continue
     drawTelegraph(t, cam)
+    // Session 60: the falcon stooping out of the sun, and the bell's hum gathering under its hammer.
+    if (e.pendingAttack == AttackKind.SUN_DIVE) drawSunGlint(e.pendingTarget, t.progress, cam)
+    if (e.pendingAttack == AttackKind.BELL_SHOCKWAVE) drawBellHum(e.pos, Enemy.BELL_RADIUS, t.progress, cam)
   }
   for (d in g.drops) {
     if (!cam.visible(d.pos) || !g.lootVisible(d)) continue
@@ -368,6 +372,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   }
   // Session 39: the braziers that feed the fire-jet traps.
   trapBodies(g, cam, bodies)
+  trackBodies(g, cam, bodies) // Session 60
+  if (g.zone.isSpire) bannerBodies(cam, g.time, bodies)
   // Session 32: the braziers along the walls.
   if (inCrypt) for (t in g.world.torches) if (cam.visible(t)) g.world.brazierFeet(t).let { at -> bodies += at.y to { drawBrazier(cam.s(at), u, g.time, t.x) } }
   // Session 27: a broken heap lies flat, so whoever stands on it is drawn over it.
@@ -386,7 +392,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       bodies += n.pos.y to { drawWildEvent(event, cam.s(n.pos), u, ink, g.time) }
       continue
     }
-    bodies += n.pos.y to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, cryptOpen, active, variant, greet, faceRight, near, mirror = g.world.leadsWest(n)) }
+    // Session 60: a lift lies flat: whoever stands on it is drawn over it.
+    val flat = n.kind == NpcKind.SUNSTONE_LIFT || n.kind == NpcKind.RETURN_LIFT
+    bodies += (if (flat) n.pos.y - 1.2f else n.pos.y) to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, cryptOpen, active, variant, greet, faceRight, near, mirror = g.world.leadsWest(n)) }
   }
   // Session 31: the palisade, piece by piece, so bodies pass behind and in front of it (the east gatehouse is the tallest, 4.9 tiles).
   if (onOverworld) for (p in g.world.palisade.pieces) if (cam.visible(p.feet, 5.5f)) bodies += p.sort to { drawPalisadePiece(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
@@ -403,6 +411,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   // Session 45: Krag's geode-fed ward, and the gloom of the Fungal Wilds closing round Pip's lantern.
   if (g.zone == Zone.CRYSTAL_GALLERIES) drawGeodeWard(g, cam)
   if (g.zone == Zone.HOLLOW_THRONE) drawTendrilWard(g, cam)
+  if (g.zone.isSpire) drawSpireAir(cam, g.time)
   if (g.zone.isDeep) drawCaveLight(g, cam, above = true)
   if (g.escort != null && g.zone == Zone.FUNGAL_WILDS) {
     drawGloom(g, cam)
@@ -446,7 +455,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val label = when (n.kind) {
       NpcKind.ELDER -> "Elder Aldous"
       NpcKind.QUARTERMASTER -> if (n.id == 1) "Trader Wick" else "Quartermaster"
-      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else "Healing Campfire"
+      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else "Healing Campfire"
       NpcKind.STASH -> "Shared Stash"
       NpcKind.BLACKSMITH -> if (n.id == 1) "Forge-Badger Hollis" else "Blacksmith Garrick"
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
@@ -487,12 +496,18 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.THRONE_EXIT -> "To the Root-Vaults"
       NpcKind.VAULTS_GATE -> "The Petrified Root-Vaults · Lv 27–29"
       NpcKind.VAULTS_EXIT -> "To the Sunken Mycelium"
+      // Session 60: Act III.
+      NpcKind.SUNSTONE_LIFT -> if (npcActive(g, n)) "Sunstone Lift · ${com.example.froddom.domain.Act3State.ACT_NUMERAL} · Lv 31–34" else "Sunstone Lift (sealed)"
+      NpcKind.RETURN_LIFT -> "Lift to the Lantern-Hold"
+      NpcKind.JUNIPER -> "Juniper the Beacon-Keeper"
+      NpcKind.SUNSTONE_BEACON -> if (npcActive(g, n)) "Sunstone Beacon (lit)" else "Sunstone Beacon"
     }
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
       NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> Color(0xFFA9D4FF)
       NpcKind.SHRINE -> Color(n.shrine!!.color)
       NpcKind.TOWN_PORTAL, NpcKind.GILDED_CHEST, NpcKind.PROVING_EXIT -> Palette.Gold
+      NpcKind.SUNSTONE_LIFT, NpcKind.SUNSTONE_BEACON -> if (npcActive(g, n)) Palette.Gold else Palette.Parchment
       NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) Palette.Gold else Color(0xFFD9A8FF)
       else -> Palette.Parchment
     }
@@ -513,7 +528,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT -> 2.25f
       NpcKind.LAIR_EXIT -> 2.3f
       NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
-      NpcKind.PIP -> 1.95f
+      NpcKind.PIP, NpcKind.JUNIPER -> 1.95f
+      NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT -> 1.35f
+      NpcKind.SUNSTONE_BEACON -> 3.15f
       NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.THRONE_GATE, NpcKind.VAULTS_GATE -> 3.2f
       NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT -> 2.55f
       NpcKind.SLUICE_VALVE -> 1.9f
@@ -566,7 +583,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   for (p in g.projectiles) {
     val c = cam.s(p.pos)
     val src = p.source?.type
-    if (p.kind == ProjectileKind.VENOM_DART) {
+    if (p.kind == ProjectileKind.ARBALEST_BOLT) drawArbalestBolt(c, p.vel, u) else if (p.kind == ProjectileKind.VENOM_DART) {
       // Session 52: a Stalker's dart: a short green streak of venom with a pale point.
       val back = Offset(p.vel.x, p.vel.y) / p.vel.length * (u * 0.14f)
       for (k in 1..4) drawGlow(c - back * k.toFloat(), u * (0.24f - 0.035f * k), Color(0xFF8BE04A), 0.6f - 0.11f * k)
@@ -713,7 +730,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (g.drops.any { it.isChase }) drawChasePlates(g, cam, tm, hudRects)
 }
 
-private fun DrawScope.drawGround(world: World, cam: Camera) {
+private fun DrawScope.drawGround(world: World, cam: Camera, time: Float) {
   val u = cam.unit
   val halfW = cam.width / u / 2f + 1
   val halfH = cam.height / u / 2f + 1
@@ -724,6 +741,7 @@ private fun DrawScope.drawGround(world: World, cam: Camera) {
   drawRect(GrassA)
   val hems = ArrayList<Offset>(128)
   var hedged = false
+  if (world.zoneAt(cam.center).isSpire) drawSpireSky(cam, time) // Session 60
   val view = world.areaAt(cam.center)
   val sprigs = ArrayList<Offset>(256)
   for (ix in x0 until x1) for (iy in y0 until y1) {
@@ -1106,6 +1124,8 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
   NpcKind.THRONE_GATE -> g.hero.act2.throneOpen
   NpcKind.SLUICE_VALVE -> !g.hero.act2.valveTurned(n.id)
   NpcKind.WATCHPOST -> g.hero.act2.galleriesOpen
+  NpcKind.SUNSTONE_LIFT -> com.example.froddom.domain.Act3State.liftOpen(g.hero)
+  NpcKind.SUNSTONE_BEACON -> g.hero.act3.beaconLit(n.id)
   else -> true
 }
 
@@ -1132,7 +1152,7 @@ fun DrawScope.drawNpc(
   if (sprite != null && kind != NpcKind.BLACKSMITH && SpriteBank.has(sprite)) {
     shadow(c, u * 0.45f)
     val f = SpriteAnimation.frame(SpriteMotion(time, moving = false, facingRight = faceRight, sinceAction = greet, phase = sprite.ordinal * 0.37f))
-    drawSprite(sprite, f, c, u)
+    drawSprite(sprite, f, c, u, colorFilter = if (kind == NpcKind.JUNIPER) JuniperTint else null)
     return
   }
   when (kind) {
@@ -1170,7 +1190,10 @@ fun DrawScope.drawNpc(
         drawGlow(c + Offset(u * (0.3f + 0.45f * sin(k * 2.3f)), -u * 0.7f * p), u * 0.26f, Color(0xFF8FE8E0), 0.35f * (1f - p))
       }
     }
-    NpcKind.PIP -> drawPipFallback(c, u, time)
+    NpcKind.PIP, NpcKind.JUNIPER -> drawPipFallback(c, u, time)
+    // Session 60: Act III's two lifts and its beacons.
+    NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT -> drawSunLift(c, u, time, active)
+    NpcKind.SUNSTONE_BEACON -> drawBeacon(c, u, time, active, LootedTint)
     NpcKind.WATCHPOST -> {
       if (active) drawGlow(c + Offset(0f, -u * 0.8f), u * 2.6f, Color(0xFFFFB347), 0.45f + 0.08f * sin(time * 5f))
       drawBrazier(c, u, time, 3.1f)
@@ -1255,6 +1278,12 @@ fun townBadges(hero: HeroState): Map<NpcKind, QuestBadge> = buildMap {
   QuestBadges.of(hero, QuestGiver.BLACKSMITH)?.let { put(NpcKind.BLACKSMITH, it) }
   // Session 45: Pip's Quests V and VI.
   Act2Badge.of(hero)?.let { put(NpcKind.PIP, it) }
+  // Session 60: Juniper's Quest X.
+  when (hero.act3.ascent) {
+    com.example.froddom.domain.QuestStage.NOT_STARTED -> put(NpcKind.JUNIPER, QuestBadge.AVAILABLE)
+    com.example.froddom.domain.QuestStage.READY_TO_TURN_IN -> put(NpcKind.JUNIPER, QuestBadge.TURN_IN)
+    else -> Unit
+  }
 }
 
 /** A bobbing gold "!" or "?" whose bottom sits at [c]. */
@@ -1946,6 +1975,10 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
   // Session 43: the Trap Proving Ground is stone causeways over the same fen water.
   if (zone == Zone.ABBEY_CAUSEWAY || zone == Zone.PROVING_GROUND) {
     drawCausewayTile(world, ix, iy, h, tl, sz, u)
+    return
+  }
+  if (zone.isSpire) {
+    drawSpireTile(ix, iy, h, tl, u)
     return
   }
   val pal = when (zone) {
@@ -2721,7 +2754,7 @@ private fun DrawScope.drawPropSprite(kind: NpcKind, id: SpriteId, c: Offset, u: 
 }
 
 /** An emptied chest: drained of colour and in shadow. */
-private val LootedTint = ColorFilter.colorMatrix(
+internal val LootedTint = ColorFilter.colorMatrix(
   ColorMatrix().apply { setToSaturation(0.15f); for (row in 0..2) for (col in 0..2) this[row, col] = this[row, col] * 0.55f },
 )
 

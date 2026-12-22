@@ -3,7 +3,7 @@
 Top-down Diablo II / Path of Exile-style ARPG in the medieval woodland realm of **Froddom**. Four classes (Ginger Cat Paladin, Mole Warlock,
 Teddy Bear Guardian, Weasel Skirmisher), six save slots, the Oakhaven Watch hub, the campaign **"Act I: The Oakhaven March"** (Quests I–IV:
 Briar Hollow → Abbey Causeway → Sunken Abbey → Coppermill Foundry → King's Highroad, bosses Grimfang / Abbot Hollowbone / Foreman Ironwhisker /
-High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court. One Kotlin
+High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Session 60; Quest X so far) above the caverns. One Kotlin
 Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-JS fallback). Package / applicationId: `com.example.froddom`.
 
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
@@ -71,14 +71,14 @@ shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
            CrownRune/CrownRunes, RiftCrest/RiftCrests, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
-           SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State
+           SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
-           Champions, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
+           Champions, SunstoneApproach, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
   ui/      Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer, ZoneArt, PropArt,
-           VillageArt, TrapArt, HazardArt, Polish, Glyphs, HeroDrawer, NpcDialogs, ItemViews, LootFilterViews, Automap, SpriteArt,
+           VillageArt, TrapArt, SpireArt, HazardArt, Polish, Glyphs, HeroDrawer, NpcDialogs, ItemViews, LootFilterViews, Automap, SpriteArt,
            SpriteManifest (GENERATED), Platform (PlatformHost seams), theme/
 shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, WebTextInput, DebugHook (the state() hook)
 ```
@@ -121,6 +121,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 ## Trap reference (current, Sessions 39–49)
 - `engine/Traps.kt`: `FloorTrap(kind, box, offset, level, timing, pattern, row, col, stage, bank, program)` is pure (phase from the clock).
   `TrapPhase` SAFE → WARNING (shiver, harmless) → ACTIVE (EXPOSED, the only harmful phase). Plates are 2 × 2 (`PLATE`), Bank A / B.
+- Moving track traps (wheel, pendulum) are Session 60's `TrackTraps.kt`, apart from these.
 - Patterns: **`SEQUENCED_TRACK`** (single-file tracks: both Causeway bridges, Trial cellars' Wing 1, Proving Ground Course 1) driven by one
   `TrackProgram`; **`CHECKERBOARD`** (bank = (row + col) % 2: Vane's Court plazas, Trial cellars' Wing 2, Course 2) on `CHECKER_TIMING`;
   **`ROLLING_WAVE`** (`Traps.rollingWave`: the Sunken Mycelium's three catwalks, one wave after another); `BANKED_BRIDGE` is unused. Other spike plates (Course 3) keep the 5.2 s `BEAT` (2.6 / 1.2 / 1.4). Cleavers: 3.3 s rest, 1.2 s telegraph,
@@ -149,22 +150,7 @@ are at the end of `CHANGELOG.md`.)*
 
 *(Session 53, the iLvl 29 cap, the outer Mastery Ring, rival Keystones and respecs, is at the end of `CHANGELOG.md`.)*
 
-## Session 54: Crown-Runes and the Passive Web's Jewel Sockets (`Session54Test`)
-- **Crown-Runes** (`domain/CrownRune.kt`: `CrownRune` = Crimson Valor, Emerald Gale, Sapphire Lantern, Amethyst Void-Heart; rules in `CrownRunes`) are `Item`s in
-  `Slot.CROWN_RUNE`, found by `baseName` (`Item.rune`). That slot is never worn, rolled or sold: **use `Slot.GEAR`, not `Slot.entries`**, for gear. Magic (1–2) or Rare
-  (3 affixes from the rune's own pool, at `AFFIX_SHARE` half of gear's ranges). `Item.amplify` (11th saved field) is rolled in `amplifyRange` (8 + iLvl / 4, +0–8).
-  The Loot Filter never hides one; Temper refuses it, orbs do not.
-- **Sockets** (`PassiveTree.sockets`: `jl`, `jm`, `jp`; not in `nodes`, cost no point) stand halfway between each theme's rival Keystones; either Keystone opens its socket.
-  Each reaches the six nodes within `SOCKET_RADIUS` 0.42. `HeroState.runes` (saved as `item=socket:<id>;…` lines); `socketRune` swaps, `unsocketRune` needs bag room. After
-  a respec a rune stays put but sleeps (`CrownRunes.bonus` skips closed sockets). Amplification: benefits only (no Keystone drawback), all ranks, summed, then rounded.
-- **Drops** (rare chase loot; own `runeRandom` stream, after all other loot): Guardians 4 % on Tiers 1–3, 6 % on Tier 4 (Session 57), 25 % on 5+ (30 % Empowered), Krag 25 %, Vespera 30 %.
-  Tier 5+, Krag and Vespera roll the amplification twice and keep the better (`prime`).
-- **Garrick's Runes tab** (`ForgeTab.RUNES`, `RuneBench`): every orb works on a slotted rune as on gear, one orb a use (`OrbCrafting` → `CrownRunes.crafted`: affixes from the rune's
-  pool, a Rare holds 3); salvage as usual. Runes are **drop-only** (Session 55 removed forging). There is no Essence currency.
-  **Colour rule**: random, 25 % each (`CrownRunes.randomColor`), on every drop, never the player's choice; no orb changes it (nor the name, own stats or amplification).
-- **UI**: `PassiveWeb.kt` `drawAuras` (radial light over the reach, a halo behind each amplified node), `drawSocket`, `SocketDetail`; `drawRune` / `RuneIcon` in `SpriteArt.kt`.
-- Quest VII pays an iLvl 27 Rare, Quest VIII iLvl 29. TESTING43 carries one of each rune and 5 Regals (`promote` hands a tester without any a set).
-- The hook's `web` adds `sockets`, `bagRunes`, `maxHp`, `shards`. Version 0.54.
+*(Session 54, Crown-Runes, the Passive Web's Jewel Sockets and Garrick's Runes tab, is at the end of `CHANGELOG.md`.)*
 
 ## Session 55: Rift Crests, the Exalt as a jackpot, the chase drops' pillar and chime (`Session55Test`)
 - **Rift Crests** (`domain/RiftCrest.kt`: `RiftCrest(tier, mods)`, `RiftCrests`, `RiftJuice`) are `Item`s in `Slot.RIFT_CREST` with `Item.crest` (12th saved field, `tier:MOD.MOD`);
@@ -235,3 +221,20 @@ are at the end of `CHANGELOG.md`.)*
   0.22 tiles east (they overhung the floor). The Deep Gate and the Throne's archway stand free on the floor, as before: their spots are gameplay.
 - **The Throne's four islands are flat floor** (`drawThroneIslands`: flags in a thin bevelled border; the user didn't want them looking like raised blocks). Only the outer cavern walls are masonry.
 - `nothingUnderfootMovedSinceV058` holds a fingerprint of Act II's floors, props, doors, braziers, chests and spawns: update it only for a deliberate layout change. Version 0.59.
+
+## Session 60: level 40, Smooth-Patrolling Track Traps, Act III's Sunstone Approach, waking in the Act's hub (`Session60Test`)
+- **Levels and loot**: `Progression.MAX_LEVEL` 40 on the same curve. `LootGenerator.ACT3_ITEM_LEVEL` 34: from iLvl 31 `sunstoneScale` adds 4 % a level to core affixes on top of the
+  usual growth; iLvl 30 and below roll as before. `HeroState.itemCeiling` is 34 once `act3.ascended`; Act III's garrison never drops under 31. Uniques and Rifts stay capped at iLvl 30.
+- **Track traps** (`engine/TrackTraps.kt`, pure: position from the clock; `World.tracks`; `GameEngine.updateTracks`): steady speed, a short rest at each end, swept contact test (`strikes`), one hit then a throw
+  off the track. **`GEODE_WHEEL`** (18 % of `referenceHeroHp`, 2.6-tile throw): both side-gallery mouths of the Crystal Galleries, two in the Root-Vaults' nave. **`SUN_PENDULUM`** (12 % + a burn,
+  1.5 tiles): the Approach's bridges and walkways. Space them so a thrown hero lands clear of the next (tested).
+- **The way up**: Vespera's fall moves nobody. Pip points to the **Sunstone Lift** (`Deepdelve.SUN_LIFT`), which opens `SunLiftDialog` with `Act3State.LIFT_PROMPT`; only `ascendLift` moves the hero. The
+  outpost's waystone attunes on arrival and a `RETURN_LIFT` stands beside it. Being there at all counts as ascended (the tester's waystones).
+- **`Zone.SUNSTONE_APPROACH`** (`engine/SunstoneApproach.kt`, x 0 = `World.SPIRE_X`, last on the map; `Zone.isSpire`, `ActTab.ACT_III`): rooms, spans, camps, tracks, banners as data; `groundAt` / `wallRow` /
+  `cliffRow` pick the look (`ui/SpireArt.kt`: open air draws nothing, `drawSpireSky` lies under it). The Hearth Outpost is a haven (`inOutpost`): foes and bolts stay out.
+- **Garrison**: Sun-Crested Falconer (`duel`: dash into two cuts, springs back, `SUN_DIVE`), Clockwork Bell-Warden (`BELL_SHOCKWAVE`, always 1.0 s; `EnemyType.immovable`), Highreach Crossbow Sentinel (`stalk`
+  with a piercing `ARBALEST_BOLT`), and Aurek the Gate Captain (`GATE_CAPTAIN`).
+- **Quest X** (`Act3State`, saved `act3=`): Juniper; three beacons (each only once its guards within `BEACON_GUARD` are down) and Aurek → an iLvl 33 Rare.
+- **Resume** (`HeroState.resumeAt`, saved `resume=`, set by `rememberHub`): a save made in Act II wakes in the Lantern-Hold, in Act III at the Hearth Outpost; Act I and older saves in Oakhaven. Dying still
+  returns to Oakhaven.
+- `raw_sprites/act3_track_props.png` (wheel, pendulum, banner, lift) is made by `tools/make_track_props.py`; `slice_sprites.py --only <sheet>` slices one sheet. The hook adds `act3`, `tracks`. Version 0.60.

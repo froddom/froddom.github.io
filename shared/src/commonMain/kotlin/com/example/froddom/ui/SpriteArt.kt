@@ -206,6 +206,15 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   UNIQUE_STRIDER_BOOTS("sprite_unique_strider_boots", 0.6f, single = true),
   UNIQUE_SUN_LANTERN("sprite_unique_sun_lantern", 0.6f, single = true),
   UNIQUE_CROWN_SIGNET("sprite_unique_crown_signet", 0.6f, single = true),
+  // Session 60: Act III's garrison and beacon (raw_sprites/act3_spire_enemies.png), then the track traps, banner and lift (act3_track_props.png), sized in SpireArt.
+  SUN_FALCONER("sprite_enemy_sun_falconer", 1.75f, single = true),
+  BELL_WARDEN("sprite_enemy_bell_warden", 2.1f, single = true),
+  HIGHREACH_CROSSBOW("sprite_enemy_highreach_crossbow", 1.6f, single = true),
+  SUNSTONE_BEACON("sprite_prop_sunstone_beacon", 2.9f, single = true),
+  GEODE_WHEEL("sprite_trap_geode_wheel", 1f, single = true),
+  SUN_PENDULUM("sprite_trap_sun_pendulum", 1f, single = true),
+  SUN_BANNER("sprite_prop_sun_banner", 1f, single = true),
+  SUNSTONE_LIFT("sprite_prop_sunstone_lift", 1f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -268,7 +277,7 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       NpcKind.ELDER -> ELDER_ALDOUS
       NpcKind.QUARTERMASTER -> QUARTERMASTER_BRAMWELL
       NpcKind.BLACKSMITH -> GARRICK
-      NpcKind.PIP -> LAMPLIGHTER
+      NpcKind.PIP, NpcKind.JUNIPER -> LAMPLIGHTER // Session 60: cousins (Juniper in a warmer coat)
       else -> null
     }
 
@@ -328,6 +337,11 @@ object CreatureArt {
     EnemyType.VESPERA to CreatureLook(SpriteId.VESPERA),
     EnemyType.BROODGUARD to CreatureLook(SpriteId.BROODGUARD),
     EnemyType.SPORE_STALKER to CreatureLook(SpriteId.SPORE_STALKER),
+    // Session 60: Act III's garrison; the Gate Captain is the largest of the Bell-Wardens.
+    EnemyType.SUN_FALCONER to CreatureLook(SpriteId.SUN_FALCONER),
+    EnemyType.HIGHREACH_CROSSBOW to CreatureLook(SpriteId.HIGHREACH_CROSSBOW),
+    EnemyType.BELL_WARDEN to CreatureLook(SpriteId.BELL_WARDEN),
+    EnemyType.GATE_CAPTAIN to CreatureLook(SpriteId.BELL_WARDEN),
     EnemyType.AMBER_CHRYSALIS to CreatureLook(SpriteId.AMBER_CHRYSALIS),
   )
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }

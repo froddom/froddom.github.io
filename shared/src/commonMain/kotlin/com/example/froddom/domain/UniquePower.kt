@@ -121,9 +121,9 @@ object UniqueItems {
 
   /**
    * The item level of a Unique rolled at [itemLevel] in a place whose own ceiling is [areaLevel]: a deep place's Uniques are never under
-   * [DEEP_LEVEL], so a low roll there can't bring back one of Act I's.
+   * [DEEP_LEVEL], so a low roll there can't bring back one of Act I's. Session 60: nor over 30, the top of the deepest [UniqueItem.window]: Act III drops them too, at iLvl 30.
    */
-  fun levelIn(itemLevel: Int, areaLevel: Int): Int = if (areaLevel >= DEEP_LEVEL) maxOf(itemLevel, DEEP_LEVEL) else itemLevel
+  fun levelIn(itemLevel: Int, areaLevel: Int): Int = (if (areaLevel >= DEEP_LEVEL) maxOf(itemLevel, DEEP_LEVEL) else itemLevel).coerceAtMost(LootGenerator.VESPERA_ITEM_LEVEL)
 }
 
 /**

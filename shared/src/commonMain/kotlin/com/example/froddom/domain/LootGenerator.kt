@@ -220,6 +220,15 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     /** Session 49: the ceiling once Matriarch Vespera has fallen ([HeroState.itemCeiling]). */
     const val VESPERA_ITEM_LEVEL = 30
 
+    /** Session 60: the ceiling once the hero has ridden the Sunstone Lift: Act III's gear, iLvl 31–34. */
+    const val ACT3_ITEM_LEVEL = 34
+    /**
+     * Session 60: each item level past [VESPERA_ITEM_LEVEL] adds this share to every affix, on top of its usual growth (about 3% a level by then),
+     * so a piece from Act III is plainly better than one from the Hollow Throne.
+     */
+    const val SUNSTONE_STEP = 0.04f
+    fun sunstoneScale(level: Int): Float = 1f + SUNSTONE_STEP * (level - VESPERA_ITEM_LEVEL).coerceIn(0, ACT3_ITEM_LEVEL - VESPERA_ITEM_LEVEL)
+
     /** "Keen Oak Cudgel of the Hare": first affix as prefix, second as suffix. */
     fun magicName(baseName: String, affixes: List<Affix>): String = buildString {
       val first = affixes.getOrNull(0)
@@ -252,11 +261,11 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     const val CORE_TAPER_FROM = 12
     const val CORE_TAPER_TO = 24
 
-    /** The Session 10 multiplier on [type]'s rolls at [level] (1 for every affix but flat damage and Max HP). */
+    /** The Session 10 multiplier on [type]'s rolls at [level] (1 for every affix but flat damage and Max HP), and Act III's [sunstoneScale]. */
     fun coreAffixScale(type: AffixType, level: Int): Float {
-      if (type != AffixType.FLAT_DAMAGE && type != AffixType.MAX_HP) return 1f
+      if (type != AffixType.FLAT_DAMAGE && type != AffixType.MAX_HP) return sunstoneScale(level)
       val t = ((level - CORE_TAPER_FROM).toFloat() / (CORE_TAPER_TO - CORE_TAPER_FROM)).coerceIn(0f, 1f)
-      return 1f - CORE_AFFIX_CUT * (1f - t)
+      return (1f - CORE_AFFIX_CUT * (1f - t)) * sunstoneScale(level)
     }
 
     /** Base Relic odds out of [RARITY_ROLL]: 0.15% (Session 38; 0.6% since Session 6, 2% before it). */

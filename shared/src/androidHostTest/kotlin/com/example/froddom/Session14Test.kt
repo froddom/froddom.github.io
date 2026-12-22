@@ -160,7 +160,7 @@ class Session14Test {
     assertEquals("Session 8 Hide Normal Gear", LootFilter(minRarity = MinRarity.MAGIC), LootFilter.decode("hideNormal"))
     assertEquals(LootFilter(), LootFilter.decode(""))
     assertEquals(LootFilter(), LootFilter.decode(null))
-    assertEquals("corrupt parts fall back", LootFilter(minItemLevel = 30), LootFilter.decode("rarity:BOGUS,ilvl:400,class:??"))
+    assertEquals("corrupt parts fall back", LootFilter(minItemLevel = 34), LootFilter.decode("rarity:BOGUS,ilvl:400,class:??"))
     val legacy = SaveCodec.encode(hero(level = 5)).lines().map { if (it.startsWith("filters=")) "filters=hideNormal" else it }.joinToString("\n")
     assertEquals(MinRarity.MAGIC, SaveCodec.decode(legacy)!!.lootFilter.minRarity)
     assertFalse(LootFilter().active)

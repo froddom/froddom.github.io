@@ -73,6 +73,7 @@ object CombatEngine {
     // Session 50: Krag's; a wall behind the hero adds [WALL_SLAM_SHARE].
     AttackKind.GEODE_SLAM -> 0.55f
     AttackKind.BULL_CHARGE -> 0.60f // Session 58
+    AttackKind.BELL_SHOCKWAVE -> 0.34f // Session 60: a common creature's, so lighter
     else -> null
   }
 

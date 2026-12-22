@@ -1,6 +1,7 @@
 package com.example.froddom.ui
 
 import com.example.froddom.domain.Act2State
+import com.example.froddom.domain.Act3State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +55,7 @@ import kotlinx.coroutines.launch
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
 /** Session 14: [LOOT_FILTER] is the Loot Filter pane (from the HUD's 🔍 button or the Bag's filter chip). */
-enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP }
+enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP, JUNIPER, SUN_LIFT }
 
 /** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J, N and Esc). */
 enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, BESTIARY, MAP, ESCAPE }
@@ -144,6 +145,7 @@ data class HudState(
   val highroadQuest: RegionQuestState = RegionQuestState(),
   /** Session 45: Act II progress, for the tracker below Vane's Court. */
   val act2: Act2State = Act2State(),
+  val act3: Act3State = Act3State(),
   val dangerGap: Int = 0,
   val blessing: ShrineKind? = null,
   val blessingSecs: Int = 0,
@@ -320,10 +322,12 @@ class GameViewModel(
         exitArmed = false, toasts = emptyList(),
       )
     }
-    showBanner(Zone.OAKHAVEN_WATCH.displayName)
+    // Session 60: a hero left in Act II or III wakes in that Act's hub.
+    val at = engine!!.zone
+    showBanner(at.displayName, if (hero.resumeAt == Waystone.SUNSTONE_APPROACH) "The Hearth Outpost" else null)
     val name = hero.profile.name
     toast(
-      when (hero.quest.stage) {
+      if (at != Zone.OAKHAVEN_WATCH) "Welcome back to ${at.displayName}, $name." else when (hero.quest.stage) {
         QuestStage.NOT_STARTED -> "Welcome to Oakhaven Watch, $name. Elder Aldous wishes to speak with you."
         QuestStage.READY_TO_TURN_IN -> "Welcome back, $name. Elder Aldous awaits your report."
         else -> "Welcome back to Oakhaven Watch, $name."
@@ -413,6 +417,7 @@ class GameViewModel(
       foundryQuest = h.foundryQuest,
       highroadQuest = h.highroadQuest,
       act2 = h.act2,
+      act3 = h.act3,
       dangerGap = g.dangerGap(),
       blessing = g.blessing,
       blessingSecs = kotlin.math.ceil(g.blessingTimer).toInt(),
@@ -456,6 +461,8 @@ class GameViewModel(
             NpcKind.WAYSTONE -> Modal.WAYSTONE
             NpcKind.RIFT_STONE -> Modal.RIFT
             NpcKind.PIP -> Modal.PIP
+            NpcKind.JUNIPER -> Modal.JUNIPER
+            NpcKind.SUNSTONE_LIFT -> Modal.SUN_LIFT
             else -> null
           }
           if (modal != null) _state.update { it.copy(modal = modal) }
@@ -788,6 +795,22 @@ class GameViewModel(
   fun turnInThrone() {
     val reward = engine?.turnInThrone() ?: return
     toast("Quest complete! +${Act2State.THRONE_GOLD} gold, +${Act2State.THRONE_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  // ---- Session 60: the Sunstone Lift and Quest X ----
+  /** The hero has said yes to the lift's prompt. */
+  fun ascendLift() {
+    if (engine?.ascendLift() == true) closeModal()
+  }
+
+  fun acceptAscent() {
+    if (engine?.acceptAscent() == true) toast("Quest accepted: ${Act3State.ASCENT_TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInAscent() {
+    val reward = engine?.turnInAscent() ?: return
+    toast("Quest complete! +${Act3State.ASCENT_GOLD} gold, +${Act3State.ASCENT_XP} XP", 0xFFFFC53D)
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 

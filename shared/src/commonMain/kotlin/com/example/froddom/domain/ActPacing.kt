@@ -31,6 +31,8 @@ object ActPacing {
   /** Session 52: Quest VIII's Petrified Root-Vaults, between the two. */
   val ACT_V_VAULTS: IntRange = 27..29
   val ACT_V_THRONE: IntRange = 28..30
+  /** Session 60: Act III, Chapter 1: Quest X's Sunstone Approach (the Gate Captain is its top level). */
+  val ACT_VI_APPROACH: IntRange = 31..34
 
   /** The creature-level band of [act]'s region. */
   fun band(act: StoryAct): IntRange = when (act) {

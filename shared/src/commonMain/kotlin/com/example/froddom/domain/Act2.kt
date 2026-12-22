@@ -147,7 +147,7 @@ data class Act2State(
         "guard them behind their shields, and the catwalks roll with spikes. (Lv ${ActPacing.ACT_V_MYCELIUM.first}–${ActPacing.ACT_V_MYCELIUM.last})"
     mycelium == QuestStage.ACTIVE -> "$valves of $VALVES Sluice-Valves turned. Strike the Salamanders from the side: nothing gets through those shields head-on."
     mycelium == QuestStage.READY_TO_TURN_IN -> "I heard it from here: the whole canal gurgling away! The bridge to the Petrified Root-Vaults is up. Well done, $heroName."
-    throne == QuestStage.READY_TO_TURN_IN -> "Vespera is fallen! Look up, $heroName: the Glow-Root is shining. The Hold will sing of you as long as there are lamps to light."
+    throne == QuestStage.READY_TO_TURN_IN -> "Vespera is fallen! Look up, $heroName: the Glow-Root is shining. The Hold will sing of you as long as there are lamps to light. And something else woke: the old Sunstone Lift, up on the north shelf, has come unsealed!"
     vaults == QuestStage.NOT_STARTED ->
       "Beyond the bridge are the Petrified Root-Vaults, where the Glow-Root's oldest limbs turned to stone. The Glow-Queen has sealed the archway " +
         "to her throne with three Amber-Resin Chrysalis Seals. Her Broodguards will throw you off your feet with those shields, and the " +
@@ -158,7 +158,7 @@ data class Act2State(
       "Then it's time. Three Void-Root Tendrils feed Vespera a ward no blade can pierce. Sever all three about the crystal antechamber: hop the spikes " +
         "from island to island, and mind that every Tendril you cut drives the guards of the rest wilder. Then end her. The Glow-Root will light again. (Lv ${ActPacing.ACT_V_THRONE.first}–${ActPacing.ACT_V_THRONE.last})"
     throne == QuestStage.ACTIVE -> "Sever the three Void-Root Tendrils, then face Matriarch Vespera. The Hold keeps a lantern lit for you, $heroName."
-    else -> "The lamps are lit from here to the Hollow Throne, and every one of them is your doing, $heroName. Your Way-Chart reaches Rift Tier ${Rifts.VESPERA_TIER} now: go and see."
+    else -> "The lamps are lit from here to the Hollow Throne, and every one of them is your doing, $heroName. Your Way-Chart reaches Rift Tier ${Rifts.VESPERA_TIER} now. And do you see that gold light on the north shelf? The Sunstone Lift is unsealed! It climbs to the cliffs of Highreach, whenever you care to ride it."
   }
 
   companion object {

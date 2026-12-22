@@ -14,6 +14,8 @@ enum class BestiaryChapter(val title: String) {
   HIGHROAD("King's Highroad"),
   /** Session 45: Act II's caverns below Vane's Court. */
   DEPTHS("The Glow-Root Depths"),
+  /** Session 60: Act III's citadel. */
+  SPIRE("The Sunstone Spire"),
 }
 
 /** What an entry is, for its badge. */
@@ -116,6 +118,11 @@ object Bestiary {
     creature(EnemyType.BROODGUARD, BestiaryChapter.DEPTHS, "Stag-beetles sworn to the Glow-Queen, plated twice over. When the spiked shield goes back, get out from in front of it: the blow is nothing to where it throws you."),
     creature(EnemyType.SPORE_STALKER, BestiaryChapter.DEPTHS, "A hood, a blowpipe and a great deal of patience. The darts hardly hurt. It is the two slow steps you take afterwards that do."),
     creature(EnemyType.ROOT_WARDEN, BestiaryChapter.DEPTHS, "Gorrath asked to be the one who shut the Vaults, and the amber took him at his word. The last seal drinks from him still, and will not crack while he stands."),
+
+    creature(EnemyType.HIGHREACH_CROSSBOW, BestiaryChapter.SPIRE, "An otter of the garrison, drilled till he dreams in ranks. He draws his line before he looses, and the bolt stops for nobody: be off the line."),
+    creature(EnemyType.SUN_FALCONER, BestiaryChapter.SPIRE, "Two cuts for every step, and an eye in the sky besides. When the ground at your feet catches the sun, the bird is already falling."),
+    creature(EnemyType.BELL_WARDEN, BestiaryChapter.SPIRE, "An Abbey bell on an iron haft, and a badger's temper wound up behind it. You will not push him over. Count one from the lift of the hammer, and be elsewhere."),
+    creature(EnemyType.GATE_CAPTAIN, BestiaryChapter.SPIRE, "Aurek has kept the Watchtower gate for thirty winters, and oils his own joints. His orders say no light on the road. He has never asked why."),
     creature(EnemyType.AMBER_CHRYSALIS, BestiaryChapter.DEPTHS, "Resin a thousand years old, and something in it that has not finished growing. Three of them hold the archway to the Hollow Throne."),
     creature(EnemyType.VOID_TENDRIL, BestiaryChapter.DEPTHS, "The root of something that was never planted. Three of them pour their light into Vespera, and while one stands she cannot be touched. It throws back whoever comes close; cut one, and the guards of the others go wild."),
     boss(
@@ -146,6 +153,7 @@ object Bestiary {
     EnemyType.INQUISITOR_VANE -> h.highroadQuest.bossSlain
     EnemyType.KRAG -> h.act2.kragSlain
     EnemyType.VESPERA -> h.act2.vesperaSlain
+    EnemyType.GATE_CAPTAIN -> h.act3.captainSlain
     else -> t.wardenKey?.let { it in h.sealKeys } == true
   }
 

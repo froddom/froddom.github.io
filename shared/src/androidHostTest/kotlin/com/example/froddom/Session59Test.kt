@@ -119,7 +119,7 @@ class Session59Test {
     }
   }
 
-  /** The fingerprint of Act II's floors, props, doors, braziers, chests and spawns, taken from v0.58 (the arenas' sizes are in the floors). */
+  /** The fingerprint of Act II's floors, props, doors, braziers, chests and spawns, taken from v0.58 (the arenas' sizes are in the floors). Session 60 added one thing, the Sunstone Lift. */
   @Test fun nothingUnderfootMovedSinceV058() {
     assertEquals(FLOORS_V058 to THINGS_V058, fingerprint())
   }
@@ -127,9 +127,9 @@ class Session59Test {
   private fun fingerprint(): Pair<Int, Int> {
     val world = World(3)
     var floors = 7
-    for (x in World.DEEP_X.toInt() until world.width.toInt()) for (y in 0 until 64) floors = floors * 31 + if (world.isSolidTile(x, y)) 1 else 2
-    val things = world.fixedObstacles.filter { it.pos.x >= World.DEEP_X }.map { "${it.kind} ${it.pos.x} ${it.pos.y} ${it.radius}" } +
-      world.fixedNpcs.filter { it.pos.x >= World.DEEP_X }.map { "${it.kind} ${it.pos.x} ${it.pos.y}" } +
+    for (x in World.DEEP_X.toInt() until World.SPIRE_X.toInt() - 2) for (y in 0 until 64) floors = floors * 31 + if (world.isSolidTile(x, y)) 1 else 2
+    val things = world.fixedObstacles.filter { it.pos.x >= World.DEEP_X && it.pos.x < World.SPIRE_X }.map { "${it.kind} ${it.pos.x} ${it.pos.y} ${it.radius}" } +
+      world.fixedNpcs.filter { it.pos.x >= World.DEEP_X && it.kind != NpcKind.SUNSTONE_LIFT && it.pos.x < World.SPIRE_X }.map { "${it.kind} ${it.pos.x} ${it.pos.y}" } +
       world.spawns.filter { it.pos.x >= World.DEEP_X }.map { "${it.type} ${it.pos.x} ${it.pos.y}" } +
       (world.torches + world.chests).filter { it.x >= World.DEEP_X }.map { "${it.x} ${it.y}" }
     return floors to things.joinToString(";").hashCode()

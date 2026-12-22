@@ -51,6 +51,7 @@ import com.example.froddom.domain.Stats
 import com.example.froddom.domain.Waystone
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.ActTab
+import com.example.froddom.domain.Act3State
 import com.example.froddom.domain.DevPreset
 import com.example.froddom.domain.ElderStep
 import kotlin.math.PI
@@ -151,6 +152,8 @@ class GameEngine(
   private val crestRandom = Random(seed * 179 + 67)
   /** Session 56: Krag's and Vespera's own Uniques, on their own stream. */
   private val uniqueRandom = Random(seed * 181 + 71)
+  /** Session 60: which of Act III's garrison are champions. */
+  private val spireRandom = Random(seed * 191 + 79)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -167,7 +170,8 @@ class GameEngine(
     private set
 
   // ---- Hero body ----
-  var pos: Vec2 = world.heroSpawn
+  /** Session 60: a saved game wakes the hero in the safe hub of the Act they left off in ([HeroState.resumeAt]). */
+  var pos: Vec2 = world.resumeSpot(initial.resumeAt)
     private set
   var facing: Float = 0f
     private set
@@ -343,6 +347,8 @@ class GameEngine(
   private val surplusStart = broodStart + Deepdelve.VESPERA_NEWTS
   /** Session 58: the Crystal-Shell Beetles Krag calls (summons: no loot, no quest credit). */
   private val beetleStart = surplusStart + RIFT_SURPLUS
+  /** Session 60: Act III's residents, the Sunstone Approach's garrison. */
+  private val spireStart = beetleStart + KragFight.POOL
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -372,7 +378,8 @@ class GameEngine(
       dormant(Enemy(broodStart + i, EnemyType.CAVE_NEWT, world.throne(Deepdelve.VESPERA_HOME))).apply { minion = true; flankSide = if (i % 2 == 0) 1f else -1f }
     } +
     List(RIFT_SURPLUS) { i -> dormant(Enemy(surplusStart + i, EnemyType.RIFT_SHADE, world.riftBox.let { Vec2(it.left + 4f, 40f) })).apply { rift = true } } +
-    List(KragFight.POOL) { i -> dormant(Enemy(beetleStart + i, EnemyType.CRYSTAL_BEETLE, world.gallery(Deepdelve.KRAG_HOME))).apply { minion = true } }
+    List(KragFight.POOL) { i -> dormant(Enemy(beetleStart + i, EnemyType.CRYSTAL_BEETLE, world.gallery(Deepdelve.KRAG_HOME))).apply { minion = true } } +
+    SunstoneApproach.CAMPS.mapIndexed { i, (t, p) -> Enemy(spireStart + i, t, world.spire(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -616,7 +623,9 @@ class GameEngine(
   private fun rollChampions(list: List<Enemy>) {
     // Session 8: the Wing Wardens are always Named Rares, under their own names (Session 13: and Gatekeeper Vesper).
     list.filter { it.type.alwaysNamed && !it.pooled }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
-    Champions.roll(list.filter { !it.pooled && !it.type.alwaysNamed && !it.type.isTotem }, championOdds, championRandom)
+    val common = list.filter { !it.pooled && !it.type.alwaysNamed && !it.type.isTotem }
+    Champions.roll(common.filter { !it.type.zone.isSpire }, championOdds, championRandom)
+    Champions.roll(common.filter { it.type.zone.isSpire }, championOdds, spireRandom) // Session 60: on a stream of their own
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -739,6 +748,7 @@ class GameEngine(
     updateHazards(dt)
     updateTraps(dt)
     updateDeep(dt)
+    updateBurn(dt)
     updateSlag(dt)
     updateBossMechanics(dt)
     pickUpCurrency(dt)
@@ -776,7 +786,7 @@ class GameEngine(
    * level): 2 or more means Level-Gap scaling is on and the HUD warns "Danger: Under-leveled".
    */
   fun dangerGap(): Int {
-    if (zone.safe || heroDead) return 0
+    if (inHaven || heroDead) return 0
     var gap = (riftRun?.plan?.monsterLevel?.takeIf { zone == Zone.SHATTERED_RIFT } ?: zone.levels.first) - hero.level
     for (e in enemies) {
       if (e.alive && e.pos.dist(pos) < DANGER_RADIUS && world.zoneAt(e.pos) == zone) gap = maxOf(gap, e.level - hero.level)
@@ -874,6 +884,7 @@ class GameEngine(
   private fun enterZone(z: Zone) {
     zone = z
     events += GameEvent.ZoneEntered(z)
+    rememberHub()
     // Session 45: a Lv 21+ hero (or the TESTING43 tester) finds the Court's forgotten mole-stair on arrival.
     if (z == Zone.INQUISITORS_COURT && (hero.level >= Act2State.DESCENT_LEVEL || DevPreset.isTester(hero.profile))) {
       openDescent("In the antechamber's corner, a forgotten mole-stair yawns open: the Deepdelve Descent Stair.")
@@ -884,6 +895,14 @@ class GameEngine(
         events += GameEvent.ActIntro(act)
       }
     }
+  }
+
+  /** Session 60: keeps the hub this hero would wake in (its Act's, [Waystone.hub]) in step with the Act they are in. */
+  private fun rememberHub() {
+    val hub = Waystone.hub(zone.actTab)
+    if (hero.resumeAt != hub) setHero(hero.copy(resumeAt = hub))
+    // Whoever stands up here has ascended, whichever way they came (the tester's waystones answer without the lift).
+    if (zone.isSpire && !hero.act3.ascended) setHero(hero.copy(act3 = hero.act3.ascend()))
   }
 
   private fun blockedByEnemies(p: Vec2): Vec2 {
@@ -912,7 +931,7 @@ class GameEngine(
     mana = (mana + manaRegenPerSecond() * dt).coerceAtMost(stats.maxMana.toFloat())
     val perSec = when {
       pos.dist(world.campfire) < CAMPFIRE_RADIUS -> stats.maxHp * 0.12f
-      zone.safe -> stats.maxHp * 0.03f
+      inHaven -> stats.maxHp * 0.03f
       sinceHurt > 5f -> 1f
       else -> 0f
     } + stats.lifeRegen // Session 35: the Amber-Root Carapace mends without pause
@@ -1247,7 +1266,7 @@ class GameEngine(
           if (CombatEngine.inArc(pos, facing, e.pos, reach, swing(SMASH_ARC), e.type.radius)) {
             damageEnemy(e, hit(1.15f, DamageTag.HEAVY), lifeOnHit = true)
             struck++
-            if (e.alive && !e.type.isBoss) e.pos = world.resolve(e.pos + (e.pos - pos).normalized() * SMASH_KNOCKBACK, e.type.radius)
+            if (e.alive && !e.type.isBoss && !e.type.immovable) e.pos = world.resolve(e.pos + (e.pos - pos).normalized() * SMASH_KNOCKBACK, e.type.radius)
           }
         }
         gainRage(smashRage(struck))
@@ -1472,7 +1491,7 @@ class GameEngine(
       if (e.state == AiState.IDLE || e.state == AiState.RETURN) e.state = AiState.CHASE
       if (e.type.isBoss) continue
       val close = e.type.radius + HERO_RADIUS + 0.15f
-      if (d.length > close) e.pos = world.travel(e.pos, (pos - e.pos).normalized(), d.length - close, e.type.radius)
+      if (d.length > close && !e.type.immovable) e.pos = world.travel(e.pos, (pos - e.pos).normalized(), d.length - close, e.type.radius)
       stun(e, ROAR_STAGGER)
     }
     shield = stats.maxHp * ROAR_SHIELD
@@ -1554,13 +1573,14 @@ class GameEngine(
     val npc = world.npcs.filter {
       it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&
         !(it.kind == NpcKind.PIP && !pipAtHome()) && !(it.kind == NpcKind.SLUICE_VALVE && hero.act2.valveTurned(it.id)) &&
+        !(it.kind == NpcKind.SUNSTONE_BEACON && hero.act3.beaconLit(it.id)) &&
         eventOf(it)?.let { e -> e.stage == EventStage.ACTIVE || e.stage == EventStage.LOOTED } != true
     }
       .minByOrNull { it.pos.dist(pos) }
     return npc?.let {
       when {
         eventOf(it)?.stage == EventStage.CLEARED -> Interaction.WithNpc(it, "Open")
-        it.kind == NpcKind.FIELD_PORTAL && zone.isDeep -> Interaction.WithNpc(it, "To the Hold") // Session 49
+        it.kind == NpcKind.FIELD_PORTAL && (zone.isDeep || zone.isSpire) -> Interaction.WithNpc(it, "To the Hold") // Session 49
         else -> Interaction.WithNpc(it)
       }
     }
@@ -1624,6 +1644,13 @@ class GameEngine(
         NpcKind.VAULTS_EXIT -> teleport(if (world.canalDrained) world.vaultsReturn else world.myceliumArrival)
         NpcKind.THRONE_GATE -> enterThrone()
         NpcKind.THRONE_EXIT -> teleport(world.throneReturn)
+        // Session 60: the lift up always asks first; the one down just goes.
+        NpcKind.SUNSTONE_LIFT -> events += if (Act3State.liftOpen(hero)) GameEvent.OpenNpc(NpcKind.SUNSTONE_LIFT) else GameEvent.Toast(Act3State.LIFT_SEALED)
+        NpcKind.RETURN_LIFT -> {
+          teleport(world.liftReturn)
+          events += GameEvent.Toast("The lift sinks through the cliff and sets you down in Deepdelve Lantern-Hold.")
+        }
+        NpcKind.SUNSTONE_BEACON -> lightBeacon(i.npc.id)
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -1923,6 +1950,66 @@ class GameEngine(
     }
   }
 
+  // ---- Session 60: Act III, the Sunstone Approach ----
+
+  /** The Sunstone Approach's garrison, and its Gate Captain (Quest X's quarry). */
+  fun garrison(): List<Enemy> = enemies.subList(spireStart, spireStart + SunstoneApproach.CAMPS.size)
+  val gateCaptain: Enemy get() = garrison().first { it.type == EnemyType.GATE_CAPTAIN }
+
+  /**
+   * Up the Sunstone Lift: only ever called once the hero has said yes to [Act3State.LIFT_PROMPT], from beside it. The Hearth Outpost's waystone answers
+   * at once, so the way back (it, or the lift down) is open from the first moment.
+   */
+  fun ascendLift(): Boolean {
+    if (heroDead || helpless || world.hold(Deepdelve.SUN_LIFT).dist(pos) > TALK_RADIUS + 0.3f) return false
+    if (!Act3State.liftOpen(hero)) {
+      events += GameEvent.Toast(Act3State.LIFT_SEALED)
+      return false
+    }
+    val first = !hero.act3.ascended
+    teleport(world.spireArrival, SoundCue.WAYSTONE)
+    if (first) {
+      setHero(hero.copy(act3 = hero.act3.ascend()))
+      events += GameEvent.Banner(Act3State.ACT_TITLE, "The Sunstone Approach: golden stone, high wind and open sky")
+    }
+    if (Waystone.SUNSTONE_APPROACH !in hero.waystones) {
+      setHero(hero.attune(Waystone.SUNSTONE_APPROACH))
+      events += GameEvent.WaystoneAttuned(Waystone.SUNSTONE_APPROACH)
+    }
+    return true
+  }
+
+  fun acceptAscent(): Boolean {
+    val next = hero.act3.acceptAscent()
+    if (next == hero.act3) return false
+    setHero(hero.copy(act3 = next))
+    events += GameEvent.Toast("${Act3State.ASCENT_NUMERAL}: ${Act3State.ASCENT_TITLE}. Light the three Sunstone Beacons and defeat the Gate Captain.")
+    return true
+  }
+
+  fun turnInAscent(): Item? {
+    if (hero.act3.ascent != QuestStage.READY_TO_TURN_IN) return null
+    return payQuest(
+      hero.copy(act3 = hero.act3.turnInAscent()), Act3State.ASCENT_GOLD, Act3State.ASCENT_SHARDS, Act3State.ASCENT_XP, Act3State.ASCENT_ITEM_LEVEL,
+    )
+  }
+
+  /** Quest X: lights Sunstone Beacon [i] once the garrison posted round it is down. */
+  fun lightBeacon(i: Int): Boolean {
+    if (i !in 0 until Act3State.BEACONS || heroDead || hero.act3.beaconLit(i)) return false
+    val at = world.spire(SunstoneApproach.BEACONS[i])
+    if (garrison().any { it.alive && it.home.dist(at) < SunstoneApproach.BEACON_GUARD }) {
+      events += GameEvent.Toast("The garrison still holds this beacon. Put them down first.")
+      return false
+    }
+    setHero(hero.copy(act3 = hero.act3.lightBeacon(i)))
+    cue(SoundCue.SHRINE)
+    effects += Fx(FxKind.HEAL, at, 0f, 2f, 0.9f)
+    if (hero.act3.beacons >= Act3State.BEACONS) events += GameEvent.Banner("The beacons are lit!", "Golden fire burns the length of the Sunstone Approach")
+    else events += GameEvent.Toast("The beacon catches, and its light runs along the cliff. ${hero.act3.beacons} of ${Act3State.BEACONS} lit.")
+    return true
+  }
+
   fun turnInThrone(): Item? {
     if (hero.act2.throne != QuestStage.READY_TO_TURN_IN) return null
     return payAct2(hero.act2.turnInThrone(), Act2State.THRONE_GOLD, Act2State.THRONE_SHARDS, Act2State.THRONE_XP, Act2State.THRONE_ITEM_LEVEL)
@@ -2146,9 +2233,12 @@ class GameEngine(
     return payAct2(hero.act2.turnInGalleries(), Act2State.GALLERIES_GOLD, Act2State.GALLERIES_SHARDS, Act2State.GALLERIES_XP, Act2State.GALLERIES_ITEM_LEVEL)
   }
 
-  private fun payAct2(state: Act2State, gold: Int, shards: Int, xp: Int, itemLevel: Int): Item {
+  private fun payAct2(state: Act2State, gold: Int, shards: Int, xp: Int, itemLevel: Int): Item = payQuest(hero.copy(act2 = state), gold, shards, xp, itemLevel)
+
+  /** [done] is the hero with the quest handed in: its gold, shards, XP and a Rare (or better) at [itemLevel] on top. */
+  private fun payQuest(done: HeroState, gold: Int, shards: Int, xp: Int, itemLevel: Int): Item {
     val reward = loot.roll(itemLevel = itemLevel.coerceAtMost(hero.itemCeiling), minRarity = Rarity.RARE, magicFind = 30)
-    var next = hero.copy(act2 = state, gold = hero.gold + gold, forgeShards = hero.forgeShards + shards)
+    var next = done.copy(gold = hero.gold + gold, forgeShards = hero.forgeShards + shards)
     next = next.addToBag(reward) ?: next.also { dropItem(reward, pos) }
     setHero(next)
     gainXp(xp)
@@ -2305,6 +2395,17 @@ class GameEngine(
   /** Session 45: a Spore-Wing Bat's swoop, a Cave-Newt's flank and (Session 51) Krag's hunt. Returns true when it moved the creature itself. */
   private fun deepChase(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
     when (e.type) {
+      EnemyType.SUN_FALCONER -> return duel(e, dt, speed, toHero, dist)
+      EnemyType.BELL_WARDEN, EnemyType.GATE_CAPTAIN -> {
+        // Session 60: whenever the hammer is wound and the hero inside its ring, the bell comes first.
+        e.slamTimer -= dt
+        if (e.slamTimer <= 0f && dist < Enemy.BELL_RADIUS - 0.5f && world.lineOfSight(e.pos, pos)) {
+          e.slamTimer = Enemy.BELL_INTERVAL * e.cooldownMultiplier
+          startWindup(e, AttackKind.BELL_SHOCKWAVE)
+          return true
+        }
+      }
+      EnemyType.HIGHREACH_CROSSBOW -> return stalk(e, dt, speed, toHero, dist, AttackKind.ARBALEST_BOLT)
       EnemyType.BROODGUARD, EnemyType.ROOT_WARDEN -> {
         // Session 52: whenever the shield is ready and the hero before it, the slam comes first.
         e.slamTimer -= dt
@@ -2356,14 +2457,67 @@ class GameEngine(
   }
 
   /**
+   * Session 60: a Sun-Crested Falconer: the second cut of a pair a beat after the first, his falcon's dive when it is ready, and a dash in for two cuts
+   * from anywhere in reach of one, then a spring back out. True when he has done something of his own; otherwise he runs in and cuts like anyone else.
+   */
+  private fun duel(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
+    if (e.secondCut > 0f) {
+      e.secondCut -= dt
+      if (e.secondCut <= 0f) {
+        e.secondCut = 0f
+        scimitar(e)
+        e.attackTimer = e.type.attackCooldown * e.cooldownMultiplier
+        e.springTimer = e.attackTimer
+      }
+      return true
+    }
+    // Both cuts made, he springs back out and circles there, one dash away, until he is ready to come in again. With no room to, he stands and cuts.
+    if (e.springTimer > 0f) {
+      e.springTimer -= dt
+      val ahead = toHero.normalized()
+      val side = Vec2(-ahead.y, ahead.x) * e.flankSide
+      val away = dist < Enemy.SPRING_REACH
+      val way = (if (away) ahead * -1f + side * 0.6f else side).normalized()
+      if (dist < Enemy.FALCON_DASH_LENGTH && world.walkableFor(e, e.pos + way * 0.3f)) {
+        e.pos += way * (speed * (if (away) 1f else 0.5f) * dt)
+        return true
+      }
+      if (dist < Enemy.FALCON_DASH_LENGTH) {
+        e.flankSide = -e.flankSide
+        e.springTimer = 0f
+      }
+    }
+    e.diveTimer -= dt
+    val sight = dist < e.type.aggroRange && world.lineOfSight(e.pos, pos)
+    if (sight && e.diveTimer <= 0f) {
+      e.diveTimer = Enemy.DIVE_INTERVAL * e.cooldownMultiplier
+      startWindup(e, AttackKind.SUN_DIVE)
+      return true
+    }
+    if (sight && e.attackTimer <= 0f && dist in 2.2f..Enemy.FALCON_DASH_LENGTH) {
+      startWindup(e, AttackKind.FALCON_DASH)
+      return true
+    }
+    return false
+  }
+
+  /** One cut of the Falconer's pair, in front of him. */
+  private fun scimitar(e: Enemy) {
+    e.sinceAction = 0f
+    e.lastAttack = AttackKind.TWIN_SLASH
+    effects += Fx(FxKind.CLEAVE, e.pos, e.facing, e.type.attackRange + 0.5f, 0.22f)
+    if (CombatEngine.inArc(e.pos, e.facing, pos, e.type.attackRange + 0.4f, 2.4f, HERO_RADIUS)) hurtHero(e.damage * Enemy.TWIN_CUT, e)
+  }
+
+  /**
    * Session 52: a Spore-Mire Stalker holds the hero at blowpipe range: it gives ground when crowded, closes when far or out of sight, and
    * sidles round in between, a dart whenever one is loaded.
    */
-  private fun stalk(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
+  private fun stalk(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float, shot: AttackKind = AttackKind.VENOM_DART): Boolean {
     val sight = world.lineOfSight(e.pos, pos)
     val reach = e.type.attackRange + HERO_RADIUS
     if (sight && dist <= reach && e.attackTimer <= 0f) {
-      startWindup(e, AttackKind.VENOM_DART)
+      startWindup(e, shot)
       return true
     }
     val ahead = toHero.normalized()
@@ -2735,7 +2889,7 @@ class GameEngine(
   }
 
   /**
-   * Opens a Town Portal beside the hero, and its other end in Oakhaven's square (Session 49: from Act II, in Deepdelve Lantern-Hold). There is only ever one: opening it here closes
+   * Opens a Town Portal beside the hero, and its other end in Oakhaven's square (Session 49: from Act II, 60: and Act III, in Deepdelve Lantern-Hold). There is only ever one: opening it here closes
    * the one before. It stays, both ways, until the next one is opened or a region is reset.
    */
   fun openTownPortal(): Boolean {
@@ -2916,6 +3070,7 @@ class GameEngine(
    * retracted pocket, timed, never a skip over live spikes. Grates that are down or trembling stay harmless to cross.
    */
   private fun updateTraps(dt: Float) {
+    updateTracks(trapFrom ?: pos, dt)
     trapSlowTimer = (trapSlowTimer - dt).coerceAtLeast(0f)
     fireTick -= dt
     val from = trapFrom ?: pos
@@ -2975,6 +3130,61 @@ class GameEngine(
       cleaverSlams[i] = beat
       cue(SoundCue.SPLINTER)
     }
+  }
+
+  /** Session 60: the track traps' own clocks: since each last struck, and which heading it was last heard on. */
+  private val trackRest = HashMap<Int, Float>()
+  private val trackHeard = HashMap<Int, Float>()
+  private var burnTimer = 0f
+  private var burnTick = 0f
+  private var burnPerSecond = 0f
+  /** Session 60: is the hero alight from a Sunstone Pendulum? */
+  val burning: Boolean get() = burnTimer > 0f
+
+  /**
+   * Session 60: a Geode-Wheel or Sunstone Pendulum that touches the hero deals its blow and throws them off its track ([TrackTrap.throwFrom]); a dash through
+   * one is caught like a walk into it ([TrackTrap.strikes] sweeps both). Creatures are spared, as by every trap.
+   */
+  private fun updateTracks(from: Vec2, dt: Float) {
+    if (heroDead) return
+    val a = if (from.dist(pos) <= TRAP_SWEEP_MAX) from else pos
+    world.tracks.forEachIndexed { i, t ->
+      if (heroDead || abs(t.center.x - pos.x) > SLEEP_RANGE) return@forEachIndexed
+      val rest = ((trackRest[i] ?: 0f) - dt).coerceAtLeast(0f)
+      trackRest[i] = rest
+      if (rest <= 0f && t.strikes(a, pos, HERO_RADIUS, time, dt)) {
+        trackRest[i] = TrackTrap.REST
+        effects += Fx(FxKind.SMASH, pos, 0f, 1f, 0.35f)
+        cue(SoundCue.SPLINTER)
+        hurtHero(t.hit, null, t.level, pierce = true)
+        if (!heroDead) {
+          knockBack(t.throwFrom(pos), t.level, t.kind.knock, slams = false)
+          if (t.kind.burnShare > 0f) {
+            burnPerSecond = t.burnPerSecond * CombatEngine.gapDamageTaken(t.level, hero.level)
+            burnTimer = TrackTrap.BURN_SECONDS
+            burnTick = TrackTrap.BURN_TICK
+          }
+          float(if (t.kind == TrackKind.GEODE_WHEEL) "Crushed!" else "Scorched!", pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
+        }
+      }
+      // It is heard as it turns at either end of its track.
+      val way = t.headingAt(time)
+      if (trackHeard.put(i, way).let { it != null && it != way } && t.posAt(time).dist(pos) < TrackTrap.EARSHOT) cue(SoundCue.TRAP_CLICK)
+    }
+  }
+
+  private fun updateBurn(dt: Float) {
+    if (heroDead) burnTimer = 0f
+    if (burnTimer <= 0f) return
+    burnTimer = (burnTimer - dt).coerceAtLeast(0f)
+    burnTick -= dt
+    if (burnTick > 0f) return
+    burnTick += TrackTrap.BURN_TICK
+    val dmg = burnPerSecond * TrackTrap.BURN_TICK
+    hp -= dmg
+    sinceHurt = 0f
+    float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0.25f, -0.4f), FloatKind.HURT)
+    if (hp <= 0f) heroFalls()
   }
 
   /**
@@ -3964,6 +4174,7 @@ class GameEngine(
     ResetArea.MYCELIUM -> hero.act2.deepGateOpen || Waystone.SUNKEN_MYCELIUM in hero.waystones
     ResetArea.VAULTS -> hero.act2.canalDrained || Waystone.PETRIFIED_VAULTS in hero.waystones
     ResetArea.THRONE -> hero.act2.throneOpen || Waystone.HOLLOW_THRONE in hero.waystones
+    ResetArea.APPROACH -> hero.act3.ascended || Waystone.SUNSTONE_APPROACH in hero.waystones
     else -> area.huntRegion?.let { regionUnlocked(it) } == true
   }
 
@@ -4006,14 +4217,14 @@ class GameEngine(
       openedChests.removeAll { world.zoneAt(world.chests[it]) == c.zone }
       world.breakables.forEach { if (it.zone == c.zone) it.broken = false }
     }
-    if (area.tab == ActTab.ACT_II) resetDeep(area, inRegion)
+    if (area.tab != ActTab.ACT_I) resetDeep(area, inRegion)
     wildEvents.filter { resetAreaOf(it.region) == area }.forEach { if (it.stage == EventStage.ACTIVE) dismissAmbush(); it.reset() }
     drops.removeAll { inRegion(it.pos) }
     hazards.removeAll { inRegion(it.pos) }
     closeHeroPortal()
     if (inRegion(pos)) pos = world.resolve(pos, HERO_RADIUS)
     effects += Fx(FxKind.BLINK, pos, facing, 1.4f, 0.5f)
-    events += GameEvent.Toast("The waystone hums: ${area.areaName} stirs anew. ${if (area.tab == ActTab.ACT_II) "Every foe returns." else "Fresh paths, and every foe returns."}")
+    events += GameEvent.Toast("The waystone hums: ${area.areaName} stirs anew. ${if (area.tab != ActTab.ACT_I) "Every foe returns." else "Fresh paths, and every foe returns."}")
     return true
   }
 
@@ -4232,7 +4443,7 @@ class GameEngine(
   /** Session 53: why the Passive Web can't be unlearned right now, or null. Only in a safe zone, so no build is swapped mid-fight. */
   fun respecBlocker(): String? = when {
     hero.passives.isEmpty() -> "No passive points spent yet."
-    !zone.safe -> "Return to a safe haven to respec."
+    !inHaven -> "Return to a safe haven to respec."
     hero.gold < hero.respecCost -> "A respec costs ${hero.respecCost} gold."
     else -> null
   }
@@ -4339,7 +4550,7 @@ class GameEngine(
     cleaverSlams.clear()
   }
 
-  private fun gainXp(amount: Int) {
+  internal fun gainXp(amount: Int) {
     val (next, levels) = hero.gainXp(amount)
     setHero(next)
     if (levels > 0) {
@@ -4510,6 +4721,7 @@ class GameEngine(
     hexFields.clear()
     zone = world.zoneAt(pos)
     events += GameEvent.ZoneEntered(zone)
+    rememberHub()
   }
 
   // =====================================================================================
@@ -4654,7 +4866,7 @@ class GameEngine(
       return
     }
     if (e.type == EnemyType.GRIMFANG) dismissMinions(EnemyType.BRIAR_RAT)
-    if (e.type.zone.isDeep) {
+    if (e.type.zone.isDeep || e.type.zone.isSpire) {
       killDeepCreature(e, xp)
       return
     }
@@ -4773,6 +4985,15 @@ class GameEngine(
         sealShattered(e)
         dropShards(3 + random.nextInt(3), e.pos + Vec2(0f, 0.6f))
         return
+      }
+      EnemyType.GATE_CAPTAIN -> {
+        // Session 60: Quest X's quarry; his spoils are a Named Rare's, below, and a boss's purse.
+        setHero(hero.copy(act3 = hero.act3.captainFell()))
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = magicFind() + 20), e.pos + Vec2(0f, 1f))
+        dropGold(450 + random.nextInt(250), e.pos + Vec2(-0.4f, 1.3f))
+        dropShards(12 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
+        events += GameEvent.Banner("The Gate Captain falls!", "The Watchtower stands silent over the Sunstone Approach")
+        cue(SoundCue.BOSS_DOWN)
       }
       EnemyType.ROOT_WARDEN -> events += GameEvent.Toast("Gorrath falls, and the last Chrysalis Seal dims. It can be shattered now.")
       EnemyType.VESPERA -> {
@@ -5074,7 +5295,10 @@ class GameEngine(
   // Creature AI
   // =====================================================================================
 
-  private fun heroTargetable(): Boolean = !heroDead && !zone.safe
+  private fun heroTargetable(): Boolean = !heroDead && !inHaven
+
+  /** Session 60: is the hero somewhere no creature will touch them: a hub, or the Hearth Outpost inside Act III's first region? */
+  val inHaven: Boolean get() = zone.safe || world.inOutpost(pos)
 
   private fun updateEnemy(e: Enemy, dt: Float) {
     e.sinceAction += dt
@@ -5228,10 +5452,16 @@ class GameEngine(
         if (!e.lungeHit && e.pos.dist(pos) < e.type.radius + HERO_RADIUS + 0.3f) {
           e.lungeHit = true
           if (e.pendingAttack == AttackKind.SERPENT_LUNGE) hurtHero(slam(e, AttackKind.SERPENT_LUNGE), e)
+          else if (e.pendingAttack == AttackKind.FALCON_DASH) {
+            // Session 60: the dash ends in the first cut; the second follows a beat later (duel).
+            e.lungeLeft = 0f
+            scimitar(e)
+          }
           else hurtHero(e.damage * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else if (e.pendingAttack == AttackKind.SPEAR_DASH) Enemy.SPEAR_DASH_HIT else 1.8f), e)
         }
         // The charge stops at the first wall rather than grinding along it.
         if (world.isSolidAt(e.pos + e.lungeDir * (e.type.radius + 0.2f))) e.lungeLeft = 0f
+        if (e.lungeLeft <= 0f && e.pendingAttack == AttackKind.FALCON_DASH) e.secondCut = Enemy.CUT_GAP
         if (e.lungeLeft <= 0f) e.pendingAttack = null
         if (e.lungeLeft <= 0f) e.state = AiState.CHASE
         // Session 49: Vespera's lunges come in a quick chain, each aimed anew.
@@ -5263,6 +5493,7 @@ class GameEngine(
     }
     // Creatures never set foot in Oakhaven Watch.
     e.pos = world.pushOutOfHub(world.resolve(e.pos, e.type.radius), e.type.radius)
+    if (world.inOutpost(e.pos)) e.pos = Vec2(World.SPIRE_X + SunstoneApproach.OUTPOST.right + e.type.radius, e.pos.y) // Session 60: nor in the Hearth Outpost
     e.post?.let { e.pos = holdPost(e, it, e.pos) } // Session 52: an island's guard never leaves it
   }
 
@@ -5382,7 +5613,9 @@ class GameEngine(
     EnemyType.CLOCKWORK_RELIC_SCARAB -> AttackKind.SLASH
     EnemyType.MOSS_STAG_BEETLE -> AttackKind.GORE
     EnemyType.CRYSTAL_SALAMANDER -> AttackKind.HALBERD_THRUST
-    EnemyType.VESPERA, EnemyType.BROODGUARD -> AttackKind.SLASH
+    EnemyType.VESPERA, EnemyType.BROODGUARD, EnemyType.BELL_WARDEN -> AttackKind.SLASH
+    EnemyType.SUN_FALCONER -> AttackKind.TWIN_SLASH
+    EnemyType.HIGHREACH_CROSSBOW -> AttackKind.ARBALEST_BOLT
     EnemyType.SPORE_STALKER -> AttackKind.VENOM_DART
     else -> AttackKind.BITE
   }
@@ -5406,6 +5639,11 @@ class GameEngine(
     if (kind == AttackKind.SERPENT_LUNGE) {
       val dir = (pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
       e.pendingTarget = world.travel(e.pos, dir, Enemy.SERPENT_LUNGE_LENGTH, e.type.radius)
+    }
+    // Session 60: so do the Falconer's dash and the Sentinel's bolt; where they are aimed now is where they go.
+    if (kind == AttackKind.FALCON_DASH || kind == AttackKind.ARBALEST_BOLT) {
+      val bolt = kind == AttackKind.ARBALEST_BOLT
+      e.pendingTarget = world.travel(e.pos, Vec2.fromAngle(e.facing), if (bolt) Enemy.BOLT_LANE else Enemy.FALCON_DASH_LENGTH, if (bolt) 0.1f else e.type.radius)
     }
     e.windupTimer = e.windupTotal()
   }
@@ -5472,6 +5710,33 @@ class GameEngine(
         if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.SHIELD_SLAM_RADIUS, Enemy.SHIELD_SLAM_ARC, HERO_RADIUS) && hurtHero(dmg * Enemy.SHIELD_SLAM_HIT, e) && !heroDead) {
           knockBack((pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }, e.level, SHIELD_KNOCK, slams = false)
         }
+      }
+      AttackKind.FALCON_DASH -> {
+        e.state = AiState.LUNGING
+        e.pendingAttack = AttackKind.FALCON_DASH
+        val lane = e.pendingTarget - e.pos
+        e.lungeDir = lane.normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
+        e.lungeLeft = lane.length
+        e.lungeHit = false
+        effects += Fx(FxKind.DASH, e.pos, e.lungeDir.angle, 1f, 0.3f)
+      }
+      AttackKind.TWIN_SLASH -> {
+        scimitar(e)
+        e.secondCut = Enemy.CUT_GAP
+      }
+      AttackKind.SUN_DIVE -> {
+        effects += Fx(FxKind.JUDGEMENT, e.pendingTarget, 0f, Enemy.SUN_DIVE_RADIUS, 0.4f)
+        if (e.pendingTarget.dist(pos) <= Enemy.SUN_DIVE_RADIUS + HERO_RADIUS) hurtHero(dmg * Enemy.SUN_DIVE_HIT, e)
+      }
+      AttackKind.BELL_SHOCKWAVE -> {
+        effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, Enemy.BELL_RADIUS, 0.55f)
+        cue(SoundCue.TRAP_CLANK)
+        if (e.pos.dist(pos) <= Enemy.BELL_RADIUS + HERO_RADIUS && world.lineOfSight(e.pos, pos)) hurtHero(slam(e, kind), e)
+      }
+      AttackKind.ARBALEST_BOLT -> {
+        val dir = Vec2.fromAngle(e.facing)
+        cue(SoundCue.SWING)
+        projectiles += Projectile(e.pos + dir * 0.6f, dir * ARBALEST_SPEED, Enemy.BOLT_LANE, 0.25f, dmg, fromHero = false, source = e, kind = ProjectileKind.ARBALEST_BOLT)
       }
       AttackKind.VENOM_DART -> {
         val dir = (pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
@@ -5641,6 +5906,7 @@ class GameEngine(
       p.range -= step.length
       if (p.range <= 0f) p.dead = true
       if (world.blocksProjectile(p.pos)) p.dead = true
+      if (!p.fromHero && world.inOutpost(p.pos)) p.dead = true // Session 60: nothing is shot into the Hearth Outpost
       if (p.fromHero) {
         for (b in world.breakables) if (!b.broken && b.pos.dist(p.pos) <= Breakable.RADIUS + p.radius + SHOT_REACH && world.lineOfSight(p.pos, b.pos)) breakOpen(b)
         for (e in enemies) {
@@ -5656,8 +5922,9 @@ class GameEngine(
             if (!p.pierce) p.dead = true
           }
         }
-      } else if (!heroDead && pos.dist(p.pos) <= HERO_RADIUS + p.radius) {
-        p.dead = true
+      } else if (!heroDead && !p.dead && pos.dist(p.pos) <= HERO_RADIUS + p.radius && p.hitIds.add(HERO_HIT)) {
+        // Session 60: an arbalest bolt goes on through the hero, having struck them once.
+        if (p.kind != ProjectileKind.ARBALEST_BOLT) p.dead = true
         val before = sinceHurt
         hurtHero(p.damage, p.source)
         // Session 52: a dart that breaks the skin (not dodged, blocked or shrugged off) leaves its venom in the hero's legs.
@@ -5746,6 +6013,10 @@ class GameEngine(
     /** A Stalker's dart, and its venom: this much of the hero's speed is left, for this long. */
     const val DART_SPEED = 9f
     const val DART_RANGE = 10f
+    // ---- Session 60 ----
+    const val ARBALEST_SPEED = 16f
+    /** The hero's mark in [Projectile.hitIds] on a bolt that has been through them. */
+    private const val HERO_HIT = -1
     const val TOXIN_SLOW = 0.65f
     const val TOXIN_SECONDS = 2f
     /** Nearer than this a Stalker gives ground. */
@@ -6152,7 +6423,7 @@ class GameEngine(
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
       Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES,
-      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS -> null
+      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
@@ -6164,6 +6435,7 @@ class GameEngine(
       Zone.SUNKEN_MYCELIUM -> ResetArea.MYCELIUM
       Zone.PETRIFIED_VAULTS -> ResetArea.VAULTS
       Zone.HOLLOW_THRONE -> ResetArea.THRONE
+      Zone.SUNSTONE_APPROACH -> ResetArea.APPROACH
       else -> huntRegionOf(z)?.let { ResetArea.of(it) }
     }
 
@@ -6180,6 +6452,7 @@ class GameEngine(
      * own ceiling ([HeroState.itemCeiling]) is applied on top by [LootGenerator].
      */
     fun lootLevel(type: EnemyType, random: Random, tier: DropTier = DropTier.NORMAL, bonus: Int = 0): Int = tier.roll(type.zone.levels.last + bonus, random)
+      .let { if (type.zone.isSpire) it.coerceAtLeast(type.zone.levels.first) else it } // Session 60: Act III's gear is iLvl 31–34, never less
 
     // ---- Session 39: drop rates ----
     /** Common creatures on the main roads (outside the side cellars and the Rifts) drop gear, orbs and Sets this much as often. */

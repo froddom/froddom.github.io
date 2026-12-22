@@ -80,6 +80,14 @@ private fun snapshot(vm: GameViewModel): String {
           "\"resettable\":[${com.example.froddom.domain.ResetArea.entries.filter { g.areaUnlocked(it) }.joinToString(",") { quote(it.name) }}]," +
           "\"vesperaSlain\":${a.vesperaSlain},\"portalHub\":${if (g.world.returnPortalTo == null) "null" else quote(g.portalHub)},\"itemCeiling\":${g.hero.itemCeiling},\"passives\":${g.hero.passives.size}}"
       },
+      // Session 60: Act III's quest, the hub a save wakes in, whether the hero stands safe, and the track traps near by.
+      "\"act3\":" + g.hero.act3.let { a ->
+        "{\"liftOpen\":${com.example.froddom.domain.Act3State.liftOpen(g.hero)},\"ascended\":${a.ascended},\"ascent\":${quote(a.ascent.name)},\"beacons\":[${(0 until com.example.froddom.domain.Act3State.BEACONS).joinToString(",") { a.beaconLit(it).toString() }}]," +
+          "\"captainSlain\":${a.captainSlain},\"resumeAt\":${quote(g.hero.resumeAt.name)},\"haven\":${g.inHaven},\"garrison\":${g.garrison().count { it.alive }}}"
+      },
+      "\"tracks\":[" + g.world.tracks.filter { it.center.dist(g.pos) < 24f }.joinToString(",") { t ->
+        t.posAt(g.time).let { p -> "{\"kind\":${quote(t.kind.name)},\"x\":${p.x},\"y\":${p.y},\"screen\":${scr(p.x, p.y)},\"from\":[${t.from.x},${t.from.y}],\"to\":[${t.to.x},${t.to.y}]}" }
+      } + "]",
       // Session 53: the Passive Web: points, Capstone ranks, Keystones held and the rivals they lock.
       "\"web\":" + g.hero.let { h ->
         "{\"spent\":${h.pointsSpent},\"unspent\":${h.unspentPoints},\"gold\":${h.gold},\"nodes\":[${h.passives.joinToString(",") { quote(it) }}]," +

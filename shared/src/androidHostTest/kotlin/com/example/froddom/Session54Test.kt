@@ -393,6 +393,8 @@ class Session54Test {
     val v = Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt()
     assertTrue(v >= 54)
     assertTrue("froddom-v\$v-release.apk" in File(root, "app/build.gradle.kts").readText())
-    assertTrue(File(root, "CLAUDE.md").readText().let { "## Session 54" in it && it.length < 35_000 })
+    assertTrue(File(root, "CLAUDE.md").readText().length < 35_000)
+    // Its notes moved to the changelog in Session 60.
+    assertTrue("## Session 54" in File(root, "CHANGELOG.md").readText())
   }
 }

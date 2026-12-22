@@ -1,5 +1,7 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.ActPacing
+
 /**
  * Session 45: Act II, the Glow-Root Depths (Part 1): three hand-made cavern areas side by side east of the Trap Proving Ground,
  * each its own box (walls of rock between them; tunnels warp between them like the other regions' doors). Local tiles.
@@ -76,6 +78,19 @@ object Deepdelve {
   )
   /** Session 49: the Return Portal of a Town Portal cast anywhere in Act II, by the waystone. */
   val HOLD_PORTAL = Vec2(18.4f, 10.4f)
+  /** Session 60: the Sunstone Lift, where the north shelf meets the hall, up to Act III ([SunstoneApproach]). Clear of the mine workings in the wall. */
+  val SUN_LIFT = Vec2(22.7f, 6.3f)
+
+  // ---- Session 60: the Rolling Geode-Wheels, each across the way in to something ----
+  /** Gallery-local: the mouths of the north and south galleries (a Blight-Geode in each). */
+  val GALLERY_WHEELS: List<Pair<Vec2, Vec2>> = listOf(Vec2(25f, 10.9f) to Vec2(31f, 10.9f), Vec2(25f, 35.4f) to Vec2(31f, 35.4f))
+  /** Vaults-local: the nave before the passages to the north and south vaults. */
+  val VAULT_WHEELS: List<Pair<Vec2, Vec2>> = listOf(Vec2(22.4f, 17.2f) to Vec2(29.6f, 17.2f), Vec2(20.4f, 33f) to Vec2(31.8f, 33f))
+  fun tracks(galleryX: Float, vaultsX: Float): List<TrackTrap> {
+    fun wheels(at: List<Pair<Vec2, Vec2>>, x0: Float, level: Int) =
+      at.mapIndexed { i, (a, b) -> TrackTrap(TrackKind.GEODE_WHEEL, a + Vec2(x0, 0f), b + Vec2(x0, 0f), level, i * 1.1f) }
+    return wheels(GALLERY_WHEELS, galleryX, ActPacing.ACT_V_GALLERIES.first) + wheels(VAULT_WHEELS, vaultsX, ActPacing.ACT_V_VAULTS.first)
+  }
 
   // ---- The Fungal Wilds (wilds-local) ----
   val WILDS_ROOMS: List<IntArray> = listOf(

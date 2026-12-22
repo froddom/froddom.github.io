@@ -5,11 +5,11 @@ package com.example.froddom.domain
  * (`Zone.actTab`). [DEV] is the hidden tester's own tab ([DevPreset]) and shows in the Waystone menu only.
  */
 enum class ActTab(val label: String) {
-  ACT_I("Act I"), ACT_II(Act2State.ACT_NUMERAL), DEV("Dev");
+  ACT_I("Act I"), ACT_II(Act2State.ACT_NUMERAL), ACT_III(Act3State.ACT_NUMERAL), DEV("Dev");
 
   companion object {
     /** The Quests view's tabs. */
-    val QUESTS: List<ActTab> = listOf(ACT_I, ACT_II)
+    val QUESTS: List<ActTab> = listOf(ACT_I, ACT_II, ACT_III)
     /** The Waystone menu's tabs for [hero]. */
     fun waystones(hero: HeroState): List<ActTab> = if (hero.provingGround) entries else QUESTS
   }
