@@ -228,7 +228,7 @@ object Deepdelve {
   /** The antechamber floor: 10 rows deep by 10 across of 2 × 2 plates, wall to wall but for the [ISLANDS]. */
   val CHECKER = Area(13f, 12f, 33f, 32f)
   /**
-   * Session 52: four raised stone islands in the spikes, each where four plates would lie: west (off the door), north and south (off the
+   * Session 52: four stone islands (flat floor) in the spikes, each where four plates would lie: west (off the door), north and south (off the
    * alcoves) and east (off the strip). A dash reaches from one to the next.
    */
   val ISLANDS: List<Area> = listOf(Area(15f, 20f, 19f, 24f), Area(21f, 14f, 25f, 18f), Area(21f, 26f, 25f, 30f), Area(27f, 20f, 31f, 24f))

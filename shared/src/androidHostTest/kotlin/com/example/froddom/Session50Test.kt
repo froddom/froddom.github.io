@@ -250,7 +250,7 @@ class Session50Test {
           assertTrue("$p stands against rock", w.isSolidAt(Vec2(x, p.pos.y - 0.5f)))
         }
         assertTrue("$p over a fixture", w.fixedNpcs.none { it.pos.dist(p.pos) < p.kind.width / 2f + 1.5f })
-        if (z == Zone.SUNKEN_MYCELIUM) assertTrue("$p stands in rock, not in the canal", w.isMyceliumRock(p.pos.x.toInt(), p.pos.y.toInt() - 1))
+        if (z == Zone.SUNKEN_MYCELIUM) assertTrue("$p stands in rock, not in the canal", w.cavernRockRow(p.pos.x.toInt(), p.pos.y.toInt() - 1) > 0)
         assertTrue("$p over a brazier", w.torches.none { w.brazierFeet(it).dist(p.pos) < p.kind.width / 2f })
       }
       for (a in here) for (b in here) if (a !== b && kotlin.math.abs(a.pos.y - b.pos.y) < 2.5f) assertTrue("$a overlaps $b", a.right <= b.left || b.right <= a.left)

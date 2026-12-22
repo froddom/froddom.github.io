@@ -72,6 +72,7 @@ import com.example.froddom.engine.LanternFlare
 import com.example.froddom.engine.World
 import com.example.froddom.engine.WallProp
 import com.example.froddom.engine.WallPropKind
+import com.example.froddom.engine.CavernRock
 import com.example.froddom.engine.Zone
 import com.example.froddom.engine.treeHeight
 import com.example.froddom.ui.theme.MedievalFont
@@ -81,6 +82,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -284,6 +286,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   for (p in g.world.slagPools) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
   // Session 45: warm lantern pools and mushroom glow on the cavern floor.
   if (g.zone.isDeep) drawCaveLight(g, cam, above = false)
+  if (g.zone.isDeep && g.zone != Zone.DEEPDELVE_HOLD) drawCavernWallLight(g, cam, above = false)
   // Session 39: the timed floor traps.
   if (g.zone == Zone.HOLLOW_THRONE) drawThroneIslands(g, cam)
   drawTraps(g, cam)
@@ -673,7 +676,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       if (!cam.visible(t)) continue
       drawBrazierHalo(cam.s(g.world.brazierFeet(t)), u, g.time, t.x, 2.6f)
     }
-    if (g.zone == Zone.DEEPDELVE_HOLD) drawHoldWallLight(g, cam)
+    if (g.zone == Zone.DEEPDELVE_HOLD) drawHoldWallLight(g, cam) else if (g.zone.isDeep) drawCavernWallLight(g, cam, above = true)
   }
 
   // Floating damage numbers & labels
@@ -1077,7 +1080,7 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
     ObstacleKind.STORE_CRATE -> drawProp(SpriteId.CRATE, c, u, r * 1.5f, mirror = o.variant % 2 == 1)
     ObstacleKind.STORE_BARREL -> drawProp(SpriteId.BARREL, c, u, r * 1.5f, mirror = o.variant % 2 == 1)
     ObstacleKind.PETRIFIED_ARCH -> {
-      drawGlowOval(c + Offset(0f, -u * 0.95f), u * 0.8f, u * 1.1f, Color(0xFF120D16), 0.95f) // the dark behind it
+      drawArchMouth(c, u)
       drawProp(SpriteId.PETRIFIED_ARCH, c, u, r * 1.3f, mirror = o.variant % 2 == 1)
     }
   }
@@ -1150,7 +1153,9 @@ fun DrawScope.drawNpc(
     NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> drawExitStairs(c, u, time, mirror)
     // Session 45: Act II's stairs, tunnels, Pip's stand-in, the Watchpost beacon and the deep gate.
     NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT -> {
-      drawExitStairs(c, u, time, mirror)
+      // Session 59: the caverns' stairs stand so near the west edge that their stones overhung it.
+      val inset = if (kind == NpcKind.DESCENT_STAIR || kind == NpcKind.HOLD_STAIR) 0f else u * 0.22f
+      drawExitStairs(c + Offset(inset, 0f), u, time, mirror)
       if (kind == NpcKind.DESCENT_STAIR && active) drawGlow(c, u * 1.2f, Color(0xFFFFB347), 0.35f)
     }
     NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL -> drawCryptEntrance(c, u, time, active)
@@ -1964,8 +1969,8 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
   }
   if (zone.isDeep) {
     if (world.isCryptFloor(ix, iy) && !world.isSolidTile(ix, iy)) drawCaveFloor(world, zone, ix, iy, h, tl, sz, u, pal)
-    else if (zone == Zone.SUNKEN_MYCELIUM && !world.isMyceliumRock(ix, iy)) drawCanal(world, ix, iy, h, tl, sz, u)
-    else drawCaveWall(world, ix, iy, h, tl, sz, u, pal)
+    else if (zone == Zone.SUNKEN_MYCELIUM && world.cavernRockRow(ix, iy) == 0) drawCanal(world, ix, iy, h, tl, sz, u)
+    else drawCaveWall(world, zone, ix, iy, h, tl, sz, u, pal)
     return
   }
   if (pal === HighroadPalette && !(gate != null && world.isSealed(gate))) {
@@ -2992,30 +2997,20 @@ private fun DrawScope.shadeWallFoot(world: World, ix: Int, iy: Int, tl: Offset, 
 }
 private val WallShade = Color(0x24100A06)
 
-/** Session 49: everything in the caverns that isn't floor: a face of stacked rounded boulders under a mossy lip, or deep earth. */
-private fun DrawScope.drawCaveWall(world: World, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float, pal: DungeonPalette) {
-  // Session 57: the Hold's whole north wall is masonry, up behind its mine workings.
-  val rock = world.holdRockRow(ix, iy)
+/** Everything in the caverns that isn't floor: the tall stone north walls (Session 57 in the Hold, Session 59 everywhere), or deep earth. */
+private fun DrawScope.drawCaveWall(world: World, zone: Zone, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float, pal: DungeonPalette) {
+  val rock = world.cavernRockRow(ix, iy)
   if (rock > 0) {
-    drawHoldMasonry(ix, iy, tl, sz, u, foot = rock == 1)
-    if (world.holdRockRow(ix, iy - 1) == 0) drawWallCap(h, tl, u, pal)
+    drawCavernMasonry(zone, ix, iy, h, tl, sz, u, foot = rock == 1)
+    if (world.cavernRockRow(ix, iy - 1) == 0) drawWallCap(h, tl, u, pal)
+    // Where the wall ends beside deep earth or black water, it rounds away into shade.
+    fun ends(x: Int) = world.cavernRockRow(x, iy) == 0 && !world.isCryptFloor(x, iy)
+    if (ends(ix - 1)) for (k in 1..4) drawRect(WallEnd, tl, Size(u * 0.2f * k, u + 1f))
+    if (ends(ix + 1)) for (k in 1..4) drawRect(WallEnd, tl + Offset(u * (1f - 0.2f * k), 0f), Size(u * 0.2f * k + 1f, u + 1f))
     return
   }
-  if (world.isSolidTile(ix, iy + 1)) {
-    drawRect(CaveEarth, tl, sz)
-    if ((h ushr 7) % 4 == 0) drawGlowOval(tl + Offset(u * 0.5f, u * 0.5f), u * 0.55f, u * 0.4f, Color(0xFF2E251D), 0.8f)
-    return
-  }
-  drawRect(pal.faceDark, tl, sz)
-  val corner = CornerRadius(u * 0.16f, u * 0.16f)
-  for (row in 0 until 2) {
-    val split = 0.38f + ((h ushr (4 + 5 * row)) % 25) / 100f
-    val y = tl.y + u * (0.16f + 0.42f * row)
-    drawRoundRect(lerp(pal.face, pal.faceDark, 0.25f * row), Offset(tl.x + u * 0.02f, y), Size(u * (split - 0.04f), u * 0.39f), corner)
-    drawRoundRect(lerp(pal.face, pal.faceDark, 0.12f + 0.25f * row), Offset(tl.x + u * split, y), Size(u * (0.98f - split), u * 0.39f), corner)
-    drawRoundRect(Color(0x14FFF0D0), Offset(tl.x + u * 0.06f, y + u * 0.03f), Size(u * (split - 0.12f), u * 0.13f), corner)
-  }
-  drawWallCap(h, tl, u, pal)
+  drawRect(CaveEarth, tl, sz)
+  if ((h ushr 7) % 4 == 0) drawGlowOval(tl + Offset(u * 0.5f, u * 0.5f), u * 0.55f, u * 0.4f, Color(0xFF2E251D), 0.8f)
 }
 
 /** The mossy lip along the top of a cavern wall. */
@@ -3024,12 +3019,34 @@ private fun DrawScope.drawWallCap(h: Int, tl: Offset, u: Float, pal: DungeonPale
   for (k in 0 until 3) drawOval(pal.cap, tl + Offset(u * (0.32f * k + (h ushr (3 * k + 5)) % 8 / 100f), u * 0.05f), Size(u * 0.34f, u * (0.14f + (h ushr (k + 9)) % 8 / 100f)))
 }
 
+/** The stone of one cavern's walls: the mortar, and its darkest and palest blocks. */
+private class Masonry(val mortar: Color, val dark: Color, val pale: Color)
+private val HoldMasonry = Masonry(Color(0xFF3B3226), Color(0xFF85775F), Color(0xFFA19276))
+private val WildsMasonry = Masonry(Color(0xFF363322), Color(0xFF7B7759), Color(0xFF98936F))
+private val GalleryMasonry = Masonry(Color(0xFF393142), Color(0xFF7A6F88), Color(0xFF988CA8))
+private val AqueductMasonry = Masonry(Color(0xFF31352A), Color(0xFF71765E), Color(0xFF8D9277))
+private val VaultMasonry = Masonry(Color(0xFF3C2E20), Color(0xFF86704F), Color(0xFFA58C64))
+private val ThroneMasonry = Masonry(Color(0xFF33293C), Color(0xFF736382), Color(0xFF9282A0))
+private val MasonryLit = Color(0x30FFF0D0)
+
+private fun masonryOf(zone: Zone): Masonry = when (zone) {
+  Zone.FUNGAL_WILDS -> WildsMasonry
+  Zone.CRYSTAL_GALLERIES -> GalleryMasonry
+  Zone.SUNKEN_MYCELIUM -> AqueductMasonry
+  Zone.PETRIFIED_VAULTS -> VaultMasonry
+  Zone.HOLLOW_THRONE -> ThroneMasonry
+  else -> HoldMasonry
+}
+
 /**
- * Session 57: one tile of the Lantern-Hold's stone wall: three courses of dressed blocks, each a tile long and laid half over the ones below, so
+ * Session 57: one tile of a cavern's stone wall: three courses of dressed blocks, each a tile long and laid half over the ones below, so
  * they run on unbroken from tile to tile. Paler than the floor's flags; the [foot] of the wall has a deep line where it meets them.
+ * Session 59: each cavern in its own stone, with moss or a glint of crystal in a joint here and there.
  */
-private fun DrawScope.drawHoldMasonry(ix: Int, iy: Int, tl: Offset, sz: Size, u: Float, foot: Boolean) {
-  drawRect(MasonryMortar, tl, sz)
+private fun DrawScope.drawCavernMasonry(zone: Zone, ix: Int, iy: Int, h: Int, at: Offset, sz: Size, u: Float, foot: Boolean) {
+  val tl = Offset(round(at.x), round(at.y)) // on whole pixels: no hairline between two tiles
+  val stone = masonryOf(zone)
+  drawRect(stone.mortar, tl, sz)
   for (row in 0 until 3) {
     val course = iy * 3 + row
     val y = tl.y + u * (row / 3f + 0.02f)
@@ -3040,17 +3057,20 @@ private fun DrawScope.drawHoldMasonry(ix: Int, iy: Int, tl: Offset, sz: Size, u:
       val right = tl.x + if (k == 0) u * (joint - 0.02f) else u + 1f
       val tone = (((ix - 1 + k) * 73 + course * 151) xor (course * 37)).mod(9) / 8f
       val size = Size(right - left, u * 0.295f)
-      drawRect(lerp(MasonryDark, MasonryPale, tone), Offset(left, y), size)
+      drawRect(lerp(stone.dark, stone.pale, tone), Offset(left, y), size)
       drawRect(MasonryLit, Offset(left, y), Size(size.width, u * 0.05f))
       drawRect(WallShade, Offset(left, y + u * 0.235f), Size(size.width, u * 0.06f))
     }
   }
+  if (zone != Zone.DEEPDELVE_HOLD && (h ushr 10) % 6 == 0) {
+    val seam = tl + Offset(u * 0.5f, u * (0.4f + (h ushr 15) % 20 / 100f))
+    if (zone == Zone.CRYSTAL_GALLERIES || zone == Zone.HOLLOW_THRONE) drawGlow(seam, u * 0.4f, CrystalGlow, 0.3f)
+    else drawGlowOval(seam, u * 0.46f, u * 0.3f, if (zone == Zone.PETRIFIED_VAULTS) Resin else CaveMoss, 0.6f)
+  }
   if (foot) for (k in 1..3) drawRect(WallFootLine, tl + Offset(0f, u * (1f - 0.07f * k)), Size(u + 1f, u * 0.07f * k + 1f))
 }
-private val MasonryMortar = Color(0xFF3B3226)
-private val MasonryDark = Color(0xFF85775F)
-private val MasonryPale = Color(0xFFA19276)
-private val MasonryLit = Color(0x30FFF0D0)
+private val WallEnd = Color(0x40080604)
+private val Resin = Color(0xFFA8742C)
 
 /** Lantern light on the Hold's stonework, laid over the gloom so the wall is seen from across the hall. */
 private fun DrawScope.drawHoldWallLight(g: GameEngine, cam: Camera) {
@@ -3059,6 +3079,37 @@ private fun DrawScope.drawHoldWallLight(g: GameEngine, cam: Camera) {
     drawGlow(cam.s(w.pos) + Offset(0f, -u * 1.1f), u * 2.8f, LanternAmber, 0.2f + 0.02f * sin(g.time * 5f + w.pos.x))
   }
 }
+
+/**
+ * Session 59: the soft light along the other caverns' walls, most of it on the bare stones, the rest ([above]) added over the bodies and the gloom: spore-glow in the Wilds and the aqueduct, a cool prism shimmer in the
+ * Galleries, amber torchlight in the Root-Vaults, violet and crown-gold in the Throne. Clipped to the stones, so no floor (nor any telegraph on it)
+ * is ever brighter for it. It sinks to a glimmer in Quest V's smothering gloom.
+ */
+private fun DrawScope.drawCavernWallLight(g: GameEngine, cam: Camera, above: Boolean) {
+  val u = cam.unit
+  val k = (if (g.escort != null) 0.35f else 1f) * (if (above) 0.5f else 0.9f)
+  val blend = if (above) BlendMode.Plus else BlendMode.SrcOver
+  for (l in g.world.wallLights) if (l.zone == g.zone && cam.visible(l.pos, CavernRock.RADIUS)) {
+    val c = cam.s(l.pos)
+    val sway = sin(g.time * 1.1f + l.index * 1.9f)
+    for (a in l.clips) {
+      // Whole pixels, so neighbouring boxes neither overlap nor part.
+      clipRect(round(cam.sx(a.left)), round(cam.sy(a.top)), round(cam.sx(a.right)), round(cam.sy(a.bottom))) {
+        fun shine(color: Color, alpha: Float, reach: Float = 1f) = (u * CavernRock.RADIUS * reach).let { r -> drawGlowOval(c, r, r, color, alpha * k, blend) }
+        when (g.zone) {
+          Zone.CRYSTAL_GALLERIES -> { shine(PrismBlue, 0.2f + 0.09f * sway); shine(CrystalGlow, 0.2f - 0.09f * sway) }
+          Zone.HOLLOW_THRONE -> { shine(VoidPulse, 0.24f - 0.04f * sway); shine(CrownGold, 0.2f + 0.04f * sway, reach = 0.62f) }
+          Zone.PETRIFIED_VAULTS -> shine(LanternAmber, 0.26f + 0.02f * sin(g.time * 5f + l.index * 1.9f))
+          else -> { shine(SporeGold, 0.22f + 0.03f * sway); shine(MushroomGlow, 0.08f - 0.03f * sway) }
+        }
+      }
+    }
+  }
+}
+private val PrismBlue = Color(0xFF7FC8FF)
+private val CrownGold = Color(0xFFFFCF6A)
+private val SporeGold = Color(0xFFE8D27A)
+
 private val CaveEarth = Color(0xFF1E1813)
 private val WallFootLine = Color(0x3A080402)
 
@@ -3217,22 +3268,23 @@ private fun DrawScope.drawGeodeWard(g: GameEngine, cam: Camera) {
   drawWardGlow(kc, u * 2.8f, g.time, CrystalGlow)
 }
 
-/** Session 52: the spike hall's four islands: each a raised block of the cavern's own stone, its south face in shade above the plates. */
+/** Session 52: the spike hall's four islands, laid flat among the plates (Session 59; they were drawn as raised blocks): worn flags in a thin bevelled border. */
 private fun DrawScope.drawThroneIslands(g: GameEngine, cam: Camera) {
   val u = cam.unit
-  val rise = u * ISLAND_RISE
-  val corner = CornerRadius(u * 0.3f, u * 0.3f)
+  val corner = CornerRadius(u * 0.12f, u * 0.12f)
+  val edge = u * 0.05f
   for (i in g.world.throneIslands) {
     val mid = Vec2((i.left + i.right) / 2f, (i.top + i.bottom) / 2f)
     if (!cam.visible(mid, 4f)) continue
     val tl = Offset(cam.sx(i.left), cam.sy(i.top))
     val sz = Size(cam.sx(i.right) - tl.x, cam.sy(i.bottom) - tl.y)
-    // Its shadow over the plates, its shaded side, then the top it stands on, laid with worn flags.
-    drawGlowOval(cam.s(mid) + Offset(u * 0.1f, u * 0.35f), sz.width * 0.68f, sz.height * 0.64f, Color.Black, 0.6f)
-    drawRoundRect(GalleryPalette.faceDark, tl, sz, corner)
-    val top = Size(sz.width, sz.height - rise)
-    drawRoundRect(GalleryPalette.face, tl, Size(sz.width, sz.height - rise * 0.55f), corner)
-    drawRoundRect(IslandMortar, tl, top, corner)
+    // The border: a dark joint against the plates, then a hair of light along the top and left and of shade along the bottom and right.
+    drawRect(IslandMortar, tl, sz)
+    drawRect(BevelLight, tl + Offset(edge, edge), Size(sz.width - edge * 2f, edge))
+    drawRect(BevelLight, tl + Offset(edge, edge * 2f), Size(edge, sz.height - edge * 3f))
+    drawRect(BevelShade, tl + Offset(edge * 2f, sz.height - edge * 2f), Size(sz.width - edge * 3f, edge))
+    drawRect(BevelShade, tl + Offset(sz.width - edge * 2f, edge * 2f), Size(edge, sz.height - edge * 4f))
+    val top = sz
     val cols = 3
     val rows = 3
     for (row in 0 until rows) for (col in 0 until cols) {
@@ -3244,19 +3296,20 @@ private fun DrawScope.drawThroneIslands(g: GameEngine, cam: Camera) {
       val tone = 0.35f + 0.13f * ((row * 5 + col * 3 + i.left.toInt()) % 5)
       val at = Offset(x + u * 0.03f, tl.y + u * 0.12f + hgt * row + u * 0.03f)
       val flag = Size(wide - u * 0.06f, hgt - u * 0.06f)
-      drawRoundRect(lerp(IslandDark, IslandLight, tone), at, flag, CornerRadius(u * 0.14f, u * 0.14f))
+      drawRoundRect(lerp(IslandDark, IslandLight, tone), at, flag, corner)
       drawRoundRect(Color(0x1AFFF4E0), at + Offset(flag.width * 0.06f, flag.height * 0.06f), Size(flag.width * 0.86f, flag.height * 0.42f), CornerRadius(u * 0.12f, u * 0.12f))
     }
-    // Moss in the joints and creeping over the rim, as on the floor about it.
+    // Moss in the joints, as on the floor about it.
     for (k in 0 until 7) {
       val h = (i.left.toInt() * 31 + i.top.toInt() * 17 + k * 57) % 100
-      val at = tl + Offset(top.width * (0.08f + 0.84f * h / 100f), top.height * (0.1f + 0.86f * ((h * 7 + k * 13) % 100) / 100f))
+      val at = tl + Offset(top.width * (0.08f + 0.84f * h / 100f), top.height * (0.1f + 0.8f * ((h * 7 + k * 13) % 100) / 100f))
       drawGlowOval(at, u * (0.3f + 0.03f * k), u * (0.18f + 0.02f * k), CaveMoss, 0.4f)
     }
-    drawGlow(cam.s(mid) + Offset(0f, -rise), u * 2f, CrystalGlow, 0.12f)
+    drawGlow(cam.s(mid), u * 1.9f, CrystalGlow, 0.12f)
   }
 }
-private const val ISLAND_RISE = 0.42f
+private val BevelLight = Color(0x40FFF0E0)
+private val BevelShade = Color(0x59080408)
 private val IslandMortar = Color(0xFF4A404E)
 private val IslandDark = Color(0xFF6E6374)
 private val IslandLight = Color(0xFF94889A)

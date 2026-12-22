@@ -1478,3 +1478,18 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   Its guards stand a level up (`THRONE_GUARD_BONUS`; `inCellar` ignores the deep zones). A severed Tendril's guards stay down until Vespera has fallen.
 - The zone's iLvl ceiling is 29, but `HeroState.itemCeiling` caps a hero at 29 until Vespera falls (Session 53; was 25). The hook adds `act2.vaults`, `seals`, `throneOpen`, `surge`,
   `vesperaSprite` / `State` / `Facing`, `slowed`. Version 0.52.
+
+## Session 53: the iLvl 29 cap, the outer Mastery Ring, rival Keystones, respecs (`Session53Test`)
+- **iLvl**: `LootGenerator.MAX_ITEM_LEVEL` (the ceiling before Vespera) is 29 (was 25); 30 still waits for her fall, Rift Tiers 1–4 stay at 22, and Tiers 5+
+  (only open that early to pre-Session 49 records) stop at 29. Blighted Hunts and the quest rewards keep their own fixed levels (Quests VI–IX: 25, 27, 29, 30 since Session 54).
+- **Passive Web** = `PassiveTree.innerNodes` (the old 36, untouched) + `outerNodes` (12, coordinates beyond 0..1, `RING_X` / `RING_Y`). Six **Capstones**
+  (`maxRank` 3, `bonus` is per rank) hang off the inner rim: Warbrand `mc1`, Heartwood `mc2`, Falcon's Eye `pc1`, Windrunner `pc2`, Hearthlight `lc1`, Glow-Root
+  `lc2`. Behind them three **rival Keystone** pairs (`Keystone.rival`, `PassiveTree.lockedBy`): `mk1` Ironclad Bastion / `mk2` Bloodthirsty Vanguard,
+  `pk1` Deadeye Hawk / `pk2` Shadow-Step Skirmisher, `lk1` Lantern Conduit / `lk2` Overcharged Arcanist. Rules in `GameEngine.keystoneDamage` / `keystoneCast` / `hurtHero`.
+- **State**: `HeroState.passives` holds every owned node, `passiveRanks` only ranks above 1 (saved `ranks=pc1:3,…`, written when not empty). Count points with
+  `pointsSpent`, never `passives.size`. Decoding drops unknown ranks and the second of two rivals.
+- **Respec** (new: there was none): `HeroState.respec`, the whole web for `RESPEC_GOLD_PER_POINT` 10 gold a point, in safe zones only (`GameEngine.respecBlocker`).
+- **`ui/PassiveWeb.kt`** (moved out of `HeroDrawer`): `WebCamera` / `WebLayout` (pure, tested): zoom 1 fits the whole ring, up to 3.5×; drag, pinch, wheel, `-` / `+` / `Fit`.
+  Taller-than-wide windows stack the pane under the web (phones held upright still get the web page's "turn your device" note).
+- **TESTING43**: Falcon's Eye 3/3 + Deadeye Hawk, Warbrand 2/3 + Bloodthirsty Vanguard, Heartwood 1/3, Swift Scavenger; one saved with the v0.52 passives is moved to it by
+  `promote`. The hook adds `web` (`spent`, `unspent`, `nodes`, `ranks`, `keystones`, `locked`). Version 0.53.

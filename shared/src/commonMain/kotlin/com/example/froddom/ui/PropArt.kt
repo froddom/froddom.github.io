@@ -1,6 +1,8 @@
 package com.example.froddom.ui
 
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -209,6 +211,14 @@ internal fun DrawScope.drawCryptEntrance(c: Offset, u: Float, time: Float, open:
   drawSealedGate(c + Offset(-u * 0.12f, -u * 0.36f), u)
 }
 
+/** Session 59: the dark inside a petrified root-archway, edge to edge behind its stones, so neither the wall nor the floor shows through its mouth. */
+internal fun DrawScope.drawArchMouth(c: Offset, u: Float) {
+  drawRoundRect(ArchDark, c + Offset(-u * 0.7f, -u * 2.25f), Size(u * 1.4f, u * 1.7f), CornerRadius(u * 0.68f, u * 0.68f))
+  drawRect(ArchDark, c + Offset(-u * 0.7f, -u * 1.4f), Size(u * 1.4f, u * 1.12f))
+  drawGlowOval(c + Offset(0f, -u * 0.28f), u * 0.75f, u * 0.3f, ArchDark, 0.9f)
+}
+private val ArchDark = Color(0xFF16101A)
+
 /**
  * Session 52: a petrified root-archway as a way through: violet-green light in its mouth while it is [open], else the chained portcullis
  * across it under a crust of amber light.
@@ -216,7 +226,7 @@ internal fun DrawScope.drawCryptEntrance(c: Offset, u: Float, time: Float, open:
 internal fun DrawScope.drawPetrifiedGate(c: Offset, u: Float, time: Float, open: Boolean) {
   shadow(c, u * 1.5f, u * 0.5f)
   val mouth = c + Offset(0f, -u * 1.05f)
-  if (open) drawGlowOval(mouth, u * 0.85f, u * 1.15f, Color(0xFF1C1424), 0.95f)
+  drawArchMouth(c, u)
   drawSprite(SpriteId.PETRIFIED_ARCH, Still, c, u)
   if (open) {
     drawGlow(mouth, u * 0.95f, Color(0xFF7DF0C8), 0.26f + 0.08f * sin(time * 2.5f))

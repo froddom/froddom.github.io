@@ -878,25 +878,17 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Where the brazier of torch spot [t] has its feet: on the floor, hard against the wall. */
   fun brazierFeet(t: Vec2): Vec2 = t + Vec2(0f, 0.5f)
 
-  /**
-   * Session 50: the rock the Sunken Mycelium's chambers are cut from: a band behind each one's north side, up out of the black water, for the
-   * mine workings to stand in (drawing only; it was never walkable). Its catwalks and bridge keep open water on both sides.
-   */
-  fun isMyceliumRock(ix: Int, iy: Int): Boolean {
-    val lx = ix - MYCELIUM_X.toInt()
-    return !isCryptFloor(ix, iy) && Deepdelve.MYCELIUM_CHAMBERS.any { r -> lx >= r[0] - 1 && lx <= r[2] && iy >= r[1] - 3 && iy < r[1] }
-  }
+  /** Session 59: the caverns' north walls, tile by tile (drawing only; see [CavernRock]). */
+  private val cavernRock: CavernRock by lazy { CavernRock(this) }
 
   /**
-   * Session 57: the Lantern-Hold's north wall is stone up to the top of the map (at most [HOLD_ROCK_ROWS] tiles; drawing only), so its mine
-   * workings, taller than a tile, are set in masonry and not in the dark above it. The row (1 at the floor) of tile ([ix], [iy]), or 0 if it isn't part of that wall. The rock
-   * runs a tile past each end of a stretch, round the corners of the step down.
+   * The row (1 at the floor) of tile ([ix], [iy]) in the stone north wall of an Act II cavern, or 0 if it isn't part of one. Session 57 built the
+   * Lantern-Hold's; since Session 59 every cavern has one, up to the top of the map or to the floor above.
    */
-  fun holdRockRow(ix: Int, iy: Int): Int {
-    if (ix < holdBox.left.toInt() || ix >= holdBox.right.toInt() || isCryptFloor(ix, iy)) return 0
-    fun above(x: Int): Int? = (1..HOLD_ROCK_ROWS).firstOrNull { isCryptFloor(x, iy + it) }?.takeIf { !isCryptFloor(x, iy) }
-    return above(ix) ?: above(ix - 1) ?: above(ix + 1) ?: 0
-  }
+  fun cavernRockRow(ix: Int, iy: Int): Int = cavernRock.row(ix, iy)
+
+  /** Session 59: the soft light along those walls, never on a floor tile. */
+  val wallLights: List<WallLight> by lazy { cavernRock.lights() }
 
   /** Session 50: the mine workings along the caverns' north walls (drawing only). */
   val wallProps: List<WallProp> by lazy { CavernWalls.lay(this) }
@@ -1933,7 +1925,6 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     /** Session 43: the hidden Trap Proving Ground, east of the Rift box. */
     const val PROVING_X = RIFT_X + RIFT_W + 4f
     /** Session 45: Act II's three cavern boxes, east of the Proving Ground: the Lantern-Hold, the Fungal Wilds, the Crystal Galleries. */
-    const val HOLD_ROCK_ROWS = 6
     const val DEEP_X = PROVING_X + ProvingGround.W + 4f
     const val WILDS_X = DEEP_X + Deepdelve.HOLD_W + 4f
     const val GALLERY_X = WILDS_X + Deepdelve.WILDS_W + 4f

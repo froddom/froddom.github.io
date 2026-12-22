@@ -163,7 +163,7 @@ class Session57Test {
       assertEquals("every kind", WallPropKind.entries.toSet(), here.map { it.kind }.toSet())
       for (p in here) for (x in floor(p.left).toInt()..floor(p.right - 0.01f).toInt()) {
         assertTrue("$p stands on the floor's edge", w.isCryptFloor(x, p.pos.y.toInt()))
-        for (y in floor(p.pos.y - p.kind.height).toInt() until p.pos.y.toInt()) assertTrue("$p: void at $x, $y", w.holdRockRow(x, y) > 0)
+        for (y in floor(p.pos.y - p.kind.height).toInt() until p.pos.y.toInt()) assertTrue("$p: void at $x, $y", w.cavernRockRow(x, y) > 0)
       }
       assertTrue(w.fixedObstacles.none { it.kind == ObstacleKind.PETRIFIED_ARCH && w.zoneAt(it.pos) == Zone.DEEPDELVE_HOLD })
     }
@@ -176,10 +176,9 @@ class Session57Test {
     for (x in 2 until 28) {
       val top = if (x in 5 until 25) 3 else 6
       assertTrue(w.isCryptFloor(x0 + x, top) && !w.isCryptFloor(x0 + x, top - 1))
-      for (row in 1..top) assertEquals("column $x", row, w.holdRockRow(x0 + x, top - row))
-      assertEquals("never on the floor", 0, w.holdRockRow(x0 + x, top))
+      for (row in 1..top) assertEquals("column $x", row, w.cavernRockRow(x0 + x, top - row))
+      assertEquals("never on the floor", 0, w.cavernRockRow(x0 + x, top))
     }
-    for (x in listOf(4, 25)) for (y in 0..5) assertTrue("the corner of the step, $x, $y", w.holdRockRow(x0 + x, y) > 0)
-    assertEquals("the other caverns are as they were", 0, w.holdRockRow(World.WILDS_X.toInt() + 20, 9))
+    for (x in listOf(4, 25)) for (y in 0..5) assertTrue("the corner of the step, $x, $y", w.cavernRockRow(x0 + x, y) > 0)
   }
 }

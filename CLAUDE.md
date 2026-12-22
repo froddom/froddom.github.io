@@ -147,20 +147,7 @@ are at the end of `CHANGELOG.md`.)*
 
 *(Session 52, Vespera's action poses, the Petrified Root-Vaults, the Throne's islands and Void-Surge, is at the end of `CHANGELOG.md`.)*
 
-## Session 53: the iLvl 29 cap, the outer Mastery Ring, rival Keystones, respecs (`Session53Test`)
-- **iLvl**: `LootGenerator.MAX_ITEM_LEVEL` (the ceiling before Vespera) is 29 (was 25); 30 still waits for her fall, Rift Tiers 1–4 stay at 22, and Tiers 5+
-  (only open that early to pre-Session 49 records) stop at 29. Blighted Hunts and the quest rewards keep their own fixed levels (Quests VI–IX: 25, 27, 29, 30 since Session 54).
-- **Passive Web** = `PassiveTree.innerNodes` (the old 36, untouched) + `outerNodes` (12, coordinates beyond 0..1, `RING_X` / `RING_Y`). Six **Capstones**
-  (`maxRank` 3, `bonus` is per rank) hang off the inner rim: Warbrand `mc1`, Heartwood `mc2`, Falcon's Eye `pc1`, Windrunner `pc2`, Hearthlight `lc1`, Glow-Root
-  `lc2`. Behind them three **rival Keystone** pairs (`Keystone.rival`, `PassiveTree.lockedBy`): `mk1` Ironclad Bastion / `mk2` Bloodthirsty Vanguard,
-  `pk1` Deadeye Hawk / `pk2` Shadow-Step Skirmisher, `lk1` Lantern Conduit / `lk2` Overcharged Arcanist. Rules in `GameEngine.keystoneDamage` / `keystoneCast` / `hurtHero`.
-- **State**: `HeroState.passives` holds every owned node, `passiveRanks` only ranks above 1 (saved `ranks=pc1:3,…`, written when not empty). Count points with
-  `pointsSpent`, never `passives.size`. Decoding drops unknown ranks and the second of two rivals.
-- **Respec** (new: there was none): `HeroState.respec`, the whole web for `RESPEC_GOLD_PER_POINT` 10 gold a point, in safe zones only (`GameEngine.respecBlocker`).
-- **`ui/PassiveWeb.kt`** (moved out of `HeroDrawer`): `WebCamera` / `WebLayout` (pure, tested): zoom 1 fits the whole ring, up to 3.5×; drag, pinch, wheel, `-` / `+` / `Fit`.
-  Taller-than-wide windows stack the pane under the web (phones held upright still get the web page's "turn your device" note).
-- **TESTING43**: Falcon's Eye 3/3 + Deadeye Hawk, Warbrand 2/3 + Bloodthirsty Vanguard, Heartwood 1/3, Swift Scavenger; one saved with the v0.52 passives is moved to it by
-  `promote`. The hook adds `web` (`spent`, `unspent`, `nodes`, `ranks`, `keystones`, `locked`). Version 0.53.
+*(Session 53, the iLvl 29 cap, the outer Mastery Ring, rival Keystones and respecs, is at the end of `CHANGELOG.md`.)*
 
 ## Session 54: Crown-Runes and the Passive Web's Jewel Sockets (`Session54Test`)
 - **Crown-Runes** (`domain/CrownRune.kt`: `CrownRune` = Crimson Valor, Emerald Gale, Sapphire Lantern, Amethyst Void-Heart; rules in `CrownRunes`) are `Item`s in
@@ -223,9 +210,9 @@ are at the end of `CHANGELOG.md`.)*
   The empty Jewel Socket's text is `NO_RUNES_HINT` (`ui/PassiveWeb.kt`).
 - **Tooltips**: `affixLines` (`ui/ItemViews.kt`) prints the value and `LootGenerator.temperedAffixRange`, both after the Temper (`Item.temperPct`). Rolling and the Moonstone
   still use the untempered `itemAffixRange`.
-- **The Lantern-Hold's north wall is masonry to the top of the map** (`World.holdRockRow`, drawing only; `drawHoldMasonry` with `drawHoldWallLight` over the gloom), along both
+- **The Lantern-Hold's north wall is masonry to the top of the map** (`World.cavernRockRow`, drawing only; `drawCavernMasonry` with `drawHoldWallLight` over the gloom), along both
   steps down too: the mine workings are up to 2.35 tiles tall and stuck out of the void over the old one-tile face. The user wants it to read clearly as a stone wall, not a dark
-  outline. The other caverns still have the one-tile boulder face. Version 0.57.
+  outline. (Session 59 gave every cavern one.) Version 0.57.
 
 ## Session 58: Krag's beetle waves and Geode Bull-Charge (`Session58Test`)
 - **Waves** (`KragFight` in `engine/KragTactics.kt`, `GameEngine.updateKrag`): at 75 / 50 / 25 % of his health Krag calls 2 / 3 / 4 Crystal-Shell Beetles, each threshold once a fight
@@ -237,3 +224,14 @@ are at the end of `CHANGELOG.md`.)*
   standing geode ends it in a 0.8 s stagger (`Enemy.staggered`). Beetles never shove him mid-charge (`separateEnemies`).
 - **Drawing**: `Telegraph.Line(dust, locked)` → `drawRamLane` (amber bed, dust, motes; bright edges once locked), `FxKind.RAM_DUST` (shakes the screen from 1.5 tiles up), the shudder and sifting dust in `drawEnemy`.
 - The hook's `act2.krag` adds `hp`, `maxHp`, `attack`, `waves`, `staggered`, `screen`, `brood`. Version 0.58.
+
+## Session 59: tall lit masonry walls in every Act II cavern (`Session59Test`)
+- **`CavernRock`** (`engine/CavernWalls.kt`, drawing only; `World.cavernRockRow` = the row above the floor, 0 = not wall; it replaces `holdRockRow` and `isMyceliumRock`): every tile with a
+  floor somewhere below it is wall, up to the top of the map or the floor above, and 2 tiles past the ends of a stretch. **The Sunken Mycelium** has it under its chambers only, 3 tiles tall
+  within `MOAT` 3 of a catwalk or the bridge, which keep open water on both sides. South and side edges are still dark earth. The one-tile boulder face is gone.
+- **Stone and light**: `masonryOf(zone)` tints; `World.wallLights` (`WallLight.clips` = wall tiles only, tested) drawn by `drawCavernWallLight` twice: most under the bodies, the rest additive over
+  the gloom (all of it over the props washed them out). Spore-gold, prism blue / violet, amber, violet with a gold heart; 35 % during Quest V's escort. The Hold keeps `drawHoldWallLight`.
+- **Props**: mine workings keep clear of an arch's or crystal's drawn width (`CavernWalls.drawnHalf`); `drawArchMouth` fills a root-arch's mouth (the pale wall showed through); the caverns' exit stairs are drawn
+  0.22 tiles east (they overhung the floor). The Deep Gate and the Throne's archway stand free on the floor, as before: their spots are gameplay.
+- **The Throne's four islands are flat floor** (`drawThroneIslands`: flags in a thin bevelled border; the user didn't want them looking like raised blocks). Only the outer cavern walls are masonry.
+- `nothingUnderfootMovedSinceV058` holds a fingerprint of Act II's floors, props, doors, braziers, chests and spawns: update it only for a deliberate layout change. Version 0.59.
