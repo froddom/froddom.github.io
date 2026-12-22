@@ -73,7 +73,10 @@ private fun snapshot(vm: GameViewModel): String {
           "\"slowed\":{\"toxin\":${g.toxinTimer},\"pulse\":${g.pulseSlowTimer}}," +
           // Session 51: each valve's sprite, Pip's farewell, Krag's whereabouts and which regions the waystone can reset.
           "\"valveSprites\":[${(0 until com.example.froddom.domain.Act2State.VALVES).joinToString(",") { quote(com.example.froddom.ui.SpriteId.valve(a.valveTurned(it)).base) }}]," +
-          "\"farewell\":${g.pipFarewell != null},\"krag\":{\"alive\":${g.krag.alive},\"x\":${g.krag.pos.x},\"y\":${g.krag.pos.y},\"state\":${quote(g.krag.state.name)}}," +
+          "\"farewell\":${g.pipFarewell != null},\"krag\":{\"alive\":${g.krag.alive},\"x\":${g.krag.pos.x},\"y\":${g.krag.pos.y},\"state\":${quote(g.krag.state.name)}," +
+          // Session 58: his health, what he is winding up, the waves called, the stagger, and his beetles.
+          "\"hp\":${g.krag.hp.roundToInt()},\"maxHp\":${g.krag.maxHp.roundToInt()},\"attack\":${quote(g.krag.pendingAttack?.name ?: "")},\"waves\":[${g.krag.thresholdsCrossed.joinToString(",")}],\"staggered\":${g.krag.staggered}," +
+          "\"screen\":${scr(g.krag.pos.x, g.krag.pos.y)},\"brood\":[${g.kragBrood().joinToString(",") { "{\"x\":${it.pos.x},\"y\":${it.pos.y}}" }}]}," +
           "\"resettable\":[${com.example.froddom.domain.ResetArea.entries.filter { g.areaUnlocked(it) }.joinToString(",") { quote(it.name) }}]," +
           "\"vesperaSlain\":${a.vesperaSlain},\"portalHub\":${if (g.world.returnPortalTo == null) "null" else quote(g.portalHub)},\"itemCeiling\":${g.hero.itemCeiling},\"passives\":${g.hero.passives.size}}"
       },

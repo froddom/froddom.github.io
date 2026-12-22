@@ -131,7 +131,7 @@ object ScreenShake {
   class Jolt(val strength: Float, val angle: Float, val age: Float)
 
   private fun isSlam(fx: Fx): Boolean = fx.radius >= MIN_SLAM_RADIUS && when (fx.kind) {
-    FxKind.BOSS_SLAM, FxKind.BONE_NOVA, FxKind.SHADOW_SLAM, FxKind.JUDGEMENT, FxKind.STEAM -> true
+    FxKind.BOSS_SLAM, FxKind.BONE_NOVA, FxKind.SHADOW_SLAM, FxKind.JUDGEMENT, FxKind.STEAM, FxKind.RAM_DUST -> true
     else -> false
   }
 

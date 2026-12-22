@@ -145,24 +145,7 @@ field, are at the end of `CHANGELOG.md`.)*
 *(Sessions 50 and 51, the item-level curve, the mine workings in the walls, Krag's Geode Slam and hunt, Act II region resets, Pip's portal and the open valve,
 are at the end of `CHANGELOG.md`.)*
 
-## Session 52: Vespera's action poses, the Petrified Root-Vaults, the Throne's islands and Void-Surge (`Session52Test`)
-- **Vespera** wears `SpriteId.vespera(VesperaPose.of(e))` (`CreatureArt.of(e)`): CAST through `VENOM_LANCE` / `SPORE_NOVA` / `SHARD_BARRAGE`, LUNGE through
-  `SERPENT_LUNGE`'s wind-up and flight, each held `HOLD` 0.35 s after landing (`Enemy.lastAttack`). Sheets `vespera_cast.png` / `vespera_lunge.png` (200 px, flipped
-  to face right like all art).
-- **Zone.PETRIFIED_VAULTS** (Lv 27–29, `World.VAULTS_X`, east of the Throne's box so nothing older moved; `Deepdelve.VAULTS_*`). The way down is
-  Mycelium bridge → `VAULTS_GATE` → Vaults → `THRONE_GATE` (now in the Vaults) → Throne. Waystone and `ResetArea.VAULTS` registered; `DevPreset.promote` gives older
-  testers a new region's waystone. Three fixed chests come **first** in `World.chests`, so a redress never shifts their ids.
-- **Quest VIII, The Root-Vault Wardens** (the Throne's is now Quest IX; `Act2State.vaults`, `sealMask`, `throneOpen`): shatter three `AMBER_CHRYSALIS`
-  seals; the third is `sealWarded` while **Gorrath, the Root-Vault Warden** (`ROOT_WARDEN`, Broodguard art) lives. Shattered seals stay down for good. Saves already on
-  the Throne's quest keep `throneOpen` and are still offered Quest VIII.
-- **Broodguard**: `SHIELD_SLAM` (0.8 s arc, 2.9 tiles, every 5 s) throws `SHIELD_KNOCK` 3.2 tiles; `knockBack(slams = false)` never wall-stuns.
-  **Stalker** (`GameEngine.stalk`): keeps 4.5–7.9 tiles off, sidles, `VENOM_DART` slows to `TOXIN_SLOW` 0.65 for 2 s if it wounds. `EnemyType.isTotem` = geode / tendril / seal.
-- **Hollow Throne**: `CHECKER` is 20 × 20 tiles with four 4 × 4 `ISLANDS` (no plates; `drawThroneIslands`), each held by a guard bound to `Enemy.post`. Every Tendril has a
-  Broodguard + Stalker pair (`guardOf`, `tendrilGuards()`) and a `VOID_PULSE` every 6 s (1.2 s telegraph, 4.2 tiles, 2.6-tile throw, 1.5 s slow).
-  **Void-Surge** (`VoidSurge`, `Enemy.surge` = severed Tendrils, max 2, 0 once none stands): +25 % damage, +15 % move and attack speed a stack, violet glow.
-  Its guards stand a level up (`THRONE_GUARD_BONUS`; `inCellar` ignores the deep zones). A severed Tendril's guards stay down until Vespera has fallen.
-- The zone's iLvl ceiling is 29, but `HeroState.itemCeiling` caps a hero at 29 until Vespera falls (Session 53; was 25). The hook adds `act2.vaults`, `seals`, `throneOpen`, `surge`,
-  `vesperaSprite` / `State` / `Facing`, `slowed`. Version 0.52.
+*(Session 52, Vespera's action poses, the Petrified Root-Vaults, the Throne's islands and Void-Surge, is at the end of `CHANGELOG.md`.)*
 
 ## Session 53: the iLvl 29 cap, the outer Mastery Ring, rival Keystones, respecs (`Session53Test`)
 - **iLvl**: `LootGenerator.MAX_ITEM_LEVEL` (the ceiling before Vespera) is 29 (was 25); 30 still waits for her fall, Rift Tiers 1–4 stay at 22, and Tiers 5+
@@ -243,3 +226,14 @@ are at the end of `CHANGELOG.md`.)*
 - **The Lantern-Hold's north wall is masonry to the top of the map** (`World.holdRockRow`, drawing only; `drawHoldMasonry` with `drawHoldWallLight` over the gloom), along both
   steps down too: the mine workings are up to 2.35 tiles tall and stuck out of the void over the old one-tile face. The user wants it to read clearly as a stone wall, not a dark
   outline. The other caverns still have the one-tile boulder face. Version 0.57.
+
+## Session 58: Krag's beetle waves and Geode Bull-Charge (`Session58Test`)
+- **Waves** (`KragFight` in `engine/KragTactics.kt`, `GameEngine.updateKrag`): at 75 / 50 / 25 % of his health Krag calls 2 / 3 / 4 Crystal-Shell Beetles, each threshold once a fight
+  (`Enemy.thresholdsCrossed`), when he is next free (CHASE, not stunned), at least `WAVE_GAP` 1.2 s apart, so one blow through all three brings 2, 5, then 9. The pool (`kragBrood()`, 9 `minion`s, the last in
+  `enemies`) stands at Krag's level with `BROOD_HP` 0.45 of a wild beetle's health (`Enemy.hpShare`), no loot. `broodSpots`: the foot of the hall's walls, 4.5–12 tiles from the hero, in sight and
+  walkable; a ring about Krag when the fight is in a side gallery. Dismissed by his fall, the hero's death (which now always resets him), a rest, a region reset, or his healing whole at home (thresholds stand again).
+- **Geode Bull-Charge** (`AttackKind.BULL_CHARGE`, at or below 50 % only; first after 1.6 s, then every 7 s, `BREATHER` 1.6 s apart from the slam): 0.85 s telegraph that follows the hero until `LOCK` 0.3 s before
+  the run, 14 tiles at 14 tiles/s, 0.60 × `referenceHeroHp`, a 3.2-tile throw 0.7 rad off the lane (no Wall Slam). `KragFight.step` is both the lane's preview and the run (never aimed where there is less than `MIN_RUN` 2.5 tiles of room): a wall, prop or
+  standing geode ends it in a 0.8 s stagger (`Enemy.staggered`). Beetles never shove him mid-charge (`separateEnemies`).
+- **Drawing**: `Telegraph.Line(dust, locked)` → `drawRamLane` (amber bed, dust, motes; bright edges once locked), `FxKind.RAM_DUST` (shakes the screen from 1.5 tiles up), the shudder and sifting dust in `drawEnemy`.
+- The hook's `act2.krag` adds `hp`, `maxHp`, `attack`, `waves`, `staggered`, `screen`, `brood`. Version 0.58.

@@ -110,7 +110,7 @@ object Bestiary {
     creature(EnemyType.BLIGHT_GEODE, BestiaryChapter.DEPTHS, "Not a creature at all, but a wound in the rock that Vane's blight festered. It hums, and Krag hums with it."),
     BestiaryEntry(
       EnemyType.KRAG, BestiaryChapter.DEPTHS, "The way through the deep cavern gate",
-      "The oldest beetle in the Galleries, and the largest thing in them. The cavern folk used to polish his shell at midsummer. Now he lets nobody near. When he rears up, get out from in front of him, and never stand with your back to a wall.",
+      "The oldest beetle in the Galleries, and the largest thing in them. The cavern folk used to polish his shell at midsummer. Now he lets nobody near. When he rears up, get out from in front of him, and never stand with your back to a wall. Hurt, he calls his young out of the rock and runs at you horn first: step aside, and let the wall have him.",
     ),
     creature(EnemyType.CRYSTAL_SALAMANDER, BestiaryChapter.DEPTHS, "Guards of the old aqueduct, shoulder to shoulder behind crystal. Nothing gets through that shield from the front, so go round it, or wait: it drops when they thrust."),
     creature(EnemyType.BROODGUARD, BestiaryChapter.DEPTHS, "Stag-beetles sworn to the Glow-Queen, plated twice over. When the spiked shield goes back, get out from in front of it: the blow is nothing to where it throws you."),

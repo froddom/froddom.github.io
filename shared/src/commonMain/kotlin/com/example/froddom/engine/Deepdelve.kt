@@ -138,6 +138,8 @@ object Deepdelve {
     intArrayOf(40, 6, 50, 18),   // the east gallery (a geode); Session 51: its L-corner off the hall is 6 tiles wide (was 4)
     intArrayOf(40, 20, 54, 28),  // the deep gate's antechamber
   )
+  /** Session 58: Krag's hall in [GALLERY_ROOMS]. */
+  const val KRAG_HALL = 2
   val GALLERY_ARRIVAL = Vec2(4.6f, 23f)
   val GALLERY_EXIT = Vec2(2.2f, 23f)
   val GALLERY_WAYSTONE = Vec2(4.8f, 19.9f)

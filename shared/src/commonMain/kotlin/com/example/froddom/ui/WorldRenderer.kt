@@ -964,7 +964,7 @@ private fun DrawScope.drawTelegraph(t: Telegraph, cam: Camera) {
       drawCircle(Color(0xFFFF3020).copy(alpha = 0.45f), t.radius * u * t.progress, c)
       drawCircle(edge, t.radius * u, c, style = Stroke(u * 0.06f))
     }
-    is Telegraph.Line -> {
+    is Telegraph.Line -> if (t.dust) drawRamLane(t, cam) else {
       val a = cam.s(t.from)
       val b = cam.s(t.to)
       drawLine(fill, a, b, t.width * u, StrokeCap.Round)
@@ -996,6 +996,40 @@ private fun DrawScope.drawTelegraph(t: Telegraph, cam: Camera) {
     }
   }
 }
+
+/**
+ * Session 58: Krag's Bull-Charge lane, in light and dust: an amber bed as wide as his shoulders, filling the way he will run, dust boiling up
+ * along both sides and motes streaming down it. The edges burn bright once it is locked and no longer follows the hero.
+ */
+private fun DrawScope.drawRamLane(t: Telegraph.Line, cam: Camera) {
+  val u = cam.unit
+  val a = cam.s(t.from)
+  val b = cam.s(t.to)
+  val len = (b - a).getDistance().coerceAtLeast(1f)
+  val dir = (b - a) / len
+  val n = Offset(-dir.y, dir.x) * (t.width * u / 2f)
+  val p = t.progress
+  drawLine(RamAmber.copy(alpha = 0.2f + 0.16f * p), a, b, t.width * u, StrokeCap.Round)
+  drawLine(RamAmber.copy(alpha = 0.32f), a, a + (b - a) * p, t.width * u * 0.72f, StrokeCap.Round)
+  val edge = if (t.locked) Color(0xFFFFE6B0) else RamAmber
+  for (side in floatArrayOf(-1f, 1f)) {
+    drawLine(edge.copy(alpha = 0.22f), a + n * side, b + n * side, u * 0.3f, StrokeCap.Round)
+    drawLine(edge.copy(alpha = if (t.locked) 0.95f else 0.65f), a + n * side, b + n * side, u * 0.07f, StrokeCap.Round)
+  }
+  val tiles = len / u
+  for (i in 0 until (tiles * 2.4f).toInt()) {
+    val seed = (i * 7919 + 31) % 101 / 101f
+    val along = (i * 0.618f + p * (0.5f + 0.4f * seed)).let { it - floor(it) }
+    val side = if (i % 2 == 0) 1f else -1f
+    val at = a + dir * (len * along)
+    // Dust off the edges, then a mote of amber down the middle.
+    drawGlow(at + n * (side * (0.85f + 0.3f * seed)) - Offset(0f, u * 0.35f * p * seed), u * (0.3f + 0.35f * p), RamDust, 0.55f * (0.4f + 0.6f * p))
+    drawGlow(at + n * (side * 0.7f * seed), u * (0.14f + 0.1f * seed), Color(0xFFFFE2A0), 0.85f)
+  }
+  drawGlow(b, t.width * u * 0.6f, RamAmber, 0.35f + 0.3f * p)
+}
+private val RamAmber = Color(0xFFFFA53C)
+private val RamDust = Color(0xFFCBB08A)
 
 private fun DrawScope.drawThorn(p: Offset, len: Float, angle: Float) {
   val tip = p + Offset(cos(angle), sin(angle)) * len
@@ -1298,7 +1332,9 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   )
   val sizeMul = enemySizeMul(e)
   // Session 28: a flier beats up and down above its shadow.
-  val feet = if (look.hover > 0f) c - Offset(0f, u * (look.hover + 0.07f * sin(e.animTime * 4f + e.id))) else c
+  // Session 58: Krag shudders after running into a wall.
+  val shudder = if (e.staggered) Offset(u * 0.07f * sin(e.stunTimer * 75f), 0f) else Offset.Zero
+  val feet = (if (look.hover > 0f) c - Offset(0f, u * (look.hover + 0.07f * sin(e.animTime * 4f + e.id))) else c) + shudder
   val flashColor = if (e.type.isBoss || e.isChampion) Palette.Gold else if (e.isWanderer) StarTeal else if (clone) Color(0xFFC77DFF) else Color.White
   // Session 27: never vector art. Until the first frame of a creature has loaded it is a smoky shade of its size.
   if (!drawSprite(sprite, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f)) {
@@ -1324,6 +1360,12 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
       drawGlow(at, u * 0.1f, Color.White, wink)
     }
   } else if (e.stunTimer > 0f) {
+    // Session 58: dust shaken loose, sifting down over him while he gathers himself.
+    if (e.staggered) for (i in 0 until 14) {
+      val q = (i * 0.618f + e.stunTimer * -1.6f).let { it - floor(it) }
+      val x = r * 1.5f * ((i * 7919 + 13) % 97 / 48.5f - 1f)
+      drawGlow(c + Offset(x + u * 0.08f * sin(e.stunTimer * 60f + i), -top * (1.05f - q)), u * (0.16f + 0.16f * q), RamDust, 0.75f * (1f - q * 0.7f))
+    }
     for (i in 0 until 3) {
       val a = e.animTime * 5f + i * 2.1f
       drawCircle(Palette.Gold, u * 0.07f, c + Offset(cos(a) * r * 0.8f, -top + sin(a) * r * 0.25f))
@@ -1618,6 +1660,20 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
         val d = r * p * (0.55f + 0.45f * ((i * 7) % 5) / 4f)
         val hop = u * (0.5f + 0.2f * (i % 3)) * 4f * p * (1f - p)
         drawCircle(Color(if (i % 3 == 0) 0xFFC79BFF else 0xFFFFC860).copy(alpha = fade), u * (0.05f + 0.025f * (i % 3)), c + Offset(cos(a) * d, sin(a) * d * 0.8f - hop))
+      }
+    }
+    FxKind.RAM_DUST -> {
+      // Session 58: a billow of cave dust with a flash of amber under it and chips of rock thrown up.
+      drawGlowOval(c, r * (0.5f + 0.5f * p), r * (0.36f + 0.36f * p), RamAmber, 0.55f * fade * fade)
+      for (i in 0 until 9) {
+        val a = i * 2.399f
+        val d = r * (0.25f + 0.65f * p) * (0.6f + 0.4f * ((i * 5) % 7) / 6f)
+        drawGlow(c + Offset(cos(a) * d, sin(a) * d * 0.7f - r * 0.35f * p), r * (0.36f + 0.3f * p), RamDust, 0.6f * fade)
+      }
+      for (i in 0 until 8) {
+        val a = i * 2.399f + 1f
+        val hop = u * (0.6f + 0.25f * (i % 3)) * 4f * p * (1f - p)
+        drawCircle(Color(if (i % 3 == 0) 0xFFC79BFF else 0xFF8A7458).copy(alpha = fade), u * (0.05f + 0.025f * (i % 3)), c + Offset(cos(a) * r * p, sin(a) * r * p * 0.8f - hop))
       }
     }
     FxKind.SPORE_PULSE -> {

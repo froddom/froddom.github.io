@@ -1459,3 +1459,22 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   `Enemy.dazzled` = golden stun sparks.
 - `SpriteId.valve(turned)` swaps in `sprite_prop_sluice_valve_open`. The Hold's fence stakes (`TIMBER`) are gone; a lantern post stands by the smithy instead. The
   hook adds `act2.valveSprites`, `krag`, `resettable`, `farewell`, `escort.flare`. Version 0.51.
+
+## Session 52: Vespera's action poses, the Petrified Root-Vaults, the Throne's islands and Void-Surge (`Session52Test`)
+- **Vespera** wears `SpriteId.vespera(VesperaPose.of(e))` (`CreatureArt.of(e)`): CAST through `VENOM_LANCE` / `SPORE_NOVA` / `SHARD_BARRAGE`, LUNGE through
+  `SERPENT_LUNGE`'s wind-up and flight, each held `HOLD` 0.35 s after landing (`Enemy.lastAttack`). Sheets `vespera_cast.png` / `vespera_lunge.png` (200 px, flipped
+  to face right like all art).
+- **Zone.PETRIFIED_VAULTS** (Lv 27–29, `World.VAULTS_X`, east of the Throne's box so nothing older moved; `Deepdelve.VAULTS_*`). The way down is
+  Mycelium bridge → `VAULTS_GATE` → Vaults → `THRONE_GATE` (now in the Vaults) → Throne. Waystone and `ResetArea.VAULTS` registered; `DevPreset.promote` gives older
+  testers a new region's waystone. Three fixed chests come **first** in `World.chests`, so a redress never shifts their ids.
+- **Quest VIII, The Root-Vault Wardens** (the Throne's is now Quest IX; `Act2State.vaults`, `sealMask`, `throneOpen`): shatter three `AMBER_CHRYSALIS`
+  seals; the third is `sealWarded` while **Gorrath, the Root-Vault Warden** (`ROOT_WARDEN`, Broodguard art) lives. Shattered seals stay down for good. Saves already on
+  the Throne's quest keep `throneOpen` and are still offered Quest VIII.
+- **Broodguard**: `SHIELD_SLAM` (0.8 s arc, 2.9 tiles, every 5 s) throws `SHIELD_KNOCK` 3.2 tiles; `knockBack(slams = false)` never wall-stuns.
+  **Stalker** (`GameEngine.stalk`): keeps 4.5–7.9 tiles off, sidles, `VENOM_DART` slows to `TOXIN_SLOW` 0.65 for 2 s if it wounds. `EnemyType.isTotem` = geode / tendril / seal.
+- **Hollow Throne**: `CHECKER` is 20 × 20 tiles with four 4 × 4 `ISLANDS` (no plates; `drawThroneIslands`), each held by a guard bound to `Enemy.post`. Every Tendril has a
+  Broodguard + Stalker pair (`guardOf`, `tendrilGuards()`) and a `VOID_PULSE` every 6 s (1.2 s telegraph, 4.2 tiles, 2.6-tile throw, 1.5 s slow).
+  **Void-Surge** (`VoidSurge`, `Enemy.surge` = severed Tendrils, max 2, 0 once none stands): +25 % damage, +15 % move and attack speed a stack, violet glow.
+  Its guards stand a level up (`THRONE_GUARD_BONUS`; `inCellar` ignores the deep zones). A severed Tendril's guards stay down until Vespera has fallen.
+- The zone's iLvl ceiling is 29, but `HeroState.itemCeiling` caps a hero at 29 until Vespera falls (Session 53; was 25). The hook adds `act2.vaults`, `seals`, `throneOpen`, `surge`,
+  `vesperaSprite` / `State` / `Facing`, `slowed`. Version 0.52.

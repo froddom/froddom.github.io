@@ -341,6 +341,8 @@ class GameEngine(
   private val broodStart = escortStart + Deepdelve.AMBUSH_POOL
   /** Session 55: more Rift creatures, for the bigger packs behind a Crest. */
   private val surplusStart = broodStart + Deepdelve.VESPERA_NEWTS
+  /** Session 58: the Crystal-Shell Beetles Krag calls (summons: no loot, no quest credit). */
+  private val beetleStart = surplusStart + RIFT_SURPLUS
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -369,7 +371,8 @@ class GameEngine(
     List(Deepdelve.VESPERA_NEWTS) { i ->
       dormant(Enemy(broodStart + i, EnemyType.CAVE_NEWT, world.throne(Deepdelve.VESPERA_HOME))).apply { minion = true; flankSide = if (i % 2 == 0) 1f else -1f }
     } +
-    List(RIFT_SURPLUS) { i -> dormant(Enemy(surplusStart + i, EnemyType.RIFT_SHADE, world.riftBox.let { Vec2(it.left + 4f, 40f) })).apply { rift = true } }
+    List(RIFT_SURPLUS) { i -> dormant(Enemy(surplusStart + i, EnemyType.RIFT_SHADE, world.riftBox.let { Vec2(it.left + 4f, 40f) })).apply { rift = true } } +
+    List(KragFight.POOL) { i -> dormant(Enemy(beetleStart + i, EnemyType.CRYSTAL_BEETLE, world.gallery(Deepdelve.KRAG_HOME))).apply { minion = true } }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -2172,6 +2175,7 @@ class GameEngine(
     }
     updateThrone(dt)
     updateVespera(dt)
+    updateKrag(dt)
     if (!inGloom) {
       gloomTimer = 0f
       gloomTick = 0f
@@ -2388,6 +2392,139 @@ class GameEngine(
   internal val kragPaths: CavePaths by lazy { CavePaths(world, world.galleryBox, EnemyType.KRAG.radius) }
   private fun geodeBlocks(): List<CavePaths.Block> = geodes().filter { it.alive }.map { CavePaths.Block(it.pos, it.type.radius) }
 
+  /** Session 58: Krag's called beetles that are up right now. */
+  fun kragBrood(): List<Enemy> = enemies.subList(beetleStart, beetleStart + KragFight.POOL).filter { it.alive }
+
+  /**
+   * Session 58: Krag's phases ([KragFight]). Each health threshold calls its beetles once a fight, as soon as he is free to swing (not stunned,
+   * mid-slam or mid-charge). The fight is over, and the thresholds stand again, once he has gone home and healed whole.
+   */
+  private fun updateKrag(dt: Float) {
+    val k = krag
+    if (!k.alive || heroDead || zone != Zone.CRYSTAL_GALLERIES) return
+    if (k.state == AiState.IDLE && k.hp >= k.maxHp) {
+      if (k.thresholdsCrossed.isNotEmpty()) {
+        k.thresholdsCrossed.clear()
+        k.chargeTimer = Float.NaN
+        k.waveTimer = 0f
+        dismissKragBrood()
+      }
+      return
+    }
+    k.waveTimer -= dt
+    if (k.state != AiState.CHASE || k.stunTimer > 0f || k.waveTimer > 0f) return
+    val (at, count) = KragFight.WAVES.firstOrNull { (at, _) -> k.hp <= k.maxHp * at / 100f && at !in k.thresholdsCrossed } ?: return
+    k.thresholdsCrossed += at
+    k.waveTimer = KragFight.WAVE_GAP
+    callBeetles(k, count)
+    when (at) {
+      75 -> events += GameEvent.Toast("Krag hammers the floor, and beetles dig out of the hall's walls!")
+      50 -> events += GameEvent.Toast("Krag is enraged! When he lowers his head, step aside.")
+      else -> events += GameEvent.Toast("Krag is desperate, and calls all that is left of his brood!")
+    }
+  }
+
+  private fun callBeetles(k: Enemy, count: Int) {
+    k.sinceAction = 0f
+    k.stepLeft = 0f
+    k.attackTimer = maxOf(k.attackTimer, 0.6f)
+    effects += Fx(FxKind.RAM_DUST, k.pos, 0f, 2.6f, 0.7f)
+    cue(SoundCue.SPLINTER)
+    float("Krag calls his brood!", k.pos + Vec2(0f, -3f), FloatKind.INFO, 1.4f)
+    val free = enemies.subList(beetleStart, beetleStart + KragFight.POOL).filter { !it.alive }.take(count)
+    KragFight.broodSpots(world, k.pos, pos, free.size).zip(free).forEach { (spot, b) ->
+      b.home = spot
+      b.reset()
+      b.levelBonus = k.level - b.type.level
+      b.hpShare = KragFight.BROOD_HP
+      b.hp = b.maxHp
+      b.state = AiState.CHASE
+      b.facing = (pos - spot).angle
+      b.attackTimer = 1f
+      effects += Fx(FxKind.RAM_DUST, spot, 0f, 1.3f, 0.7f)
+    }
+  }
+
+  /** Krag has fallen, or the fight is over: his beetles go back into the rock. */
+  private fun dismissKragBrood() {
+    kragBrood().forEach { effects += Fx(FxKind.RAM_DUST, it.pos, 0f, 1.2f, 0.6f) }
+    dismissMinions(EnemyType.CRYSTAL_BEETLE)
+  }
+
+  private fun standingGeodes(): List<Vec2> = geodes().filter { it.alive }.map { it.pos }
+
+  /**
+   * Points Krag's lane at the hero; it ends where the first solid thing would stop him. False, and the lane left as it was, when there is no
+   * room to run that way: he never charges the rock at his own nose.
+   */
+  private fun aimBullCharge(e: Enemy, rocks: List<Vec2>): Boolean {
+    val dir = (pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
+    val far = KragFight.run(world, e.pos, dir, rocks)
+    if (far < KragFight.MIN_RUN) return false
+    e.facing = dir.angle
+    e.lungeDir = dir
+    e.pendingTarget = e.pos + dir * far
+    return true
+  }
+
+  /** Starts a Geode Bull-Charge if there is room to run. */
+  private fun startBullCharge(e: Enemy, rocks: List<Vec2>): Boolean {
+    if (!aimBullCharge(e, rocks)) return false
+    e.chargeTimer = KragFight.INTERVAL
+    e.specialTimer = maxOf(e.specialTimer, KragFight.WINDUP + KragFight.BREATHER)
+    e.stepLeft = 0f
+    e.pendingAttack = AttackKind.BULL_CHARGE
+    e.state = AiState.WINDUP
+    e.windupTimer = e.windupTotal()
+    float("Krag lowers his head!", e.pos + Vec2(0f, -3f), FloatKind.INFO, 1f)
+    return true
+  }
+
+  /** The run itself, in short steps: it strikes the hero once, throwing them out of the lane, and a wall ends it in a stagger. */
+  private fun runBullCharge(e: Enemy, dt: Float) {
+    e.sinceAction = 0f
+    e.trailTimer -= dt
+    if (e.trailTimer <= 0f) {
+      e.trailTimer = 0.07f
+      effects += Fx(FxKind.RAM_DUST, e.pos, 0f, 0.9f, 0.5f)
+    }
+    val rocks = standingGeodes()
+    var left = minOf(KragFight.SPEED * dt, e.lungeLeft)
+    var crashed = false
+    while (left > 1e-3f) {
+      val s = minOf(left, KragFight.STEP)
+      val next = KragFight.step(world, e.laneFrom, e.pos, e.lungeDir, s, rocks)
+      if (next == null) {
+        crashed = true
+        break
+      }
+      e.pos = next
+      e.lungeLeft -= s
+      left -= s
+      if (e.lungeHit || heroDead || e.pos.dist(pos) >= e.type.radius + HERO_RADIUS + 0.1f) continue
+      e.lungeHit = true
+      val off = pos - e.pos
+      val side = if (e.lungeDir.x * off.y - e.lungeDir.y * off.x >= 0f) 1f else -1f
+      // Like the slam: dodged, it throws nobody; blocked, it still does. Never a Wall Slam on top: he runs at walls all the time.
+      if (hurtHero(slam(e, AttackKind.BULL_CHARGE), e) && !heroDead) {
+        knockBack(Vec2.fromAngle(e.lungeDir.angle + side * KragFight.THROW_ANGLE), e.level, KragFight.THROW, slams = false)
+      }
+      if (!e.alive) return // thorns
+    }
+    if (!crashed && e.lungeLeft > 1e-3f) return
+    e.lungeLeft = 0f
+    e.pendingAttack = null
+    e.state = AiState.CHASE
+    if (crashed) {
+      stun(e, KragFight.STAGGER)
+      e.staggered = true
+      e.attackTimer = maxOf(e.attackTimer, 0.3f)
+      effects += Fx(FxKind.RAM_DUST, e.pos + e.lungeDir * e.type.radius, 0f, 2.4f, 0.8f)
+      cue(SoundCue.SPLINTER)
+      float("Staggered!", e.pos + Vec2(0f, -3f), FloatKind.CALLOUT, 1f)
+    }
+  }
+
   /**
    * Session 51: Krag's hunt ([KragTactics]). His stride stays heavy, but he never lets up: he works round to where a slam would throw the hero
    * into a wall or a geode, steps in with a short lunge from [KragTactics.STEP_RANGE], and slams the sooner once their back is to the rock.
@@ -2397,13 +2534,18 @@ class GameEngine(
     e.specialTimer -= dt
     e.lungeStepTimer -= dt
     val sight = world.lineOfSight(e.pos, pos)
-    val rocks = geodes().filter { it.alive }.map { it.pos }
+    val rocks = standingGeodes()
+    // Session 58: from half health down, the Bull-Charge takes turns with the slam.
+    val charges = e.hp <= e.maxHp * KragFight.CHARGE_AT
+    if (charges) e.chargeTimer = if (e.chargeTimer.isNaN()) KragFight.FIRST else e.chargeTimer - dt
     if (sight && dist < Enemy.GEODE_SLAM_RADIUS && (e.specialTimer <= 0f || e.specialTimer <= KragTactics.SLAM_EAGER && KragTactics.backed(world, e.pos, pos, rocks))) {
       e.specialTimer = GEODE_SLAM_INTERVAL
+      e.chargeTimer = maxOf(e.chargeTimer, KragFight.BREATHER)
       e.stepLeft = 0f
       startWindup(e, AttackKind.GEODE_SLAM)
       return true
     }
+    if (charges && sight && dist < KragFight.RANGE && e.chargeTimer <= 0f && startBullCharge(e, rocks)) return true
     if (e.stepLeft > 0f) {
       val s = minOf(KragTactics.STEP_SPEED * dt, e.stepLeft)
       e.stepLeft -= s
@@ -3884,6 +4026,7 @@ class GameEngine(
     }
     if (area == ResetArea.WILDS) pipFarewell = null
     if (area == ResetArea.THRONE) dismissMinions(EnemyType.CAVE_NEWT)
+    if (area == ResetArea.GALLERIES) dismissMinions(EnemyType.CRYSTAL_BEETLE)
     openedChests.removeAll { inRegion(world.chests[it]) }
     projectiles.removeAll { inRegion(it.pos) }
     keepWardsDown()
@@ -4359,6 +4502,8 @@ class GameEngine(
     escort = null
     resetEscortRun()
     calmVespera()
+    if (krag.alive) krag.reset() // Session 58: the fight is over, whatever he was in the middle of
+    dismissMinions(EnemyType.CRYSTAL_BEETLE)
     tendrils().forEach { it.reset() }
     keepWardsDown()
     Lair.entries.forEach { resetLair(it) }
@@ -4658,6 +4803,7 @@ class GameEngine(
       }
       EnemyType.KRAG -> {
         val first = !hero.act2.kragSlain
+        dismissKragBrood()
         hazards.forEach { if (it.kind == HazardKind.SEISMIC_FISSURE) it.timeLeft = 0f }
         setHero(hero.copy(act2 = hero.act2.kragFell(), flask = hero.flask.refill(hero.maxFlask)))
         val mf = magicFind() + 20
@@ -4979,7 +5125,10 @@ class GameEngine(
     }
     if (e.stunTimer > 0f) {
       e.stunTimer -= dt
-      if (e.stunTimer <= 0f) e.dazzled = false
+      if (e.stunTimer <= 0f) {
+        e.dazzled = false
+        e.staggered = false
+      }
       return
     }
     // Session 45: a Blight-Geode is inert crystal; a beetle's splinter volley has a cooldown.
@@ -5067,10 +5216,12 @@ class GameEngine(
         }
       }
       AiState.WINDUP -> {
+        // Session 58: Krag's lane follows the hero until just before he runs.
+        if (e.pendingAttack == AttackKind.BULL_CHARGE && e.windupTimer > KragFight.LOCK) aimBullCharge(e, standingGeodes())
         e.windupTimer -= dt
         if (e.windupTimer <= 0f) resolveAttack(e)
       }
-      AiState.LUNGING -> {
+      AiState.LUNGING -> if (e.pendingAttack == AttackKind.BULL_CHARGE) runBullCharge(e, dt) else {
         val step = minOf(LUNGE_SPEED * dt, e.lungeLeft)
         e.pos += e.lungeDir * step
         e.lungeLeft -= step
@@ -5428,6 +5579,16 @@ class GameEngine(
         e.lungeHit = false
         effects += Fx(FxKind.DASH, e.pos, e.lungeDir.angle, 1.2f, 0.35f)
       }
+      AttackKind.BULL_CHARGE -> {
+        // Session 58: down the locked lane at full tilt; what stops him, if anything, he finds out on the way (runBullCharge).
+        e.state = AiState.LUNGING
+        e.pendingAttack = AttackKind.BULL_CHARGE
+        e.laneFrom = e.pos
+        e.lungeLeft = KragFight.LENGTH
+        e.lungeHit = false
+        e.trailTimer = 0f
+        cue(SoundCue.SWING)
+      }
       AttackKind.SPEAR_DASH -> {
         // Session 45: the Cave-Newt's flint-spear dash down its short telegraphed lane.
         e.state = AiState.LUNGING
@@ -5454,8 +5615,9 @@ class GameEngine(
       val len = d.length
       if (len in 1e-4f..min) {
         // Session 39: rooted bodies (Vane's Acolytes and Mirrors) are never shoved; whoever bumps them takes the whole step.
-        val aFixed = a.type.speed <= 0f
-        val bFixed = b.type.speed <= 0f
+        // Session 58: nor is Krag in mid-charge: he shoulders his own beetles out of the lane.
+        val aFixed = a.type.speed <= 0f || a.pendingAttack == AttackKind.BULL_CHARGE
+        val bFixed = b.type.speed <= 0f || b.pendingAttack == AttackKind.BULL_CHARGE
         if (aFixed && bFixed) continue
         val share = if (aFixed || bFixed) 1f else 0.5f
         val push = d.normalized() * ((min - len) * share)

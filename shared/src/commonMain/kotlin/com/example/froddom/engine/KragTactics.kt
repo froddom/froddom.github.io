@@ -216,6 +216,98 @@ object KragTactics {
 }
 
 /**
+ * Session 58: Krag's fight in phases. At 75, 50 and 25 % of his health he hammers the floor and calls [WAVES] of Crystal-Shell Beetles, each
+ * once a fight; from [CHARGE_AT] down his Geode Bull-Charge joins the slam: a [LENGTH]-tile lane that follows the hero until [LOCK] seconds
+ * before he runs, and ends early, with Krag staggered, at the first wall, prop or standing geode.
+ */
+object KragFight {
+  /** Health threshold (%) to beetles called, in the order they come. */
+  val WAVES: List<Pair<Int, Int>> = listOf(75 to 2, 50 to 3, 25 to 4)
+  /** Every wave at once: the pool never runs dry, even if none has been slain. */
+  val POOL = WAVES.sumOf { it.second }
+  /** One blow through several thresholds: the waves still come one after another, this far apart. */
+  const val WAVE_GAP = 1.2f
+  /** A called beetle has this share of a wild one's health: pressure, not a second boss. */
+  const val BROOD_HP = 0.45f
+  /** Beetles dig out no nearer the hero than this, and by choice no further. */
+  const val BROOD_NEAR = 4.5f
+  const val BROOD_FAR = 12f
+
+  const val CHARGE_AT = 0.5f
+  const val WINDUP = 0.85f
+  const val LOCK = 0.3f
+  const val LENGTH = 14f
+  const val WIDTH = 2.5f
+  const val SPEED = 14f
+  /** He never starts a run shorter than this (nose to the rock already). */
+  const val MIN_RUN = 2.5f
+  const val RANGE = 13f
+  /** Seconds to his first charge once unlocked, between charges, and between a charge and a slam. */
+  const val FIRST = 1.6f
+  const val INTERVAL = 7f
+  const val BREATHER = 1.6f
+  const val STAGGER = 0.8f
+  /** How far a struck hero is thrown, and how far off the lane's line (radians), clear of his feet. */
+  const val THROW = 3.2f
+  const val THROW_ANGLE = 0.7f
+  /** Glancing off rock may shift him this far off his line; any more is a crash. */
+  private const val DRIFT = 0.35f
+  const val STEP = 0.2f
+
+  /** One [s]-tile step of the run from [p] along [dir] on the line through [from]; null when something solid stops him. */
+  fun step(world: World, from: Vec2, p: Vec2, dir: Vec2, s: Float, geodes: List<Vec2>): Vec2? {
+    val held = world.resolve(p + dir * s, EnemyType.KRAG.radius)
+    val gone = held - p
+    if (gone.x * dir.x + gone.y * dir.y < s * 0.5f) return null
+    val off = held - from
+    if (abs(off.x * dir.y - off.y * dir.x) > DRIFT) return null
+    if (geodes.any { it.dist(held) < EnemyType.BLIGHT_GEODE.radius + EnemyType.KRAG.radius && it.dist(held) < it.dist(p) }) return null
+    return held
+  }
+
+  /** How far (tiles) he would get from [from] along [dir]. */
+  fun run(world: World, from: Vec2, dir: Vec2, geodes: List<Vec2>): Float {
+    var p = from
+    var gone = 0f
+    while (gone < LENGTH) {
+      p = step(world, from, p, dir, STEP, geodes) ?: break
+      gone += STEP
+    }
+    return minOf(gone, LENGTH)
+  }
+
+  /**
+   * Where [count] beetles dig out: spots along the foot of the great hall's walls, in sight of the hero but not on top of them, as far from
+   * each other as they can be, so they close in from all round. If the fight has moved into a side gallery, on a ring about Krag instead.
+   */
+  fun broodSpots(world: World, krag: Vec2, hero: Vec2, count: Int): List<Vec2> {
+    val r = EnemyType.CRYSTAL_BEETLE.radius
+    fun open(p: Vec2, eye: Vec2) = !world.isSolidAt(p) && world.resolve(p, r).dist(p) < 0.05f && world.zoneAt(p) == Zone.CRYSTAL_GALLERIES && world.lineOfSight(eye, p)
+    val (l, t, rt, b) = Deepdelve.GALLERY_ROOMS[Deepdelve.KRAG_HALL].map { it.toFloat() }
+    val inset = 1.6f
+    val edge = buildList {
+      var x = l + inset
+      while (x <= rt - inset) { add(Vec2(x, t + inset)); add(Vec2(x, b - inset)); x += 1f }
+      var y = t + inset + 1f
+      while (y < b - inset) { add(Vec2(l + inset, y)); add(Vec2(rt - inset, y)); y += 1f }
+    }.map { world.gallery(it) }.filter { open(it, hero) && it.dist(hero) in BROOD_NEAR..BROOD_FAR }
+    val ring = (0 until 48).map { krag + Vec2.fromAngle(it * PI.toFloat() / 8f, 2.6f + it / 16) }.filter { open(it, krag) }.sortedByDescending { minOf(it.dist(hero), BROOD_NEAR) }
+    val picks = mutableListOf<Vec2>()
+    for (pool in listOf(edge, ring)) {
+      val left = pool.toMutableList()
+      while (picks.size < count && left.isNotEmpty()) {
+        val p = if (picks.isEmpty()) left.minByOrNull { abs(it.dist(hero) - 7f) }!! else left.maxByOrNull { c -> picks.minOf { it.dist(c) } }!!
+        left.remove(p)
+        if (picks.any { it.dist(p) < r * 2f } || !world.walkable(krag, p)) continue
+        picks += p
+      }
+    }
+    while (picks.size < count) picks += world.resolve(krag, r) // walled in: out from under his feet
+    return picks
+  }
+}
+
+/**
  * Session 51: Pip's Lantern Flare as light alone, over [SECONDS]: how high and how big he hops with his lantern raised, and the golden motes
  * thrown out to the edge of the knockback ([Deepdelve.FLARE_RADIUS]). Pure, by progress 0–1.
  */

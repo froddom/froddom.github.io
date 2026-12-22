@@ -207,6 +207,8 @@ enum class AttackKind {
   GEODE_SLAM,
   /** Session 52: a Broodguard's shield-slam (a short frontal arc that throws the hero back), and a Stalker's slowing dart. */
   SHIELD_SLAM, VENOM_DART,
+  /** Session 58: Krag's Geode Bull-Charge ([KragFight]): a long telegraphed run that ends in a stagger if it meets a wall. */
+  BULL_CHARGE,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -215,8 +217,13 @@ enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
 sealed interface Telegraph {
   val progress: Float
   data class Circle(val center: Vec2, val radius: Float, override val progress: Float) : Telegraph
-  /** [charge] marks Grimfang's Session 13 line charge (drawn as a chevron lane). */
-  data class Line(val from: Vec2, val to: Vec2, val width: Float, override val progress: Float, val charge: Boolean = false) : Telegraph
+  /**
+   * [charge] marks Grimfang's Session 13 line charge (drawn as a chevron lane); [dust] Krag's Session 58 Bull-Charge (amber light and dust),
+   * [locked] once it no longer follows the hero.
+   */
+  data class Line(
+    val from: Vec2, val to: Vec2, val width: Float, override val progress: Float, val charge: Boolean = false, val dust: Boolean = false, val locked: Boolean = false,
+  ) : Telegraph
   data class Arc(val center: Vec2, val facing: Float, val radius: Float, val arc: Float, override val progress: Float) : Telegraph
 }
 
@@ -340,6 +347,11 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   /** Session 52: which Void-Root Tendril it guards (−1: none), and its [VoidSurge] stacks: one for every Tendril severed so far. */
   var guardOf = -1
   var surge = 0
+  /** Session 58: Krag's Bull-Charge: where the run began, and whether his stun is the stagger of running into a wall. */
+  var laneFrom: Vec2 = Vec2.ZERO
+  var staggered = false
+  /** Session 58: share of its usual health (Krag's called beetles, [KragFight.BROOD_HP]). */
+  var hpShare = 1f
   /** Session 39: a side-cellar creature's extra levels ([Cellar.LEVEL_BONUS]); its HP, damage and drops scale with them. */
   var levelBonus = 0
   val inCellar: Boolean get() = levelBonus > 0 && !type.zone.isDeep // Session 52: the Throne's guards stand a level higher too
@@ -394,7 +406,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
         levelBonus > 0 -> type.baseHp * CombatEngine.levelHpScale(type.level + levelBonus)
         else -> type.maxHp.toFloat()
       }
-      ) * rank.hpMultiplier
+      ) * rank.hpMultiplier * hpShare
   val damage: Float
     get() = (
       when {
@@ -449,6 +461,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.LUNGE -> Telegraph.Line(pos, pos + (pendingTarget - pos).normalized() * BOSS_LUNGE_LENGTH, 1.5f, p)
       // Session 13: the charge's lane is already clipped at the walls (pendingTarget is its far end).
       AttackKind.CHARGE -> Telegraph.Line(pos, pendingTarget, CHARGE_WIDTH, p, charge = true)
+      AttackKind.BULL_CHARGE -> Telegraph.Line(pos, pendingTarget, KragFight.WIDTH, p, dust = true, locked = windupTimer <= KragFight.LOCK)
       AttackKind.SPEAR_DASH -> Telegraph.Line(pos, pos + (pendingTarget - pos).normalized() * SPEAR_DASH_LENGTH, 0.9f, p)
       AttackKind.HALBERD_THRUST -> Telegraph.Line(pos, pos + Vec2.fromAngle(facing, THRUST_LENGTH), THRUST_WIDTH, p)
       AttackKind.VENOM_LANCE -> Telegraph.Arc(pos, facing, LANCE_SWEEP_RADIUS, LANCE_SWEEP_ARC, p)
@@ -481,6 +494,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.JUDGEMENT -> 1.0f
       // Session 13: always a full 0.65 s, enraged or not, so the charge stays readable.
       AttackKind.CHARGE -> return CHARGE_WINDUP
+      AttackKind.BULL_CHARGE -> return KragFight.WINDUP
       AttackKind.SPEAR_DASH -> return SPEAR_DASH_WINDUP
       // Session 49: Vespera's telegraphs keep their length however angry she is.
       AttackKind.VENOM_LANCE, AttackKind.GEODE_SLAM -> return 1.1f
@@ -501,7 +515,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     wardUp = false; acolytesCalled = false; phaseSeen = 0; mirrorsCalled = false; circleTimer = 0f; waveTimer = 0f; hasteMul = 1f
     hexTimer = 0f
     sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f; awake = false; chain = 0
-    stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false
+    stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false; staggered = false
     lastAttack = null; slamTimer = SHIELD_SLAM_FIRST
     clearVenom()
   }
@@ -681,6 +695,8 @@ enum class FxKind {
   VIPER, LUNGE, SMOKE,
   // Session 56: Krag's Geode-Breaker's amber shockwave, and the Chitin Aegis' burst of spores.
   GEODE_QUAKE, SPORE_PULSE,
+  // Session 58: dust and amber chips where Krag's charge pounds the floor, meets a wall, or a beetle digs out.
+  RAM_DUST,
 }
 
 /** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */
