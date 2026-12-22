@@ -42,6 +42,7 @@ enum class SlotGroup(val label: String, val icon: String, val slots: Set<Slot>) 
   ;
 
   companion object {
+    /** [slot]'s group (gear only: a Crown-Rune has none). */
     fun of(slot: Slot): SlotGroup = entries.first { slot in it.slots }
   }
 }
@@ -71,6 +72,7 @@ data class LootFilter(
 
   /** Whether gear [item] is shown to a [heroClass] hero. */
   fun shows(item: Item, heroClass: HeroClass): Boolean {
+    if (item.slot == Slot.CROWN_RUNE) return true // Session 54: a Crown-Rune is never hidden
     if (item.rarity.handcrafted || item.isRareBase || item.isRiftBase) return true // Session 35: nor can it hide a Wanderer's trophy
     val preferred = ClassBases.isPreferred(item, heroClass)
     if (classBases != ClassBaseMode.OFF && preferred) return true

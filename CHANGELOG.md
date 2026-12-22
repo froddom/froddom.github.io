@@ -1336,3 +1336,44 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **TESTING43** (`domain/DevPreset.kt`): see Session 44. **Proving Ground** (`engine/ProvingGround.kt`, `Zone.PROVING_GROUND` at
   `World.PROVING_X` 736, 46 × 48, level 20): Course 1 track, Course 2 checkerboard halls, Course 3 a cleaver lane with two slow patrol guards
   (`Enemy.proving`, half XP, no loot). `PROVING_EXIT` → Oakhaven; no Town Portal; `provingBlocker()` refuses non-testers.
+
+## Session 46: minor spike Bleed, 3.8 s checkerboards, the seamless 4-phase track (`Session46Test`)
+- Docs: Sessions 1–39 (and verbatim copies of 40–45) moved to `CHANGELOG.md`; this file is condensed and must stay under 35k characters.
+- **Spike Bleed**: an EXPOSED plate's strike also opens a minor Bleed: `SPIKE_BLEED_SECONDS` 2.0 s at `SPIKE_BLEED_SHARE` = `BLEED_SHARE` ×
+  `SPIKE_BLEED_RATIO` 0.375 (`Traps.spikeBleedPerSecond`), same movement-only ticks, flask-curable, no extra callout. `GameEngine.startBleed`
+  (level, seconds, perSecond, callout): the stronger Bleed wins, so a spike never lowers a cleaver Bleed's rate or shortens it.
+- **Checkerboards**: `CHECKER_SAFE` 1.9 / `CHECKER_WARN` 0.9 / `CHECKER_UP` 1.0 = `CHECKER_CYCLE` 3.8 s, banks `CHECKER_SHIFT` 1.9 s apart:
+  never exposed together, both flat for `CHECKER_OVERLAP` 0.9 s twice a cycle (Proving Ground halls, Vane's Court plazas, Trial Wing 2).
+- **`TrackProgram`, 4 phases, zero dead pause** (`TrackPhase`): (1) `ALTERNATING` (`ALT_ROUNDS` 2: even plates, then odd; 1.0 s shared
+  shelter during each warning) → (2) `TWO_OFF_ONE_ON` (`STEPS` 6: plates `i % 3 == k` fire in step k) → (3) `TWO_ON_ONE_OFF` (6 steps: every
+  plate but `i % 3 == k` fires, so one flat pocket walks forward a plate a step; hop into it during the 1.0 s shiver) → (4) `TWIN_WAVES`
+  (plate n warns `CASCADE_STEP` 0.8 s after n − 1, and a second wave `TWIN_GAP` 4 plates behind: refuges and corner pockets). There are no
+  calms (`GAP` / `GAP_AFTER` are gone): each movement's first warning starts the instant the last strike before it retracts, the spans are back
+  to back from 0 to `period`, `movementAt` is never null on a track, and at every moment some plate is shivering or up.
+- Version 0.46. The Proving Ground toast and Course 1's sign name the new movements ("2 On, 1 Off", "Twin Waves").
+- (Session 47 retuned the checkerboard to 3.4 s and replaced `TWIN_WAVES` with `WAVE_TRAIN`; Session46Test now checks only invariants.)
+
+## Session 47: the 3-wave Wave Train, 3.4 s checkerboards (`Session47Test`)
+- **Phase 4 = `TrackPhase.WAVE_TRAIN`** ("Wave Train"; the enum is not saved, `TWIN_WAVES` / `CASCADE_STEP` / `TWIN_GAP` are gone):
+  `TRAIN_WAVES` 3 walls, `TRAIN_GAP` 4 plates apart, on `TRAIN_STEP` 0.64 s (20 % brisker than 0.8). Plate i's wall-w strike warns at
+  span start + (i + 4w) × step, shivers `WARN` 1.0 s and stays up `TRAIN_UP` = 2 steps (1.28 s; `TrackProgram.strike` takes a per-strike
+  up time, `progress` divides by the window's own length), so every interior wall is exactly 2 plates thick with 2 harmless plates
+  between: PoE Labyrinth style, the track behind the leading wall is never open. A hero stepping onto plate i 4 (or 8) steps after it
+  first warns and moving a plate (2 tiles) every 0.64 s (~3.1 tiles/s, under every class's speed) crosses untouched; refuges and corner
+  pockets still work. The movement ends when the last wall leaves the last plate and hands straight to phase 1 (no calm).
+- **Checkerboards**: `CHECKER_SAFE` 1.7 / `CHECKER_WARN` 0.8 / `CHECKER_UP` 0.9 = `CHECKER_CYCLE` 3.4 s, `CHECKER_SHIFT` 1.7 s, both banks
+  flat for `CHECKER_OVERLAP` 0.8 s twice a cycle (Proving Ground halls, Vane's Court plazas, Trial Wing 2).
+- Version 0.47. The Proving Ground toast names the 3-wave train and the 3.4 s halls; Course 1's sign reads "Wave Train".
+
+## Session 48: the rolling hand-off behind the Wave Train's last wall (`Session48Test`)
+- v0.47 playtest: once the third wall passed a plate, the track behind it lay idle and open until the wall left the far end. Now each
+  plate rolls straight back into phase 1 as the last wall passes: `TrackProgram.handoffAt(i)` (its last-wall strike retracts; from then
+  `movementAt(i, t)` / `FloorTrap.plateMovementAt` read `ALTERNATING`) → at least `HANDOFF_SAFE` 0.8 s flat → `rejoinAt(i)`, its bank's
+  slot on the **next period's phase-1 grid** extended backwards in whole `ALT_CYCLE`s (4.8 s; Bank B `ALT_HALF` 2.4 s behind). The grid is
+  anchored so plate 0 rejoins exactly 0.8 s after its wall: the board behind the train is never all flat for longer, and once both banks
+  have rejoined some plate behind it is always shivering or up. The period ends on the first grid slot where every plate makes its bank's
+  first phase-1 slot after its own safe window (18 plates: 61.0 s, was 56.68). A hero riding the pocket behind the third wall
+  (a plate per `TRAIN_STEP`) is never struck: a rejoining plate is up ≥ 1.8 s after it retracted, the pocket is ≤ 1.28 s old.
+- The track-level `movementAt(t)` (spans, Session46Test) still reads `WAVE_TRAIN` until the period ends; Course 1's sign and the hook's
+  `trackPhase` follow the **last** plate's own movement. The hook adds `track`: every plate of the nearby track `{row, col, phase, movement}`.
+- Version 0.48. The Proving Ground toast says the train rolls straight back into Alternating.

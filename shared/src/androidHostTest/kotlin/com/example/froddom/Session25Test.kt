@@ -132,8 +132,8 @@ class Session25Test {
     assertEquals(setOf(Slot.OFF_HAND), SlotGroup.OFF_HAND.slots)
     assertEquals(SlotGroup.OFF_HAND, SlotGroup.of(Slot.OFF_HAND))
     assertEquals("Off-Hand", SlotGroup.OFF_HAND.label)
-    assertEquals("every slot belongs to exactly one group", Slot.entries.toSet(), SlotGroup.entries.flatMap { it.slots }.toSet())
-    assertEquals(Slot.entries.size, SlotGroup.entries.sumOf { it.slots.size })
+    assertEquals("every slot belongs to exactly one group", Slot.GEAR.toSet(), SlotGroup.entries.flatMap { it.slots }.toSet())
+    assertEquals(Slot.GEAR.size, SlotGroup.entries.sumOf { it.slots.size })
     assertTrue("on by default", SlotGroup.OFF_HAND in LootFilter().slots)
   }
 
@@ -143,7 +143,7 @@ class Session25Test {
     assertTrue(off.active)
     assertFalse(off.shows(item(Slot.OFF_HAND), cls))
     assertTrue("the main hand still shows", off.shows(item(Slot.MAIN_HAND), cls))
-    Slot.entries.filter { it != Slot.OFF_HAND }.forEach { assertTrue(it.name, off.shows(item(it), cls)) }
+    Slot.GEAR.filter { it != Slot.OFF_HAND }.forEach { assertTrue(it.name, off.shows(item(it), cls)) }
     assertTrue("Relics still override", off.shows(gen.roll(9, minRarity = Rarity.RELIC, slot = Slot.OFF_HAND, parodies = false), cls))
     assertTrue("toggling back shows it again", off.toggle(SlotGroup.OFF_HAND).shows(item(Slot.OFF_HAND), cls))
     val noWeapon = LootFilter().toggle(SlotGroup.WEAPONS)

@@ -63,6 +63,15 @@ android {
   }
 }
 
+/** Session 54: the release APK carries its version: `froddom-v0.54-release.apk`. Debug builds stay `app-debug.apk`. */
+androidComponents {
+  onVariants(selector().withBuildType("release")) { variant ->
+    // AGP 9.0 keeps outputFileName on the implementation class only.
+    variant.outputs.filterIsInstance<com.android.build.api.variant.impl.VariantOutputImpl>()
+      .forEach { it.outputFileName.set(it.versionName.map { v -> "froddom-v$v-release.apk" }) }
+  }
+}
+
 kotlin {
   jvmToolchain(17)
 }

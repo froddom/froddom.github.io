@@ -1,6 +1,9 @@
 package com.example.froddom.domain
 
-/** The seven gear slots on the paper doll. [HEAD] was added in Session 3 (appended: saves store slot names). */
+/**
+ * The seven gear slots on the paper doll ([GEAR]). [HEAD] was added in Session 3 (appended: saves store slot names). Session 54:
+ * [CROWN_RUNE] is not worn: it marks a [CrownRune], which goes in a Jewel Socket of the Passive Web.
+ */
 enum class Slot(val displayName: String, val icon: String) {
   MAIN_HAND("Main Hand", "🗡"),
   OFF_HAND("Off Hand", "🛡"),
@@ -9,6 +12,13 @@ enum class Slot(val displayName: String, val icon: String) {
   RING("Ring", "💍"),
   AMULET("Amulet", "📿"),
   HEAD("Head", "🎩"),
+  CROWN_RUNE("Crown-Rune", "👑"),
+  ;
+
+  companion object {
+    /** The slots gear is worn in, rolled for and sold for: all but [CROWN_RUNE]. */
+    val GEAR: List<Slot> = entries - CROWN_RUNE
+  }
 }
 
 /**
@@ -98,6 +108,8 @@ data class Item(
   val temper: Int = 0,
   /** Session 8: what is left of the item's crafting budget (see [ForgingPotential]); 0 = locked. */
   val forgingPotential: Int = ForgingPotential.initial(id, itemLevel),
+  /** Session 54: a Crown-Rune's rolled amplification of the passives in its socket's radius, in percent; 0 on everything else. */
+  val amplify: Int = 0,
 ) {
   /** The item's own stats before Tempering. */
   val rawStats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })
@@ -123,6 +135,8 @@ data class Item(
   val isRareBase: Boolean get() = LootGenerator.isWandererBase(baseName)
   /** Session 39: one of the three Rift-exclusive bases ([LootGenerator.RIFT_BASES]). */
   val isRiftBase: Boolean get() = LootGenerator.isRiftBase(baseName)
+  /** Session 54: which Crown-Rune this is, if it is one. */
+  val rune: CrownRune? get() = CrownRune.of(this)
   /** The Set this item belongs to, if it is a Set piece. */
   val set: ItemSet? get() = if (rarity == Rarity.SET) ItemSet.ofPiece(name) else null
 }

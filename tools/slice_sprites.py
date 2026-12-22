@@ -407,6 +407,12 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_enemy_spore_stalker", feet_x=0.48, feet_y=0.95, limit=160),
     Prop("sprite_prop_petrified_arch", feet_x=0.5, feet_y=0.93, limit=160, despill="foliage"),
   ]),
+  # Session 54: the four Crown-Rune jewels, icons for the bag, the ground and the Passive Web's sockets (feet = their middle). The page shows
+  # through the filigree and the snakes' coils; the amethyst is violet on purpose.
+  "crown_runes": (2, 2, 128, "rim", [
+    Prop("sprite_rune_crimson_valor", feet_y=0.5, limit=128), Prop("sprite_rune_emerald_gale", feet_y=0.5, limit=128),
+    Prop("sprite_rune_sapphire_lantern", feet_y=0.5, limit=128), Prop("sprite_rune_amethyst_void", feet_y=0.5, limit=128, despill="violet"),
+  ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }

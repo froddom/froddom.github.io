@@ -61,6 +61,8 @@ import com.example.froddom.domain.ElderDesk
 import com.example.froddom.domain.CrownShard
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
+import com.example.froddom.domain.CrownRune
+import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
@@ -452,6 +454,8 @@ fun StashDialog(vm: GameViewModel) {
 enum class ForgeTab(val icon: String, val label: String) {
   ANVIL("🔨", "Anvil"),
   ORBS("✦", "Orbs"),
+  /** Session 54: Crown-Runes, forged and reforged. */
+  RUNES("◉", "Runes"),
   QUESTS("📜", "Quests"),
 }
 
@@ -519,10 +523,10 @@ fun BlacksmithDialog(vm: GameViewModel) {
         SectionTitle("Worn")
         Spacer(Modifier.height(3.dp))
         AdaptiveItemGrid(
-          slots = Slot.entries.size, columns = Slot.entries.size, itemAt = { hero.equipment[Slot.entries[it]] },
-          isSelected = { hero.equipment[Slot.entries[it]]?.id == selectedId },
-          onPick = { selectedId = hero.equipment[Slot.entries[it]]?.id },
-          slotAt = { Slot.entries[it] }, modifier = Modifier.fillMaxWidth().weight(1f),
+          slots = Slot.GEAR.size, columns = Slot.GEAR.size, itemAt = { hero.equipment[Slot.GEAR[it]] },
+          isSelected = { hero.equipment[Slot.GEAR[it]]?.id == selectedId },
+          onPick = { selectedId = hero.equipment[Slot.GEAR[it]]?.id },
+          slotAt = { Slot.GEAR[it] }, modifier = Modifier.fillMaxWidth().weight(1f),
         )
         Spacer(Modifier.height(4.dp))
         SectionTitle("Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
@@ -540,6 +544,13 @@ fun BlacksmithDialog(vm: GameViewModel) {
               "Slot an item, then slam orbs into it one at a time. Hunt high item-level Normal bases (Tier 3 from iLvl 11): " +
                 "Transmute → Alter until it's good → Regal → Exalt. Chaos rerolls a Rare from scratch; a Moonstone " +
                 "rerolls every value within the [min–max] beside it, and an Orb of Unmaking strikes out one affix at random.",
+              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
+            )
+          } else if (selected == null && tab == ForgeTab.RUNES) {
+            SectionTitle("The Crown-Runes")
+            Text(
+              "Jewels from the shattered crown, for the three Jewel Sockets on your Passive Web. Rift Guardians, Krag and Matriarch Vespera " +
+                "leave them behind, though seldom. I can forge you one, but its colour is the anvil's choice, and stays for good. Slot a rune to work it with your orbs, or to salvage it.",
               color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
             )
           } else if (selected == null) {
@@ -566,6 +577,10 @@ fun BlacksmithDialog(vm: GameViewModel) {
         if (selected != null) {
           ForgingPotentialMeter(selected)
           Spacer(Modifier.height(4.dp))
+        }
+        if (tab == ForgeTab.RUNES) {
+          RuneBench(vm, hero, selected) { selectedId = it }
+          return@SectionBox
         }
         if (bench) {
           Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -601,6 +616,65 @@ fun BlacksmithDialog(vm: GameViewModel) {
         }
       }
     }
+    }
+  }
+}
+
+/** Session 54: Garrick's Runes tab: forge a Crown-Rune of a random colour, work the slotted one with orbs, or break it down for shards. */
+@Composable
+private fun ColumnScope.RuneBench(vm: GameViewModel, hero: HeroState, selected: Item?, onSelect: (Long?) -> Unit) {
+  val rune = selected?.takeIf { it.rune != null }
+  Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    // The four colours a forging may turn out: a showcase, not a choice.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      CrownRune.entries.forEach { RuneIcon(it, Modifier.weight(1f).height(36.dp)) }
+    }
+    val noForge = CrownRunes.forgeBlocker(hero)
+    RuneCard(
+      "Forge a Crown-Rune", "◆${CrownRunes.FORGE_SHARDS} ●${CrownRunes.FORGE_GOLD}", noForge ?: "One of the four colours at random: Magic, iLvl ${minOf(hero.level, hero.itemCeiling)}.",
+      "Forge", noForge == null,
+    ) { vm.forgeRune()?.let { onSelect(it.id) } }
+    // Orbs work a rune as they do gear. (A rune is never Normal, so Transmutation has no use here.)
+    CraftOrb.entries.filter { it != CraftOrb.TRANSMUTATION }.forEach { orb ->
+      OrbCard(orb, rune, hero, onUse = { if (rune != null) vm.craftOrb(rune, orb) }, onBuy = { vm.buyOrb(orb) }, empty = "Slot a Crown-Rune first.")
+    }
+  }
+  Spacer(Modifier.height(5.dp))
+  ParchmentButton(
+    if (rune != null) "Salvage for ◆${Blacksmith.salvageValue(rune)}" else "Salvage",
+    {
+      if (rune != null) {
+        val next = BagSelection.afterRemovingId(hero.bag.filter { it.rune != null }, rune.id)
+        vm.salvage(rune)
+        onSelect(next)
+      }
+    },
+    Modifier.fillMaxWidth(), enabled = rune != null,
+  )
+}
+
+@Composable
+private fun RuneCard(title: String, price: String, detail: String, action: String, enabled: Boolean, onUse: () -> Unit) {
+  val shape = RoundedCornerShape(9.dp)
+  Column(
+    Modifier.fillMaxWidth().clip(shape).background(Color(0xFF3A2814)).border(1.5.dp, if (enabled) Palette.Ember else Color(0xFF6B5A40), shape)
+      .padding(horizontal = 7.dp, vertical = 5.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        title, color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1,
+        softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+      )
+      Spacer(Modifier.width(4.dp))
+      GlyphText(price, color = Palette.Parchment, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        detail, color = if (enabled) Palette.Parchment else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 3,
+        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+      )
+      Spacer(Modifier.width(4.dp))
+      SmallButton(action, onUse, enabled = enabled, primary = true)
     }
   }
 }
@@ -668,9 +742,9 @@ private fun ForgeActionCard(action: ForgeAction, item: Item?, hero: HeroState, o
 
 /** One orb on the bench: icon, name and count; what it does (or why it can't); Use and Buy buttons. */
 @Composable
-private fun OrbCard(orb: CraftOrb, item: Item?, hero: HeroState, onUse: () -> Unit, onBuy: () -> Unit) {
+private fun OrbCard(orb: CraftOrb, item: Item?, hero: HeroState, onUse: () -> Unit, onBuy: () -> Unit, empty: String = "Slot an item first.") {
   val shape = RoundedCornerShape(9.dp)
-  val blocker = if (item == null) "Slot an item first." else OrbCrafting.blocker(orb, item, hero)
+  val blocker = if (item == null) empty else OrbCrafting.blocker(orb, item, hero)
   val color = Color(orb.color)
   Column(
     Modifier.fillMaxWidth().clip(shape).background(Color(0xFF3A2814)).border(1.5.dp, if (blocker == null) color else Color(0xFF6B5A40), shape)

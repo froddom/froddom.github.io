@@ -391,7 +391,7 @@ class GameViewModel(
       unspentPoints = h.unspentPoints,
       lootFilterOn = h.lootFilter.active,
       interactLabel = interaction?.label,
-      interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) STARLIGHT else if (it.isRiftBase) RIFT_VIOLET else it.rarity.color },
+      interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) STARLIGHT else if (it.isRiftBase) RIFT_VIOLET else it.rune?.color ?: it.rarity.color },
       interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase || it.isRiftBase) "✦ ${it.name}" else it.name },
       interactMore = (interaction as? Interaction.PickUp)?.more ?: 0,
       zone = g.zone,
@@ -442,8 +442,8 @@ class GameViewModel(
         is GameEvent.Toast -> toast(e.text)
         is GameEvent.LootPicked ->
           if (e.item.isRareBase) toast("✦ Rare Base: ${e.item.name}", STARLIGHT)
-          else if (e.item.isRiftBase) toast("✦ Rift Base: ${e.item.name}", RIFT_VIOLET) else toast("Picked up ${e.item.name}", e.item.rarity.color)
-        is GameEvent.Starlight -> toast(e.text, if (e.rift) RIFT_VIOLET else STARLIGHT)
+          else if (e.item.isRiftBase) toast("✦ Rift Base: ${e.item.name}", RIFT_VIOLET) else toast("Picked up ${e.item.name}", e.item.rune?.color ?: e.item.rarity.color)
+        is GameEvent.Starlight -> toast(e.text, e.tint ?: if (e.rift) RIFT_VIOLET else STARLIGHT)
         is GameEvent.BestiaryPage -> toast("Bestiary: a page on the ${e.type.displayName.substringBefore(',')} is inked in.", 0xFFE8C9A0)
         is GameEvent.OpenNpc -> {
           stick = Vec2.ZERO
@@ -688,6 +688,19 @@ class GameViewModel(
   fun buy(item: Item) = engine?.buy(item)?.also { if (!it) toast("Not enough gold, or your bag is full.") }
   fun allocate(id: String) = engine?.allocate(id)
   fun respec() = engine?.let { g -> g.respecBlocker()?.let { toast(it) } ?: run { if (g.respec()) toast("Every passive point is yours again.", 0xFFFFC53D) } }
+  /** Session 54: the Passive Web's Jewel Sockets, and Garrick's Crown-Rune bench. */
+  fun socketRune(socketId: String, item: Item) {
+    val g = engine ?: return
+    val blocker = g.hero.socketBlocker(socketId, item)
+    if (g.socketRune(socketId, item)) toast("${item.name} set.", item.rune?.color ?: item.rarity.color) else toast(blocker ?: "It won't fit.")
+  }
+  fun unsocketRune(socketId: String) { if (engine?.unsocketRune(socketId) == false) toast("Your bag is full.") }
+  fun forgeRune(): Item? = when (val r = engine?.forgeRune()) {
+    is ForgeResult.Success -> r.item.also { toast("Forged: ${it.name}", it.rune?.color ?: it.rarity.color) }
+    is ForgeResult.Failure -> { toast(r.reason); null }
+    null -> null
+  }
+
   fun acceptQuest() {
     engine?.acceptQuest()
     toast("Quest accepted: ${QuestState.TITLE}", 0xFFFFC53D)

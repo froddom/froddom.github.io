@@ -176,11 +176,11 @@ data class Act2State(
     const val VAULTS_GOLD = 4000
     const val VAULTS_SHARDS = 120
     const val VAULTS_XP = 38000
-    const val VAULTS_ITEM_LEVEL = 25
+    const val VAULTS_ITEM_LEVEL = 29
     const val MYCELIUM_GOLD = 3000
     const val MYCELIUM_SHARDS = 90
     const val MYCELIUM_XP = 30000
-    const val MYCELIUM_ITEM_LEVEL = 25
+    const val MYCELIUM_ITEM_LEVEL = 27
     const val THRONE_GOLD = 5000
     const val THRONE_SHARDS = 150
     const val THRONE_XP = 45000

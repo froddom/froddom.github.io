@@ -114,10 +114,13 @@ object OrbCrafting {
     CraftOrb.CHAOS -> if (item.rarity != Rarity.RARE) "Chaos only rerolls Rare (yellow) items." else null
     CraftOrb.EXALT -> when {
       item.rarity != Rarity.RARE -> "Exalts only work on Rare (yellow) items."
-      item.affixes.size >= Rarity.RARE.affixCap -> "No open affix slots (Rare items hold ${Rarity.RARE.affixCap})."
+      item.affixes.size >= rareCap(item) -> "No open affix slots (Rare ${if (item.rune != null) "runes" else "items"} hold ${rareCap(item)})."
       else -> null
     }
   }
+
+  /** The most affixes a Rare can hold: a Crown-Rune fewer than gear. */
+  private fun rareCap(item: Item): Int = if (item.rune != null) CrownRunes.RARE_AFFIXES else Rarity.RARE.affixCap
 
   const val HANDCRAFTED = "Relic and Set items keep their handcrafted affixes: only a Moonstone or Tempering can improve them."
 
@@ -127,6 +130,7 @@ object OrbCrafting {
 
   /** The crafted item (no checks; call [restriction] first). */
   fun apply(orb: CraftOrb, item: Item, loot: LootGenerator): Item {
+    item.rune?.let { return CrownRunes.crafted(orb, item, it, loot) }
     val base = LootGenerator.baseOf(item)?.name ?: item.baseName.ifEmpty { item.name }
     return when (orb) {
       CraftOrb.TRANSMUTATION -> {

@@ -81,7 +81,12 @@ private fun snapshot(vm: GameViewModel): String {
       "\"web\":" + g.hero.let { h ->
         "{\"spent\":${h.pointsSpent},\"unspent\":${h.unspentPoints},\"gold\":${h.gold},\"nodes\":[${h.passives.joinToString(",") { quote(it) }}]," +
           "\"ranks\":{${com.example.froddom.domain.PassiveTree.outerNodes.filter { it.maxRank > 1 }.joinToString(",") { "${quote(it.id)}:${h.rank(it.id)}" }}}," +
-          "\"keystones\":[${h.keystones.joinToString(",") { quote(it.displayName) }}],\"locked\":[${h.keystones.mapNotNull { it.rival }.joinToString(",") { quote(it.displayName) }}]}"
+          "\"keystones\":[${h.keystones.joinToString(",") { quote(it.displayName) }}],\"locked\":[${h.keystones.mapNotNull { it.rival }.joinToString(",") { quote(it.displayName) }}]," +
+          // Session 54: the Jewel Sockets, and the Crown-Runes in the bag.
+          "\"sockets\":[${com.example.froddom.domain.PassiveTree.sockets.joinToString(",") { s ->
+            val rune = h.runes[s.id]
+            "{\"id\":${quote(s.id)},\"open\":${s.open(h.passives)},\"rune\":${rune?.name?.let(::quote) ?: "null"},\"reached\":${com.example.froddom.domain.CrownRunes.reached(s, h.passives).size}}"
+          }}],\"bagRunes\":[${h.bag.filter { it.rune != null }.joinToString(",") { quote(it.name) }}],\"maxHp\":${h.stats.maxHp},\"shards\":${h.forgeShards}}"
       },
       // Session 48: the nearby track's movement follows its last plate (Alternating once the Wave Train's last wall has left), and
       // "track" lists every plate of it by row with its phase and its own movement (behind the last wall: back in Alternating).

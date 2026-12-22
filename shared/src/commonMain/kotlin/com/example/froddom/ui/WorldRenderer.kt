@@ -304,15 +304,16 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       // Session 35: a Woodland Wanderer's base stands in starlight, as tall as a Relic, whatever its rarity (Session 39: a Rift Base in violet).
       val rareBase = d.item.isRareBase
       val riftBase = d.item.isRiftBase
-      val col = if (rareBase) StarTeal else if (riftBase) RiftViolet else Color(d.item.rarity.color)
-      val pillar = if (rareBase || riftBase) lootPillarHeight(com.example.froddom.domain.Rarity.RELIC) else lootPillarHeight(d.item.rarity)
+      val rune = d.item.rune
+      val col = if (rareBase) StarTeal else if (riftBase) RiftViolet else Color(rune?.color ?: d.item.rarity.color)
+      val pillar = if (rareBase || riftBase || rune != null) lootPillarHeight(com.example.froddom.domain.Rarity.RELIC) else lootPillarHeight(d.item.rarity)
       if (pillar > 0f) {
         drawLootPillar(c, u, col, pillar, d.age, g.time + d.id)
       } else {
         val beam = (1f - (d.age / 1.2f).coerceAtMost(1f)) * 0.6f + 0.25f
         drawRect(col.copy(alpha = beam * 0.5f), Offset(c.x - u * 0.08f, c.y - u * 1.6f), Size(u * 0.16f, u * 1.6f))
       }
-      drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
+      if (rune != null) drawRune(rune, c + Offset(0f, -u * 0.2f), u * 0.62f) else drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
       if (rareBase) drawRareBaseSparkles(c, u, g.time + d.id)
       // Session 14 Loot Filter: the hero's preferred class base wears a pulsing gold star over its beam.
       if (g.lootHighlighted(d)) drawClassBaseStar(c + Offset(0f, -u * 1.85f), u * 0.26f, g.time + d.id)

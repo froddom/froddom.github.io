@@ -17,15 +17,15 @@ object Progression {
     return if (level <= EARLY_XP_LEVELS) (base * EARLY_XP_BUMP).toInt() else base
   }
 
-  /** The hero's full stat sheet: class base + per-level growth + gear + passives. */
-  fun stats(heroClass: HeroClass, level: Int, equipment: Equipment, passives: Set<String>, ranks: Map<String, Int> = emptyMap()): Stats {
+  /** The hero's full stat sheet: class base + per-level growth + gear + passives + (Session 54) the socketed Crown-Runes. */
+  fun stats(heroClass: HeroClass, level: Int, equipment: Equipment, passives: Set<String>, ranks: Map<String, Int> = emptyMap(), runes: Map<String, Item> = emptyMap()): Stats {
     val growth = Stats(
       maxHp = heroClass.hpPerLevel * (level - 1),
       maxMana = heroClass.manaPerLevel * (level - 1),
       armour = heroClass.armourPerLevel * (level - 1),
       flatDamage = level - 1,
     )
-    val total = heroClass.baseStats + growth + equipment.stats + PassiveTree.bonus(passives, ranks)
+    val total = heroClass.baseStats + growth + equipment.stats + PassiveTree.bonus(passives, ranks) + CrownRunes.bonus(runes, passives, ranks)
     // Session 35: the Amber-Root Carapace thickens all the armour the hero has, wherever it comes from.
     return if (total.armourPct == 0) total else total.copy(armour = total.armour + (total.armour * total.armourPct / 100f).roundToInt())
   }

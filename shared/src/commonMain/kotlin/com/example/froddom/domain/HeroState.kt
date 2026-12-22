@@ -41,6 +41,8 @@ data class HeroState(
   val exploration: Exploration = Exploration(),
   /** Session 45: Act II, the Glow-Root Depths: the Descent Stair, Quests V and VI. */
   val act2: Act2State = Act2State(),
+  /** Session 54: the Crown-Runes set in the Passive Web's Jewel Sockets (socket id to rune). */
+  val runes: Map<String, Item> = emptyMap(),
 ) {
   /** Session 29: picks this hero's own maps of the wild regions: the same every time they are played, so the automap stays true. */
   val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF
@@ -49,7 +51,7 @@ data class HeroState(
   val itemCeiling: Int get() = if (act2.vesperaSlain) LootGenerator.VESPERA_ITEM_LEVEL else LootGenerator.MAX_ITEM_LEVEL
   /** Session 43: the hidden TESTING43 Cat ([DevPreset]): only this hero sees the Trap Proving Ground. */
   val provingGround: Boolean get() = DevPreset.isTester(profile)
-  val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives, passiveRanks)
+  val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives, passiveRanks, runes)
   /** Session 38: the Unique powers at work, and how many charges the Healing Flask holds with them. */
   val powers: Set<UniquePower> get() = equipment.powers
   val maxFlask: Int get() = Flask.MAX_CHARGES + if (UniquePower.EXTRA_FLASK in powers) 1 else 0
@@ -104,7 +106,7 @@ data class HeroState(
 
   /** Why [item] can't be worn by this hero (its level requirement), or null if it can. */
   fun equipBlocker(item: Item): String? =
-    if (item.requiredLevel > level) "Requires Lv ${item.requiredLevel}" else null
+    if (item.slot == Slot.CROWN_RUNE) CrownRunes.NOT_WORN else if (item.requiredLevel > level) "Requires Lv ${item.requiredLevel}" else null
 
   fun canEquip(item: Item): Boolean = equipBlocker(item) == null
 
@@ -125,6 +127,31 @@ data class HeroState(
     val (eq, old) = equipment.unequip(slot)
     old ?: return null
     return copy(equipment = eq, bag = bag + old)
+  }
+
+  /** Session 54: why [item] can't be set in the Jewel Socket [socketId], or null if it can. */
+  fun socketBlocker(socketId: String, item: Item): String? {
+    val socket = PassiveTree.socket(socketId) ?: return "There is no such socket."
+    return when {
+      item.rune == null -> "Only a Crown-Rune fits a Jewel Socket."
+      bag.none { it.id == item.id } -> "That rune isn't in your bag."
+      !socket.open(passives) -> "Allocate ${socket.beside.joinToString(" or ") { it.displayName }} to open this socket."
+      item.requiredLevel > level -> "Requires Lv ${item.requiredLevel}"
+      else -> null
+    }
+  }
+
+  /** Session 54: sets a bagged Crown-Rune in [socketId]; the rune it replaces takes its place in the bag. Null if [socketBlocker] objects. */
+  fun socketRune(socketId: String, item: Item): HeroState? {
+    if (socketBlocker(socketId, item) != null) return null
+    val rune = bag.first { it.id == item.id }
+    return copy(bag = bag.filterNot { it.id == rune.id } + listOfNotNull(runes[socketId]), runes = runes + (socketId to rune))
+  }
+
+  /** Takes the rune out of [socketId], open or not. Null if it is empty or the bag is full. */
+  fun unsocketRune(socketId: String): HeroState? {
+    val rune = runes[socketId] ?: return null
+    return if (bagFull) null else copy(bag = bag + rune, runes = runes - socketId)
   }
 
   fun sell(item: Item): HeroState? =
@@ -185,7 +212,7 @@ data class HeroState(
   /** The stat sheet change from equipping [item] instead of what is in its slot. */
   fun deltaIfEquipped(item: Item): Stats {
     val (eq, _) = equipment.equip(item)
-    return Progression.stats(heroClass, level, eq, passives, passiveRanks) - stats
+    return Progression.stats(heroClass, level, eq, passives, passiveRanks, runes) - stats
   }
 
   companion object {

@@ -1,5 +1,6 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CausewayQuestState
 import com.example.froddom.domain.ParodyRelic
@@ -69,7 +70,8 @@ sealed interface GameEvent {
   data class BestiaryPage(val type: EnemyType) : GameEvent
   /** Session 35: a Woodland Wanderer is in sight, or has left its exclusive base behind (shown in starlight teal). */
   /** Session 39: [rift] marks a Rift Base (a violet toast instead of starlight teal). */
-  data class Starlight(val text: String, val rift: Boolean = false) : GameEvent
+  /** Session 54: [tint] overrides both (a Crown-Rune's own colour). */
+  data class Starlight(val text: String, val rift: Boolean = false, val tint: Long? = null) : GameEvent
   data class OpenNpc(val kind: NpcKind) : GameEvent
   data class LootPicked(val item: Item) : GameEvent
   data object HeroDied : GameEvent
@@ -141,6 +143,8 @@ class GameEngine(
   /** Session 50: how far under its ceiling each drop's item level lands ([DropTier]), and which early-Rift materials are held back. */
   private val levelRandom = Random(seed * 163 + 37)
   private val materialRandom = Random(seed * 167 + 43)
+  /** Session 54: Crown-Runes, dropped and forged, on their own stream. */
+  private val runeRandom = Random(seed * 173 + 59)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -3573,6 +3577,17 @@ class GameEngine(
     dropRiftShards(r, masteryScaled(6 + r.plan.tier * 2 + random.nextInt(6), qty), at + Vec2(0.5f, -0.4f))
     // Session 39: from Tier 5, a chance at one of the three Rift Bases (rolled on its own stream, after everything else).
     if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < riftBaseChance(r.plan)) dropRiftBase(e, at + Vec2(1.9f, 1.7f))
+    dropRune(e, CrownRunes.guardianChance(r.plan), prime = r.plan.tier > Rifts.GATE_TIER, at + Vec2(-1.9f, 1.7f))
+  }
+
+  /** Session 54: [e]'s Crown-Rune, at [chance]: rolled on its own stream after everything else, on the boss curve under the usual ceilings. */
+  private fun dropRune(e: Enemy, chance: Float, prime: Boolean, at: Vec2) {
+    if (runeRandom.nextFloat() >= chance) return
+    val item = CrownRunes.rollDrop(minOf(dropLevel(e, runeRandom), hero.itemCeiling), prime, loot.reserveId(), runeRandom)
+    dropItem(item, at)
+    float("CROWN-RUNE!", at + Vec2(0f, -1.7f), FloatKind.INFO, 2f)
+    events += GameEvent.Starlight("✦ ${item.name}!", tint = item.rune?.color)
+    cue(SoundCue.LOOT)
   }
 
   /** Session 39: a Rift Base on the ground, announced like a Wanderer's trophy. */
@@ -3859,9 +3874,9 @@ class GameEngine(
   }
 
   /** Session 50: a fresh item level for one of [e]'s drops: under the open Rift's ceiling, or its zone's. */
-  private fun dropLevel(e: Enemy): Int {
+  private fun dropLevel(e: Enemy, random: Random = levelRandom): Int {
     val r = riftRun
-    return if (e.rift && r != null) dropTier(e).roll(r.plan.itemLevel, levelRandom) else lootLevel(e.type, levelRandom, dropTier(e), e.levelBonus)
+    return if (e.rift && r != null) dropTier(e).roll(r.plan.itemLevel, random) else lootLevel(e.type, random, dropTier(e), e.levelBonus)
   }
 
   private fun huntItemLevel(e: Enemy): Int {
@@ -3897,6 +3912,18 @@ class GameEngine(
   }
 
   fun respec(): Boolean = if (respecBlocker() != null) false else hero.respec()?.let { setHero(it); true } ?: false
+
+  /** Session 54: the Passive Web's Jewel Sockets. */
+  fun socketRune(socketId: String, item: Item): Boolean = hero.socketRune(socketId, item)?.let { setHero(it); true } ?: false
+  fun unsocketRune(socketId: String): Boolean = hero.unsocketRune(socketId)?.let { setHero(it); true } ?: false
+
+  /** Session 54: Garrick forges a Crown-Rune of a random colour for shards and gold. */
+  fun forgeRune(): ForgeResult = crafted(CrownRunes.forgeBlocker(hero)?.let { ForgeResult.Failure(it) } ?: CrownRunes.forge(hero, loot.reserveId(), runeRandom))
+
+  private fun crafted(result: ForgeResult): ForgeResult {
+    if (result is ForgeResult.Success) setHero(QuestBoard.crafted(result.hero))
+    return result
+  }
 
   fun buy(item: Item): Boolean {
     if (item !in shopStock) return false
@@ -3952,7 +3979,7 @@ class GameEngine(
 
   private fun restockShop() {
     val lvl = hero.level.coerceAtLeast(1)
-    shopStock = Slot.entries.map { loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, slot = it, magicFind = 15) }
+    shopStock = Slot.GEAR.map { loot.roll(itemLevel = lvl, minRarity = Rarity.MAGIC, slot = it, magicFind = 15) }
   }
 
   // =====================================================================================
@@ -4397,6 +4424,7 @@ class GameEngine(
         dropShards(24 + random.nextInt(10), e.pos + Vec2(0.5f, -0.6f))
         repeat(4) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1.5f + it, 1.7f)) }
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
+        dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("The Glow-Queen falls!", "Way-Chart Tier ${Rifts.VESPERA_TIER} · items now reach iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}")
         else GameEvent.Banner("The Glow-Queen falls again!", "The Glow-Root shines on")
@@ -4414,6 +4442,7 @@ class GameEngine(
         dropShards(14 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
         repeat(3) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.5f)) }
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
+        dropRune(e, CrownRunes.KRAG_CHANCE, prime = true, e.pos + Vec2(-1.7f, 1.1f))
         events += if (first) GameEvent.Banner("Krag, the Geode Colossus, falls!", "The deeper cavern gate grinds open")
         else GameEvent.Banner("Krag, the Geode Colossus, falls again!", "The deep gate stands open")
         cue(SoundCue.BOSS_DOWN)

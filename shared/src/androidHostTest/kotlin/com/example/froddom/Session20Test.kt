@@ -103,7 +103,7 @@ class Session20Test {
   }
 
   @Test fun garrickNoLongerHasACrownTab() {
-    assertEquals(listOf(ForgeTab.ANVIL, ForgeTab.ORBS, ForgeTab.QUESTS), ForgeTab.entries.toList())
+    assertEquals(listOf(ForgeTab.ANVIL, ForgeTab.ORBS, ForgeTab.RUNES, ForgeTab.QUESTS), ForgeTab.entries.toList())
     assertTrue(ForgeTab.entries.none { it.name == "CROWN" || "Crown" in it.label })
   }
 

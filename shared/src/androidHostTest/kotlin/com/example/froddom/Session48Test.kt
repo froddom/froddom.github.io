@@ -149,7 +149,7 @@ class Session48Test {
     val v = Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt()
     assertTrue(v >= 48)
     val doc = File(root, "CLAUDE.md").readText()
-    assertTrue(doc.contains("## Session 48"))
+    assertTrue("archived in Session 54", File(root, "CHANGELOG.md").readText().contains("## Session 48"))
     assertTrue("CLAUDE.md stays under 35k characters: ${doc.length}", doc.length < 35_000)
   }
 }

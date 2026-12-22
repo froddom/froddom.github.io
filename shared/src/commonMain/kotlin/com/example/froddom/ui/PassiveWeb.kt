@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,12 +36,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,7 +57,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.Item
+import com.example.froddom.domain.JewelSocket
 import com.example.froddom.domain.PassiveNode
 import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.StatKind
@@ -95,14 +101,18 @@ class WebLayout(private val size: Size, private val density: Float, private val 
   fun at(n: PassiveNode): Offset = at(n.x, n.y)
 
   fun radius(n: PassiveNode): Float = density * scale * when {
+    n.socket -> SOCKET_R
     n.keystone != null -> KEYSTONE_R
     n.maxRank > 1 -> CAPSTONE_R
     else -> NODE_R
   }
 
-  /** The node under a tap, with a finger's slack. */
+  /** Session 54: how far a Jewel Socket reaches in x and y: a circle in the layout, stretched with the canvas. */
+  val reach: Size get() = Size(PassiveTree.SOCKET_RADIUS * unitX, PassiveTree.SOCKET_RADIUS * unitY)
+
+  /** The node or Jewel Socket under a tap, with a finger's slack. */
   fun hit(tap: Offset): PassiveNode? =
-    PassiveTree.nodes.minByOrNull { (at(it) - tap).getDistance() - radius(it) }?.takeIf { (at(it) - tap).getDistance() < radius(it) + 14 * density }
+    Places.minByOrNull { (at(it) - tap).getDistance() - radius(it) }?.takeIf { (at(it) - tap).getDistance() < radius(it) + 14 * density }
 
   /** [camera] zoomed by [factor] about [point] (which stays put under the finger or cursor), then slid by [slide]. */
   fun moved(point: Offset, factor: Float, slide: Offset = Offset.Zero): WebCamera {
@@ -129,6 +139,8 @@ class WebLayout(private val size: Size, private val density: Float, private val 
     const val NODE_R = 12f
     const val CAPSTONE_R = 16f
     const val KEYSTONE_R = 19f
+    const val SOCKET_R = 15f
+    private val Places = PassiveTree.nodes + PassiveTree.sockets.map { it.node }
   }
 }
 
@@ -230,6 +242,7 @@ private const val WHEEL_STEP = 1.15f
 private fun DrawScope.drawWeb(hero: HeroState, selectedId: String?, web: WebLayout, tm: TextMeasurer) {
   val s = web.scale
   val centre = web.at(PassiveTree.CENTER_X, PassiveTree.CENTER_Y)
+  drawAuras(hero, selectedId, web)
   PassiveTree.nodes.filter { it.root }.forEach { drawLine(Color(0xFF8A7A5A), centre, web.at(it), 3.dp.toPx() * s) }
   PassiveTree.links.forEach { (a, b) ->
     val lit = a in hero.passives && b in hero.passives
@@ -243,14 +256,61 @@ private fun DrawScope.drawWeb(hero: HeroState, selectedId: String?, web: WebLayo
   }
   drawCircle(Palette.Parchment, 8.dp.toPx() * s, centre)
   PassiveTree.nodes.forEach { n -> drawNode(hero, n, n.id == selectedId, web, tm) }
+  PassiveTree.sockets.forEach { drawSocket(hero, it, it.id == selectedId, web) }
   // Names last, so no node or line runs over one. The selected node's goes on top of all.
   PassiveTree.nodes.filter { it.id != selectedId && (it.outer && s >= NAMES_FROM || it.keystone != null && s >= INNER_NAMES_FROM) }.forEach { drawName(hero, it, web, tm) }
+  // (A chosen Jewel Socket is named in the pane: its rival Keystones stand too close above and below for a label here.)
   selectedId?.let { PassiveTree.node(it) }?.let { drawName(hero, it, web, tm) }
 }
 
 /** Below these scales the outer ring's nodes, and the inner corner Keystones, are named only while selected. */
 private const val NAMES_FROM = 0.66f
 private const val INNER_NAMES_FROM = 0.75f
+
+/**
+ * Session 54: under everything, the light each Crown-Rune casts over its socket's radius, and a halo behind every allocated passive it
+ * amplifies. A chosen socket shows its reach too, in pale light, while it is empty or asleep.
+ */
+private fun DrawScope.drawAuras(hero: HeroState, selectedId: String?, web: WebLayout) {
+  for (s in PassiveTree.sockets) {
+    val rune = hero.runes[s.id]?.rune
+    val awake = rune != null && s.open(hero.passives)
+    val chosen = s.id == selectedId
+    if (!awake && !chosen) continue
+    val color = if (awake) Color(rune.color) else Palette.Parchment
+    val c = web.at(s.node)
+    scale(web.reach.width / web.reach.height, 1f, c) {
+      val r = web.reach.height
+      // Brightest at the jewel, a faint swell near the rim so the reach can be read, then nothing.
+      val a = if (!awake) 0.55f else if (chosen) 1.3f else 1f
+      drawCircle(
+        Brush.radialGradient(
+          0f to color.copy(alpha = 0.30f * a), 0.5f to color.copy(alpha = 0.13f * a), 0.88f to color.copy(alpha = 0.12f * a), 1f to color.copy(alpha = 0f), center = c, radius = r,
+        ),
+        r, c,
+      )
+    }
+    for (n in CrownRunes.reached(s, hero.passives)) {
+      val p = web.at(n)
+      val r = web.radius(n) * 1.9f
+      drawCircle(Brush.radialGradient(0.45f to color.copy(alpha = if (awake) 0.75f else 0.4f), 1f to color.copy(alpha = 0f), center = p, radius = r), r, p)
+    }
+  }
+}
+
+/** Session 54: a Jewel Socket: a dark well, gold-rimmed once open, with the jewel's sprite in it (faint while the socket is closed). */
+private fun DrawScope.drawSocket(hero: HeroState, s: JewelSocket, selected: Boolean, web: WebLayout) {
+  val p = web.at(s.node)
+  val r = web.radius(s.node)
+  val open = s.open(hero.passives)
+  val rune = hero.runes[s.id]?.rune
+  drawCircle(Brush.radialGradient(0f to Color(0xFF050302), 0.7f to NodeDark, 1f to Color(0xFF3A2A18), center = p, radius = r), r, p)
+  drawCircle(
+    if (selected) Color.White else if (open) Palette.Gold else Color(s.node.branch.color).copy(alpha = 0.45f), r, p, style = Stroke((if (selected || open) 2.5f else 1.5f).dp.toPx() * web.scale),
+  )
+  if (rune != null) drawRune(rune, p, r * 2.5f, if (open) 1f else 0.4f)
+  else if (!open) (r * 0.5f).let { g -> inset(p.x - g, p.y - g, size.width - p.x - g, size.height - p.y - g) { drawGlyph(Glyph.LOCK, Palette.ParchmentDark.copy(alpha = 0.7f)) } }
+}
 
 private fun DrawScope.drawNode(hero: HeroState, n: PassiveNode, selected: Boolean, web: WebLayout, tm: TextMeasurer) {
   val p = web.at(n)
@@ -362,6 +422,11 @@ private fun NodePane(
       }
     }
     Spacer(Modifier.height(5.dp))
+    val socket = selectedId?.let { PassiveTree.socket(it) }
+    if (socket != null) {
+      SocketDetail(vm, hero, socket, Modifier.weight(1f).fillMaxWidth())
+      return@SectionBox
+    }
     val node = selectedId?.let { PassiveTree.node(it) }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
       if (node == null) WebHelp(hero) else NodeDetail(hero, node)
@@ -387,13 +452,72 @@ private fun NodePane(
 @Composable
 private fun WebHelp(hero: HeroState) {
   Text(
-    "Tap a node to inspect it. Drag to move the web; pinch, scroll or use + and - to zoom.\nDiamonds are Keystones; on the outer ring, taking one locks its rival. Ringed Capstones there take up to ${PassiveTree.CAPSTONE_RANKS} points.",
+    "Tap a node to inspect it. Drag to move the web; pinch, scroll or use + and - to zoom.\nDiamonds are Keystones; on the outer ring, taking one locks its rival. Ringed Capstones there take up to ${PassiveTree.CAPSTONE_RANKS} points.\nThe three round wells are Jewel Sockets for Crown-Runes.",
     color = Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp,
   )
   val ks = hero.keystones
   if (ks.isNotEmpty()) {
     Spacer(Modifier.height(6.dp))
     ks.forEach { GlyphText("◆ ${it.displayName}", color = Palette.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+  }
+}
+
+/** Session 54: a chosen Jewel Socket: what is in it and what that gives, then every Crown-Rune in the bag, each a tap from being set. */
+@Composable
+private fun SocketDetail(vm: GameViewModel, hero: HeroState, socket: JewelSocket, modifier: Modifier) {
+  val open = socket.open(hero.passives)
+  val set = hero.runes[socket.id]
+  Column(modifier.verticalScroll(rememberScrollState())) {
+    Text(
+      socket.node.name, color = Color(socket.node.branch.color), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 20.sp,
+      maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
+    val reached = CrownRunes.reached(socket, hero.passives).size
+    Text("Jewel Socket · $reached allocated in reach", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
+    if (!open) GlyphText(
+      "🔒 Allocate ${socket.beside.joinToString(" or ") { it.displayName }} to open it." + if (set != null) " Its rune sleeps until then." else "",
+      color = Color(0xFFE8907A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+    )
+    if (set != null) {
+      Spacer(Modifier.height(5.dp))
+      RuneRow(set, "Remove", enabled = !hero.bagFull) { vm.unsocketRune(socket.id) }
+      StatLines(set.stats, faded = !open)
+      Text("Passives in reach, +${set.amplify}%:", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
+      val extra = CrownRunes.amplified(socket, set, hero.passives, hero.passiveRanks)
+      if (extra == Stats.ZERO) Text("Nothing yet", color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 15.sp) else StatLines(extra, faded = !open)
+    }
+    Spacer(Modifier.height(7.dp))
+    val bagged = hero.bag.filter { it.rune != null }
+    Text(
+      if (bagged.isEmpty()) "No Crown-Runes in your bag. Rift Guardians, Krag and Vespera drop them; Garrick forges them." else "In your bag:",
+      color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp,
+    )
+    bagged.forEach { rune ->
+      Spacer(Modifier.height(4.dp))
+      val low = rune.requiredLevel > hero.level
+      RuneRow(rune, if (low) "Lv ${rune.requiredLevel}" else if (set == null) "Socket" else "Swap", enabled = open && !low) { vm.socketRune(socket.id, rune) }
+    }
+  }
+}
+
+/** One Crown-Rune: its jewel, its short name in its rarity's colour, item level and amplification, and a button. */
+@Composable
+private fun RuneRow(item: Item, action: String, enabled: Boolean, onClick: () -> Unit) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    item.rune?.let { RuneIcon(it, Modifier.size(32.dp)) }
+    Spacer(Modifier.width(5.dp))
+    Column(Modifier.weight(1f)) {
+      Text(
+        item.name.removeSuffix(" Crown-Rune"), color = Color(item.rarity.color), fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Black, maxLines = 1,
+        softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        "iLvl ${item.itemLevel} · amplifies ${item.amplify}%", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
+        softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Spacer(Modifier.width(4.dp))
+    WebPill(action, enabled = enabled, onClick = onClick)
   }
 }
 

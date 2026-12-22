@@ -230,7 +230,7 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
     SectionBox(Modifier.width(if (compact) 178.dp else 196.dp).fillMaxHeight()) {
       SectionTitle("Equipped")
       Spacer(Modifier.height(4.dp))
-      Slot.entries.chunked(3).forEach { row ->
+      Slot.GEAR.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           row.forEach { slot ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (compact) tile + 8.dp else tile + 4.dp)) {
@@ -278,7 +278,8 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
           ParchmentButton("Unequip", { vm.unequip(selected.slot); pick = Pick.Bagged(selected.id) }, Modifier.fillMaxWidth())
         } else {
           // Equip (or the greyed "Requires Lv X") gets a full row so the requirement is never clipped.
-          EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = Pick.Worn(selected.slot) }, Modifier.fillMaxWidth())
+          if (selected.rune != null) ParchmentButton("Open Passive Web", { vm.setDrawerTab(DrawerTab.PASSIVES) }, Modifier.fillMaxWidth(), primary = true)
+          else EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = Pick.Worn(selected.slot) }, Modifier.fillMaxWidth())
           Spacer(Modifier.height(6.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ParchmentButton(

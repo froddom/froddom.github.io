@@ -71,9 +71,16 @@ object DevPreset {
     )
   }
 
+  /** Session 54: one of each Crown-Rune to try in the Jewel Sockets, two of them Rare, and Regals to raise the others with. */
+  fun crownRunes(firstId: Long): List<Item> = CrownRune.entries.mapIndexed { i, r ->
+    CrownRunes.roll(r, ITEM_LEVEL, if (i % 2 == 0) Rarity.RARE else Rarity.MAGIC, firstId + i, kotlin.random.Random(54 + i))
+  }
+  private const val REGALS = 5
+
   /** A fresh TESTING43 hero for [profile]: see the class comment. */
   fun newHero(profile: HeroProfile): HeroState {
     val gear = gear(1L, profile.heroClass)
+    val runes = crownRunes(1L + gear.size)
     val eq = gear.fold(Equipment()) { e, item -> e.equip(item).first }
     return HeroState(
       profile,
@@ -81,7 +88,9 @@ object DevPreset {
       gold = GOLD,
       forgeShards = SHARDS,
       equipment = eq,
-      nextItemId = 1L + gear.size,
+      bag = runes,
+      orbs = OrbPouch().add(CraftOrb.REGAL, REGALS),
+      nextItemId = 1L + gear.size + runes.size,
       passives = PASSIVES.toSet(),
       passiveRanks = RANKS,
       quest = QuestState(QuestStage.COMPLETE, QuestState.REQUIRED_KILLS, true),
@@ -100,7 +109,8 @@ object DevPreset {
   /**
    * Session 44: the hero a saved slot should play as. A tester below [LEVEL] (saved before the preset existed, or a non-Cat
    * TESTING43 from v0.43, which ignored other classes) is rebuilt as a fresh preset; everyone else is returned unchanged. Session 52: a
-   * tester saved before a region was added has its waystone attuned too; Session 53: one still on the old preset's passives gets the new build.
+   * tester saved before a region was added has its waystone attuned too; Session 53: one still on the old preset's passives gets the new build;
+   * Session 54: one with no Crown-Rune left is handed a set, if it fits the bag.
    */
   fun promote(hero: HeroState): HeroState {
     if (!isTester(hero.profile)) return hero
@@ -108,6 +118,10 @@ object DevPreset {
     var h = hero
     if (h.waystones.size < Waystone.entries.size) h = h.copy(waystones = Waystone.entries.toSet())
     if (h.passives == PASSIVES_V52) h = h.copy(passives = PASSIVES.toSet(), passiveRanks = RANKS)
+    if (h.runes.isEmpty() && h.bag.none { it.rune != null } && h.bag.size + CrownRune.entries.size <= HeroState.BAG_CAPACITY) {
+      val runes = crownRunes(h.nextItemId)
+      h = h.copy(bag = h.bag + runes, nextItemId = h.nextItemId + runes.size)
+    }
     return h
   }
 }

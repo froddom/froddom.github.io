@@ -33,7 +33,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   dot) and, with `git rev-parse --short HEAD`, the generated `BuildInfo.LABEL` shown top-left on the title screen (`v0.50 · <hash>`).
   **Commit the source before `publishWebToDocs`, then commit `docs/` separately**, so the web label names the source commit (uncommitted
   changes outside `docs/` add `+dirty`; an untracked `raw_sprites/*.png` does too: add it to `.git/info/exclude` only while publishing).
-- Signed release APK: `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk` (R8 + resource shrinking, ~4 MB).
+- Signed release APK: `./gradlew assembleRelease` → `app/build/outputs/apk/release/froddom-v<version>-release.apk` (R8 + resource shrinking, ~4 MB).
   Signing reads `keystore/keystore.properties` beside `keystore/froddom-release.jks`, **both git-ignored and only on this machine**; without
   them the release assembles unsigned. `app/proguard-rules.pro` keeps every `com.example.froddom` enum's names (saves persist enum names).
   Release and debug keys differ: switching needs `adb uninstall`, which wipes saves.
@@ -69,7 +69,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 ```
 shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
-           CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
+           CrownRune/CrownRunes, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
@@ -160,46 +160,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - **Web name field**: a real `<input id="froddom-name">` (`web/WebTextInput.kt`, `PlatformHost.nativeTextInput`) laid over the Compose field so
   phone browsers raise their keyboard; it finds the canvas inside the shadow root.
 
-## Session 46: minor spike Bleed, 3.8 s checkerboards, the seamless 4-phase track (`Session46Test`)
-- Docs: Sessions 1–39 (and verbatim copies of 40–45) moved to `CHANGELOG.md`; this file is condensed and must stay under 35k characters.
-- **Spike Bleed**: an EXPOSED plate's strike also opens a minor Bleed: `SPIKE_BLEED_SECONDS` 2.0 s at `SPIKE_BLEED_SHARE` = `BLEED_SHARE` ×
-  `SPIKE_BLEED_RATIO` 0.375 (`Traps.spikeBleedPerSecond`), same movement-only ticks, flask-curable, no extra callout. `GameEngine.startBleed`
-  (level, seconds, perSecond, callout): the stronger Bleed wins, so a spike never lowers a cleaver Bleed's rate or shortens it.
-- **Checkerboards**: `CHECKER_SAFE` 1.9 / `CHECKER_WARN` 0.9 / `CHECKER_UP` 1.0 = `CHECKER_CYCLE` 3.8 s, banks `CHECKER_SHIFT` 1.9 s apart:
-  never exposed together, both flat for `CHECKER_OVERLAP` 0.9 s twice a cycle (Proving Ground halls, Vane's Court plazas, Trial Wing 2).
-- **`TrackProgram`, 4 phases, zero dead pause** (`TrackPhase`): (1) `ALTERNATING` (`ALT_ROUNDS` 2: even plates, then odd; 1.0 s shared
-  shelter during each warning) → (2) `TWO_OFF_ONE_ON` (`STEPS` 6: plates `i % 3 == k` fire in step k) → (3) `TWO_ON_ONE_OFF` (6 steps: every
-  plate but `i % 3 == k` fires, so one flat pocket walks forward a plate a step; hop into it during the 1.0 s shiver) → (4) `TWIN_WAVES`
-  (plate n warns `CASCADE_STEP` 0.8 s after n − 1, and a second wave `TWIN_GAP` 4 plates behind: refuges and corner pockets). There are no
-  calms (`GAP` / `GAP_AFTER` are gone): each movement's first warning starts the instant the last strike before it retracts, the spans are back
-  to back from 0 to `period`, `movementAt` is never null on a track, and at every moment some plate is shivering or up.
-- Version 0.46. The Proving Ground toast and Course 1's sign name the new movements ("2 On, 1 Off", "Twin Waves").
-- (Session 47 retuned the checkerboard to 3.4 s and replaced `TWIN_WAVES` with `WAVE_TRAIN`; Session46Test now checks only invariants.)
-
-## Session 47: the 3-wave Wave Train, 3.4 s checkerboards (`Session47Test`)
-- **Phase 4 = `TrackPhase.WAVE_TRAIN`** ("Wave Train"; the enum is not saved, `TWIN_WAVES` / `CASCADE_STEP` / `TWIN_GAP` are gone):
-  `TRAIN_WAVES` 3 walls, `TRAIN_GAP` 4 plates apart, on `TRAIN_STEP` 0.64 s (20 % brisker than 0.8). Plate i's wall-w strike warns at
-  span start + (i + 4w) × step, shivers `WARN` 1.0 s and stays up `TRAIN_UP` = 2 steps (1.28 s; `TrackProgram.strike` takes a per-strike
-  up time, `progress` divides by the window's own length), so every interior wall is exactly 2 plates thick with 2 harmless plates
-  between: PoE Labyrinth style, the track behind the leading wall is never open. A hero stepping onto plate i 4 (or 8) steps after it
-  first warns and moving a plate (2 tiles) every 0.64 s (~3.1 tiles/s, under every class's speed) crosses untouched; refuges and corner
-  pockets still work. The movement ends when the last wall leaves the last plate and hands straight to phase 1 (no calm).
-- **Checkerboards**: `CHECKER_SAFE` 1.7 / `CHECKER_WARN` 0.8 / `CHECKER_UP` 0.9 = `CHECKER_CYCLE` 3.4 s, `CHECKER_SHIFT` 1.7 s, both banks
-  flat for `CHECKER_OVERLAP` 0.8 s twice a cycle (Proving Ground halls, Vane's Court plazas, Trial Wing 2).
-- Version 0.47. The Proving Ground toast names the 3-wave train and the 3.4 s halls; Course 1's sign reads "Wave Train".
-
-## Session 48: the rolling hand-off behind the Wave Train's last wall (`Session48Test`)
-- v0.47 playtest: once the third wall passed a plate, the track behind it lay idle and open until the wall left the far end. Now each
-  plate rolls straight back into phase 1 as the last wall passes: `TrackProgram.handoffAt(i)` (its last-wall strike retracts; from then
-  `movementAt(i, t)` / `FloorTrap.plateMovementAt` read `ALTERNATING`) → at least `HANDOFF_SAFE` 0.8 s flat → `rejoinAt(i)`, its bank's
-  slot on the **next period's phase-1 grid** extended backwards in whole `ALT_CYCLE`s (4.8 s; Bank B `ALT_HALF` 2.4 s behind). The grid is
-  anchored so plate 0 rejoins exactly 0.8 s after its wall: the board behind the train is never all flat for longer, and once both banks
-  have rejoined some plate behind it is always shivering or up. The period ends on the first grid slot where every plate makes its bank's
-  first phase-1 slot after its own safe window (18 plates: 61.0 s, was 56.68). A hero riding the pocket behind the third wall
-  (a plate per `TRAIN_STEP`) is never struck: a rejoining plate is up ≥ 1.8 s after it retracted, the pocket is ≤ 1.28 s old.
-- The track-level `movementAt(t)` (spans, Session46Test) still reads `WAVE_TRAIN` until the period ends; Course 1's sign and the hook's
-  `trackPhase` follow the **last** plate's own movement. The hook adds `track`: every plate of the nearby track `{row, col, phase, movement}`.
-- Version 0.48. The Proving Ground toast says the train rolls straight back into Alternating.
+*(Sessions 46–48, the 3.4 s checkerboards, the 4-phase sequenced track with its Wave Train and the rolling hand-off, are at the end of `CHANGELOG.md`.)*
 
 ## Session 49: Act II's finale, the furnished Hold, Act tabs, the Elder's way down (`Session49Test`)
 - **Quest V** is one unbroken run: `GameEngine.resetEscortRun` (Pip at 0 HP, the hero falling or leaving the Wilds) puts Pip back at `pipRoad[0]`
@@ -279,7 +240,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 
 ## Session 53: the iLvl 29 cap, the outer Mastery Ring, rival Keystones, respecs (`Session53Test`)
 - **iLvl**: `LootGenerator.MAX_ITEM_LEVEL` (the ceiling before Vespera) is 29 (was 25); 30 still waits for her fall, Rift Tiers 1–4 stay at 22, and Tiers 5+
-  (only open that early to pre-Session 49 records) stop at 29. Blighted Hunts and the quest rewards keep their own fixed levels (25 for Quests VI–VIII).
+  (only open that early to pre-Session 49 records) stop at 29. Blighted Hunts and the quest rewards keep their own fixed levels (Quests VI–IX: 25, 27, 29, 30 since Session 54).
 - **Passive Web** = `PassiveTree.innerNodes` (the old 36, untouched) + `outerNodes` (12, coordinates beyond 0..1, `RING_X` / `RING_Y`). Six **Capstones**
   (`maxRank` 3, `bonus` is per rank) hang off the inner rim: Warbrand `mc1`, Heartwood `mc2`, Falcon's Eye `pc1`, Windrunner `pc2`, Hearthlight `lc1`, Glow-Root
   `lc2`. Behind them three **rival Keystone** pairs (`Keystone.rival`, `PassiveTree.lockedBy`): `mk1` Ironclad Bastion / `mk2` Bloodthirsty Vanguard,
@@ -291,3 +252,20 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
   Taller-than-wide windows stack the pane under the web (phones held upright still get the web page's "turn your device" note).
 - **TESTING43**: Falcon's Eye 3/3 + Deadeye Hawk, Warbrand 2/3 + Bloodthirsty Vanguard, Heartwood 1/3, Swift Scavenger; one saved with the v0.52 passives is moved to it by
   `promote`. The hook adds `web` (`spent`, `unspent`, `nodes`, `ranks`, `keystones`, `locked`). Version 0.53.
+
+## Session 54: Crown-Runes and the Passive Web's Jewel Sockets (`Session54Test`)
+- **Crown-Runes** (`domain/CrownRune.kt`: `CrownRune` = Crimson Valor, Emerald Gale, Sapphire Lantern, Amethyst Void-Heart; rules in `CrownRunes`) are `Item`s in
+  `Slot.CROWN_RUNE`, found by `baseName` (`Item.rune`). That slot is never worn, rolled or sold: **use `Slot.GEAR`, not `Slot.entries`**, for gear. Magic (1–2) or Rare
+  (3 affixes from the rune's own pool, at `AFFIX_SHARE` half of gear's ranges). `Item.amplify` (11th saved field) is rolled in `amplifyRange` (8 + iLvl / 4, +0–8).
+  The Loot Filter never hides one; Temper refuses it, orbs do not.
+- **Sockets** (`PassiveTree.sockets`: `jl`, `jm`, `jp`; not in `nodes`, cost no point) stand halfway between each theme's rival Keystones; either Keystone opens its socket.
+  Each reaches the six nodes within `SOCKET_RADIUS` 0.42. `HeroState.runes` (saved as `item=socket:<id>;…` lines); `socketRune` swaps, `unsocketRune` needs bag room. After
+  a respec a rune stays put but sleeps (`CrownRunes.bonus` skips closed sockets). Amplification: benefits only (no Keystone drawback), all ranks, summed, then rounded.
+- **Drops** (rare chase loot; own `runeRandom` stream, after all other loot): Guardians 12 % on Tiers 1–4, 25 % on 5+ (30 % Empowered), Krag 25 %, Vespera 30 %.
+  Tier 5+, Krag and Vespera roll the amplification twice and keep the better (`prime`).
+- **Garrick's Runes tab** (`ForgeTab.RUNES`, `RuneBench`): forge one (Magic, hero's level) for ◆25 + 150 gold; below it every orb works
+  on a rune as on gear, one orb a use (`OrbCrafting` → `CrownRunes.crafted`: affixes from the rune's pool, a Rare holds 3); salvage as usual. There is no Essence currency.
+  **Colour rule**: random, 25 % each (`CrownRunes.randomColor`), on every drop and forging, never the player's choice; no orb changes it (nor the name, own stats or amplification).
+- **UI**: `PassiveWeb.kt` `drawAuras` (radial light over the reach, a halo behind each amplified node), `drawSocket`, `SocketDetail`; `drawRune` / `RuneIcon` in `SpriteArt.kt`.
+- Quest VII pays an iLvl 27 Rare, Quest VIII iLvl 29. TESTING43 carries one of each rune and 5 Regals (`promote` hands a tester without any a set).
+- The hook's `web` adds `sockets`, `bagRunes`, `maxHp`, `shards`. Version 0.54.

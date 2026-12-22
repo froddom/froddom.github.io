@@ -29,8 +29,8 @@ class BaseAndSetItemTest {
     assertTrue(shields.zipWithNext().all { (a, b) -> b.implicit(12).blockChance > a.implicit(12).blockChance })
     LootGenerator.BASES.filter { it.name.endsWith("Wand") }.forEach { assertTrue("${it.name} casts faster", it.implicit(5).castSpeedPct > 0) }
     LootGenerator.BASES.filter { it.slot == Slot.BOOTS }.forEach { assertTrue("${it.name} runs faster", it.implicit(5).moveSpeedPct > 0) }
-    assertEquals("one tier ladder per slot", Slot.entries.toSet(), LootGenerator.BASES.map { it.slot }.toSet())
-    Slot.entries.forEach { s -> assertEquals(setOf(1, 2, 3), LootGenerator.BASES.filter { it.slot == s }.map { it.tier }.toSet()) }
+    assertEquals("one tier ladder per slot", Slot.GEAR.toSet(), LootGenerator.BASES.map { it.slot }.toSet())
+    Slot.GEAR.forEach { s -> assertEquals(setOf(1, 2, 3), LootGenerator.BASES.filter { it.slot == s }.map { it.tier }.toSet()) }
   }
 
   @Test fun higherTierBasesNeedHigherItemLevels() {

@@ -411,6 +411,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     /** The [affixRange] of [item]'s [type] line: the parody Relics' lines are boosted ([ParodyRelic.BOOST]). */
     fun itemAffixRange(item: Item, type: AffixType): IntRange {
       val r = affixRange(type, item.itemLevel, item.rarity)
+      if (item.slot == Slot.CROWN_RUNE) return CrownRunes.share(r)
       return if (ParodyRelic.of(item) != null) ParodyRelic.boosted(r.first)..ParodyRelic.boosted(r.last) else r
     }
 

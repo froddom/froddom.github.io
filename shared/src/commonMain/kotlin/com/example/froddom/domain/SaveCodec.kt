@@ -19,11 +19,12 @@ package com.example.froddom.domain
  * `keys=` (Lair Seal Keys), `side=` (side quests), `filters=` (loot filter) and a 10th item field (Forging
  * Potential); Session 12 `tally=`; Session 13 `causeway=` (the bridge quest), `rift=` (highest Rift Tier, Rifts
  * closed) and three more stat values (Damage Reduction, Cooldown Reduction, Find); Session 14 four more (Holy, Shadow,
- * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group); Session 53 `ranks=` (Capstone ranks above the first, `pc1:3,mc1:2`): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group); Session 53 `ranks=` (Capstone ranks above the first, `pc1:3,mc1:2`); Session 54 `item=socket:<id>;` lines (Crown-Runes in the Passive Web) and an 11th item field (a rune's amplification): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
   private const val VERSION = "v1"
+  private const val SOCKET = "socket:"
 
   fun encode(s: HeroState): String = buildString {
     appendLine(VERSION)
@@ -54,6 +55,7 @@ object SaveCodec {
     appendLine("filters=${s.lootFilter.encode()}")
     appendLine("act2=${s.act2.encode()}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
+    s.runes.forEach { (socket, rune) -> appendLine("item=$SOCKET$socket;" + item(rune)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
   }
 
@@ -63,6 +65,7 @@ object SaveCodec {
     if (lines.firstOrNull() != VERSION) return null
     val kv = mutableMapOf<String, String>()
     val worn = mutableListOf<Item>()
+    val runes = mutableMapOf<String, Item>()
     val bag = mutableListOf<Item>()
     for (line in lines.drop(1)) {
       val eq = line.indexOf('=')
@@ -72,7 +75,8 @@ object SaveCodec {
       if (key == "item") {
         val where = value.substringBefore(';')
         val item = parseItem(value.substringAfter(';')) ?: continue
-        if (where == "worn") worn += item else bag += item
+        val socket = where.removePrefix(SOCKET).takeIf { where.startsWith(SOCKET) && PassiveTree.socket(it) != null && it !in runes && item.rune != null }
+        if (socket != null) runes[socket] = item else if (where == "worn" && item.slot != Slot.CROWN_RUNE) worn += item else bag += item
       } else kv[key] = value
     }
     val heroClass = HeroClass.fromId(kv["class"]) ?: return null
@@ -96,7 +100,7 @@ object SaveCodec {
       passiveRanks = if (affordable) ranks else emptyMap(),
       flask = flask,
       quest = quest,
-      nextItemId = kv["nextItemId"]?.toLong() ?: ((worn + bag).maxOfOrNull { it.id } ?: 0L) + 1,
+      nextItemId = kv["nextItemId"]?.toLong() ?: ((worn + runes.values + bag).maxOfOrNull { it.id } ?: 0L) + 1,
       forgeShards = (kv["shards"]?.toInt() ?: 0).coerceAtLeast(0),
       abbeyQuest = quest2,
       orbs = OrbPouch.decode(kv["orbs"]),
@@ -112,6 +116,7 @@ object SaveCodec {
       rift = RiftState.decode(kv["rift"]),
       lootFilter = LootFilter.decode(kv["filters"]),
       act2 = Act2State.decode(kv["act2"]),
+      runes = runes,
     )
     hero.copy(flask = flask.copy(charges = minOf(flask.charges, hero.maxFlask)))
   }.getOrNull()
@@ -136,7 +141,7 @@ object SaveCodec {
     i.id.toString(), i.slot.name, i.rarity.name, i.itemLevel.toString(), esc(i.name),
     statsToString(i.implicit), i.affixes.joinToString(",") { "${it.type.name}:${it.value}" }, esc(i.baseName),
     i.temper.toString(), i.forgingPotential.toString(),
-  ).joinToString(";")
+  ).joinToString(";") + if (i.amplify > 0) ";${i.amplify}" else ""
 
   private fun parseItem(s: String): Item? = runCatching {
     val p = s.split(";")
@@ -156,6 +161,7 @@ object SaveCodec {
       temper = (p.getOrNull(8)?.toIntOrNull() ?: 0).coerceIn(0, Blacksmith.MAX_TEMPER),
       // Session 8: the 10th field; older items get their deterministic starting potential.
       forgingPotential = p.getOrNull(9)?.toIntOrNull()?.coerceIn(0, ForgingPotential.MAX) ?: ForgingPotential.initial(id, itemLevel),
+      amplify = (p.getOrNull(10)?.toIntOrNull() ?: 0).coerceIn(0, CrownRunes.MAX_AMPLIFY),
     )
   }.getOrNull()
 

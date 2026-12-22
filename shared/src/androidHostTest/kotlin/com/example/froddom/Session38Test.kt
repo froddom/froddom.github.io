@@ -111,7 +111,7 @@ class Session38Test {
 
   @Test fun everySlotAlwaysHasAUniqueToOffer() {
     val gen = LootGenerator(Random(8))
-    for (slot in Slot.entries) for (lvl in 1..25) assertEquals(slot, gen.roll(lvl, Rarity.RELIC, slot, parodies = false).slot)
+    for (slot in Slot.GEAR) for (lvl in 1..25) assertEquals(slot, gen.roll(lvl, Rarity.RELIC, slot, parodies = false).slot)
     assertTrue(RelicLegend.entries.filter { it.power == UniquePower.ATTACKS_PIERCE }.all { it.minItemLevel >= 17 })
     assertEquals("every power is on something", UniquePower.entries.toSet(), RelicLegend.entries.map { it.power }.toSet())
   }

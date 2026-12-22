@@ -34,6 +34,7 @@ import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
+import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.ForgingPotential
@@ -63,7 +64,8 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
     contentAlignment = Alignment.Center,
   ) {
     val glyph = (item?.slot ?: slot)?.icon ?: ""
-    Text(glyph, fontSize = (size.value * 0.42f).sp, color = Color.White.copy(alpha = if (item == null) 0.3f else 1f), maxLines = 1, softWrap = false)
+    val rune = item?.rune
+    if (rune != null) RuneIcon(rune, Modifier.size(size * 0.78f)) else Text(glyph, fontSize = (size.value * 0.42f).sp, color = Color.White.copy(alpha = if (item == null) 0.3f else 1f), maxLines = 1, softWrap = false)
     if (item != null && item.temper > 0) {
       Text(
         "+${item.temper}", Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp), color = Palette.Ember, fontSize = 9.sp,
@@ -220,6 +222,22 @@ fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifie
         pr.flavor.trim('"').let { "“$it”" }, color = Color(0xFFE8C9A0), fontSize = 10.sp, lineHeight = 12.sp, fontStyle = FontStyle.Italic,
         modifier = Modifier.padding(top = 2.dp),
       )
+    }
+    item.rune?.let { r ->
+      val amp = CrownRunes.amplifyRange(item.itemLevel)
+      Text(
+        "“${r.flavor}”", color = Color(0xFFE8C9A0), fontSize = 10.sp, lineHeight = 12.sp, fontStyle = FontStyle.Italic, modifier = Modifier.padding(top = 2.dp),
+      )
+      Text(
+        "Affixes ${item.affixes.size}/${if (item.rarity == Rarity.RARE) CrownRunes.RARE_AFFIXES else item.rarity.affixCap}", color = Palette.ParchmentDark, fontSize = 11.sp,
+        lineHeight = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 3.dp),
+      )
+      Spacer(Modifier.height(4.dp))
+      Text(
+        "In a Jewel Socket on the Passive Web, passives within its radius give +${item.amplify}%  [${amp.first}–${amp.last}%].", color = Color(r.color), fontSize = 12.sp,
+        lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+      )
+      return@Column
     }
     if (item.rarity != Rarity.SET && item.rarity.affixCap > 0) {
       Text(

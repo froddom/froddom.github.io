@@ -115,7 +115,18 @@ data class PassiveNode(
   val keystone: Keystone? = null,
   val outer: Boolean = false,
   val maxRank: Int = 1,
+  /** Session 54: a [JewelSocket]'s place on the web, not a passive: it takes no point. */
+  val socket: Boolean = false,
 )
+
+/**
+ * Session 54: a Jewel Socket on the ring's rim, between two rival Keystones: allocating either one ([beside]) opens it. A [CrownRune] set in it
+ * amplifies the allocated passives [within] [PassiveTree.SOCKET_RADIUS]. Its id is persisted.
+ */
+data class JewelSocket(val node: PassiveNode, val beside: List<Keystone>, val within: List<PassiveNode>) {
+  val id: String get() = node.id
+  fun open(allocated: Set<String>): Boolean = beside.any { it.nodeId in allocated }
+}
 
 /**
  * The 36-node, 4-branch passive web: nine nodes per quadrant around the centre, ending in a Major
@@ -269,6 +280,26 @@ object PassiveTree {
     // ...and the ring closes between the themes, and at the inner corner Keystones.
     addAll(listOf("lc1" to "pc1", "lc2" to "mc2", "mc1" to "pc2", "vk" to "pc1", "hk" to "lk2", "gk" to "mk1", "sk" to "pc2"))
   }
+
+  /** Session 54: how far a socketed Crown-Rune reaches, in layout units (an ellipse on a stretched canvas). */
+  const val SOCKET_RADIUS = 0.42f
+
+  /** The three Jewel Sockets, each halfway between a theme's rival Keystones and reaching six nodes. Kept out of [nodes]: no point goes into one. */
+  val sockets: List<JewelSocket> = run {
+    fun socket(id: String, name: String, a: Keystone, b: Keystone): JewelSocket {
+      val na = nodes.first { it.id == a.nodeId }
+      val nb = nodes.first { it.id == b.nodeId }
+      val at = PassiveNode(id, name, na.branch, Stats.ZERO, (na.x + nb.x) / 2f, (na.y + nb.y) / 2f, outer = true, socket = true)
+      return JewelSocket(at, listOf(a, b), nodes.filter { n -> (n.x - at.x) * (n.x - at.x) + (n.y - at.y) * (n.y - at.y) <= SOCKET_RADIUS * SOCKET_RADIUS })
+    }
+    listOf(
+      socket("jl", "Lantern Socket", Keystone.LANTERN_CONDUIT, Keystone.OVERCHARGED_ARCANIST),
+      socket("jm", "Martial Socket", Keystone.IRONCLAD_BASTION, Keystone.BLOODTHIRSTY_VANGUARD),
+      socket("jp", "Precision Socket", Keystone.DEADEYE_HAWK, Keystone.SHADOW_STEP_SKIRMISHER),
+    )
+  }
+
+  fun socket(id: String): JewelSocket? = sockets.firstOrNull { it.id == id }
 
   private val byId = nodes.associateBy { it.id }
 

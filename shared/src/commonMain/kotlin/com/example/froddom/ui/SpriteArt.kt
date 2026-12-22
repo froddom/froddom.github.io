@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.example.froddom.domain.CrownRune
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EnemyType
@@ -187,6 +188,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   BROODGUARD("sprite_enemy_broodguard", 2.0f, single = true),
   SPORE_STALKER("sprite_enemy_spore_stalker", 1.6f, single = true),
   PETRIFIED_ARCH("sprite_prop_petrified_arch", 3.1f, single = true),
+  // Session 54: the four Crown-Rune jewels (raw_sprites/crown_runes.png), icons drawn by drawRune, never standing in the world.
+  RUNE_CRIMSON_VALOR("sprite_rune_crimson_valor", 0.6f, single = true),
+  RUNE_EMERALD_GALE("sprite_rune_emerald_gale", 0.6f, single = true),
+  RUNE_SAPPHIRE_LANTERN("sprite_rune_sapphire_lantern", 0.6f, single = true),
+  RUNE_AMETHYST_VOID("sprite_rune_amethyst_void", 0.6f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -203,6 +209,14 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       HeroClass.WARLOCK -> MOLE_WARLOCK
       HeroClass.TEDDY_GUARDIAN -> TEDDY_GUARDIAN
       HeroClass.WEASEL_SKIRMISHER -> WEASEL_SKIRMISHER
+    }
+
+    /** Session 54: each Crown-Rune's jewel. */
+    fun rune(r: CrownRune): SpriteId = when (r) {
+      CrownRune.CRIMSON_VALOR -> RUNE_CRIMSON_VALOR
+      CrownRune.EMERALD_GALE -> RUNE_EMERALD_GALE
+      CrownRune.SAPPHIRE_LANTERN -> RUNE_SAPPHIRE_LANTERN
+      CrownRune.AMETHYST_VOID -> RUNE_AMETHYST_VOID
     }
 
     /** Session 27: each Combat Shrine's gem: cyan for Haste, crimson for Smiting, emerald for Fortune; grey once spent. */
@@ -438,4 +452,26 @@ fun SpriteFigure(
     }
     if (!drawSprite(id, posed, Offset(x, size.height * feetY), unit)) fallback()
   }
+}
+
+/** Session 54: [rune]'s jewel centred on [c], [height] px tall (a soft disc of its colour until the sprite has loaded). */
+fun DrawScope.drawRune(rune: CrownRune, c: Offset, height: Float, alpha: Float = 1f) {
+  val name = SpriteId.rune(rune).base
+  val img = SpriteBank.images[name]
+  val meta = SpriteManifest.frames[name]
+  if (img == null || meta == null) {
+    drawCircle(Color(rune.color).copy(alpha = 0.8f * alpha), height * 0.35f, c)
+    return
+  }
+  val w = height * meta.width / meta.height
+  drawImage(
+    img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset((c.x - w / 2f).roundToInt(), (c.y - height / 2f).roundToInt()),
+    IntSize(w.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)), alpha = alpha, filterQuality = FilterQuality.Medium,
+  )
+}
+
+/** Session 54: [rune]'s jewel filling a small canvas. */
+@Composable
+fun RuneIcon(rune: CrownRune, modifier: Modifier) {
+  Canvas(modifier) { drawRune(rune, Offset(size.width / 2f, size.height / 2f), size.height * 0.94f) }
 }

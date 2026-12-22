@@ -83,7 +83,7 @@ class Session14Test {
   @Test fun helmsAndRingsOnlyHidesEveryOtherSlot() {
     val p = HeroClass.TEDDY_GUARDIAN
     val f = LootFilter(slots = setOf(SlotGroup.HELMS, SlotGroup.RINGS))
-    val shown = Slot.entries.filter { f.shows(item(it, Rarity.MAGIC), p) }.toSet()
+    val shown = Slot.GEAR.filter { f.shows(item(it, Rarity.MAGIC), p) }.toSet()
     assertEquals(setOf(Slot.HEAD, Slot.RING), shown)
     assertTrue("toggling a group back on shows it", f.toggle(SlotGroup.BOOTS).shows(item(Slot.BOOTS, Rarity.MAGIC), p))
     // Session 25: the off hand has its own toggle; Weapon is the main hand only.
