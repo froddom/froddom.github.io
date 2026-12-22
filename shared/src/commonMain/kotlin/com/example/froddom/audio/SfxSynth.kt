@@ -14,7 +14,7 @@ import kotlin.random.Random
  *
  * Session 40: grounded foley instead of arcade tunes. Every cue is a short texture ([GRAIN_MAX] 80 ms at most per grain): soft
  * leather and wood thuds for blows, parchment rustles for loot, quiet stone and iron clicks for waystones and shrines. No rising
- * sweeps, chimes, harp runs or fanfares; the four big moments (a level, a fallen boss, a portal, a shrine) are two or three such
+ * sweeps, chimes, harp runs or fanfares (but for Session 55's one [CHIMES] bell); the four big moments (a level, a fallen boss, a portal, a shrine) are two or three such
  * grains in a row. The whole take runs through a [LOW_PASS] filter, so nothing is bright or harsh.
  */
 object SfxSynth {
@@ -28,6 +28,10 @@ object SfxSynth {
 
   /** Session 40: the cues that mark a big moment, a few grains long; every other cue is a single grain. */
   val MOMENTS = setOf(SoundCue.LEVEL_UP, SoundCue.BOSS_DOWN, SoundCue.PORTAL, SoundCue.SHRINE)
+
+  /** Session 55: the one cue that is meant to ring out over a fight: brighter and longer than all the foley. */
+  val CHIMES = setOf(SoundCue.CHASE_DROP)
+  const val CHIME_LOW_PASS = 9000f
 
   fun render(cue: SoundCue): FloatArray = when (cue) {
     // A blade or paw through the air: a breath of cloth, no whistle.
@@ -129,7 +133,14 @@ object SfxSynth {
         t += 0.022f + random.nextFloat() * 0.02f
       }
     }
-  }.master()
+    // Session 55: "Ding!": a struck bell, its fifth a breath later, and a long shimmering tail.
+    SoundCue.CHASE_DROP -> Take(1.3f, 17).apply {
+      noise(0f, 0.02f, 0.25f, 5200f, 2600f, attack = 0.0005f, fall = 160f)
+      bell(0f, 1.25f, 1174.7f, 0.9f, 3.4f)
+      bell(0.09f, 1.15f, 1760f, 0.7f, 3.8f)
+      tone(0f, 0.9f, 587.3f, 587.3f, 0.28f, attack = 0.004f, fall = 4.5f)
+    }
+  }.master(if (cue in CHIMES) CHIME_LOW_PASS else LOW_PASS)
 
   /** A strip of tape [seconds] long; every instrument adds itself to it. */
   private class Take(seconds: Float, seed: Int) {
@@ -176,6 +187,15 @@ object SfxSynth {
       tone(at, dur * 0.7f, f * 1.58f, f * 1.55f, amp * 0.3f, attack = 0.0008f, fall = 210f)
     }
 
+    /** Session 55: a small bell: its strike note, a slightly sharp twin that beats against it, and the uneven overtones of cast metal, which die first. */
+    fun bell(at: Float, dur: Float, f: Float, amp: Float, fall: Float) {
+      tone(at, dur, f, f, amp, attack = 0.0015f, fall = fall)
+      tone(at, dur, f * 1.004f, f * 1.004f, amp * 0.4f, attack = 0.0015f, fall = fall)
+      tone(at, dur * 0.7f, f * 2.0f, f * 2.0f, amp * 0.4f, attack = 0.001f, fall = fall * 1.8f)
+      tone(at, dur * 0.4f, f * 2.76f, f * 2.76f, amp * 0.28f, attack = 0.001f, fall = fall * 3.2f)
+      tone(at, dur * 0.2f, f * 4.07f, f * 4.07f, amp * 0.12f, attack = 0.001f, fall = fall * 7f)
+    }
+
     /** Session 40: parchment: sparse dry crackles of mid-band noise, thickest at the start. */
     fun rustle(at: Float, dur: Float, amp: Float) {
       var t = at
@@ -188,9 +208,9 @@ object SfxSynth {
     /** Pushes the take into soft clipping, for weight. */
     fun drive(gain: Float) { for (i in out.indices) out[i] = tanh(out[i] * gain) }
 
-    fun master(): FloatArray {
+    fun master(lowPass: Float = LOW_PASS): FloatArray {
       // Session 40: two one-pole low-passes at LOW_PASS take every edge off.
-      val k = 1f - exp(-TAU * LOW_PASS / RATE)
+      val k = 1f - exp(-TAU * lowPass / RATE)
       var a = 0f
       var b = 0f
       for (i in out.indices) { a += k * (out[i] - a); b += k * (a - b); out[i] = b }

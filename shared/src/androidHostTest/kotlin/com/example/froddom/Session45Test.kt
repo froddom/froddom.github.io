@@ -461,6 +461,6 @@ class Session45Test {
     val root = listOf(File("."), File("..")).first { File(it, "gradle.properties").exists() }
     val v = Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt()
     assertTrue(v >= 45)
-    assertTrue(File(root, "CLAUDE.md").readText().contains("## Session 45"))
+    assertTrue("archived in Session 55", File(root, "CHANGELOG.md").readText().contains("## Session 45"))
   }
 }

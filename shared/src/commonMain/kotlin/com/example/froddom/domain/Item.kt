@@ -2,7 +2,7 @@ package com.example.froddom.domain
 
 /**
  * The seven gear slots on the paper doll ([GEAR]). [HEAD] was added in Session 3 (appended: saves store slot names). Session 54:
- * [CROWN_RUNE] is not worn: it marks a [CrownRune], which goes in a Jewel Socket of the Passive Web.
+ * [CROWN_RUNE] is not worn: it marks a [CrownRune], which goes in a Jewel Socket of the Passive Web. Session 55: nor is [RIFT_CREST], a map for the Rift Stone.
  */
 enum class Slot(val displayName: String, val icon: String) {
   MAIN_HAND("Main Hand", "🗡"),
@@ -13,11 +13,12 @@ enum class Slot(val displayName: String, val icon: String) {
   AMULET("Amulet", "📿"),
   HEAD("Head", "🎩"),
   CROWN_RUNE("Crown-Rune", "👑"),
+  RIFT_CREST("Rift Crest", "✦"),
   ;
 
   companion object {
-    /** The slots gear is worn in, rolled for and sold for: all but [CROWN_RUNE]. */
-    val GEAR: List<Slot> = entries - CROWN_RUNE
+    /** The slots gear is worn in, rolled for and sold for: all but [CROWN_RUNE] and [RIFT_CREST]. */
+    val GEAR: List<Slot> = entries - CROWN_RUNE - RIFT_CREST
   }
 }
 
@@ -110,6 +111,8 @@ data class Item(
   val forgingPotential: Int = ForgingPotential.initial(id, itemLevel),
   /** Session 54: a Crown-Rune's rolled amplification of the passives in its socket's radius, in percent; 0 on everything else. */
   val amplify: Int = 0,
+  /** Session 55: the tier and modifiers of a Rift Crest; null on everything else. */
+  val crest: RiftCrest? = null,
 ) {
   /** The item's own stats before Tempering. */
   val rawStats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })

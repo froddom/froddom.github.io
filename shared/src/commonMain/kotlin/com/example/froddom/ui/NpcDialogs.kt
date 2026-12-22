@@ -67,6 +67,7 @@ import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.OrbCrafting
+import com.example.froddom.domain.RiftCrests
 import com.example.froddom.domain.OrbExchange
 import com.example.froddom.domain.QuestBoard
 import com.example.froddom.domain.QuestGiver
@@ -574,7 +575,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
           return@SectionBox
         }
         // Session 8: every orb slam and Temper spends the item's Forging Potential.
-        if (selected != null) {
+        if (selected != null && selected.crest == null) {
           ForgingPotentialMeter(selected)
           Spacer(Modifier.height(4.dp))
         }
@@ -759,13 +760,15 @@ private fun OrbCard(orb: CraftOrb, item: Item?, hero: HeroState, onUse: () -> Un
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(
-        blocker ?: orb.description, color = if (blocker == null) Palette.Parchment else Palette.ParchmentDark, fontSize = 10.sp,
+        blocker ?: if (item?.crest != null) RiftCrests.orbEffect(orb) else orb.description, color = if (blocker == null) Palette.Parchment else Palette.ParchmentDark, fontSize = 10.sp,
         lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
       )
       Spacer(Modifier.width(4.dp))
       SmallButton("Use", onUse, enabled = blocker == null, primary = true)
-      Spacer(Modifier.width(4.dp))
-      SmallButton("◆${orb.shardPrice}", onBuy, enabled = hero.forgeShards >= orb.shardPrice)
+      if (orb.forSale) {
+        Spacer(Modifier.width(4.dp))
+        SmallButton("◆${orb.shardPrice}", onBuy, enabled = hero.forgeShards >= orb.shardPrice)
+      }
     }
   }
 }
@@ -799,7 +802,7 @@ fun RiftDialog(vm: GameViewModel) {
   @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
   val g = vm.engine ?: return
   val hero = g.hero
-  val maxTier = Rifts.maxTier(hero)
+  val maxTier = Rifts.freeTier(hero)
   val plan = g.riftPlan ?: return // rolled by the engine when the Rift Stone is touched
   val violet = Color(0xFFC77DFF)
   BoxWithConstraints(
@@ -822,7 +825,8 @@ fun RiftDialog(vm: GameViewModel) {
             lineHeight = 21.sp, maxLines = 1, softWrap = false,
           )
           Text(
-            "Fill the Rift's bar to call its Guardian. Slay it to open the next tier.", color = Color(0xFFCFC0E0),
+            if (Rifts.pastGate(hero)) "Tiers 1–${Rifts.GATE_TIER} are free. Tiers ${Rifts.GATE_TIER + 1}–${Rifts.VESPERA_TIER} use up a Rift Crest each."
+            else "Fill the Rift's bar to call its Guardian. Slay it to open the next tier.", color = Color(0xFFCFC0E0),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
         }
@@ -831,12 +835,19 @@ fun RiftDialog(vm: GameViewModel) {
       }
       Spacer(Modifier.height(6.dp))
       LedgerMasteryBanner(hero)
-      Spacer(Modifier.height(4.dp))
-      RiftUnlockBanner(hero)
+      // Session 55: past the gate the header says it all, and the altar needs the room.
+      if (!Rifts.pastGate(hero)) {
+        Spacer(Modifier.height(4.dp))
+        RiftUnlockBanner(hero)
+      }
       Spacer(Modifier.height(6.dp))
       if (wide) {
         Row(Modifier.weight(1f, fill = false)) {
-          Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { RiftOffer(vm, hero, plan, maxTier, violet, compact) }
+          // Session 55: the Open buttons stay in sight below a long Crest.
+          Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { RiftOffer(vm, hero, plan, maxTier, violet, compact) }
+            RiftOpenRow(vm, hero, plan, compact)
+          }
           Spacer(Modifier.width(10.dp))
           Column(
             Modifier.width(if (compact) 280.dp else 300.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF262034)).padding(8.dp),
@@ -845,6 +856,7 @@ fun RiftDialog(vm: GameViewModel) {
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (plan.tier - 3).coerceAtLeast(0))
             androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
               items(maxTier, key = { it + 1 }) { i -> RiftLedgerRow(vm, hero, i + 1, i + 1 == plan.tier) }
+              if (Rifts.pastGate(hero)) RiftCrests.TIERS.let { t -> items(t.count(), key = { t.first + it }) { i -> RiftLedgerRow(vm, hero, t.first + i, t.first + i == plan.tier) } }
               val locked = Rifts.lockedTiers(hero).toList()
               items(locked.size, key = { locked[it] }) { i -> RiftLockedRow(hero, locked[i]) }
             }
@@ -853,10 +865,12 @@ fun RiftDialog(vm: GameViewModel) {
       } else {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
           RiftOffer(vm, hero, plan, maxTier, violet, compact)
+          RiftOpenRow(vm, hero, plan, compact)
           Spacer(Modifier.height(8.dp))
           Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF262034)).padding(8.dp)) {
             RiftLedgerHeader(maxTier)
             for (t in 1..maxTier) RiftLedgerRow(vm, hero, t, t == plan.tier)
+            if (Rifts.pastGate(hero)) for (t in RiftCrests.TIERS) RiftLedgerRow(vm, hero, t, t == plan.tier)
             for (t in Rifts.lockedTiers(hero)) RiftLockedRow(hero, t)
           }
         }
@@ -893,16 +907,17 @@ private fun LedgerMasteryBanner(hero: HeroState) {
 /** The tier stepper, the rolled biome and modifiers, and the Open buttons. */
 @Composable
 private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.froddom.domain.RiftPlan, maxTier: Int, violet: Color, compact: Boolean) {
+  val crest = if (plan.crest == null) null else hero.bag.firstOrNull { it.id == plan.crestId }
   Row(verticalAlignment = Alignment.CenterVertically) {
     ParchmentButton("−", { vm.planRift(plan.tier - 1) }, enabled = plan.tier > 1)
     Spacer(Modifier.width(8.dp))
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
       Text(
-        "Rift Tier ${plan.tier}", color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp,
+        "Rift Tier ${plan.tier}" + (if (crest != null) " · ${crest.rarity.displayName} Crest" else ""), color = if (crest != null) Color(crest.rarity.color) else Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 18.sp,
         lineHeight = 20.sp, maxLines = 1, softWrap = false,
       )
       Text(
-        "Highest: T$maxTier · Monsters Lv ${plan.monsterLevel} · Max iLvl ${plan.itemLevel}", color = Color(0xFFCFC0E0),
+        (if (crest != null) "Used up on opening" else "Highest free: T$maxTier") + " · Monsters Lv ${plan.monsterLevel} · Max iLvl ${plan.itemLevel}", color = Color(0xFFCFC0E0),
         fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
@@ -910,6 +925,10 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
     ParchmentButton("+", { vm.planRift(plan.tier + 1) }, enabled = plan.tier < maxTier)
   }
   Spacer(Modifier.height(6.dp))
+  if (Rifts.pastGate(hero)) {
+    CrestShelf(hero, plan.crestId.takeIf { crest != null }, onPick = vm::insertCrest)
+    Spacer(Modifier.height(6.dp))
+  }
   Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2238)).padding(horizontal = 10.dp, vertical = 6.dp),
   ) {
@@ -922,7 +941,8 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
       overflow = TextOverflow.Ellipsis,
     )
     Spacer(Modifier.height(4.dp))
-    plan.modifiers.forEach { m ->
+    if (crest != null) CrestModifiers(plan.modifiers, plan.juice)
+    else plan.modifiers.forEach { m ->
       GlyphText(
         "◆ ${m.label}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         softWrap = false, overflow = TextOverflow.Ellipsis,
@@ -938,13 +958,24 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
       lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
   }
+  if (crest != null) {
+    Spacer(Modifier.height(6.dp))
+    CrestOrbs(crest, hero) { vm.craftOrb(crest, it) }
+  }
+}
+
+/** Reroll (or take the Crest out) and the two ways to open the Rift. */
+@Composable
+private fun RiftOpenRow(vm: GameViewModel, hero: HeroState, plan: com.example.froddom.domain.RiftPlan, compact: Boolean) {
+  val crest = if (plan.crest == null) null else hero.bag.firstOrNull { it.id == plan.crestId }
   Spacer(Modifier.height(8.dp))
+  fun blocked(empower: Boolean) = (if (crest != null) Rifts.crestBlocker(hero, crest, empower) else Rifts.blocker(hero, plan.tier, empower)) != null
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    ParchmentButton("Reroll", { vm.planRift(plan.tier) })
-    ParchmentButton("Open Rift", { vm.openRift(false) }, primary = true, enabled = Rifts.blocker(hero, plan.tier, false) == null)
+    if (crest == null) ParchmentButton("Reroll", { vm.planRift(plan.tier) }) else ParchmentButton("Take Out", { vm.planRift(Rifts.defaultTier(hero)) })
+    ParchmentButton("Open Rift", { vm.openRift(false) }, primary = true, enabled = !blocked(false))
     ParchmentButton(
       if (compact) "Empower ◆${Rifts.EMPOWER_COST}" else "Empower ◆${Rifts.EMPOWER_COST} & Open", { vm.openRift(true) }, primary = true,
-      enabled = Rifts.blocker(hero, plan.tier, true) == null,
+      enabled = !blocked(true),
     )
   }
 }
@@ -956,7 +987,7 @@ private fun RiftLedgerHeader(maxTier: Int) {
       "Rift Ledger", color = Color(0xFFE6C8FF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
       lineHeight = 17.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
     )
-    Text("$maxTier open · tap to pick", color = Color(0xFFB8A8D0), fontSize = 10.sp, maxLines = 1, softWrap = false)
+    Text("$maxTier free · tap to pick", color = Color(0xFFB8A8D0), fontSize = 10.sp, maxLines = 1, softWrap = false)
   }
   Spacer(Modifier.height(4.dp))
 }
@@ -967,21 +998,28 @@ private fun RiftLedgerRow(vm: GameViewModel, hero: HeroState, tier: Int, selecte
   val std = tier in hero.rift.standardClears
   val emp = tier in hero.rift.empoweredClears
   val both = std && emp
+  // Session 55: a Crest's tier is picked by setting the hero's best-worked Crest of it.
+  val crests = if (tier > Rifts.GATE_TIER) hero.bag.filter { it.crest?.tier == tier } else null
   Row(
     Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(8.dp))
       .background(if (selected) Color(0xFF4A3A66) else Color(0xFF2E2640))
       .then(if (selected) Modifier.border(1.dp, Palette.Gold, RoundedCornerShape(8.dp)) else Modifier)
-      .clickable { vm.planRift(tier) }.padding(horizontal = 8.dp, vertical = 4.dp),
+      .clickable(enabled = crests == null || crests.isNotEmpty()) { if (crests == null) vm.planRift(tier) else vm.insertCrest(crests.maxBy { it.crest!!.mods.size }) }.padding(horizontal = 8.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
       "T$tier", color = if (both) Palette.Gold else Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black,
       fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(38.dp),
     )
-    Text(
-      "Lv ${Rifts.monsterLevel(tier)}", color = Color(0xFFB8A8D0), fontSize = 10.sp, maxLines = 1, softWrap = false,
-      modifier = Modifier.width(36.dp),
-    )
+    if (crests == null) {
+      Text(
+        "Lv ${Rifts.monsterLevel(tier)}", color = Color(0xFFB8A8D0), fontSize = 10.sp, maxLines = 1, softWrap = false,
+        modifier = Modifier.width(36.dp),
+      )
+    } else {
+      CrestIcon(tier, Modifier.size(16.dp))
+      Text("×${crests.size}", color = if (crests.isEmpty()) Color(0xFF8A7AA0) else Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    }
     Spacer(Modifier.weight(1f))
     LedgerTick(std, "Standard", Color(0xFF8FD46A))
     Spacer(Modifier.width(8.dp))

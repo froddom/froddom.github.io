@@ -106,7 +106,7 @@ data class HeroState(
 
   /** Why [item] can't be worn by this hero (its level requirement), or null if it can. */
   fun equipBlocker(item: Item): String? =
-    if (item.slot == Slot.CROWN_RUNE) CrownRunes.NOT_WORN else if (item.requiredLevel > level) "Requires Lv ${item.requiredLevel}" else null
+    if (item.slot == Slot.CROWN_RUNE) CrownRunes.NOT_WORN else if (item.slot == Slot.RIFT_CREST) RiftCrests.NOT_WORN else if (item.requiredLevel > level) "Requires Lv ${item.requiredLevel}" else null
 
   fun canEquip(item: Item): Boolean = equipBlocker(item) == null
 

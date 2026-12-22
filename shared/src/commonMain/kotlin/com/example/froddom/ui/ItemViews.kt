@@ -65,7 +65,8 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
   ) {
     val glyph = (item?.slot ?: slot)?.icon ?: ""
     val rune = item?.rune
-    if (rune != null) RuneIcon(rune, Modifier.size(size * 0.78f)) else Text(glyph, fontSize = (size.value * 0.42f).sp, color = Color.White.copy(alpha = if (item == null) 0.3f else 1f), maxLines = 1, softWrap = false)
+    val crest = item?.crest
+    if (rune != null) RuneIcon(rune, Modifier.size(size * 0.78f)) else if (crest != null) CrestIcon(crest.tier, Modifier.size(size * 0.84f)) else Text(glyph, fontSize = (size.value * 0.42f).sp, color = Color.White.copy(alpha = if (item == null) 0.3f else 1f), maxLines = 1, softWrap = false)
     if (item != null && item.temper > 0) {
       Text(
         "+${item.temper}", Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp), color = Palette.Ember, fontSize = 9.sp,
@@ -80,7 +81,7 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
     }
     if (item != null) {
       Text(
-        "${item.itemLevel}", Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), color = frame, fontSize = 9.sp,
+        crest?.let { "T${it.tier}" } ?: "${item.itemLevel}", Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), color = frame, fontSize = 9.sp,
         lineHeight = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
     }
@@ -123,6 +124,7 @@ fun EquipButton(item: Item, hero: HeroState, onEquip: () -> Unit, modifier: Modi
 /** Item tooltip: name, rarity line, level requirement, temper, stats, and the delta versus what is equipped. */
 @Composable
 fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifier = Modifier) {
+  item.crest?.let { return CrestDetail(item, it, modifier) }
   Column(modifier) {
     Text(
       item.name, color = Color(item.rarity.color), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp,

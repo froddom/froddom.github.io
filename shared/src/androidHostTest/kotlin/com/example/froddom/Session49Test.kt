@@ -638,8 +638,10 @@ class Session49Test {
     assertEquals(QuestStage.COMPLETE, g.hero.act2.throne)
     assertTrue(Bestiary.discovered(g.hero, EnemyType.VESPERA))
     // Tiers 1 to 4 are still there, and 5 to 8 drop up to iLvl 30.
-    for (t in 1..8) assertNull(Rifts.blocker(g.hero.copy(story = g.hero.story.copy(crownReforged = true)), t, empower = false))
-    assertEquals(listOf(27, 28, 29, 30), (5..8).map { g.planRift(it).itemLevel })
+    val crowned = g.hero.copy(story = g.hero.story.copy(crownReforged = true))
+    for (t in 1..4) assertNull(Rifts.blocker(crowned, t, empower = false))
+    val g2 = GameEngine(crowned, seed = 3)
+    assertEquals(listOf(27, 28, 29, 30), (5..8).map { g2.offerRift(it).itemLevel })
     assertEquals(listOf(22, 22, 22, 22), (1..4).map { g.planRift(it).itemLevel })
   }
 
@@ -651,10 +653,10 @@ class Session49Test {
     assertTrue("Vespera" in Rifts.blocker(h, 5, empower = false)!!)
     val slain = Rifts.openVesperaTiers(h.copy(act2 = deepDone.copy(vesperaSlain = true)))
     assertEquals(8, Rifts.maxTier(slain))
-    assertNull(Rifts.blocker(slain, 5, empower = false))
-    assertEquals("and on past 8 as before", 9, Rifts.maxTier(Rifts.complete(slain, 8)))
+    assertTrue("Session 55: by Crest", "Rift Crest" in Rifts.blocker(slain, 5, empower = false)!!)
+    assertEquals("Session 55: the ladder ends at 8", 8, Rifts.maxTier(Rifts.complete(slain, 8)))
     val veteran = h.copy(rift = RiftState(highestTier = 11))
-    assertEquals(12, Rifts.maxTier(Rifts.complete(veteran, 11)))
+    assertEquals(11, Rifts.maxTier(Rifts.complete(veteran, 8)))
   }
 
   @Test fun lootStopsAtTheHerosOwnCeiling() {

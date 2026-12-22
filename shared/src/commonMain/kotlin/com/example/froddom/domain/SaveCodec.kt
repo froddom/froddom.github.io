@@ -19,7 +19,7 @@ package com.example.froddom.domain
  * `keys=` (Lair Seal Keys), `side=` (side quests), `filters=` (loot filter) and a 10th item field (Forging
  * Potential); Session 12 `tally=`; Session 13 `causeway=` (the bridge quest), `rift=` (highest Rift Tier, Rifts
  * closed) and three more stat values (Damage Reduction, Cooldown Reduction, Find); Session 14 four more (Holy, Shadow,
- * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group); Session 53 `ranks=` (Capstone ranks above the first, `pc1:3,mc1:2`); Session 54 `item=socket:<id>;` lines (Crown-Runes in the Passive Web) and an 11th item field (a rune's amplification): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group); Session 53 `ranks=` (Capstone ranks above the first, `pc1:3,mc1:2`); Session 54 `item=socket:<id>;` lines (Crown-Runes in the Passive Web) and an 11th item field (a rune's amplification); Session 55 a 12th (a Rift Crest's `tier:MOD.MOD`): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
@@ -76,7 +76,7 @@ object SaveCodec {
         val where = value.substringBefore(';')
         val item = parseItem(value.substringAfter(';')) ?: continue
         val socket = where.removePrefix(SOCKET).takeIf { where.startsWith(SOCKET) && PassiveTree.socket(it) != null && it !in runes && item.rune != null }
-        if (socket != null) runes[socket] = item else if (where == "worn" && item.slot != Slot.CROWN_RUNE) worn += item else bag += item
+        if (socket != null) runes[socket] = item else if (where == "worn" && item.slot in Slot.GEAR) worn += item else bag += item
       } else kv[key] = value
     }
     val heroClass = HeroClass.fromId(kv["class"]) ?: return null
@@ -141,15 +141,18 @@ object SaveCodec {
     i.id.toString(), i.slot.name, i.rarity.name, i.itemLevel.toString(), esc(i.name),
     statsToString(i.implicit), i.affixes.joinToString(",") { "${it.type.name}:${it.value}" }, esc(i.baseName),
     i.temper.toString(), i.forgingPotential.toString(),
-  ).joinToString(";") + if (i.amplify > 0) ";${i.amplify}" else ""
+  ).joinToString(";") + (if (i.amplify > 0 || i.crest != null) ";${i.amplify}" else "") + (i.crest?.let { ";${it.encode()}" } ?: "")
 
   private fun parseItem(s: String): Item? = runCatching {
     val p = s.split(";")
     val id = p[0].toLong()
     val itemLevel = p[3].toInt()
+    val slot = Slot.valueOf(p[1])
+    // Session 55: a Crest whose modifiers can't be read keeps its tier, which its item level gives away.
+    val crest = if (slot != Slot.RIFT_CREST) null else RiftCrest.decode(p.getOrNull(11)) ?: RiftCrest(RiftCrests.TIERS.firstOrNull { RiftCrests.itemLevel(it) == itemLevel } ?: RiftCrests.TIERS.first)
     Item(
       id = id,
-      slot = Slot.valueOf(p[1]),
+      slot = slot,
       rarity = Rarity.valueOf(p[2]),
       itemLevel = itemLevel,
       name = unesc(p[4]),
@@ -162,6 +165,7 @@ object SaveCodec {
       // Session 8: the 10th field; older items get their deterministic starting potential.
       forgingPotential = p.getOrNull(9)?.toIntOrNull()?.coerceIn(0, ForgingPotential.MAX) ?: ForgingPotential.initial(id, itemLevel),
       amplify = (p.getOrNull(10)?.toIntOrNull() ?: 0).coerceIn(0, CrownRunes.MAX_AMPLIFY),
+      crest = crest,
     )
   }.getOrNull()
 

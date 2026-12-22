@@ -14,6 +14,7 @@ import com.example.froddom.engine.Lair
 import com.example.froddom.engine.Zone
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -156,7 +157,7 @@ class Session5BalanceTest {
     assertTrue("crafting staples stay common", pct(CraftOrb.TRANSMUTATION) + pct(CraftOrb.ALTERATION) >= 80f)
     assertTrue("Regal is uncommon: ${pct(CraftOrb.REGAL)}", pct(CraftOrb.REGAL) in 6f..12f)
     assertTrue("Chaos is scarce: ${pct(CraftOrb.CHAOS)}", pct(CraftOrb.CHAOS) in 2f..6f)
-    assertTrue("Exalt is a trophy: ${pct(CraftOrb.EXALT)}", pct(CraftOrb.EXALT) in 0.4f..1.6f)
+    assertEquals("Session 55: an Exalt is never a random orb", 0, counts.getValue(CraftOrb.EXALT))
   }
 
   @Test fun exaltsComeMainlyFromRareChampionsAndBosses() {
@@ -164,12 +165,10 @@ class Session5BalanceTest {
     val n = 20_000
     val rare = (1..n).count { OrbCrafting.trophyExalt(loot, boss = false) } / n.toFloat()
     val boss = (1..n).count { OrbCrafting.trophyExalt(loot, boss = true) } / n.toFloat()
-    assertEquals(OrbCrafting.RARE_EXALT_CHANCE, rare, 0.01f)
-    assertEquals(OrbCrafting.BOSS_EXALT_CHANCE, boss, 0.015f)
-    // A normal creature's random orb (4–7% orb chance, 1% Exalt) is ~100× less likely to be an Exalt than a Rare's bonus roll.
-    val normalKill = GameEngine.CRYPT_ORB_CHANCE * CraftOrb.EXALT.dropWeight / CraftOrb.entries.sumOf { it.dropWeight }
-    assertTrue(OrbCrafting.RARE_EXALT_CHANCE > normalKill * 50)
-    // Garrick charges a trophy price for one.
-    assertTrue(CraftOrb.EXALT.shardPrice >= 60)
+    assertEquals(OrbCrafting.RARE_EXALT_CHANCE, rare, 0.002f)
+    assertEquals(OrbCrafting.BOSS_EXALT_CHANCE, boss, 0.003f)
+    // Session 55: common creatures never drop one, and Garrick never sells one.
+    assertEquals(0, CraftOrb.EXALT.dropWeight)
+    assertFalse(CraftOrb.EXALT.forSale)
   }
 }

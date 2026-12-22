@@ -279,6 +279,8 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
         } else {
           // Equip (or the greyed "Requires Lv X") gets a full row so the requirement is never clipped.
           if (selected.rune != null) ParchmentButton("Open Passive Web", { vm.setDrawerTab(DrawerTab.PASSIVES) }, Modifier.fillMaxWidth(), primary = true)
+          // Session 55: a Rift Crest is worked right here in the bag.
+          else if (selected.crest != null) CrestOrbs(selected, hero) { vm.craftOrb(selected, it) }
           else EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = Pick.Worn(selected.slot) }, Modifier.fillMaxWidth())
           Spacer(Modifier.height(6.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

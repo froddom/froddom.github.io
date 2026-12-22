@@ -1,12 +1,14 @@
 package com.example.froddom.domain
 
+import kotlin.random.Random
+
 /**
  * The seven Woodland Crafting Orbs (PoE-style currency). Dropped by creatures (champions most of
  * all), found in treasure chests, or bought from Garrick for Forge Shards ([shardPrice]).
  * [dropWeight] is the relative chance of each orb when one drops (out of 100). Session 5 scarcity
  * curve: Transmutation and Alteration stay plentiful for rolling Magic bases, Regal is uncommon, Chaos
- * scarce, and Exalt a trophy: 1 in 100 random orbs, plus a bonus roll from Rare champions and bosses
- * ([OrbCrafting.trophyExalt]). Enum names are persisted.
+ * scarce, and Exalt a jackpot: never among the random orbs since Session 55, only a roll of its own at about 1% from bosses and Rift
+ * Guardians and less from Rare champions ([OrbCrafting.trophyExalt], [OrbCrafting.guardianExaltChance]), and never for sale. Enum names are persisted.
  */
 enum class CraftOrb(
   val displayName: String,
@@ -19,8 +21,8 @@ enum class CraftOrb(
   TRANSMUTATION("Acorn of Transmutation", "🌰", 0xFFC9A26B, "Normal → Magic: adds 1–2 affixes.", 3, 48),
   ALTERATION("Bramble of Alteration", "🌿", 0xFF6FCF7A, "Rerolls the affixes on a Magic item.", 4, 38),
   REGAL("Oak-Gall of Regal", "🟠", 0xFFFFA634, "Magic → Rare: keeps its affixes and adds one.", 12, 9),
-  CHAOS("Thistle of Chaos", "✳", 0xFFD77BFF, "Rerolls every affix on a Rare item.", 20, 4),
-  EXALT("Starlight Exalt", "✦", 0xFFFFF3A0, "Adds one new affix to a Rare with an open slot.", 60, 1),
+  CHAOS("Thistle of Chaos", "✳", 0xFFD77BFF, "Rerolls every affix on a Rare item.", 20, 5),
+  EXALT("Starlight Exalt", "✦", 0xFFFFF3A0, "Adds one new affix to a Rare with an open slot.", 0, 0),
   /**
    * Session 13: keeps every affix type and rerolls each value within its [min–max] range at the item's
    * level. Works on Magic, Rare, Set and Relic items (the only orb a handcrafted piece accepts).
@@ -31,6 +33,10 @@ enum class CraftOrb(
    * crates never drop it: elites, chests, bosses and Rifts roll for it on their own ([OrbCrafting.UNMAKING_RARE] and the others).
    */
   UNMAKING("Orb of Unmaking", "❂", 0xFFFF7A86, "Removes 1 random affix from a Magic or Rare item.", 40, 0),
+  ;
+
+  /** Session 55: Garrick trades shards for every orb but the Exalt, which is only ever found. */
+  val forSale: Boolean get() = shardPrice > 0
 }
 
 /**
@@ -95,7 +101,8 @@ data class OrbPouch(val counts: Map<CraftOrb, Int> = emptyMap()) {
  */
 object OrbCrafting {
   /** Why [orb] can't be used on [item] (whatever the hero carries), or null if it can. */
-  fun restriction(orb: CraftOrb, item: Item): String? = if (item.rarity.handcrafted && orb != CraftOrb.MOONSTONE) HANDCRAFTED
+  fun restriction(orb: CraftOrb, item: Item): String? = if (item.crest != null) RiftCrests.restriction(orb, item)
+  else if (item.rarity.handcrafted && orb != CraftOrb.MOONSTONE) HANDCRAFTED
   else if (ForgingPotential.locked(item)) ForgingPotential.LOCKED
   else when (orb) {
     CraftOrb.MOONSTONE -> when {
@@ -131,6 +138,7 @@ object OrbCrafting {
   /** The crafted item (no checks; call [restriction] first). */
   fun apply(orb: CraftOrb, item: Item, loot: LootGenerator): Item {
     item.rune?.let { return CrownRunes.crafted(orb, item, it, loot) }
+    if (item.crest != null) return RiftCrests.crafted(orb, item, Random(loot.nextInt(0, Int.MAX_VALUE)))
     val base = LootGenerator.baseOf(item)?.name ?: item.baseName.ifEmpty { item.name }
     return when (orb) {
       CraftOrb.TRANSMUTATION -> {
@@ -175,19 +183,35 @@ object OrbCrafting {
   fun craft(hero: HeroState, itemId: Long, orb: CraftOrb, loot: LootGenerator): ForgeResult {
     val item = hero.findItem(itemId) ?: return ForgeResult.Failure("That item is gone.")
     blocker(orb, item, hero)?.let { return ForgeResult.Failure(it) }
+    // Session 55: a Rift Crest is used up when it is played, so working it costs only the orb.
+    if (item.crest != null) return apply(orb, item, loot).let { ForgeResult.Success(hero.replaceItem(it).copy(orbs = hero.orbs.spend(orb)!!), it) }
     val spend = ForgingPotential.roll(loot::nextFloat, loot::nextInt, ForgingPotential.weightOf(orb))
     val made = ForgingPotential.pay(apply(orb, item, loot), spend)
     val next = hero.replaceItem(made).copy(orbs = hero.orbs.spend(orb)!!)
     return ForgeResult.Success(next, made, spend.cost, spend.critical)
   }
 
-  /** Trades [CraftOrb.shardPrice] Forge Shards for one [orb] at Garrick's; null if the hero can't afford it. */
+  /** Trades [CraftOrb.shardPrice] Forge Shards for one [orb] at Garrick's; null if the hero can't afford it or it is not [CraftOrb.forSale]. */
   fun buy(hero: HeroState, orb: CraftOrb): HeroState? =
-    if (hero.forgeShards < orb.shardPrice) null else hero.copy(forgeShards = hero.forgeShards - orb.shardPrice, orbs = hero.orbs.add(orb))
+    if (!orb.forSale || hero.forgeShards < orb.shardPrice) null else hero.copy(forgeShards = hero.forgeShards - orb.shardPrice, orbs = hero.orbs.add(orb))
 
-  /** Session 5: odds of a bonus Starlight Exalt from a Named Rare champion and from a boss. */
-  const val RARE_EXALT_CHANCE = 0.06f
-  const val BOSS_EXALT_CHANCE = 0.25f
+  /** Odds of a Starlight Exalt from a Named Rare champion and from a boss (Session 55: was 6% and 25%). */
+  const val RARE_EXALT_CHANCE = 0.003f
+  const val BOSS_EXALT_CHANCE = 0.01f
+  const val EMPOWERED_EXALT_BONUS = 0.0025f
+  /** The most a Crest can raise a Guardian's Exalt odds to, in Tiers 5–6 and 7–8. */
+  const val CREST_EXALT_CAP = 0.02f
+  const val HIGH_CREST_EXALT_CAP = 0.04f
+  const val HIGH_CREST_TIER = 7
+
+  /** Session 55: a Guardian's Exalt odds: 1%, growing with the item quantity of the Crest: 2% with four fair modifiers, 3.6% with six brutal ones. */
+  fun guardianExaltChance(plan: RiftPlan): Float {
+    val base = BOSS_EXALT_CHANCE * exaltScale(plan) + (if (plan.empowered) EMPOWERED_EXALT_BONUS else 0f)
+    return base.coerceAtMost(if (plan.tier >= HIGH_CREST_TIER) HIGH_CREST_EXALT_CAP else CREST_EXALT_CAP)
+  }
+
+  /** How many times likelier a Rift's Exalts are for its Crest's quantity. */
+  fun exaltScale(plan: RiftPlan): Float = 1f + 1.5f * plan.juice.quantity / 100f
 
   /** Session 38: odds of an Orb of Unmaking from a Magic champion, a Named Rare, a chest or cache, a boss, and a Rift Guardian. */
   const val UNMAKING_MAGIC = 0.03f
@@ -196,9 +220,9 @@ object OrbCrafting {
   const val UNMAKING_BOSS = 0.25f
   const val UNMAKING_GUARDIAN = 0.35f
 
-  /** Rolls the trophy Exalt a Named Rare (or, with [boss], a boss) may drop on top of its orbs. */
-  fun trophyExalt(loot: LootGenerator, boss: Boolean): Boolean =
-    loot.nextFloat() < if (boss) BOSS_EXALT_CHANCE else RARE_EXALT_CHANCE
+  /** Rolls the trophy Exalt a Named Rare (or, with [boss], a boss) may drop on top of its orbs, [scale] times as likely. */
+  fun trophyExalt(loot: LootGenerator, boss: Boolean, scale: Float = 1f): Boolean =
+    loot.nextFloat() < (if (boss) BOSS_EXALT_CHANCE else RARE_EXALT_CHANCE) * scale
 
   /**
    * Session 8 scarcity: every random orb source (creature, champion, chest, crate, boss) drops orbs at
@@ -213,7 +237,7 @@ object OrbCrafting {
 
   /**
    * Session 13: a Rift Guardian's (or an Empowered Rift's) orb, weighted toward the endgame orbs: Moonstone
-   * 30, Chaos 22, Exalt 8, Regal 15, Alteration 15, Transmutation 10.
+   * 30, Chaos 30 (Session 55: the Exalt's 8 went to it), Regal 15, Alteration 15, Transmutation 10.
    */
   fun boostedOrb(loot: LootGenerator): CraftOrb {
     var r = loot.nextInt(0, BOOSTED_WEIGHTS.values.sum())
@@ -225,14 +249,14 @@ object OrbCrafting {
   }
 
   val BOOSTED_WEIGHTS: Map<CraftOrb, Int> = linkedMapOf(
-    CraftOrb.MOONSTONE to 30, CraftOrb.CHAOS to 22, CraftOrb.EXALT to 8,
+    CraftOrb.MOONSTONE to 30, CraftOrb.CHAOS to 30,
     CraftOrb.REGAL to 15, CraftOrb.ALTERATION to 15, CraftOrb.TRANSMUTATION to 10,
   )
 
   /**
    * Session 20: a Rift champion's orb (Magic packs and Named Rares, from Tier 1), weighted toward the Oak-Gall of
-   * Regal so Magic → Rare upgrades stop bottlenecking: Transmutation 32, Alteration 30, Regal 28, Chaos 6,
-   * Moonstone 3, Exalt 1.
+   * Regal so Magic → Rare upgrades stop bottlenecking: Transmutation 32, Alteration 30, Regal 28, Chaos 7,
+   * Moonstone 3.
    */
   fun riftChampionOrb(loot: LootGenerator): CraftOrb {
     var r = loot.nextInt(0, RIFT_CHAMPION_WEIGHTS.values.sum())
@@ -245,7 +269,7 @@ object OrbCrafting {
 
   val RIFT_CHAMPION_WEIGHTS: Map<CraftOrb, Int> = linkedMapOf(
     CraftOrb.TRANSMUTATION to 32, CraftOrb.ALTERATION to 30, CraftOrb.REGAL to 28,
-    CraftOrb.CHAOS to 6, CraftOrb.MOONSTONE to 3, CraftOrb.EXALT to 1,
+    CraftOrb.CHAOS to 7, CraftOrb.MOONSTONE to 3,
   )
 
   /**

@@ -8,6 +8,7 @@ import com.example.froddom.domain.UniquePower
 import com.example.froddom.domain.RiftBiome
 import com.example.froddom.domain.RiftModifier
 import com.example.froddom.domain.DropTier
+import com.example.froddom.domain.RiftCrests
 import com.example.froddom.domain.RiftPlan
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.acceptCausewayQuest
@@ -145,6 +146,8 @@ class GameEngine(
   private val materialRandom = Random(seed * 167 + 43)
   /** Session 54: Crown-Runes, dropped and forged, on their own stream. */
   private val runeRandom = Random(seed * 173 + 59)
+  /** Session 55: Rift Crests, Exalts from Act II's bosses, and the crits of a Crest's creatures, on their own stream. */
+  private val crestRandom = Random(seed * 179 + 67)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -323,6 +326,8 @@ class GameEngine(
   private val escortStart = deepStart + deepSpawns.size
   /** Session 49: the Cave-Newts Vespera calls (summons: no loot, no quest credit). */
   private val broodStart = escortStart + Deepdelve.AMBUSH_POOL
+  /** Session 55: more Rift creatures, for the bigger packs behind a Crest. */
+  private val surplusStart = broodStart + Deepdelve.VESPERA_NEWTS
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -350,7 +355,8 @@ class GameEngine(
     } +
     List(Deepdelve.VESPERA_NEWTS) { i ->
       dormant(Enemy(broodStart + i, EnemyType.CAVE_NEWT, world.throne(Deepdelve.VESPERA_HOME))).apply { minion = true; flankSide = if (i % 2 == 0) 1f else -1f }
-    }
+    } +
+    List(RIFT_SURPLUS) { i -> dormant(Enemy(surplusStart + i, EnemyType.RIFT_SHADE, world.riftBox.let { Vec2(it.left + 4f, 40f) })).apply { rift = true } }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -368,7 +374,7 @@ class GameEngine(
   fun liveMirrors(): List<Enemy> = enemies.filter { it.minion && it.alive && it.type == EnemyType.VANE_MIRROR }
   private val courtPool: List<Enemy> get() = enemies.subList(courtStart, courtStart + COURT_POOL)
   /** Session 13: the Rift creature pool (Guardian last). */
-  private val riftPool: List<Enemy> get() = enemies.subList(riftStart, riftStart + RIFT_POOL)
+  private val riftPool: List<Enemy> get() = enemies.subList(riftStart, riftStart + RIFT_POOL) + enemies.subList(surplusStart, surplusStart + RIFT_SURPLUS)
   val riftGuardian: Enemy get() = enemies[riftStart + RIFT_POOL]
   /** Combat Shrines (by [Npc.id]) prayed at since the last zone reset. */
   val usedShrines = mutableSetOf<Int>()
@@ -717,6 +723,7 @@ class GameEngine(
     updateLairs()
     updateHeroPortal()
     updateRift()
+    settleReflected()
     updateEvents()
     noticeWanderers()
     freshenWilds()
@@ -733,7 +740,8 @@ class GameEngine(
     val chill = if (chillTimer > 0f) MonsterMod.CHILL_SLOW else 1f
     val spikes = if (trapSlowTimer > 0f) Traps.SPIKE_SLOW else 1f
     return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill * spikes * (if (cloneSlowTimer > 0f) CLONE_SLOW else 1f) *
-      (if (toxinTimer > 0f) TOXIN_SLOW else if (pulseSlowTimer > 0f) PULSE_SLOW else 1f)
+      (if (toxinTimer > 0f) TOXIN_SLOW else if (pulseSlowTimer > 0f) PULSE_SLOW else 1f) *
+      (if (cursed(RiftModifier.TEMPORAL_CHAINS)) RiftModifier.CHAINS_SCALE else 1f)
   }
 
   /** [amount] while the hero carries [kind]'s blessing, else 0. */
@@ -872,7 +880,11 @@ class GameEngine(
   /** Mana regained per second: a flat 2.5 plus 2% of Max Mana, times the class's regen (Warlock ×0.6). */
   fun manaRegenPerSecond(): Float = hero.heroClass.manaRegenMultiplier * (MANA_REGEN_FLAT + stats.maxMana * MANA_REGEN_PCT)
 
+  /** Session 55: is the hero inside a Rift whose Crest carries [m]? */
+  fun cursed(m: RiftModifier): Boolean = zone == Zone.SHATTERED_RIFT && riftRun?.plan?.has(m) == true
+
   private fun regen(dt: Float) {
+    if (cursed(RiftModifier.NO_REGEN)) return
     mana = (mana + manaRegenPerSecond() * dt).coerceAtMost(stats.maxMana.toFloat())
     val perSec = when {
       pos.dist(world.campfire) < CAMPFIRE_RADIUS -> stats.maxHp * 0.12f
@@ -928,7 +940,7 @@ class GameEngine(
       )
       // Session 13: Cooldown Reduction (Harlequin's Nightcap) shortens the skills, never the basic attack.
       else -> skill.cooldown * (1f - stats.cooldownReductionPct.coerceIn(0, MAX_COOLDOWN_REDUCTION) / 100f)
-    }
+    } / (if (cursed(RiftModifier.TEMPORAL_CHAINS)) RiftModifier.CHAINS_SCALE else 1f)
     cooldowns[slot.ordinal] = cd
     cooldownTotals[slot.ordinal] = cd
     sinceAction = 0f
@@ -1481,7 +1493,7 @@ class GameEngine(
         NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> eventOf(i.npc)?.let { if (it.stage == EventStage.CLEARED) openCache(it) else springEvent(it) }
         NpcKind.RIFT_STONE -> if (Rifts.unlocked(hero)) {
           // Session 15: the stone opens on the tier this hero picked last (or their highest).
-          if (riftPlan == null) planRift(Rifts.defaultTier(hero))
+          if (riftPlan.let { p -> p == null || (p.crest != null && hero.bag.none { it.id == p.crestId }) }) planRift(Rifts.defaultTier(hero))
           events += GameEvent.OpenNpc(NpcKind.RIFT_STONE)
         } else {
           events += GameEvent.Toast("The Rift Stone is cold and dark. Reforge the Sun-Seed Crown at Garrick's forge to wake it.")
@@ -3317,8 +3329,8 @@ class GameEngine(
   var riftPlan: RiftPlan? = null
     private set
 
-  /** Rolls a fresh offer at [tier] (clamped to the tiers the hero has opened). */
-  fun planRift(tier: Int): RiftPlan = Rifts.roll(tier.coerceIn(1, Rifts.maxTier(hero)), riftRandom).copy(itemCeiling = hero.itemCeiling).also { riftPlan = it }
+  /** Rolls a fresh offer at [tier] (clamped to the free tiers the hero has opened), putting any Crest aside. */
+  fun planRift(tier: Int): RiftPlan = Rifts.roll(tier.coerceIn(1, Rifts.freeTier(hero)), riftRandom).copy(itemCeiling = hero.itemCeiling).also { riftPlan = it }
 
   /** Session 15: the player picked [tier] at the Rift Stone: roll it and remember it on the hero (saved per character). */
   fun selectRiftTier(tier: Int): RiftPlan {
@@ -3327,11 +3339,20 @@ class GameEngine(
     return plan
   }
 
+  /** Session 55: sets the bagged Rift Crest [itemId] in the Rift Stone's altar: the offer becomes its Rift. Nothing is used up until it opens. */
+  fun insertCrest(itemId: Long): Boolean {
+    val item = hero.bag.firstOrNull { it.id == itemId }
+    Rifts.crestBlocker(hero, item, empower = false)?.let { events += GameEvent.Toast(it); return false }
+    riftPlan = Rifts.fromCrest(item!!, hero.itemCeiling, riftRandom.nextLong())
+    return true
+  }
+
   fun nearRiftStone(): Boolean = world.riftStone.dist(pos) < TALK_RADIUS + 0.3f
 
   /**
    * Opens the offered Rift (optionally Empowered for [Rifts.EMPOWER_COST] shards: one more modifier, better Relic
-   * and orb drops) and steps the hero into it. Needs the reforged Crown, an opened tier and the Rift Stone underfoot.
+   * and orb drops) and steps the hero into it. Needs the reforged Crown, an opened tier and the Rift Stone underfoot. Session 55: Tiers 5–8
+   * use up the Crest in the altar.
    */
   fun openRift(empower: Boolean = false): Boolean {
     if (heroDead || riftRun != null) return false
@@ -3339,14 +3360,21 @@ class GameEngine(
       events += GameEvent.Toast("Stand by the Rift Stone in Oakhaven Watch to open a Rift.")
       return false
     }
-    val offer = riftPlan ?: planRift(Rifts.defaultTier(hero))
-    Rifts.blocker(hero, offer.tier, empower)?.let { events += GameEvent.Toast(it); return false }
+    var offer = riftPlan ?: planRift(Rifts.defaultTier(hero))
+    val crest = if (offer.crest == null) null else hero.bag.firstOrNull { it.id == offer.crestId }
+    (if (offer.crest == null) Rifts.blocker(hero, offer.tier, empower) else Rifts.crestBlocker(hero, crest, empower))?.let {
+      events += GameEvent.Toast(it)
+      if (offer.crest != null && crest == null) planRift(Rifts.defaultTier(hero))
+      return false
+    }
+    // As the Crest is now, whatever was worked into it since it was set.
+    if (crest != null) offer = Rifts.fromCrest(crest, hero.itemCeiling, offer.seed) ?: offer
     var plan = offer
     if (empower) {
       plan = Rifts.empower(plan, riftRandom)
       setHero(hero.copy(forgeShards = hero.forgeShards - Rifts.EMPOWER_COST))
     }
-    setHero(Rifts.select(hero, plan.tier))
+    setHero(if (crest != null) hero.copy(bag = hero.bag.filterNot { it.id == crest.id }) else Rifts.select(hero, plan.tier))
     val layout = RiftGen.generate(plan.seed, World.RIFT_X.toInt())
     world.buildRift(layout.rooms, plan.biome)
     fogs.remove(world.riftBox)
@@ -3358,7 +3386,7 @@ class GameEngine(
     effects += Fx(FxKind.RIFT_BURST, pos, 0f, 2.4f, 0.9f)
     events += GameEvent.Banner(
       "Rift Tier ${plan.tier} · ${plan.biome.displayName}",
-      (if (plan.empowered) "Empowered · " else "") + plan.modifiers.joinToString(" · ") { it.label },
+      (if (plan.empowered) "Empowered · " else "") + plan.modifiers.joinToString(" · ") { if (plan.crest == null) it.label else it.short }.ifEmpty { "No modifiers" },
     )
     return true
   }
@@ -3397,7 +3425,8 @@ class GameEngine(
     var total = 0
     for (room in layout.packRooms) {
       val base = 3 + riftRandom.nextInt(3)
-      val size = if (plan.has(RiftModifier.PACK_SIZE)) (base * (100 + RiftModifier.PACK_SIZE_PCT) / 100f).roundToInt() else base
+      val more = (if (plan.has(RiftModifier.PACK_SIZE)) RiftModifier.PACK_SIZE_PCT else 0) + plan.juice.packSize
+      val size = if (more > 0) (base * (100 + more) / 100f).roundToInt() else base
       val roll = riftRandom.nextFloat()
       val rare = roll < RIFT_RARE_PACK
       val magic = !rare && roll < RIFT_RARE_PACK + RIFT_MAGIC_PACK
@@ -3485,23 +3514,33 @@ class GameEngine(
       world.setRiftExits(r.layout.entrance + Vec2(-1.8f, 0f), portalSpot(e.pos))
       events += GameEvent.BossSlain(e.type)
       cue(SoundCue.BOSS_DOWN)
-      events += GameEvent.Banner("Rift Tier ${r.plan.tier} closed!", "Rift Tier ${Rifts.maxTier(hero)} is open · a portal home shimmers")
+      events += GameEvent.Banner(
+        "Rift Tier ${r.plan.tier} closed!",
+        (if (r.plan.tier < Rifts.GATE_TIER) "Rift Tier ${Rifts.freeTier(hero)} is open · " else if (Rifts.pastGate(hero)) "Higher tiers need a Rift Crest · " else "") + "a portal home shimmers",
+      )
       return
     }
     r.points += e.riftPoints
-    val qty = Rifts.masteryQuantity(hero)
+    val juice = r.plan.juice
+    val qty = Rifts.masteryQuantity(hero) * juice.quantityScale
+    if (r.plan.has(RiftModifier.SPORE_MINES)) {
+      hazards += Hazard(
+        HazardKind.SPORE_BLOOM, e.pos, MINE_RADIUS, MINE_FUSE + BLOOM_AFTER, CombatEngine.referenceHeroHp(e.level) * RiftModifier.MINE_SHARE, e.level,
+      )
+    }
     when (e.rank) {
       MonsterRank.RARE -> {
         repeat(riftMaterials(r, OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1))) { riftOrb(r, e.pos + Vec2(-0.5f + it, -0.5f), champion = true) }
-        if (OrbCrafting.trophyExalt(loot, boss = false) && riftMaterials(r, 1) > 0) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
+        if (OrbCrafting.trophyExalt(loot, boss = false, scale = OrbCrafting.exaltScale(r.plan)) && riftMaterials(r, 1) > 0) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
         dropUnmaking(OrbCrafting.UNMAKING_RARE * stock, e.pos + Vec2(0f, -0.9f))
         dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
         if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < RIFT_BASE_NAMED_CHANCE) dropRiftBase(e, e.pos + Vec2(0f, 1.0f))
+        dropCrest(RiftCrests.namedChance(r.plan), e.pos + Vec2(0f, 1.4f)) { RiftCrests.riftTier(r.plan, crestRandom) }
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.MAGIC -> {
-        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock) riftOrb(r, e.pos + Vec2(0.5f, -0.3f), champion = true)
+        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock * juice.quantityScale) riftOrb(r, e.pos + Vec2(0.5f, -0.3f), champion = true)
         dropUnmaking(OrbCrafting.UNMAKING_MAGIC * stock, e.pos + Vec2(0f, -0.9f))
         if (random.nextFloat() < MAGIC_BASE_CHANCE * qty) dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.5f, -0.3f))
       }
@@ -3509,7 +3548,7 @@ class GameEngine(
         if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * RIFT_DROP_BONUS * qty) {
           dropItem(loot.roll(itemLevel = dropLevel(e), magicFind = mf), e.pos)
         }
-        if (random.nextFloat() < RIFT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock) riftOrb(r, e.pos + Vec2(0.3f, -0.4f))
+        if (random.nextFloat() < RIFT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock * juice.quantityScale) riftOrb(r, e.pos + Vec2(0.3f, -0.4f))
       }
     }
     if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
@@ -3555,7 +3594,7 @@ class GameEngine(
     val stock = Rifts.materialScale(r.plan.tier)
     val emp = r.plan.empowered
     val at = e.pos
-    val qty = Rifts.masteryQuantity(hero)
+    val qty = Rifts.masteryQuantity(hero) * r.plan.juice.quantityScale
     dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(-0.8f, 0.2f))
     dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0.8f, 0.3f))
     if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
@@ -3564,20 +3603,28 @@ class GameEngine(
     }
     if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e)), at + Vec2(1.2f, -0.6f))
     // Session 15 Rift Mastery Bonus: its share of an extra Magic+ item (a full one past +100%), more orbs and shards.
-    if (random.nextFloat() < qty - 1f) dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0f, 1.9f))
+    // Session 55: a Crest's item quantity adds to it, and can be worth several.
+    var extra = qty - 1f
+    var spot = 0
+    do {
+      if (random.nextFloat() < extra) dropItem(loot.roll(itemLevel = dropLevel(e), minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0.7f * spot++, 1.9f))
+      extra -= 1f
+    } while (extra > 0f)
     val orbs = masteryScaled((2 + r.plan.tier / 3).coerceAtMost(6) + (if (emp) 1 else 0), qty)
-    repeat(riftMaterials(r, orbs)) { dropOrb(OrbCrafting.boostedOrb(loot), at + Vec2(-1.5f + it * 0.6f, 1.4f)) }
+    repeat(riftMaterials(r, orbs)) { dropOrb(OrbCrafting.boostedOrb(loot), at + Vec2(-1.5f + it % 6 * 0.6f, 1.4f + it / 6 * 0.35f)) }
     // Session 20: guaranteed Oak-Galls of Regal (1–2, Empowered 2–3, +1 per 10 tiers). Session 50: an early tier's cut never takes the guaranteed ones.
     repeat(riftMaterials(r, OrbCrafting.guardianRegals(loot, r.plan.tier, emp), atLeast = if (emp) 2 else 1)) { dropOrb(CraftOrb.REGAL, at + Vec2(-1.2f + it * 0.6f, 2.2f)) }
     if (random.nextFloat() < (GUARDIAN_MOONSTONE + (if (emp) EMPOWER_ORB_BONUS else 0f)) * stock) dropOrb(CraftOrb.MOONSTONE, at + Vec2(1.5f, 1.0f))
-    if (random.nextFloat() < (GUARDIAN_CHAOS + (if (emp) EMPOWER_ORB_BONUS else 0f)) * stock) dropOrb(CraftOrb.CHAOS, at + Vec2(1.8f, 0.2f))
-    if (random.nextFloat() < (GUARDIAN_EXALT + (if (emp) EMPOWER_ORB_BONUS / 2f else 0f)) * stock) dropOrb(CraftOrb.EXALT, at + Vec2(-1.8f, 0.2f))
+    // Session 55: from Tier 3 up the Thistles of Chaos come steadily, to work Rift Crests with.
+    if (random.nextFloat() < (if (r.plan.tier >= STEADY_CHAOS_TIER) STEADY_CHAOS else GUARDIAN_CHAOS * stock) + (if (emp) EMPOWER_ORB_BONUS else 0f) * stock) dropOrb(CraftOrb.CHAOS, at + Vec2(1.8f, 0.2f))
+    if (random.nextFloat() < OrbCrafting.guardianExaltChance(r.plan)) dropOrb(CraftOrb.EXALT, at + Vec2(-1.8f, 0.2f))
     dropUnmaking((OrbCrafting.UNMAKING_GUARDIAN + (if (emp) EMPOWER_ORB_BONUS else 0f)) * stock, at + Vec2(-1.5f, 1.0f))
     dropGold(e.level * 14 + random.nextInt(e.level * 8), at + Vec2(0f, 1.0f))
     dropRiftShards(r, masteryScaled(6 + r.plan.tier * 2 + random.nextInt(6), qty), at + Vec2(0.5f, -0.4f))
     // Session 39: from Tier 5, a chance at one of the three Rift Bases (rolled on its own stream, after everything else).
     if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < riftBaseChance(r.plan)) dropRiftBase(e, at + Vec2(1.9f, 1.7f))
     dropRune(e, CrownRunes.guardianChance(r.plan), prime = r.plan.tier > Rifts.GATE_TIER, at + Vec2(-1.9f, 1.7f))
+    dropCrest(RiftCrests.guardianChance(r.plan), at + Vec2(1.9f, -0.9f)) { RiftCrests.riftTier(r.plan, crestRandom) }
   }
 
   /** Session 54: [e]'s Crown-Rune, at [chance]: rolled on its own stream after everything else, on the boss curve under the usual ceilings. */
@@ -3585,10 +3632,17 @@ class GameEngine(
     if (runeRandom.nextFloat() >= chance) return
     val item = CrownRunes.rollDrop(minOf(dropLevel(e, runeRandom), hero.itemCeiling), prime, loot.reserveId(), runeRandom)
     dropItem(item, at)
-    float("CROWN-RUNE!", at + Vec2(0f, -1.7f), FloatKind.INFO, 2f)
-    events += GameEvent.Starlight("✦ ${item.name}!", tint = item.rune?.color)
-    cue(SoundCue.LOOT)
   }
+
+  /** Session 55: a Rift Crest at [chance], its tier picked by [tier]; none before the hero can use one ([Rifts.pastGate]). */
+  private fun dropCrest(chance: Float, at: Vec2, tier: () -> Int) {
+    if (!Rifts.pastGate(hero) || crestRandom.nextFloat() >= chance) return
+    dropItem(RiftCrests.rollDrop(tier(), loot.reserveId(), crestRandom), at)
+  }
+
+  /** Tests: puts a Rift Crest of [tier] with [mods] in the hero's bag. */
+  internal fun giveCrest(tier: Int, mods: List<RiftModifier> = emptyList()): Item =
+    RiftCrests.of(tier, mods, loot.reserveId()).also { setHero(hero.copy(bag = hero.bag + it)) }
 
   /** Session 39: a Rift Base on the ground, announced like a Wanderer's trophy. */
   private fun dropRiftBase(e: Enemy, at: Vec2) {
@@ -3950,7 +4004,11 @@ class GameEngine(
   /** Uses one Crafting Orb on an item (bagged or worn) at Garrick's Orb Bench. */
   fun craftOrb(item: Item, orb: CraftOrb): ForgeResult {
     val result = OrbCrafting.craft(hero, item.id, orb, loot)
-    if (result is ForgeResult.Success) setHero(QuestBoard.crafted(result.hero))
+    if (result is ForgeResult.Success) {
+      setHero(QuestBoard.crafted(result.hero))
+      // Session 55: a Crest worked while it is set in the altar changes the Rift on offer.
+      riftPlan?.let { p -> if (p.crest != null && p.crestId == item.id) riftPlan = Rifts.fromCrest(result.item, hero.itemCeiling, p.seed) }
+    }
     return result
   }
 
@@ -4039,7 +4097,9 @@ class GameEngine(
    */
   fun hurtHero(rawHit: Float, source: Enemy?, level: Int = source?.level ?: 0, pierce: Boolean = false): Boolean {
     if (heroDead) return false
-    val raw = rawHit * CombatEngine.gapDamageTaken(level, hero.level) * blightOf(source)
+    // Session 55: a Crest's creatures may crit.
+    val crit = source != null && cursed(RiftModifier.MONSTER_CRIT) && crestRandom.nextFloat() < RiftModifier.CRIT_CHANCE
+    val raw = rawHit * CombatEngine.gapDamageTaken(level, hero.level) * blightOf(source) * (if (crit) RiftModifier.CRIT_MULT else 1f)
     // Session 42: a trap's strike ([pierce]) lands through a movement skill's invulnerability.
     if (invulnTimer > 0f && !pierce) {
       float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
@@ -4056,7 +4116,7 @@ class GameEngine(
     sinceCombat = 0f
     hurtFlash = SpriteAnimation.FLASH_TIME
     gainRage(RAGE_ON_HURT + (RAGE_HURT_SCALE * raw / stats.maxHp.coerceAtLeast(1)).coerceAtMost(RAGE_HURT_CAP))
-    if (stats.blockChance > 0 && random.nextInt(100) < stats.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK)) {
+    if (stats.blockChance > 0 && random.nextInt(100) < weakened(stats.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK))) {
       float("BLOCKED", pos + Vec2(0f, -0.5f), FloatKind.SHIELD)
       if (hero.has(Keystone.RIGHTEOUS_BULWARK)) {
         healHero(stats.maxHp * Keystone.BULWARK_HEAL)
@@ -4064,12 +4124,12 @@ class GameEngine(
       }
       return true
     }
-    var dmg = CombatEngine.mitigate(raw, stats.armour)
+    var dmg = CombatEngine.mitigate(raw, weakened(stats.armour))
     if (hero.has(Keystone.IRON_STUFFING)) dmg *= Keystone.IRON_DAMAGE_TAKEN
     if (hero.has(Keystone.IRONCLAD_BASTION)) dmg *= Keystone.BASTION_DAMAGE_TAKEN
     if (hero.has(Keystone.BLOODTHIRSTY_VANGUARD)) dmg *= Keystone.VANGUARD_DAMAGE_TAKEN
     // Session 13: Damage Reduction (Harlequin's Nightcap, String of Whiskers), capped.
-    if (stats.damageReductionPct > 0) dmg *= 1f - stats.damageReductionPct.coerceAtMost(MAX_DAMAGE_REDUCTION) / 100f
+    if (stats.damageReductionPct > 0) dmg *= 1f - weakened(stats.damageReductionPct.coerceAtMost(MAX_DAMAGE_REDUCTION)) / 100f
     if (source != null && source.has(MonsterMod.CHILLING) && !hero.has(Keystone.IRON_STUFFING)) {
       if (chillTimer <= 0f) float("Chilled", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
       chillTimer = MonsterMod.CHILL_SECONDS
@@ -4093,9 +4153,34 @@ class GameEngine(
     if (source != null && source.alive && source.has(MonsterMod.VAMPIRIC)) {
       source.hp = (source.hp + dmg * MonsterMod.VAMPIRIC_LEECH).coerceAtMost(source.maxHp)
     }
-    float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0f, -0.5f), FloatKind.HURT)
+    float("-${dmg.roundToInt().coerceAtLeast(1)}" + (if (crit) "!" else ""), pos + Vec2(0f, -0.5f), FloatKind.HURT)
     if (hp <= 0f) heroFalls()
     return true
+  }
+
+  /** Session 55: one of the hero's defences, in a Rift with "-35% All Player Resistances". */
+  private fun weakened(defence: Int): Int = if (cursed(RiftModifier.LESS_RESISTANCE)) (defence * RiftModifier.RESISTANCE_SCALE).roundToInt() else defence
+
+  /** Session 55: physical damage the Rift's creatures have thrown back since the last step ([RiftModifier.REFLECT_PHYSICAL]). */
+  private var reflected = 0f
+
+  /**
+   * Lands what was [reflected] as one blow, after every loop that dealt it is done. It can't be dodged or blocked, but armour and shields count,
+   * and one moment never takes more than [RiftModifier.REFLECT_CAP] of the hero's Max HP.
+   */
+  private fun settleReflected() {
+    val raw = reflected
+    reflected = 0f
+    if (raw <= 0f || heroDead || !cursed(RiftModifier.REFLECT_PHYSICAL)) return
+    var dmg = CombatEngine.mitigate(raw, weakened(stats.armour)).coerceAtMost(stats.maxHp * RiftModifier.REFLECT_CAP)
+    val absorbed = minOf(shield, dmg)
+    shield -= absorbed
+    dmg -= absorbed
+    if (dmg <= 0f) return
+    hp -= dmg
+    sinceHurt = 0f
+    float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0.4f, -0.7f), FloatKind.HURT)
+    if (hp <= 0f) heroFalls()
   }
 
   /** The hero's HP has run out: the death and everything it clears (Session 41: pulled out of [hurtHero] for the Bleed). */
@@ -4212,6 +4297,7 @@ class GameEngine(
     // Session 39: Vane's Blight-Shield Ward halves every hit and holds him at 65% until the Acolytes fall.
     val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour) * (if (e.wardUp) WARD_DAMAGE_TAKEN else 1f) *
       (if (shielded) SHIELD_LEAK else 1f)
+    if (e.rift && !venom && !hero.heroClass.isCaster && cursed(RiftModifier.REFLECT_PHYSICAL)) reflected += minOf(amount, e.hp) * RiftModifier.REFLECT_SHARE
     e.hp -= amount
     if (e.wardUp) e.hp = e.hp.coerceAtLeast(e.maxHp * VANE_PHASE_2)
     e.hitFlash = 0.12f
@@ -4425,8 +4511,12 @@ class GameEngine(
         repeat(4) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1.5f + it, 1.7f)) }
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
         dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
+        if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
+        // Session 55: her first fall always leaves the Crest that opens Tier 5.
+        if (first) dropItem(RiftCrests.of(RiftCrests.TIERS.first, emptyList(), loot.reserveId()), e.pos + Vec2(1.8f, 1.1f))
+        else dropCrest(RiftCrests.VESPERA_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.vesperaTier(crestRandom) }
         events += GameEvent.BossSlain(e.type)
-        events += if (first) GameEvent.Banner("The Glow-Queen falls!", "Way-Chart Tier ${Rifts.VESPERA_TIER} · items now reach iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}")
+        events += if (first) GameEvent.Banner("The Glow-Queen falls!", "Way-Chart Tier ${Rifts.VESPERA_TIER} by Rift Crest · items now reach iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}")
         else GameEvent.Banner("The Glow-Queen falls again!", "The Glow-Root shines on")
         cue(SoundCue.BOSS_DOWN)
         return
@@ -4443,6 +4533,8 @@ class GameEngine(
         repeat(3) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.5f)) }
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
         dropRune(e, CrownRunes.KRAG_CHANCE, prime = true, e.pos + Vec2(-1.7f, 1.1f))
+        if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.7f, -0.4f))
+        dropCrest(RiftCrests.KRAG_CHANCE, e.pos + Vec2(1.7f, 1.1f)) { RiftCrests.kragTier(crestRandom) }
         events += if (first) GameEvent.Banner("Krag, the Geode Colossus, falls!", "The deeper cavern gate grinds open")
         else GameEvent.Banner("Krag, the Geode Colossus, falls again!", "The deep gate stands open")
         cue(SoundCue.BOSS_DOWN)
@@ -4452,6 +4544,7 @@ class GameEngine(
     }
     val mf = magicFind()
     dropChampionLoot(e, mf)
+    if (e.isChampion) dropCrest(if (e.rank == MonsterRank.RARE) RiftCrests.NAMED_CHANCE else RiftCrests.MAGIC_CHANCE, e.pos + Vec2(0f, 1.4f)) { RiftCrests.TIERS.first }
     if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * MAIN_PATH_DROP_SCALE) {
       dropItem(loot.roll(itemLevel = dropLevel(e), magicFind = mf), e.pos)
     }
@@ -4543,13 +4636,21 @@ class GameEngine(
   }
 
   internal fun dropOrb(orb: CraftOrb, at: Vec2) {
-    drops += LootDrop(nextDropId++, at, null, orb = orb)
+    val drop = LootDrop(nextDropId++, at, null, orb = orb)
+    drops += drop
+    if (drop.isChase) announceChase(drop)
+  }
+
+  /** Session 55: a jackpot has hit the ground: its bright chime (over everything else) and a toast; the pillar and plate are the renderer's. */
+  private fun announceChase(d: LootDrop) {
+    cue(SoundCue.CHASE_DROP)
+    events += GameEvent.Starlight("✦ ${d.chaseName}!", tint = d.chaseColor)
   }
 
   internal fun dropItem(item: Item, at: Vec2) {
     val drop = LootDrop(nextDropId++, at, item)
     drops += drop
-    if (item.rarity >= Rarity.RARE && lootVisible(drop)) cue(SoundCue.LOOT)
+    if (drop.isChase) announceChase(drop) else if (item.rarity >= Rarity.RARE && lootVisible(drop)) cue(SoundCue.LOOT)
   }
 
   internal fun dropGold(amount: Int, at: Vec2) {
@@ -4625,7 +4726,7 @@ class GameEngine(
     val magnet = magnetRadius()
     var near: MutableList<LootDrop>? = null
     for (d in drops) {
-      if (!d.isCurrency || d.age <= 0.3f) continue
+      if (!d.isCurrency || d.age <= (if (d.isChase) CHASE_LINGER else 0.3f)) continue
       val dist = d.pos.dist(pos)
       if (dist < reach) {
         (near ?: mutableListOf<LootDrop>().also { near = it }) += d
@@ -5664,6 +5765,12 @@ class GameEngine(
     const val STEP_LUNGE_EVASION_SECONDS = 2f
     /** The Rift creature pool, pack points, champion odds and the share of all points that summons the Guardian. */
     const val RIFT_POOL = 64
+    const val RIFT_SURPLUS = 56
+    /** Session 55: a Spore-Mine left by a fallen creature: its reach, and the seconds before it bursts. */
+    const val MINE_RADIUS = 1.6f
+    const val MINE_FUSE = 1.2f
+    /** Session 55: how long an Exalt lies in its light before the magnet may take it. */
+    const val CHASE_LINGER = 2.4f
     const val RIFT_NORMAL_POINTS = 1
     const val RIFT_MAGIC_POINTS = 3
     const val RIFT_RARE_POINTS = 8
@@ -5683,7 +5790,8 @@ class GameEngine(
     /** The Guardian's bonus endgame-orb odds, and how much an Empower adds to each. */
     const val GUARDIAN_MOONSTONE = 0.5f
     const val GUARDIAN_CHAOS = 0.4f
-    const val GUARDIAN_EXALT = 0.2f
+    const val STEADY_CHAOS_TIER = 3
+    const val STEADY_CHAOS = 0.75f
     const val EMPOWER_ORB_BONUS = 0.25f
 
     /** Session 38: a Rift Guardian's Uniques are a quarter as likely as they were, like every other Relic roll. */

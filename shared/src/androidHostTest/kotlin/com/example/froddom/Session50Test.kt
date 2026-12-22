@@ -110,7 +110,7 @@ class Session50Test {
   private fun runs(h: HeroState, tier: Int, n: Int): List<GameEngine> = (1L..n).map { seed ->
     val g = engine(h, seed)
     g.placeHero(g.world.riftStone + Vec2(0f, 1.2f))
-    g.selectRiftTier(tier)
+    g.offerRift(tier)
     assertTrue(g.openRift())
     g.drops.clear()
     val run = g.riftRun!!
@@ -170,8 +170,8 @@ class Session50Test {
     for (t in 5..8) assertEquals("Slay Matriarch Vespera", Rifts.lockReason(h, t))
     assertEquals(5..8, Rifts.lockedTiers(crowned(tier = 4)))
     val done = crowned(tier = 8, vespera = true)
-    assertEquals(9..9, Rifts.lockedTiers(done))
-    assertTrue(Rifts.unlockHint(done).let { "Act II complete" in it && "Close Tier 8 to open Tier 9" in it })
+    assertTrue("Session 55: past the gate Tiers 5–8 wait for Crests, not locks", Rifts.lockedTiers(done).isEmpty())
+    assertTrue(Rifts.unlockHint(done).let { "Act II complete" in it && "Tiers 5–8 open with Rift Crests" in it })
     // A record from before the gate still needs her for better gear only.
     assertEquals("Defeat Matriarch Vespera at the end of Act II to unlock iLvl 30 gear", Rifts.unlockHint(crowned(tier = 11)))
     val ui = File(root, "shared/src/commonMain/kotlin/com/example/froddom/ui/NpcDialogs.kt").readText()

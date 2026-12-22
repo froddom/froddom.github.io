@@ -1377,3 +1377,28 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - The track-level `movementAt(t)` (spans, Session46Test) still reads `WAVE_TRAIN` until the period ends; Course 1's sign and the hook's
   `trackPhase` follow the **last** plate's own movement. The hook adds `track`: every plate of the nearby track `{row, col, phase, movement}`.
 - Version 0.48. The Proving Ground toast says the train rolls straight back into Alternating.
+
+## Session 44: TESTING43 for every class, vector HUD glyphs (`Session44Test`)
+- `DevPreset.isTester` = the trimmed name "TESTING43" in any case, any class: Lv 22, 2500 gold, ◆200, 21 passives, the class's signature
+  weapon + six iLvl 22 Rares, quests I–IV done but the Highroad active, every waystone and Seal Key. `DevPreset.promote` rebuilds a tester
+  saved below Lv 22 when its slot is played.
+- `ui/Glyphs.kt`: `Glyph` / `drawGlyph` / `GlyphIcon` / `GlyphText` draw the HUD's symbols as vectors (a tester's browser showed tofu).
+  `Session44Test.theHudDrawsItsSymbols` scans the UI for plain `Text` literals holding a handled symbol.
+
+## Session 45: S-bend sequenced tracks, checkerboard halls, Act II below Vane's Court, the web name field (`Session45Test`)
+- **`TrackProgram(plates)`** (pure): a single-file track's repeating fixed sequence; every strike is `WARN` 1.0 s shiver then `UP` 1.4 s
+  exposed; `movementAt(t)`, `span(phase)`, `phase(i, t)`, `strikeIndex`. `Traps.sequencedTrack(sections, level, start, stage)`.
+  (Session 46 replaced its 3 movements and calms, see below.)
+- **Course 1** is an **S-bend** (`PG_TRACK` 18 plates, `PG_TRACK_LINE`), a solid pillar in each bend's inner corner (`PG_PILLARS`,
+  `PG_POCKETS`) and five 1-tile refuge alcoves (`PG_REFUGES`). The Causeway has a refuge off each bridge. The floor sign names the movement.
+- **Course 2**: two 12 × 6-tile halls of 6 × 3 plates (`PG_HALL_LONG` / `PG_HALL_WIDE`).
+- **Act II** (`domain/Act2.kt` `Act2State`, saved `act2=…`; `engine/Deepdelve.kt`): `Zone.DEEPDELVE_HOLD` (safe hub: waystone, stash, Forge-Badger
+  Hollis and Trader Wick as second `BLACKSMITH` / `QUARTERMASTER` instances (id 1), the Lantern Hearth, Pip), `FUNGAL_WILDS` (Lv 21–23),
+  `CRYSTAL_GALLERIES` (23–25); `World.DEEP_X` / `WILDS_X` / `GALLERY_X`. The **Descent Stair** in the Court antechamber opens when Vane dies or a
+  Lv 21+ hero / TESTING43 enters the Court; `Waystone.DEEPDELVE`. Creatures: Cave-Newt Skirmisher (flank + spear dash), Crystal-Shell Beetle
+  (shard reflect), Spore-Wing Cavern Bat (spore puffs), Corrupted Blight-Geode, **Krag, the Geode Colossus** (`GameEngine.deepChase`,
+  `killDeepCreature`). **Quest V** The Lost Lamplighter: Pip's escort (`Escort`, 3 ambushes, the gloom outside his lantern). **Quest VI** The
+  Crystal Galleries: three geodes ward Krag. `Act2State.ACT_NUMERAL` is the one "Act II" literal (`Session32Test`).
+- Eight sprites from `act2_cavern_creatures.png` / `act2_cavern_props.png` (160 px, quality 85).
+- **Web name field**: a real `<input id="froddom-name">` (`web/WebTextInput.kt`, `PlatformHost.nativeTextInput`) laid over the Compose field so
+  phone browsers raise their keyboard; it finds the canvas inside the shadow root.

@@ -307,13 +307,15 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       val rune = d.item.rune
       val col = if (rareBase) StarTeal else if (riftBase) RiftViolet else Color(rune?.color ?: d.item.rarity.color)
       val pillar = if (rareBase || riftBase || rune != null) lootPillarHeight(com.example.froddom.domain.Rarity.RELIC) else lootPillarHeight(d.item.rarity)
-      if (pillar > 0f) {
+      if (d.isChase) {
+        // Session 55: a jackpot's pillar is light over the whole scene, drawn after the bodies.
+      } else if (pillar > 0f) {
         drawLootPillar(c, u, col, pillar, d.age, g.time + d.id)
       } else {
         val beam = (1f - (d.age / 1.2f).coerceAtMost(1f)) * 0.6f + 0.25f
         drawRect(col.copy(alpha = beam * 0.5f), Offset(c.x - u * 0.08f, c.y - u * 1.6f), Size(u * 0.16f, u * 1.6f))
       }
-      if (rune != null) drawRune(rune, c + Offset(0f, -u * 0.2f), u * 0.62f) else drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
+      if (rune != null) drawRune(rune, c + Offset(0f, -u * 0.2f), u * 0.62f) else if (d.item.crest != null) drawCrest(d.item.crest.tier, c + Offset(0f, -u * 0.25f), u * 0.8f) else drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
       if (rareBase) drawRareBaseSparkles(c, u, g.time + d.id)
       // Session 14 Loot Filter: the hero's preferred class base wears a pulsing gold star over its beam.
       if (g.lootHighlighted(d)) drawClassBaseStar(c + Offset(0f, -u * 1.85f), u * 0.26f, g.time + d.id)
@@ -371,6 +373,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   g.pipFarewell?.let { f -> if (cam.visible(f.pos)) bodies += f.pos.y to { drawPipFarewell(g, f, cam) } }
   bodies.sortBy { it.first }
   bodies.forEach { it.second(this) }
+  // Session 55: Exalts, Crown-Runes and Rift Crests, seen from the edge of the screen and through any fight.
+  for (d in g.drops) if (d.isChase && cam.visible(d.pos, CHASE_PILLAR)) drawChasePillar(cam.s(d.pos), u, d.age, g.time + d.id)
   if (onOverworld) drawLanternHalos(g.world.lanterns, cam, g.time)
   // Session 45: Krag's geode-fed ward, and the gloom of the Fungal Wilds closing round Pip's lantern.
   if (g.zone == Zone.CRYSTAL_GALLERIES) drawGeodeWard(g, cam)
@@ -680,6 +684,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       drawText(layout, color, tl, alpha = f.alpha)
     }
   }
+  // Session 55: over the numbers, so a jackpot's name is never lost among them.
+  if (g.drops.any { it.isChase }) drawChasePlates(g, cam, tm, hudRects)
 }
 
 private fun DrawScope.drawGround(world: World, cam: Camera) {
@@ -2296,6 +2302,35 @@ private fun DrawScope.drawRareBaseTag(item: com.example.froddom.domain.Item, c: 
   drawText(tag, topLeft = Offset(c.x - tag.size.width / 2f, tl.y))
   drawText(name, topLeft = Offset(c.x - name.size.width / 2f, tl.y + tag.size.height))
 }
+
+/**
+ * Session 55: the plates of the jackpots on the ground: the item's exact name in its rarity's colour and border. They hang under the
+ * drop, clear of the toasts above the hero, stack downward when drops lie close, and move over the drop rather than vanish beneath the HUD.
+ */
+private fun DrawScope.drawChasePlates(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
+  val placed = ArrayList<Rect>()
+  for (d in g.drops) {
+    if (!d.isChase || !cam.visible(d.pos)) continue
+    val c = cam.s(d.pos)
+    val accent = Color(d.chaseColor)
+    val name = tm.measure(d.chaseName, TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)
+    val pad = u6(cam)
+    val w = name.size.width + pad * 2.4f
+    val h = name.size.height + pad * 0.8f
+    var at = Rect(Offset(c.x - w / 2f, c.y + cam.unit * 0.35f), Size(w, h))
+    if (underHud(at.left, at.top, w, h, hudRects)) at = at.translate(0f, -cam.unit * 1.3f - h)
+    var guard = 0
+    while (guard++ < 12) at = at.translate(0f, (placed.firstOrNull { it.overlaps(at) } ?: break).bottom - at.top + 2f)
+    placed += at
+    val corner = androidx.compose.ui.geometry.CornerRadius(pad * 0.7f, pad * 0.7f)
+    val fade = (d.age / 0.25f).coerceIn(0f, 1f)
+    drawRoundRect(Color(0xF20A0608), at.topLeft, at.size, corner, alpha = fade)
+    drawRoundRect(accent, at.topLeft, at.size, corner, style = Stroke((pad * 0.28f).coerceAtLeast(2f)), alpha = fade)
+    drawText(name, topLeft = Offset(c.x - name.size.width / 2f, at.top + pad * 0.4f), alpha = fade)
+  }
+}
+
+private fun u6(cam: Camera): Float = (cam.unit * 0.12f).coerceAtLeast(5f)
 
 /**
  * Session 51: the ground Krag's Geode Slam has split, in light alone: amber and amethyst welling up over the slam's whole arc, brightest where

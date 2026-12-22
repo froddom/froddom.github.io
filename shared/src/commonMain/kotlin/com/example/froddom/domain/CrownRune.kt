@@ -60,8 +60,13 @@ object CrownRunes {
   const val VESPERA_CHANCE = 0.30f
   const val DROP_RARE_CHANCE = 0.35f
 
-  /** A Rift Guardian's odds of leaving one: 12% up to Tier [Rifts.GATE_TIER], 25% past it (30% Empowered). */
-  fun guardianChance(plan: RiftPlan): Float = when {
+  /** Session 55: the most a Crest's modifiers can raise a Guardian's odds to. */
+  const val MAX_GUARDIAN_CHANCE = 0.8f
+
+  /** A Rift Guardian's odds of leaving one: 12% up to Tier [Rifts.GATE_TIER], 25% past it (30% Empowered), and more by the Crest's [RiftJuice.runes]. */
+  fun guardianChance(plan: RiftPlan): Float = (baseChance(plan) * (1f + plan.juice.runes / 100f)).coerceAtMost(MAX_GUARDIAN_CHANCE)
+
+  private fun baseChance(plan: RiftPlan): Float = when {
     plan.tier <= Rifts.GATE_TIER -> EARLY_GUARDIAN_CHANCE
     plan.empowered -> EMPOWERED_GUARDIAN_CHANCE
     else -> GUARDIAN_CHANCE

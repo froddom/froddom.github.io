@@ -49,15 +49,15 @@ private fun glowBrush(color: Color): Brush {
 internal fun DrawScope.drawGlow(c: Offset, radius: Float, color: Color, alpha: Float) = drawGlowOval(c, radius, radius, color, alpha)
 
 /** A soft oval pool of light (a lamp's light lying on the ground). */
-internal fun DrawScope.drawGlowOval(c: Offset, rx: Float, ry: Float, color: Color, alpha: Float) =
-  drawUnitCircle(glowBrush(color.copy(alpha = 1f)), c, rx, ry, alpha.coerceIn(0f, 1f))
+internal fun DrawScope.drawGlowOval(c: Offset, rx: Float, ry: Float, color: Color, alpha: Float, blend: BlendMode = BlendMode.SrcOver) =
+  drawUnitCircle(glowBrush(color.copy(alpha = 1f)), c, rx, ry, alpha.coerceIn(0f, 1f), blend)
 
-private fun DrawScope.drawUnitCircle(brush: Brush, c: Offset, rx: Float, ry: Float, alpha: Float) {
+private fun DrawScope.drawUnitCircle(brush: Brush, c: Offset, rx: Float, ry: Float, alpha: Float, blend: BlendMode = BlendMode.SrcOver) {
   if (rx <= 0f || ry <= 0f || alpha <= 0f) return
   withTransform({
     translate(c.x, c.y)
     scale(rx / UNIT, ry / UNIT, pivot = Offset.Zero)
-  }) { drawCircle(brush, UNIT, Offset.Zero, alpha = alpha) }
+  }) { drawCircle(brush, UNIT, Offset.Zero, alpha = alpha, blendMode = blend) }
 }
 
 private val Sepia = Color(0xFF1E1208)
@@ -221,6 +221,40 @@ internal fun DrawScope.drawLootPillar(c: Offset, u: Float, color: Color, tiles: 
   for (k in 0 until 4) {
     val q = (time * 0.45f + k * 0.25f).let { it - kotlin.math.floor(it) }
     drawCircle(Color.White, u * 0.035f, c + Offset(sin(time * 1.6f + k * 1.9f) * u * 0.18f, -h * 0.85f * q), alpha = (1f - q) * 0.8f * grow)
+  }
+}
+
+/** Session 55: how tall (tiles) a jackpot's pillar stands. */
+internal const val CHASE_PILLAR = 7.5f
+private val ChaseGold = Color(0xFFFFB42E)
+private val ChaseCrimson = Color(0xFFCC0C18)
+
+/**
+ * Session 55: the golden-crimson pillar over a Starlight Exalt, a Crown-Rune or a Rift Crest: additive light only, wide and crimson at the edges, gold
+ * at the heart, fading out toward its top, with motes streaming up it. It shoots up with a burst as the drop lands and then breathes.
+ */
+internal fun DrawScope.drawChasePillar(c: Offset, u: Float, age: Float, time: Float) {
+  val grow = (age / 0.45f).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
+  val burst = (1f - age / 1.2f).coerceIn(0f, 1f)
+  val h = u * CHASE_PILLAR * grow
+  if (h <= 1f) return
+  val breath = 0.88f + 0.12f * sin(time * 2.2f)
+  drawGlowOval(c, u * (1.5f + 1.6f * burst), u * (0.7f + 0.75f * burst), ChaseCrimson, (0.75f + 0.25f * burst) * breath, BlendMode.Plus)
+  drawGlowOval(c, u * (0.8f + 0.9f * burst), u * (0.38f + 0.4f * burst), ChaseGold, (0.8f + 0.2f * burst) * breath, BlendMode.Plus)
+  // Tall lenses of light, each fading to nothing on every side: there is no edge anywhere, only a hotter heart.
+  val wide = 1f + 0.6f * burst
+  fun lens(half: Float, reach: Float, tint: Color, alpha: Float) =
+    drawGlowOval(c - Offset(0f, h * reach * 0.46f), u * half * wide, h * reach * 0.54f, tint, alpha * breath, BlendMode.Plus)
+  lens(1.15f, 1f, ChaseCrimson, 0.55f)
+  lens(0.7f, 0.92f, ChaseCrimson, 0.5f)
+  lens(0.5f, 0.85f, ChaseGold, 0.6f)
+  lens(0.24f, 0.78f, ChaseGold, 0.8f + 0.2f * burst)
+  for (k in 0 until 16) {
+    val seed = (k * 0.618f) % 1f
+    val q = (time * (0.22f + 0.16f * seed) + seed * 3f).let { it - kotlin.math.floor(it) }
+    val at = c + Offset(sin(time * 1.3f + k * 2.4f) * u * (0.15f + 0.45f * seed), -h * 0.95f * q)
+    val r = u * (0.1f + 0.08f * seed)
+    drawGlowOval(at, r, r, if (k % 3 == 0) ChaseCrimson else ChaseGold, sin(q * 3.1416f) * grow, BlendMode.Plus)
   }
 }
 

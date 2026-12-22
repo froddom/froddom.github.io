@@ -419,7 +419,7 @@ class GameViewModel(
       causewayQuest = h.causewayQuest,
       rift = g.riftRun?.let { r ->
         RiftHud(
-          r.plan.tier, r.plan.biome.displayName, r.plan.modifiers.joinToString(" · ") { it.short }, r.plan.empowered,
+          r.plan.tier, r.plan.biome.displayName, r.plan.modifiers.joinToString(" · ") { it.short }.ifEmpty { "No modifiers" }, r.plan.empowered,
           r.progressPct, r.guardianSpawned && !r.guardianSlain, r.guardianSlain,
         )
       },
@@ -823,6 +823,14 @@ class GameViewModel(
     heroVersion++
   }
 
+  /** Session 55: sets a bagged Rift Crest in the Rift Stone's altar. */
+  fun insertCrest(item: Item) {
+    val g = engine ?: return
+    g.insertCrest(item.id)
+    heroVersion++
+    drainEvents(g)
+  }
+
   fun openRift(empower: Boolean) {
     val g = engine ?: return
     if (g.openRift(empower)) {
@@ -877,7 +885,8 @@ class GameViewModel(
   }
 
   fun buyOrb(orb: CraftOrb) {
-    if (engine?.buyOrb(orb) == true) toast("Bought ${orb.displayName} for ◆${orb.shardPrice}", orb.color)
+    if (!orb.forSale) toast("Garrick has never had a ${orb.displayName} to sell.")
+    else if (engine?.buyOrb(orb) == true) toast("Bought ${orb.displayName} for ◆${orb.shardPrice}", orb.color)
     else toast("Not enough Forge Shards (need ${orb.shardPrice}).")
   }
 
@@ -927,6 +936,7 @@ class GameViewModel(
 
   /** Session 8: what a craft cost in Forging Potential (a Critical Craft costs nothing). */
   private fun potentialToast(r: ForgeResult.Success) {
+    if (r.item.crest != null) return // Session 55: orbs on a Rift Crest spend none
     val fp = r.item.forgingPotential
     when {
       r.critical -> toast("✦ Critical Craft! No Forging Potential spent ($fp left)", 0xFF7FE6FF)

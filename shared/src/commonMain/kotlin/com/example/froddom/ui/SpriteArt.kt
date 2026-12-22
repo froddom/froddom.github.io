@@ -470,6 +470,40 @@ fun DrawScope.drawRune(rune: CrownRune, c: Offset, height: Float, alpha: Float =
   )
 }
 
+/**
+ * Session 55: a Rift Crest of [tier] centred on [c], [height] px tall: a chip of the waking Rift Stone, standing in a glow that warms from violet
+ * (Tier 5) to crimson and gold (Tier 8).
+ */
+fun DrawScope.drawCrest(tier: Int, c: Offset, height: Float) {
+  val tint = crestTint(tier)
+  drawGlowOval(c, height * 0.62f, height * 0.62f, tint, 0.75f)
+  val name = "sprite_rift_stone_active"
+  val img = SpriteBank.images[name]
+  val meta = SpriteManifest.frames[name]
+  if (img == null || meta == null) {
+    drawCircle(tint.copy(alpha = 0.8f), height * 0.3f, c)
+    return
+  }
+  val h = height * 0.92f
+  val w = h * meta.width / meta.height
+  drawImage(
+    img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset((c.x - w / 2f).roundToInt(), (c.y - h / 2f).roundToInt()),
+    IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1)), filterQuality = FilterQuality.Medium,
+  )
+}
+
+fun crestTint(tier: Int): Color = when {
+  tier <= 5 -> Color(0xFFB07CFF)
+  tier == 6 -> Color(0xFFE070D8)
+  tier == 7 -> Color(0xFFFF6A5A)
+  else -> Color(0xFFFFC04A)
+}
+
+@Composable
+fun CrestIcon(tier: Int, modifier: Modifier) {
+  Canvas(modifier) { drawCrest(tier, Offset(size.width / 2f, size.height / 2f), size.height) }
+}
+
 /** Session 54: [rune]'s jewel filling a small canvas. */
 @Composable
 fun RuneIcon(rune: CrownRune, modifier: Modifier) {

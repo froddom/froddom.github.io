@@ -155,6 +155,7 @@ class Session40Test {
     for (cue in SoundCue.entries) {
       val s = SfxSynth.render(cue)
       val long = audible(s)
+      if (cue in SfxSynth.CHIMES) continue // Session 55: the jackpot's bell is meant to ring (Session55Test)
       if (cue in SfxSynth.MOMENTS) assertTrue("$cue: a moment of a few grains, $long s", long <= 0.4f)
       else assertTrue("$cue: one grain of 25-80 ms, $long s", long in 0.025f..SfxSynth.GRAIN_MAX + 0.005f)
       // Below a 1.6 kHz tone's brightness: no chimes, whistles or bright sweeps.

@@ -551,7 +551,7 @@ class Session39Test {
       for (seed in 1L..runs) {
         val g = GameEngine(h, seed = seed)
         g.placeHero(g.world.riftStone + Vec2(0f, 1.2f))
-        g.selectRiftTier(tier)
+        g.offerRift(tier)
         assertTrue(g.openRift())
         g.addRiftProgress(g.riftRun!!.goal)
         g.frames(1)

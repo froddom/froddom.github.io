@@ -32,4 +32,6 @@ enum class SoundCue(val volume: Float, val gap: Float, val haptic: Haptic? = nul
   TRAP_CLICK(0.2f, 0.25f),
   /** Session 43: heavy spikes slamming up and locking: a short metallic clank. */
   TRAP_CLANK(0.32f, 0.25f),
+  /** Session 55: a jackpot (Starlight Exalt, Crown-Rune, Rift Crest) hits the ground: one clear bell, the only bright sound in the game. */
+  CHASE_DROP(0.6f, 0.35f, Haptic.SWELL),
 }

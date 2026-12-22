@@ -65,6 +65,7 @@ object Blacksmith {
   fun restriction(action: ForgeAction, item: Item): String? = when (action) {
     ForgeAction.TEMPER -> when {
       item.slot == Slot.CROWN_RUNE -> "A jewel can't be tempered. Work it with orbs instead."
+      item.slot == Slot.RIFT_CREST -> "A Crest can't be tempered. Work it with orbs instead."
       item.temper >= maxTemper(item) -> "Fully tempered (+${maxTemper(item)}/${maxTemper(item)}): the metal can take no more." +
         (if (maxTemper(item) < MAX_TEMPER) " (iLvl $HIGH_TEMPER_LEVEL+ gear takes +$MAX_TEMPER.)" else "")
       ForgingPotential.locked(item) -> ForgingPotential.LOCKED

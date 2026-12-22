@@ -320,7 +320,7 @@ class Session13Test {
       assertEquals(emp.modifiers.size, emp.modifiers.toSet().size)
     }
     val seen = List(300) { Rifts.roll(1, rnd) }.flatMap { it.modifiers }.toSet()
-    assertEquals(RiftModifier.entries.toSet(), seen)
+    assertEquals("Session 55: the brutal ones come from Crests only", RiftModifier.PLAIN.toSet(), seen)
   }
 
   @Test fun riftTiersUnlockOneAtATimeAndHuntsCountTowardThem() {
@@ -572,7 +572,7 @@ class Session13Test {
     val n = 20_000
     val plain = List(n) { OrbCrafting.randomOrb(gen) }.groupingBy { it }.eachCount()
     val boosted = List(n) { OrbCrafting.boostedOrb(gen) }.groupingBy { it }.eachCount()
-    for (o in listOf(CraftOrb.MOONSTONE, CraftOrb.CHAOS, CraftOrb.EXALT)) {
+    for (o in listOf(CraftOrb.MOONSTONE, CraftOrb.CHAOS)) {
       assertTrue("$o: ${plain[o]} vs ${boosted[o]}", (boosted[o] ?: 0) > 3 * (plain[o] ?: 0))
     }
     assertTrue("Moonstones are scarce in the wild", (plain[CraftOrb.MOONSTONE] ?: 0) < n * 0.05)

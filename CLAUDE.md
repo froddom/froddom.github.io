@@ -69,7 +69,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 ```
 shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
-           CrownRune/CrownRunes, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
+           CrownRune/CrownRunes, RiftCrest/RiftCrests, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
@@ -135,30 +135,8 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 
 *(Sessions 42 and 43, the dog-leg gauntlets, the plate cycle, status pips and the Proving Ground, are at the end of `CHANGELOG.md`.)*
 
-## Session 44: TESTING43 for every class, vector HUD glyphs (`Session44Test`)
-- `DevPreset.isTester` = the trimmed name "TESTING43" in any case, any class: Lv 22, 2500 gold, ◆200, 21 passives, the class's signature
-  weapon + six iLvl 22 Rares, quests I–IV done but the Highroad active, every waystone and Seal Key. `DevPreset.promote` rebuilds a tester
-  saved below Lv 22 when its slot is played.
-- `ui/Glyphs.kt`: `Glyph` / `drawGlyph` / `GlyphIcon` / `GlyphText` draw the HUD's symbols as vectors (a tester's browser showed tofu).
-  `Session44Test.theHudDrawsItsSymbols` scans the UI for plain `Text` literals holding a handled symbol.
-
-## Session 45: S-bend sequenced tracks, checkerboard halls, Act II below Vane's Court, the web name field (`Session45Test`)
-- **`TrackProgram(plates)`** (pure): a single-file track's repeating fixed sequence; every strike is `WARN` 1.0 s shiver then `UP` 1.4 s
-  exposed; `movementAt(t)`, `span(phase)`, `phase(i, t)`, `strikeIndex`. `Traps.sequencedTrack(sections, level, start, stage)`.
-  (Session 46 replaced its 3 movements and calms, see below.)
-- **Course 1** is an **S-bend** (`PG_TRACK` 18 plates, `PG_TRACK_LINE`), a solid pillar in each bend's inner corner (`PG_PILLARS`,
-  `PG_POCKETS`) and five 1-tile refuge alcoves (`PG_REFUGES`). The Causeway has a refuge off each bridge. The floor sign names the movement.
-- **Course 2**: two 12 × 6-tile halls of 6 × 3 plates (`PG_HALL_LONG` / `PG_HALL_WIDE`).
-- **Act II** (`domain/Act2.kt` `Act2State`, saved `act2=…`; `engine/Deepdelve.kt`): `Zone.DEEPDELVE_HOLD` (safe hub: waystone, stash, Forge-Badger
-  Hollis and Trader Wick as second `BLACKSMITH` / `QUARTERMASTER` instances (id 1), the Lantern Hearth, Pip), `FUNGAL_WILDS` (Lv 21–23),
-  `CRYSTAL_GALLERIES` (23–25); `World.DEEP_X` / `WILDS_X` / `GALLERY_X`. The **Descent Stair** in the Court antechamber opens when Vane dies or a
-  Lv 21+ hero / TESTING43 enters the Court; `Waystone.DEEPDELVE`. Creatures: Cave-Newt Skirmisher (flank + spear dash), Crystal-Shell Beetle
-  (shard reflect), Spore-Wing Cavern Bat (spore puffs), Corrupted Blight-Geode, **Krag, the Geode Colossus** (`GameEngine.deepChase`,
-  `killDeepCreature`). **Quest V** The Lost Lamplighter: Pip's escort (`Escort`, 3 ambushes, the gloom outside his lantern). **Quest VI** The
-  Crystal Galleries: three geodes ward Krag. `Act2State.ACT_NUMERAL` is the one "Act II" literal (`Session32Test`).
-- Eight sprites from `act2_cavern_creatures.png` / `act2_cavern_props.png` (160 px, quality 85).
-- **Web name field**: a real `<input id="froddom-name">` (`web/WebTextInput.kt`, `PlatformHost.nativeTextInput`) laid over the Compose field so
-  phone browsers raise their keyboard; it finds the canvas inside the shadow root.
+*(Sessions 44 and 45, TESTING43 for every class, vector HUD glyphs, the S-bend tracks, checkerboard halls, the start of Act II and the web name
+field, are at the end of `CHANGELOG.md`.)*
 
 *(Sessions 46–48, the 3.4 s checkerboards, the 4-phase sequenced track with its Wave Train and the rolling hand-off, are at the end of `CHANGELOG.md`.)*
 
@@ -180,7 +158,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - **Quest VIII, now IX** (`Zone.HOLLOW_THRONE`, Lv 28–30): checkerboard antechamber (`CHECKER`), three Void-Root Tendrils ward **Vespera** (asleep, immune).
   Severed Tendrils stay severed (`keepWardsDown`: death, rest, reset, reload; Session 51: for good once she has fallen).
   `vesperaPhase()` 1 > 65 % lances + Cave-Newt brood; 2 > 30 % `SPORE_NOVA` + bloom ring + `SHARD_BARRAGE`; 3 rockfalls + `SERPENT_LUNGE`.
-- **Endgame**: Rift Tiers stop at `Rifts.GATE_TIER` 4 until Vespera falls, then `VESPERA_TIER` 8 is charted (older records stand). iLvl ceiling is
+- **Endgame**: Rift Tiers stop at `Rifts.GATE_TIER` 4 until Vespera falls, then `VESPERA_TIER` 8 is charted (older records stand; Tiers 5–8 by Rift Crest since Session 55). iLvl ceiling is
   per hero: `HeroState.itemCeiling` 25 → `LootGenerator.VESPERA_ITEM_LEVEL` 30 (set on `LootGenerator.ceiling`; `RiftPlan.itemCeiling`). `MAX_LEVEL` 30.
 - **Art**: `drawCaveFloor` / `drawCaveWall` / `drawCanal` (rounded stones, no line work), `AirMood.GLOW_DUST`, `drawSealedGate` (sealed doors and lair
   gates), wards as mote streams (`drawLightStream`). Hold props: `HOLD_PROPS` / `SMITH_PROPS` / `TRADER_PROPS`.
@@ -192,7 +170,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
   Wanderers, chests, event caches) about 1.3 higher; BOSS (bosses, Krag, Rift Guardians) 20 % at the ceiling. `GameEngine.dropLevel(e)` rolls it once per item on
   its own `levelRandom`; `HeroState.itemCeiling` still caps all. Quest rewards, the shop and Blighted Hunt minimums are fixed as before.
 - **Rifts**: Tiers 1–4 stop at iLvl 22 (`Rifts.EARLY_ITEM_LEVEL`) and pay `EARLY_MATERIALS` 0.65 of the shards and orbs (`riftMaterials`, own stream;
-  the Guardian's guaranteed Regals stay). A hero ≥ 3 levels above the creatures gets 40 % of the XP (`Rifts.xpScale`, Rifts only). The Rift Stone
+  the Guardian's guaranteed Regals stay). A hero ≥ 3 levels above the creatures gets 40 % of the XP (`Rifts.xpScale`, Rifts only). Before Vespera falls the Rift Stone
   lists sealed tiers with a `Glyph.LOCK` (`lockedTiers`, `lockReason`) under a banner (`unlockHint`). Rift Bases roll on the curve too.
 - **Pip** mends `Deepdelve.MEND_SHARE` 12 % of his health over 6 s of walking after each beaten ambush (`Escort.mend`), never past full.
 - **Mine workings** (`engine/CavernWalls.kt`, `World.wallProps`): boarded shafts, braces, lantern alcoves and rubble in the north walls of all five
@@ -269,3 +247,20 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - **UI**: `PassiveWeb.kt` `drawAuras` (radial light over the reach, a halo behind each amplified node), `drawSocket`, `SocketDetail`; `drawRune` / `RuneIcon` in `SpriteArt.kt`.
 - Quest VII pays an iLvl 27 Rare, Quest VIII iLvl 29. TESTING43 carries one of each rune and 5 Regals (`promote` hands a tester without any a set).
 - The hook's `web` adds `sockets`, `bagRunes`, `maxHp`, `shards`. Version 0.54.
+
+## Session 55: Rift Crests, the Exalt as a jackpot, the chase drops' pillar and chime (`Session55Test`)
+- **Rift Crests** (`domain/RiftCrest.kt`: `RiftCrest(tier, mods)`, `RiftCrests`, `RiftJuice`) are `Item`s in `Slot.RIFT_CREST` with `Item.crest` (12th saved field, `tier:MOD.MOD`);
+  not gear, never filtered. Tiers 1–`GATE_TIER` 4 stay free (`Rifts.freeTier`); **Tiers 5–8 open only with a Crest**, and nothing opens past 8 (older records stand).
+  `GameEngine.insertCrest` sets one in the altar (`Rifts.fromCrest`, its biome is fixed by its id), `openRift` uses it up (`Rifts.crestBlocker`).
+- **Orbs on Crests** (`RiftCrests.crafted`, no Forging Potential): Acorn Normal → 1–2; Bramble of Alteration adds a missing 2nd, else rerolls both (there is no Orb of
+  Augmentation); Regal 2 → a 3-modifier Rare; Chaos rerolls a Rare to 4–6; Exalt adds a brutal one, up to 6; Unmaking removes one. Bench, hero drawer and altar all do it.
+- **Brutal modifiers** (`RiftModifier.brutal`, Crests only; asked through `GameEngine.cursed(m)`): `REFLECT_PHYSICAL` (non-casters; summed and landed once a frame by
+  `settleReflected`, 25 % Max HP cap), `NO_REGEN`, `LESS_RESISTANCE` (armour, reduction and block × 0.65: the game has no resistances), `SPORE_MINES`, `MONSTER_CRIT`,
+  `TEMPORAL_CHAINS`. `RiftModifier.pays` sums to `RiftPlan.juice` × (1 + 12 % per modifier past the first): quantity, pack size (`RIFT_SURPLUS` pool, last in `enemies`), runes, Crests.
+- **Crest drops** (`crestRandom`; none before `Rifts.pastGate`): Vespera's first fall always a Tier 5, then 35 %; Krag 15 %; Guardians 9–12 % on Tiers 1–4, 25 % on a bare Crest up to
+  85 %; Act II's named Rares 2 %.
+- **Exalts**: weight 0 in every random table and **not sold** (`CraftOrb.forSale`). Bosses and Guardians 1 %, named Rares 0.3 %; a heavy Tier 7–8 Crest up to 4 %
+  (`OrbCrafting.guardianExaltChance`). Guardians from Tier 3 up drop a Chaos 75 % of the time.
+- **Chase drops** (`LootDrop.isChase`: Exalt, Crown-Rune, Crest): `drawChasePillar` (`ui/Polish.kt`, additive light over the bodies), `drawChasePlates`, `SoundCue.CHASE_DROP` (the one
+  bell in `SfxSynth.CHIMES`), a `Starlight` toast; an Exalt lies `CHASE_LINGER` 2.4 s before the magnet. A Crest's icon is the Rift Stone sprite in a tier-coloured glow.
+- The hook adds `rift`, `crests`, `orbs`, `chase`. Version 0.55.

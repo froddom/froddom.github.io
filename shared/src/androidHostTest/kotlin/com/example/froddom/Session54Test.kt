@@ -142,7 +142,7 @@ class Session54Test {
     fun haul(tier: Int, runs: Long) = (1L..runs).flatMap { seed ->
       val g = GameEngine(h, seed = seed)
       g.placeHero(g.world.riftStone + Vec2(0f, 1.2f))
-      g.selectRiftTier(tier)
+      g.offerRift(tier)
       assertTrue(g.openRift())
       g.addRiftProgress(g.riftRun!!.goal)
       g.idle(1)

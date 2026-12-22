@@ -47,7 +47,7 @@ class Session15Test {
   /** Opens [tier] (optionally Empowered), fills it, slays its Guardian and walks home. */
   private fun GameEngine.closeRift(tier: Int, empower: Boolean = false) {
     placeHero(world.riftStone + Vec2(0f, 1.2f))
-    selectRiftTier(tier)
+    offerRift(tier)
     assertTrue(openRift(empower))
     val run = riftRun!!
     addRiftProgress(run.goal)
@@ -63,58 +63,55 @@ class Session15Test {
     val h = crowned().copy(rift = RiftState(highestTier = 12))
     val g = GameEngine(h, seed = 5)
     g.touchRiftStone()
-    assertEquals("never picked: the highest tier", 12, g.riftPlan!!.tier)
-    g.selectRiftTier(7)
-    assertEquals(7, g.hero.rift.lastTier)
-    // Leave and come back in a fresh session (the hero is reloaded from the save): still Tier 7.
+    assertEquals("never picked: the highest free tier (Session 55)", 4, g.riftPlan!!.tier)
+    g.selectRiftTier(3)
+    assertEquals(3, g.hero.rift.lastTier)
+    // Leave and come back in a fresh session (the hero is reloaded from the save): still Tier 3.
     val reloaded = SaveCodec.decode(SaveCodec.encode(g.hero))!!
-    assertEquals(7, reloaded.rift.lastTier)
+    assertEquals(3, reloaded.rift.lastTier)
     val g2 = GameEngine(reloaded, seed = 6)
     g2.touchRiftStone()
-    assertEquals(7, g2.riftPlan!!.tier)
-    assertEquals(7, Rifts.defaultTier(reloaded))
+    assertEquals(3, g2.riftPlan!!.tier)
+    assertEquals(3, Rifts.defaultTier(reloaded))
   }
 
   @Test fun lastSelectedTierIsKeptPerCharacterAndOpeningARiftRemembersIt() {
     val a = crowned().copy(rift = RiftState(highestTier = 10, lastTier = 3))
-    val b = crowned().copy(rift = RiftState(highestTier = 10, lastTier = 9))
+    val b = crowned().copy(rift = RiftState(highestTier = 10, lastTier = 2))
     assertEquals(3, Rifts.defaultTier(a))
-    assertEquals(9, Rifts.defaultTier(b))
+    assertEquals(2, Rifts.defaultTier(b))
     val g = GameEngine(a, seed = 2)
     g.placeHero(g.world.riftStone + Vec2(0f, 1.2f))
-    g.planRift(5) // an engine re-roll alone is not a pick ...
+    g.planRift(4) // an engine re-roll alone is not a pick ...
     assertEquals(3, g.hero.rift.lastTier)
     assertTrue(g.openRift()) // ... but playing it is
-    assertEquals(5, g.hero.rift.lastTier)
-    // A stale record above the opened tiers falls back to the highest.
-    assertEquals(10, Rifts.defaultTier(a.copy(rift = a.rift.copy(lastTier = 40))))
-    assertEquals("clamped on select", 10, Rifts.select(a, 99).rift.lastTier)
+    assertEquals(4, g.hero.rift.lastTier)
+    // A stale record above the opened tiers falls back to the highest free one.
+    assertEquals(4, Rifts.defaultTier(a.copy(rift = a.rift.copy(lastTier = 40))))
+    assertEquals("clamped on select", 4, Rifts.select(a, 99).rift.lastTier)
   }
 
-  // ============================================================== 2. Uncapped tiers
+  // ============================================================== 2. High tiers (Session 55: the ladder ends at Tier 8, older records stand)
 
-  @Test fun beatingTheHighestTierAlwaysOpensTheNextOnePastTierEight() {
-    var h = crowned().copy(rift = RiftState(highestTier = 8))
-    for (t in 8..24) {
-      assertEquals(t, Rifts.maxTier(h))
-      h = Rifts.complete(h, t)
-      assertEquals("Tier $t opens Tier ${t + 1}", t + 1, Rifts.maxTier(h))
-    }
+  @Test fun theLadderEndsAtTierEightAndOlderRecordsStand() {
+    assertEquals(8, Rifts.maxTier(Rifts.complete(crowned().copy(rift = RiftState(highestTier = 8)), 8)))
+    val h = Rifts.complete(crowned().copy(rift = RiftState(highestTier = 25)), 8)
     assertEquals(25, h.rift.highestTier)
-    assertNull(Rifts.blocker(h, 25, false))
-    assertTrue("Tier 26 is still sealed", Rifts.blocker(h, 26, false) != null)
+    for (t in 1..4) assertNull(Rifts.blocker(h, t, false))
+    for (t in 5..26) assertTrue("Tier $t needs a Crest", "Rift Crest" in Rifts.blocker(h, t, false)!!)
     assertTrue("monsters keep levelling", Rifts.monsterLevel(25) > Rifts.monsterLevel(8))
     assertTrue(Rifts.MAX_TIER >= 500)
     // The record survives a save at high tiers.
     assertEquals(25, SaveCodec.decode(SaveCodec.encode(h))!!.rift.highestTier)
   }
 
-  @Test fun inTheEngineClosingTierNineOpensTierTen() {
+  @Test fun closingATierSevenCrestLeavesTheRecordAndTheOffer() {
     val g = GameEngine(crowned().copy(rift = RiftState(highestTier = 9)), seed = 11)
-    g.closeRift(9)
-    assertEquals(10, Rifts.maxTier(g.hero))
+    g.closeRift(7)
+    assertEquals(9, Rifts.maxTier(g.hero))
+    assertTrue(7 in g.hero.rift.standardClears)
     g.touchRiftStone()
-    assertEquals("the stone offers the tier last played", 9, g.riftPlan!!.tier)
+    assertEquals("the stone offers the free tier last played", 4, g.riftPlan!!.tier)
   }
 
   // ============================================================== 3. The Rift Atlas

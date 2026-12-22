@@ -22,17 +22,38 @@ enum class RiftBiome(val displayName: String, val region: HuntRegion, val flavor
   BLIGHTROAD("Blightroad Rift", HuntRegion.HIGHROAD, "A King's road that loops back on itself"),
 }
 
-/** One Rift map modifier. Rolled 2–3 per Rift; an Empower adds one more. Names are not persisted. */
-enum class RiftModifier(val label: String, val short: String) {
-  PACK_SIZE("+35% Pack Size", "+35% Packs"),
-  MONSTER_SPEED("+25% Monster Speed", "+25% Speed"),
-  CHAMPION_MODS("Extra Champion Modifiers", "+1 Champ Mod"),
-  LOOT_RARITY("+50% Loot & Relic Rarity", "+50% Loot"),
-  MONSTER_LIFE("+40% Monster Life", "+40% Life"),
-  MONSTER_DAMAGE("+30% Monster Damage", "+30% Damage"),
+/**
+ * One Rift map modifier. Tiers 1–4 roll 2–3 of the plain ones; an Empower adds one more. Session 55: a [RiftCrest] rolls from all of them,
+ * the [brutal] ones too, and [pays] for each. Names are saved on Crests: append, never rename.
+ */
+enum class RiftModifier(val label: String, val short: String, val pays: RiftJuice, val brutal: Boolean = false, val detail: String = "") {
+  PACK_SIZE("+35% Pack Size", "+35% Packs", RiftJuice(8, 0, 8, 6)),
+  MONSTER_SPEED("+25% Monster Speed", "+25% Speed", RiftJuice(10, 5, 10, 8)),
+  CHAMPION_MODS("Extra Champion Modifiers", "+1 Champ Mod", RiftJuice(8, 4, 12, 10)),
+  LOOT_RARITY("+50% Loot & Relic Rarity", "+50% Loot", RiftJuice(4, 3, 6, 5)),
+  MONSTER_LIFE("+40% Monster Life", "+40% Life", RiftJuice(8, 4, 8, 8)),
+  MONSTER_DAMAGE("+30% Monster Damage", "+30% Damage", RiftJuice(10, 5, 12, 10)),
+  // ---- Session 55: only on Crests ----
+  REFLECT_PHYSICAL("Monsters Reflect 18% Physical Damage", "Reflect 18%", RiftJuice(20, 8, 28, 22), brutal = true, "Every weapon blow bites back; a Warlock's spells do not"),
+  NO_REGEN("Players Cannot Regenerate Health or Mana", "No Regen", RiftJuice(22, 9, 30, 24), brutal = true, "The flask and Life on Hit still work"),
+  LESS_RESISTANCE("-35% All Player Resistances", "-35% Resist", RiftJuice(18, 8, 26, 20), brutal = true, "Armour, Damage Reduction and Block count 35% less"),
+  SPORE_MINES("Volatile Spore-Mines Erupt on Enemy Death", "Spore-Mines", RiftJuice(16, 8, 22, 18), brutal = true, "Step off the fallen before they burst"),
+  MONSTER_CRIT("Monsters Have +45% Critical Strike Chance & Multiplier", "+45% Mob Crit", RiftJuice(18, 8, 26, 20), brutal = true, "Nearly every other blow lands for 45% more"),
+  TEMPORAL_CHAINS("Temporal Chains (Players Slowed by 20%)", "Chains -20%", RiftJuice(16, 7, 22, 18), brutal = true, "Movement, attacks and cooldowns"),
   ;
 
   companion object {
+    /** The ones any Rift can roll, in their Session 13 order. */
+    val PLAIN: List<RiftModifier> = entries.filter { !it.brutal }
+    const val REFLECT_SHARE = 0.18f
+    /** The most of the hero's Max HP one moment's reflected blows can take. */
+    const val REFLECT_CAP = 0.25f
+    const val RESISTANCE_SCALE = 0.65f
+    const val CRIT_CHANCE = 0.45f
+    const val CRIT_MULT = 1.45f
+    const val CHAINS_SCALE = 0.8f
+    /** A Spore-Mine's blast, as a share of an on-level hero's Max HP. */
+    const val MINE_SHARE = 0.22f
     const val PACK_SIZE_PCT = 35
     const val SPEED_MULT = 1.25f
     const val LIFE_MULT = 1.4f
@@ -51,7 +72,12 @@ data class RiftPlan(
   val empowered: Boolean = false,
   /** Session 49: the hero's item-level ceiling when it was planned ([HeroState.itemCeiling]). */
   val itemCeiling: Int = LootGenerator.MAX_ITEM_LEVEL,
+  /** Session 55: the Rift Crest it is opened with (Tiers 5–8), and that item's id in the bag. */
+  val crest: RiftCrest? = null,
+  val crestId: Long = 0L,
 ) {
+  /** What the Crest's modifiers pay; nothing in Tiers 1–4, whose modifiers are only the Rift's own. */
+  val juice: RiftJuice get() = crest?.juice ?: RiftJuice()
   fun has(m: RiftModifier): Boolean = m in modifiers
   /** Creature level: Tier 1 opens at Lv 20, +1 per tier. */
   val monsterLevel: Int get() = Rifts.monsterLevel(tier)
@@ -127,8 +153,8 @@ data class RiftState(
 
 object Rifts {
   /**
-   * Session 15: effectively uncapped. Every closed tier opens the next (Tier 9, 10, 11 ... 20+); creatures keep
-   * levelling up to [MAX_MONSTER_LEVEL] and the Guardian keeps growing with every tier.
+   * The highest record a save can hold. Session 15 let every closed tier open the next without end; since Session 55 Tiers past [GATE_TIER]
+   * need a [RiftCrest], and those stop at [VESPERA_TIER]. Older, higher records stand (and keep their Ledger boxes).
    */
   const val MAX_TIER = 999
   const val EMPOWER_COST = 10
@@ -156,15 +182,18 @@ object Rifts {
   /** Highest tier the hero may open: their own record, or one past every Blighted Hunt they finished. */
   fun maxTier(h: HeroState): Int = maxOf(h.rift.highestTier, (h.story.huntsCompleted + 1).coerceAtMost(MAX_TIER)).coerceIn(1, MAX_TIER)
 
-  /** The tier the Rift Stone offers first: the one this hero picked last, else their highest. */
+  /** Session 55: the highest tier the Rift Stone opens freely, without a Crest. */
+  fun freeTier(h: HeroState): Int = min(maxTier(h), GATE_TIER)
+
+  /** The tier the Rift Stone offers first: the one this hero picked last, else their highest free one. */
   fun defaultTier(h: HeroState): Int {
-    val max = maxTier(h)
+    val max = freeTier(h)
     return if (h.rift.lastTier in 1..max) h.rift.lastTier else max
   }
 
   /** [h] remembering [tier] as its last-selected Rift Tier (clamped to the opened tiers). */
   fun select(h: HeroState, tier: Int): HeroState {
-    val t = tier.coerceIn(1, maxTier(h))
+    val t = tier.coerceIn(1, freeTier(h))
     return if (h.rift.lastTier == t) h else h.copy(rift = h.rift.copy(lastTier = t))
   }
 
@@ -195,8 +224,8 @@ object Rifts {
   const val OVERLEVEL_XP = 0.4f
   fun xpScale(heroLevel: Int, monsterLevel: Int): Float = if (heroLevel - monsterLevel >= OVERLEVEL_GAP) OVERLEVEL_XP else 1f
 
-  /** Session 50: the sealed tiers the Rift Stone lists under the open ones: all of them up to [VESPERA_TIER] before the gate opens, then the next. */
-  fun lockedTiers(h: HeroState): IntRange = (maxTier(h) + 1).let { if (pastGate(h)) it..it else it..VESPERA_TIER }
+  /** Session 50: the sealed tiers the Rift Stone lists under the open ones, up to [VESPERA_TIER]; past the gate only free ones can be sealed (the rest need Crests). */
+  fun lockedTiers(h: HeroState): IntRange = freeTier(h) + 1..(if (pastGate(h)) GATE_TIER else VESPERA_TIER)
 
   /** What opens the sealed [tier], in a few words. */
   fun lockReason(h: HeroState, tier: Int): String =
@@ -207,7 +236,7 @@ object Rifts {
     val top = LootGenerator.VESPERA_ITEM_LEVEL
     val vespera = "Defeat Matriarch Vespera at the end of ${Act2State.ACT_NUMERAL} to"
     return when {
-      h.act2.vesperaSlain -> "${Act2State.ACT_NUMERAL} complete: iLvl $top gear unlocked. Close Tier ${maxTier(h)} to open Tier ${maxTier(h) + 1}"
+      h.act2.vesperaSlain -> "${Act2State.ACT_NUMERAL} complete: iLvl $top gear unlocked. Tiers ${GATE_TIER + 1}–$VESPERA_TIER open with Rift Crests"
       pastGate(h) -> "$vespera unlock iLvl $top gear"
       else -> "$vespera unlock Rift Tiers ${GATE_TIER + 1}–$VESPERA_TIER & iLvl $top gear"
     }
@@ -216,35 +245,53 @@ object Rifts {
   /** A fresh Rift at [tier]: random biome and 2–3 distinct modifiers. */
   fun roll(tier: Int, random: Random): RiftPlan {
     val count = random.nextInt(MIN_MODS, MAX_MODS + 1)
-    val mods = RiftModifier.entries.shuffled(random).take(count)
+    val mods = RiftModifier.PLAIN.shuffled(random).take(count)
     return RiftPlan(tier.coerceIn(1, MAX_TIER), RiftBiome.entries[random.nextInt(RiftBiome.entries.size)], mods, random.nextLong())
   }
 
-  /** [plan] with one more modifier it doesn't have, marked empowered (no change if already empowered). */
+  /** Session 55: the Rift the Crest [item] opens. Its biome belongs to the Crest, so setting it in again changes nothing. Null if it is no Crest. */
+  fun fromCrest(item: Item, ceiling: Int, seed: Long): RiftPlan? {
+    val crest = item.crest ?: return null
+    val biome = RiftBiome.entries[Random(item.id * 7919 + crest.tier).nextInt(RiftBiome.entries.size)]
+    return RiftPlan(crest.tier, biome, crest.mods, seed, itemCeiling = ceiling, crest = crest, crestId = item.id)
+  }
+
+  /** Why the hero can't open the Rift of the Crest [item] (null if they can). */
+  fun crestBlocker(h: HeroState, item: Item?, empower: Boolean): String? = when {
+    !unlocked(h) -> COLD
+    item?.crest == null || h.bag.none { it.id == item.id } -> "That Rift Crest is no longer in your bag."
+    !pastGate(h) -> "Defeat Matriarch Vespera in the Hollow Throne before you set a Rift Crest."
+    empower && h.forgeShards < EMPOWER_COST -> "Empowering a Rift costs $EMPOWER_COST Forge Shards."
+    else -> null
+  }
+  private const val COLD = "The Rift Stone is cold. Garrick must reforge the Sun-Seed Crown first."
+
+  /** [plan] with one more plain modifier it doesn't have, marked empowered (no change if already empowered). */
   fun empower(plan: RiftPlan, random: Random): RiftPlan {
     if (plan.empowered) return plan
-    val extra = RiftModifier.entries.filter { it !in plan.modifiers }.shuffled(random).firstOrNull()
+    val extra = RiftModifier.PLAIN.filter { it !in plan.modifiers }.shuffled(random).firstOrNull()
     return plan.copy(modifiers = plan.modifiers + listOfNotNull(extra), empowered = true)
   }
 
   /** Why the hero can't open a Rift at [tier] right now (null if they can). */
   fun blocker(h: HeroState, tier: Int, empower: Boolean): String? = when {
-    !unlocked(h) -> "The Rift Stone is cold. Garrick must reforge the Sun-Seed Crown first."
+    !unlocked(h) -> COLD
     tier > maxTier(h) && !pastGate(h) && maxTier(h) >= GATE_TIER -> "Rift Tier $tier is beyond your Way-Chart. Defeat Matriarch Vespera in the Hollow Throne to chart Tiers ${GATE_TIER + 1}–$VESPERA_TIER."
+    tier > GATE_TIER -> "Rift Tier $tier opens only with a Rift Crest."
     tier < 1 || tier > maxTier(h) -> "Rift Tier $tier is still sealed: close Tier ${maxTier(h)} first."
     empower && h.forgeShards < EMPOWER_COST -> "Empowering a Rift costs $EMPOWER_COST Forge Shards."
     else -> null
   }
 
   /**
-   * A closed Rift at [tier]: the next tier opens (however high: Tier 8 opens 9, 20 opens 21; Session 49: Tier 4 opens 5 only [pastGate]), the tally
+   * A closed Rift at [tier]: the next tier opens (Session 49: Tier 4 opens 5 only [pastGate]; Session 55: up to [VESPERA_TIER]), the tally
    * climbs and the tier's Ledger box ticks: Standard, or (Session 20) both Standard and Empowered when the Rift was
    * Empowered, so an Empowered clear alone earns the tier's full Rift Mastery Bonus.
    */
   fun complete(h: HeroState, tier: Int, empowered: Boolean = false): HeroState {
     val r = h.rift
     val t = tier.coerceIn(1, MAX_TIER)
-    val opens = if (t == GATE_TIER && !pastGate(h)) GATE_TIER else t + 1
+    val opens = if (t == GATE_TIER && !pastGate(h)) GATE_TIER else min(t + 1, VESPERA_TIER)
     return h.copy(
       rift = r.copy(
         highestTier = min(MAX_TIER, maxOf(r.highestTier, opens)),

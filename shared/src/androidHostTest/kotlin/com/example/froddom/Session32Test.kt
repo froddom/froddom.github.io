@@ -193,7 +193,7 @@ class Session32Test {
   }
 
   @Test fun hapticsMarkOnlyTheBigMoments() = assertEquals(
-    setOf(SoundCue.CRIT, SoundCue.SPLINTER, SoundCue.BOSS_DOWN, SoundCue.LEVEL_UP), SoundCue.entries.filter { it.haptic != null }.toSet(),
+    setOf(SoundCue.CRIT, SoundCue.SPLINTER, SoundCue.BOSS_DOWN, SoundCue.LEVEL_UP, SoundCue.CHASE_DROP), SoundCue.entries.filter { it.haptic != null }.toSet(),
   )
 
   @Test fun playCallsForItsSounds() {

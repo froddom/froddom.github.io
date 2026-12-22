@@ -88,6 +88,15 @@ private fun snapshot(vm: GameViewModel): String {
             "{\"id\":${quote(s.id)},\"open\":${s.open(h.passives)},\"rune\":${rune?.name?.let(::quote) ?: "null"},\"reached\":${com.example.froddom.domain.CrownRunes.reached(s, h.passives).size}}"
           }}],\"bagRunes\":[${h.bag.filter { it.rune != null }.joinToString(",") { quote(it.name) }}],\"maxHp\":${h.stats.maxHp},\"shards\":${h.forgeShards}}"
       },
+      // Session 55: the Rift on offer or open with its modifiers and what a Crest pays, the bagged Crests, the orbs, and the jackpots on the ground.
+      "\"rift\":" + (g.riftRun?.plan ?: g.riftPlan).let { p ->
+        "{\"open\":${g.riftRun != null},\"progress\":${g.riftRun?.progressPct ?: 0},\"tier\":${p?.tier ?: 0},\"crest\":${p?.crest != null},\"empowered\":${p?.empowered == true}," +
+          "\"mods\":[${p?.modifiers.orEmpty().joinToString(",") { quote(it.name) }}],\"quantity\":${p?.juice?.quantity ?: 0},\"packSize\":${p?.juice?.packSize ?: 0}," +
+          "\"foes\":${g.enemies.count { it.rift && it.alive }}}"
+      },
+      "\"crests\":[${g.hero.bag.mapNotNull { i -> i.crest?.let { c -> "{\"tier\":${c.tier},\"rarity\":${quote(i.rarity.name)},\"mods\":[${c.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
+      "\"orbs\":{${com.example.froddom.domain.CraftOrb.entries.joinToString(",") { "${quote(it.name)}:${g.hero.orbs[it]}" }}}",
+      "\"chase\":[${g.drops.filter { it.isChase }.joinToString(",") { "{\"name\":${quote(it.chaseName)},\"age\":${it.age},\"x\":${it.pos.x},\"y\":${it.pos.y},\"screen\":${scr(it.pos.x, it.pos.y)}}" }}]",
       // Session 48: the nearby track's movement follows its last plate (Alternating once the Wave Train's last wall has left), and
       // "track" lists every plate of it by row with its phase and its own movement (behind the last wall: back in Alternating).
       g.world.traps.firstOrNull { it.program != null && it.center.dist(g.pos) < 30f }.let { near ->
