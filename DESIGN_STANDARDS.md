@@ -11,3 +11,11 @@ Permanent rules for content and art. They hold for every session; architecture, 
 ## Art
 - *"NEVER draw cartoony vector props, zigzags, beams, or barricades in Compose Canvas code—always use sliced WebP sprites from
   `composeResources/drawable/` or subtle light/particle effects."*
+
+## Boss art and animation
+- *"Every boss must have multiple dedicated sprite poses (Idle, Attack/Sweep, Cast/Channel, and Phase 2) matching Matriarch Vespera's animation
+  standard—never single-frame recolors."*
+- Ink a boss's poses on one sheet at one scale, give its `PROP_SHEETS` cells no `limit` of their own, and set each `SpriteId` height to its frame's
+  `bodyHeight` times one factor, so the boss never changes size with its pose. A pure `XPose.of(enemy)` in `engine/` picks the pose, `CreatureArt.of` maps
+  it to a sprite, and a `PoseTrack` melts one into the next. `Session66Test` (Archon Solarius) is the test to copy.
+- Bosses from before Session 66 that fall short (Corvus wears the Falconers' sprite, Krag the Beetles') get their own poses when next reworked.

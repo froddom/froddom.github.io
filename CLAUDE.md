@@ -106,6 +106,8 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
   orbs → `CraftOrb` + `OrbCrafting.apply`; sounds → `SoundCue` + `SfxSynth.render` branch + `cue(...)`. Enum names are saved: append, never rename.
 - **Permanent art rule:** *"NEVER draw cartoony vector props, zigzags, beams, or barricades in Compose Canvas code—always use sliced WebP sprites
   from `composeResources/drawable/` or subtle light/particle effects."*
+- **Permanent boss art rule:** *"Every boss must have multiple dedicated sprite poses (Idle, Attack/Sweep, Cast/Channel, and Phase 2) matching Matriarch
+  Vespera's animation standard—never single-frame recolors."* (How: `DESIGN_STANDARDS.md`.)
 - Any creature teleport needs both a line-of-sight check and a `World.walkable` flood fill (Session 37). Regions are 0 tiles apart: per-tile
   checks near an area's edge must compare areas.
 - If the generator starts drawing different maps, bump `Exploration.MAPS` so saved automaps are dropped. Rerun `RegionLevelPacingTest` after
@@ -242,5 +244,11 @@ end of `CHANGELOG.md`.)*
 - **Archon Solarius** (`SolariusFight`, `updateSolarius`, `holdCourt`): Solar Lances (`Telegraph.Rays`, 3 beams; from half health a second volley of 4 down the gaps), a staff sweep up close, and from half health the Sun-Ring (safe
   close or far) that falls in on him. `CLOCKWORK_SENTINEL`s at 60 % (2) and 30 % (3). He fights only while the hero is in `World.inThroneSanctuary`, and is whole again outside it.
 - **Quest XII** (`Act3State`, three more fields in `act3=`): Juniper, after Quest XI → an iLvl 40 Rare, or a Unique, and Act III is complete.
-- **Art**: `slice_sprites.py --recolour` (`RECOLOURS`) makes Solarius from Vane's two frames and Crests 9–12 from 5–8 in new inks. Hand-inked sheets can replace them: add a `SHEETS` entry and drop the `RECOLOURS` one.
 - The bot never dies to Krag, Vespera, Corvus or Solarius (it reads telegraphs too well): judge those four by hand. The hook's `act3` adds `summitOpen`, `summited`, `crown`, `solarius`, `sentinels`, `summitGarrison`. Version 0.65.
+
+## Session 66: Archon Solarius's hand-inked poses, the Clockwork Sentinels' own art, icons for Crests 9–12 (`Session66Test`; no balance number changed)
+- **Sheets on white pages** (`WHITE_PAGES`, `key_white` in `slice_sprites.py`): `sheet_solarius`, `sheet_clockwork_sentinel`, `sheet_rift_crests_9_12`. The page (every channel > 238) is flood-filled from the border,
+  then its closed-in patches; light painted as a fade into it becomes translucent; the listed discs stay white-hot. Saved lossless. The recolouring code is gone. A full slicer run takes over two minutes: use `--only <sheet>`.
+- **`SolariusPose`** (`IDLE`, `SWEEP`, `CHANNEL` for the lances and the Sun-Ring, `PHASE_TWO` at rest from half health) → `SpriteId.solarius`. `Enemy.poses` (`PoseTrack`, stepped in `updateSolarius`) cross-fades them over
+  0.14 s in `drawSolarius` (`SpireArt`), which also lights his staff, hand and crest. He hovers and glides, never hops. A Sentinel wears `SENTINEL_STRIKE` while it winds up and strikes.
+- The hook's `act3.solarius` adds `sprite`. Version 0.66.

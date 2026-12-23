@@ -28,7 +28,8 @@ class Session28Test {
     for (t in EnemyType.entries) {
       val look = CreatureArt.of(t)
       // Session 34: the Wardens and Vesper have looks of their own (Session34Test).
-      if (!t.alwaysNamed) assertEquals("$t wears its kin's own art", CreatureArt.of(t.art).sprite, look.sprite)
+      // Session 66: so do the Clockwork Sentinels, whose artOf only says whose side-quest tokens they count for (Session66Test).
+      if (!t.alwaysNamed && t != EnemyType.CLOCKWORK_SENTINEL) assertEquals("$t wears its kin's own art", CreatureArt.of(t.art).sprite, look.sprite)
       for (pose in SpritePose.entries) {
         val name = look.sprite.frameName(pose)
         assertTrue("$t $pose: $name", name in SpriteManifest.frames && File(drawables, "$name.webp").length() > 0)

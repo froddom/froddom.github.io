@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.IntSize
 import com.example.froddom.engine.ClockworkBelfry
 import com.example.froddom.engine.SunstoneSummit
 import com.example.froddom.engine.GameEngine
+import com.example.froddom.engine.Enemy
+import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.SpireGround
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
@@ -581,4 +583,37 @@ internal fun DrawScope.drawArbalestBolt(c: Offset, vel: Vec2, u: Float) {
   for (k in 1..6) drawGlow(c - back * (u * 0.17f * k), u * (0.24f - 0.025f * k), SunGold, 0.55f - 0.08f * k)
   drawLine(Color(0xFF4A3520), c - back * (u * 0.55f), c + back * (u * 0.12f), u * 0.075f, StrokeCap.Round)
   drawLine(Color(0xFFFFF6DC), c - back * (u * 0.05f), c + back * (u * 0.22f), u * 0.07f, StrokeCap.Round)
+}
+
+// ---- Session 66: Archon Solarius ----
+
+/** Where the light sits in each of his poses, in tiles from his feet as he faces right: his staff's sun, then the flame in his hand or the halo at his crest. */
+private fun solariusLights(pose: SolariusPose): List<Offset> = when (pose) {
+  SolariusPose.IDLE -> listOf(Offset(-0.95f, -2.68f))
+  SolariusPose.SWEEP -> listOf(Offset(1.23f, -0.84f))
+  SolariusPose.CHANNEL -> listOf(Offset(-0.9f, -2.86f), Offset(0.82f, -2.49f))
+  SolariusPose.PHASE_TWO -> listOf(Offset(-1.16f, -2.17f), Offset(0f, -2.43f))
+}
+private val SolariusLights = SolariusPose.entries.map { solariusLights(it) }
+private val SolariusFlare = Color(0xFFFFD873)
+
+/**
+ * The Archon in the pose his fight asks for. Each pose melts into the next ([com.example.froddom.engine.PoseTrack]): the new one comes up over the old, which
+ * goes only then, so he is never seen through. His lights breathe, and burn brighter as he channels. False until the sprites have loaded.
+ */
+internal fun DrawScope.drawSolarius(e: Enemy, f: SpriteFrame, feet: Offset, u: Float, sizeMul: Float, flash: Color): Boolean {
+  val track = e.poses
+  val k = track.blend
+  var drawn = true
+  if (k < 1f) drawn = drawSprite(SpriteId.solarius(track.before), f, feet, u, sizeMul, flash, alpha = (2f - 2f * k).coerceIn(0f, 1f))
+  drawn = drawSprite(SpriteId.solarius(track.now), f, feet, u, sizeMul, flash, alpha = if (drawn) (2f * k).coerceIn(0f, 1f) else 1f) || drawn
+  if (!drawn) return false
+  val side = if (f.facingRight) 1f else -1f
+  val power = (if (track.now == SolariusPose.IDLE) 0.3f else 0.5f) + 0.08f * sin(e.animTime * 5f)
+  for (at in SolariusLights[track.now.ordinal]) {
+    val c = feet + Offset(at.x * side, at.y) * u
+    drawGlow(c, u * (0.55f + power), SolariusFlare, power * k)
+    drawGlow(c, u * 0.3f, Color(0xFFFFF6D8), power * k)
+  }
+  return true
 }

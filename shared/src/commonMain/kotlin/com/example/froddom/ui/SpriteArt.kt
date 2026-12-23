@@ -34,7 +34,9 @@ import com.example.froddom.engine.SpriteAnimation
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpriteMotion
 import com.example.froddom.engine.SpritePose
+import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.VesperaPose
+import com.example.froddom.engine.sentinelStrikes
 import com.example.froddom.engine.Zone
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -200,7 +202,7 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   CREST_TIER6("sprite_crest_tier6", 0.6f, single = true),
   CREST_TIER7("sprite_crest_tier7", 0.6f, single = true),
   CREST_TIER8("sprite_crest_tier8", 0.6f, single = true),
-  // Session 65: Tiers 9-12, the same four in sunfire and ivory or gilt (slice_sprites.py's RECOLOURS).
+  // Sessions 65 and 66: Tiers 9-12, hand-inked too (sheet_rift_crests_9_12.png).
   CREST_TIER9("sprite_crest_tier9", 0.6f, single = true),
   CREST_TIER10("sprite_crest_tier10", 0.6f, single = true),
   CREST_TIER11("sprite_crest_tier11", 0.6f, single = true),
@@ -222,8 +224,16 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   SUNSTONE_LIFT("sprite_prop_sunstone_lift", 1f, single = true),
   // Session 61: the Belfry's bells (off the Bell-Warden's hammer), sized in SpireArt.
   CHIME_BELL("sprite_prop_chime_bell", 1f, single = true),
-  /** Session 65: the Inquisitor's two poses in ivory, azure and sunfire (RECOLOURS too). */
-  ARCHON_SOLARIUS("sprite_archon_solarius", 2.2f),
+  /**
+   * Session 66: Archon Solarius's four poses ([SolariusPose]) and his Sentinels' two. A sheet's cells share one scale, so each height here is its frame's
+   * bodyHeight times the same factor: he never grows or shrinks as he changes pose (Session66Test).
+   */
+  ARCHON_SOLARIUS("sprite_boss_solarius", 2.35f, single = true),
+  SOLARIUS_SWEEP("sprite_boss_solarius_sweep", 2.267f, single = true),
+  SOLARIUS_CHANNEL("sprite_boss_solarius_channel", 2.433f, single = true),
+  SOLARIUS_PHASE_TWO("sprite_boss_solarius_phase2", 2.333f, single = true),
+  CLOCKWORK_SENTINEL("sprite_enemy_clockwork_sentinel", 2.1f, single = true),
+  SENTINEL_STRIKE("sprite_enemy_clockwork_sentinel_strike", 1.715f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -286,6 +296,14 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       VesperaPose.LUNGE -> VESPERA_LUNGE
     }
 
+    /** Session 66: Archon Solarius at rest, sweeping, channelling his lances and Sun-Ring, or burning in his second phase. */
+    fun solarius(pose: SolariusPose): SpriteId = when (pose) {
+      SolariusPose.IDLE -> ARCHON_SOLARIUS
+      SolariusPose.SWEEP -> SOLARIUS_SWEEP
+      SolariusPose.CHANNEL -> SOLARIUS_CHANNEL
+      SolariusPose.PHASE_TWO -> SOLARIUS_PHASE_TWO
+    }
+
     fun of(k: NpcKind): SpriteId? = when (k) {
       NpcKind.ELDER -> ELDER_ALDOUS
       NpcKind.QUARTERMASTER -> QUARTERMASTER_BRAMWELL
@@ -309,6 +327,8 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
  * [hover] lifts a flier's dangling feet that many tiles off its shadow.
  */
 class CreatureLook(val sprite: SpriteId, val hover: Float = 0f)
+
+private const val SOLARIUS_HOVER = 0.18f
 
 object CreatureArt {
   private val looks: Map<EnemyType, CreatureLook> = mapOf(
@@ -356,11 +376,14 @@ object CreatureArt {
     EnemyType.BELL_WARDEN to CreatureLook(SpriteId.BELL_WARDEN),
     EnemyType.GATE_CAPTAIN to CreatureLook(SpriteId.BELL_WARDEN),
     EnemyType.BELFRY_MASTER to CreatureLook(SpriteId.SUN_FALCONER), // Session 61: the greatest of the Falconers, in blued steel
-    // Session 65: the Archon (his Sentinels are Brass Automata by artOf, in gilt).
-    EnemyType.ARCHON_SOLARIUS to CreatureLook(SpriteId.ARCHON_SOLARIUS),
+    // Session 65: the Archon, hovering on his wings, and his Sentinels (Session 66: in their own art).
+    EnemyType.ARCHON_SOLARIUS to CreatureLook(SpriteId.ARCHON_SOLARIUS, hover = SOLARIUS_HOVER),
+    EnemyType.CLOCKWORK_SENTINEL to CreatureLook(SpriteId.CLOCKWORK_SENTINEL),
     EnemyType.AMBER_CHRYSALIS to CreatureLook(SpriteId.AMBER_CHRYSALIS),
   )
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }
+  private val solariusLooks = SolariusPose.entries.map { CreatureLook(SpriteId.solarius(it), hover = SOLARIUS_HOVER) }
+  private val SentinelStrike = CreatureLook(SpriteId.SENTINEL_STRIKE)
 
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
   private val SmelterGolem = CreatureLook(SpriteId.SMELTER_GOLEM)
@@ -384,6 +407,8 @@ object CreatureArt {
    */
   fun of(e: Enemy): CreatureLook {
     if (e.type == EnemyType.VESPERA) return vesperaLooks[VesperaPose.of(e).ordinal]
+    if (e.type == EnemyType.ARCHON_SOLARIUS) return solariusLooks[SolariusPose.of(e).ordinal]
+    if (e.type == EnemyType.CLOCKWORK_SENTINEL && sentinelStrikes(e)) return SentinelStrike
     val elite = e.isElite && !e.type.alwaysNamed && (e.rift || e.type.zone == Zone.ABBEY_CAUSEWAY)
     return of((if (elite) wardenOf(e.type.zone) else null) ?: e.type, e.isChampion)
   }

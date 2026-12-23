@@ -313,6 +313,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var animTime = 0f
   /** Session 7 sprites: seconds since its last attack landed (the action frame holds 0.22 s). */
   var sinceAction = 99f
+  /** Session 66: Solarius's poses as they change. */
+  val poses = PoseTrack()
   /** Session 7 sprites: did it move last frame (drives the 2-frame walk)? */
   var moving = false
   var returnTimer = 0f
@@ -595,6 +597,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     hexTimer = 0f
     sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f; awake = false; chain = 0
     stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false; staggered = false
+    poses.reset()
     lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = DIVE_FIRST; secondCut = 0f; springTimer = 0f; chained = false
     beat = 0; rays = emptyList()
     clearVenom()
@@ -723,6 +726,43 @@ enum class VesperaPose {
       }
     }
   }
+}
+
+/** Session 66: which of his four sprites Archon Solarius wears. At rest he is [IDLE], or from half health [PHASE_TWO]: crest and wings spread. */
+enum class SolariusPose {
+  IDLE, SWEEP, CHANNEL, PHASE_TWO;
+
+  companion object {
+    /** How long a pose is held after its attack lands, as Vespera's is; and how long one pose takes to melt into the next. */
+    const val HOLD = VesperaPose.HOLD
+    const val BLEND = 0.14f
+
+    fun of(e: Enemy): SolariusPose = when (if (e.state == AiState.WINDUP) e.pendingAttack else e.lastAttack.takeIf { e.sinceAction < HOLD }) {
+      AttackKind.SOLAR_LANCE, AttackKind.SUN_RING, AttackKind.SUN_COLLAPSE -> CHANNEL
+      AttackKind.SUN_SWEEP -> SWEEP
+      else -> if (e.phaseSeen >= 2) PHASE_TWO else IDLE
+    }
+  }
+}
+
+/** Session 66: is a Clockwork Sentinel levelling its glaive or striking (its second sprite), not on patrol? */
+fun sentinelStrikes(e: Enemy): Boolean = e.state == AiState.WINDUP || e.sinceAction < SolariusPose.HOLD
+
+/** Session 66: the pose a many-posed boss last wore, so the renderer can melt it into the next. It is only looked at, never acted on. */
+class PoseTrack {
+  var now = SolariusPose.IDLE
+    private set
+  var before = SolariusPose.IDLE
+    private set
+  /** 0 as a pose begins, 1 once the last one is gone. */
+  var blend = 1f
+    private set
+
+  fun step(pose: SolariusPose, dt: Float) {
+    if (pose != now) { before = now; now = pose; blend = 0f } else blend = (blend + dt / SolariusPose.BLEND).coerceAtMost(1f)
+  }
+
+  fun reset() { now = SolariusPose.IDLE; before = now; blend = 1f }
 }
 
 class Projectile(

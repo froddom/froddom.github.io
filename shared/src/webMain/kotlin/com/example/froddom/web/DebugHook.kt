@@ -93,7 +93,7 @@ private fun snapshot(vm: GameViewModel): String {
           // Session 65: the Summit, Quest XII and Archon Solarius.
           ",\"summitOpen\":${a.summitOpen},\"summited\":${a.summited},\"crown\":${quote(a.crown.name)},\"solariusSlain\":${a.solariusSlain},\"summitGarrison\":${g.summitGarrison().count { it.alive }}," +
           "\"sentinels\":${g.liveSentinels().size},\"solarius\":" + g.solarius.let { c ->
-            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
+            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
           }
       },
       "\"tracks\":[" + g.world.tracks.filter { it.center.dist(g.pos) < 24f }.joinToString(",") { t ->

@@ -798,7 +798,7 @@ class GameEngine(
     updateHazards(dt)
     updateTraps(dt)
     updateDeep(dt)
-    updateSolarius()
+    updateSolarius(dt)
     updateBurn(dt)
     updateSlag(dt)
     updateBossMechanics(dt)
@@ -2220,9 +2220,10 @@ class GameEngine(
   }
 
   /** Solarius's thresholds ([SolariusFight]): his Sentinels and his second phase. Out of his Sanctuary there is no fight, and he is whole again. */
-  private fun updateSolarius() {
+  private fun updateSolarius(dt: Float) {
     val s = solarius
     if (!s.alive) return
+    s.poses.step(SolariusPose.of(s), dt)
     if (heroDead || zone != Zone.SUNSTONE_SUMMIT || !world.inThroneSanctuary(pos)) {
       if (s.awake || s.state != AiState.IDLE || s.hp < s.maxHp) {
         s.reset()

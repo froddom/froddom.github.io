@@ -37,7 +37,7 @@ character. Deterministic and Pillow-only (numpy is not needed). Pipeline per she
    keys the page anywhere on a sheet, so enclosed openings (inside the empty Waystone arch, under the stairs' lintel)
    are transparent as well.
 
-9. Session 65: RECOLOURS are sliced frames in new inks (Archon Solarius, the Tier 9-12 Rift Crests).
+9. Session 66: WHITE_PAGES are sheets on white instead of magenta: the page is flood-filled away and painted light becomes translucent (key_white).
 
 Usage: python3 tools/slice_sprites.py [--preview DIR]
 """
@@ -45,7 +45,6 @@ Usage: python3 tools/slice_sprites.py [--preview DIR]
 from __future__ import annotations
 
 import argparse
-import colorsys
 import sys
 from collections import deque
 from dataclasses import dataclass, field
@@ -250,6 +249,8 @@ class Prop:
   feet_y: float = 0.93
   # A gem whose halo was painted as a fade into the page: the halo is rebuilt in this colour.
   halo: tuple[int, int, int] | None = None
+  # Session 66: the feet in cell px instead, where the page's figure was posed round a known spot.
+  feet: tuple[int, int] | None = None
   # Session 28: its own longest side in px, for a sheet whose cells are unrelated (each is then scaled by itself).
   limit: int | None = None
   # Session 28: a box (x0, y0, x1, y1 in cell px) of painted chimney smoke to clear (the renderer puffs its own).
@@ -458,11 +459,34 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_prop_sun_banner", feet_x=0.34, feet_y=0.96, limit=192, box=(0, 512, 512, 1024)),
     Prop("sprite_prop_sunstone_lift", feet_y=0.61, limit=208, box=(512, 512, 1024, 1024), halo_boxes=((70, 100, 190, 225), (320, 100, 445, 225))),
   ]),
+  # Session 66: Archon Solarius's four poses and the Clockwork Sentinel's two, hand-inked on white pages (WHITE_PAGES). No cell has a limit of its own, so a
+  # sheet's poses share one scale (their SpriteId heights count on it). Feet = the ground between the talons / the boots.
+  "sheet_solarius": (2, 2, 320, "rim", [
+    Prop("sprite_boss_solarius", feet=(258, 464)), Prop("sprite_boss_solarius_sweep", feet=(240, 464)),
+    Prop("sprite_boss_solarius_channel", feet=(268, 466)), Prop("sprite_boss_solarius_phase2", feet=(256, 466)),
+  ]),
+  "sheet_clockwork_sentinel": (2, 1, 208, "rim", [
+    Prop("sprite_enemy_clockwork_sentinel", feet=(315, 692), box=(0, 0, 590, 756)), Prop("sprite_enemy_clockwork_sentinel_strike", feet=(245, 692), box=(590, 0, 1344, 756)),
+  ]),
+  # Session 66: the Tier 9-12 Rift Crests' own icons (they were Tiers 5-8 in new inks), on a white page; unevenly spaced, hence the boxes.
+  "sheet_rift_crests_9_12": (4, 1, 128, "rim", [
+    Prop("sprite_crest_tier9", feet_y=0.5, limit=128, box=(0, 0, 355, 756)), Prop("sprite_crest_tier10", feet_y=0.5, limit=128, box=(355, 0, 660, 756)),
+    Prop("sprite_crest_tier11", feet_y=0.5, limit=128, box=(660, 0, 993, 756)), Prop("sprite_crest_tier12", feet_y=0.5, limit=128, box=(993, 0, 1344, 756)),
+  ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
 }
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
+# Session 66: sheets of fine, hard-inked detail that quality 85 blurs past LOSSY_MAX_ERROR: kept lossless, and crisp.
+LOSSLESS_PROPS = {"sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12"}
+# Session 66: sheets on a white page -> discs (x, y, radius in sheet px) of white-hot light that stays, though ink closes it in as it does a gap (see key_white).
+WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
+  # The sweep's, the channel's and the second phase's suns, and the flame in his hand.
+  "sheet_solarius": ((918, 352, 18), (147, 593, 17), (378, 642, 31), (612, 686, 16)),
+  "sheet_clockwork_sentinel": (),
+  "sheet_rift_crests_9_12": ((832, 380, 56), (1153, 380, 44)),
+}
 # Sheets that live outside raw_sprites/ (none at present).
 SHEET_DIRS: dict[str, Path] = {}
 
@@ -900,11 +924,84 @@ def peel_halo(cell: Image.Image, reach: int = 45) -> Image.Image:
   return out
 
 
+WHITE_MIN = 238  # a page pixel has every channel above this
+WHITE_POCKET = 14  # px: a smaller patch of white closed in by ink is a glint, not the page
+GLOW_REACH = 0.62  # how solid a fade into the page may get before it counts as paint
+SUNLIGHT = (255, 224, 142)  # what such light is mostly made of: un-mixed all the way it turns olive
+
+
+def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = ()) -> Image.Image:
+  """
+  Session 66: cuts art off a white page. The page is flood-filled from the border, then every closed-in patch of it (between a staff's spokes) that isn't in
+  a [keep] disc. Light painted as a fade into the page is followed inwards from there and becomes translucent light of its own colour; the ink's soft edge
+  loses the white mixed into it.
+  """
+  w, h = img.size
+  px = pixels(img.convert("RGB"))
+  near = lambda i: [j for j in (i - 1 if i % w else -1, i + 1 if i % w < w - 1 else -1, i - w, i + w if i + w < w * h else -1) if j >= 0]
+  white = [min(c) > WHITE_MIN for c in px]
+  page = bytearray(w * h)
+
+  lit = lambda i: any((i % w - x) ** 2 + (i // w - y) ** 2 < r * r for x, y, r in keep)
+
+  def fill(start: list[int]) -> list[int]:
+    q = deque(i for i in start if white[i] and not page[i])
+    got = []
+    for i in q:
+      page[i] = 1
+    while q:
+      i = q.popleft()
+      got.append(i)
+      for j in near(i):
+        if white[j] and not page[j]:
+          page[j] = 1
+          q.append(j)
+    return got
+
+  fill([*range(w), *range(w * (h - 1), w * h), *range(0, w * h, w), *range(w - 1, w * h, w)])
+  for i in range(w * h):
+    if white[i] and not page[i]:
+      patch = fill([i])
+      x, y = sum(j % w for j in patch) / len(patch), sum(j // w for j in patch) / len(patch)
+      if len(patch) < WHITE_POCKET or lit(round(y) * w + round(x)):
+        for j in patch:
+          page[j] = 2  # white paint, or a glint in a glow
+  out = [(*c, 255) for c in px]
+  light = lambda c: 1 - min(c) / 255
+  q = deque()
+  for i in range(w * h):
+    if page[i] == 1:
+      out[i] = (0, 0, 0, 0)
+      q.append(i)
+  glow = bytearray(w * h)
+  while q:  # warm light, from the page inwards
+    i = q.popleft()
+    for j in near(i):
+      r, g, b = px[j]
+      if page[j] != 1 and not glow[j] and not lit(j) and r > 232 and (page[j] or r >= g >= b - 2) and light(px[j]) < GLOW_REACH and g > 0.62 * r:
+        glow[j] = 1
+        a = max(light(px[j]), 0.01)
+        out[j] = (*(round(0.4 * max(0, min(255, (c - 255 * (1 - a)) / a)) + 0.6 * s) for c, s in zip((r, g, b), SUNLIGHT)), round(255 * min(1, a * 1.35)))
+        q.append(j)
+  soft = [i for i in range(w * h) if page[i] != 1 and not glow[i] and not lit(i) and any(page[j] == 1 or glow[j] for j in near(i))]
+  soft += [j for i in soft for j in near(i) if page[j] != 1 and not glow[j] and not lit(j)]
+  for i in set(soft):  # ink over page: as solid as it is dark beside the darkest ink next to it
+    ink = min((px[k] for j in near(i) for k in (j, *near(j))), key=sum)
+    span = 765 - sum(ink)
+    a = min(1.0, (765 - sum(px[i])) / span) if span > 90 else 1.0
+    if a < 0.97:
+      out[i] = (*(max(0, min(255, round((c - 255 * (1 - a)) / max(a, 0.05)))) for c in px[i]), round(255 * a))
+  res = Image.new("RGBA", (w, h))
+  res.putdata(out)
+  return res
+
+
 def slice_props(path: Path) -> list[Frame]:
   """Session 27: cuts a world-prop sheet into its grid cells (see PROP_SHEETS); the frames share one group scale."""
   cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
   raw = Image.open(path).convert("RGB")
-  pages = {despill: key_out(raw, despill)}
+  white = path.stem in WHITE_PAGES
+  pages = {despill: key_white(raw, WHITE_PAGES[path.stem]) if white else key_out(raw, despill)}
   for p in cells:
     if p.despill and p.despill not in pages:
       pages[p.despill] = key_out(raw, p.despill)
@@ -960,8 +1057,11 @@ def slice_props(path: Path) -> list[Frame]:
     if prop.flip:
       crop = crop.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     ay = round(crop.height * prop.feet_y, 1)
+    ax = round(crop.width * prop.feet_x, 1)
+    if prop.feet:
+      ax, ay = float(prop.feet[0] - x0 + 2), float(prop.feet[1] - y0 + 2)
     # One group per sheet (sprite = the sheet), so shrink_group scales all its cells alike.
-    frames.append(Frame(prop.name, crop.width, crop.height, round(crop.width * prop.feet_x, 1), ay, round(ay) - 2, crop, prop.limit or limit, prop.name if prop.limit else path.stem, "idle", True))
+    frames.append(Frame(prop.name, crop.width, crop.height, ax, ay, round(ay) - 2, crop, prop.limit or limit, prop.name if prop.limit else path.stem, "idle", path.stem not in LOSSLESS_PROPS))
   return frames
 
 
@@ -1042,71 +1142,6 @@ def verify(frame: Frame, key: tuple[int, int, int] = (255, 0, 255)) -> list[str]
   return problems
 
 
-# ---- Session 65: hand-inked frames in new colours. A look here is cut from no page: it is an already sliced sprite with its inks changed, hue by hue, so the
-# line work, the poses and the anchors stay the original's.
-
-def ramp(stops, t: float) -> tuple[int, int, int]:
-  """[t] 0..1 along [stops]."""
-  t = max(0.0, min(1.0, t)) * (len(stops) - 1)
-  i = min(int(t), len(stops) - 2)
-  return tuple(round(stops[i][k] + (stops[i + 1][k] - stops[i][k]) * (t - i)) for k in range(3))
-
-
-SUNFIRE = [(92, 40, 8), (206, 112, 18), (255, 188, 48), (255, 232, 138), (255, 252, 232)]
-IVORY = [(26, 18, 16), (96, 68, 42), (166, 128, 80), (218, 188, 134), (250, 236, 204)]
-AZURE = [(12, 14, 34), (24, 42, 92), (44, 82, 158), (96, 146, 214)]
-SUNSTONE = [(60, 16, 6), (196, 72, 12), (255, 156, 32), (255, 226, 120), (255, 252, 226)]
-GILT = [(28, 16, 8), (112, 68, 22), (198, 140, 48), (246, 206, 108), (255, 246, 206)]
-
-
-def solarius(r: int, g: int, b: int) -> tuple[int, int, int]:
-  """The Inquisitor's inks as Archon Solarius wears them: violet fire to sunfire, black plumes and cape to ivory, crimson to azure; the gilt trim stays."""
-  h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
-  if 0.68 < h < 0.93 and s > 0.3 and v > 0.4:
-    return ramp(SUNFIRE, 0.15 + 0.85 * v * (1.25 - 0.55 * s))
-  if (h > 0.93 or h < 0.045) and s > 0.42:
-    return ramp(AZURE, v * 1.35)
-  if s < 0.45 and not 0.05 < h < 0.17 or 0.5 < h < 0.93:
-    return ramp(IVORY, (v - 0.07) * 2.3)
-  return r, g, b
-
-
-def gem(metal, stone, jewel):
-  """A Rift Crest's inks changed: whatever is [jewel] (a test on hue, saturation, value) runs along [stone], the rest along [metal]."""
-  def ink(r: int, g: int, b: int) -> tuple[int, int, int]:
-    h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
-    if jewel(h, s, v):
-      return ramp(stone, 0.12 + 0.88 * v * (1.2 - 0.45 * s))
-    return ramp(metal, (0.3 * r + 0.59 * g + 0.11 * b) / 255 * 1.6)
-  return ink
-
-
-# New sprite -> (the sliced one it is made from, its frames' suffixes, the inks).
-RECOLOURS = {
-  "sprite_archon_solarius": ("sprite_inquisitor_vane", ("_idle", "_action"), solarius),
-  "sprite_crest_tier9": ("sprite_crest_tier5", ("",), gem(IVORY, SUNSTONE, lambda h, s, v: 0.42 < h < 0.66 and s > 0.25 and v > 0.42)),
-  "sprite_crest_tier10": ("sprite_crest_tier6", ("",), gem(GILT, SUNSTONE, lambda h, s, v: 0.25 < h < 0.5 and s > 0.3)),
-  "sprite_crest_tier11": ("sprite_crest_tier7", ("",), gem(IVORY, SUNSTONE, lambda h, s, v: 0.66 < h < 0.95 and s > 0.25)),
-  "sprite_crest_tier12": ("sprite_crest_tier8", ("",), gem(GILT, [(120, 40, 10), (232, 120, 30), (255, 206, 96), (255, 246, 206), (255, 255, 250)], lambda h, s, v: (h > 0.9 or h < 0.1) and s > 0.35 and v > 0.4)),
-}
-
-
-def recolour() -> None:
-  """Writes every [RECOLOURS] look, and its lines in the manifest: the original's sizes and anchors."""
-  lines = MANIFEST.read_text().split("\n")
-  for name, (source, suffixes, ink) in RECOLOURS.items():
-    for suffix in suffixes:
-      img = Image.open(OUT / f"{source}{suffix}.{EXT}").convert("RGBA")
-      out = Image.new("RGBA", img.size)
-      out.putdata([(*ink(*c[:3]), c[3]) if c[3] else (0, 0, 0, 0) for c in pixels(img)])
-      save_frame(out, f"{name}{suffix}")
-      meta = next(l for l in lines if l.startswith(f'    "{source}{suffix}" ')).split(" to ")[1]
-      lines = [l for l in lines if not l.startswith(f'    "{name}{suffix}" ')]
-      lines.insert(lines.index("  )"), f'    "{name}{suffix}" to {meta}')
-      print(f"  {name}{suffix}: recoloured from {source}{suffix}")
-  MANIFEST.write_text("\n".join(lines))
-
-
 def write_manifest(frames: list[Frame]) -> None:
   lines = [
     "// GENERATED by tools/slice_sprites.py from raw_sprites/: do not edit by hand.",
@@ -1180,12 +1215,8 @@ def main() -> int:
   ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   ap.add_argument("--preview", type=Path, help="also write contact sheets to this directory")
   ap.add_argument("--only", action="append", metavar="SHEET", help="cut just these prop sheets and update their lines in the manifest (the full run stays the check of record)")
-  ap.add_argument("--recolour", action="store_true", help="only remake the recoloured looks (Session 65) from the sprites already cut")
   args = ap.parse_args()
   OUT.mkdir(parents=True, exist_ok=True)
-  if args.recolour:
-    recolour()
-    return 0
   frames: list[Frame] = []
   keys: dict[str, tuple[int, int, int]] = {}
   for sheet, sprites in ({} if args.only else SHEETS).items():
@@ -1234,7 +1265,6 @@ def main() -> int:
     update_manifest(frames)
   else:
     write_manifest(frames)
-  recolour()
   if args.preview:
     write_preview(frames, args.preview)
   if failed:

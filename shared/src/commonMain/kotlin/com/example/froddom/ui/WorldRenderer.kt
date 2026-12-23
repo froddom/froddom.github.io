@@ -1410,7 +1410,8 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   // Dormant gargoyles and automata hold still as statues: no breathing until something wakes them.
   val dormant = (e.type == EnemyType.STONE_GARGOYLE || e.type == EnemyType.BRASS_AUTOMATON) && e.state == AiState.IDLE
   val motion = SpriteMotion(
-    time = if (dormant) 0f else e.animTime, moving = e.moving, facingRight = right, sinceAction = e.sinceAction,
+    time = if (dormant) 0f else e.animTime, moving = e.moving && e.type != EnemyType.ARCHON_SOLARIUS, // Session 66: he glides
+    facingRight = right, sinceAction = e.sinceAction,
     telegraphing = e.state == AiState.WINDUP, hitFlash = e.hitFlash, phase = (e.id % 7) * 0.23f,
   )
   val sizeMul = enemySizeMul(e)
@@ -1420,7 +1421,9 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   val feet = (if (look.hover > 0f) c - Offset(0f, u * (look.hover + 0.07f * sin(e.animTime * 4f + e.id))) else c) + shudder
   val flashColor = if (e.type.isBoss || e.isChampion) Palette.Gold else if (e.isWanderer) StarTeal else if (clone) Color(0xFFC77DFF) else Color.White
   // Session 27: never vector art. Until the first frame of a creature has loaded it is a smoky shade of its size.
-  if (!drawSprite(sprite, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f, colorFilter = if (e.type == EnemyType.BELFRY_MASTER) CorvusSteel else if (e.type == EnemyType.CLOCKWORK_SENTINEL) SentinelGilt else null)) {
+  val drawn = if (e.type == EnemyType.ARCHON_SOLARIUS) drawSolarius(e, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor)
+  else drawSprite(sprite, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f, colorFilter = if (e.type == EnemyType.BELFRY_MASTER) CorvusSteel else null)
+  if (!drawn) {
     val h = u * sprite.heightTiles * sizeMul
     drawGlowOval(c + Offset(0f, -h * 0.5f), h * 0.45f, h * 0.6f, Color(0xFF1E1208), 0.85f)
   }
@@ -1477,7 +1480,8 @@ private fun enemySizeMul(e: Enemy): Float = when {
 }
 
 private fun enemyTop(e: Enemy, u: Float): Float {
-  val look = CreatureArt.of(e)
+  // Session 66: a Sentinel's bar stays where it is as the glaive comes down.
+  val look = if (e.type == EnemyType.CLOCKWORK_SENTINEL) CreatureArt.of(e.type) else CreatureArt.of(e)
   return maxOf(u * (look.sprite.heightTiles * enemySizeMul(e) + look.hover), e.type.radius * u * 2.4f)
 }
 
@@ -3306,8 +3310,6 @@ private fun DrawScope.drawPip(time: Float, ground: Offset, u: Float, faceRight: 
   drawGlow(lamp, u * (0.9f + 0.9f * glow), LanternAmber, 0.7f + 0.1f * sin(time * 9f))
   drawCircle(Color(0xFFFFF0C0), u * 0.1f, lamp)
 }
-/** Session 65: the Clockwork Sentinels, the foundry's automata in the Spire's gilt. */
-private val SentinelGilt = ColorFilter.tint(Color(0xFFFFE6A8), BlendMode.Modulate)
 /** Session 61: Corvus wears the Falconers' sprite in blued steel. */
 private val CorvusSteel = ColorFilter.tint(Color(0xFFA6B8E6), BlendMode.Modulate)
 private val FlareTint = ColorFilter.tint(Color(0xFFFFC24A), BlendMode.Modulate)
