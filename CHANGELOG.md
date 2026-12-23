@@ -1546,3 +1546,15 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Vane's approach** (`Traps.courtGauntlet`, `LairLayout.rooms`): stage 2 is 6 tiles wide, x 4–10: landing, two touching rows of three plates (**no stone between them**: the user tried it and disliked it),
   landing, then the 2-tile gate square before the middle plates. The lane south is x 1–3.
 - **Slicer**: `Prop.peel` strips a glow painted as a fade into the magenta page. TESTING43 carries one of each chase Unique. The hook adds `uniques`, `snares`. Version 0.56.
+
+## Session 57: Rift XP ceilings, rarer early Crown-Runes, tempered affix ranges (`Session57Test`)
+- **Rift XP** (`Rifts.xpScale(heroLevel, tier)`, used by `GameEngine.killXp` for creatures and Guardians alike; closing a Rift pays no other XP): `BASE_XP` 0.40 ×
+  `overlevelScale`: full up to the tier's `levelCeiling` (19, 20, 21, 22, 25, 27, 29, 31), then -40 points a level (0.6, 0.2) down to `OVERLEVEL_FLOOR` 0.05, so 2 % of
+  the raw XP. It replaces Session 50's 3-levels-above-the-creatures rule. Tier 3 after Tier 3 from Lv 20 gives Lv 22 after three, 23 after four, and stalls at 24. Loot is untouched.
+- **Crown-Runes**: Guardians 4 % on Tiers 1–3 (`EARLY_GUARDIAN_CHANCE`), 6 % on Tier 4 (`GATE_GUARDIAN_CHANCE`), Empowered or not; Tiers 5+, Krag and Vespera as before.
+  The empty Jewel Socket's text is `NO_RUNES_HINT` (`ui/PassiveWeb.kt`).
+- **Tooltips**: `affixLines` (`ui/ItemViews.kt`) prints the value and `LootGenerator.temperedAffixRange`, both after the Temper (`Item.temperPct`). Rolling and the Moonstone
+  still use the untempered `itemAffixRange`.
+- **The Lantern-Hold's north wall is masonry to the top of the map** (`World.cavernRockRow`, drawing only; `drawCavernMasonry` with `drawHoldWallLight` over the gloom), along both
+  steps down too: the mine workings are up to 2.35 tiles tall and stuck out of the void over the old one-tile face. The user wants it to read clearly as a stone wall, not a dark
+  outline. (Session 59 gave every cavern one.) Version 0.57.

@@ -42,6 +42,8 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   Compact-phone check: `wm size 720x1280 && wm density 320` (640 × 360 dp), then `wm size reset && wm density reset`.
 - **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear]` plays the whole campaign headless with every build preset and prints a boss
   table (5 runs of all 12 take ~30 s; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
+- **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about a minute) and prints `balance_report.pdf` at the repo root (committed).
+  Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
 - **Save tool** (Session 62): `python3 tools/save_tool.py inspect|clone|edit|tui|pull-android|push-android` (`--help`) works on the title screen's exported JSON. Tests:
   `python3 -m unittest discover -s tools`. With several devices attached give `--device emulator-5554` (and `adb -s`).
 - Sprites: source sheets in `raw_sprites/`; `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only, no numpy) keys out the page colour,
@@ -159,17 +161,7 @@ are at the end of `CHANGELOG.md`.)*
 *(Sessions 55 and 56, Rift Crests, the Exalt as a jackpot, the chase drops' pillar, Unique drop windows, the six chase Uniques and the materials list, are at the
 end of `CHANGELOG.md`.)*
 
-## Session 57: Rift XP ceilings, rarer early Crown-Runes, tempered affix ranges (`Session57Test`)
-- **Rift XP** (`Rifts.xpScale(heroLevel, tier)`, used by `GameEngine.killXp` for creatures and Guardians alike; closing a Rift pays no other XP): `BASE_XP` 0.40 ×
-  `overlevelScale`: full up to the tier's `levelCeiling` (19, 20, 21, 22, 25, 27, 29, 31), then -40 points a level (0.6, 0.2) down to `OVERLEVEL_FLOOR` 0.05, so 2 % of
-  the raw XP. It replaces Session 50's 3-levels-above-the-creatures rule. Tier 3 after Tier 3 from Lv 20 gives Lv 22 after three, 23 after four, and stalls at 24. Loot is untouched.
-- **Crown-Runes**: Guardians 4 % on Tiers 1–3 (`EARLY_GUARDIAN_CHANCE`), 6 % on Tier 4 (`GATE_GUARDIAN_CHANCE`), Empowered or not; Tiers 5+, Krag and Vespera as before.
-  The empty Jewel Socket's text is `NO_RUNES_HINT` (`ui/PassiveWeb.kt`).
-- **Tooltips**: `affixLines` (`ui/ItemViews.kt`) prints the value and `LootGenerator.temperedAffixRange`, both after the Temper (`Item.temperPct`). Rolling and the Moonstone
-  still use the untempered `itemAffixRange`.
-- **The Lantern-Hold's north wall is masonry to the top of the map** (`World.cavernRockRow`, drawing only; `drawCavernMasonry` with `drawHoldWallLight` over the gloom), along both
-  steps down too: the mine workings are up to 2.35 tiles tall and stuck out of the void over the old one-tile face. The user wants it to read clearly as a stone wall, not a dark
-  outline. (Session 59 gave every cavern one.) Version 0.57.
+*(Session 57, Rift XP ceilings, rarer early Crown-Runes and tempered affix ranges, is at the end of `CHANGELOG.md`.)*
 
 ## Session 58: Krag's beetle waves and Geode Bull-Charge (`Session58Test`)
 - **Waves** (`KragFight` in `engine/KragTactics.kt`, `GameEngine.updateKrag`): at 75 / 50 / 25 % of his health Krag calls 2 / 3 / 4 Crystal-Shell Beetles, each threshold once a fight
@@ -237,3 +229,12 @@ end of `CHANGELOG.md`.)*
   hazards, 0.25 s reaction, misses 15 %), `CampaignBot.kt` (clears 85 % of each region, main quests, wears and tempers the best, 6 attempts a boss), `BalanceSim.kt` (the table and outliers). It is set down
   beside each pack, so walking and most floor traps are left out, as are side quests, Rifts and orb crafting. **A new hazard or telegraph kind needs a branch in `BotPilot`.** Krag is not `isBoss`.
 - In Gradle, a classpath mapped from the test task's provider runs all the tests first: `balanceSim` reads it with `.get()`. Version 0.62.
+
+## Session 63: the bot's telemetry and `balance_report.pdf` (`Session63Test`; no balance number changed)
+- **`engine/CombatLog.kt`**: `GameEngine.combatLog`, null in the game, hears casts, damage, healing, Rage and every blow at the hero. It only listens (`theLogOnlyListens`). `from(origin) { }` names what deals damage or heals,
+  `threatened(cause) { }` what hurts the hero when it is no creature's own swing: **a new skill's delayed damage, hazard or trap needs one**, or it is filed under `OTHER`. A projectile carries its `origin`.
+- **`sim/Telemetry.kt`** (`CampaignLog`: `SkillUse`, `Tally`, `FightLog`, `StatSheet`) → **`sim/BalanceTelemetry.kt`** (the JSON, the audit's flags, `causeOf` / `diagnose`; all thresholds in its companion) →
+  `tools/generate_balance_report.py`. Fights the bot is helped in are muted. A boss counts as a struggle under 80 % won or from one death a campaign.
+- **Keep in step**: `BotPilot.rotation` says `press` in words; a new preset needs a `Playstyles.ALL` entry (how a person should play it, and where the bot doesn't) and, with a `taste`, a `tasteNote`.
+- **What v0.62's numbers showed** (15 runs): the Abbot is the wall (every build arrives about 3 levels under him, since the bot skips side quests); the Moles die to one-blow bursts in Act I; Krag, Vespera and Corvus
+  threaten nobody. Smoke & Cloak's Evasion never applies to bosses. The bot uses no Keystone's window on purpose (Shadow-Step's lunge, Overcharge's half mana). Version 0.63.

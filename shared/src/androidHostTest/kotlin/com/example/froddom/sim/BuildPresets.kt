@@ -29,6 +29,8 @@ class BuildPreset(
   val extras: (Stats) -> Float = { 0f },
   /** What this build thinks of a weapon or shield for its kind alone. */
   val taste: (Item) -> Float = { 0f },
+  /** Session 63: [taste] in words, for the balance report. */
+  val tasteNote: String = "",
 ) {
   val path: List<String> = path.trim().split(Regex("\\s+"))
 
@@ -70,26 +72,26 @@ class BuildPreset(
         "bear_ironclad_bastion", "Bear Ironclad Bastion", HeroClass.TEDDY_GUARDIAN, setOf(Keystone.IRONCLAD_BASTION, Keystone.IRON_STUFFING),
         "g1 g2 g3 g4 g5 g6 g7 g8 gk mk1 mc2 mc2 mc2 " +
           "v1 v3 v4 v2 v7 v8 v5 v6 s1 s3 s4 s2 s7 mc1 mc1 mc1 pc1 pc1 pc1 s5 s6 s8 h1 h3 h6 h2",
-        offense = 1f, defense = 1.4f, extras = { it.moveSpeedPct * 0.004f }, taste = { if (it.twoHanded) 0.35f else if (it.baseName in HEAVY) 0.12f else 0f },
+        offense = 1f, defense = 1.4f, extras = { it.moveSpeedPct * 0.004f }, taste = { if (it.twoHanded) 0.35f else if (it.baseName in HEAVY) 0.12f else 0f }, tasteNote = "the two-handed Geode Great-Maul, else a heavy mace or maul",
       ),
       BuildPreset(
         "bear_bloodthirsty_berserker", "Bear Bloodthirsty Berserker", HeroClass.TEDDY_GUARDIAN, setOf(Keystone.BLOODTHIRSTY_VANGUARD),
         "g1 g2 g3 g4 s1 s2 s3 s4 s5 s7 mc1 mk2 mc1 mc1 " +
           "g8 g7 v1 v3 v4 v8 s8 pc2 pc2 pc2 s6 mc2 mc2 mc2 g5 v2 v7 v6 pc1 pc1 pc1 g6 v5 h1 h3",
         offense = 1.4f, defense = 0.8f, extras = { it.attackSpeedPct * 0.003f + it.critChance * 0.004f + it.lifeOnHit * 0.02f },
-        taste = { if (it.twoHanded) -0.4f else if (it.baseName in FAST) 0.15f else 0f },
+        taste = { if (it.twoHanded) -0.4f else if (it.baseName in FAST) 0.15f else 0f }, tasteNote = "a quick sword or dirk (never a two-hander)",
       ),
       BuildPreset(
         "bear_righteous_bulwark", "Bear Righteous Bulwark", HeroClass.TEDDY_GUARDIAN, setOf(Keystone.RIGHTEOUS_BULWARK),
         "g1 g2 g4 v1 v2 v3 v4 v5 v6 v7 v8 vk " +
           "g8 g3 mc2 mc2 mc2 g6 g5 g7 pc1 pc1 pc1 s1 s3 s4 s2 s6 s7 mc1 mc1 mc1 s5 h1 h3 h6 h2 h4 h5",
-        offense = 0.9f, defense = 1.2f, extras = { it.blockChance * 0.015f + it.flatDamage * 0.002f }, taste = ::shieldBearer,
+        offense = 0.9f, defense = 1.2f, extras = { it.blockChance * 0.015f + it.flatDamage * 0.002f }, taste = ::shieldBearer, tasteNote = "any shield (never a two-hander)",
       ),
       BuildPreset(
         "bear_bulwark_vanguard_hybrid", "Bear Bulwark-Vanguard Hybrid", HeroClass.TEDDY_GUARDIAN, setOf(Keystone.RIGHTEOUS_BULWARK, Keystone.BLOODTHIRSTY_VANGUARD),
         "v1 v2 v3 v4 v5 v6 v7 v8 vk g1 g2 g3 g4 s1 s2 s3 s4 s5 s6 s7 mc1 mk2 mc1 mc1 " +
           "g8 mc2 mc2 mc2 g5 g7 g6 s8 pc2 pc2 pc2 pc1 pc1 pc1 h1",
-        offense = 1.1f, defense = 1.1f, extras = { it.blockChance * 0.015f + it.attackSpeedPct * 0.002f + it.lifeOnHit * 0.02f }, taste = ::shieldBearer,
+        offense = 1.1f, defense = 1.1f, extras = { it.blockChance * 0.015f + it.attackSpeedPct * 0.002f + it.lifeOnHit * 0.02f }, taste = ::shieldBearer, tasteNote = "any shield (never a two-hander)",
       ),
       BuildPreset(
         "cat_bulwark", "Cat Righteous Bulwark", HeroClass.PALADIN, setOf(Keystone.RIGHTEOUS_BULWARK),

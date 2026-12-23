@@ -138,7 +138,8 @@ tasks.register("testDebugUnitTest") {
 /**
  * Session 62: `./gradlew balanceSim [--runs N] [--preset name]`: headless heroes of every build preset play the whole campaign on the real engine, and a
  * table says how each fared against each boss (also written to `shared/build/reports/balance.txt`). The bot lives with the tests (`sim/`), so no build of
- * the game carries it.
+ * the game carries it. Session 63: `build/reports/balance_sim.json` holds the full telemetry, and `./gradlew balanceReport` (same options, 15 runs unless
+ * told otherwise) goes on to print it as `balance_report.pdf` at the root of the repository (`tools/generate_balance_report.py`).
  */
 abstract class BalanceSimTask : JavaExec() {
   @get:Input @get:Optional
@@ -150,24 +151,37 @@ abstract class BalanceSimTask : JavaExec() {
   abstract val preset: Property<String>
 
   @get:Internal abstract val report: RegularFileProperty
+  @get:Internal abstract val json: RegularFileProperty
+  /** The script that makes the PDF, and the PDF: only [balanceReport] has them. */
+  @get:Internal abstract val script: RegularFileProperty
+  @get:Internal abstract val pdf: RegularFileProperty
+  @get:Inject abstract val processes: ExecOperations
 
   override fun exec() {
     runs.orNull?.let { args("--runs", it) }
     preset.orNull?.let { args("--preset", it) }
-    args("--out", report.get().asFile.path)
+    args("--out", report.get().asFile.path, "--json", json.get().asFile.path)
     super.exec()
+    if (script.isPresent) processes.exec { commandLine("python3", "-B", script.get().asFile.path, json.get().asFile.path, "-o", pdf.get().asFile.path) }
   }
 }
 
-tasks.register<BalanceSimTask>("balanceSim") {
+tasks.register<BalanceSimTask>("balanceSim") { description = "Plays the campaign headless with every build preset and prints a boss balance table." }
+tasks.register<BalanceSimTask>("balanceReport") {
+  description = "Runs balanceSim (15 campaigns a build) and prints its telemetry as balance_report.pdf."
+  runs.convention("15")
+  script.set(rootProject.layout.projectDirectory.file("tools/generate_balance_report.py"))
+  pdf.set(rootProject.layout.projectDirectory.file("balance_report.pdf"))
+}
+tasks.withType<BalanceSimTask>().configureEach {
   group = "verification"
-  description = "Plays the campaign headless with every build preset and prints a boss balance table."
   // The tests' classes, not the tests themselves: a provider mapped from the task would run them all first.
   classpath(tasks.named<Test>("testAndroidHostTest").get().classpath)
   mainClass.set("com.example.froddom.sim.BalanceSim")
   maxHeapSize = "3g"
   providers.systemProperty("froddom.trace").orNull?.let { systemProperty("froddom.trace", it) }
   report.set(layout.buildDirectory.file("reports/balance.txt"))
+  json.set(rootProject.layout.buildDirectory.file("reports/balance_sim.json"))
   outputs.upToDateWhen { false }
 }
 

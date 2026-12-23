@@ -47,7 +47,7 @@ class BossRecord(
   val shards: Int, val orbs: Int, val runes: Int, val uniques: Int,
 )
 
-class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<BossRecord>, val endLevel: Int, val notes: List<String>, val gameSeconds: Float)
+class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<BossRecord>, val endLevel: Int, val notes: List<String>, val gameSeconds: Float, val log: CampaignLog)
 
 /**
  * Session 62: plays one hero of [preset] from Level 1 through Acts I to III on the real [GameEngine]: clears most of each region, does the main
@@ -64,6 +64,8 @@ class CampaignBot(
   )
   private val random = Random(seed * 31L + preset.id.hashCode() * 17L)
   val pilot = BotPilot(g, random, skill)
+  /** Session 63: what every skill, blow and fight came to. */
+  val log = CampaignLog(g).also { g.combatLog = it }
 
   private val records = ArrayList<BossRecord>()
   val notes = ArrayList<String>()
@@ -89,7 +91,7 @@ class CampaignBot(
     actOne()
     actTwo()
     actThree()
-    return CampaignResult(preset, seed, records, g.hero.level, notes, g.time)
+    return CampaignResult(preset, seed, records, g.hero.level, notes, g.time, log)
   }
 
   private fun actOne() {
@@ -182,15 +184,18 @@ class CampaignBot(
       tries++
       check(tries < MAX_ATTEMPTS * 3) { "${preset.id} #$seed is stuck at $what" }
       if (tries == MAX_ATTEMPTS) notes += "needed help with $what (Lv ${g.hero.level})"
-      weaken = tries >= MAX_ATTEMPTS
+      help(tries >= MAX_ATTEMPTS)
       if (tries > 1) rest() // which brings the region's creatures back, so never without need
       go()
-      weaken = false
+      help(false)
     }
   }
 
   /** Whoever is being fought stands at one blow from death. */
   private var weaken = false
+
+  /** Help from outside: what comes of it is no measure of the build, so the log stops listening. */
+  private fun help(on: Boolean) { weaken = on; log.mute = on }
 
   private fun guards(all: List<Enemy>, at: Vec2, within: Float): Boolean = all.filter { it.home.dist(at) < within }.all { !it.alive || hunt(it) }
 
@@ -228,11 +233,13 @@ class CampaignBot(
       var time = 0f
       while (time < 420f && !g.heroDead && g.hero.act2.lantern == QuestStage.ACTIVE) {
         val foe = g.enemies.filter { it.alive && !it.veiled && it.damage > 0f && it.state != AiState.IDLE && it.pos.dist(g.pos) < 14f }.minByOrNull { it.pos.dist(g.escort?.pos ?: g.pos) }
+        log.mute = help
         if (help) { g.hp = g.stats.maxHp.toFloat(); g.escort?.hp = Deepdelve.PIP_HP }
         frame(foe)
         time += BotPilot.DT
       }
       pilot.anchor = null
+      log.mute = false
       aftermath()
     }
   }
@@ -253,27 +260,31 @@ class CampaignBot(
     while (true) {
       check(visits++ < MAX_ATTEMPTS * 5) { "${preset.id} #$seed can't get to ${b.title}" }
       rest()
+      if (visits == 1) log.sheet(b, preset)
       val helped = attempts >= MAX_ATTEMPTS
       val diedBefore = deaths
       check(attempts < MAX_ATTEMPTS * 2) { "${preset.id} #$seed: ${b.title} won't fall even with help" }
-      weaken = helped
+      help(helped)
       val there = approach()
       // Only slow about what guards the boss: that is no fight lost.
-      if (!there && !g.heroDead && deaths == diedBefore) { weaken = false; continue }
+      if (!there && !g.heroDead && deaths == diedBefore) { help(false); continue }
       attempts++
+      log.begin(b, attempts, who().level)
+      if (!there) log.end(false, 0f, 1f, onTheWay = true)
       if (there) {
         val fresh = who().hp / who().maxHp
         val fight = duel(who())
+        log.end(fight.first, fight.second, who().hp / who().maxHp)
         trace("${b.title} attempt $attempts: ${if (fight.first) "won" else "lost"} in ${fight.second.toInt()} s (boss ${who().maxHp.toInt()} HP, armour ${who().type.armour}, at ${(fresh * 100).toInt()} % when it began)")
         if (!helped) fights += fight.second
         if (fight.first) { won = !helped; break }
       }
       aftermath()
-      weaken = false
+      help(false)
       // Beaten twice: a player goes and levels before trying again.
       if (!helped && attempts % 2 == 0) { rest(); clear(b.zone, share = FARM_SHARE) }
     }
-    weaken = false
+    help(false)
     aftermath()
     records += BossRecord(b, level, minOf(attempts, MAX_ATTEMPTS), won, deaths - before, road, fights, shards, orbs, runes, uniques)
     deathsAtLastBoss = deaths
@@ -332,6 +343,7 @@ class CampaignBot(
 
   private fun frame(target: Enemy?) {
     pilot.step(target)
+    if (target != null) log.sample(BotPilot.DT)
     drain()
   }
 

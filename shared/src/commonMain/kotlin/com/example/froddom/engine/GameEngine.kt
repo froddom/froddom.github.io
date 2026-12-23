@@ -233,6 +233,27 @@ class GameEngine(
   private var leaping = false
   private var cycloneTick = 0f
   private var invulnTimer = 0f
+
+  // ---- Session 63: the balance bot's ears ([CombatLog]); null in the game itself ----
+  var combatLog: CombatLog? = null
+  /** What the damage and healing being dealt right now comes from, and what is about to hurt the hero when no creature's own swing is. */
+  private var origin = Origin.OTHER
+  private var threat: String? = null
+
+  private inline fun from(what: String, body: () -> Unit) {
+    val was = origin
+    origin = what
+    body()
+    origin = was
+  }
+
+  private inline fun threatened(by: String, body: () -> Unit) {
+    val was = threat
+    threat = by
+    body()
+    threat = was
+  }
+
   /** Seconds since the hero last lost health (Session 26: also holds the flinch frame a moment past the hit flash). */
   var sinceHurt = 10f
     private set
@@ -881,7 +902,7 @@ class GameEngine(
     effects += Fx(FxKind.BOSS_SLAM, pos + knockDir * HERO_RADIUS, 0f, 1.6f, 0.4f)
     cue(SoundCue.SPLINTER)
     float("Wall Slam!", pos + Vec2(0f, -1.7f), FloatKind.CALLOUT, 1.3f)
-    hurtHero(CombatEngine.referenceHeroHp(knockLevel) * CombatEngine.WALL_SLAM_SHARE, null, knockLevel)
+    threatened("WALL_SLAM") { hurtHero(CombatEngine.referenceHeroHp(knockLevel) * CombatEngine.WALL_SLAM_SHARE, null, knockLevel) }
     if (!heroDead) heroStunTimer = WALL_STUN
   }
 
@@ -991,6 +1012,7 @@ class GameEngine(
     }
     overcharged = hero.has(Keystone.ELDRITCH_OVERCHARGE) && mana > stats.maxMana / 2f
     mana -= cost
+    combatLog?.cast(skill, cost.toFloat(), if (skill.rageCost > 0) rage else 0f)
     val cd = when (slot) {
       SkillSlot.ATTACK -> CombatEngine.attackInterval(
         skill.cooldown, (if (hero.heroClass.isCaster) stats.castSpeedPct else stats.attackSpeedPct) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT) + windHaste(),
@@ -1003,8 +1025,10 @@ class GameEngine(
     sinceAction = 0f
     val from = pos
     castSkill = slot != SkillSlot.ATTACK
-    perform(skill)
-    keystoneCast(slot)
+    from(skill.name) {
+      perform(skill)
+      keystoneCast(slot)
+    }
     if (slot == SkillSlot.ATTACK) countAttack() else if (slot == SkillSlot.DASH) stride(from)
     return true
   }
@@ -1054,7 +1078,7 @@ class GameEngine(
       smash(at, QUAKE_RADIUS - BREAK_REACH)
       for (e in liveEnemies()) {
         if (e.pos.dist(at) > QUAKE_RADIUS + e.type.radius || !world.lineOfSight(at, e.pos)) continue
-        damageEnemy(e, Hit(amount, false), lifeOnHit = false)
+        from(Origin.QUAKE) { damageEnemy(e, Hit(amount, false), lifeOnHit = false) }
         // A boss can't be kept from ever finishing a swing.
         if (e.alive && !e.type.isBoss && !e.riftGuardian && e.type != EnemyType.KRAG) stun(e, QUAKE_STAGGER)
       }
@@ -1068,7 +1092,7 @@ class GameEngine(
     effects += Fx(FxKind.SPORE_PULSE, pos, 0f, SPORE_PULSE_RADIUS, 0.6f)
     for (e in liveEnemies()) if (e.pos.dist(pos) <= SPORE_PULSE_RADIUS + e.type.radius) applySlow(e, SPORE_PULSE_SLOW_FOES, SPORE_PULSE_SECONDS)
     val mend = stats.maxHp * UniqueMight.sporeHealPct(mightOf(UniquePower.SPORE_PULSE)) / 100f
-    healHero(mend)
+    from(Origin.SPORE_PULSE) { healHero(mend) }
     if (shield > 0f) shield += mend // a Patchwork Shield is stitched up by as much
   }
 
@@ -1089,7 +1113,7 @@ class GameEngine(
     if (near.isEmpty()) return
     // Like the embers: straight from the maths, never a crit, nor Smoke & Cloak's sure one.
     val h = CombatEngine.heroHit(stats.copy(critChance = 0), hero.heroClass, hero.heroClass.baseDamage, UniqueMight.lanternSearPct(mightOf(UniquePower.SUN_LANTERN)) / 100f, random)
-    for (e in near) damageEnemy(e, Hit(h.amount * shattererDamage(), false), lifeOnHit = false, venom = true)
+    from(Origin.SUN_LANTERN) { for (e in near) damageEnemy(e, Hit(h.amount * shattererDamage(), false), lifeOnHit = false, venom = true) }
   }
 
   /** Attacks Pierce also lengthens and widens the melee swings: a swing's reach (or arc) with it. */
@@ -1100,18 +1124,18 @@ class GameEngine(
     if (!has(UniquePower.TWIN_VOLLEY)) { basicAttacks = 0; return }
     if (++basicAttacks % TWIN_EVERY != 0) return
     val ahead = Vec2.fromAngle(facing)
-    projectiles += if (hero.heroClass.isCaster) voidBolt(pos + ahead * 0.5f + Vec2(-ahead.y, ahead.x) * TWIN_OFFSET) else {
+    projectiles += if (hero.heroClass.isCaster) voidBolt(pos + ahead * 0.5f + Vec2(-ahead.y, ahead.x) * TWIN_OFFSET, Origin.TWIN_VOLLEY) else {
       val h = hit(SHOCKWAVE_DAMAGE)
       Projectile(
         pos + ahead * 0.5f, ahead * SHOCKWAVE_SPEED, SHOCKWAVE_RANGE, SHOCKWAVE_RADIUS, h.amount, fromHero = true, crit = h.crit,
-        kind = ProjectileKind.SHOCKWAVE, ramps = has(UniquePower.ATTACKS_PIERCE),
+        kind = ProjectileKind.SHOCKWAVE, ramps = has(UniquePower.ATTACKS_PIERCE), origin = Origin.TWIN_VOLLEY,
       )
     }
   }
 
-  private fun voidBolt(at: Vec2): Projectile {
+  private fun voidBolt(at: Vec2, by: String = Skill.VOID_BOLT.name): Projectile {
     val h = hit(1f, DamageTag.SHADOW)
-    return Projectile(at, Vec2.fromAngle(facing, BOLT_SPEED), BOLT_RANGE, 0.3f, h.amount, fromHero = true, crit = h.crit, ramps = has(UniquePower.ATTACKS_PIERCE))
+    return Projectile(at, Vec2.fromAngle(facing, BOLT_SPEED), BOLT_RANGE, 0.3f, h.amount, fromHero = true, crit = h.crit, ramps = has(UniquePower.ATTACKS_PIERCE), origin = by)
   }
 
   /** Wind-Stride and Ember-Step answer the movement skill that has just left [from] (a blink has already landed, a dash is under way). */
@@ -1142,7 +1166,7 @@ class GameEngine(
       if (t.tickTimer > 0f) return@forEachSnapshot
       t.tickTimer = EMBER_TICK
       for (e in liveEnemies()) {
-        if (CombatEngine.distToSegment(e.pos, t.from, t.to) <= EMBER_WIDTH / 2f + e.type.radius) damageEnemy(e, Hit(t.tickDamage, false), lifeOnHit = false)
+        if (CombatEngine.distToSegment(e.pos, t.from, t.to) <= EMBER_WIDTH / 2f + e.type.radius) from(Origin.EMBERS) { damageEnemy(e, Hit(t.tickDamage, false), lifeOnHit = false) }
       }
     }
     embers.removeAll { it.timeLeft <= 0f }
@@ -1204,8 +1228,12 @@ class GameEngine(
   private fun keystoneCast(slot: SkillSlot) {
     if (slot == SkillSlot.DASH) stepTimer = Keystone.STEP_SECONDS
     if (slot == SkillSlot.ATTACK || zone.safe) return
-    if (hero.has(Keystone.LANTERN_CONDUIT)) healHero(stats.maxHp * Keystone.CONDUIT_HEAL)
-    if (hero.has(Keystone.OVERCHARGED_ARCANIST)) hp = (hp - stats.maxHp * Keystone.ARCANIST_BURN).coerceAtLeast(minOf(hp, 1f))
+    if (hero.has(Keystone.LANTERN_CONDUIT)) from(Origin.CONDUIT) { healHero(stats.maxHp * Keystone.CONDUIT_HEAL) }
+    if (hero.has(Keystone.OVERCHARGED_ARCANIST)) {
+      val before = hp
+      hp = (hp - stats.maxHp * Keystone.ARCANIST_BURN).coerceAtLeast(minOf(hp, 1f))
+      combatLog?.burned(origin, before - hp)
+    }
   }
 
   /** Session 14: [tag] adds the matching class-base damage stat ([DamageTag.bonusPct]). */
@@ -1217,6 +1245,7 @@ class GameEngine(
     val forced = sureCrit
     sureCrit = false
     val h = CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random, tag, critMultiplier + critBonus, forced)
+    if (forced) combatLog?.sureCrit(h.amount * (1f - 1f / (critMultiplier + critBonus)) * (1f - stats.critChance.coerceIn(0, CombatEngine.MAX_CRIT) / 100f))
     if (!hero.has(Keystone.DEADEYE_HAWK)) return h
     return h.copy(amount = h.amount * if (h.crit) Keystone.HAWK_CRIT else Keystone.HAWK_PLAIN)
   }
@@ -1335,7 +1364,7 @@ class GameEngine(
       projectiles += Projectile(
         pos + Vec2.fromAngle(a, 0.5f), Vec2.fromAngle(a, FAN_SPEED), FAN_RANGE, FAN_RADIUS, h.amount, fromHero = true, crit = h.crit,
         kind = ProjectileKind.THORN_KNIFE, pierce = has(UniquePower.ATTACKS_PIERCE), venomDps = h.amount * VENOM_SHARE, slowFactor = FAN_SLOW,
-        ramps = has(UniquePower.ATTACKS_PIERCE),
+        ramps = has(UniquePower.ATTACKS_PIERCE), origin = Skill.FAN_OF_THORNS.name,
       )
     }
   }
@@ -1377,6 +1406,7 @@ class GameEngine(
   internal fun applyVenom(e: Enemy, dps: Float) {
     if (!e.alive || dps <= 0f) return
     if (e.venomStacks == 0) e.venomTick = VENOM_TICK
+    combatLog?.venom(origin, e)
     e.venomStacks = (e.venomStacks + 1).coerceAtMost(VENOM_MAX_STACKS)
     e.venomDps = maxOf(e.venomDps, dps)
     e.venomTimer = VENOM_DURATION
@@ -1398,7 +1428,7 @@ class GameEngine(
       e.venomTick -= dt
       if (e.venomTick <= 0f) {
         e.venomTick += VENOM_TICK
-        damageEnemy(e, Hit(e.venomStacks * e.venomDps * VENOM_TICK, false), lifeOnHit = false, venom = true)
+        from(Origin.VENOM) { damageEnemy(e, Hit(e.venomStacks * e.venomDps * VENOM_TICK, false), lifeOnHit = false, venom = true) }
       }
       if (e.venomTimer <= 0f) e.clearVenom()
     }
@@ -1430,7 +1460,7 @@ class GameEngine(
     smash(pos, FLOP_RADIUS)
     for (e in liveEnemies()) {
       if (e.pos.dist(pos) <= FLOP_RADIUS + e.type.radius) {
-        damageEnemy(e, hit(1.3f, DamageTag.HEAVY), lifeOnHit = true)
+        from(Skill.BELLY_FLOP_LEAP.name) { damageEnemy(e, hit(1.3f, DamageTag.HEAVY), lifeOnHit = true) }
         if (e.alive) stun(e, if (e.type.isBoss) 0.3f else FLOP_STUN)
       }
     }
@@ -1459,6 +1489,7 @@ class GameEngine(
       projectiles += Projectile(
         pos + Vec2.fromAngle(facing, 0.6f), Vec2.fromAngle(facing, CRESCENT_SPEED), CRESCENT_RANGE, CRESCENT_RADIUS,
         h.amount, fromHero = true, crit = h.crit, kind = ProjectileKind.CRESCENT, ramps = has(UniquePower.ATTACKS_PIERCE),
+        origin = Skill.SUNBEAM_SLASH.name,
       )
     }
   }
@@ -1517,7 +1548,9 @@ class GameEngine(
 
   private fun gainRage(amount: Float) {
     if (!hero.heroClass.usesRage || amount <= 0f) return
+    val before = rage
     rage = (rage + amount).coerceAtMost(HeroClass.MAX_RAGE.toFloat())
+    combatLog?.restored(origin, rage - before)
   }
 
   /** Rage is 0 out of combat: in town at once, elsewhere draining once the fighting stops. */
@@ -1536,8 +1569,10 @@ class GameEngine(
       w.tickTimer = WARD_TICK
       smash(w.pos, w.radius - BREAK_REACH)
       effects += Fx(FxKind.WARD_PULSE, w.pos, 0f, w.radius, WARD_TICK)
-      for (e in liveEnemies()) if (w.contains(e.pos, e.type.radius)) damageEnemy(e, Hit(w.tickDamage, false), lifeOnHit = false)
-      if (!heroDead && w.contains(pos, HERO_RADIUS)) healHero(stats.maxHp * WARD_HEAL)
+      from(Skill.SANCTUARY_WARD.name) {
+        for (e in liveEnemies()) if (w.contains(e.pos, e.type.radius)) damageEnemy(e, Hit(w.tickDamage, false), lifeOnHit = false)
+        if (!heroDead && w.contains(pos, HERO_RADIUS)) healHero(stats.maxHp * WARD_HEAL)
+      }
     }
     wards.removeAll { it.timeLeft <= 0f }
   }
@@ -1551,8 +1586,10 @@ class GameEngine(
     cycloneTick = CYCLONE_TICK
     effects += Fx(FxKind.CYCLONE, pos, time * 12f, CYCLONE_RADIUS, CYCLONE_TICK)
     smash(pos, CYCLONE_RADIUS)
-    for (e in liveEnemies()) {
-      if (e.pos.dist(pos) <= CYCLONE_RADIUS + e.type.radius) damageEnemy(e, hit(cyclonePower * auraScale(), DamageTag.HEAVY), lifeOnHit = true)
+    from(Skill.FLUFF_CYCLONE.name) {
+      for (e in liveEnemies()) {
+        if (e.pos.dist(pos) <= CYCLONE_RADIUS + e.type.radius) damageEnemy(e, hit(cyclonePower * auraScale(), DamageTag.HEAVY), lifeOnHit = true)
+      }
     }
   }
 
@@ -1572,7 +1609,7 @@ class GameEngine(
       stanchBleed()
       float("Bleeding stanched", pos + Vec2(0f, -1.3f), FloatKind.INFO, 1.0f)
     }
-    healHero(stats.maxHp * Flask.HEAL_FRACTION)
+    from(Origin.FLASK) { healHero(stats.maxHp * Flask.HEAL_FRACTION) }
     effects += Fx(FxKind.HEAL, pos, 0f, 1.2f, 0.6f)
     cue(SoundCue.GULP)
     return true
@@ -2370,7 +2407,7 @@ class GameEngine(
         gloomTick -= dt
         if (gloomTick <= 0f) {
           gloomTick = GLOOM_TICK
-          hurtHero(Deepdelve.GLOOM_SHARE * CombatEngine.referenceHeroHp(Deepdelve.GLOOM_LEVEL) * GLOOM_TICK, null, Deepdelve.GLOOM_LEVEL)
+          threatened("GLOOM") { hurtHero(Deepdelve.GLOOM_SHARE * CombatEngine.referenceHeroHp(Deepdelve.GLOOM_LEVEL) * GLOOM_TICK, null, Deepdelve.GLOOM_LEVEL) }
           if (gloomTimer - Deepdelve.GLOOM_GRACE < GLOOM_TICK * 1.5f) float("The gloom smothers!", pos + Vec2(0f, -1.6f), FloatKind.INFO, 1.2f)
         }
       }
@@ -3184,7 +3221,7 @@ class GameEngine(
           if (trapStruck[i] == beat) return@forEachIndexed
           trapStruck[i] = beat
           effects += Fx(FxKind.SMASH, pos, 0f, 0.8f, 0.3f)
-          hurtHero(Traps.hit(TrapKind.SPIKES, t.level), null, t.level, pierce = true)
+          threatened("SPIKES") { hurtHero(Traps.hit(TrapKind.SPIKES, t.level), null, t.level, pierce = true) }
           if (!heroDead) {
             trapSlowTimer = Traps.SPIKE_SLOW_SECONDS
             float("Spiked!", pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
@@ -3194,7 +3231,7 @@ class GameEngine(
         }
         TrapKind.FIRE_JET -> if (fireTick <= 0f) {
           burned = true
-          hurtHero(Traps.hit(TrapKind.FIRE_JET, t.level), null, t.level)
+          threatened("FIRE_JET") { hurtHero(Traps.hit(TrapKind.FIRE_JET, t.level), null, t.level) }
         }
         TrapKind.CLEAVER -> {
           // Session 41: the blade slams once per beat. Session 42: dashing under it no longer dodges the cut or the Bleed.
@@ -3202,7 +3239,7 @@ class GameEngine(
           if (trapStruck[i] == beat) return@forEachIndexed
           trapStruck[i] = beat
           effects += Fx(FxKind.SMASH, pos, 0f, 1.0f, 0.35f)
-          hurtHero(Traps.hit(TrapKind.CLEAVER, t.level), null, t.level, pierce = true)
+          threatened("CLEAVER") { hurtHero(Traps.hit(TrapKind.CLEAVER, t.level), null, t.level, pierce = true) }
           if (!heroDead) startBleed(t.level)
         }
       }
@@ -3252,7 +3289,7 @@ class GameEngine(
         trackRest[i] = TrackTrap.REST
         effects += Fx(FxKind.SMASH, pos, 0f, 1f, 0.35f)
         cue(SoundCue.SPLINTER)
-        hurtHero(t.hit, null, t.level, pierce = true)
+        threatened(t.kind.name) { hurtHero(t.hit, null, t.level, pierce = true) }
         if (!heroDead) {
           knockBack(t.throwFrom(pos), t.level, t.kind.knock, slams = false)
           if (t.kind.burnShare > 0f) {
@@ -3277,6 +3314,7 @@ class GameEngine(
     if (burnTick > 0f) return
     burnTick += TrackTrap.BURN_TICK
     val dmg = burnPerSecond * TrackTrap.BURN_TICK
+    combatLog?.blow(Blow("BURN", null, BlowEnd.LANDED, dmg, minOf(dmg, hp)))
     hp -= dmg
     sinceHurt = 0f
     float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0.25f, -0.4f), FloatKind.HURT)
@@ -3316,6 +3354,7 @@ class GameEngine(
       bleedTick = Traps.BLEED_TICK
       val dmg = bleedPending
       bleedPending = 0f
+      combatLog?.blow(Blow("BLEED", null, BlowEnd.LANDED, dmg, minOf(dmg, hp)))
       hp -= dmg
       sinceHurt = 0f
       float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0.25f, -0.4f), FloatKind.HURT)
@@ -3770,7 +3809,7 @@ class GameEngine(
     if (slagTick > 0f || heroDead || zone != Zone.COPPERMILL_FOUNDRY || invulnTimer > 0f) return
     if (world.slagPools.any { it.pos.dist(pos) < it.radius + HERO_RADIUS * 0.5f }) {
       slagTick = HAZARD_TICK
-      hurtHero(SLAG_DAMAGE * HAZARD_TICK, null, Zone.COPPERMILL_FOUNDRY.levels.first)
+      threatened("SLAG_POOL") { hurtHero(SLAG_DAMAGE * HAZARD_TICK, null, Zone.COPPERMILL_FOUNDRY.levels.first) }
     }
   }
   private var slagTick = 0f
@@ -4664,6 +4703,7 @@ class GameEngine(
     if (amount <= 0f) return
     val before = hp
     hp = (hp + amount).coerceAtMost(stats.maxHp.toFloat())
+    combatLog?.healed(origin, hp - before, amount - (hp - before))
     val healed = (hp - before).roundToInt()
     if (healed > 0) float("+$healed", pos + Vec2(0f, -0.6f), FloatKind.HEAL)
   }
@@ -4681,6 +4721,7 @@ class GameEngine(
     // Session 42: a trap's strike ([pierce]) lands through a movement skill's invulnerability.
     if (invulnTimer > 0f && !pierce) {
       float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
+      logBlow(source, BlowEnd.DODGED, raw)
       return false
     }
     // Session 14: Evasion (Shadow Hood) slips a creature's blow entirely (never a boss's or a floor hazard's, so the
@@ -4689,15 +4730,17 @@ class GameEngine(
     val evasion = evasionChance()
     if (evasion > 0 && source != null && !source.type.isBoss && random.nextInt(100) < evasion) {
       float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
+      logBlow(source, BlowEnd.EVADED, raw)
       return false
     }
     sinceCombat = 0f
     hurtFlash = SpriteAnimation.FLASH_TIME
-    gainRage(RAGE_ON_HURT + (RAGE_HURT_SCALE * raw / stats.maxHp.coerceAtLeast(1)).coerceAtMost(RAGE_HURT_CAP))
+    from(Origin.BLOWS_TAKEN) { gainRage(RAGE_ON_HURT + (RAGE_HURT_SCALE * raw / stats.maxHp.coerceAtLeast(1)).coerceAtMost(RAGE_HURT_CAP)) }
     if (stats.blockChance > 0 && random.nextInt(100) < weakened(stats.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK))) {
       float("BLOCKED", pos + Vec2(0f, -0.5f), FloatKind.SHIELD)
+      logBlow(source, BlowEnd.BLOCKED, raw)
       sporePulse()
-      if (hero.has(Keystone.RIGHTEOUS_BULWARK)) {
+      if (hero.has(Keystone.RIGHTEOUS_BULWARK)) from(Origin.BULWARK) {
         healHero(stats.maxHp * Keystone.BULWARK_HEAL)
         if (source != null && source.alive) damageEnemy(source, Hit(raw, false), lifeOnHit = false)
       }
@@ -4714,19 +4757,25 @@ class GameEngine(
       chillTimer = MonsterMod.CHILL_SECONDS
     }
     if (source != null && source.alive && inWard()) {
-      damageEnemy(source, hit(WARD_RETALIATION, DamageTag.HOLY), lifeOnHit = false)
+      from(Skill.SANCTUARY_WARD.name) { damageEnemy(source, hit(WARD_RETALIATION, DamageTag.HOLY), lifeOnHit = false) }
     }
     if (source != null && source.alive && thornsTimer > 0f) {
-      damageEnemy(source, Hit(raw * THORNS_REFLECT, false), lifeOnHit = false)
+      from(Skill.STUFFING_ROAR.name) { damageEnemy(source, Hit(raw * THORNS_REFLECT, false), lifeOnHit = false) }
     }
+    var soaked = 0f
     if (shield > 0f) {
       val absorbed = minOf(shield, dmg)
+      soaked = absorbed
       shield -= absorbed
       dmg -= absorbed
       if (shield <= 0.01f) { shield = 0f; shieldTimer = 0f }
       float("(${absorbed.roundToInt().coerceAtLeast(1)})", pos + Vec2(0.3f, -0.9f), FloatKind.SHIELD)
-      if (dmg <= 0f) return true
+      if (dmg <= 0f) {
+        logBlow(source, BlowEnd.ABSORBED, raw, absorbed = soaked)
+        return true
+      }
     }
+    logBlow(source, BlowEnd.LANDED, raw, minOf(dmg, hp), soaked)
     hp -= dmg
     sinceHurt = 0f
     if (source != null && source.alive && source.has(MonsterMod.VAMPIRIC)) {
@@ -4735,6 +4784,12 @@ class GameEngine(
     float("-${dmg.roundToInt().coerceAtLeast(1)}" + (if (crit) "!" else ""), pos + Vec2(0f, -0.5f), FloatKind.HURT)
     if (hp <= 0f) heroFalls()
     return true
+  }
+
+  /** Session 63: tells [combatLog] of a blow. Outside [threatened], a creature's own swing is the cause: the one under way, or the one it just resolved. */
+  private fun logBlow(source: Enemy?, end: BlowEnd, raw: Float, taken: Float = 0f, absorbed: Float = 0f) {
+    val log = combatLog ?: return
+    log.blow(Blow(threat ?: source?.let { it.pendingAttack ?: it.lastAttack }?.name ?: Origin.OTHER, source, end, raw, taken, absorbed))
   }
 
   /** Session 55: one of the hero's defences, in a Rift with "-35% All Player Resistances". */
@@ -4756,6 +4811,7 @@ class GameEngine(
     shield -= absorbed
     dmg -= absorbed
     if (dmg <= 0f) return
+    combatLog?.blow(Blow("REFLECTED", null, BlowEnd.LANDED, raw, minOf(dmg, hp), absorbed))
     hp -= dmg
     sinceHurt = 0f
     float("-${dmg.roundToInt().coerceAtLeast(1)}", pos + Vec2(0.4f, -0.7f), FloatKind.HURT)
@@ -4888,8 +4944,10 @@ class GameEngine(
     val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour) * (if (e.wardUp) WARD_DAMAGE_TAKEN else 1f) *
       (if (shielded) SHIELD_LEAK else 1f)
     if (e.rift && !venom && !hero.heroClass.isCaster && cursed(RiftModifier.REFLECT_PHYSICAL)) reflected += minOf(amount, e.hp) * RiftModifier.REFLECT_SHARE
+    val before = e.hp
     e.hp -= amount
     if (e.wardUp) e.hp = e.hp.coerceAtLeast(e.maxHp * VANE_PHASE_2)
+    combatLog?.dealt(origin, e, (before - e.hp.coerceAtLeast(0f)).coerceAtLeast(0f), hit.crit)
     e.hitFlash = 0.12f
     if (!venom) {
       e.impactAt = time
@@ -4913,7 +4971,11 @@ class GameEngine(
       floats += FloatingText("CRIT!", e.pos + Vec2(0f, -1.75f), FloatKind.CALLOUT, 0.9f, drift)
     }
     if (!venom) cue(if (hit.crit) SoundCue.CRIT else if (hero.heroClass.isCaster) SoundCue.SPELL else SoundCue.HIT)
-    if (lifeOnHit && stats.lifeOnHit > 0) hp = (hp + stats.lifeOnHit).coerceAtMost(stats.maxHp.toFloat())
+    if (lifeOnHit && stats.lifeOnHit > 0) {
+      val was = hp
+      hp = (hp + stats.lifeOnHit).coerceAtMost(stats.maxHp.toFloat())
+      combatLog?.healed(origin, hp - was, stats.lifeOnHit - (hp - was), onHit = true)
+    }
     if (!venom) chaseHit(e, hit)
     if (e.hp <= 0f) kill(e) else if (!venom) crystalReflect(e)
   }
@@ -4950,7 +5012,11 @@ class GameEngine(
       hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, Champions.NOVA_FUSE, e.damage * Champions.NOVA_DAMAGE, e.level)
     }
     if (hero.has(Keystone.SWIFT_SCAVENGER)) hasteTimer = Keystone.SCAVENGER_HASTE_SECONDS
-    if (has(UniquePower.LUMINOUS_VENOM)) mana = (mana + UniqueMight.manaOnKill(mightOf(UniquePower.LUMINOUS_VENOM))).coerceAtMost(stats.maxMana.toFloat())
+    if (has(UniquePower.LUMINOUS_VENOM)) {
+      val was = mana
+      mana = (mana + UniqueMight.manaOnKill(mightOf(UniquePower.LUMINOUS_VENOM))).coerceAtMost(stats.maxMana.toFloat())
+      combatLog?.restored(Origin.KILL, mana - was)
+    }
     if (newPage) events += GameEvent.BestiaryPage(e.type)
     if (e.rift) {
       killRiftCreature(e, xp)
@@ -5637,6 +5703,7 @@ class GameEngine(
   private fun updateHazards(dt: Float) {
     forEachSnapshot(hazards, hazardPass) { h ->
       h.timeLeft -= dt
+      threat = h.kind.name // Session 63: until the end of this pass
       when (h.kind) {
         HazardKind.FLAME_TRAIL, HazardKind.SLAG_POOL, HazardKind.SPORE_PUFF -> {
           h.tick -= dt
@@ -5708,6 +5775,7 @@ class GameEngine(
         }
       }
     }
+    threat = null
     hazards.removeAll { it.timeLeft <= 0f }
   }
 
@@ -6048,10 +6116,10 @@ class GameEngine(
           if (e.pos.dist(p.pos) <= e.type.radius + p.radius) {
             val through = if (p.ramps) minOf(p.hitIds.size, PIERCE_RAMP_FOES) else 0
             p.hitIds += e.id
-            damageEnemy(e, Hit(p.damage * (1f + PIERCE_RAMP * through), p.crit), lifeOnHit = true)
+            from(p.origin) { damageEnemy(e, Hit(p.damage * (1f + PIERCE_RAMP * through), p.crit), lifeOnHit = true) }
             smash(p.pos, p.radius) // Session 27: the impact takes the crates beside the creature with it
             // Session 21: the Weasel's briar-knives poison and slow, and stop at the first creature.
-            if (e.alive && p.venomDps > 0f) applyVenom(e, p.venomDps)
+            if (e.alive && p.venomDps > 0f) from(p.origin) { applyVenom(e, p.venomDps) }
             if (e.alive && p.slowFactor < 1f) applySlow(e, p.slowFactor, FAN_SLOW_SECONDS)
             if (!p.pierce) p.dead = true
           }
@@ -6060,7 +6128,7 @@ class GameEngine(
         // Session 60: an arbalest bolt goes on through the hero, having struck them once.
         if (p.kind != ProjectileKind.ARBALEST_BOLT) p.dead = true
         val before = sinceHurt
-        hurtHero(p.damage, p.source)
+        threatened(p.kind.name + "_BOLT") { hurtHero(p.damage, p.source) }
         // Session 52: a dart that breaks the skin (not dodged, blocked or shrugged off) leaves its venom in the hero's legs.
         if (p.kind == ProjectileKind.VENOM_DART && !heroDead && sinceHurt < before) {
           if (toxinTimer <= 0f) float("Envenomed", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
@@ -6085,7 +6153,7 @@ class GameEngine(
         applySlow(e, 0.5f, 0.3f)
         // Session 43: the Hex's damage over time shows as a pip under the creature's health bar while it stands in the rune.
         e.hexTimer = maxOf(e.hexTimer, HEX_TICK + 0.1f)
-        if (tick) damageEnemy(e, Hit(h.tickDamage, false), lifeOnHit = false)
+        if (tick) from(Skill.BRAMBLE_HEX.name) { damageEnemy(e, Hit(h.tickDamage, false), lifeOnHit = false) }
       }
     }
     hexFields.removeAll { it.timeLeft <= 0f }

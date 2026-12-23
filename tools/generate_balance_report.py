@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""Session 63: turns build/reports/balance_sim.json (`./gradlew balanceSim`) into balance_report.pdf.
+
+    python3 tools/generate_balance_report.py [balance_sim.json] [-o balance_report.pdf] [--html page.html]
+
+Standard library only: the page is plain HTML with print styles, and a headless Chromium prints it. The browser is $CHROME, one on the PATH, or
+Playwright's under ~/.cache/ms-playwright. `./gradlew balanceReport` runs the simulation and then this.
+"""
+import argparse
+import glob
+import html
+import json
+import os
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FONTS = ROOT / "shared/src/webMain/composeResources/files/fonts"
+
+STATS = [  # key, label, digits, unit
+    ("level", "Hero level", 0, ""), ("maxHp", "Max HP", 0, ""), ("maxMana", "Max Mana", 0, ""), ("manaRegen", "Mana regen / s", 1, ""),
+    ("weaponDamage", "Base weapon damage", 0, ""), ("flatDamage", "Flat damage bonus", 0, ""), ("damagePct", "% Damage", 0, "%"), ("spellPowerPct", "% Spell Power", 0, "%"),
+    ("schoolPct", "% Holy / Shadow / Heavy", 0, "%"), ("attackSpeedPct", "Attack Speed", 0, "%"), ("castSpeedPct", "Cast Speed", 0, "%"), ("attacksPerSecond", "Basic attacks / s", 2, ""),
+    ("critChance", "Crit Chance", 0, "%"), ("critMultiplier", "Crit Multiplier", 2, "x"), ("armour", "Armour", 0, ""), ("armourReductionPct", "Armour cuts a typical hit by", 0, "%"),
+    ("damageReductionPct", "Damage Reduction", 0, "%"), ("blockChance", "Block Chance", 0, "%"), ("evasion", "Evasion", 0, "%"), ("lifeOnHit", "Life on Hit", 0, ""), ("lifeRegen", "Life Regen / s", 1, ""),
+    ("moveSpeedPct", "Move Speed bonus", 0, "%"), ("tilesPerSecond", "Move Speed, tiles / s", 1, ""), ("cooldownReductionPct", "Cooldown Reduction", 0, "%"),
+]
+SHORT = {"GRIMFANG": "Grimfang", "ABBOT": "Abbot", "FOREMAN": "Foreman", "VANE": "Vane", "KRAG": "Krag", "VESPERA": "Vespera", "CORVUS": "Corvus"}
+FLAGS = {
+    "BROKEN": ("Broken", "never went off, or 20+ casts that did nothing measurable"),
+    "MANA_NEGATIVE": ("Mana-negative", "costs more mana than comes back over its cooldown, and is ready but unaffordable for 20 %+ of the fight"),
+    "LIFE_NEGATIVE": ("Life-negative", "a healing skill that costs more life than it gives back"),
+    "POOR_TRADE": ("Poor mana trade", "under half the damage per point of mana of the build's best skill, and protects less than 10 % of Max HP a cast"),
+    "LOW_IMPACT": ("Low impact", "a cast is worth less than 1 s of the basic attack and less than 5 % of Max HP"),
+    "OVERHEALS": ("Overheals", "over half of its healing lands on a full life bar"),
+}
+# What the rules in GameEngine.kt say, where it explains a number in the tables.
+NOTES = {
+    "SOUL_SIPHON": "Hits everything within 3.4 tiles and heals 35 % of the hit before armour. The bot casts it only with a foe within 3.2 tiles, and then when below 80 % life or with two or more foes near, "
+                   "so a good deal of its idle time and overhealing is the bot's choice.",
+    "SMOKE_AND_CLOAK": "Its +35 % Evasion never applies to a boss's own blows or to ground hazards (hurtHero skips Evasion for bosses), so against a boss only the sure crit and the slow are left. The slow is not priced here.",
+    "STUFFING_ROAR": "Its worth is the 40 % Max HP Patchwork Shield (the soaked column), not its damage.",
+    "BRAMBLE_HEX": "Also slows by 50 % while a foe stands in it, which is not priced here.",
+    "FAN_OF_THORNS": "Damage includes the Venom its knives leave. The 30 % slow is not priced.",
+    "SANCTUARY_WARD": "Both the healing and the pulses need the hero (and the foes) to stay on the ground it was cast on.",
+    "JUDGMENT_LANCE": "One hit on each foe in its line. Attack Speed doesn't touch it, while it multiplies the basic attack.",
+}
+
+
+DASHES = ("PAW_STEP_DASH", "BURROW_BLINK", "BELLY_FLOP_LEAP", "SHADOW_STEP_LUNGE")
+
+
+def esc(s):
+    return html.escape(str(s))
+
+
+def num(v, digits=0):
+    return "–" if v is None else f"{v:,.{digits}f}"
+
+
+def pct(v, digits=0):
+    return f"{100 * v:.{digits}f}%"
+
+
+def win_class(w):
+    return "w5" if w >= 95 else "w4" if w >= 80 else "w3" if w >= 60 else "w2" if w >= 40 else "w1"
+
+
+def table(head, rows, cls="", foot=""):
+    return f'<table class="{cls}"><thead><tr>{"".join(head)}</tr></thead><tbody>{"".join(rows)}</tbody>{foot}</table>'
+
+
+class Report:
+    def __init__(self, data):
+        self.d = data
+        self.builds = data["builds"]
+        self.bosses = [b for b in data["bosses"] if any(self.boss(x, b["id"]) for x in self.builds)]
+        self.skills = {s["id"]: s for s in data["skills"]}
+        self.t = data["thresholds"]
+
+    @staticmethod
+    def boss(build, boss_id):
+        return next((b for b in build["bosses"] if b["boss"] == boss_id), None)
+
+    def overall(self, build):
+        tries = sum(b["attempts"] for b in build["bosses"])
+        won = sum(build["campaigns"] - b["neverBeaten"] for b in build["bosses"])
+        return 100 * won / tries, sum(b["deaths"] for b in build["bosses"])
+
+    # ---- 1. summary ----
+
+    def summary(self):
+        d = self.d
+        attempts = sum(b["attempts"] for x in self.builds for b in x["bosses"])
+        ranked = sorted(self.builds, key=lambda b: -self.overall(b)[0])
+        best, worst = ranked[0], ranked[-1]
+        by_boss = {b["id"]: statistics.median(self.boss(x, b["id"])["win"] for x in self.builds if self.boss(x, b["id"])) for b in self.bosses}
+        hard = min(self.bosses, key=lambda b: by_boss[b["id"]])
+        easy = [b["name"] for b in self.bosses if all(self.boss(x, b["id"])["win"] >= 95 for x in self.builds if self.boss(x, b["id"]))]
+        trouble = [(x, b) for x in self.builds for b in x["bosses"] if b["diagnosis"]]
+        worst_pair = min(trouble, key=lambda p: p[1]["win"]) if trouble else None
+        points = [
+            f'<b>{esc(hard["name"])} is the wall.</b> The middle build wins {by_boss[hard["id"]]:.0f} % of its attempts, and '
+            f'{sum(1 for x, b in trouble if b["boss"] == hard["id"])} of {len(self.builds)} builds struggle there. They arrive at about Lv '
+            f'{statistics.mean(self.boss(x, hard["id"])["arrivalLevel"] for x in self.builds if self.boss(x, hard["id"])):.0f} against Lv {hard["level"]}.',
+        ]
+        if len(ranked) > 1:
+            points.append(f'<b>Strongest and weakest.</b> {esc(best["name"])} wins {self.overall(best)[0]:.0f} % of all its boss attempts; {esc(worst["name"])} wins {self.overall(worst)[0]:.0f} %, '
+                          f'with {self.overall(worst)[1]:.1f} boss deaths a campaign.')
+        if easy:
+            points.append(f'<b>No threat to anyone:</b> {esc(", ".join(easy))}. Every build wins at least 95 % of its attempts.')
+        if worst_pair:
+            points.append(f'<b>Worst match-up:</b> {esc(worst_pair[0]["name"])} against {esc(self.name(worst_pair[1]["boss"]))}, {worst_pair[1]["win"]:.0f} % won.')
+        causes = {}
+        for _, b in trouble:
+            for k, v in b["diagnosis"]["causes"].items():
+                causes[k] = causes.get(k, 0) + v
+        if causes:
+            total = sum(causes.values())
+            points.append("<b>How those fights were lost:</b> " + "; ".join(f"{esc(k)} {100 * v / total:.0f} %" for k, v in sorted(causes.items(), key=lambda kv: -kv[1])) + ".")
+        dry = max(((s["starvedShare"], x, s) for x in self.builds for s in x["skills"]["bosses"] if s["mana"]), key=lambda t: t[0], default=(1, None, None))
+        if dry[0] < self.t["starved"]:
+            points.append(f'<b>Mana is not a bottleneck for the bot.</b> The most any skill sat ready but unaffordable was {pct(dry[0])} of boss-fight time ({esc(self.skills[dry[2]["skill"]]["name"])}, {esc(dry[1]["name"])}).')
+        low = {}
+        for x in self.builds:
+            for s in x["skills"]["bosses"]:
+                for f in s["flags"]:
+                    low.setdefault((s["skill"], f["kind"]), []).append(x)
+        if low:
+            points.append("<b>Skills flagged:</b> " + "; ".join(f'{esc(self.skills[s]["name"])} ({FLAGS[k][0].lower()}, {len(v)} build{"s" if len(v) > 1 else ""})' for (s, k), v in sorted(low.items(), key=lambda kv: -len(kv[1]))) + ".")
+        return f'''
+<header><p class="kicker">Balance bot, v{esc(d["version"])}</p><h1>Froddom balance report</h1>
+<p class="lead">{len(self.builds)} builds, {d["runs"]} full campaigns each, {attempts:,} boss attempts. v0.63 only adds measuring to the game: every number, formula and boss is v0.62's.</p></header>
+<section><h2 id="summary">1. Executive summary</h2><ul class="points">{"".join(f"<li>{p}</li>" for p in points)}</ul>
+<h3>Boss matrix</h3>{self.matrix()}
+<p class="note">Large: attempts won. Small: deaths to that boss per campaign, and average seconds a fight, won or lost. A build gets {d["maxAttempts"]} attempts at a boss, levelling up again after every second loss;
+a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under 40 %) to green (95 % and up).</p>
+<h3>How to read these numbers</h3><ul class="small">
+<li><b>It is a bot.</b> It reacts in 0.25 s, misses 15 % of telegraphs and follows a fixed rotation (printed in each build's section). A good player will do better, and may use a skill quite differently.</li>
+<li><b>It skips side quests, Rifts, shopping and orb crafting,</b> so it reaches the Act I bosses at a lower level and in plainer gear than a thorough player would. Read Act I results as the harsh end of what players see.</li>
+<li><b>Playstyle advice is not simulated.</b> Each build's "Playstyle" box says how a person should play it, from the game's rules. "Bot against player" says where the bot does otherwise. Rifts are never played here.</li>
+<li><b>Few losses mean weak diagnoses.</b> Where a build lost only a handful of fights, the count is given so you can weigh it.</li></ul></section>'''
+
+    def name(self, boss_id):
+        return next(b["name"] for b in self.d["bosses"] if b["id"] == boss_id)
+
+    def matrix(self):
+        head = ["<th class='l'>Build</th>"] + [f'<th>{SHORT[b["id"]]}<br><small>Lv {b["level"]}</small></th>' for b in self.bosses] + ["<th>All</th>"]
+        rows = []
+        for x in self.builds:
+            cells = []
+            for b in self.bosses:
+                r = self.boss(x, b["id"])
+                cells.append("<td>–</td>" if not r else f'<td class="{win_class(r["win"])}"><b>{r["win"]:.0f}%</b><small>{r["deaths"]:.1f} d · {r["seconds"]:.0f} s</small></td>')
+            w, deaths = self.overall(x)
+            rows.append(f'<tr><th class="l"><a href="#{x["id"]}">{esc(x["name"])}</a></th>{"".join(cells)}<td class="{win_class(w)}"><b>{w:.0f}%</b><small>{deaths:.1f} d</small></td></tr>')
+        return table(head, rows, "matrix")
+
+    # ---- 2. skills ----
+
+    def audit(self):
+        flagged = []
+        for x in self.builds:
+            for s in x["skills"]["bosses"]:
+                for f in s["flags"]:
+                    flagged.append((f["kind"], s["skill"], x["name"], f["why"]))
+        order = list(FLAGS)
+        flagged.sort(key=lambda f: (order.index(f[0]), f[1]))
+        rows = []
+        for kind, skill, build, why in flagged:
+            rows.append(f'<tr><td class="l"><span class="flag {kind}">{FLAGS[kind][0]}</span></td><td class="l"><b>{esc(self.skills[skill]["name"])}</b></td><td class="l">{esc(build)}</td><td class="l">{esc(why)}</td></tr>')
+        missing = [FLAGS[k][0].lower() for k in order if not any(f[0] == k for f in flagged)]
+        out = ['<section><h2 id="skills">2. Skill effectiveness audit</h2>',
+               "<p>Boss fights only, except where a table says packs. Fights in which the bot was given help are left out. Every flag is set by a fixed rule, not by judgement:</p>",
+               '<ul class="small">' + "".join(f"<li><b>{n}</b>: {w}.</li>" for n, w in FLAGS.values()) + "</ul>",
+               table(["<th class='l'>Flag</th>", "<th class='l'>Skill</th>", "<th class='l'>Build</th>", "<th class='l'>Evidence</th>"], rows, "flags") if rows else "<p>No skill was flagged.</p>",
+               f'<p class="note">No skill was flagged: {esc(", ".join(missing))}. Movement skills are only checked for being broken: their worth is where they put the hero, which no tally shows.</p>' if missing else ""]
+        siphon = [x for x in self.builds if any(s["skill"] == "SOUL_SIPHON" for s in x["skills"]["bosses"])]
+        if siphon:
+            out.append(self.siphon(siphon))
+        for cls in dict.fromkeys(x["class"] for x in self.builds):
+            mine = [x for x in self.builds if x["class"] == cls]
+            out.append(f'<h3>{esc(cls)}: every skill, boss fights</h3>')
+            rows = []
+            for skill in (s for s in self.d["skills"] if s["class"] == cls):
+                for i, x in enumerate(mine):
+                    s = next((s for s in x["skills"]["bosses"] if s["skill"] == skill["id"]), None)
+                    if s:
+                        lead = f'<th class="l skill" rowspan="{len(mine)}">{esc(skill["name"])}<small>{self.cost(skill)}</small></th>' if i == 0 else ""
+                        rows.append(f'<tr class="{"first" if i == 0 else ""}">{lead}<td class="l">{esc(x["name"].split(" ", 1)[1])}</td>{self.cells(s, x)}</tr>')
+            rage = mine[0]["usesRage"]
+            out.append(table(self.head(["Skill", "Build"], rage), rows, "skills"))
+            notes = [f'<b>{esc(s["name"])}.</b> {esc(NOTES[s["id"]])}' for s in self.d["skills"] if s["class"] == cls and s["id"] in NOTES]
+            if notes:
+                out.append('<p class="note">' + " ".join(notes) + "</p>")
+        out.append('<p class="note"><b>Columns.</b> Casts: all campaigns together. Healed: life really restored, Life on Hit included, overhealing not. Soaked and dodged: damage a shield absorbed, or that a dodge or skill-given '
+                   'Evasion avoided, after armour. Cooldown / dry / idle: share of the fight spent cooling down, ready but unaffordable, and ready but not pressed. A basic attack\'s idle time is time out of reach.</p></section>')
+        return "".join(out)
+
+    @staticmethod
+    def cost(s):
+        price = f'{s["mana"]} mana' if s["mana"] else f'{s["rage"]}+ Rage' if s["rage"] else "free"
+        return f'{price}, {s["cooldown"]:g} s'
+
+    @staticmethod
+    def head(first, rage):
+        return [f"<th class='l'>{c}</th>" for c in first] + [f"<th>{c}</th>" for c in (
+            "Casts", "Rage<br>spent" if rage else "Mana<br>spent", "Total<br>damage", "% of<br>damage", "Damage<br>/ cast", "Total<br>healed", "Healed<br>/ cast", "Over-<br>heal", "Soaked +<br>dodged", "Cooldown /<br>dry / idle")]
+
+    @staticmethod
+    def cells(s, build):
+        spent = s["rage"] if build["usesRage"] else s["mana"]
+        heal = s["healed"] + s["onHit"]
+        guard = s["absorbed"] + s["prevented"]
+        return "".join(f"<td>{c}</td>" for c in (
+            num(s["casts"]), num(spent) if spent else "–", num(s["damage"]) if s["damage"] else "–", pct(s["damageShare"]) if s["damage"] else "–", num(s["damagePerCast"]) if s["damage"] else "–",
+            num(heal) if heal else "–", num(s["healPerCast"], 1) if heal else "–", pct(s["overhealShare"]) if s["healed"] else "–", num(guard) if guard else "–",
+            f'{100 * s["cooldownShare"]:.0f} / {100 * s["starvedShare"]:.0f} / {100 * s["heldShare"]:.0f}'))
+
+    def siphon(self, builds):
+        rows = []
+        for x in builds:
+            for where, label in (("bosses", "bosses"), ("packs", "packs")):
+                s = next((s for s in x["skills"][where] if s["skill"] == "SOUL_SIPHON"), None)
+                h = next((s for s in x["skills"][where] if s["skill"] == "BRAMBLE_HEX"), None)
+                if s and h:
+                    rows.append(f'<tr><th class="l">{esc(x["name"])}</th><td class="l">{label}</td>' + "".join(f"<td>{c}</td>" for c in (
+                        num(s["casts"]), num(s["castsPerMinute"], 1), num(s["mana"]), num(s["manaPerCast"]), num(s["damage"]), num(s["damagePerCast"]), num(s["damagePerMana"], 1), num(h["damagePerMana"], 1),
+                        num(s["healed"] + s["onHit"]), num(s["healPerCast"]), pct(s["overhealShare"]), num(s["hpCost"] / max(1, s["casts"])), num(s["upkeep"], 1) + "x")) + "</tr>")
+        per_boss = []
+        for x in builds:
+            cells = []
+            for b in self.bosses:
+                r = self.boss(x, b["id"])
+                s = next((s for s in r["skills"] if s["skill"] == "SOUL_SIPHON"), None) if r else None
+                cells.append(f'<td>{s["casts"]} · {s["healPerCast"]:.0f} · {pct(s["starvedShare"])}</td>' if s else "<td>–</td>")
+            per_boss.append(f'<tr><th class="l">{esc(x["name"])}</th>{"".join(cells)}</tr>')
+        head = ["<th class='l'>Build</th>", "<th class='l'>Against</th>"] + [f"<th>{c}</th>" for c in (
+            "Casts", "Casts<br>/ min", "Mana<br>spent", "Mana<br>/ cast", "Total<br>damage", "Damage<br>/ cast", "Damage<br>/ mana", "Hex dmg<br>/ mana", "HP<br>healed", "HP<br>/ cast", "Over-<br>heal", "HP cost<br>/ cast", "Upkeep")]
+        return ('<h3>Soul Siphon in detail</h3>' + table(head, rows, "skills") +
+                '<p class="note">Upkeep: mana needed to cast it on cooldown, over what regenerates in that time. Above 1x it can\'t be sustained even with no other skill in use. HP cost is Overcharged Arcanist\'s burn.</p>' +
+                table(["<th class='l'>Casts · HP a cast · dry time</th>"] + [f'<th>{SHORT[b["id"]]}</th>' for b in self.bosses], per_boss, "skills tight"))
+
+    # ---- 3. builds ----
+
+    def build(self, x):
+        g = x["guide"]
+        w, deaths = self.overall(x)
+        nodes = []
+        for n in g["path"]:
+            rank = f' {n["rank"]}/{n["ranks"]}' if n["ranks"] > 1 else ""
+            nodes.append(f'<li class="{"key" if n["keystone"] else ""}"><i>{n["level"]}</i><span><b>{esc(n["name"])}{rank}</b><small>{esc(", ".join(n["bonus"]))}</small></span></li>')
+        keys = "".join(f'<p><b>{esc(k["name"])}</b> (Lv {k["level"]}). {esc(k["description"])} <span class="dim">{esc(", ".join(k["bonus"]))}</span></p>' for k in g["keystones"])
+        top = max((a["worth"] for a in g["affixWorth"]), default=0) or 1
+        bars = "".join(f'<tr><td class="l">{esc(a["affix"])}</td><td class="bar"><i style="width:{max(0, 100 * a["worth"] / top):.0f}%"></i></td><td>{max(0, 100 * a["worth"] / top):.0f}</td></tr>' for a in g["affixWorth"])
+        weights = g["weights"]
+        extras = ", ".join(f'{esc(k)} +{v:g} a point' for k, v in weights["extras"].items()) or "none"
+        points = {c["boss"]: c for c in x["checkpoints"]}
+        shown = [b for b in self.bosses if b["id"] in points]
+        rows = [f'<tr><th class="l">Usual weapon</th>{"".join("<td class=\"tiny\">" + esc(points[b["id"]]["weapon"]) + "</td>" for b in shown)}</tr>']
+        for key, label, digits, unit in STATS:
+            if x["usesRage"] and key in ("maxMana", "manaRegen"):
+                rows += [f'<tr><th class="l">{label}</th><td colspan="{len(shown)}" class="dim">{"not used: its skills run on Stuffing Rage, 0 to 100" if key == "maxMana" else "–"}</td></tr>']
+                continue
+            rows.append(f'<tr><th class="l">{label}</th>' + "".join(f'<td>{num(points[b["id"]]["stats"][key], digits)}{unit}</td>' for b in shown) + "</tr>")
+        rows.append('<tr class="first"><th class="l">Damage / s in the fight</th>' + "".join(f'<td>{num(self.boss(x, b["id"])["damagePerSecond"])}</td>' for b in shown) + "</tr>")
+        rows.append('<tr><th class="l">Attempts won</th>' + "".join(f'<td class="{win_class(self.boss(x, b["id"])["win"])}">{self.boss(x, b["id"])["win"]:.0f}%</td>' for b in shown) + "</tr>")
+        skills = [f'<tr><th class="l">{esc(self.skills[s["skill"]]["name"])}</th>{self.cells(s, x)}</tr>' for s in x["skills"]["bosses"]]
+        flags = "".join(f'<li><span class="flag {f["kind"]}">{FLAGS[f["kind"]][0]}</span> <b>{esc(self.skills[s["skill"]]["name"])}</b>: {esc(f["why"])}.</li>' for s in x["skills"]["bosses"] for f in s["flags"])
+        trouble = [b for b in x["bosses"] if b["diagnosis"]]
+        fine = [self.name(b["boss"]) for b in x["bosses"] if not b["diagnosis"]]
+        diag = "".join(self.diagnosis(b) for b in trouble)
+        notes = "".join(f"<li>{esc(k)} in {v} of {x['campaigns']} campaigns.</li>" for k, v in x["notes"].items())
+        return f'''<section class="page"><h2 id="{x["id"]}">{esc(x["name"])}</h2>
+<p class="lead">{esc(x["class"])} · <b>{w:.0f} %</b> of boss attempts won · {deaths:.1f} boss deaths a campaign · ends at Lv {x["endLevel"]:.0f} · <code>{x["id"]}</code></p>
+{self.playstyle(x)}
+<h3>Passive path, by the level each point is spent</h3><ol class="path">{"".join(nodes)}</ol>
+<div class="cols"><div><h3>Keystones</h3>{keys}<h3>Rotation, first things first</h3><ol class="rot">{"".join(f"<li>{esc(r)}</li>" for r in g["rotation"])}</ol></div>
+<div><h3>Gear priorities</h3><table class="bars">{bars}</table>
+<p class="note">Worth of one middling Rare affix of the hero's level at {esc(SHORT[g["affixWorthAt"]])}, best = 100. Weights: damage x{weights["offense"]:g}, staying power x{weights["defense"]:g}. Extra liking: {extras}.{" Prefers " + esc(g["taste"]) + "." if g["taste"] else ""}</p></div></div>
+<h3 class="break">Stat sheet before each boss</h3>{table(["<th class='l'>Average on arrival</th>"] + [f'<th>{SHORT[b["id"]]}<br><small>Lv {b["level"]}</small></th>' for b in shown], rows, "sheet")}
+<h3>Skills in boss fights</h3>{table(self.head(["Skill"], x["usesRage"]), skills, "skills")}{f'<ul class="small">{flags}</ul>' if flags else ""}
+<h3>Where it struggled</h3>{self.bot_note(x)}{f'<p class="note">No trouble with {esc(", ".join(fine))}.</p>' if fine and trouble else ""}{diag or "<p>Nowhere: at least 80 % of attempts won and under one death a campaign against every boss.</p>"}
+{f'<ul class="small">{notes}</ul>' if notes else ""}</section>'''
+
+    @staticmethod
+    def playstyle(x):
+        p = x["playstyle"]
+        return (f'<div class="play"><h4>Playstyle &amp; Combat Rhythm (Questing/Rifts vs. Bosses)</h4><p><b>Questing and Rifts.</b> {esc(p["roaming"])}</p><p><b>Bosses.</b> {esc(p["bosses"])}</p></div>')
+
+    @staticmethod
+    def bot_note(x):
+        """Where the bot's hands differ from the advice, with what its log measured."""
+        dash = next(s for s in x["skills"]["bosses"] if s["skill"] in DASHES)
+        measured = "".join(f" Measured in boss fights, once it has the Keystone: {esc(k)} {pct(v)} of the time." for k, v in x["windows"].items())
+        return (f'<p class="bot"><b>Bot against player.</b> {esc(x["playstyle"]["botDiffers"])}{measured} Its movement skill sat ready but unused for {pct(dash["heldShare"])} of the time.</p>')
+
+    def diagnosis(self, b):
+        d = b["diagnosis"]
+        total = sum(d["causes"].values())
+        causes = " · ".join(f"{esc(k)}: {v} of {total}" for k, v in d["causes"].items())
+        return f'''<div class="diag"><h4>{esc(self.name(b["boss"]))}<span class="pill {win_class(b["win"])}">{b["win"]:.0f} % won</span></h4>
+<p>{esc(d["text"])}</p><p class="note">Lost fights by cause: {causes}.</p></div>'''
+
+    def page(self):
+        toc = "".join(f'<li><a href="#{x["id"]}">{esc(x["name"])}</a></li>' for x in self.builds)
+        fonts = "".join(f"@font-face{{font-family:{fam};font-weight:{wt};src:url('{(FONTS / f).as_uri()}')}}" for fam, wt, f in (
+            ("Body", 400, "roboto-400.ttf"), ("Body", 700, "roboto-700.ttf"), ("Head", 700, "notoserif-700.ttf")) if (FONTS / f).exists())
+        return f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Froddom balance report v{esc(self.d["version"])}</title><style>{fonts}{CSS}</style></head><body>
+{self.summary()}{self.audit()}
+<section><h2 id="builds">3. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
+{"".join(self.build(x) for x in self.builds)}</body></html>'''
+
+
+CSS = """
+@page { size: A4; margin: 14mm 13mm 15mm; @bottom-left { content: 'Froddom balance report'; font: 7.5pt Body, sans-serif; color: #6d6a62; } @bottom-right { content: counter(page); font: 7.5pt Body, sans-serif; color: #6d6a62; } }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font: 9pt/1.42 Body, 'DejaVu Sans', sans-serif; color: #23251f; margin: 0; }
+h1, h2, h3, h4 { font-family: Head, 'DejaVu Serif', serif; line-height: 1.2; break-after: avoid; color: #24402f; }
+h1 { font-size: 25pt; margin: 0 0 4pt; } h2 { font-size: 16pt; margin: 0 0 6pt; } h3 { font-size: 10.5pt; margin: 12pt 0 4pt; } h4 { font-size: 10pt; margin: 0 0 3pt; }
+p { margin: 0 0 6pt; } a { color: inherit; text-decoration: none; } small { font-size: 6.8pt; }
+header { border-bottom: 2pt solid #24402f; margin-bottom: 10pt; } .kicker { color: #85602a; margin: 0 0 2pt; } .lead { font-size: 9.6pt; } .dim { color: #6d6a62; } .note { font-size: 7.6pt; color: #56544d; margin: 4pt 0 6pt; }
+.page { break-before: page; } .points li { margin-bottom: 3pt; } ul, ol { margin: 0 0 6pt; padding-left: 14pt; } .small { font-size: 8pt; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; } thead { display: table-header-group; } tr { break-inside: avoid; }
+th, td { padding: 2.4pt 4pt; text-align: right; border-bottom: .4pt solid #dcd8cc; font-weight: 400; vertical-align: middle; } thead th { font-weight: 700; font-size: 7.4pt; line-height: 1.2; vertical-align: bottom; border-bottom: .8pt solid #24402f; }
+.l { text-align: left; } .first > * { border-top: .8pt solid #a9a594; }
+.matrix td { text-align: center; border: 1pt solid #fff; padding: 2pt; } .matrix th:not(.l) { text-align: center; } .matrix td b { display: block; font-size: 9.6pt; line-height: 1.15; } .matrix td small { white-space: nowrap; } .matrix th.l { white-space: nowrap; font-weight: 700; font-size: 8pt; }
+.w5 { background: #c3dfc4; } .w4 { background: #e0edcd; } .w3 { background: #f8e9b8; } .w2 { background: #f5cfa5; } .w1 { background: #eeb0a2; }
+.skills { font-size: 7.6pt; } .skills th.l { font-weight: 700; } .skill small { display: block; font-weight: 400; color: #6d6a62; } .skill { vertical-align: top; } .tight td, .tight th { white-space: nowrap; } .flags { font-size: 7.8pt; } section + section:not(.page) { margin-top: 16pt; } .flags td { vertical-align: top; }
+.flag { display: inline-block; font-size: 6.8pt; font-weight: 700; padding: .5pt 4pt; border-radius: 3pt; background: #f8e9b8; white-space: nowrap; } .BROKEN, .MANA_NEGATIVE, .LIFE_NEGATIVE { background: #eeb0a2; } .POOR_TRADE { background: #f5cfa5; } .OVERHEALS { background: #d5e3ee; }
+.path { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2.5pt; } .path li { display: flex; gap: 4pt; border: .5pt solid #dcd8cc; border-radius: 3pt; padding: 2pt 3pt; font-size: 7.4pt; line-height: 1.2; break-inside: avoid; }
+.path i { font-style: normal; color: #85602a; font-weight: 700; min-width: 10pt; } .path b { display: block; } .path small { color: #56544d; } .path .key { background: #24402f; color: #fff; border-color: #24402f; } .path .key i, .path .key small { color: #f0dba8; }
+.cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14pt; } .cols p { font-size: 8.2pt; } .cols .note { font-size: 7.4pt; } .rot { font-size: 8.2pt; } .bars td { border: 0; padding: 1.2pt 4pt; font-size: 7.8pt; } .bar { width: 55%; } .bar i { display: block; height: 6pt; background: #5d8a68; border-radius: 1pt; }
+.break { break-before: page; margin-top: 0; } .sheet { font-size: 7.9pt; } .sheet td, .sheet th { padding: 1.1pt 4pt; } .sheet + h3, .skills + h3 { margin-top: 9pt; } .tiny { font-size: 6.8pt; }
+.diag { border: .6pt solid #dcd8cc; border-radius: 4pt; padding: 5pt 7pt; margin-bottom: 6pt; break-inside: avoid; } .diag p { font-size: 8.4pt; margin-bottom: 3pt; } .diag .note { font-size: 7.4pt; margin: 0; } .pill { font: 700 7.4pt Body, sans-serif; color: #23251f; margin-left: 6pt; padding: 1pt 5pt; border-radius: 6pt; }
+.play { background: #f1efe4; border-radius: 4pt; padding: 6pt 8pt 3pt; margin: 6pt 0; break-inside: avoid; } .play p { font-size: 8.4pt; margin-bottom: 4pt; } .bot { background: #e6edf2; border-radius: 4pt; padding: 5pt 7pt; font-size: 8.2pt; break-inside: avoid; }
+.toc { columns: 2; }
+"""
+
+
+def browser():
+    found = [os.environ.get("CHROME")] + [shutil.which(n) for n in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome")]
+    found += sorted(glob.glob(str(Path.home() / ".cache/ms-playwright/chromium-*/chrome-linux*/chrome")), reverse=True)
+    found += ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+    for f in found:
+        if f and os.access(f, os.X_OK):
+            return f
+    sys.exit("generate_balance_report: no Chromium found. Set CHROME to one, or run `npx playwright install chromium`.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("json", nargs="?", default=str(ROOT / "build/reports/balance_sim.json"))
+    ap.add_argument("-o", "--out", default=str(ROOT / "balance_report.pdf"))
+    ap.add_argument("--html", help="also keep the page here (or, with --no-pdf, only the page)")
+    ap.add_argument("--no-pdf", action="store_true")
+    a = ap.parse_args()
+    data = json.loads(Path(a.json).read_text(encoding="utf-8"))
+    if data.get("format") != "froddom-balance" or not data["builds"]:
+        sys.exit(f"generate_balance_report: {a.json} is not balanceSim's telemetry")
+    page = Report(data).page()
+    if a.html:
+        Path(a.html).write_text(page, encoding="utf-8")
+    if a.no_pdf:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        src, pdf = Path(tmp, "report.html"), Path(tmp, "report.pdf")
+        src.write_text(page, encoding="utf-8")
+        run = subprocess.run([browser(), "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={tmp}/profile", "--no-pdf-header-footer", "--generate-pdf-document-outline",
+                              f"--print-to-pdf={pdf}", src.as_uri()], capture_output=True, text=True, timeout=120)
+        if not pdf.exists() or pdf.read_bytes()[:5] != b"%PDF-":
+            sys.exit(f"generate_balance_report: the browser printed nothing\n{run.stderr[-2000:]}")
+        shutil.copyfile(pdf, a.out)
+    print(f"Report written to {a.out} ({Path(a.out).stat().st_size // 1024} KB)")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,6 @@
 package com.example.froddom.sim
 
+import com.example.froddom.BuildInfo
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Callable
@@ -28,8 +29,13 @@ object BalanceSim {
     val text = report(presets, results, runs) + "\nPlayed in ${(System.nanoTime() - started) / 1_000_000_000} s.\n"
     println(text)
     opts["--out"]?.let { File(it).apply { parentFile?.mkdirs() }.writeText(text); println("Also written to $it") }
+    opts["--json"]?.let { File(it).apply { parentFile?.mkdirs() }.writeText(json(presets, results, runs)); println("Telemetry written to $it") }
     if (results.any { it.second != null }) exitProcess(1)
   }
+
+  /** Session 63: everything the report needs, as JSON ([BalanceTelemetry]). */
+  fun json(presets: List<BuildPreset>, results: List<Pair<CampaignResult?, String?>>, runs: Int): String =
+    Json.write(BalanceTelemetry(presets, results.mapNotNull { it.first }, runs).document(BuildInfo.VERSION)) + "\n"
 
   private fun fail(why: String): Nothing { System.err.println("balanceSim: $why"); exitProcess(2) }
 

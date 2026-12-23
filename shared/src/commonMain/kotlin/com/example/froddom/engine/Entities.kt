@@ -709,6 +709,8 @@ class Projectile(
   val slowFactor: Float = 1f,
   /** Session 38 (Attacks Pierce): it hits [GameEngine.PIERCE_RAMP] harder for every foe already passed through. */
   val ramps: Boolean = false,
+  /** Session 63: which skill loosed it, for the [CombatLog]. */
+  val origin: String = Origin.OTHER,
 ) {
   val hitIds = mutableSetOf<Int>()
   var dead = false

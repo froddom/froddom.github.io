@@ -236,6 +236,20 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
   }
 
   companion object {
+    /** Session 63: [press] in words, first things first, for the balance report. Change them together. */
+    fun rotation(c: HeroClass): List<String> {
+      val dash = c.skill(SkillSlot.DASH).displayName
+      return listOf("Healing Flask below 45 % life", "$dash out of any telegraph or hazard it can't walk out of in time") + when (c) {
+        HeroClass.PALADIN -> listOf("Judgment Lance whenever ready within 6 tiles", "Sanctuary Ward in melee against a boss, a champion or 3+ foes, or below 70 % life", "$dash to close a gap of 2.5 to 5.5 tiles")
+        HeroClass.WARLOCK -> listOf(
+          "Soul Siphon when a foe is within 3.2 tiles and life is below 80 %, or 2+ foes are close (asked before the Hex, so it has first call on the mana)",
+          "Bramble Hex whenever ready within 7.5 tiles",
+        )
+        HeroClass.TEDDY_GUARDIAN -> listOf("Stuffing Roar within 4 tiles of a boss, a champion or 3+ foes, or below 70 % life", "Fluff Cyclone in melee from 60 Rage", "$dash to close a gap of 2.5 to 5.5 tiles")
+        HeroClass.WEASEL_SKIRMISHER -> listOf("Fan of Thorns whenever ready within 4 tiles", "Smoke & Cloak in melee against a boss, a champion or 3+ foes, or below 60 % life", "$dash to close a gap of 2.5 to 5.5 tiles")
+      } + "${c.skill(SkillSlot.ATTACK).displayName} held down all the while"
+    }
+
     const val DT = 1f / 30f
     private const val THINK = 0.1f
     private const val DIRECTIONS = 16
