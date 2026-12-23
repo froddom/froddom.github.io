@@ -8,10 +8,14 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.example.froddom.engine.ClockworkBelfry
 import com.example.froddom.engine.GameEngine
+import com.example.froddom.engine.SpireGround
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.SunstoneApproach
@@ -21,6 +25,7 @@ import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -51,13 +56,25 @@ private val Haze = Color(0xFF9DB4BF)
 private val HazePale = Color(0xFFB4C6CC)
 private val SunGold = Color(0xFFFFC765)
 private val WallShade = Color(0x3A4A3416)
+// ---- The Belfry's brass ----
+private val BrassA = Color(0xFFB98C46)
+private val BrassB = Color(0xFFAE8240)
+private val BrassSeam = Color(0xFF5E421D)
+private val BrassDeep = Color(0xFF7C5826)
+private val BrassLight = Color(0xFFE2BC72)
 
 /** One tile of the citadel: flags, a wall's courses under its battlements, the cliff under a floor's edge, or the bright haze below. */
 internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Float) {
-  val lx = ix - World.SPIRE_X.toInt()
+  val belfry = ix >= World.BELFRY_X.toInt() - 1
+  val lx = ix - (if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
+  val ground = if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
   val sz = Size(u + 1f, u + 1f)
-  when (SunstoneApproach.groundAt(lx, iy)) {
-    SunstoneApproach.Ground.FLOOR -> {
+  when (ground.at(lx, iy)) {
+    SpireGround.Kind.FLOOR -> {
+      if (belfry && ground.onSpan(lx, iy)) {
+        drawGearPlate(ground, lx, iy, tl, u)
+        return
+      }
       drawRect(FlagSeam, tl, sz)
       // Broad square paving, two tiles to a slab, some of them cut in quarters: it must not read as the walls' coursed blocks.
       val bx = floorDiv2(lx)
@@ -76,17 +93,25 @@ internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Fl
       if (north) drawRect(FlagLight, at, Size(size.width, u * 0.04f))
       if ((h ushr 5) % 6 == 0) drawCircle(FlagSeam, u * 0.035f, tl + Offset(u * 0.3f, u * 0.62f), alpha = 0.6f)
       if ((h ushr 9) % 9 == 0) drawLine(FlagSeam, tl + Offset(u * 0.62f, u * 0.2f), tl + Offset(u * 0.44f, u * 0.55f), u * 0.022f, alpha = 0.7f)
+      // Session 61: a terrace's step: the riser under the upper flags' worn edge.
+      if (belfry && ClockworkBelfry.isStep(lx, iy)) {
+        drawRect(Coping, tl, Size(u + 1f, u * 0.12f))
+        drawRect(Course[(lx * 3 + iy) and 3], tl + Offset(0f, u * 0.12f), Size(u + 1f, u * 0.26f))
+        drawRect(CourseSeam, tl + Offset(0f, u * 0.38f), Size(u + 1f, u * 0.03f))
+        if (lx % 2 == 0) drawRect(CourseSeam, tl + Offset(0f, u * 0.12f), Size(u * 0.03f, u * 0.26f))
+        drawRect(WallShade, tl + Offset(0f, u * 0.4f), Size(u + 1f, u * 0.22f))
+      }
       // The wall's shade on the flags at its foot, and a coping where the floor ends over the drop.
-      if (SunstoneApproach.wallRow(lx, iy - 1) == 1) {
+      if (ground.wallRow(lx, iy - 1) == 1) {
         drawRect(WallShade, tl, Size(u + 1f, u * 0.42f))
         drawRect(WallShade, tl, Size(u + 1f, u * 0.18f))
       }
-      fun open(x: Int, y: Int) = SunstoneApproach.groundAt(x, y) != SunstoneApproach.Ground.FLOOR
+      fun open(x: Int, y: Int) = ground.at(x, y) != SpireGround.Kind.FLOOR
       if (open(lx, iy + 1)) {
         drawRect(Coping, tl + Offset(0f, u * 0.74f), Size(u + 1f, u * 0.27f))
         drawRect(Edge, tl + Offset(0f, u * 0.72f), Size(u + 1f, u * 0.035f))
       }
-      if (open(lx, iy - 1) && SunstoneApproach.wallRow(lx, iy - 1) == 0) {
+      if (open(lx, iy - 1) && ground.wallRow(lx, iy - 1) == 0) {
         drawRect(Coping, tl, Size(u + 1f, u * 0.22f))
         drawRect(Edge, tl + Offset(0f, u * 0.22f), Size(u + 1f, u * 0.035f))
       }
@@ -99,9 +124,9 @@ internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Fl
         drawRect(Edge, tl + Offset(u * 0.76f, 0f), Size(u * 0.03f, u + 1f))
       }
     }
-    SunstoneApproach.Ground.WALL -> {
-      val row = SunstoneApproach.wallRow(lx, iy)
-      if (row == SunstoneApproach.WALL_ROWS) {
+    SpireGround.Kind.WALL -> {
+      val row = ground.wallRow(lx, iy)
+      if (row == SpireGround.WALL_ROWS) {
         // The battlements: merlons a tile wide with the haze between, on a course of their own.
         val merlon = lx % 2 == 0
         val top = if (merlon) 0.12f else 0.58f
@@ -131,19 +156,60 @@ internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Fl
       }
       if (row == 1) drawRect(WallShade, tl + Offset(0f, u * 0.8f), Size(u + 1f, u * 0.2f + 1f))
     }
-    SunstoneApproach.Ground.CLIFF -> {
-      val row = SunstoneApproach.cliffRow(lx, iy)
-      if (row == SunstoneApproach.CLIFF_ROWS) return // lost in the haze
+    SpireGround.Kind.CLIFF -> {
+      val row = ground.cliffRow(lx, iy)
+      if (row == SpireGround.CLIFF_ROWS) return // lost in the haze
       drawRect(CliffSeam, tl, sz)
       val shift = (h ushr 4) % 3 * 0.12f
       drawRect(CliffStone[(h ushr 7) % 3], tl, Size(u * (0.42f + shift), u * 0.94f))
       drawRect(CliffStone[(h ushr 10) % 3], tl + Offset(u * (0.46f + shift), 0f), Size(u * (0.54f - shift) + 1f, u * (0.55f + shift)))
       drawRect(CliffStone[(h ushr 13) % 3], tl + Offset(u * (0.46f + shift), u * (0.6f + shift)), Size(u * (0.54f - shift) + 1f, u * (0.4f - shift) + 1f))
       if (row == 1) drawRect(Color(0x66402C12), tl, Size(u + 1f, u * 0.3f))
-      drawRect(Haze, tl, sz, alpha = ((row - 0.6f) / (SunstoneApproach.CLIFF_ROWS - 1f)).coerceIn(0f, 1f))
+      drawRect(Haze, tl, sz, alpha = ((row - 0.6f) / (SpireGround.CLIFF_ROWS - 1f)).coerceIn(0f, 1f))
     }
-    SunstoneApproach.Ground.SKY -> Unit // the open air (drawSpireSky)
+    SpireGround.Kind.SKY -> Unit // the open air (drawSpireSky)
   }
+}
+
+/**
+ * Session 61: the Belfry's walkways: riveted brass plates two tiles square, each with a cog let into it. Ground, like the flags: shapes in the metal's own
+ * tones, a rail of darker brass along either edge.
+ */
+private fun DrawScope.drawGearPlate(ground: SpireGround, lx: Int, iy: Int, tl: Offset, u: Float) {
+  val east = lx and 1 == 1
+  val south = iy and 1 == 1
+  drawRect(BrassSeam, tl, Size(u + 1f, u + 1f))
+  val m = u * 0.03f
+  val at = tl + Offset(if (east) 0f else m, if (south) 0f else m)
+  drawRect(if ((lx / 2 + iy / 2) and 1 == 0) BrassA else BrassB, at, Size(u - (if (east) m else -1f), u - (if (south) m else -1f)))
+  if (!south) drawRect(BrassLight, at, Size(u, u * 0.04f), alpha = 0.6f)
+  // The cog, a quarter of it on each tile.
+  val hub = tl + Offset(if (east) 0f else u, if (south) 0f else u)
+  clipRect(tl.x, tl.y, tl.x + u + 1f, tl.y + u + 1f) {
+    drawCircle(BrassDeep, u * 0.7f, hub)
+    for (k in 0 until 12) {
+      val a = k * PI.toFloat() / 6f
+      val d = Offset(cos(a), sin(a))
+      drawLine(BrassDeep, hub + d * (u * 0.6f), hub + d * (u * 0.84f), u * 0.17f)
+      drawLine(BrassLight, hub + d * (u * 0.6f), hub + d * (u * 0.8f), u * 0.1f, alpha = 0.55f)
+    }
+    drawCircle(BrassLight, u * 0.64f, hub, alpha = 0.6f)
+    drawCircle(BrassA, u * 0.52f, hub)
+    drawCircle(BrassDeep, u * 0.52f, hub, style = Stroke(u * 0.035f))
+    for (k in 0 until 3) (k * PI.toFloat() / 3f + 0.26f).let { a -> Offset(cos(a), sin(a)) * (u * 0.5f) }.let { d -> drawLine(BrassDeep, hub - d, hub + d, u * 0.06f, alpha = 0.7f) }
+    drawCircle(BrassDeep, u * 0.18f, hub)
+    drawCircle(BrassLight, u * 0.11f, hub)
+  }
+  drawCircle(BrassDeep, u * 0.055f, tl + Offset(if (east) u * 0.84f else u * 0.16f, if (south) u * 0.84f else u * 0.16f))
+  fun open(x: Int, y: Int) = ground.at(x, y) != SpireGround.Kind.FLOOR
+  fun rail(o: Offset, size: Size, lit: Size) {
+    drawRect(BrassDeep, tl + o, size)
+    drawRect(BrassLight, tl + o, lit, alpha = 0.8f)
+  }
+  if (open(lx - 1, iy)) rail(Offset.Zero, Size(u * 0.16f, u + 1f), Size(u * 0.05f, u + 1f))
+  if (open(lx + 1, iy)) rail(Offset(u * 0.84f, 0f), Size(u * 0.17f, u + 1f), Size(u * 0.05f, u + 1f))
+  if (open(lx, iy - 1)) rail(Offset.Zero, Size(u + 1f, u * 0.16f), Size(u + 1f, u * 0.05f))
+  if (open(lx, iy + 1)) rail(Offset(0f, u * 0.84f), Size(u + 1f, u * 0.17f), Size(u + 1f, u * 0.05f))
 }
 
 private fun floorDiv2(v: Int): Int = if (v >= 0) v / 2 else (v - 1) / 2
@@ -179,34 +245,105 @@ internal fun DrawScope.drawSpireAir(cam: Camera, time: Float) {
 
 // ---- Banners ----
 
-/** The Sun-banners on the north walls, in the wind. */
+/** The Sun-banners, standing at the foot of the north walls, in the wind (Session 61: on their own plinths). */
 internal fun bannerBodies(cam: Camera, time: Float, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
-  for (b in SunstoneApproach.BANNERS) {
-    val at = Vec2(World.SPIRE_X + b.x, b.y)
-    if (cam.visible(at, 3f)) bodies += at.y to { drawBanner(cam.s(at) - Offset(0f, cam.unit * 2.2f), cam.unit, time + b.x * 0.61f) }
+  fun stand(x0: Float, at: List<Vec2>) {
+    for (b in at) {
+      val feet = Vec2(x0 + b.x, b.y + 0.42f)
+      if (cam.visible(feet, 3f)) bodies += feet.y to { drawBanner(cam.s(feet), cam.unit, time + b.x * 0.61f) }
+    }
   }
+  stand(World.SPIRE_X, SunstoneApproach.BANNERS)
+  stand(World.BELFRY_X, ClockworkBelfry.BANNERS)
 }
 
-/** One banner hung from [top]: the cloth is drawn in rows, each swung a little further than the one above, so it ripples like cloth. */
-private fun DrawScope.drawBanner(top: Offset, u: Float, time: Float) {
+/** Where the painted banner's parts lie (sprite px): the cloth's top, the row its pole comes out from behind it, the pole's right edge, and the plinth's top and right edge. */
+private const val CLOTH_TOP = 44
+private const val POLE_OUT = 98
+private const val POLE_RIGHT = 40
+private const val PLINTH_TOP = 130
+private const val PLINTH_RIGHT = 53
+private const val CLOTH_END = 150
+
+/** One banner, its plinth's foot at [c]: only the cloth moves, drawn in rows, each swung a little further than the one above, so it ripples. */
+private fun DrawScope.drawBanner(c: Offset, u: Float, time: Float) {
   val name = SpriteId.SUN_BANNER.frameName(SpritePose.IDLE)
   val img = SpriteBank.images[name] ?: return
   val meta = SpriteManifest.frames[name] ?: return
-  val s = u * 1.35f / meta.width
-  val rows = 20
-  val rowPx = meta.height / rows
-  for (i in 0 until rows) {
-    val y0 = i * rowPx
-    val h = if (i == rows - 1) meta.height - y0 else rowPx
-    // The pole and its finials (the first two rows) hold still.
-    val k = ((i - 1.5f) / rows).coerceAtLeast(0f)
-    val sway = u * k * (0.16f + 0.13f * sin(time * 2.1f - i * 0.33f) + 0.05f * sin(time * 5.3f - i * 0.7f))
+  shadow(c, u * 0.4f)
+  val s = u * 2.8f / meta.height
+  fun part(x0: Int, y0: Int, x1: Int, y1: Int, sway: Float) {
+    val top = floor(c.y + (y0 - meta.anchorY) * s).toInt()
     drawImage(
-      img, IntOffset(0, y0), IntSize(meta.width, h),
-      IntOffset((top.x + sway - meta.anchorX * s).roundToInt(), floor(top.y + y0 * s).toInt()), IntSize((meta.width * s).roundToInt(), (h * s).toInt() + 2),
-      filterQuality = FilterQuality.Medium,
+      img, IntOffset(x0, y0), IntSize(x1 - x0, y1 - y0), IntOffset((c.x + sway + (x0 - meta.anchorX) * s).roundToInt(), top),
+      IntSize(((x1 - x0) * s).roundToInt().coerceAtLeast(1), (floor(c.y + (y1 - meta.anchorY) * s).toInt() - top).coerceAtLeast(1)), filterQuality = FilterQuality.Medium,
     )
   }
+  part(0, 0, meta.width, CLOTH_TOP, 0f)
+  var y = CLOTH_TOP
+  while (y < CLOTH_END) {
+    val to = minOf(y + 6, if (y < POLE_OUT) POLE_OUT else if (y < PLINTH_TOP) PLINTH_TOP else CLOTH_END)
+    val k = (y - CLOTH_TOP) / (CLOTH_END - CLOTH_TOP).toFloat()
+    val sway = u * k * (0.09f * sin(time * 2.1f - k * 5f) + 0.035f * sin(time * 5.3f - k * 11f))
+    val still = if (y < POLE_OUT) 0 else if (y < PLINTH_TOP) POLE_RIGHT else PLINTH_RIGHT
+    if (still > 0) part(0, y, still, to, 0f)
+    part(still, y, meta.width, to, sway)
+    y = to
+  }
+  part(0, CLOTH_END, meta.width, meta.height, 0f)
+}
+
+// ---- Session 61: the Belfry's bells ----
+
+/** The rows of the pendulum's sprite that are its bracket and gear, which a bell hangs from too. */
+private const val BRACKET_ROWS = 52
+private const val BRACKET_HUB = 27
+private val StilledBell = ColorFilter.tint(Color(0xFFA9A6B4), BlendMode.Modulate)
+
+/** The hand-inked bracket and its gear, upright, the gear's hub at [hub], [s] px to the sprite's own. */
+private fun DrawScope.drawBracket(hub: Offset, s: Float) {
+  val name = SpriteId.SUN_PENDULUM.frameName(SpritePose.IDLE)
+  val img = SpriteBank.images[name] ?: return
+  val meta = SpriteManifest.frames[name] ?: return
+  drawImage(
+    img, IntOffset.Zero, IntSize(meta.width, BRACKET_ROWS), IntOffset((hub.x - meta.anchorX * s).roundToInt(), (hub.y - BRACKET_HUB * s).roundToInt()),
+    IntSize((meta.width * s).roundToInt(), (BRACKET_ROWS * s).roundToInt()), filterQuality = FilterQuality.Medium,
+  )
+}
+
+/** A bell on the wall above [foot], [tall] tiles from its loop to its lip: swinging in a violet glow while it [rings], grey and still once it is stilled. */
+internal fun DrawScope.drawWallBell(foot: Offset, u: Float, time: Float, rings: Boolean, tall: Float, hang: Float) {
+  val name = SpriteId.CHIME_BELL.frameName(SpritePose.IDLE)
+  val img = SpriteBank.images[name] ?: return
+  val meta = SpriteManifest.frames[name] ?: return
+  val loop = foot - Offset(0f, u * hang)
+  val s = u * tall / meta.height
+  val swing = if (rings) sin(time * 2.6f) else 0f
+  val body = loop + Offset(0f, u * tall * 0.55f)
+  drawGlowOval(body + Offset(0f, u * 0.15f), u * tall * 0.62f, u * tall * 0.6f, Color(0xFF2A1A0C), 0.4f)
+  withTransform({
+    translate(loop.x, loop.y)
+    rotate(13f * swing, pivot = Offset.Zero)
+  }) {
+    drawImage(
+      img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset((-meta.anchorX * s).roundToInt(), (-meta.anchorY * s).roundToInt()),
+      IntSize((meta.width * s).roundToInt(), (meta.height * s).roundToInt()), colorFilter = if (rings) null else StilledBell, filterQuality = FilterQuality.Medium,
+    )
+  }
+  drawBracket(loop - Offset(0f, u * tall * 0.1f), u * tall * 0.0062f)
+  if (!rings) return
+  drawGlowOval(body, u * tall * 0.8f, u * tall * 0.75f, Color(0xFFA86BFF), 0.07f + 0.08f * abs(swing), BlendMode.Plus)
+  for (k in 0 until 2) {
+    // The note going out from it, once a stroke.
+    val p = (time * 2.6f / PI.toFloat() + k * 0.5f).let { it - floor(it) }
+    drawGlowOval(body, u * tall * (0.6f + 1.1f * p), u * tall * (0.5f + 0.8f * p), Color(0xFFFFD27A), 0.13f * (1f - p), BlendMode.Plus)
+  }
+}
+
+/** The Great Bell over the Belfry's crown. */
+internal fun greatBellBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
+  val at = g.world.belfry(ClockworkBelfry.GREAT_BELL)
+  if (cam.visible(at, 5f)) bodies += at.y to { drawWallBell(cam.s(at), cam.unit, g.time * 0.6f, !g.hero.act3.greatBellSilent, 2.7f, 2.9f) }
 }
 
 // ---- The lifts and the beacons ----
@@ -215,11 +352,21 @@ private val SealedLift = ColorFilter.tint(Color(0xFF7A7488), BlendMode.Modulate)
 /** Juniper is Pip's cousin: the same sprite in a sun-warmed coat. */
 internal val JuniperTint = ColorFilter.tint(Color(0xFFFFDFAE), BlendMode.Modulate)
 
+/** The Sunstone Lift, its deck's middle at [c]: a railed timber platform hung on chains from something out of sight. */
 internal fun DrawScope.drawSunLift(c: Offset, u: Float, time: Float, open: Boolean) {
-  drawGlowOval(c + Offset(0f, u * 0.25f), u * 1.55f, u * 0.95f, Color(0xFF1E1208), 0.55f)
-  drawDecal(SpriteId.SUNSTONE_LIFT, c, u * 2.5f, colorFilter = if (open) null else SealedLift)
+  drawGlowOval(c + Offset(0f, u * 0.75f), u * 1.75f, u * 0.95f, Color(0xFF1E1208), 0.55f)
+  val name = SpriteId.SUNSTONE_LIFT.frameName(SpritePose.IDLE)
+  val img = SpriteBank.images[name]
+  val meta = SpriteManifest.frames[name]
+  if (img != null && meta != null) {
+    val s = u * 2.9f / meta.width
+    drawImage(
+      img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset((c.x - meta.anchorX * s).roundToInt(), (c.y - meta.anchorY * s).roundToInt()),
+      IntSize((meta.width * s).roundToInt(), (meta.height * s).roundToInt()), colorFilter = if (open) null else SealedLift, filterQuality = FilterQuality.Medium,
+    )
+  }
   if (!open) return
-  drawGlowOval(c - Offset(0f, u * 0.1f), u * 1.4f, u * 0.85f, SunGold, 0.34f + 0.1f * sin(time * 2.2f), BlendMode.Plus)
+  drawGlowOval(c, u * 1.3f, u * 0.75f, SunGold, 0.26f + 0.08f * sin(time * 2.2f), BlendMode.Plus)
   for (i in 0 until 9) {
     val p = (time * 0.32f + i * 0.381f).let { it - floor(it) }
     drawGlow(c + Offset(u * 0.95f * sin(i * 2.4f), u * 0.35f * sin(i * 1.7f) - u * 1.9f * p), u * 0.12f, Color(0xFFFFE2A0), 0.75f * sin(p * PI.toFloat()))
@@ -311,7 +458,7 @@ private fun DrawScope.drawWheel(t: TrackTrap, c: Offset, u: Float, time: Float) 
   drawGlowOval(c - Offset(0f, r * 0.92f), r * 1.3f, r * 1.3f, Color(0xFFB48CFF), 0.2f + 0.05f * sin(time * 3f), BlendMode.Plus)
 }
 
-/** The Sunstone Pendulum: its blade skims the track, leaning into the way it goes, its shaft lost in the glare overhead. */
+/** The Sunstone Pendulum: its blade skims the track, leaning into the way it goes; the bracket it hangs from rides upright above it (Session 61). */
 private fun DrawScope.drawPendulum(t: TrackTrap, c: Offset, u: Float, time: Float) {
   val name = SpriteId.SUN_PENDULUM.frameName(SpritePose.IDLE)
   val img = SpriteBank.images[name] ?: return
@@ -319,21 +466,23 @@ private fun DrawScope.drawPendulum(t: TrackTrap, c: Offset, u: Float, time: Floa
   shadow(c, u * 0.75f)
   // Out at either end it hangs furthest over, as a pendulum does (across the view: along it, the blade only nears and draws away).
   val out = t.alongAt(time) / t.length * 2f - 1f
-  val s = u * 1.6f / meta.width
-  val shaft = IntSize(meta.width, (meta.height * 0.3f).toInt())
+  val s = u * 1.85f / meta.width
+  val lean = -9f * out * abs(t.dir.x)
+  val foot = c - Offset(0f, u * 0.06f)
   withTransform({
-    translate(c.x, c.y - u * 0.06f)
-    rotate(-9f * out * abs(t.dir.x), pivot = Offset.Zero)
+    translate(foot.x, foot.y)
+    rotate(lean, pivot = Offset.Zero)
   }) {
-    val w = (meta.width * s).roundToInt()
-    val left = (-meta.anchorX * s).roundToInt()
-    val top = (-meta.anchorY * s).roundToInt()
-    val step = (shaft.height * s).roundToInt()
-    for (k in 1..3) {
-      drawImage(img, IntOffset.Zero, shaft, IntOffset(left, top - step * k), IntSize(w, step + 1), alpha = 0.8f - 0.25f * k, filterQuality = FilterQuality.Medium)
-    }
-    drawImage(img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset(left, top), IntSize(w, (meta.height * s).roundToInt()), filterQuality = FilterQuality.Medium)
+    // The chain and blade, from just inside the gear down.
+    val from = BRACKET_ROWS - 8
+    drawImage(
+      img, IntOffset(0, from), IntSize(meta.width, meta.height - from), IntOffset((-meta.anchorX * s).roundToInt(), ((from - meta.anchorY) * s).roundToInt()),
+      IntSize((meta.width * s).roundToInt(), ((meta.height - from) * s).roundToInt()), filterQuality = FilterQuality.Medium,
+    )
   }
+  val a = lean * PI.toFloat() / 180f
+  val reach = (meta.anchorY - BRACKET_HUB) * s
+  drawBracket(foot + Offset(sin(a) * reach, -cos(a) * reach), s)
   drawGlowOval(c - Offset(0f, u * 0.6f), u * 1.25f, u * 1.05f, SunGold, 0.4f + 0.08f * sin(time * 9f), BlendMode.Plus)
   // Embers left hanging in the air behind the blade.
   val back = t.dir * -t.headingAt(time)

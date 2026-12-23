@@ -50,8 +50,8 @@ data class HeroState(
   /** Session 29: picks this hero's own maps of the wild regions: the same every time they are played, so the automap stays true. */
   val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF
   val heroClass: HeroClass get() = profile.heroClass
-  /** Session 49: the highest item level that drops or is made for this hero: 29 (Session 53, was 25), or 30 once Matriarch Vespera has fallen; Session 60: 34 once Act III is reached. */
-  val itemCeiling: Int get() = if (act3.ascended) LootGenerator.ACT3_ITEM_LEVEL else if (act2.vesperaSlain) LootGenerator.VESPERA_ITEM_LEVEL else LootGenerator.MAX_ITEM_LEVEL
+  /** Session 49: the highest item level that drops or is made for this hero: 29 (Session 53, was 25), or 30 once Matriarch Vespera has fallen; Session 60: 34 once Act III is reached; Session 61: 37 once the Clockwork Belfry is. */
+  val itemCeiling: Int get() = if (act3.climbed) LootGenerator.BELFRY_ITEM_LEVEL else if (act3.ascended) LootGenerator.ACT3_ITEM_LEVEL else if (act2.vesperaSlain) LootGenerator.VESPERA_ITEM_LEVEL else LootGenerator.MAX_ITEM_LEVEL
   /** Session 43: the hidden TESTING43 Cat ([DevPreset]): only this hero sees the Trap Proving Ground. */
   val provingGround: Boolean get() = DevPreset.isTester(profile)
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives, passiveRanks, runes)

@@ -3,7 +3,7 @@
 Top-down Diablo II / Path of Exile-style ARPG in the medieval woodland realm of **Froddom**. Four classes (Ginger Cat Paladin, Mole Warlock,
 Teddy Bear Guardian, Weasel Skirmisher), six save slots, the Oakhaven Watch hub, the campaign **"Act I: The Oakhaven March"** (Quests I–IV:
 Briar Hollow → Abbey Causeway → Sunken Abbey → Coppermill Foundry → King's Highroad, bosses Grimfang / Abbot Hollowbone / Foreman Ironwhisker /
-High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Session 60; Quest X so far) above the caverns. One Kotlin
+High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Sessions 60–61; Quests X and XI) above the caverns. One Kotlin
 Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-JS fallback). Package / applicationId: `com.example.froddom`.
 
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
@@ -73,7 +73,7 @@ shared/src/commonMain/kotlin/com/example/froddom/
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
-           Champions, SunstoneApproach, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
+           Champions, SunstoneApproach, ClockworkBelfry, SpireGround, CorvusFight, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
@@ -152,41 +152,8 @@ are at the end of `CHANGELOG.md`.)*
 
 *(Session 54, Crown-Runes, the Passive Web's Jewel Sockets and Garrick's Runes tab, is at the end of `CHANGELOG.md`.)*
 
-## Session 55: Rift Crests, the Exalt as a jackpot, the chase drops' pillar and chime (`Session55Test`)
-- **Rift Crests** (`domain/RiftCrest.kt`: `RiftCrest(tier, mods)`, `RiftCrests`, `RiftJuice`) are `Item`s in `Slot.RIFT_CREST` with `Item.crest` (12th saved field, `tier:MOD.MOD`);
-  not gear, never filtered. Tiers 1–`GATE_TIER` 4 stay free (`Rifts.freeTier`); **Tiers 5–8 open only with a Crest**, and nothing opens past 8 (older records stand).
-  `GameEngine.insertCrest` sets one in the altar (`Rifts.fromCrest`, its biome is fixed by its id), `openRift` uses it up (`Rifts.crestBlocker`).
-- **Orbs on Crests** (`RiftCrests.crafted`, no Forging Potential): Acorn Normal → 1–2; Bramble of Alteration adds a missing 2nd, else rerolls both (there is no Orb of
-  Augmentation); Regal 2 → a 3-modifier Rare; Chaos rerolls a Rare to 4–6; Exalt adds a brutal one, up to 6; Unmaking removes one. Bench, hero drawer and altar all do it.
-- **Brutal modifiers** (`RiftModifier.brutal`, Crests only; asked through `GameEngine.cursed(m)`): `REFLECT_PHYSICAL` (non-casters; summed and landed once a frame by
-  `settleReflected`, 25 % Max HP cap), `NO_REGEN`, `LESS_RESISTANCE` (armour, reduction and block × 0.65: the game has no resistances), `SPORE_MINES`, `MONSTER_CRIT`,
-  `TEMPORAL_CHAINS`. `RiftModifier.pays` sums to `RiftPlan.juice` × (1 + 12 % per modifier past the first): quantity, pack size (`RIFT_SURPLUS` pool, last in `enemies`), runes, Crests.
-- **Crest drops** (`crestRandom`; none before `Rifts.pastGate`): Vespera's first fall always a Tier 5, then 35 %; Krag 15 %; Guardians 9–12 % on Tiers 1–4, 25 % on a bare Crest up to
-  85 %; Act II's named Rares 2 %.
-- **Exalts**: weight 0 in every random table and **not sold** (`CraftOrb.forSale`). Bosses and Guardians 1 %, named Rares 0.3 %; a heavy Tier 7–8 Crest up to 4 %
-  (`OrbCrafting.guardianExaltChance`). Guardians from Tier 3 up drop a Chaos 75 % of the time.
-- **Chase drops** (`LootDrop.isChase`: Exalt, Crown-Rune, Crest): `drawChasePillar` (`ui/Polish.kt`, additive light over the bodies), `drawChasePlates`, `SoundCue.CHASE_DROP` (the one
-  bell in `SfxSynth.CHIMES`), a `Starlight` toast; an Exalt lies `CHASE_LINGER` 2.4 s before the magnet. A Crest's icon is the Rift Stone sprite in a tier-coloured glow.
-- **Crown-Runes can't be forged any more**: only Guardians, Krag and Vespera drop them. `DetailColumn` (`ui/ItemViews.kt`) is the scrolling pane for every item card: a fade and
-  "More below" while text waits underneath, back to the top for each item.
-- The hook adds `rift`, `crests`, `orbs`, `chase`. Version 0.55.
-
-## Session 56: Unique drop windows, six chase Uniques, Crest sprites, the scrolling materials list (`Session56Test`)
-- **One Unique table** (`domain/UniquePower.kt`): `UniqueItem` (`minItemLevel..maxItemLevel` = `window`, `slots`, `weight`, `boostedBy`, `riftOnly`, fixed `lines`) over `RelicLegend`, `ParodyRelic`
-  and `ChaseUnique`; `UniqueItems.eligible / pick`, `Item.unique`. `LootGenerator.roll` draws every Relic from it by weight (`BOOST` ×5 for a `UniqueSource`: KRAG, VESPERA, RIFT). No Unique for a forced
-  slot at that level → a Rare. **Never raise a `minItemLevel`** (it is also the level requirement of saved items).
-- **Windows**: Act I's Uniques end at iLvl 15–21; Thousand Thorns 17–30, Hollow Oak 18–30 and Stone of Gordon 20–30 carry on. `areaLevel` (the zone's or Rift's ceiling) ≥ `DEEP_LEVEL` 22 lifts a
-  Unique's level to at least 22, so a low roll in the deep never brings an Act I one. **Creature drops go through `GameEngine.spoils(e, …)`**, chests and crates pass `areaLevel`.
-- **Chase Uniques** (own `UNIQUE_BASES`, fixed lines × `ParodyRelic.BOOST`; powers scale with iLvl in `UniqueMight`, text from `UniquePower.describe(iLvl)`): Geode-Breaker Maul (crit → `settleQuakes`, once a
-  second; bosses aren't staggered), Venom-Spire Staff (`applyVenom`, Mana on Kill), Chitin Aegis (`sporePulse`), Void-Root Striders (`VoidSnare`, `snareTimer`), Sun-Lantern (`updateSunLantern`, `auraScale`,
-  `itemQuantity`), Crown-Shatterer's Signet (Rifts only; `shattererDamage`). `dropBossUnique`: Krag 6 %, Vespera 8 % on `uniqueRandom` (`seed * 181 + 71`), on top of their normal loot.
-- **Two-handed** (`ItemBase.twoHanded`, the Maul only): `Equipment.displacedBy` puts the other hand's item in the bag; `equipBlocker` asks for a free slot when both hands are full.
-- **Every Unique is a chase drop** (`LootDrop.isChase`): pillar, plate, chime.
-- **UI**: `MaterialGrid` / `MaterialDetail` (Forge Shards + all orbs, tappable) replace `OrbPouchGrid`; the Equipped panel, orb list, Anvil and Runes tabs scroll in `DetailColumn` with its "More below" fade. Tiles are 42 dp when the drawer is
-  under 300 dp tall. `drawItemIcon` draws `SpriteId.crest(tier)` / `unique(u)` / `rune(r)` everywhere.
-- **Vane's approach** (`Traps.courtGauntlet`, `LairLayout.rooms`): stage 2 is 6 tiles wide, x 4–10: landing, two touching rows of three plates (**no stone between them**: the user tried it and disliked it),
-  landing, then the 2-tile gate square before the middle plates. The lane south is x 1–3.
-- **Slicer**: `Prop.peel` strips a glow painted as a fade into the magenta page. TESTING43 carries one of each chase Unique. The hook adds `uniques`, `snares`. Version 0.56.
+*(Sessions 55 and 56, Rift Crests, the Exalt as a jackpot, the chase drops' pillar, Unique drop windows, the six chase Uniques and the materials list, are at the
+end of `CHANGELOG.md`.)*
 
 ## Session 57: Rift XP ceilings, rarer early Crown-Runes, tempered affix ranges (`Session57Test`)
 - **Rift XP** (`Rifts.xpScale(heroLevel, tier)`, used by `GameEngine.killXp` for creatures and Guardians alike; closing a Rift pays no other XP): `BASE_XP` 0.40 ×
@@ -235,6 +202,20 @@ are at the end of `CHANGELOG.md`.)*
 - **Garrison**: Sun-Crested Falconer (`duel`: dash into two cuts, springs back, `SUN_DIVE`), Clockwork Bell-Warden (`BELL_SHOCKWAVE`, always 1.0 s; `EnemyType.immovable`), Highreach Crossbow Sentinel (`stalk`
   with a piercing `ARBALEST_BOLT`), and Aurek the Gate Captain (`GATE_CAPTAIN`).
 - **Quest X** (`Act3State`, saved `act3=`): Juniper; three beacons (each only once its guards within `BEACON_GUARD` are down) and Aurek → an iLvl 33 Rare.
-- **Resume** (`HeroState.resumeAt`, saved `resume=`, set by `rememberHub`): a save made in Act II wakes in the Lantern-Hold, in Act III at the Hearth Outpost; Act I and older saves in Oakhaven. Dying still
-  returns to Oakhaven.
-- `raw_sprites/act3_track_props.png` (wheel, pendulum, banner, lift) is made by `tools/make_track_props.py`; `slice_sprites.py --only <sheet>` slices one sheet. The hook adds `act3`, `tracks`. Version 0.60.
+- **Resume** (`HeroState.resumeAt`, saved `resume=`, set by `rememberHub`): a save made in Act II wakes in the Lantern-Hold, in Act III at the Hearth Outpost; Act I and older saves in Oakhaven. (Dying
+  does the same since Session 61.)
+- `slice_sprites.py --only <sheet>` slices one sheet. The hook adds `act3`, `tracks`. Version 0.60.
+
+## Session 61: waking in the fallen Act's hub, the hand-inked track props, iLvl 37, Act III's Clockwork Belfry and Corvus (`Session61Test`)
+- **Death** (`GameEngine.wakeHub` = `Waystone.hub(zone.actTab)`): Act II wakes in the Lantern-Hold, Act III at the Hearth Outpost, Act I, Rifts and the Proving Ground in Oakhaven. Every creature not idle resets.
+- **Track props**: `raw_sprites/act3_track_props.png` is the user's hand-inked sheet: pendulum, banner and lift are cut from it, but **not its angled wheel** (it can't turn; the user asked for the square-on one),
+  which keeps `raw_sprites/act3_geode_wheel.png` (`tools/make_geode_wheel.py`). The bracket stays upright over the leaning blade; banners stand on plinths and only the cloth moves. `Prop.erase` / `turn` cut
+  `sprite_prop_chime_bell` out of the Bell-Warden's hammer (the bells hang from the pendulum's bracket).
+- **Loot**: `LootGenerator.BELFRY_ITEM_LEVEL` 37 once `act3.climbed` (34 before); `sunstoneScale` runs on at 4 % a level; the Belfry drops iLvl 34–37. Uniques and Rifts still stop at 30.
+- **`Zone.CLOCKWORK_BELFRY`** (`engine/ClockworkBelfry.kt`, x 0 = `World.BELFRY_X`, last on the map, climbed south to north): the gate behind the Watchtower (`BELFRY_GATE`) opens when Aurek falls and attunes the
+  waystone. `SpireGround` is both spire regions' tile lookup. The garrison is the Approach's types at `GARRISON_BONUS` 3 (so `e.type.zone` is still the Approach: ask `zoneAt(e.home)`), champions 2.5 × as often on
+  `belfryRandom`. The Mid-Spire Landing is a second haven: `World.inSanctuary` / `pushOutOfSanctuary`.
+- **Belfry Master Corvus** (`CorvusFight`, `weave`, `afterTalonDash`; the Falconer's sprite, tinted, × 1.38): 2 talon-dashes (3 at half health), a `BELL_CHIME` ring, then the Great Bell's `CHIME_ECHO`
+  (`Telegraph.Ring`, safe in the middle) while any Chime-Bell rings or he is at half health, then a 1.7 s breather.
+- **Quest XI** (`Act3State`, four more fields in `act3=`): Juniper, after Quest X; three Chime-Bells (guards within `BELL_GUARD` down first) and Corvus → an iLvl 36 Rare, or a Unique. The hook's `act3` adds `gateOpen`,
+  `climbed`, `chime`, `bells`, `wakeHub`, `belfryGarrison`, `corvus`. Version 0.61.

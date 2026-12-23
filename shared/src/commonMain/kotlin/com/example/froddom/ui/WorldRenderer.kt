@@ -39,6 +39,7 @@ import com.example.froddom.engine.Deepdelve
 import com.example.froddom.engine.AttackKind
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.Breakable
+import com.example.froddom.engine.CorvusFight
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EventStage
 import com.example.froddom.engine.Wayside
@@ -311,6 +312,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     // Session 60: the falcon stooping out of the sun, and the bell's hum gathering under its hammer.
     if (e.pendingAttack == AttackKind.SUN_DIVE) drawSunGlint(e.pendingTarget, t.progress, cam)
     if (e.pendingAttack == AttackKind.BELL_SHOCKWAVE) drawBellHum(e.pos, Enemy.BELL_RADIUS, t.progress, cam)
+    if (e.pendingAttack == AttackKind.BELL_CHIME) drawBellHum(e.pos, CorvusFight.CHIME_RADIUS, t.progress, cam) // Session 61
   }
   for (d in g.drops) {
     if (!cam.visible(d.pos) || !g.lootVisible(d)) continue
@@ -374,6 +376,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   trapBodies(g, cam, bodies)
   trackBodies(g, cam, bodies) // Session 60
   if (g.zone.isSpire) bannerBodies(cam, g.time, bodies)
+  if (g.zone == Zone.CLOCKWORK_BELFRY) greatBellBody(g, cam, bodies)
   // Session 32: the braziers along the walls.
   if (inCrypt) for (t in g.world.torches) if (cam.visible(t)) g.world.brazierFeet(t).let { at -> bodies += at.y to { drawBrazier(cam.s(at), u, g.time, t.x) } }
   // Session 27: a broken heap lies flat, so whoever stands on it is drawn over it.
@@ -455,7 +458,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val label = when (n.kind) {
       NpcKind.ELDER -> "Elder Aldous"
       NpcKind.QUARTERMASTER -> if (n.id == 1) "Trader Wick" else "Quartermaster"
-      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else "Healing Campfire"
+      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else if (n.id == 3) "Belfry Hearth" else "Healing Campfire"
       NpcKind.STASH -> "Shared Stash"
       NpcKind.BLACKSMITH -> if (n.id == 1) "Forge-Badger Hollis" else "Blacksmith Garrick"
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
@@ -501,6 +504,10 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.RETURN_LIFT -> "Lift to the Lantern-Hold"
       NpcKind.JUNIPER -> "Juniper the Beacon-Keeper"
       NpcKind.SUNSTONE_BEACON -> if (npcActive(g, n)) "Sunstone Beacon (lit)" else "Sunstone Beacon"
+      // Session 61: the Clockwork Belfry.
+      NpcKind.BELFRY_GATE -> if (npcActive(g, n)) "The Clockwork Belfry · Lv 34–37" else "Belfry Gate (barred)"
+      NpcKind.BELFRY_EXIT -> "To the Watchtower"
+      NpcKind.CHIME_BELL -> if (npcActive(g, n)) "Chime-Bell" else "Chime-Bell (stilled)"
     }
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
@@ -529,10 +536,11 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.LAIR_EXIT -> 2.3f
       NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
       NpcKind.PIP, NpcKind.JUNIPER -> 1.95f
-      NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT -> 1.35f
+      NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT -> 2.1f
+      NpcKind.BELFRY_GATE, NpcKind.CHIME_BELL -> 3.3f
       NpcKind.SUNSTONE_BEACON -> 3.15f
       NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.THRONE_GATE, NpcKind.VAULTS_GATE -> 3.2f
-      NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT -> 2.55f
+      NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT, NpcKind.BELFRY_EXIT -> 2.55f
       NpcKind.SLUICE_VALVE -> 1.9f
       NpcKind.WATCHPOST -> 2.2f
       else -> 1.75f
@@ -985,6 +993,15 @@ private fun DrawScope.drawTelegraph(t: Telegraph, cam: Camera) {
       drawCircle(Color(0xFFFF3020).copy(alpha = 0.45f), t.radius * u * t.progress, c)
       drawCircle(edge, t.radius * u, c, style = Stroke(u * 0.06f))
     }
+    // Session 61: danger all round, with a safe middle.
+    is Telegraph.Ring -> {
+      val c = cam.s(t.center)
+      val wide = (t.outer - t.inner) * u
+      drawCircle(fill, (t.inner + t.outer) / 2f * u, c, style = Stroke(wide))
+      drawCircle(Color(0xFFFF3020).copy(alpha = 0.4f), t.inner * u + wide * t.progress / 2f, c, style = Stroke((wide * t.progress).coerceAtLeast(1f)))
+      drawCircle(edge, t.outer * u, c, style = Stroke(u * 0.06f))
+      drawCircle(Color(0xFFBFF0C8), t.inner * u, c, style = Stroke(u * 0.07f))
+    }
     is Telegraph.Line -> if (t.dust) drawRamLane(t, cam) else {
       val a = cam.s(t.from)
       val b = cam.s(t.to)
@@ -1126,6 +1143,8 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
   NpcKind.WATCHPOST -> g.hero.act2.galleriesOpen
   NpcKind.SUNSTONE_LIFT -> com.example.froddom.domain.Act3State.liftOpen(g.hero)
   NpcKind.SUNSTONE_BEACON -> g.hero.act3.beaconLit(n.id)
+  NpcKind.BELFRY_GATE -> g.hero.act3.belfryOpen
+  NpcKind.CHIME_BELL -> !g.hero.act3.bellStilled(n.id)
   else -> true
 }
 
@@ -1172,7 +1191,7 @@ fun DrawScope.drawNpc(
     NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> Unit
     NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> drawExitStairs(c, u, time, mirror)
     // Session 45: Act II's stairs, tunnels, Pip's stand-in, the Watchpost beacon and the deep gate.
-    NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT -> {
+    NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT, NpcKind.BELFRY_EXIT -> {
       // Session 59: the caverns' stairs stand so near the west edge that their stones overhung it.
       val inset = if (kind == NpcKind.DESCENT_STAIR || kind == NpcKind.HOLD_STAIR) 0f else u * 0.22f
       drawExitStairs(c + Offset(inset, 0f), u, time, mirror)
@@ -1193,6 +1212,8 @@ fun DrawScope.drawNpc(
     NpcKind.PIP, NpcKind.JUNIPER -> drawPipFallback(c, u, time)
     // Session 60: Act III's two lifts and its beacons.
     NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT -> drawSunLift(c, u, time, active)
+    NpcKind.BELFRY_GATE -> drawSluiceGate(c, u, time, active) // Session 61
+    NpcKind.CHIME_BELL -> drawWallBell(c, u, time + variant * 0.9f, rings = active, tall = 1.45f, hang = 2.75f)
     NpcKind.SUNSTONE_BEACON -> drawBeacon(c, u, time, active, LootedTint)
     NpcKind.WATCHPOST -> {
       if (active) drawGlow(c + Offset(0f, -u * 0.8f), u * 2.6f, Color(0xFFFFB347), 0.45f + 0.08f * sin(time * 5f))
@@ -1282,7 +1303,13 @@ fun townBadges(hero: HeroState): Map<NpcKind, QuestBadge> = buildMap {
   when (hero.act3.ascent) {
     com.example.froddom.domain.QuestStage.NOT_STARTED -> put(NpcKind.JUNIPER, QuestBadge.AVAILABLE)
     com.example.froddom.domain.QuestStage.READY_TO_TURN_IN -> put(NpcKind.JUNIPER, QuestBadge.TURN_IN)
-    else -> Unit
+    com.example.froddom.domain.QuestStage.ACTIVE -> Unit
+    // Session 61: and her Quest XI.
+    com.example.froddom.domain.QuestStage.COMPLETE -> when (hero.act3.chime) {
+      com.example.froddom.domain.QuestStage.NOT_STARTED -> put(NpcKind.JUNIPER, QuestBadge.AVAILABLE)
+      com.example.froddom.domain.QuestStage.READY_TO_TURN_IN -> put(NpcKind.JUNIPER, QuestBadge.TURN_IN)
+      else -> Unit
+    }
   }
 }
 
@@ -1371,7 +1398,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   val feet = (if (look.hover > 0f) c - Offset(0f, u * (look.hover + 0.07f * sin(e.animTime * 4f + e.id))) else c) + shudder
   val flashColor = if (e.type.isBoss || e.isChampion) Palette.Gold else if (e.isWanderer) StarTeal else if (clone) Color(0xFFC77DFF) else Color.White
   // Session 27: never vector art. Until the first frame of a creature has loaded it is a smoky shade of its size.
-  if (!drawSprite(sprite, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f)) {
+  if (!drawSprite(sprite, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f, colorFilter = if (e.type == EnemyType.BELFRY_MASTER) CorvusSteel else null)) {
     val h = u * sprite.heightTiles * sizeMul
     drawGlowOval(c + Offset(0f, -h * 0.5f), h * 0.45f, h * 0.6f, Color(0xFF1E1208), 0.85f)
   }
@@ -1414,6 +1441,7 @@ private fun enemySizeMul(e: Enemy): Float = when {
   e.riftGuardian -> 1.25f
   e.type == EnemyType.KRAG -> 2.1f // Session 45: the Geode Colossus
   e.type.isWarden -> 1.35f
+  e.type == EnemyType.BELFRY_MASTER -> 1.38f // Session 61
   e.type.alwaysNamed -> 1.2f // Session 34: Vesper, in the Abbey Warden's mail, stands a size below Graveknell
   e.type == EnemyType.VANE_SHADOW -> 0.9f
   e.type == EnemyType.VANE_MIRROR -> 1.05f
@@ -3252,6 +3280,8 @@ private fun DrawScope.drawPip(time: Float, ground: Offset, u: Float, faceRight: 
   drawGlow(lamp, u * (0.9f + 0.9f * glow), LanternAmber, 0.7f + 0.1f * sin(time * 9f))
   drawCircle(Color(0xFFFFF0C0), u * 0.1f, lamp)
 }
+/** Session 61: Corvus wears the Falconers' sprite in blued steel. */
+private val CorvusSteel = ColorFilter.tint(Color(0xFFA6B8E6), BlendMode.Modulate)
 private val FlareTint = ColorFilter.tint(Color(0xFFFFC24A), BlendMode.Modulate)
 
 /** Session 51: the Lantern Flare's wave: a bloom of warm gold swelling to the edge of the knockback, and embers thrown out with it. */

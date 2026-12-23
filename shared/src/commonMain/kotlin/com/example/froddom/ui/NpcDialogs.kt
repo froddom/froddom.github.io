@@ -280,7 +280,7 @@ private fun TalkFrame(vm: GameViewModel, kind: NpcKind, name: String, act: Strin
   }
 }
 
-/** Session 60: Juniper the Beacon-Keeper, Act III's quest giver (Quest X), at the Hearth Outpost. */
+/** Session 60: Juniper the Beacon-Keeper, Act III's quest giver (Quests X and XI), at the Hearth Outpost. */
 @Composable
 fun JuniperDialog(vm: GameViewModel) {
   @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
@@ -289,7 +289,12 @@ fun JuniperDialog(vm: GameViewModel) {
     when (hero.act3.ascent) {
       QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act3State.ASCENT_TITLE}", vm::acceptAscent, primary = true)
       QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act3State.ASCENT_TITLE}", vm::turnInAscent, primary = true)
-      else -> Unit
+      QuestStage.ACTIVE -> Unit
+      QuestStage.COMPLETE -> when (hero.act3.chime) { // Session 61: Quest XI
+        QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act3State.CHIME_TITLE}", vm::acceptChime, primary = true)
+        QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act3State.CHIME_TITLE}", vm::turnInChime, primary = true)
+        else -> Unit
+      }
     }
     ParchmentButton("Farewell", vm::closeModal)
   }

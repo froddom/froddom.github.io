@@ -267,6 +267,12 @@ class Prop:
   # light (see warm_glow), a puff of steam loses its pink cast and thins where the page showed through.
   halo_box: tuple[int, int, int, int] | None = None
   steam_box: tuple[int, int, int, int] | None = None
+  # Session 61: more of those lamps on one cell.
+  halo_boxes: tuple[tuple[int, int, int, int], ...] = ()
+  # Session 61: part of another figure, cut out as a prop of its own: polygons (cell px) of what isn't it, the turn (degrees anticlockwise) that stands
+  # it upright, and only its largest blob kept.
+  erase: tuple[tuple[tuple[int, int], ...], ...] = ()
+  turn: float = 0.0
   # Session 35: clear paint fainter than this alpha (0-255) and every loose speck, for a body painted inside a ragged haze.
   haze: int = 0
   # Session 43: cut off this top share of the art's bounding box (the Guillotine Cleaver's chains), then clear every opaque run
@@ -437,12 +443,17 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_enemy_bell_warden", feet_x=0.5, feet_y=0.95, limit=128, flip=True),
     Prop("sprite_enemy_highreach_crossbow", feet_x=0.45, feet_y=0.95, limit=128),
     Prop("sprite_prop_sunstone_beacon", feet_x=0.5, feet_y=0.93, limit=128, fire=0.36),
+    # Session 61: the bell off the Bell-Warden's hammer, stood upright: the Clockwork Belfry's (feet = the loop it hangs by).
+    Prop("sprite_prop_chime_bell", feet_x=0.5, feet_y=0.05, limit=176, box=(512, 180, 640, 360), erase=(((121, 0), (128, 0), (128, 180), (114, 180), (114, 119), (121, 116)),), turn=15),
   ]),
-  # Session 60: the track traps' wheel (feet = its hub: it turns) and pendulum blade, the citadel's banner (feet = its rod) and the Sunstone Lift.
-  # Painted by tools/make_track_props.py.
-  "act3_track_props": (2, 2, 160, "violet", [
-    Prop("sprite_trap_geode_wheel", feet_y=0.5, limit=160), Prop("sprite_trap_sun_pendulum", feet_y=0.96, limit=160, despill="rim"),
-    Prop("sprite_prop_sun_banner", feet_y=0.05, limit=160, despill="rim"), Prop("sprite_prop_sunstone_lift", feet_y=0.5, limit=192, despill="rim"),
+  # Session 60: the Rolling Geode-Wheel, square on so it can turn (feet = its hub). Painted by tools/make_geode_wheel.py.
+  "act3_geode_wheel": (1, 1, 160, "violet", [Prop("sprite_trap_geode_wheel", feet_y=0.5, limit=160)]),
+  # Session 61: the hand-inked pendulum (feet = the blade's lowest point), banner (feet = its plinth) and lift (feet = the middle of its deck). The sheet's
+  # first cell is an angled wheel, which isn't used: it can't turn.
+  "act3_track_props": (2, 2, 176, "rim", [
+    Prop("sprite_trap_sun_pendulum", feet_y=0.985, limit=192, box=(512, 0, 1024, 512), halo_box=(170, 250, 365, 425)),
+    Prop("sprite_prop_sun_banner", feet_x=0.34, feet_y=0.96, limit=192, box=(0, 512, 512, 1024)),
+    Prop("sprite_prop_sunstone_lift", feet_y=0.61, limit=208, box=(512, 512, 1024, 1024), halo_boxes=((70, 100, 190, 225), (320, 100, 445, 225))),
   ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
@@ -904,7 +915,7 @@ def slice_props(path: Path) -> list[Frame]:
     if prop.fire is not None:
       top = round(cell.height * prop.fire)
       cell.paste(warm_glow(cell.crop((0, 0, cell.width, top))), (0, 0))
-    for region, clean_up in ((prop.halo_box, warm_glow), (prop.steam_box, clean_steam)):
+    for region, clean_up in ((prop.halo_box, warm_glow), (prop.steam_box, clean_steam), *((b, warm_glow) for b in prop.halo_boxes)):
       if region:
         cell.paste(clean_up(cell.crop(region)), region[:2])
     if prop.halo:
@@ -915,11 +926,18 @@ def slice_props(path: Path) -> list[Frame]:
       cell = peel_halo(cell)
     if prop.crop_top:
       cell = crop_to_blade(cell, prop.crop_top, prop.strip_runs)
+    if prop.erase:
+      rest = cell.getchannel("A")
+      for poly in prop.erase:
+        ImageDraw.Draw(rest).polygon(poly, fill=0)
+      cell.putalpha(rest)
+    if prop.turn:
+      cell = cell.rotate(prop.turn, Image.Resampling.BICUBIC, expand=True)
     alpha = cell.getchannel("A").tobytes()
     kept = [k for k in components(alpha, cell.width, cell.height) if len(k) >= MIN_SATELLITE_PX]
     if not kept:
       raise SystemExit(f"{path.name}: cell {n} is empty")
-    if prop.haze or prop.crop_top:
+    if prop.haze or prop.crop_top or prop.erase:
       kept = kept[:1]  # components come largest first
     mask = bytearray(cell.width * cell.height)
     for comp in kept:

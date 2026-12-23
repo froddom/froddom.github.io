@@ -222,12 +222,14 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
     /** Session 60: the ceiling once the hero has ridden the Sunstone Lift: Act III's gear, iLvl 31–34. */
     const val ACT3_ITEM_LEVEL = 34
+    /** Session 61: and once they have climbed into the Clockwork Belfry: iLvl 34–37. */
+    const val BELFRY_ITEM_LEVEL = 37
     /**
      * Session 60: each item level past [VESPERA_ITEM_LEVEL] adds this share to every affix, on top of its usual growth (about 3% a level by then),
      * so a piece from Act III is plainly better than one from the Hollow Throne.
      */
     const val SUNSTONE_STEP = 0.04f
-    fun sunstoneScale(level: Int): Float = 1f + SUNSTONE_STEP * (level - VESPERA_ITEM_LEVEL).coerceIn(0, ACT3_ITEM_LEVEL - VESPERA_ITEM_LEVEL)
+    fun sunstoneScale(level: Int): Float = 1f + SUNSTONE_STEP * (level - VESPERA_ITEM_LEVEL).coerceIn(0, BELFRY_ITEM_LEVEL - VESPERA_ITEM_LEVEL)
 
     /** "Keen Oak Cudgel of the Hare": first affix as prefix, second as suffix. */
     fun magicName(baseName: String, affixes: List<Affix>): String = buildString {

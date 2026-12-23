@@ -106,9 +106,9 @@ internal object SpriteManifest {
     "sprite_prop_sealed_gate" to SpriteFrameMeta(152, 160, 75.9f, 151.8f, 149),
     "sprite_prop_sluice_valve" to SpriteFrameMeta(160, 146, 80.0f, 132.9f, 130),
     "sprite_prop_sluice_valve_open" to SpriteFrameMeta(119, 160, 53.9f, 139.3f, 137),
-    "sprite_prop_sun_banner" to SpriteFrameMeta(122, 160, 60.9f, 9.8f, 7),
+    "sprite_prop_sun_banner" to SpriteFrameMeta(103, 192, 35.8f, 182.5f, 180),
     "sprite_prop_sunstone_beacon" to SpriteFrameMeta(62, 128, 30.8f, 117.3f, 115),
-    "sprite_prop_sunstone_lift" to SpriteFrameMeta(192, 134, 96.0f, 67.2f, 65),
+    "sprite_prop_sunstone_lift" to SpriteFrameMeta(183, 208, 91.3f, 126.4f, 124),
     "sprite_prop_void_tendril" to SpriteFrameMeta(146, 160, 73.1f, 145.5f, 143),
     "sprite_prop_wall_alcove" to SpriteFrameMeta(153, 160, 76.4f, 151.8f, 149),
     "sprite_prop_wall_brace" to SpriteFrameMeta(153, 160, 76.3f, 151.8f, 149),
@@ -139,7 +139,7 @@ internal object SpriteManifest {
     "sprite_town_portal" to SpriteFrameMeta(116, 160, 58.2f, 156.8f, 154),
     "sprite_trap_cleaver" to SpriteFrameMeta(160, 109, 80.0f, 96.6f, 93),
     "sprite_trap_geode_wheel" to SpriteFrameMeta(152, 160, 76.2f, 80.0f, 77),
-    "sprite_trap_sun_pendulum" to SpriteFrameMeta(116, 160, 57.9f, 151.8f, 149),
+    "sprite_trap_sun_pendulum" to SpriteFrameMeta(177, 192, 88.3f, 187.2f, 184),
     "sprite_tree_autumn" to SpriteFrameMeta(192, 191, 96.0f, 179.8f, 177),
     "sprite_tree_oak" to SpriteFrameMeta(192, 191, 96.0f, 179.5f, 177),
     "sprite_tree_pine" to SpriteFrameMeta(126, 192, 63.2f, 183.4f, 181),
@@ -172,5 +172,6 @@ internal object SpriteManifest {
     "sprite_trap_spikes_warn" to SpriteFrameMeta(160, 160, 80.0f, 80.0f, 77),
     "sprite_trap_spikes_extended" to SpriteFrameMeta(160, 160, 79.8f, 80.0f, 77),
     "sprite_waystone_arch_empty" to SpriteFrameMeta(190, 192, 95.1f, 176.8f, 174),
+    "sprite_prop_chime_bell" to SpriteFrameMeta(118, 166, 59.0f, 10.1f, 6),
   )
 }

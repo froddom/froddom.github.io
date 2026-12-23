@@ -123,6 +123,7 @@ object Bestiary {
     creature(EnemyType.SUN_FALCONER, BestiaryChapter.SPIRE, "Two cuts for every step, and an eye in the sky besides. When the ground at your feet catches the sun, the bird is already falling."),
     creature(EnemyType.BELL_WARDEN, BestiaryChapter.SPIRE, "An Abbey bell on an iron haft, and a badger's temper wound up behind it. You will not push him over. Count one from the lift of the hammer, and be elsewhere."),
     creature(EnemyType.GATE_CAPTAIN, BestiaryChapter.SPIRE, "Aurek has kept the Watchtower gate for thirty winters, and oils his own joints. His orders say no light on the road. He has never asked why."),
+    creature(EnemyType.BELFRY_MASTER, BestiaryChapter.SPIRE, "Corvus kept the hours for Highreach until the Great Bell began keeping him. Two dashes, three when he is hurt, and then the stroke: be outside it. If the Great Bell answers, be back inside before it does."),
     creature(EnemyType.AMBER_CHRYSALIS, BestiaryChapter.DEPTHS, "Resin a thousand years old, and something in it that has not finished growing. Three of them hold the archway to the Hollow Throne."),
     creature(EnemyType.VOID_TENDRIL, BestiaryChapter.DEPTHS, "The root of something that was never planted. Three of them pour their light into Vespera, and while one stands she cannot be touched. It throws back whoever comes close; cut one, and the guards of the others go wild."),
     boss(
@@ -154,6 +155,7 @@ object Bestiary {
     EnemyType.KRAG -> h.act2.kragSlain
     EnemyType.VESPERA -> h.act2.vesperaSlain
     EnemyType.GATE_CAPTAIN -> h.act3.captainSlain
+    EnemyType.BELFRY_MASTER -> h.act3.corvusSlain
     else -> t.wardenKey?.let { it in h.sealKeys } == true
   }
 

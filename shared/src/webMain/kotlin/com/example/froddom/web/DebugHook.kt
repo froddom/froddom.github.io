@@ -83,7 +83,12 @@ private fun snapshot(vm: GameViewModel): String {
       // Session 60: Act III's quest, the hub a save wakes in, whether the hero stands safe, and the track traps near by.
       "\"act3\":" + g.hero.act3.let { a ->
         "{\"liftOpen\":${com.example.froddom.domain.Act3State.liftOpen(g.hero)},\"ascended\":${a.ascended},\"ascent\":${quote(a.ascent.name)},\"beacons\":[${(0 until com.example.froddom.domain.Act3State.BEACONS).joinToString(",") { a.beaconLit(it).toString() }}]," +
-          "\"captainSlain\":${a.captainSlain},\"resumeAt\":${quote(g.hero.resumeAt.name)},\"haven\":${g.inHaven},\"garrison\":${g.garrison().count { it.alive }}}"
+          "\"captainSlain\":${a.captainSlain},\"resumeAt\":${quote(g.hero.resumeAt.name)},\"haven\":${g.inHaven},\"garrison\":${g.garrison().count { it.alive }}," +
+          // Session 61: the Clockwork Belfry, Quest XI and Corvus.
+          "\"gateOpen\":${a.belfryOpen},\"climbed\":${a.climbed},\"chime\":${quote(a.chime.name)},\"bells\":[${(0 until com.example.froddom.domain.Act3State.BELLS).joinToString(",") { a.bellStilled(it).toString() }}],\"wakeHub\":${quote(g.wakeHub.name)}," +
+          "\"belfryGarrison\":${g.belfryGarrison().count { it.alive }},\"corvus\":" + g.corvus.let { c ->
+            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"state\":${quote(c.state.name)},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
+          }
       },
       "\"tracks\":[" + g.world.tracks.filter { it.center.dist(g.pos) < 24f }.joinToString(",") { t ->
         t.posAt(g.time).let { p -> "{\"kind\":${quote(t.kind.name)},\"x\":${p.x},\"y\":${p.y},\"screen\":${scr(p.x, p.y)},\"from\":[${t.from.x},${t.from.y}],\"to\":[${t.to.x},${t.to.y}]}" }

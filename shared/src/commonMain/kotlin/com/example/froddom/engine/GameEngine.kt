@@ -154,6 +154,8 @@ class GameEngine(
   private val uniqueRandom = Random(seed * 181 + 71)
   /** Session 60: which of Act III's garrison are champions. */
   private val spireRandom = Random(seed * 191 + 79)
+  /** Session 61: the Clockwork Belfry's champions. */
+  private val belfryRandom = Random(seed * 193 + 83)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -349,6 +351,8 @@ class GameEngine(
   private val beetleStart = surplusStart + RIFT_SURPLUS
   /** Session 60: Act III's residents, the Sunstone Approach's garrison. */
   private val spireStart = beetleStart + KragFight.POOL
+  /** Session 61: the Clockwork Belfry's garrison, Corvus last. */
+  private val belfryStart = spireStart + SunstoneApproach.CAMPS.size
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -379,7 +383,8 @@ class GameEngine(
     } +
     List(RIFT_SURPLUS) { i -> dormant(Enemy(surplusStart + i, EnemyType.RIFT_SHADE, world.riftBox.let { Vec2(it.left + 4f, 40f) })).apply { rift = true } } +
     List(KragFight.POOL) { i -> dormant(Enemy(beetleStart + i, EnemyType.CRYSTAL_BEETLE, world.gallery(Deepdelve.KRAG_HOME))).apply { minion = true } } +
-    SunstoneApproach.CAMPS.mapIndexed { i, (t, p) -> Enemy(spireStart + i, t, world.spire(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } }
+    SunstoneApproach.CAMPS.mapIndexed { i, (t, p) -> Enemy(spireStart + i, t, world.spire(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
+    (ClockworkBelfry.CAMPS + (EnemyType.BELFRY_MASTER to ClockworkBelfry.CORVUS)).mapIndexed { i, (t, p) -> Enemy(belfryStart + i, t, world.belfry(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -474,6 +479,11 @@ class GameEngine(
     tendrilGuards().forEachIndexed { i, e -> e.guardOf = i / 2 }
     (islandGuards() + tendrilGuards()).forEach { e ->
       e.levelBonus = Deepdelve.THRONE_GUARD_BONUS
+      e.hp = e.maxHp
+    }
+    // Session 61: the Belfry's garrison is the Approach's, three levels on.
+    belfryGarrison().forEach { e ->
+      if (e.type != EnemyType.BELFRY_MASTER) e.levelBonus = ClockworkBelfry.GARRISON_BONUS
       e.hp = e.maxHp
     }
     syncAct2()
@@ -625,7 +635,10 @@ class GameEngine(
     list.filter { it.type.alwaysNamed && !it.pooled }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
     val common = list.filter { !it.pooled && !it.type.alwaysNamed && !it.type.isTotem }
     Champions.roll(common.filter { !it.type.zone.isSpire }, championOdds, championRandom)
-    Champions.roll(common.filter { it.type.zone.isSpire }, championOdds, spireRandom) // Session 60: on a stream of their own
+    val (belfry, approach) = common.filter { it.type.zone.isSpire }.partition { world.zoneAt(it.home) == Zone.CLOCKWORK_BELFRY }
+    Champions.roll(approach, championOdds, spireRandom) // Session 60: on a stream of their own
+    // Session 61: the Belfry's packs are picked troops, twice as often champions.
+    Champions.roll(belfry, ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), belfryRandom)
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -903,6 +916,7 @@ class GameEngine(
     if (hero.resumeAt != hub) setHero(hero.copy(resumeAt = hub))
     // Whoever stands up here has ascended, whichever way they came (the tester's waystones answer without the lift).
     if (zone.isSpire && !hero.act3.ascended) setHero(hero.copy(act3 = hero.act3.ascend()))
+    if (zone == Zone.CLOCKWORK_BELFRY && !hero.act3.climbed) setHero(hero.copy(act3 = hero.act3.climb()))
   }
 
   private fun blockedByEnemies(p: Vec2): Vec2 {
@@ -1573,7 +1587,7 @@ class GameEngine(
     val npc = world.npcs.filter {
       it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&
         !(it.kind == NpcKind.PIP && !pipAtHome()) && !(it.kind == NpcKind.SLUICE_VALVE && hero.act2.valveTurned(it.id)) &&
-        !(it.kind == NpcKind.SUNSTONE_BEACON && hero.act3.beaconLit(it.id)) &&
+        !(it.kind == NpcKind.SUNSTONE_BEACON && hero.act3.beaconLit(it.id)) && !(it.kind == NpcKind.CHIME_BELL && hero.act3.bellStilled(it.id)) &&
         eventOf(it)?.let { e -> e.stage == EventStage.ACTIVE || e.stage == EventStage.LOOTED } != true
     }
       .minByOrNull { it.pos.dist(pos) }
@@ -1651,6 +1665,9 @@ class GameEngine(
           events += GameEvent.Toast("The lift sinks through the cliff and sets you down in Deepdelve Lantern-Hold.")
         }
         NpcKind.SUNSTONE_BEACON -> lightBeacon(i.npc.id)
+        NpcKind.BELFRY_GATE -> enterBelfry()
+        NpcKind.BELFRY_EXIT -> teleport(world.belfryReturn)
+        NpcKind.CHIME_BELL -> stillBell(i.npc.id)
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -2008,6 +2025,84 @@ class GameEngine(
     if (hero.act3.beacons >= Act3State.BEACONS) events += GameEvent.Banner("The beacons are lit!", "Golden fire burns the length of the Sunstone Approach")
     else events += GameEvent.Toast("The beacon catches, and its light runs along the cliff. ${hero.act3.beacons} of ${Act3State.BEACONS} lit.")
     return true
+  }
+
+  // ---- Session 61: the Clockwork Belfry ----
+
+  /** The Belfry's garrison, and its master (Quest XI's quarry). */
+  fun belfryGarrison(): List<Enemy> = enemies.subList(belfryStart, belfryStart + ClockworkBelfry.CAMPS.size + 1)
+  val corvus: Enemy get() = enemies[belfryStart + ClockworkBelfry.CAMPS.size]
+
+  /** Through the gate behind the Gate Captain, once he has fallen. The waystone at the tower's foot answers at once. */
+  fun enterBelfry(): Boolean {
+    if (!hero.act3.belfryOpen) {
+      events += GameEvent.Toast(Act3State.BELFRY_SEALED)
+      return false
+    }
+    teleport(world.belfryArrival)
+    if (Waystone.CLOCKWORK_BELFRY !in hero.waystones) {
+      setHero(hero.attune(Waystone.CLOCKWORK_BELFRY))
+      events += GameEvent.WaystoneAttuned(Waystone.CLOCKWORK_BELFRY)
+    }
+    return true
+  }
+
+  fun acceptChime(): Boolean {
+    val next = hero.act3.acceptChime()
+    if (next == hero.act3) return false
+    setHero(hero.copy(act3 = next))
+    events += GameEvent.Toast("${Act3State.CHIME_NUMERAL}: ${Act3State.CHIME_TITLE}. Still the three Chime-Bells and defeat Belfry Master Corvus.")
+    return true
+  }
+
+  fun turnInChime(): Item? {
+    if (hero.act3.chime != QuestStage.READY_TO_TURN_IN) return null
+    return payQuest(hero.copy(act3 = hero.act3.turnInChime()), Act3State.CHIME_GOLD, Act3State.CHIME_SHARDS, Act3State.CHIME_XP, Act3State.CHIME_ITEM_LEVEL)
+  }
+
+  /** Quest XI: stills Chime-Bell [i] once the garrison posted round it is down. With the third, the Great Bell falls silent for good. */
+  fun stillBell(i: Int): Boolean {
+    if (i !in 0 until Act3State.BELLS || heroDead || hero.act3.bellStilled(i)) return false
+    val at = world.belfry(ClockworkBelfry.BELLS[i])
+    if (belfryGarrison().any { it.alive && it.home.dist(at) < ClockworkBelfry.BELL_GUARD }) {
+      events += GameEvent.Toast("The garrison still guards this bell. Put them down first.")
+      return false
+    }
+    setHero(hero.copy(act3 = hero.act3.stillBell(i)))
+    cue(SoundCue.TRAP_CLANK)
+    effects += Fx(FxKind.HEAL, at, 0f, 1.6f, 0.8f)
+    if (hero.act3.greatBellSilent) events += GameEvent.Banner("The Great Bell falls silent!", "For the first time in a year, only wind over the Belfry")
+    else events += GameEvent.Toast("The Chime-Bell shivers and hangs still. ${hero.act3.bells} of ${Act3State.BELLS} stilled.")
+    return true
+  }
+
+  /**
+   * Corvus's measure ([CorvusFight]), whenever he is free: a run of talon-dashes (the rest follow in [stepEnemy] as each ends), the chime and its echo (in
+   * [resolveAttack]), and between runs a slow circle round the hero, out of reach but open. True unless he has yet to get the hero in sight.
+   */
+  private fun weave(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
+    if (!world.lineOfSight(e.pos, pos)) return false
+    e.chained = false
+    if (e.attackTimer <= 0f) {
+      if (dist > CorvusFight.DASH_LENGTH + 1f) return false
+      e.chain = CorvusFight.dashes(e.hp / e.maxHp)
+      startWindup(e, AttackKind.TALON_DASH)
+      return true
+    }
+    val ahead = toHero.normalized()
+    val side = Vec2(-ahead.y, ahead.x) * e.flankSide
+    val way = (if (dist < CorvusFight.CIRCLE - 0.4f) side - ahead else if (dist > CorvusFight.CIRCLE + 0.8f) side + ahead else side).normalized()
+    if (!world.walkableFor(e, e.pos + way * 0.3f)) e.flankSide = -e.flankSide
+    e.pos += way * (speed * 0.6f * dt)
+    return true
+  }
+
+  /** One of his dashes is over: the next, or (the run done) the chime where he stands. */
+  private fun afterTalonDash(e: Enemy) {
+    e.chain--
+    e.chained = true
+    if (heroDead) { e.chain = 0; return }
+    startWindup(e, if (e.chain > 0) AttackKind.TALON_DASH else AttackKind.BELL_CHIME)
   }
 
   fun turnInThrone(): Item? {
@@ -2396,6 +2491,7 @@ class GameEngine(
   private fun deepChase(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
     when (e.type) {
       EnemyType.SUN_FALCONER -> return duel(e, dt, speed, toHero, dist)
+      EnemyType.BELFRY_MASTER -> return weave(e, dt, speed, toHero, dist)
       EnemyType.BELL_WARDEN, EnemyType.GATE_CAPTAIN -> {
         // Session 60: whenever the hammer is wound and the hero inside its ring, the bell comes first.
         e.slamTimer -= dt
@@ -4175,6 +4271,7 @@ class GameEngine(
     ResetArea.VAULTS -> hero.act2.canalDrained || Waystone.PETRIFIED_VAULTS in hero.waystones
     ResetArea.THRONE -> hero.act2.throneOpen || Waystone.HOLLOW_THRONE in hero.waystones
     ResetArea.APPROACH -> hero.act3.ascended || Waystone.SUNSTONE_APPROACH in hero.waystones
+    ResetArea.BELFRY -> hero.act3.belfryOpen || Waystone.CLOCKWORK_BELFRY in hero.waystones
     else -> area.huntRegion?.let { regionUnlocked(it) } == true
   }
 
@@ -4701,13 +4798,18 @@ class GameEngine(
     }
   }
 
+  /** Session 61: where a hero who falls here wakes: their Act's hub, as a saved game does ([Waystone.hub]). From a Rift or the Proving Ground, Oakhaven. */
+  val wakeHub: Waystone get() = Waystone.hub(zone.actTab)
+
   private fun respawnHero() {
     deadTimer = 0f
+    val hub = wakeHub
     if (riftRun != null) collapseRift("The Rift collapses behind you as Oakhaven's fire calls you back.")
-    pos = world.heroSpawn
+    pos = world.resumeSpot(hub)
+    trapFrom = pos
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
-    enemies.forEach { if (!it.pooled && (!it.alive || it.state == AiState.RETURN || it.state == AiState.CHASE)) it.reset() }
+    enemies.forEach { if (!it.pooled && (!it.alive || it.state != AiState.IDLE)) it.reset() } // Session 61: whatever it was in the middle of
     wanderers().forEach { it.reset() } // Session 35: a living Wanderer goes back to its glade; a slain one stays slain
     escortAmbushers().forEach { if (it.alive) dormant(it) }
     escort = null
@@ -4993,6 +5095,17 @@ class GameEngine(
         dropGold(450 + random.nextInt(250), e.pos + Vec2(-0.4f, 1.3f))
         dropShards(12 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
         events += GameEvent.Banner("The Gate Captain falls!", "The Watchtower stands silent over the Sunstone Approach")
+        cue(SoundCue.BOSS_DOWN)
+      }
+      EnemyType.BELFRY_MASTER -> {
+        // Session 61: Quest XI's quarry: a Named Rare's spoils, below, and more than Aurek's on top.
+        setHero(hero.copy(act3 = hero.act3.corvusFell(), flask = hero.flask.refill(hero.maxFlask)))
+        val mf = magicFind() + 25
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.9f, 1f))
+        dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.9f, 1.2f))
+        dropGold(600 + random.nextInt(300), e.pos + Vec2(-0.4f, 1.6f))
+        dropShards(16 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
+        events += GameEvent.Banner("Belfry Master Corvus falls!", if (hero.act3.greatBellSilent) "The tower is still" else "But the Great Bell rings on: its Chime-Bells drive it yet")
         cue(SoundCue.BOSS_DOWN)
       }
       EnemyType.ROOT_WARDEN -> events += GameEvent.Toast("Gorrath falls, and the last Chrysalis Seal dims. It can be shattered now.")
@@ -5297,8 +5410,8 @@ class GameEngine(
 
   private fun heroTargetable(): Boolean = !heroDead && !inHaven
 
-  /** Session 60: is the hero somewhere no creature will touch them: a hub, or the Hearth Outpost inside Act III's first region? */
-  val inHaven: Boolean get() = zone.safe || world.inOutpost(pos)
+  /** Session 60: is the hero somewhere no creature will touch them: a hub, the Hearth Outpost inside Act III's first region, or (Session 61) the Belfry's Mid-Spire Landing? */
+  val inHaven: Boolean get() = zone.safe || world.inSanctuary(pos)
 
   private fun updateEnemy(e: Enemy, dt: Float) {
     e.sinceAction += dt
@@ -5457,13 +5570,15 @@ class GameEngine(
             e.lungeLeft = 0f
             scimitar(e)
           }
-          else hurtHero(e.damage * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else if (e.pendingAttack == AttackKind.SPEAR_DASH) Enemy.SPEAR_DASH_HIT else 1.8f), e)
+          else hurtHero(e.damage * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else if (e.pendingAttack == AttackKind.SPEAR_DASH) Enemy.SPEAR_DASH_HIT else if (e.pendingAttack == AttackKind.TALON_DASH) CorvusFight.DASH_HIT else 1.8f), e)
         }
         // The charge stops at the first wall rather than grinding along it.
         if (world.isSolidAt(e.pos + e.lungeDir * (e.type.radius + 0.2f))) e.lungeLeft = 0f
         if (e.lungeLeft <= 0f && e.pendingAttack == AttackKind.FALCON_DASH) e.secondCut = Enemy.CUT_GAP
+        val talon = e.lungeLeft <= 0f && e.pendingAttack == AttackKind.TALON_DASH
         if (e.lungeLeft <= 0f) e.pendingAttack = null
         if (e.lungeLeft <= 0f) e.state = AiState.CHASE
+        if (talon) { afterTalonDash(e); return }
         // Session 49: Vespera's lunges come in a quick chain, each aimed anew.
         if (e.lungeLeft <= 0f && e.chain > 0) {
           e.chain--
@@ -5493,7 +5608,7 @@ class GameEngine(
     }
     // Creatures never set foot in Oakhaven Watch.
     e.pos = world.pushOutOfHub(world.resolve(e.pos, e.type.radius), e.type.radius)
-    if (world.inOutpost(e.pos)) e.pos = Vec2(World.SPIRE_X + SunstoneApproach.OUTPOST.right + e.type.radius, e.pos.y) // Session 60: nor in the Hearth Outpost
+    if (world.inSanctuary(e.pos)) e.pos = world.pushOutOfSanctuary(e.pos, e.type.radius) // Session 60: nor in the Hearth Outpost (61: nor on the Belfry's landing)
     e.post?.let { e.pos = holdPost(e, it, e.pos) } // Session 52: an island's guard never leaves it
   }
 
@@ -5641,6 +5756,7 @@ class GameEngine(
       e.pendingTarget = world.travel(e.pos, dir, Enemy.SERPENT_LUNGE_LENGTH, e.type.radius)
     }
     // Session 60: so do the Falconer's dash and the Sentinel's bolt; where they are aimed now is where they go.
+    if (kind == AttackKind.TALON_DASH) e.pendingTarget = world.travel(e.pos, Vec2.fromAngle(e.facing), CorvusFight.DASH_LENGTH, e.type.radius)
     if (kind == AttackKind.FALCON_DASH || kind == AttackKind.ARBALEST_BOLT) {
       val bolt = kind == AttackKind.ARBALEST_BOLT
       e.pendingTarget = world.travel(e.pos, Vec2.fromAngle(e.facing), if (bolt) Enemy.BOLT_LANE else Enemy.FALCON_DASH_LENGTH, if (bolt) 0.1f else e.type.radius)
@@ -5719,6 +5835,24 @@ class GameEngine(
         e.lungeLeft = lane.length
         e.lungeHit = false
         effects += Fx(FxKind.DASH, e.pos, e.lungeDir.angle, 1f, 0.3f)
+      }
+      AttackKind.TALON_DASH -> {
+        e.state = AiState.LUNGING
+        e.pendingAttack = AttackKind.TALON_DASH
+        val lane = e.pendingTarget - e.pos
+        e.lungeDir = lane.normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
+        e.lungeLeft = lane.length
+        e.lungeHit = false
+        effects += Fx(FxKind.DASH, e.pos, e.lungeDir.angle, 1.2f, 0.3f)
+      }
+      AttackKind.BELL_CHIME, AttackKind.CHIME_ECHO -> {
+        val echo = kind == AttackKind.CHIME_ECHO
+        effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, if (echo) CorvusFight.ECHO_OUTER else CorvusFight.CHIME_RADIUS, 0.55f)
+        cue(SoundCue.TRAP_CLANK)
+        val d = e.pos.dist(pos)
+        if ((if (echo) CorvusFight.echoStrikes(d) else d <= CorvusFight.CHIME_RADIUS + HERO_RADIUS) && world.lineOfSight(e.pos, pos)) hurtHero(slam(e, kind), e)
+        e.attackTimer = CorvusFight.BREATHER * e.cooldownMultiplier
+        if (!echo && !heroDead && CorvusFight.echoes(e.hp / e.maxHp, hero.act3.greatBellSilent)) startWindup(e, AttackKind.CHIME_ECHO)
       }
       AttackKind.TWIN_SLASH -> {
         scimitar(e)
@@ -5906,7 +6040,7 @@ class GameEngine(
       p.range -= step.length
       if (p.range <= 0f) p.dead = true
       if (world.blocksProjectile(p.pos)) p.dead = true
-      if (!p.fromHero && world.inOutpost(p.pos)) p.dead = true // Session 60: nothing is shot into the Hearth Outpost
+      if (!p.fromHero && world.inSanctuary(p.pos)) p.dead = true // Session 60: nothing is shot into the Hearth Outpost
       if (p.fromHero) {
         for (b in world.breakables) if (!b.broken && b.pos.dist(p.pos) <= Breakable.RADIUS + p.radius + SHOT_REACH && world.lineOfSight(p.pos, b.pos)) breakOpen(b)
         for (e in enemies) {
@@ -6020,6 +6154,8 @@ class GameEngine(
     const val TOXIN_SLOW = 0.65f
     const val TOXIN_SECONDS = 2f
     /** Nearer than this a Stalker gives ground. */
+    /** Session 61: how many times as often the Belfry's packs are champions. */
+    const val BELFRY_ELITES = 2.5f
     const val STALK_NEAR = 4.5f
     /** How far a Broodguard's shield-slam throws the hero. */
     const val SHIELD_KNOCK = 3.2f
@@ -6423,7 +6559,7 @@ class GameEngine(
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
       Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES,
-      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH -> null
+      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
@@ -6436,6 +6572,7 @@ class GameEngine(
       Zone.PETRIFIED_VAULTS -> ResetArea.VAULTS
       Zone.HOLLOW_THRONE -> ResetArea.THRONE
       Zone.SUNSTONE_APPROACH -> ResetArea.APPROACH
+      Zone.CLOCKWORK_BELFRY -> ResetArea.BELFRY
       else -> huntRegionOf(z)?.let { ResetArea.of(it) }
     }
 
@@ -6452,7 +6589,7 @@ class GameEngine(
      * own ceiling ([HeroState.itemCeiling]) is applied on top by [LootGenerator].
      */
     fun lootLevel(type: EnemyType, random: Random, tier: DropTier = DropTier.NORMAL, bonus: Int = 0): Int = tier.roll(type.zone.levels.last + bonus, random)
-      .let { if (type.zone.isSpire) it.coerceAtLeast(type.zone.levels.first) else it } // Session 60: Act III's gear is iLvl 31–34, never less
+      .let { if (type.zone.isSpire) it.coerceAtLeast(type.zone.levels.first + bonus) else it } // Session 60: Act III's gear is iLvl 31–34, never less (61: 34–37 in the Belfry)
 
     // ---- Session 39: drop rates ----
     /** Common creatures on the main roads (outside the side cellars and the Rifts) drop gear, orbs and Sets this much as often. */

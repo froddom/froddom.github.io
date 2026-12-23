@@ -25,6 +25,7 @@ import com.example.froddom.engine.GameEvent
 import com.example.froddom.engine.Hit
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.ProjectileKind
+import com.example.froddom.engine.SpireGround
 import com.example.froddom.engine.SunstoneApproach
 import com.example.froddom.engine.Telegraph
 import com.example.froddom.engine.TrackKind
@@ -130,7 +131,7 @@ class Session60Test {
   @Test fun wheelsRollInActTwoAndPendulumsSwingInActThreeAllOnOpenFloor() {
     val w = World(3)
     assertEquals(setOf(Zone.CRYSTAL_GALLERIES, Zone.PETRIFIED_VAULTS), w.tracks.filter { it.kind == TrackKind.GEODE_WHEEL }.map { w.zoneAt(it.center) }.toSet())
-    assertEquals(setOf(Zone.SUNSTONE_APPROACH), w.tracks.filter { it.kind == TrackKind.SUN_PENDULUM }.map { w.zoneAt(it.center) }.toSet())
+    assertEquals(setOf(Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY), w.tracks.filter { it.kind == TrackKind.SUN_PENDULUM }.map { w.zoneAt(it.center) }.toSet())
     for (t in w.tracks) {
       for (k in 0..20) {
         val p = t.from + (t.to - t.from) * (k / 20f)
@@ -244,7 +245,7 @@ class Session60Test {
     assertTrue(g.world.inOutpost(g.pos))
     assertTrue(g.travel(Waystone.DEEPDELVE))
     assertEquals(Zone.DEEPDELVE_HOLD, g.zone)
-    assertEquals(listOf(Waystone.SUNSTONE_APPROACH), Waystone.inTab(ActTab.ACT_III))
+    assertEquals(listOf(Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY), Waystone.inTab(ActTab.ACT_III))
   }
 
   // ---- The Sunstone Approach ----
@@ -258,7 +259,7 @@ class Session60Test {
     assertEquals(34, w.enemiesTop())
     // Its walls and cliffs are painted only where nobody can stand.
     for (x in 0 until SunstoneApproach.W.toInt()) for (y in 0 until SunstoneApproach.H.toInt()) {
-      assertEquals("$x, $y", SunstoneApproach.groundAt(x, y) == SunstoneApproach.Ground.FLOOR, w.isCryptFloor(World.SPIRE_X.toInt() + x, y))
+      assertEquals("$x, $y", SunstoneApproach.ground.at(x, y) == SpireGround.Kind.FLOOR, w.isCryptFloor(World.SPIRE_X.toInt() + x, y))
     }
   }
   private fun World.enemiesTop() = SunstoneApproach.CAMPS.maxOf { it.first.level }

@@ -183,6 +183,12 @@ enum class EnemyType(
     "Aurek, the Watchtower Gate Captain", 3600, 92, 2.1f, 0.95f, 11f, 1.9f, 1.8f, 0.55f, 8000, 1f, 34, Zone.SUNSTONE_APPROACH, armour = 440,
     artOf = BELL_WARDEN, miniBoss = true,
   ),
+  // ---- Session 61: the Clockwork Belfry (Lv 34–37): the garrison above, three levels higher, and its master ----
+  /** Quest XI's quarry: an armoured peregrine who weaves runs of talon-dashes with timed bell-chimes ([CorvusFight]), always a Named Rare. */
+  BELFRY_MASTER(
+    "Belfry Master Corvus", 4300, 84, 3.4f, 0.72f, 13f, 1.7f, 1.7f, 0.4f, 9000, 1f, 37, Zone.CLOCKWORK_BELFRY, armour = 320,
+    artOf = SUN_FALCONER, miniBoss = true,
+  ),
   ;
 
   /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
@@ -227,6 +233,8 @@ enum class AttackKind {
   BULL_CHARGE,
   /** Session 60: the Falconer's dash into two cuts, the same two standing, and its falcon's dive; the Bell-Warden's ring; the Sentinel's piercing bolt. */
   FALCON_DASH, TWIN_SLASH, SUN_DIVE, BELL_SHOCKWAVE, ARBALEST_BOLT,
+  /** Session 61: Corvus's dash, his chime, and the Great Bell's answer to it: a ring with a safe middle. */
+  TALON_DASH, BELL_CHIME, CHIME_ECHO,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -235,6 +243,8 @@ enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
 sealed interface Telegraph {
   val progress: Float
   data class Circle(val center: Vec2, val radius: Float, override val progress: Float) : Telegraph
+  /** Session 61: a ring with a safe middle. */
+  data class Ring(val center: Vec2, val inner: Float, val outer: Float, override val progress: Float) : Telegraph
   /**
    * [charge] marks Grimfang's Session 13 line charge (drawn as a chevron lane); [dust] Krag's Session 58 Bull-Charge (amber light and dust),
    * [locked] once it no longer follows the hero.
@@ -372,11 +382,13 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var diveTimer = DIVE_FIRST
   var secondCut = 0f
   var springTimer = 0f
+  /** Session 61: Corvus is past the first dash of his run (it winds up faster). */
+  var chained = false
   /** Session 58: share of its usual health (Krag's called beetles, [KragFight.BROOD_HP]). */
   var hpShare = 1f
   /** Session 39: a side-cellar creature's extra levels ([Cellar.LEVEL_BONUS]); its HP, damage and drops scale with them. */
   var levelBonus = 0
-  val inCellar: Boolean get() = levelBonus > 0 && !type.zone.isDeep // Session 52: the Throne's guards stand a level higher too
+  val inCellar: Boolean get() = levelBonus > 0 && !type.zone.isDeep && !type.zone.isSpire // Session 52: the Throne's guards stand a level higher too (Session 61: and the Belfry's)
 
   // ---- Session 13: Shattered Crown Rift creatures (a fixed pool, re-formed for every Rift) ----
   /** One of the Rift pool: never respawns, never counts for quests, collapses with its Rift. */
@@ -493,6 +505,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.SHARD_BARRAGE -> Telegraph.Arc(pos, facing, BARRAGE_SHOWN, BARRAGE_ARC, p)
       AttackKind.SERPENT_LUNGE -> Telegraph.Line(pos, pendingTarget, 1.6f, p)
       AttackKind.FALCON_DASH -> Telegraph.Line(pos, pendingTarget, 1f, p)
+      AttackKind.TALON_DASH -> Telegraph.Line(pos, pendingTarget, CorvusFight.DASH_WIDTH, p)
+      AttackKind.BELL_CHIME -> Telegraph.Circle(pos, CorvusFight.CHIME_RADIUS, p)
+      AttackKind.CHIME_ECHO -> Telegraph.Ring(pos, CorvusFight.ECHO_INNER, CorvusFight.ECHO_OUTER, p)
       AttackKind.SUN_DIVE -> Telegraph.Circle(pendingTarget, SUN_DIVE_RADIUS, p)
       AttackKind.BELL_SHOCKWAVE -> Telegraph.Circle(pos, BELL_RADIUS, p)
       AttackKind.ARBALEST_BOLT -> Telegraph.Line(pos, pendingTarget, BOLT_LANE_WIDTH, p)
@@ -529,6 +544,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.SERPENT_LUNGE -> return 0.6f
       AttackKind.FALCON_DASH -> return FALCON_DASH_WINDUP
       AttackKind.SUN_DIVE -> return SUN_DIVE_WINDUP
+      AttackKind.TALON_DASH -> return if (chained) CorvusFight.CHAINED_WINDUP else CorvusFight.DASH_WINDUP
+      AttackKind.BELL_CHIME -> return CorvusFight.CHIME_WINDUP
+      AttackKind.CHIME_ECHO -> return CorvusFight.ECHO_WINDUP
       AttackKind.BELL_SHOCKWAVE -> return BELL_WINDUP
       AttackKind.SHIELD_SLAM -> return SHIELD_SLAM_WINDUP // always readable, surging or not
       else -> type.windup
@@ -545,7 +563,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     hexTimer = 0f
     sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f; awake = false; chain = 0
     stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false; staggered = false
-    lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = DIVE_FIRST; secondCut = 0f; springTimer = 0f
+    lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = DIVE_FIRST; secondCut = 0f; springTimer = 0f; chained = false
     clearVenom()
   }
 

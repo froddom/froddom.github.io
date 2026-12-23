@@ -329,7 +329,12 @@ private fun act3Line(a: Act3State): String = when (a.ascent) {
   QuestStage.NOT_STARTED -> "Speak with Juniper at the Hearth Outpost"
   QuestStage.ACTIVE -> "Sunstone Beacons ${a.beacons}/${Act3State.BEACONS} · Gate Captain ${if (a.captainSlain) "✔" else "✘"}"
   QuestStage.READY_TO_TURN_IN -> "Return to Juniper!"
-  QuestStage.COMPLETE -> "The road to Highreach is lit"
+  QuestStage.COMPLETE -> when (a.chime) { // Session 61: Quest XI
+    QuestStage.NOT_STARTED -> "Juniper has a new task"
+    QuestStage.ACTIVE -> "Chime-Bells ${a.bells}/${Act3State.BELLS} · Corvus ${if (a.corvusSlain) "✔" else "✘"}"
+    QuestStage.READY_TO_TURN_IN -> "Return to Juniper!"
+    QuestStage.COMPLETE -> "The Great Bell is silent"
+  }
 }
 
 @Composable

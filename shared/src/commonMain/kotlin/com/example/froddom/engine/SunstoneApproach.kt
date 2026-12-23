@@ -38,6 +38,9 @@ object SunstoneApproach {
   /** A beacon won't light while one of the garrison that lives this near it stands. */
   const val BEACON_GUARD = 6.5f
   val CAPTAIN = Vec2(98f, 26f)
+  /** Session 61: the gate up to the [ClockworkBelfry], in the Watchtower yard's north wall, and where the way back down sets the hero. */
+  val BELFRY_GATE = Vec2(98f, 15.5f)
+  val BELFRY_RETURN = Vec2(98f, 17.6f)
 
   val PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
     Vec2(15.8f, 20f) to CavePropKind.CRATE, Vec2(16.6f, 21.2f) to CavePropKind.BARREL, Vec2(3.6f, 20f) to CavePropKind.BARREL, Vec2(15.6f, 32.2f) to CavePropKind.CRATE,
@@ -51,7 +54,7 @@ object SunstoneApproach {
   )
   /** The banners along the north walls: x, and the wall's foot (drawing only). */
   val BANNERS: List<Vec2> = listOf(
-    Vec2(6f, 18f), Vec2(12.4f, 18f), Vec2(33f, 16f), Vec2(45f, 16f), Vec2(38f, 5f), Vec2(45f, 5f), Vec2(33.4f, 40f), Vec2(46f, 40f), Vec2(66f, 14f), Vec2(76f, 14f), Vec2(93f, 15f), Vec2(98f, 15f), Vec2(103f, 15f),
+    Vec2(6f, 18f), Vec2(12.4f, 18f), Vec2(33f, 16f), Vec2(45f, 16f), Vec2(38f, 5f), Vec2(45f, 5f), Vec2(33.4f, 40f), Vec2(46f, 40f), Vec2(66f, 14f), Vec2(76f, 14f), Vec2(93f, 15f), Vec2(103f, 15f),
   )
 
   val CAMPS: List<Pair<EnemyType, Vec2>> = listOf(
@@ -76,27 +79,6 @@ object SunstoneApproach {
     return listOf(21.6f, 26.4f).mapIndexed { i, x -> across(x, i) } + along(14.5f, 0) + along(38f, 1) + listOf(51f, 55.4f, 59.8f).mapIndexed { i, x -> across(x, i) } + across(84f, 0)
   }
 
-  /** What a tile of the citadel looks like ([wallRow] / [cliffRow] say which course). */
-  enum class Ground { FLOOR, WALL, CLIFF, SKY }
-  const val WALL_ROWS = 3
-  const val CLIFF_ROWS = 4
-  private val ground: IntArray by lazy {
-    val w = W.toInt()
-    val h = H.toInt()
-    fun roomAt(x: Int, y: Int) = ROOMS.indexOfFirst { (l, t, r, b) -> x in l until r && y in t until b }
-    IntArray(w * h) { i ->
-      val x = i % w
-      val y = i / w
-      if (roomAt(x, y) >= 0) return@IntArray 0
-      for (k in 1..WALL_ROWS) roomAt(x, y + k).let { if (it >= 0) return@IntArray if (it in SPANS) 99 else k }
-      for (k in 1..CLIFF_ROWS) if (roomAt(x, y - k) >= 0) return@IntArray 10 + k
-      99
-    }
-  }
-  private fun code(lx: Int, ly: Int): Int = if (lx !in 0 until W.toInt() || ly !in 0 until H.toInt()) 99 else ground[ly * W.toInt() + lx]
-  fun groundAt(lx: Int, ly: Int): Ground = code(lx, ly).let { if (it == 0) Ground.FLOOR else if (it <= WALL_ROWS) Ground.WALL else if (it <= 10 + CLIFF_ROWS) Ground.CLIFF else Ground.SKY }
-  /** 1 at the foot of a north wall, up to [WALL_ROWS] under its battlements; 0 elsewhere. */
-  fun wallRow(lx: Int, ly: Int): Int = code(lx, ly).let { if (it in 1..WALL_ROWS) it else 0 }
-  /** 1 just under a floor's south edge, down to [CLIFF_ROWS] where the haze takes it; 0 elsewhere. */
-  fun cliffRow(lx: Int, ly: Int): Int = code(lx, ly).let { if (it in 11..10 + CLIFF_ROWS) it - 10 else 0 }
+  /** What a tile of the citadel looks like (Session 61: [SpireGround], shared with the [ClockworkBelfry]). */
+  val ground: SpireGround by lazy { SpireGround(W.toInt(), H.toInt(), ROOMS, SPANS) }
 }

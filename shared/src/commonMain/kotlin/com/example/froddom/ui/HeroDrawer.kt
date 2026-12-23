@@ -536,6 +536,24 @@ private fun ActThreeQuests(hero: HeroState) {
         "Reward: ${Act3State.ASCENT_GOLD} gold, ${Act3State.ASCENT_SHARDS} shards, ${Act3State.ASCENT_XP} XP and an iLvl ${Act3State.ASCENT_ITEM_LEVEL} Rare.",
         "One beacon north of the first terrace, one south, one in the upper court; clear each one's garrison first. Cross behind the sun-blades. Gear up here is iLvl ${ActPacing.ACT_VI_APPROACH.first}–${ActPacing.ACT_VI_APPROACH.last}.",
       )
+      Spacer(Modifier.height(8.dp))
+      QuestBlock(
+        "${Act3State.CHIME_NUMERAL} · ${Act3State.CHIME_TITLE}",
+        "Area level ${ActPacing.ACT_VI_BELFRY.first}–${ActPacing.ACT_VI_BELFRY.last} · The Clockwork Belfry",
+        when {
+          a.ascent != QuestStage.COMPLETE -> "Locked: finish ${Act3State.ASCENT_NUMERAL} for Juniper."
+          a.chime == QuestStage.NOT_STARTED -> "Available: speak with Juniper at the Hearth Outpost."
+          a.chime == QuestStage.ACTIVE -> "In progress"
+          a.chime == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Juniper!"
+          else -> "Complete. The Great Bell is silent."
+        },
+        listOf(
+          "Still the Chime-Bells (${a.bells}/${Act3State.BELLS})" to a.greatBellSilent,
+          "Defeat Belfry Master Corvus" to a.corvusSlain,
+        ),
+        "Reward: ${Act3State.CHIME_GOLD} gold, ${Act3State.CHIME_SHARDS} shards, ${Act3State.CHIME_XP} XP and an iLvl ${Act3State.CHIME_ITEM_LEVEL} Rare or a Unique.",
+        "The gate behind the Watchtower opens when Aurek falls. Leave Corvus's stroke, then step back in before the Great Bell answers. Gear up there is iLvl ${ActPacing.ACT_VI_BELFRY.first}–${ActPacing.ACT_VI_BELFRY.last}.",
+      )
     }
   }
 }

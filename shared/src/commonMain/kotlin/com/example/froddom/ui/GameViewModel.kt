@@ -467,7 +467,13 @@ class GameViewModel(
           }
           if (modal != null) _state.update { it.copy(modal = modal) }
         }
-        GameEvent.HeroDied -> toast("You have fallen... Oakhaven's fire calls you back.", 0xFFE0453A)
+        GameEvent.HeroDied -> toast(
+          when (engine?.wakeHub) { // Session 61: each Act's own fire
+            Waystone.DEEPDELVE -> "You have fallen... The Lantern-Hold's fire calls you back."
+            Waystone.SUNSTONE_APPROACH -> "You have fallen... The Hearth Outpost's fire calls you back."
+            else -> "You have fallen... Oakhaven's fire calls you back."
+          }, 0xFFE0453A,
+        )
         is GameEvent.BossSlain -> toast("${e.type.displayName} is slain!", 0xFFFF8C1A)
         is GameEvent.ChampionSlain -> toast("Champion slain: ${e.name}!", 0xFFFFD23A)
         is GameEvent.WaystoneAttuned -> toast("Ancient Waystone attuned: ${e.waystone.displayName}", 0xFF7FE6FF)
@@ -811,6 +817,17 @@ class GameViewModel(
   fun turnInAscent() {
     val reward = engine?.turnInAscent() ?: return
     toast("Quest complete! +${Act3State.ASCENT_GOLD} gold, +${Act3State.ASCENT_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  // ---- Session 61: Quest XI ----
+  fun acceptChime() {
+    if (engine?.acceptChime() == true) toast("Quest accepted: ${Act3State.CHIME_TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInChime() {
+    val reward = engine?.turnInChime() ?: return
+    toast("Quest complete! +${Act3State.CHIME_GOLD} gold, +${Act3State.CHIME_XP} XP", 0xFFFFC53D)
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 

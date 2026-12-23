@@ -67,8 +67,10 @@ class Session27Test {
       "sprite_prop_boarded_shaft", "sprite_prop_wall_brace", "sprite_prop_wall_alcove", "sprite_prop_pickaxe_rubble", // Session 50
       "sprite_prop_sluice_valve_open", // Session 51
       "sprite_prop_amber_chrysalis", "sprite_prop_petrified_arch", // Session 52
-      "sprite_prop_sun_banner") // Session 60
-    for ((n, m) in SpriteManifest.frames) if ("_prop_" in n || "_shrine_" in n) assertTrue(n, maxOf(m.width, m.height) <= if (n == "sprite_prop_sunstone_lift") 192 else if (n in cavern) 160 else 128)
+    )
+    // Session 61: the hand-inked lift and banner stand almost three tiles tall, and the Great Bell too.
+    val tall = mapOf("sprite_prop_sunstone_lift" to 208, "sprite_prop_sun_banner" to 192, "sprite_prop_chime_bell" to 176)
+    for ((n, m) in SpriteManifest.frames) if ("_prop_" in n || "_shrine_" in n) assertTrue(n, maxOf(m.width, m.height) <= tall[n] ?: if (n in cavern) 160 else 128)
   }
 
   // ---------------------------------------------------------------- crates and barrels

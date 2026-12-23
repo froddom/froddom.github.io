@@ -215,6 +215,8 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   SUN_PENDULUM("sprite_trap_sun_pendulum", 1f, single = true),
   SUN_BANNER("sprite_prop_sun_banner", 1f, single = true),
   SUNSTONE_LIFT("sprite_prop_sunstone_lift", 1f, single = true),
+  // Session 61: the Belfry's bells (off the Bell-Warden's hammer), sized in SpireArt.
+  CHIME_BELL("sprite_prop_chime_bell", 1f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -342,6 +344,7 @@ object CreatureArt {
     EnemyType.HIGHREACH_CROSSBOW to CreatureLook(SpriteId.HIGHREACH_CROSSBOW),
     EnemyType.BELL_WARDEN to CreatureLook(SpriteId.BELL_WARDEN),
     EnemyType.GATE_CAPTAIN to CreatureLook(SpriteId.BELL_WARDEN),
+    EnemyType.BELFRY_MASTER to CreatureLook(SpriteId.SUN_FALCONER), // Session 61: the greatest of the Falconers, in blued steel
     EnemyType.AMBER_CHRYSALIS to CreatureLook(SpriteId.AMBER_CHRYSALIS),
   )
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }

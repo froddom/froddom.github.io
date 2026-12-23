@@ -36,6 +36,8 @@ enum class Waystone(val displayName: String, val region: String) {
   PETRIFIED_VAULTS("The Petrified Root-Vaults", "The stone landing past the drained canal"),
   /** Session 60: Act III's first stone, attuned the moment the Sunstone Lift sets a hero down. */
   SUNSTONE_APPROACH("The Sunstone Approach", "The Hearth Outpost, at the head of the Sunstone Lift"),
+  /** Session 61: at the foot of the bell-tower, attuned on passing the belfry gate. */
+  CLOCKWORK_BELFRY("The Clockwork Belfry", "The foot of the bell-tower, behind the Watchtower"),
   ;
 
   companion object {
@@ -45,11 +47,11 @@ enum class Waystone(val displayName: String, val region: String) {
      * Session 17: the order the waystone menu lists the stones, following the campaign (town, then each
      * region as it opens). The enum order stays as it was: ordinals are the waystone NPCs' ids.
      */
-    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, BRIAR_CROSSING, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD, DEEPDELVE, FUNGAL_WILDS, CRYSTAL_GALLERIES, SUNKEN_MYCELIUM, PETRIFIED_VAULTS, HOLLOW_THRONE, SUNSTONE_APPROACH)
+    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, BRIAR_CROSSING, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD, DEEPDELVE, FUNGAL_WILDS, CRYSTAL_GALLERIES, SUNKEN_MYCELIUM, PETRIFIED_VAULTS, HOLLOW_THRONE, SUNSTONE_APPROACH, CLOCKWORK_BELFRY)
 
     /** Session 49: which Act's tab of the menu lists [w]. */
     fun tab(w: Waystone): ActTab = when {
-      w == SUNSTONE_APPROACH -> ActTab.ACT_III
+      w.ordinal >= SUNSTONE_APPROACH.ordinal -> ActTab.ACT_III
       w.ordinal >= DEEPDELVE.ordinal -> ActTab.ACT_II
       else -> ActTab.ACT_I
     }
@@ -79,6 +81,7 @@ enum class Waystone(val displayName: String, val region: String) {
       PETRIFIED_VAULTS -> ActPacing.ACT_V_VAULTS
       HOLLOW_THRONE -> ActPacing.ACT_V_THRONE
       SUNSTONE_APPROACH -> ActPacing.ACT_VI_APPROACH
+      CLOCKWORK_BELFRY -> ActPacing.ACT_VI_BELFRY
     }
 
     /** Session 30: which quest of "Act I: The Oakhaven March" [w]'s region belongs to (null for Oakhaven). */
@@ -96,6 +99,7 @@ enum class Waystone(val displayName: String, val region: String) {
       PETRIFIED_VAULTS -> Act2State.VAULTS_NUMERAL
       HOLLOW_THRONE -> Act2State.THRONE_NUMERAL
       SUNSTONE_APPROACH -> Act3State.ASCENT_NUMERAL
+      CLOCKWORK_BELFRY -> Act3State.CHIME_NUMERAL
     }
 
     fun decode(s: String?): Set<Waystone> =
@@ -137,6 +141,7 @@ enum class ResetArea(val shortName: String, val areaName: String, val huntRegion
   THRONE("Throne", "The Hollow Throne", null, ActTab.ACT_II),
   // Session 60: Act III. The Hearth Outpost stands inside it, but nothing lives there.
   APPROACH("Approach", "The Sunstone Approach", null, ActTab.ACT_III),
+  BELFRY("Belfry", "The Clockwork Belfry", null, ActTab.ACT_III), // Session 61
   ;
 
   companion object {

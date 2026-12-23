@@ -1510,3 +1510,39 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **UI**: `PassiveWeb.kt` `drawAuras` (radial light over the reach, a halo behind each amplified node), `drawSocket`, `SocketDetail`; `drawRune` / `RuneIcon` in `SpriteArt.kt`.
 - Quest VII pays an iLvl 27 Rare, Quest VIII iLvl 29. TESTING43 carries one of each rune and 5 Regals (`promote` hands a tester without any a set).
 - The hook's `web` adds `sockets`, `bagRunes`, `maxHp`, `shards`. Version 0.54.
+
+## Session 55: Rift Crests, the Exalt as a jackpot, the chase drops' pillar and chime (`Session55Test`)
+- **Rift Crests** (`domain/RiftCrest.kt`: `RiftCrest(tier, mods)`, `RiftCrests`, `RiftJuice`) are `Item`s in `Slot.RIFT_CREST` with `Item.crest` (12th saved field, `tier:MOD.MOD`);
+  not gear, never filtered. Tiers 1–`GATE_TIER` 4 stay free (`Rifts.freeTier`); **Tiers 5–8 open only with a Crest**, and nothing opens past 8 (older records stand).
+  `GameEngine.insertCrest` sets one in the altar (`Rifts.fromCrest`, its biome is fixed by its id), `openRift` uses it up (`Rifts.crestBlocker`).
+- **Orbs on Crests** (`RiftCrests.crafted`, no Forging Potential): Acorn Normal → 1–2; Bramble of Alteration adds a missing 2nd, else rerolls both (there is no Orb of
+  Augmentation); Regal 2 → a 3-modifier Rare; Chaos rerolls a Rare to 4–6; Exalt adds a brutal one, up to 6; Unmaking removes one. Bench, hero drawer and altar all do it.
+- **Brutal modifiers** (`RiftModifier.brutal`, Crests only; asked through `GameEngine.cursed(m)`): `REFLECT_PHYSICAL` (non-casters; summed and landed once a frame by
+  `settleReflected`, 25 % Max HP cap), `NO_REGEN`, `LESS_RESISTANCE` (armour, reduction and block × 0.65: the game has no resistances), `SPORE_MINES`, `MONSTER_CRIT`,
+  `TEMPORAL_CHAINS`. `RiftModifier.pays` sums to `RiftPlan.juice` × (1 + 12 % per modifier past the first): quantity, pack size (`RIFT_SURPLUS` pool, last in `enemies`), runes, Crests.
+- **Crest drops** (`crestRandom`; none before `Rifts.pastGate`): Vespera's first fall always a Tier 5, then 35 %; Krag 15 %; Guardians 9–12 % on Tiers 1–4, 25 % on a bare Crest up to
+  85 %; Act II's named Rares 2 %.
+- **Exalts**: weight 0 in every random table and **not sold** (`CraftOrb.forSale`). Bosses and Guardians 1 %, named Rares 0.3 %; a heavy Tier 7–8 Crest up to 4 %
+  (`OrbCrafting.guardianExaltChance`). Guardians from Tier 3 up drop a Chaos 75 % of the time.
+- **Chase drops** (`LootDrop.isChase`: Exalt, Crown-Rune, Crest): `drawChasePillar` (`ui/Polish.kt`, additive light over the bodies), `drawChasePlates`, `SoundCue.CHASE_DROP` (the one
+  bell in `SfxSynth.CHIMES`), a `Starlight` toast; an Exalt lies `CHASE_LINGER` 2.4 s before the magnet. A Crest's icon is the Rift Stone sprite in a tier-coloured glow.
+- **Crown-Runes can't be forged any more**: only Guardians, Krag and Vespera drop them. `DetailColumn` (`ui/ItemViews.kt`) is the scrolling pane for every item card: a fade and
+  "More below" while text waits underneath, back to the top for each item.
+- The hook adds `rift`, `crests`, `orbs`, `chase`. Version 0.55.
+
+## Session 56: Unique drop windows, six chase Uniques, Crest sprites, the scrolling materials list (`Session56Test`)
+- **One Unique table** (`domain/UniquePower.kt`): `UniqueItem` (`minItemLevel..maxItemLevel` = `window`, `slots`, `weight`, `boostedBy`, `riftOnly`, fixed `lines`) over `RelicLegend`, `ParodyRelic`
+  and `ChaseUnique`; `UniqueItems.eligible / pick`, `Item.unique`. `LootGenerator.roll` draws every Relic from it by weight (`BOOST` ×5 for a `UniqueSource`: KRAG, VESPERA, RIFT). No Unique for a forced
+  slot at that level → a Rare. **Never raise a `minItemLevel`** (it is also the level requirement of saved items).
+- **Windows**: Act I's Uniques end at iLvl 15–21; Thousand Thorns 17–30, Hollow Oak 18–30 and Stone of Gordon 20–30 carry on. `areaLevel` (the zone's or Rift's ceiling) ≥ `DEEP_LEVEL` 22 lifts a
+  Unique's level to at least 22, so a low roll in the deep never brings an Act I one. **Creature drops go through `GameEngine.spoils(e, …)`**, chests and crates pass `areaLevel`.
+- **Chase Uniques** (own `UNIQUE_BASES`, fixed lines × `ParodyRelic.BOOST`; powers scale with iLvl in `UniqueMight`, text from `UniquePower.describe(iLvl)`): Geode-Breaker Maul (crit → `settleQuakes`, once a
+  second; bosses aren't staggered), Venom-Spire Staff (`applyVenom`, Mana on Kill), Chitin Aegis (`sporePulse`), Void-Root Striders (`VoidSnare`, `snareTimer`), Sun-Lantern (`updateSunLantern`, `auraScale`,
+  `itemQuantity`), Crown-Shatterer's Signet (Rifts only; `shattererDamage`). `dropBossUnique`: Krag 6 %, Vespera 8 % on `uniqueRandom` (`seed * 181 + 71`), on top of their normal loot.
+- **Two-handed** (`ItemBase.twoHanded`, the Maul only): `Equipment.displacedBy` puts the other hand's item in the bag; `equipBlocker` asks for a free slot when both hands are full.
+- **Every Unique is a chase drop** (`LootDrop.isChase`): pillar, plate, chime.
+- **UI**: `MaterialGrid` / `MaterialDetail` (Forge Shards + all orbs, tappable) replace `OrbPouchGrid`; the Equipped panel, orb list, Anvil and Runes tabs scroll in `DetailColumn` with its "More below" fade. Tiles are 42 dp when the drawer is
+  under 300 dp tall. `drawItemIcon` draws `SpriteId.crest(tier)` / `unique(u)` / `rune(r)` everywhere.
+- **Vane's approach** (`Traps.courtGauntlet`, `LairLayout.rooms`): stage 2 is 6 tiles wide, x 4–10: landing, two touching rows of three plates (**no stone between them**: the user tried it and disliked it),
+  landing, then the 2-tile gate square before the middle plates. The lane south is x 1–3.
+- **Slicer**: `Prop.peel` strips a glow painted as a fade into the magenta page. TESTING43 carries one of each chase Unique. The hook adds `uniques`, `snares`. Version 0.56.
