@@ -49,7 +49,7 @@ object Playstyles {
     ),
     "mole_arcanist" to Playstyle(
       "Hex the pack, pierce it with bolts from range, and Siphon only when several foes are close enough to pay back its 3 % life burn. Don't Blink just to travel: that burns 3 % too.",
-      "Fight at bolt range with Hex always down. Every skill costs life, so Blink only to escape and Siphon only when hurt enough to use the whole heal.",
+      "Fight at bolt range with Hex always down. Every skill costs life, so Blink only to escape and Siphon when hurt, or just before a hit you can't avoid: what a full bar can't hold shields you for 4 s.",
       "The bot Siphons whenever two foes are close, even near full life, so it pays the burn for healing that is wasted.",
     ),
     "mole_conduit" to Playstyle(
@@ -70,7 +70,7 @@ object Playstyles {
     ),
     "weasel_hawk" to Playstyle(
       "Smoke & Cloak makes the next hit a sure crit, so cloak, then strike. Fan of Thorns into the pack, then finish the poisoned ones.",
-      "Stay close for Viper Slash's double hits and keep the lunge for slams: you have little life and the Hawk makes you a little slower. Evasion doesn't work against a boss's blows.",
+      "Stay close for Viper Slash's double hits and keep the lunge for slams: you have little life and the Hawk makes you a little slower. Against a boss only Smoke & Cloak's own 35 % Evasion counts, so cloak just before you trade blows.",
       "The bot often spends the sure crit on whatever hit comes next instead of a Fan or a lunge, and also lunges to close gaps.",
     ),
     "weasel_scavenger" to Playstyle(

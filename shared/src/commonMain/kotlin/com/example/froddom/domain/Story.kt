@@ -243,7 +243,7 @@ object Chronicle {
           "Take them to Garrick's forge: only Sun-Seed fire can weld them back into the Crown."
       hunt == null ->
         "The Sun-Seed Crown shines over Oakhaven, but where Vane broke it the world cracked too. Shattered Crown Rifts open " +
-          "at the Rift Stone by the well, each one a new maze. No more plodding hunts through old haunts, $name: step through, " +
+          "at the Rift Stone by the waystone, each one a new maze. No more plodding hunts through old haunts, $name: step through, " +
           "fill the Rift with the blighted dead until its Guardian comes for you, and break it. You may open up to Rift Tier ${Rifts.maxTier(h)}."
       hunt.complete ->
         "The blight recoils from ${hunt.region.regionName}. Your bounty, $name, and my thanks."

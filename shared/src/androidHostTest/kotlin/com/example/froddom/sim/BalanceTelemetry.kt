@@ -1,5 +1,6 @@
 package com.example.froddom.sim
 
+import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.AffixType
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.PassiveTree
@@ -36,6 +37,34 @@ object Json {
 /** Session 63: a verdict on a skill, and the numbers it rests on. */
 class SkillFlag(val kind: Kind, val why: String) {
   enum class Kind { BROKEN, MANA_NEGATIVE, LIFE_NEGATIVE, POOR_TRADE, LOW_IMPACT, OVERHEALS }
+}
+
+/** Session 64: what fighting packs came to, over many [PackLog]s: the report's non-boss benchmark, and what the guardrail tests hold. */
+class PackPace(val packs: List<PackLog>) {
+  private fun mean(of: (PackLog) -> Float) = if (packs.isEmpty()) 0f else packs.map(of).average().toFloat()
+  private fun share(n: Int, of: Int) = if (of == 0) 0f else n.toFloat() / of
+  val count = packs.size
+  val seconds = mean { it.seconds }
+  val foes = mean { it.foes.size.toFloat() }
+  /** Health lost a pack, as a share of Max HP; what a shield soaked is apart. */
+  val taken = mean { it.takenShare }
+  val soaked = mean { it.soaked / it.maxHp }
+  val casts = mean { it.casts.toFloat() }
+  val attacks = mean { it.attacks.toFloat() }
+  /** The share of packs that killed the hero, and of packs that took a quarter of its life or more. */
+  val deathRisk = share(packs.count { it.died }, count)
+  val hurt = share(packs.count { it.takenShare >= 0.25f }, count)
+  /** Of all creatures slain, those one cast felled from full health; of the packs of three or more, those one cast wiped out. */
+  val oneShot = share(packs.sumOf { it.oneShot.size }, packs.sumOf { it.slain.size })
+  val wiped = packs.filter { it.slain.size >= PackLog.PACK }.let { big -> share(big.count { it.wiped }, big.size) }
+
+  fun json(): Map<String, Any?> = linkedMapOf(
+    "packs" to count, "seconds" to seconds, "foes" to foes, "taken" to taken, "soaked" to soaked, "casts" to casts, "attacks" to attacks, "deathRisk" to deathRisk, "hurt" to hurt, "oneShot" to oneShot, "wiped" to wiped,
+  )
+
+  companion object {
+    fun of(all: List<CampaignResult>, act: ActTab, elite: Boolean? = null) = PackPace(all.flatMap { it.log.engagements }.filter { it.act == act && (elite == null || it.elite == elite) })
+  }
 }
 
 /** Session 63: makes `build/reports/balance_sim.json` out of the campaigns: guides, stat sheets, the skill audit, and why each lost fight was lost. */
@@ -262,6 +291,9 @@ class BalanceTelemetry(private val presets: List<BuildPreset>, private val good:
       "windows" to fightTally.windows.entries.associate { (k, s) -> Playstyles.WINDOWS.getValue(k) to ratio(s, fightTally.windowTime.getValue(k)) },
       "checkpoints" to SimBoss.entries.mapNotNull { sheets.getValue(p)[it] }.map { mapOf("boss" to it.boss.name, "weapon" to it.weapon, "stats" to it.stats) },
       "bosses" to SimBoss.entries.mapNotNull { b -> boss(p, b) },
+      "packs" to ActTab.QUESTS.associate { act ->
+        act.name to mapOf("all" to PackPace.of(mine, act).json(), "normal" to PackPace.of(mine, act, elite = false).json(), "elite" to PackPace.of(mine, act, elite = true).json())
+      },
       "skills" to mapOf("bosses" to skills(fightTally, true), "packs" to skills(packTally(p), false)),
       "otherDamage" to share(fightTally.otherDamage, fightTally.damage), "otherHealing" to fightTally.otherHealing.entries.sortedByDescending { it.value }.associate { it.key to it.value / mine.size },
       "bossSeconds" to fightTally.seconds, "notes" to mine.flatMap { r -> r.notes.map { it.substringBefore(" (Lv") } }.groupingBy { it }.eachCount(),

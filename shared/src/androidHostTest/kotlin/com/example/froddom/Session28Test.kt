@@ -69,11 +69,11 @@ class Session28Test {
   @Test fun theVillageIsBuiltRoundItsFolkWithTheStreetsClear() {
     val w = World()
     fun one(k: ObstacleKind): Obstacle = w.fixedObstacles.single { it.kind == k && w.zoneAt(it.pos) == Zone.OAKHAVEN_WATCH } // Session 49: the Lantern-Hold has its own forge
-    // The well stands on the plaza, beside the fire at its centre.
-    assertTrue(w.well.dist(w.campfire) in 1.8f..3f)
+    // Session 64: the well stands in the western cottage yard, off the plaza.
+    assertTrue(w.well.dist(w.campfire) > w.plazaRadius + 2f && w.well.x < w.stash.x)
     // Garrick's anvil is at his right hand, his furnace near, the smithy behind both.
     assertTrue(w.anvil.x > w.garrick.x && w.anvil.dist(w.garrick) < 1.6f)
-    assertTrue(w.forge.dist(w.garrick) < 4.2f && w.smithy.y < w.anvil.y && w.smithy.y < w.forge.y)
+    assertTrue(w.forge.dist(w.garrick) < 4.4f && w.smithy.y < w.anvil.y && w.smithy.y < w.forge.y)
     assertEquals(4, w.fixedObstacles.count { it.kind == ObstacleKind.COTTAGE })
     for (k in listOf(ObstacleKind.STALL, ObstacleKind.SMITHY, ObstacleKind.FORGE, ObstacleKind.ANVIL, ObstacleKind.WELL)) one(k)
     // Both streets, gate to fire, are open to a hero walking down their middle.

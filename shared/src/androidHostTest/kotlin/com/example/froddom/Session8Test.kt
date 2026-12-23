@@ -168,7 +168,7 @@ class Session8Test {
     assertEquals(1.6f, CombatEngine.levelHpScale(6), 1e-4f)
     assertEquals(1.48f, CombatEngine.levelDamageScale(6), 1e-4f)
     for (t in EnemyType.entries) {
-      assertEquals(t.name, (t.baseHp * CombatEngine.levelHpScale(t.level)).roundToInt(), t.maxHp)
+      assertEquals(t.name, (t.baseHp * t.toughness * CombatEngine.levelHpScale(t.level)).roundToInt(), t.maxHp)
       if (t.level <= 2) assertEquals(t.baseHp, t.maxHp) else assertTrue(t.name, t.maxHp > t.baseHp)
     }
     assertEquals("a Lv 2 Thornrat is unchanged", EnemyType.BRIAR_RAT.baseHp, EnemyType.BRIAR_RAT.maxHp)

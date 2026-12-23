@@ -63,7 +63,7 @@ class Session10Test {
 
   @Test fun paladinBurstAndSustainAreTrimmed() {
     assertEquals(0.75f, GameEngine.CRESCENT_DAMAGE, 1e-4f) // −25% (was 1.0)
-    assertEquals(1.64f, GameEngine.LANCE_DAMAGE, 1e-4f) // −18% (was 2.0)
+    assertEquals(1.64f * 1.6f, GameEngine.LANCE_DAMAGE, 1e-4f) // −18% (was 2.0), then Session 64's +60%
     assertEquals(0.009f, GameEngine.WARD_HEAL, 1e-6f) // −25% (was 0.012)
     assertEquals(0.6f, GameEngine.WARD_RETALIATION, 1e-4f) // −25% (was 0.8)
   }

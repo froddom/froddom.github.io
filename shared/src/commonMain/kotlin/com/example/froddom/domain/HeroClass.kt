@@ -30,14 +30,14 @@ enum class Skill(
 ) {
   // ---- Ginger Cat Paladin (Session 6: agile holy duelist) ----
   SUNBEAM_SLASH("Sunbeam Slash", "⚔", SkillSlot.ATTACK, 0.42f, 0, "Fast 3-hit combo; every 3rd strike looses a piercing golden crescent."),
-  JUDGMENT_LANCE("Judgment Lance", "✷", SkillSlot.SKILL_1, 4f, 18, "A piercing beam of holy light that lances every foe in a line."),
+  JUDGMENT_LANCE("Judgment Lance", "✷", SkillSlot.SKILL_1, 4f, 18, "A piercing beam of holy light that lances every foe in a line. Attack Speed readies it sooner."),
   SANCTUARY_WARD("Sanctuary Ward", "✙", SkillSlot.SKILL_2, 12f, 28, "6 s consecrated ground: pulses holy damage, heals you inside and smites whoever strikes you."),
   PAW_STEP_DASH("Paw-Step Dash", "»", SkillSlot.DASH, 2.5f, 0, "Nimble dash through foes; untouchable while moving."),
 
   // ---- Mole Warlock (Session 6: tighter mana, pricier hex and siphon) ----
   VOID_BOLT("Void Bolt", "✦", SkillSlot.ATTACK, 0.6f, 0, "Piercing bolt of void that passes through every foe in line."),
   BRAMBLE_HEX("Bramble Hex", "❋", SkillSlot.SKILL_1, 4f, 22, "Thorny rune: slows foes 50% and deals damage over 4 s."),
-  SOUL_SIPHON("Soul Siphon", "◎", SkillSlot.SKILL_2, 8f, 36, "Draining nova; heals for 35% of the damage dealt."),
+  SOUL_SIPHON("Soul Siphon", "◎", SkillSlot.SKILL_2, 8f, 36, "Draining nova; heals for 35% of the damage dealt. Healing past full life becomes a 4 s Blood-Ward (up to 25% of Max HP)."),
   BURROW_BLINK("Burrow Blink", "↯", SkillSlot.DASH, 3.5f, 0, "Tunnel underground and pop up further ahead."),
 
   // ---- Teddy Bear Guardian (Session 6: Stuffing-Rage juggernaut) ----
@@ -49,7 +49,7 @@ enum class Skill(
   // ---- Weasel Skirmisher (Session 21: evasive crit duelist with stacking Venom) ----
   VIPER_SLASH("Viper Slash", "⚚", SkillSlot.ATTACK, 0.4f, 0, "Rapid twin-dirk strikes: crits bite harder, and each strike may leave stacking Venom."),
   FAN_OF_THORNS("Fan of Thorns", "⁂", SkillSlot.SKILL_1, 6f, 14, "A cone of 5 poisoned briar-knives: each applies Venom and slows 30%."),
-  SMOKE_AND_CLOAK("Smoke & Cloak", "☁", SkillSlot.SKILL_2, 11f, 20, "Smoke cloud slows nearby foes; +35% Evasion for 3 s and your next hit is a sure Critical Strike."),
+  SMOKE_AND_CLOAK("Smoke & Cloak", "☁", SkillSlot.SKILL_2, 11f, 20, "Smoke cloud slows nearby foes; +35% Evasion for 3 s, even against bosses, and your next hit is a sure Critical Strike."),
   SHADOW_STEP_LUNGE("Shadow-Step Lunge", "➶", SkillSlot.DASH, 4.5f, 0, "Untouchable dash that slashes every foe in its line, then +25% Evasion for 2 s."),
 }
 

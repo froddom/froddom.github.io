@@ -69,7 +69,7 @@ class Session30Test {
       g.returnHome()
       val back = g.npc(NpcKind.RETURN_PORTAL)
       assertNotNull("$z: the Return Portal glows in the square", back)
-      assertTrue(back!!.pos.dist(g.world.campfire) < g.world.plazaRadius && back.pos.dist(g.world.waystonePos(Waystone.OAKHAVEN)) < 3.5f)
+      assertTrue(g.world.inHubInterior(back!!.pos) && back.pos.dist(g.world.waystonePos(Waystone.OAKHAVEN)) < 4.5f)
       repeat(120) { g.frame() }
       g.placeHero(back.pos + Vec2(-0.9f, 0f))
       assertEquals(back, (g.interaction() as Interaction.WithNpc).npc)

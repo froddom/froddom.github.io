@@ -315,7 +315,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
    * Session 18: a compact village square ringed around the Healing Campfire, so every NPC, quest badge and
    * landmark is on screen at spawn and a few steps from the fire. Session 19 gave it breathing room (18 × 14
    * tiles, was 16 × 12). The east gate opens onto the Hollow trail (y 18.3–21.1); the North Gate sits on
-   * the plaza's north spoke.
+   * the plaza's north spoke. Session 64: the stations stand at least 3.8 tiles apart, so no two prompts share a spot
+   * ([promptReach]), and none of them low enough to hide under the skill bar at spawn. The Return Portal keeps the same distance.
    */
   val hub = Wall(3f, 12.5f, 21f, 26.5f)
   /** Session 31: the timber palisade, its corner watchtowers and the two gatehouses. */
@@ -324,26 +325,26 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val campfire = Vec2(13f, 20f)
   /** The round cobbled plaza's radius around the campfire (Session 18: 3.9; Session 19: 4.6). */
   val plazaRadius = 4.6f
-  /** Just north-east of the fire, so the camera frames the whole square (badges up top, the south edge below). */
-  val heroSpawn = Vec2(14.2f, 18.4f)
+  /** Between the fire and the waystone, in reach of neither, with every station on screen and clear of the HUD. */
+  val heroSpawn = Vec2(14.45f, 18.7f)
   val forge = Vec2(19.7f, 24.7f)
   /** Session 28: the open-sided smithy behind Garrick's furnace and anvil. */
   val smithy = Vec2(18.7f, 23.0f)
   /** Session 28: on Garrick's right hand, where his hammer falls. */
-  val anvil = Vec2(17.3f, 23.5f)
-  /** Session 28: the village well stands on the plaza itself, west of the fire that holds its centre. */
-  val well = Vec2(10.7f, 19.8f)
+  val anvil = Vec2(17.0f, 23.2f)
+  /** Session 64: the village well stands in the western cottage yard, between two cottages (Session 28 had it on the plaza, by the fire). */
+  val well = Vec2(4.6f, 17.6f)
   /** Session 18: south-east of the fire. Session 28: a step south, so the smithy behind him stays off the east street. */
-  val garrick = Vec2(16.3f, 22.9f)
+  val garrick = Vec2(15.9f, 22.6f)
   /** Session 18: Bramwell's stall south-west of the fire, Bramwell in front (south) of its counter. */
-  val stall = Vec2(10.3f, 22.4f)
-  val quartermaster = Vec2(10.3f, 23.75f)
-  val elder = Vec2(10.4f, 17.1f)
+  val stall = Vec2(10.1f, 21.25f)
+  val quartermaster = Vec2(10.1f, 22.6f)
+  val elder = Vec2(10.1f, 17.4f)
   /**
    * Session 19: the Shared Stash moved from Garrick's feet to the plaza's west edge, between the Elder and
-   * Bramwell's stall (3+ tiles from each, 8+ from Garrick), so standing at the forge never offers "Open".
+   * Bramwell's stall, so standing at the forge never offers "Open". Session 64: a step further out, before the cottage yard.
    */
-  val stash = Vec2(8.4f, 19.5f)
+  val stash = Vec2(7.2f, 20.0f)
 
   // ---- Briar Hollow ----
   val bossArena: Vec2 = briarMap.site(SiteRole.LAIR).center
@@ -392,8 +393,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val vesperHome = Vec2(CAUSEWAY_X + 50.5f, 4.5f)
 
   // ---- Session 13: Oakhaven's Rift Stone, and the Rift box (rebuilt for every Rift) ----
-  /** Session 18: on the plaza's south edge, below the fire (its plate hangs below its plinth). */
-  val riftStone = Vec2(13.9f, 23.6f)
+  /** Session 64: in the square's open north-east corner, by itself (it stood at the plaza's south edge, under the skill bar). */
+  val riftStone = Vec2(19.8f, 17.4f)
   val riftBox = Area(RIFT_X, 0f, RIFT_X + RIFT_W, CLASSIC_H)
   /** Session 43: the Trap Proving Ground's box (proving-local x 0 = [PROVING_X]). */
   val provingBox = Area(PROVING_X, 0f, PROVING_X + ProvingGround.W, ProvingGround.H)
@@ -585,8 +586,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun leadsWest(n: Npc): Boolean = areaAt(n.pos).let { n.pos.x < (it.left + it.right) / 2f }
 
   // ---- Session 30: the hero's own Town Portal: its end out in the wilds, and the Return Portal it leaves in the square ----
-  /** In the open north-east of the plaza, a few steps from the waystone where a hero coming home is set down. */
-  val returnPortalSpot = Vec2(16.7f, 18.2f)
+  /** Session 64: on the road just inside the North Gate, a few steps from the waystone and out of every station's reach. */
+  val returnPortalSpot = Vec2(12.9f, 14.55f)
   /** Where a portal sets the hero down at home: at its other end, out of the campfire's reach (a rest would close it). */
   val returnPortalArrival = returnPortalSpot + Vec2(0f, 1.2f)
   /** Where the portal the hero opened in the field stands (null: none; a slain boss's Golden Portal is the lair's own). */
@@ -656,7 +657,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private fun wayStop(m: RegionMap) = m.wayside.stone
   private val waystonePositions = mapOf(
     // Session 18: just north of the fire, on the plaza's north rim beside the North Gate spoke.
-    Waystone.OAKHAVEN to Vec2(13.9f, 17.1f),
+    Waystone.OAKHAVEN to Vec2(15.9f, 17.4f),
     // Session 29: midway along each region's main road, before the Wing Warden (Briar Hollow has one too now).
     Waystone.SUNKEN_ABBEY to wayStop(abbeyMap),
     Waystone.COPPERMILL_FOUNDRY to wayStop(foundryMap),
@@ -827,7 +828,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   )
 
   val lanterns: List<Vec2> = listOf(
-    Vec2(11.0f, 13.4f), Vec2(14.2f, 13.4f), Vec2(20.0f, 18.6f), Vec2(17.8f, 25.6f),
+    Vec2(11.0f, 13.4f), Vec2(14.2f, 13.4f), Vec2(17.9f, 15.2f), Vec2(17.8f, 25.6f),
     Vec2(9.0f, 25.6f),
   )
 
@@ -1355,6 +1356,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     else -> overworld
   }
 
+  /** Session 64: how near the hero must stand for [n] to offer its prompt. */
+  fun promptReach(n: Npc): Float = if (inHubInterior(n.pos)) GameEngine.TOWN_TALK_RADIUS else GameEngine.TALK_RADIUS
+
   fun inHubInterior(p: Vec2) = p.x in hub.left..hub.right && p.y in hub.top..hub.bottom
 
   /** Inside the palisade, counting the gateways (the safe zone). */
@@ -1853,10 +1857,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     val out = mutableListOf<Obstacle>()
     // ---- Oakhaven Watch: thatched cottages, market stall, smithy, well, lanterns ----
     // Session 18: pulled in around the compact plaza (Session 19: eased out with the roomier palisade).
-    out += Obstacle(Vec2(6.8f, 15.6f), 1.25f, ObstacleKind.COTTAGE, 0)  // the Elder's cottage
-    out += Obstacle(Vec2(5.0f, 20.2f), 1.25f, ObstacleKind.COTTAGE, 1)
-    out += Obstacle(Vec2(18.6f, 15.4f), 1.25f, ObstacleKind.COTTAGE, 2)
-    out += Obstacle(Vec2(6.2f, 24.4f), 1.25f, ObstacleKind.COTTAGE, 3)
+    out += Obstacle(Vec2(8.1f, 14.8f), 1.25f, ObstacleKind.COTTAGE, 0)  // the Elder's cottage
+    out += Obstacle(Vec2(4.9f, 20.6f), 1.25f, ObstacleKind.COTTAGE, 1)
+    out += Obstacle(Vec2(4.9f, 15.4f), 1.25f, ObstacleKind.COTTAGE, 2) // Session 64: it made room for the Rift Stone
+    out += Obstacle(Vec2(5.9f, 24.4f), 1.25f, ObstacleKind.COTTAGE, 3)
     out += Obstacle(stall, 0.95f, ObstacleKind.STALL)
     out += Obstacle(smithy, 1.0f, ObstacleKind.SMITHY)
     out += Obstacle(forge, 0.6f, ObstacleKind.FORGE)

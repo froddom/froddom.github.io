@@ -163,16 +163,7 @@ end of `CHANGELOG.md`.)*
 
 *(Session 57, Rift XP ceilings, rarer early Crown-Runes and tempered affix ranges, is at the end of `CHANGELOG.md`.)*
 
-## Session 58: Krag's beetle waves and Geode Bull-Charge (`Session58Test`)
-- **Waves** (`KragFight` in `engine/KragTactics.kt`, `GameEngine.updateKrag`): at 75 / 50 / 25 % of his health Krag calls 2 / 3 / 4 Crystal-Shell Beetles, each threshold once a fight
-  (`Enemy.thresholdsCrossed`), when he is next free (CHASE, not stunned), at least `WAVE_GAP` 1.2 s apart, so one blow through all three brings 2, 5, then 9. The pool (`kragBrood()`, 9 `minion`s, the last in
-  `enemies`) stands at Krag's level with `BROOD_HP` 0.45 of a wild beetle's health (`Enemy.hpShare`), no loot. `broodSpots`: the foot of the hall's walls, 4.5–12 tiles from the hero, in sight and
-  walkable; a ring about Krag when the fight is in a side gallery. Dismissed by his fall, the hero's death (which now always resets him), a rest, a region reset, or his healing whole at home (thresholds stand again).
-- **Geode Bull-Charge** (`AttackKind.BULL_CHARGE`, at or below 50 % only; first after 1.6 s, then every 7 s, `BREATHER` 1.6 s apart from the slam): 0.85 s telegraph that follows the hero until `LOCK` 0.3 s before
-  the run, 14 tiles at 14 tiles/s, 0.60 × `referenceHeroHp`, a 3.2-tile throw 0.7 rad off the lane (no Wall Slam). `KragFight.step` is both the lane's preview and the run (never aimed where there is less than `MIN_RUN` 2.5 tiles of room): a wall, prop or
-  standing geode ends it in a 0.8 s stagger (`Enemy.staggered`). Beetles never shove him mid-charge (`separateEnemies`).
-- **Drawing**: `Telegraph.Line(dust, locked)` → `drawRamLane` (amber bed, dust, motes; bright edges once locked), `FxKind.RAM_DUST` (shakes the screen from 1.5 tiles up), the shudder and sifting dust in `drawEnemy`.
-- The hook's `act2.krag` adds `hp`, `maxHp`, `attack`, `waves`, `staggered`, `screen`, `brood`. Version 0.58.
+*(Session 58, Krag's beetle waves and Geode Bull-Charge, is at the end of `CHANGELOG.md`.)*
 
 ## Session 59: tall lit masonry walls in every Act II cavern (`Session59Test`)
 - **`CavernRock`** (`engine/CavernWalls.kt`, drawing only; `World.cavernRockRow` = the row above the floor, 0 = not wall; it replaces `holdRockRow` and `isMyceliumRock`): every tile with a
@@ -238,3 +229,14 @@ end of `CHANGELOG.md`.)*
 - **Keep in step**: `BotPilot.rotation` says `press` in words; a new preset needs a `Playstyles.ALL` entry (how a person should play it, and where the bot doesn't) and, with a `taste`, a `tasteNote`.
 - **What v0.62's numbers showed** (15 runs): the Abbot is the wall (every build arrives about 3 levels under him, since the bot skips side quests); the Moles die to one-blow bursts in Act I; Krag, Vespera and Corvus
   threaten nobody. Smoke & Cloak's Evasion never applies to bosses. The bot uses no Keystone's window on purpose (Shadow-Step's lunge, Overcharge's half mana). Version 0.63.
+
+## Session 64: flagged skills, the glass-cannon Mole, tougher Act II / III bosses, the pack benchmark, Oakhaven's roomier square (`Session64Test`)
+- **Skills**: `SIPHON_DAMAGE` 2.08 (+60 %), `HEX_DAMAGE` 0.5 (+25 %), `FAN_DAMAGE` 1.0875 (+45 %; the Venom is a share of the hit, so never scale it too), `LANCE_DAMAGE` 2.624 (+60 %). Attack Speed shortens
+  Judgment Lance's cooldown (`useSkill`). `siphonHeal`: healing past a full bar becomes a Blood-Ward (`shield`, 4 s, at most 25 % of Max HP; crimson ring). `evasionAgainst(source)`: against an `isBoss` only the
+  Cloak's 35 counts. The Mole's life is unchanged.
+- **Bosses**: `EnemyType.toughness` / `might` multiply health and all damage (Krag 1.6 / 1.15, Vespera 2 / 1.2, Corvus 2 / 1.25, everything else 1). `Enemy.might` also goes on what is sized by `referenceHeroHp`
+  (`slam`, rocks, fissures, wall slams): **a new attack of theirs needs it**. In a Rift it is 1. Grimfang and the Abbot stay as they are, by the user's wish.
+- **Pack benchmark**: `CampaignBot.hunt` times each pack (`PackLog`), `PackPace` averages them by Act, plain and elite; in the table, the JSON (`packs`) and the report's section 3. `normalPacksAreStillFights` is the guardrail
+  (3.5 s and 4 presses a pack, 6 % of Max HP lost, at most 10 % one-cast kills). An instant skill belongs in `PackLog.INSTANT`.
+- **Oakhaven**: every station and the Return Portal stand ≥ 3.8 tiles apart and answer within `TOWN_TALK_RADIUS` 1.9 (`World.promptReach`; 2.4 elsewhere), so no spot offers two and spawn offers none. The well is in the
+  western cottage yard, the Rift Stone in the north-east corner. Nothing may stand more than 4.1 tiles south of `heroSpawn` (the skill bar). Version 0.64.

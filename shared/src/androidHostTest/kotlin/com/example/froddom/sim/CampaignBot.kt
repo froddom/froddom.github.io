@@ -323,6 +323,7 @@ class CampaignBot(
     place(spotNear(target))
     pilot.forget()
     var time = 0f
+    if (target.damage > 0f) log.beginPack(g.world.zoneAt(target.home).actTab)
     while (!g.heroDead && time < PACK_LIMIT) {
       if (weaken) target.hp = minOf(target.hp, 1f)
       val foe = if (target.alive) {
@@ -337,6 +338,7 @@ class CampaignBot(
       if (target.alive && time > 20f && target.pos.dist(g.pos) > 12f) place(spotNear(target))
     }
     val done = !target.alive
+    log.endPack(time, done)
     aftermath()
     return done
   }

@@ -463,7 +463,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.BLACKSMITH -> if (n.id == 1) "Forge-Badger Hollis" else "Blacksmith Garrick"
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
       NpcKind.CRYPT_EXIT -> "To Briar Hollow"
-      NpcKind.WAYSTONE -> n.waystone!!.let { if (com.example.froddom.domain.Waystone.attuned(g.hero, it)) "Waystone · ${it.displayName}" else "Ancient Waystone" }
+      NpcKind.WAYSTONE -> n.waystone!!.let { if (com.example.froddom.domain.Waystone.attuned(g.hero, it)) (if (it == com.example.froddom.domain.Waystone.OAKHAVEN) "Waystone" else "Waystone · ${it.displayName}") else "Ancient Waystone" }
       NpcKind.TREASURE_CHEST -> "Treasure Chest"
       NpcKind.LAIR_PORTAL -> n.lair!!.portalName + (if (npcActive(g, n)) "" else " (sealed)")
       NpcKind.LAIR_EXIT -> "Return Portal · " + n.lair!!.bossType.zone.displayName + (if (npcActive(g, n)) "" else " (dark)")
@@ -477,7 +477,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.SHRINE -> n.shrine!!.displayName
       NpcKind.CAUSEWAY_EXIT -> "Road to Oakhaven Watch"
       NpcKind.ABBEY_POSTERN -> if (npcActive(g, n)) "Abbey Postern · Sunken Abbey" else "Abbey Postern (barred)"
-      NpcKind.RIFT_STONE -> if (npcActive(g, n)) "Rift Stone · Shattered Crown Rifts" else "Rift Stone (dormant)"
+      NpcKind.RIFT_STONE -> if (npcActive(g, n)) "Shattered Crown Rift Stone" else "Rift Stone (dormant)"
       NpcKind.RIFT_EXIT -> if (n.id == 1) "Portal · Oakhaven Watch" else "Rift Portal · Leave"
       NpcKind.CELLAR_DOOR -> g.world.cellars[n.id].zone.displayName
       NpcKind.CELLAR_EXIT -> "To " + g.world.cellars[n.id].region.displayName
@@ -550,8 +550,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val minPlateX = maxOf(0f, cam.sx(heroArea.left)) + 10f
     val maxPlateX = (minOf(size.width, cam.sx(heroArea.right)) - layout.size.width - 10f).coerceAtLeast(minPlateX)
     var plateX = (c.x - layout.size.width / 2f).coerceIn(minPlateX, maxPlateX)
-    // Session 18: the Rift Stone on the square's south edge hangs its plate below its footing, clear of the
-    // fire's and Bramwell's plates above it. (Session 19 moved the Shared Stash west: its plate sits above it.)
+    // Session 18: the Rift Stone hangs its plate below its footing (Session 64: clear of the minimap over its corner of the square).
     val below = n.kind == NpcKind.RIFT_STONE
     val plateY = if (below) c.y + u * 0.3f else c.y - u * lift - layout.size.height
     // Session 19: plates keep their text size while tiles shrink on compact phones, so a plate that lands on one
@@ -1518,8 +1517,10 @@ private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
     }
   }
   if (g.shield > 0f) {
-    drawCircle(Color(0x339FD8FF), r * 2.3f, c + Offset(0f, -r - bob))
-    drawCircle(Color(0xFF9FD8FF), r * 2.3f, c + Offset(0f, -r - bob), style = Stroke(u * 0.045f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.16f, u * 0.1f))))
+    // Stuffing Roar's patchwork in pale blue; Session 64: the Mole's Blood-Ward in crimson.
+    val stitch = if (g.hero.heroClass == com.example.froddom.domain.HeroClass.WARLOCK) Color(0xFFE0576B) else Color(0xFF9FD8FF)
+    drawCircle(stitch.copy(alpha = 0.2f), r * 2.3f, c + Offset(0f, -r - bob))
+    drawCircle(stitch, r * 2.3f, c + Offset(0f, -r - bob), style = Stroke(u * 0.045f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.16f, u * 0.1f))))
   }
   if (g.inWard()) {
     drawCircle(Palette.Gold.copy(alpha = 0.18f), r * 2.4f, c + Offset(0f, -r))

@@ -1558,3 +1558,14 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **The Lantern-Hold's north wall is masonry to the top of the map** (`World.cavernRockRow`, drawing only; `drawCavernMasonry` with `drawHoldWallLight` over the gloom), along both
   steps down too: the mine workings are up to 2.35 tiles tall and stuck out of the void over the old one-tile face. The user wants it to read clearly as a stone wall, not a dark
   outline. (Session 59 gave every cavern one.) Version 0.57.
+
+## Session 58: Krag's beetle waves and Geode Bull-Charge (`Session58Test`)
+- **Waves** (`KragFight` in `engine/KragTactics.kt`, `GameEngine.updateKrag`): at 75 / 50 / 25 % of his health Krag calls 2 / 3 / 4 Crystal-Shell Beetles, each threshold once a fight
+  (`Enemy.thresholdsCrossed`), when he is next free (CHASE, not stunned), at least `WAVE_GAP` 1.2 s apart, so one blow through all three brings 2, 5, then 9. The pool (`kragBrood()`, 9 `minion`s, the last in
+  `enemies`) stands at Krag's level with `BROOD_HP` 0.45 of a wild beetle's health (`Enemy.hpShare`), no loot. `broodSpots`: the foot of the hall's walls, 4.5–12 tiles from the hero, in sight and
+  walkable; a ring about Krag when the fight is in a side gallery. Dismissed by his fall, the hero's death (which now always resets him), a rest, a region reset, or his healing whole at home (thresholds stand again).
+- **Geode Bull-Charge** (`AttackKind.BULL_CHARGE`, at or below 50 % only; first after 1.6 s, then every 7 s, `BREATHER` 1.6 s apart from the slam): 0.85 s telegraph that follows the hero until `LOCK` 0.3 s before
+  the run, 14 tiles at 14 tiles/s, 0.60 × `referenceHeroHp`, a 3.2-tile throw 0.7 rad off the lane (no Wall Slam). `KragFight.step` is both the lane's preview and the run (never aimed where there is less than `MIN_RUN` 2.5 tiles of room): a wall, prop or
+  standing geode ends it in a 0.8 s stagger (`Enemy.staggered`). Beetles never shove him mid-charge (`separateEnemies`).
+- **Drawing**: `Telegraph.Line(dust, locked)` → `drawRamLane` (amber bed, dust, motes; bright edges once locked), `FxKind.RAM_DUST` (shakes the screen from 1.5 tiles up), the shudder and sifting dust in `drawEnemy`.
+- The hook's `act2.krag` adds `hp`, `maxHp`, `attack`, `waves`, `staggered`, `screen`, `brood`. Version 0.58.

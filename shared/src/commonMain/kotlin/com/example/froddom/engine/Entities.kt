@@ -42,6 +42,12 @@ enum class EnemyType(
   val miniBoss: Boolean = false,
   /** Session 35: one of the four ultra-rare Woodland Wanderers ([Wanderers]). */
   val isWanderer: Boolean = false,
+  /**
+   * Session 64: how much tougher and harder-hitting than its table line this one is. [might] covers everything it does, the attacks sized on the hero's
+   * Max HP too ([Enemy.might]). The table values stay as they were, so a Rift that borrows the creature sizes it as before.
+   */
+  val toughness: Float = 1f,
+  val might: Float = 1f,
 ) {
   BRIAR_RAT("Briar Thornrat", 34, 5, 3.4f, 0.36f, 6.5f, 0.95f, 1.1f, 0.3f, 12, 0.2f, 2, Zone.BRIAR_HOLLOW),
   BRIAR_TOAD("Briar Spittoad", 26, 7, 2.2f, 0.42f, 8.5f, 6.0f, 2.1f, 0.5f, 15, 0.25f, 3, Zone.BRIAR_HOLLOW, ranged = true),
@@ -144,7 +150,7 @@ enum class EnemyType(
   /** Krag, the Geode Colossus: an oversized Crystal-Shell Beetle, invulnerable while any Blight-Geode stands; his fall opens the deep gate. */
   KRAG(
     "Krag, the Geode Colossus", 2600, 70, 2.0f, 1.15f, 9f, 2.0f, 2.2f, 0.7f, 6800, 1f, 25, Zone.CRYSTAL_GALLERIES, armour = 300,
-    artOf = CRYSTAL_BEETLE, miniBoss = true,
+    artOf = CRYSTAL_BEETLE, miniBoss = true, toughness = 1.6f, might = 1.15f,
   ),
 
   // ---- Session 49: Act II's finale (Lv 26–30) ----
@@ -156,7 +162,7 @@ enum class EnemyType(
   /** One of the three Void-Root Tendril Totems that ward Vespera: rooted and harmless, it can only be severed. */
   VOID_TENDRIL("Void-Root Tendril Totem", 1700, 0, 0f, 0.8f, 0f, 0f, 99f, 0f, 700, 0f, 28, Zone.HOLLOW_THRONE, armour = 100),
   /** Act II's boss, in three phases ([GameEngine.vesperaPhase]); untouchable while any Tendril stands. */
-  VESPERA("Matriarch Vespera, the Glow-Queen", 10400, 60, 2.7f, 1.1f, 18f, 2.3f, 1.7f, 0.5f, 14000, 1f, 30, Zone.HOLLOW_THRONE, isBoss = true, armour = 240),
+  VESPERA("Matriarch Vespera, the Glow-Queen", 10400, 60, 2.7f, 1.1f, 18f, 2.3f, 1.7f, 0.5f, 14000, 1f, 30, Zone.HOLLOW_THRONE, isBoss = true, armour = 240, toughness = 2f, might = 1.2f),
 
   // ---- Session 52: the Petrified Root-Vaults (Lv 27–29) and the Hollow Throne's guards ----
   /** A stag-beetle in plate behind a spiked tower shield: it cuts with its axe, and slams the shield to throw the hero back. */
@@ -187,7 +193,7 @@ enum class EnemyType(
   /** Quest XI's quarry: an armoured peregrine who weaves runs of talon-dashes with timed bell-chimes ([CorvusFight]), always a Named Rare. */
   BELFRY_MASTER(
     "Belfry Master Corvus", 4300, 84, 3.4f, 0.72f, 13f, 1.7f, 1.7f, 0.4f, 9000, 1f, 37, Zone.CLOCKWORK_BELFRY, armour = 320,
-    artOf = SUN_FALCONER, miniBoss = true,
+    artOf = SUN_FALCONER, miniBoss = true, toughness = 2f, might = 1.25f,
   ),
   ;
 
@@ -198,9 +204,9 @@ enum class EnemyType(
   val immovable: Boolean get() = art == BELL_WARDEN
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
-  val maxHp: Int get() = (baseHp * CombatEngine.levelHpScale(level)).roundToInt()
+  val maxHp: Int get() = (baseHp * toughness * CombatEngine.levelHpScale(level)).roundToInt()
   /** Effective damage per blow: the table value on the Session 8 level curve. */
-  val damage: Int get() = (baseDamage * CombatEngine.levelDamageScale(level)).roundToInt()
+  val damage: Int get() = (baseDamage * might * CombatEngine.levelDamageScale(level)).roundToInt()
   val isWarden: Boolean get() = wardenKey != null
   /** Always rolled as a Named Rare under its own name: the Wing Wardens and the Session 13 mini-bosses. */
   val alwaysNamed: Boolean get() = isWarden || miniBoss
@@ -437,7 +443,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     get() = (
       when {
         riftLevel > 0 -> type.baseHp * CombatEngine.levelHpScale(riftLevel) * riftHpMul
-        levelBonus > 0 -> type.baseHp * CombatEngine.levelHpScale(type.level + levelBonus)
+        levelBonus > 0 -> type.baseHp * type.toughness * CombatEngine.levelHpScale(type.level + levelBonus)
         else -> type.maxHp.toFloat()
       }
       ) * rank.hpMultiplier * hpShare
@@ -445,10 +451,12 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     get() = (
       when {
         riftLevel > 0 -> type.baseDamage * CombatEngine.levelDamageScale(riftLevel) * riftDamageMul
-        levelBonus > 0 -> type.baseDamage * CombatEngine.levelDamageScale(type.level + levelBonus)
+        levelBonus > 0 -> type.baseDamage * type.might * CombatEngine.levelDamageScale(type.level + levelBonus)
         else -> type.damage.toFloat()
       }
       ) * rank.damageMultiplier * VoidSurge.damage(surge)
+  /** Session 64: the same extra force on what is sized by the hero's Max HP instead of [damage]: slams, novas, rockfalls, fissures, wall slams. */
+  val might: Float get() = if (riftLevel > 0) 1f else type.might
   /** Rift creatures give [RIFT_XP_PER_LEVEL] × their Rift level (a Guardian ×[RIFT_GUARDIAN_XP]) instead of their table XP. */
   val xp: Int
     get() = ((if (riftLevel > 0) RIFT_XP_PER_LEVEL * riftLevel * (if (riftGuardian) RIFT_GUARDIAN_XP else 1f) else type.xp.toFloat()) *

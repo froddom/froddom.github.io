@@ -1,6 +1,8 @@
 package com.example.froddom.sim
 
+import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.AffixType
+import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.Keystone
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.Rarity
@@ -139,6 +141,58 @@ class FightLog(val boss: SimBoss, val attempt: Int, val heroLevel: Int, val boss
   }
 }
 
+/**
+ * Session 64: one engagement away from the bosses: the hero is set down beside a creature and fights until it and whoever joined in are dead. What it
+ * took says whether ordinary map clearing is still a fight: [seconds], blows ([taken] and [soaked] health), casts, and how much of it one cast did.
+ */
+class PackLog(val act: ActTab, val heroLevel: Int, val maxHp: Float) {
+  /** A champion or a named creature was in it. */
+  var elite = false
+  var seconds = 0f
+  var died = false
+  var cleared = false
+  var taken = 0f
+  var soaked = 0f
+  /** Basic attacks, and casts of the two skills. */
+  var attacks = 0
+  var casts = 0
+  val foes = HashSet<Int>()
+  val slain = HashSet<Int>()
+  /** Felled from (nearly) full health by a single cast of one of [INSTANT]. */
+  val oneShot = HashSet<Int>()
+  /** The most creatures a single cast felled that way. */
+  var bestCast = 0
+  private var strike: Skill? = null
+  private val struck = HashMap<Int, Float>()
+  private var felled = 0
+
+  val takenShare: Float get() = taken / maxHp
+  /** A real pack, wiped out by one press of a button. */
+  val wiped: Boolean get() = slain.size >= PACK && bestCast >= slain.size
+
+  internal fun cast(s: Skill) {
+    if (s.slot == SkillSlot.ATTACK) attacks++ else if (s.slot != SkillSlot.DASH) casts++
+    if (s in INSTANT) { strike = s; struck.clear(); felled = 0 }
+  }
+
+  internal fun dealt(origin: String, e: Enemy, amount: Float) {
+    if (e.damage <= 0f) return // a totem fights nobody
+    foes += e.id
+    if (e.isChampion || e.isElite) elite = true
+    val mine = origin == strike?.name
+    if (mine) struck.merge(e.id, amount, Float::plus)
+    if (e.hp > 0f || !slain.add(e.id)) return
+    if (mine && struck.getValue(e.id) >= e.maxHp * WHOLE) { oneShot += e.id; felled++; bestCast = maxOf(bestCast, felled) }
+  }
+
+  companion object {
+    /** The skills that land all at once. Hex, Ward, Roar and Cyclone work over seconds. */
+    val INSTANT = setOf(Skill.FAN_OF_THORNS, Skill.JUDGMENT_LANCE, Skill.SOUL_SIPHON)
+    const val WHOLE = 0.95f
+    const val PACK = 3
+  }
+}
+
 /** Session 63: a hero's whole stat sheet as it first stands before a boss. [values] keeps [KEYS]' order. */
 class StatSheet(val boss: SimBoss, val values: Map<String, Float>, val weapon: String, /** What a middling Rare affix of the hero's own level adds to the build's gear score. */ val affixWorth: Map<String, Float>) {
   companion object {
@@ -183,6 +237,9 @@ class CampaignLog(private val g: GameEngine) : CombatLog {
   val bosses = LinkedHashMap<SimBoss, Tally>()
   val packs = Tally()
   val fights = ArrayList<FightLog>()
+  /** Session 64: every pack fought without help. */
+  val engagements = ArrayList<PackLog>()
+  private var pack: PackLog? = null
   val sheets = ArrayList<StatSheet>()
   var mute = false
   private var fight: FightLog? = null
@@ -206,6 +263,13 @@ class CampaignLog(private val g: GameEngine) : CombatLog {
     }
     fight = null
     tally = packs
+  }
+
+  fun beginPack(act: ActTab) { pack = if (mute) null else PackLog(act, g.hero.level, g.stats.maxHp.toFloat()) }
+
+  fun endPack(seconds: Float, cleared: Boolean) {
+    pack?.let { it.seconds = seconds; it.died = g.heroDead; it.cleared = cleared && !g.heroDead; if (it.foes.isNotEmpty()) engagements += it }
+    pack = null
   }
 
   fun sheet(boss: SimBoss, preset: BuildPreset) { sheets += StatSheet.of(boss, g, preset) }
@@ -236,6 +300,7 @@ class CampaignLog(private val g: GameEngine) : CombatLog {
 
   override fun cast(skill: Skill, mana: Float, rage: Float) {
     if (mute) return
+    pack?.cast(skill)
     val u = tally.of(skill)
     u.casts++; u.mana += mana; u.rage += rage
     u.maxHpSum += g.stats.maxHp; u.regenSum += g.manaRegenPerSecond()
@@ -243,6 +308,7 @@ class CampaignLog(private val g: GameEngine) : CombatLog {
 
   override fun dealt(origin: String, e: Enemy, amount: Float, crit: Boolean) {
     if (mute) return
+    pack?.dealt(origin, e, amount)
     if (origin == Origin.VENOM) {
       val by = poison[e.id].orEmpty()
       val all = by.values.sum()
@@ -274,14 +340,18 @@ class CampaignLog(private val g: GameEngine) : CombatLog {
   override fun blow(b: Blow) {
     if (mute) return
     fight?.hit(b, g.time)
-    if (b.absorbed > 0f) tally.of(Skill.STUFFING_ROAR).absorbed += b.absorbed
+    pack?.let { it.taken += b.taken; it.soaked += b.absorbed }
+    // The Guardian's Patchwork, or (Session 64) the Mole's Blood-Ward.
+    if (b.absorbed > 0f) tally.of(if (g.hero.heroClass == HeroClass.WARLOCK) Skill.SOUL_SIPHON else Skill.STUFFING_ROAR).absorbed += b.absorbed
     val saved = CombatEngine.mitigate(b.raw, g.stats.armour)
     if (b.end == BlowEnd.DODGED) tally.of(dash).let { it.dodges++; it.prevented += saved }
     if (b.end == BlowEnd.EVADED) {
       // The skills' share of the Evasion that slipped it.
       val cloak = if (g.cloakTimer > 0f) GameEngine.CLOAK_EVASION else 0
-      val lunge = if (g.lungeEvasionTimer > 0f) GameEngine.STEP_LUNGE_EVASION else 0
-      val all = (g.stats.evasionPct.coerceIn(0, GameEngine.MAX_EVASION) + cloak + lunge).coerceAtLeast(1).toFloat()
+      // Session 64: only the Cloak's share counts against a boss.
+      val boss = b.source?.type?.isBoss == true
+      val lunge = if (g.lungeEvasionTimer > 0f && !boss) GameEngine.STEP_LUNGE_EVASION else 0
+      val all = ((if (boss) 0 else g.stats.evasionPct.coerceIn(0, GameEngine.MAX_EVASION)) + cloak + lunge).coerceAtLeast(1).toFloat()
       if (cloak > 0) tally.of(Skill.SMOKE_AND_CLOAK).let { it.dodges++; it.prevented += saved * cloak / all }
       if (lunge > 0) tally.of(Skill.SHADOW_STEP_LUNGE).let { it.dodges++; it.prevented += saved * lunge / all }
     }

@@ -29,13 +29,14 @@ class Session18Test {
     npc(NpcKind.WAYSTONE, Waystone.OAKHAVEN.ordinal), npc(NpcKind.RIFT_STONE), npc(NpcKind.STASH),
   )
 
-  @Test fun everyTownLandmarkSitsWithinFiveTilesOfTheCampfire() {
+  @Test fun everyTownLandmarkSitsRoundTheCampfire() {
     val fire = world.campfire
     assertTrue("the hero spawns at the plaza's heart", world.heroSpawn.dist(fire) < 2.5f)
     for (n in townFolk) {
       val d = n.pos.dist(fire)
-      assertTrue("${n.kind} is ${"%.2f".format(d)} tiles from the fire", d <= 5.0f)
-      assertTrue("${n.kind} stands on the plaza", d <= world.plazaRadius + 0.2f)
+      // Session 64: spaced out. The stash and the Rift Stone stand off the plaza's cobbles, west and north-east.
+      val far = when (n.kind) { NpcKind.STASH -> 6f; NpcKind.RIFT_STONE -> 7.5f; else -> world.plazaRadius + 0.2f }
+      assertTrue("${n.kind} is ${"%.2f".format(d)} tiles from the fire", d <= far)
       assertEquals("${n.kind} is in Oakhaven Watch", Zone.OAKHAVEN_WATCH, world.zoneAt(n.pos))
     }
     // The quadrants the layout promises.
@@ -46,9 +47,9 @@ class Session18Test {
     assertTrue("Bramwell south-west", bramwell.x < 0f && bramwell.y > 0f)
     assertTrue("Garrick south-east", garrick.x > 0f && garrick.y > 0f)
     assertTrue("waystone north", (npc(NpcKind.WAYSTONE, Waystone.OAKHAVEN.ordinal).pos - fire).y < 0f)
-    assertTrue("Rift Stone on the south edge", (world.riftStone - fire).y > 2f)
+    assertTrue("Rift Stone in the north-east corner", (world.riftStone - fire).let { it.x > 5f && it.y < -2f })
     val stash = npc(NpcKind.STASH).pos - fire
-    assertTrue("Shared Stash on the west edge", stash.x < -world.plazaRadius + 0.6f && abs(stash.y) < 1.5f)
+    assertTrue("Shared Stash on the west edge", stash.x < -world.plazaRadius && abs(stash.y) < 1.5f)
   }
 
   @Test fun thePlazaIsRoomierThanSessionEighteen() {
@@ -123,7 +124,7 @@ class Session18Test {
     // and the south edge's hanging plates (0.8 below the feet) stay on screen.
     for (n in townFolk + npc(NpcKind.CAMPFIRE)) {
       val d = n.pos - world.heroSpawn
-      assertTrue("${n.kind} at $d is off the spawn view", abs(d.x) < 6f && d.y - 3.5f > -6.25f + 1.4f && d.y + 0.8f < 6.25f)
+      assertTrue("${n.kind} at $d is off the spawn view", abs(d.x) < 8f && d.y - 3.5f > -6.25f + 1.4f && d.y + 0.8f < 6.25f)
     }
   }
 
@@ -147,11 +148,11 @@ class Session18Test {
     }
     val g = plainEngine(hero())
     for (n in townFolk) {
-      val spot = seen.map(::at).filter { it.dist(n.pos) < GameEngine.TALK_RADIUS - 0.2f }
-        .filter { p -> world.npcs.filter { it.pos.dist(p) < GameEngine.TALK_RADIUS }.minByOrNull { it.pos.dist(p) } == n }
+      val spot = seen.map(::at).filter { it.dist(n.pos) < GameEngine.TOWN_TALK_RADIUS - 0.2f }
+        .filter { p -> world.npcs.filter { it.pos.dist(p) < GameEngine.TOWN_TALK_RADIUS }.minByOrNull { it.pos.dist(p) } == n }
         .minByOrNull { it.dist(world.heroSpawn) }
       assertTrue("no reachable spot to talk to ${n.kind}", spot != null)
-      assertTrue("${n.kind} is ${spot!!.dist(world.heroSpawn)} tiles from the spawn", spot.dist(world.heroSpawn) < 5f)
+      assertTrue("${n.kind} is ${spot!!.dist(world.heroSpawn)} tiles from the spawn", spot.dist(world.heroSpawn) < 6f)
       g.placeHero(spot)
       val target = g.interaction()
       assertTrue("Interact picks ${n.kind} at $spot (got $target)", target is Interaction.WithNpc && target.npc == n)

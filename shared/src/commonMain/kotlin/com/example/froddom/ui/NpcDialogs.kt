@@ -1313,7 +1313,7 @@ private fun CrownTurnInCard(hero: HeroState, reforged: Boolean, onTurnIn: () -> 
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       Text(
-        if (reforged) "Shattered Crown Rifts unlocked: the Rift Stone by the well is awake. The Crown (iLvl ${Chronicle.CROWN_ITEM_LEVEL} Relic helm) is in your bag."
+        if (reforged) "Shattered Crown Rifts unlocked: the Rift Stone by the waystone is awake. The Crown (iLvl ${Chronicle.CROWN_ITEM_LEVEL} Relic helm) is in your bag."
         else "\"All three Cursed Shards, ${hero.profile.name}... Stand back. Only Sun-Seed fire welds a curse this deep.\"",
         color = if (reforged) Color(0xFFE6C8FF) else Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp,
         maxLines = 2, overflow = TextOverflow.Ellipsis,

@@ -183,7 +183,7 @@ class GameEngine(
     private set
   var dashTimer = 0f
     private set
-  /** Stuffing Roar's Patchwork Absorb Shield (HP points) and its remaining time. */
+  /** Stuffing Roar's Patchwork Absorb Shield, or (Session 64) Soul Siphon's Blood-Ward: HP points, and the time left. */
   var shield = 0f
     private set
   var shieldTimer = 0f
@@ -282,6 +282,7 @@ class GameEngine(
   private var knockDir = Vec2.ZERO
   private var knockLeft = 0f
   private var knockLevel = 0
+  private var knockMight = 1f
   private var knockSlams = true
   /** Session 50: thrown through the air or stunned: the hero can do nothing. */
   val helpless: Boolean get() = knockLeft > 0f || heroStunTimer > 0f
@@ -866,11 +867,12 @@ class GameEngine(
    * Session 50: throws the hero [distance] tiles along [dir]; whatever they were doing is broken off. Session 52: only Krag's throw
    * [slams] them into what stands in the way; a lesser one just ends there.
    */
-  private fun knockBack(dir: Vec2, level: Int, distance: Float = KNOCK_DISTANCE, slams: Boolean = true) {
+  private fun knockBack(dir: Vec2, level: Int, distance: Float = KNOCK_DISTANCE, slams: Boolean = true, might: Float = 1f) {
     knockDir = dir
     knockLeft = distance
     knockSlams = slams
     knockLevel = level
+    knockMight = might
     dashTimer = 0f
     leaping = false
     cycloneTimer = 0f
@@ -902,7 +904,7 @@ class GameEngine(
     effects += Fx(FxKind.BOSS_SLAM, pos + knockDir * HERO_RADIUS, 0f, 1.6f, 0.4f)
     cue(SoundCue.SPLINTER)
     float("Wall Slam!", pos + Vec2(0f, -1.7f), FloatKind.CALLOUT, 1.3f)
-    threatened("WALL_SLAM") { hurtHero(CombatEngine.referenceHeroHp(knockLevel) * CombatEngine.WALL_SLAM_SHARE, null, knockLevel) }
+    threatened("WALL_SLAM") { hurtHero(CombatEngine.referenceHeroHp(knockLevel) * CombatEngine.WALL_SLAM_SHARE * knockMight, null, knockLevel) }
     if (!heroDead) heroStunTimer = WALL_STUN
   }
 
@@ -1018,7 +1020,8 @@ class GameEngine(
         skill.cooldown, (if (hero.heroClass.isCaster) stats.castSpeedPct else stats.attackSpeedPct) + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT) + windHaste(),
       )
       // Session 13: Cooldown Reduction (Harlequin's Nightcap) shortens the skills, never the basic attack.
-      else -> skill.cooldown * (1f - stats.cooldownReductionPct.coerceIn(0, MAX_COOLDOWN_REDUCTION) / 100f)
+      // Session 64: Judgment Lance is cast at the pace of the Paladin's sword arm, so Attack Speed shortens its wait as well.
+      else -> (if (skill == Skill.JUDGMENT_LANCE) CombatEngine.attackInterval(skill.cooldown, stats.attackSpeedPct + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT) + windHaste()) else skill.cooldown) * (1f - stats.cooldownReductionPct.coerceIn(0, MAX_COOLDOWN_REDUCTION) / 100f)
     } / (if (cursed(RiftModifier.TEMPORAL_CHAINS)) RiftModifier.CHAINS_SCALE else 1f)
     cooldowns[slot.ordinal] = cd
     cooldownTotals[slot.ordinal] = cd
@@ -1278,7 +1281,7 @@ class GameEngine(
       Skill.BRAMBLE_HEX -> {
         val target = aimAt(HEX_CAST_RANGE)
         val at = target?.pos ?: (pos + Vec2.fromAngle(facing, 3.5f))
-        hexFields += HexField(at, HEX_RADIUS, HEX_DURATION, hit(0.4f * auraScale(), DamageTag.SHADOW).amount)
+        hexFields += HexField(at, HEX_RADIUS, HEX_DURATION, hit(HEX_DAMAGE * auraScale(), DamageTag.SHADOW).amount)
       }
       Skill.SOUL_SIPHON -> {
         effects += Fx(FxKind.NOVA, pos, 0f, SIPHON_RADIUS, 0.5f)
@@ -1286,12 +1289,12 @@ class GameEngine(
         var drained = 0f
         for (e in liveEnemies()) {
           if (e.pos.dist(pos) <= SIPHON_RADIUS + e.type.radius) {
-            val h = hit(1.3f * auraScale(), DamageTag.SHADOW)
+            val h = hit(SIPHON_DAMAGE * auraScale(), DamageTag.SHADOW)
             drained += minOf(h.amount, e.hp)
             damageEnemy(e, h, lifeOnHit = true)
           }
         }
-        if (drained > 0f) healHero(drained * SIPHON_HEAL)
+        if (drained > 0f) siphonHeal(drained * SIPHON_HEAL)
       }
       Skill.BURROW_BLINK -> {
         effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
@@ -1330,6 +1333,17 @@ class GameEngine(
       Skill.SMOKE_AND_CLOAK -> smokeAndCloak()
       Skill.SHADOW_STEP_LUNGE -> shadowStepLunge()
     }
+  }
+
+  /** Session 64: Soul Siphon mends the Mole; what a full bar can't hold becomes a Blood-Ward, which soaks blows for [BLOOD_WARD_SECONDS]. */
+  private fun siphonHeal(amount: Float) {
+    val over = (amount - (stats.maxHp - hp)).coerceAtLeast(0f)
+    val ward = (shield + over).coerceAtMost(maxOf(shield, stats.maxHp * BLOOD_WARD_CAP))
+    healHero(amount, kept = if (over > 0f) ward - shield else 0f)
+    if (over <= 0f) return
+    shield = ward
+    shieldTimer = BLOOD_WARD_SECONDS
+    float("Blood-Ward", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
   }
 
   // ---- Session 21: Weasel Skirmisher ----
@@ -1401,6 +1415,12 @@ class GameEngine(
     val buffs = (if (lungeEvasionTimer > 0f) STEP_LUNGE_EVASION else 0) + (if (cloakTimer > 0f) CLOAK_EVASION else 0)
     return (stats.evasionPct.coerceIn(0, MAX_EVASION) + buffs).coerceAtMost(MAX_BUFFED_EVASION)
   }
+
+  /**
+   * Session 64: the Evasion that counts against a blow from [source]. A boss reads the hero's ordinary footwork (gear, class, the Lunge), so its rings
+   * still ask for a dodge, but inside Smoke & Cloak's three seconds it strikes at smoke: the Cloak's own [CLOAK_EVASION] counts against anyone.
+   */
+  fun evasionAgainst(source: Enemy): Int = if (!source.type.isBoss) evasionChance() else if (cloakTimer > 0f) CLOAK_EVASION else 0
 
   /** Adds one Venom stack to [e] (up to [VENOM_MAX_STACKS]) and refreshes its timer; [dps] is per stack per second. */
   internal fun applyVenom(e: Enemy, dps: Float) {
@@ -1622,7 +1642,7 @@ class GameEngine(
     val drop = inReach.minByOrNull { it.pos.dist(pos) }
     if (drop != null) return Interaction.PickUp(drop, more = inReach.size - 1)
     val npc = world.npcs.filter {
-      it.pos.dist(pos) < TALK_RADIUS && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&
+      it.pos.dist(pos) < world.promptReach(it) && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&
         !(it.kind == NpcKind.PIP && !pipAtHome()) && !(it.kind == NpcKind.SLUICE_VALVE && hero.act2.valveTurned(it.id)) &&
         !(it.kind == NpcKind.SUNSTONE_BEACON && hero.act3.beaconLit(it.id)) && !(it.kind == NpcKind.CHIME_BELL && hero.act3.bellStilled(it.id)) &&
         eventOf(it)?.let { e -> e.stage == EventStage.ACTIVE || e.stage == EventStage.LOOTED } != true
@@ -2304,7 +2324,7 @@ class GameEngine(
       if (!world.isSolidAt(p) && world.zoneAt(p) == Zone.HOLLOW_THRONE && spots.none { it.dist(p) < ROCK_RADIUS * 1.6f }) spots += p
     }
     float("The cavern trembles!", v.pos + Vec2(0f, -3f), FloatKind.INFO, 1.2f)
-    val dmg = CombatEngine.referenceHeroHp(v.level) * ROCK_SHARE
+    val dmg = CombatEngine.referenceHeroHp(v.level) * ROCK_SHARE * v.might
     return spots.map { Hazard(HazardKind.ROCKFALL, it, ROCK_RADIUS, ROCK_FUSE + BLOOM_AFTER, dmg, v.level) }.also { hazards += it }
   }
 
@@ -4699,11 +4719,12 @@ class GameEngine(
     }
   }
 
-  private fun healHero(amount: Float) {
+  /** [kept]: what of the healing past a full bar was put to use after all (the Blood-Ward), so the log doesn't call it wasted. */
+  private fun healHero(amount: Float, kept: Float = 0f) {
     if (amount <= 0f) return
     val before = hp
     hp = (hp + amount).coerceAtMost(stats.maxHp.toFloat())
-    combatLog?.healed(origin, hp - before, amount - (hp - before))
+    combatLog?.healed(origin, hp - before, (amount - (hp - before) - kept).coerceAtLeast(0f))
     val healed = (hp - before).roundToInt()
     if (healed > 0) float("+$healed", pos + Vec2(0f, -0.6f), FloatKind.HEAL)
   }
@@ -4724,11 +4745,10 @@ class GameEngine(
       logBlow(source, BlowEnd.DODGED, raw)
       return false
     }
-    // Session 14: Evasion (Shadow Hood) slips a creature's blow entirely (never a boss's or a floor hazard's, so the
-    // telegraphed rings still demand a dodge); rolled only when the hero has any, so the random stream is unchanged.
-    // Session 21: the Weasel's skill buffs add to it (evasionChance), still never against bosses.
-    val evasion = evasionChance()
-    if (evasion > 0 && source != null && !source.type.isBoss && random.nextInt(100) < evasion) {
+    // Session 14: Evasion (Shadow Hood) slips a creature's blow entirely (never a floor hazard's); rolled only when the hero has any, so the
+    // random stream is unchanged. Session 64: against a boss only Smoke & Cloak's own share counts (evasionAgainst).
+    val evasion = if (source != null) evasionAgainst(source) else 0
+    if (evasion > 0 && source != null && random.nextInt(100) < evasion) {
       float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
       logBlow(source, BlowEnd.EVADED, raw)
       return false
@@ -5881,11 +5901,11 @@ class GameEngine(
         effects += Fx(FxKind.CLEAVE, e.pos, e.facing, Enemy.GEODE_SLAM_RADIUS, 0.35f)
         // Session 51: whatever it hits, the ground it lands on stays split and burning.
         hazards += Hazard(
-          HazardKind.SEISMIC_FISSURE, e.pos, Enemy.GEODE_SLAM_RADIUS, FISSURE_SECONDS, CombatEngine.referenceHeroHp(e.level) * CombatEngine.FISSURE_SHARE, e.level, e.facing,
+          HazardKind.SEISMIC_FISSURE, e.pos, Enemy.GEODE_SLAM_RADIUS, FISSURE_SECONDS, CombatEngine.referenceHeroHp(e.level) * CombatEngine.FISSURE_SHARE * e.might, e.level, e.facing,
         ).apply { tick = HAZARD_TICK }
         // A dodged slam throws nobody; a blocked one still does.
         if (CombatEngine.inArc(e.pos, e.facing, pos, Enemy.GEODE_SLAM_RADIUS, Enemy.GEODE_SLAM_ARC, HERO_RADIUS) && hurtHero(slam(e, kind), e) && !heroDead) {
-          knockBack((pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }, e.level)
+          knockBack((pos - e.pos).normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }, e.level, might = e.might)
         }
       }
       AttackKind.SHIELD_SLAM -> {
@@ -6070,7 +6090,7 @@ class GameEngine(
   }
 
   /** Session 5: a boss's telegraphed slam / nova ring lands for a share of an on-level hero's Max HP. */
-  private fun slam(e: Enemy, kind: AttackKind): Float = CombatEngine.bossSlamHit(kind, e.level)
+  private fun slam(e: Enemy, kind: AttackKind): Float = CombatEngine.bossSlamHit(kind, e.level) * e.might
 
   private fun separateEnemies() {
     val live = enemies.filter { it.alive && !it.veiled && abs(it.pos.x - pos.x) <= SLEEP_RANGE && abs(it.pos.y - pos.y) <= SLEEP_RANGE }
@@ -6266,8 +6286,8 @@ class GameEngine(
     const val CRESCENT_RADIUS = 0.6f
     const val LANCE_LENGTH = 9f
     const val LANCE_WIDTH = 1.0f
-    /** Session 10: −18% (was 2.0). */
-    const val LANCE_DAMAGE = 1.64f
+    /** Session 64: +60% (Session 10: 1.64). */
+    const val LANCE_DAMAGE = 2.624f
     const val WARD_RADIUS = 3.0f
     const val WARD_DURATION = 6f
     const val WARD_TICK = 0.5f
@@ -6284,8 +6304,15 @@ class GameEngine(
     const val HEX_RADIUS = 2.3f
     const val HEX_DURATION = 4f
     const val HEX_TICK = 0.5f
+    /** Each tick, as a multiple of the Mole's whole hit (base, Spell Power and all). Session 64: +25% (was 0.4). */
+    const val HEX_DAMAGE = 0.5f
     const val SIPHON_RADIUS = 3.4f
+    /** Session 64: +60% (was 1.3). */
+    const val SIPHON_DAMAGE = 2.08f
     const val SIPHON_HEAL = 0.35f
+    /** Session 64: Soul Siphon's overhealing as a shield: its cap, as a share of Max HP, and how long it holds. */
+    const val BLOOD_WARD_CAP = 0.25f
+    const val BLOOD_WARD_SECONDS = 4f
     const val BLINK_DISTANCE = 5f
     /** Session 42: the longest move between two frames the traps sweep (a blink or dash; anything longer is a warp). */
     const val TRAP_SWEEP_MAX = 8f
@@ -6352,6 +6379,8 @@ class GameEngine(
     const val MAGNET_RADIUS = 3.6f
     const val MAGNET_SPEED = 7f
     const val TALK_RADIUS = 2.4f
+    /** Session 64: the same in Oakhaven's square, where the stations stand close: no spot is in reach of two ([World.promptReach]). */
+    const val TOWN_TALK_RADIUS = 1.9f
     /** Session 16: return portals open this far from a slain boss / Rift Guardian ([portalSpot]). */
     const val PORTAL_OFFSET = 4f
     const val PORTAL_MAX_OFFSET = 6.5f
@@ -6539,7 +6568,8 @@ class GameEngine(
     const val FAN_RANGE = 8f
     const val FAN_SPEED = 15f
     const val FAN_RADIUS = 0.3f
-    const val FAN_DAMAGE = 0.75f
+    /** Session 64: +45% (was 0.75). The knives' Venom is a share of their hit, so it grows with it. */
+    const val FAN_DAMAGE = 1.0875f
     const val FAN_SLOW = 0.7f
     const val FAN_SLOW_SECONDS = 2.5f
     const val SMOKE_RADIUS = 3f

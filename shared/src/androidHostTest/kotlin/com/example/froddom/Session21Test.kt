@@ -254,7 +254,7 @@ class Session21Test {
     }
   }
 
-  @Test fun evasionSlipsBlowsAtTheBuffedRateButNeverABoss() {
+  @Test fun evasionSlipsBlowsAtTheBuffedRateAndABossOnlyInTheCloak() {
     fun evadeRate(cloak: Boolean, type: EnemyType = EnemyType.BRIAR_RAT): Float {
       val g = skirmish(level = 20, seed = 5L)
       val src = g.dummy(0, Vec2(6f, 6f), type)
@@ -269,7 +269,8 @@ class Session21Test {
     }
     assertEquals(0.12f, evadeRate(cloak = false), 0.03f)
     assertEquals(0.47f, evadeRate(cloak = true), 0.04f)
-    assertEquals("bosses still land", 0f, evadeRate(cloak = true, type = EnemyType.GRIMFANG), 0f)
+    assertEquals("bosses see through ordinary footwork", 0f, evadeRate(cloak = false, type = EnemyType.GRIMFANG), 0f)
+    assertEquals("but not the smoke (Session 64)", 0.35f, evadeRate(cloak = true, type = EnemyType.GRIMFANG), 0.04f)
   }
 
   @Test fun theFourFrameSpriteRunsDashesAndFlinchesInItsOwnFrames() {

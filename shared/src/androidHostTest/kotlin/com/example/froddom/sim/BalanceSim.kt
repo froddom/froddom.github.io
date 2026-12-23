@@ -1,6 +1,7 @@
 package com.example.froddom.sim
 
 import com.example.froddom.BuildInfo
+import com.example.froddom.domain.ActTab
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Callable
@@ -117,6 +118,20 @@ object BalanceSim {
           all.sumOf { it.runes.toDouble() }, all.sumOf { it.uniques.toDouble() }, mine.map { it.gameSeconds }.average() / 3600f,
         ),
       )
+    }
+    appendLine()
+    // Session 64: the fights between the bosses.
+    appendLine("NORMAL PACKS (no boss). Clear = seconds from being set down beside a pack to its last death. Lost = health lost a pack, % of Max HP. Risk = packs that killed the hero.")
+    appendLine("1-cast = creatures one cast of Fan, Lance or Siphon felled from full health; wiped = packs of ${PackLog.PACK}+ that one cast wiped out.")
+    for (act in ActTab.QUESTS) {
+      appendLine()
+      appendLine("%-31s %6s %8s %8s %6s %7s %7s %7s %7s %7s".fmt(act.label.uppercase(), "Packs", "Clear s", "Elite s", "Foes", "Lost %", "Risk %", "Skills", "1-cast", "Wiped"))
+      for (p in cells.keys) {
+        val mine = good.filter { it.preset == p }
+        val a = PackPace.of(mine, act)
+        appendLine("  %-29s %6.0f %8.1f %8.1f %6.1f %7.0f %7.1f %7.1f %6.1f%% %6.1f%%".fmt(
+          p.name, a.count.toFloat() / mine.size, a.seconds, PackPace.of(mine, act, elite = true).seconds, a.foes, 100 * a.taken, 100 * a.deathRisk, a.casts, 100 * a.oneShot, 100 * a.wiped))
+      }
     }
     appendLine()
     appendLine("OUTLIERS")

@@ -40,14 +40,15 @@ FLAGS = {
 }
 # What the rules in GameEngine.kt say, where it explains a number in the tables.
 NOTES = {
-    "SOUL_SIPHON": "Hits everything within 3.4 tiles and heals 35 % of the hit before armour. The bot casts it only with a foe within 3.2 tiles, and then when below 80 % life or with two or more foes near, "
+    "SOUL_SIPHON": "Hits everything within 3.4 tiles and heals 35 % of the hit before armour. Healing past a full bar becomes a 4 s Blood-Ward of up to 25 % of Max HP: what it stops is in the soaked column, and only what the "
+                   "Ward can't hold counts as overhealing. The bot casts it only with a foe within 3.2 tiles, and then when below 80 % life or with two or more foes near, "
                    "so a good deal of its idle time and overhealing is the bot's choice.",
-    "SMOKE_AND_CLOAK": "Its +35 % Evasion never applies to a boss's own blows or to ground hazards (hurtHero skips Evasion for bosses), so against a boss only the sure crit and the slow are left. The slow is not priced here.",
+    "SMOKE_AND_CLOAK": "Its +35 % Evasion counts against a boss's own blows since v0.64 (gear and class Evasion still don't), but not against ground hazards. The slow is not priced here.",
     "STUFFING_ROAR": "Its worth is the 40 % Max HP Patchwork Shield (the soaked column), not its damage.",
     "BRAMBLE_HEX": "Also slows by 50 % while a foe stands in it, which is not priced here.",
     "FAN_OF_THORNS": "Damage includes the Venom its knives leave. The 30 % slow is not priced.",
     "SANCTUARY_WARD": "Both the healing and the pulses need the hero (and the foes) to stay on the ground it was cast on.",
-    "JUDGMENT_LANCE": "One hit on each foe in its line. Attack Speed doesn't touch it, while it multiplies the basic attack.",
+    "JUDGMENT_LANCE": "One hit on each foe in its line. Attack Speed shortens its cooldown since v0.64, as it does the basic attack's.",
 }
 
 
@@ -95,6 +96,7 @@ class Report:
 
     def summary(self):
         d = self.d
+        packs = sum(a["all"]["packs"] for x in self.builds for a in x["packs"].values())
         attempts = sum(b["attempts"] for x in self.builds for b in x["bosses"])
         ranked = sorted(self.builds, key=lambda b: -self.overall(b)[0])
         best, worst = ranked[0], ranked[-1]
@@ -134,7 +136,7 @@ class Report:
             points.append("<b>Skills flagged:</b> " + "; ".join(f'{esc(self.skills[s]["name"])} ({FLAGS[k][0].lower()}, {len(v)} build{"s" if len(v) > 1 else ""})' for (s, k), v in sorted(low.items(), key=lambda kv: -len(kv[1]))) + ".")
         return f'''
 <header><p class="kicker">Balance bot, v{esc(d["version"])}</p><h1>Froddom balance report</h1>
-<p class="lead">{len(self.builds)} builds, {d["runs"]} full campaigns each, {attempts:,} boss attempts. v0.63 only adds measuring to the game: every number, formula and boss is v0.62's.</p></header>
+<p class="lead">{len(self.builds)} builds, {d["runs"]} full campaigns each, {attempts:,} boss attempts, {packs:,} packs.</p></header>
 <section><h2 id="summary">1. Executive summary</h2><ul class="points">{"".join(f"<li>{p}</li>" for p in points)}</ul>
 <h3>Boss matrix</h3>{self.matrix()}
 <p class="note">Large: attempts won. Small: deaths to that boss per campaign, and average seconds a fight, won or lost. A build gets {d["maxAttempts"]} attempts at a boss, levelling up again after every second loss;
@@ -245,7 +247,28 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
                 '<p class="note">Upkeep: mana needed to cast it on cooldown, over what regenerates in that time. Above 1x it can\'t be sustained even with no other skill in use. HP cost is Overcharged Arcanist\'s burn.</p>' +
                 table(["<th class='l'>Casts · HP a cast · dry time</th>"] + [f'<th>{SHORT[b["id"]]}</th>' for b in self.bosses], per_boss, "skills tight"))
 
-    # ---- 3. builds ----
+    # ---- 3. packs ----
+
+    def packs(self):
+        """Session 64: the fights between the bosses, by Act."""
+        out = ['<section><h2 id="packs">3. Normal packs</h2><p>Everything fought outside the boss fights: the bot is set down about 6 tiles from a creature and fights until it and whoever joined in are dead. Packs it had help with are left out.</p>']
+        for act, label in (("ACT_I", "Act I"), ("ACT_II", "Act II"), ("ACT_III", "Act III")):
+            rows = []
+            for x in self.builds:
+                a, plain, elite = (x["packs"][act][k] for k in ("all", "normal", "elite"))
+                if not a["packs"]:
+                    continue
+                rows.append(f'<tr><th class="l">{esc(x["name"])}</th>' + "".join(f"<td>{c}</td>" for c in (
+                    num(a["packs"] / x["campaigns"]), num(a["foes"], 1), num(plain["seconds"], 1), num(elite["seconds"], 1) if elite["packs"] else "–", num(a["casts"], 1), num(a["attacks"], 1),
+                    pct(plain["taken"]), pct(elite["taken"]) if elite["packs"] else "–", pct(a["soaked"]) if a["soaked"] else "–", pct(a["hurt"]), pct(a["deathRisk"], 1), pct(a["oneShot"], 1), pct(a["wiped"], 1))) + "</tr>")
+            head = ["<th class='l'>Build</th>"] + [f"<th>{c}</th>" for c in (
+                "Packs /<br>campaign", "Foes", "Clear s,<br>plain", "Clear s,<br>elite", "Skill<br>casts", "Basic<br>attacks", "HP lost,<br>plain", "HP lost,<br>elite", "Soaked", "Cost 25 %+<br>of HP", "Death<br>risk", "One-cast<br>kills", "Wiped by<br>one cast")]
+            out.append(f"<h3>{label}</h3>" + table(head, rows, "skills"))
+        out.append('<p class="note"><b>Columns.</b> All are averages a pack. Elite: a champion or named creature was in it. HP lost: share of Max HP, healing not deducted. Death risk: packs that killed the hero. '
+                   'One-cast kills: creatures that one cast of Fan of Thorns, Judgment Lance or Soul Siphon felled from full health (Venom not counted), out of all slain. Wiped by one cast: packs of three or more that one such cast killed whole.</p></section>')
+        return "".join(out)
+
+    # ---- 4. builds ----
 
     def build(self, x):
         g = x["guide"]
@@ -311,8 +334,8 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
         fonts = "".join(f"@font-face{{font-family:{fam};font-weight:{wt};src:url('{(FONTS / f).as_uri()}')}}" for fam, wt, f in (
             ("Body", 400, "roboto-400.ttf"), ("Body", 700, "roboto-700.ttf"), ("Head", 700, "notoserif-700.ttf")) if (FONTS / f).exists())
         return f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Froddom balance report v{esc(self.d["version"])}</title><style>{fonts}{CSS}</style></head><body>
-{self.summary()}{self.audit()}
-<section><h2 id="builds">3. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
+{self.summary()}{self.audit()}{self.packs()}
+<section><h2 id="builds">4. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
 {"".join(self.build(x) for x in self.builds)}</body></html>'''
 
 

@@ -743,7 +743,7 @@ class GameViewModel(
     val crown = engine?.reforgeCrown() ?: return
     toast("Quest complete: ${com.example.froddom.domain.Chronicle.CROWN_QUEST_TITLE}", 0xFFFFC53D)
     toast("Reward: ${crown.name}", crown.rarity.color)
-    toast("The Rift Stone by the well wakes: Shattered Crown Rifts are open.", 0xFFB98CFF)
+    toast("The Rift Stone by the waystone wakes: Shattered Crown Rifts are open.", 0xFFB98CFF)
     toast("Elder Aldous has seen the Crown's light and is waiting for you.", 0xFFFFC53D)
   }
 
