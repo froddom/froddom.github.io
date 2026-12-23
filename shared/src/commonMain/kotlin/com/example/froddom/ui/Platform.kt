@@ -10,7 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 class PlatformHost(
   /** Android: finishes the Activity (the title header's 🚪 Exit). Null hides the button (a browser tab cannot close itself). */
   val exitApp: (() -> Unit)? = null,
-  /** Web: the title screen's Export Saves / Import Saves buttons. Null on Android. */
+  /** The title screen's Export Saves / Import Saves buttons (Session 62: on Android too). */
   val saveTransfer: SaveTransfer? = null,
   /**
    * Session 45, web: a real DOM `<input>` laid over the hero-name field. Compose draws into a `<canvas>`, and a phone browser only
@@ -34,10 +34,10 @@ interface NativeTextInput {
   fun close()
 }
 
-/** Session 24: backing up and restoring every save slot and the Shared Stash as one `.json` file (web). */
+/** Session 24: backing up and restoring every save slot and the Shared Stash as one `.json` file ([com.example.froddom.data.SaveFile]). */
 interface SaveTransfer {
-  /** Downloads `froddom-saves-<date>.json`. */
-  fun exportSaves()
+  /** Writes `froddom-saves-<date>.json`: a download on the web, the system's "save as" picker on Android. */
+  fun exportSaves(onResult: (ok: Boolean, message: String) -> Unit)
 
   /** Opens a file picker; [onResult] gets (true, message) once the saves were replaced, else (false, reason). */
   fun importSaves(onResult: (ok: Boolean, message: String) -> Unit)

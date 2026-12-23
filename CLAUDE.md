@@ -40,6 +40,10 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - Driving the game from adb: `input motionevent DOWN/MOVE/UP` holds the floating thumbstick (left 42% of the screen); a separate `input tap`
   cancels a held gesture (adb reuses one pointer id). The simulation runs in real time: script a route and its screenshots in one shell command.
   Compact-phone check: `wm size 720x1280 && wm density 320` (640 × 360 dp), then `wm size reset && wm density reset`.
+- **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear]` plays the whole campaign headless with every build preset and prints a boss
+  table (5 runs of all 12 take ~30 s; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
+- **Save tool** (Session 62): `python3 tools/save_tool.py inspect|clone|edit|tui|pull-android|push-android` (`--help`) works on the title screen's exported JSON. Tests:
+  `python3 -m unittest discover -s tools`. With several devices attached give `--device emulator-5554` (and `adb -s`).
 - Sprites: source sheets in `raw_sprites/`; `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only, no numpy) keys out the page colour,
   writes `shared/src/commonMain/composeResources/drawable/sprite_*.webp`, verifies every frame and regenerates `ui/SpriteManifest.kt`. Add a
   `SHEETS` / `PROP_SHEETS` entry, run it, add a `SpriteId` and map it. Web fonts: `tools/make_web_fonts.py` (rerun for new non-ASCII glyphs).
@@ -75,7 +79,7 @@ shared/src/commonMain/kotlin/com/example/froddom/
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
            Champions, SunstoneApproach, ClockworkBelfry, SpireGround, CorvusFight, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave
-  data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys)
+  data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
   ui/      Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer, ZoneArt, PropArt,
            VillageArt, TrapArt, SpireArt, HazardArt, Polish, Glyphs, HeroDrawer, NpcDialogs, ItemViews, LootFilterViews, Automap, SpriteArt,
@@ -219,3 +223,17 @@ end of `CHANGELOG.md`.)*
   (`Telegraph.Ring`, safe in the middle) while any Chime-Bell rings or he is at half health, then a 1.7 s breather.
 - **Quest XI** (`Act3State`, four more fields in `act3=`): Juniper, after Quest X; three Chime-Bells (guards within `BELL_GUARD` down first) and Corvus → an iLvl 36 Rare, or a Unique. The hook's `act3` adds `gateOpen`,
   `climbed`, `chime`, `bells`, `wakeHub`, `belfryGarrison`, `corvus`. Version 0.61.
+
+## Session 62: portable saves on Android, `tools/save_tool.py`, the balance bot (`Session62Test`)
+- **`data/SaveFile.kt`** is the one reader / writer of the backup (`{"format":"froddom-saves","version":1,"exported","store":{hero_slot_1..6, shared_stash}}`), with `FlatJson`; the
+  web's `WebSaveTransfer` and `androidMain/data/AndroidSaveTransfer.kt` (`CreateDocument` / `OpenDocument`, made in `MainActivity.onCreate`) are thin shells. An import replaces all six slots and
+  the stash. On Android the two buttons sit top-left under the build label, Exit stays top-right.
+- **On the device** every key is its own entry of the Preferences DataStore `files/datastore/froddom_hero.preferences_pb` (`hero_slot_N`, `shared_stash`, `slots_migrated`, `settings`; there is no
+  `active_slot`). `push-android` rewrites only the save keys, keeps the rest, stops the app, and first writes the device's heroes to `froddom-saves-android-before-*.json` (git-ignored). Debug builds only.
+- **`HeroState.saveId`** (`uid=`, additive): new heroes and clones get one. A clone drops `explored=`, since `mapSeed` comes from the name.
+- **`save_tool.py`** mirrors some constants (classes, orbs, Keystones, waystones, finished-quest lines, level cap): `theToolKnowsTheGamesConstants` compares them, so extend both. `--act N` finishes
+  what leads up to that Act and moves `resume=`; it never undoes progress.
+- **The bot** (`androidHostTest/.../sim/`, so it never ships): `BuildPresets.kt` (12 presets, all ten Keystones, four of them Bears; `path` = one node id a level, 39 of them, tested), `BotPilot.kt` (reads telegraphs and
+  hazards, 0.25 s reaction, misses 15 %), `CampaignBot.kt` (clears 85 % of each region, main quests, wears and tempers the best, 6 attempts a boss), `BalanceSim.kt` (the table and outliers). It is set down
+  beside each pack, so walking and most floor traps are left out, as are side quests, Rifts and orb crafting. **A new hazard or telegraph kind needs a branch in `BotPilot`.** Krag is not `isBoss`.
+- In Gradle, a classpath mapped from the test task's provider runs all the tests first: `balanceSim` reads it with `.get()`. Version 0.62.

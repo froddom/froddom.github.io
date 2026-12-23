@@ -288,7 +288,7 @@ class GameViewModel(
     // Session 21: the Weasel Skirmisher starts in a Fang-Dirk and Tunic (StarterKit); the others start bare.
     // Session 43: a hero named TESTING43 is the hidden dev tester (Level 22, fast gear, the Trap Proving Ground); Session 44: any class.
     val profile = HeroProfile.create(rawName, heroClass)
-    val hero = if (DevPreset.isTester(profile)) DevPreset.newHero(profile) else StarterKit.newHero(profile)
+    val hero = (if (DevPreset.isTester(profile)) DevPreset.newHero(profile) else StarterKit.newHero(profile)).copy(saveId = SaveSlots.newId())
     viewModelScope.launch { repo.saveSlot(slot, hero) }
     startGame(slot, hero)
   }

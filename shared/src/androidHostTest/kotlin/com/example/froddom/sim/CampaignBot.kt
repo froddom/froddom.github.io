@@ -1,0 +1,456 @@
+package com.example.froddom.sim
+
+import com.example.froddom.domain.Act2State
+import com.example.froddom.domain.Act3State
+import com.example.froddom.domain.Blacksmith
+import com.example.froddom.domain.ForgeAction
+import com.example.froddom.domain.HeroProfile
+import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.Item
+import com.example.froddom.domain.PassiveTree
+import com.example.froddom.domain.QuestStage
+import com.example.froddom.domain.Rarity
+import com.example.froddom.domain.RegionQuest
+import com.example.froddom.domain.Slot
+import com.example.froddom.domain.StarterKit
+import com.example.froddom.engine.AiState
+import com.example.froddom.engine.ClockworkBelfry
+import com.example.froddom.engine.Deepdelve
+import com.example.froddom.engine.Enemy
+import com.example.froddom.engine.EnemyType
+import com.example.froddom.engine.GameEngine
+import com.example.froddom.engine.GameEvent
+import com.example.froddom.engine.Lair
+import com.example.froddom.engine.SunstoneApproach
+import com.example.froddom.engine.Vec2
+import com.example.froddom.engine.World
+import com.example.froddom.engine.Zone
+import kotlin.math.PI
+import kotlin.random.Random
+
+/** The bosses the balance report covers, in campaign order. */
+enum class SimBoss(val title: String, val zone: Zone) {
+  GRIMFANG("Grimfang", Zone.BRIAR_HOLLOW),
+  ABBOT("Abbot Hollowbone", Zone.SUNKEN_CRYPTS),
+  FOREMAN("Foreman Ironwhisker", Zone.COPPERMILL_FOUNDRY),
+  VANE("Inquisitor Vane", Zone.KINGS_HIGHROAD),
+  KRAG("Krag", Zone.CRYSTAL_GALLERIES),
+  VESPERA("Matriarch Vespera", Zone.PETRIFIED_VAULTS),
+  CORVUS("Belfry Master Corvus", Zone.CLOCKWORK_BELFRY);
+}
+
+/** One boss in one campaign. [shards] to [uniques] are what was earned since the boss before (or the start). */
+class BossRecord(
+  val boss: SimBoss, val arrivalLevel: Int, val attempts: Int, val won: Boolean, val bossDeaths: Int, val roadDeaths: Int,
+  /** Seconds from the boss waking to the end of the fight, for every attempt that got that far. */
+  val fights: List<Float>,
+  val shards: Int, val orbs: Int, val runes: Int, val uniques: Int,
+)
+
+class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<BossRecord>, val endLevel: Int, val notes: List<String>, val gameSeconds: Float)
+
+/**
+ * Session 62: plays one hero of [preset] from Level 1 through Acts I to III on the real [GameEngine]: clears most of each region, does the main
+ * quests, spends every passive point, wears the best of what drops, tempers it, and fights each boss until it falls.
+ *
+ * What it leaves out: the walking (it is set down a few steps from each pack, so floor and track traps rarely matter), side quests, Rifts,
+ * shopping and orb crafting. A boss that beats it [MAX_ATTEMPTS] times is put to one blow from death so the campaign can go on, and counts as lost.
+ */
+class CampaignBot(
+  val preset: BuildPreset, val seed: Int, skill: PilotSkill = PilotSkill(), start: HeroState = StarterKit.newHero(HeroProfile.create("Balance", preset.heroClass)),
+) {
+  val g: GameEngine = GameEngine(
+    start, World(seed * 101, layoutSeed = seed.toLong()), seed = seed * 7919L + preset.id.hashCode(),
+  )
+  private val random = Random(seed * 31L + preset.id.hashCode() * 17L)
+  val pilot = BotPilot(g, random, skill)
+
+  private val records = ArrayList<BossRecord>()
+  val notes = ArrayList<String>()
+  private var deaths = 0
+  private var deathsAtLastBoss = 0
+
+  // Earned since the last boss.
+  private var shards = 0
+  private var orbs = 0
+  private var runes = 0
+  private var uniques = 0
+  private var knownShards = g.hero.forgeShards
+  private var knownOrbs = g.hero.orbs.total
+  private val knownItems = HashSet<Long>()
+
+  private var nextPassive = 0
+  private var tidyLevel = 0
+
+  // ---------------------------------------------------------------- the campaign
+
+  fun play(): CampaignResult {
+    tidy()
+    actOne()
+    actTwo()
+    actThree()
+    return CampaignResult(preset, seed, records, g.hero.level, notes, g.time)
+  }
+
+  private fun actOne() {
+    g.acceptQuest()
+    clear(Zone.BRIAR_HOLLOW, EnemyType.THORNHIDE_WARDEN)
+    lair(SimBoss.GRIMFANG, Lair.ROOT_DEN)
+    reward(g.turnInQuest())
+    must("the Causeway quest") { g.acceptCausewayQuest() }
+    clear(Zone.ABBEY_CAUSEWAY, EnemyType.GATEKEEPER_VESPER)
+    reward(g.turnInCausewayQuest())
+    must("the Abbey quest") { g.acceptAbbeyQuest() }
+    clear(Zone.SUNKEN_CRYPTS, EnemyType.GRAVEKNELL_WARDEN)
+    lair(SimBoss.ABBOT, Lair.OSSUARY_SANCTUM)
+    reward(g.turnInAbbeyQuest())
+    must("the Foundry quest") { g.acceptRegionQuest(RegionQuest.FOUNDRY) }
+    clear(Zone.COPPERMILL_FOUNDRY, EnemyType.COGSWORTH_WARDEN)
+    lair(SimBoss.FOREMAN, Lair.FOREMANS_WORKS)
+    reward(g.turnInRegionQuest(RegionQuest.FOUNDRY))
+    must("the Highroad quest") { g.acceptRegionQuest(RegionQuest.HIGHROAD) }
+    clear(Zone.KINGS_HIGHROAD, EnemyType.BRIARMAW_WARDEN)
+    lair(SimBoss.VANE, Lair.INQUISITORS_COURT)
+    reward(g.turnInRegionQuest(RegionQuest.HIGHROAD))
+    reward(g.reforgeCrown())
+    g.hearRiftTalk()
+    g.chooseAct(true)
+  }
+
+  private fun actTwo() {
+    must("the Descent") { g.hero.act2.descentOpen && g.descend() }
+    must("Quest V") { g.acceptLantern() }
+    clear(Zone.FUNGAL_WILDS)
+    escortPip()
+    reward(g.turnInLantern())
+    must("Quest VI") { g.acceptGalleries() }
+    clear(Zone.CRYSTAL_GALLERIES)
+    boss(SimBoss.KRAG, { g.krag }) { g.geodes().all { !it.alive || hunt(it) } }
+    reward(g.turnInGalleries())
+    must("Quest VII") { g.acceptMycelium() }
+    clear(Zone.SUNKEN_MYCELIUM)
+    for (i in 0 until Act2State.VALVES) objective("Sluice-Valve $i", { g.hero.act2.valveTurned(i) }) {
+      val at = g.world.mycelium(Deepdelve.VALVES[i])
+      if (guards(g.deepResidents().filter { it.type == EnemyType.CRYSTAL_SALAMANDER }, at, Deepdelve.VALVE_GUARD)) g.turnValve(i)
+    }
+    reward(g.turnInMycelium())
+    must("Quest VIII") { g.acceptVaults() }
+    clear(Zone.PETRIFIED_VAULTS)
+    objective("the Chrysalis Seals", { g.hero.act2.throneOpen }) { if (!g.rootWarden.alive || hunt(g.rootWarden)) g.seals().filter { it.alive }.all { hunt(it) } }
+    reward(g.turnInVaults())
+    must("Quest IX") { g.acceptThrone() }
+    boss(SimBoss.VESPERA, { g.vespera }) {
+      g.enterThrone() && g.tendrils().all { t -> !t.alive || (guards(g.tendrilGuards(), t.pos, 7f) && hunt(t)) }
+    }
+    reward(g.turnInThrone())
+  }
+
+  private fun actThree() {
+    place(g.world.hold(Deepdelve.SUN_LIFT))
+    must("the Sunstone Lift") { g.ascendLift() }
+    must("Quest X") { g.acceptAscent() }
+    clear(Zone.SUNSTONE_APPROACH)
+    for (i in 0 until Act3State.BEACONS) objective("Beacon $i", { g.hero.act3.beaconLit(i) }) {
+      if (guards(g.garrison(), g.world.spire(SunstoneApproach.BEACONS[i]), SunstoneApproach.BEACON_GUARD)) g.lightBeacon(i)
+    }
+    objective("the Gate Captain", { g.hero.act3.captainSlain }) { hunt(g.gateCaptain) }
+    reward(g.turnInAscent())
+    must("Quest XI") { g.acceptChime() }
+    must("the Belfry") { g.enterBelfry() }
+    clear(Zone.CLOCKWORK_BELFRY)
+    for (i in 0 until Act3State.BELLS) objective("Chime-Bell $i", { g.hero.act3.bellStilled(i) }) {
+      if (guards(g.belfryGarrison().filter { it.type != EnemyType.BELFRY_MASTER }, g.world.belfry(ClockworkBelfry.BELLS[i]), ClockworkBelfry.BELL_GUARD)) g.stillBell(i)
+    }
+    boss(SimBoss.CORVUS, { g.corvus }) { true }
+    reward(g.turnInChime())
+  }
+
+  /** With `-Dfroddom.trace=true`: what the bot is about, for working on it. */
+  private fun trace(what: String) {
+    if (TRACE) println("${preset.id} #$seed %6.0f s  Lv %d  %s  | HP %d armour %d flat %d dmg %d%% as %d%% crit %d block %d loh %d gold %d".format(
+      g.time, g.hero.level, what, g.stats.maxHp, g.stats.armour, g.stats.flatDamage, g.stats.damagePct, g.stats.attackSpeedPct, g.stats.critChance, g.stats.blockChance, g.stats.lifeOnHit, g.hero.gold))
+  }
+
+  private fun must(what: String, ok: () -> Boolean) = check(ok()) { "${preset.id} #$seed: could not take up $what (Lv ${g.hero.level}, ${g.hero.act2}, ${g.hero.act3})" }
+
+  // ---------------------------------------------------------------- objectives
+
+  /** Works at [go] until [done]; after [MAX_ATTEMPTS] failures whoever stands in the way is weakened, and it is noted. */
+  private fun objective(what: String, done: () -> Boolean, go: () -> Unit) {
+    var tries = 0
+    while (!done()) {
+      tries++
+      check(tries < MAX_ATTEMPTS * 3) { "${preset.id} #$seed is stuck at $what" }
+      if (tries == MAX_ATTEMPTS) notes += "needed help with $what (Lv ${g.hero.level})"
+      weaken = tries >= MAX_ATTEMPTS
+      if (tries > 1) rest() // which brings the region's creatures back, so never without need
+      go()
+      weaken = false
+    }
+  }
+
+  /** Whoever is being fought stands at one blow from death. */
+  private var weaken = false
+
+  private fun guards(all: List<Enemy>, at: Vec2, within: Float): Boolean = all.filter { it.home.dist(at) < within }.all { !it.alive || hunt(it) }
+
+  /** Most of [zone]'s creatures, nearest first, and always its [warden] (who holds the lair's key). */
+  private fun clear(zone: Zone, warden: EnemyType? = null, share: Float = CLEAR_SHARE) {
+    fun left() = residents(zone).filter { it.alive }
+    val total = left().size
+    val passedBy = HashSet<Int>()
+    var at = left().firstOrNull()?.home ?: return
+    while (left().size > total * (1f - share)) {
+      val e = left().filter { it.id !in passedBy }.minByOrNull { it.home.dist(at) } ?: break
+      at = e.home
+      if (!hunt(e)) passedBy += e.id
+    }
+    trace("cleared $zone: $total creatures")
+    if (warden != null) objective(warden.displayName, { g.enemies.none { it.type == warden && it.alive } || warden.wardenKey?.let { it in g.hero.sealKeys } == true }) {
+      hunt(g.enemies.first { it.type == warden })
+    }
+    temper()
+  }
+
+  private fun residents(zone: Zone) = g.enemies.filter { !it.pooled && it.type !in BOSSES && it.damage > 0f && g.world.zoneAt(it.home) == zone }
+
+  /** Quest V: Pip walks to his Watchpost, and three ambushes have to be beaten off him on the way. */
+  private fun escortPip() {
+    var tries = 0
+    while (g.hero.act2.lantern == QuestStage.ACTIVE) {
+      tries++
+      check(tries < MAX_ATTEMPTS * 2) { "${preset.id} #$seed: Pip never reached the Watchpost" }
+      val help = tries > MAX_ATTEMPTS / 2
+      if (tries == MAX_ATTEMPTS / 2 + 1) notes += "Pip needed help on the road (Lv ${g.hero.level})"
+      rest()
+      place(g.world.pipRoad[0] + Vec2(1f, 0f))
+      pilot.anchor = { g.escort?.pos ?: g.pos }
+      var time = 0f
+      while (time < 420f && !g.heroDead && g.hero.act2.lantern == QuestStage.ACTIVE) {
+        val foe = g.enemies.filter { it.alive && !it.veiled && it.damage > 0f && it.state != AiState.IDLE && it.pos.dist(g.pos) < 14f }.minByOrNull { it.pos.dist(g.escort?.pos ?: g.pos) }
+        if (help) { g.hp = g.stats.maxHp.toFloat(); g.escort?.hp = Deepdelve.PIP_HP }
+        frame(foe)
+        time += BotPilot.DT
+      }
+      pilot.anchor = null
+      aftermath()
+    }
+  }
+
+  // ---------------------------------------------------------------- bosses
+
+  private fun lair(b: SimBoss, lair: Lair) = boss(b, { g.bossOf(lair) }) { g.enterLair(lair) }
+
+  /** Fights a boss until it falls. [approach] is everything that has to be done first in the same visit; false ends the visit there (a lost attempt if the hero fell). */
+  private fun boss(b: SimBoss, who: () -> Enemy, approach: () -> Boolean) {
+    val road = deaths - deathsAtLastBoss
+    val level = g.hero.level
+    val fights = ArrayList<Float>()
+    val before = deaths
+    var attempts = 0
+    var won = false
+    var visits = 0
+    while (true) {
+      check(visits++ < MAX_ATTEMPTS * 5) { "${preset.id} #$seed can't get to ${b.title}" }
+      rest()
+      val helped = attempts >= MAX_ATTEMPTS
+      val diedBefore = deaths
+      check(attempts < MAX_ATTEMPTS * 2) { "${preset.id} #$seed: ${b.title} won't fall even with help" }
+      weaken = helped
+      val there = approach()
+      // Only slow about what guards the boss: that is no fight lost.
+      if (!there && !g.heroDead && deaths == diedBefore) { weaken = false; continue }
+      attempts++
+      if (there) {
+        val fresh = who().hp / who().maxHp
+        val fight = duel(who())
+        trace("${b.title} attempt $attempts: ${if (fight.first) "won" else "lost"} in ${fight.second.toInt()} s (boss ${who().maxHp.toInt()} HP, armour ${who().type.armour}, at ${(fresh * 100).toInt()} % when it began)")
+        if (!helped) fights += fight.second
+        if (fight.first) { won = !helped; break }
+      }
+      aftermath()
+      weaken = false
+      // Beaten twice: a player goes and levels before trying again.
+      if (!helped && attempts % 2 == 0) { rest(); clear(b.zone, share = FARM_SHARE) }
+    }
+    weaken = false
+    aftermath()
+    records += BossRecord(b, level, minOf(attempts, MAX_ATTEMPTS), won, deaths - before, road, fights, shards, orbs, runes, uniques)
+    deathsAtLastBoss = deaths
+    shards = 0; orbs = 0; runes = 0; uniques = 0
+    temper()
+  }
+
+  /** Won?, and the seconds it took. Also what the balance tests run on its own. */
+  fun duel(boss: Enemy, limit: Float = FIGHT_LIMIT): Pair<Boolean, Float> {
+    if (boss.type != EnemyType.VESPERA && boss.type != EnemyType.KRAG || boss.pos.dist(g.pos) > 12f) place(spotNear(boss)) // those two are awake already
+    pilot.forget()
+    var time = 0f
+    var idle = 0f
+    while (boss.alive && !g.heroDead && time < limit) {
+      // What shields the boss goes first, then the boss; the engine aims at whoever is nearest anyway.
+      val screen = if (boss.wardUp) g.liveAcolytes().minByOrNull { it.pos.dist(g.pos) } else null
+      if (weaken) boss.hp = minOf(boss.hp, 1f)
+      frame(screen ?: boss)
+      if (boss.state == AiState.IDLE && boss.hp >= boss.maxHp) {
+        idle += BotPilot.DT
+        if (idle > 3f) { idle = 0f; place(spotNear(boss)) }
+      } else {
+        time += BotPilot.DT
+      }
+      if (boss.state == AiState.RETURN) { idle += BotPilot.DT; if (idle > 2f) { idle = 0f; place(spotNear(boss)) } }
+    }
+    return !boss.alive to time
+  }
+
+  // ---------------------------------------------------------------- one pack
+
+  /** Sets the hero down near [target] and fights until it and whoever joined in are dead. False if the hero fell or it took too long. */
+  private fun hunt(target: Enemy): Boolean {
+    if (!target.alive) return true
+    recover()
+    place(spotNear(target))
+    pilot.forget()
+    var time = 0f
+    while (!g.heroDead && time < PACK_LIMIT) {
+      if (weaken) target.hp = minOf(target.hp, 1f)
+      val foe = if (target.alive) {
+        // A wall of bodies in front of a totem is fought first.
+        g.enemies.filter { it.alive && !it.veiled && it.type !in BOSSES && it.damage > 0f && it.state != AiState.IDLE && it.pos.dist(g.pos) < 3.5f }.minByOrNull { it.pos.dist(g.pos) } ?: target
+      } else {
+        g.enemies.filter { it.alive && it.type !in BOSSES && it.damage > 0f && it.state != AiState.IDLE && it.state != AiState.RETURN && it.pos.dist(g.pos) < 10f }
+          .minByOrNull { it.pos.dist(g.pos) } ?: break
+      }
+      frame(foe)
+      time += BotPilot.DT
+      if (target.alive && time > 20f && target.pos.dist(g.pos) > 12f) place(spotNear(target))
+    }
+    val done = !target.alive
+    aftermath()
+    return done
+  }
+
+  private fun frame(target: Enemy?) {
+    pilot.step(target)
+    drain()
+  }
+
+  private fun drain() {
+    while (true) if ((g.events.removeFirstOrNull() ?: break) is GameEvent.HeroDied) deaths++
+    g.cues.clear()
+  }
+
+  private fun idle(seconds: Float, until: () -> Boolean = { false }) {
+    var t = 0f
+    while (t < seconds && !until()) { g.update(0.05f, Vec2.ZERO, false); drain(); t += 0.05f }
+  }
+
+  /** Loot what fell and put the new gear to use; after a death, wait to wake. */
+  private fun aftermath() {
+    if (g.heroDead) { idle(5f) { !g.heroDead }; tidy(); return }
+    val here = g.zone
+    for (pass in 0..1) for (d in g.drops.toList()) {
+      if (d !in g.drops || d.age > 200f || g.world.zoneAt(d.pos) != here || d.pos.dist(g.pos) > 30f) continue
+      if (d.item != null && g.hero.bagFull) tidy()
+      place(d.pos)
+      if (d.item != null) g.interact() else idle(0.4f) { d !in g.drops }
+      drain()
+      if (g.heroDead) { idle(5f) { !g.heroDead }; break }
+    }
+    tidy()
+  }
+
+  /** Back to the fire on foot when hurt and out of flask: warmth, not a rest, so the region stays cleared. */
+  private fun recover() {
+    if (g.hp > g.stats.maxHp * 0.65f) return
+    place(g.world.campfire + Vec2(1.2f, 0.6f))
+    idle(20f) { g.hp >= g.stats.maxHp }
+  }
+
+  private fun rest() {
+    if (g.heroDead) idle(5f) { !g.heroDead }
+    place(g.world.campfire + Vec2(1.2f, 0.6f))
+    g.rest()
+    idle(0.1f)
+  }
+
+  private fun place(at: Vec2) {
+    g.placeHero(g.world.resolve(at, GameEngine.HERO_RADIUS))
+    pilot.forget()
+  }
+
+  /** Open ground a few steps from [e], in its own area and in its sight. */
+  private fun spotNear(e: Enemy): Vec2 {
+    val w = g.world
+    val zone = w.zoneAt(e.pos)
+    val turn = random.nextFloat() * 2f * PI.toFloat()
+    for (r in floatArrayOf(6f, 5f, 4f, 3f, 2f)) for (i in 0 until 12) {
+      val p = e.pos + Vec2.fromAngle(turn + i * PI.toFloat() / 6f, r)
+      if (!w.isSolidAt(p) && w.zoneAt(p) == zone && !w.inSanctuary(p) && w.resolve(p, GameEngine.HERO_RADIUS).dist(p) < 0.02f && w.lineOfSight(p, e.pos)) return p
+    }
+    return e.pos
+  }
+
+  // ---------------------------------------------------------------- the pack: passives, gear, forge
+
+  private fun reward(item: Item?) {
+    check(item != null) { "${preset.id} #$seed: a quest did not pay (Lv ${g.hero.level})" }
+    tidy()
+  }
+
+  private fun count() {
+    val s = g.hero.forgeShards
+    val o = g.hero.orbs.total
+    shards += (s - knownShards).coerceAtLeast(0); knownShards = s
+    orbs += (o - knownOrbs).coerceAtLeast(0); knownOrbs = o
+    for (i in g.hero.bag) if (knownItems.add(i.id)) {
+      if (i.slot == Slot.CROWN_RUNE) runes++
+      if (i.unique != null) uniques++
+    }
+  }
+
+  private fun tidy() {
+    count()
+    while (nextPassive < preset.path.size && g.allocate(preset.path[nextPassive])) nextPassive++
+    check(g.hero.unspentPoints == 0 || nextPassive == preset.path.size) { "${preset.id}: ${preset.path[nextPassive]} can't be taken at Lv ${g.hero.level}" }
+    // Wear the best of it, one at a time: each change moves what the next is worth.
+    while (true) {
+      val best = g.hero.bag.filter { it.slot in Slot.GEAR && g.hero.canEquip(it) }.map { it to preset.gain(g.hero, it) }.maxByOrNull { it.second } ?: break
+      if (best.second < 0.01f || !g.equip(best.first)) break
+    }
+    for (s in PassiveTree.sockets) if (s.open(g.hero.passives)) {
+      val worn = g.hero.runes[s.id]
+      val rune = g.hero.bag.filter { it.slot == Slot.CROWN_RUNE }.maxByOrNull { it.amplify }
+      if (rune != null && (worn == null || rune.amplify > worn.amplify)) g.socketRune(s.id, rune)
+    }
+    // Keep runes and what is still too high a level but better; the rest pays for the forge.
+    for (i in g.hero.bag.toList()) {
+      if (i.slot == Slot.CROWN_RUNE && g.hero.bag.count { it.slot == Slot.CROWN_RUNE } <= 6) continue
+      if (i.slot in Slot.GEAR && i.requiredLevel > g.hero.level && g.hero.bag.size < 16 && preset.gain(g.hero, i) > 0.02f) continue
+      if (i.slot == Slot.RIFT_CREST || i.rarity <= Rarity.MAGIC && g.hero.gold < 400 * g.hero.level) g.sell(i) else g.salvage(i)
+    }
+    count()
+    if (g.hero.level != tidyLevel) { tidyLevel = g.hero.level; temper() }
+  }
+
+  /** Garrick's hammer: weapon first, a rank at a time, on what the hero wears. */
+  private fun temper() {
+    for (slot in listOf(Slot.MAIN_HAND, Slot.CHEST, Slot.HEAD, Slot.AMULET, Slot.RING, Slot.OFF_HAND, Slot.BOOTS)) while (true) {
+      val item = g.hero.equipment[slot] ?: break
+      if (Blacksmith.blocker(ForgeAction.TEMPER, item, g.hero) != null) break
+      g.forge(item, ForgeAction.TEMPER)
+    }
+    knownShards = g.hero.forgeShards
+  }
+
+  companion object {
+    /** Fought only in their own timed fight. (Krag counts as a mini-boss to the engine.) */
+    private val BOSSES = EnemyType.entries.filter { it.isBoss }.toSet() + EnemyType.KRAG
+    private val TRACE = java.lang.Boolean.getBoolean("froddom.trace")
+    const val MAX_ATTEMPTS = 6
+    const val CLEAR_SHARE = 0.85f
+    const val FARM_SHARE = 0.5f
+    const val FIGHT_LIMIT = 300f
+    const val PACK_LIMIT = 60f
+  }
+}

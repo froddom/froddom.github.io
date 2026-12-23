@@ -34,8 +34,11 @@ class DataStoreSaveStore(private val store: DataStore<Preferences>) : SaveStore 
     /** The process-wide repository over the `froddom_hero` DataStore. */
     fun repository(context: Context): HeroRepository =
       instance ?: synchronized(this) {
-        instance ?: HeroRepository(DataStoreSaveStore(context.applicationContext.heroStore)).also { instance = it }
+        instance ?: HeroRepository(store(context)).also { instance = it }
       }
+
+    /** Session 62: the store itself, for the title screen's Export / Import Saves. */
+    fun store(context: Context): SaveStore = DataStoreSaveStore(context.applicationContext.heroStore)
   }
 }
 

@@ -46,6 +46,8 @@ data class HeroState(
   val resumeAt: Waystone = Waystone.OAKHAVEN,
   /** Session 54: the Crown-Runes set in the Passive Web's Jewel Sockets (socket id to rune). */
   val runes: Map<String, Item> = emptyMap(),
+  /** Session 62: tells one saved hero from another, whatever they are called ([SaveSlots.newId]); a copy made by `tools/save_tool.py` gets its own. Empty on older saves. */
+  val saveId: String = "",
 ) {
   /** Session 29: picks this hero's own maps of the wild regions: the same every time they are played, so the automap stays true. */
   val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF

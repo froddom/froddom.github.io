@@ -25,3 +25,7 @@ __pycache__/
 # Release signing (Session 9): the keystore and its passwords stay on this machine
 keystore/
 keystore.properties
+
+# Session 62: save files pulled or exported while testing (tools/save_tool.py), and Python caches
+/froddom-saves*.json*
+__pycache__/

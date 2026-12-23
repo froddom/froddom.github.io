@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.froddom.audio.PlatformSoundOutput
 import com.example.froddom.audio.SoundEngine
+import com.example.froddom.data.AndroidSaveTransfer
 import com.example.froddom.data.DataStoreSaveStore
 import com.example.froddom.ui.FroddomApp
 import com.example.froddom.ui.GameViewModel
@@ -31,7 +32,10 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     hideSystemBars()
-    val platform = PlatformHost(exitApp = ::finish)
+    val platform = PlatformHost(
+      exitApp = ::finish,
+      saveTransfer = AndroidSaveTransfer(this, DataStoreSaveStore.store(applicationContext), onRestored = { vm.reloadSaves() }),
+    )
     setContent {
       CompositionLocalProvider(LocalPlatform provides platform) { FroddomTheme { FroddomApp(vm) } }
     }

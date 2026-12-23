@@ -1,5 +1,7 @@
 package com.example.froddom.domain
 
+import kotlin.random.Random
+
 /**
  * Key layout of the save store (one Preferences DataStore of strings) and the one-time migration
  * from the original single-hero save. Pure, so the migration is unit-tested without Android.
@@ -15,6 +17,10 @@ object SaveSlots {
   const val LEGACY_SAVE_KEY = "hero_save_v1"
   const val STASH_KEY = "shared_stash"
   const val MIGRATED_KEY = "slots_migrated"
+
+  /** Session 62: a fresh [HeroState.saveId]: twelve hex digits. */
+  fun newId(random: Random = Random.Default): String = List(ID_LENGTH) { "0123456789abcdef"[random.nextInt(16)] }.joinToString("")
+  private const val ID_LENGTH = 12
 
   fun slotKey(slot: Int): String {
     require(slot in 0 until COUNT) { "No save slot $slot" }

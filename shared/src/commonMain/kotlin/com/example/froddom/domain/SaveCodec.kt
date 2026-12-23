@@ -19,7 +19,7 @@ package com.example.froddom.domain
  * `keys=` (Lair Seal Keys), `side=` (side quests), `filters=` (loot filter) and a 10th item field (Forging
  * Potential); Session 12 `tally=`; Session 13 `causeway=` (the bridge quest), `rift=` (highest Rift Tier, Rifts
  * closed) and three more stat values (Damage Reduction, Cooldown Reduction, Find); Session 14 four more (Holy, Shadow,
- * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group); Session 53 `ranks=` (Capstone ranks above the first, `pc1:3,mc1:2`); Session 54 `item=socket:<id>;` lines (Crown-Runes in the Passive Web) and an 11th item field (a rune's amplification); Session 55 a 12th (a Rift Crest's `tier:MOD.MOD`): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group); Session 53 `ranks=` (Capstone ranks above the first, `pc1:3,mc1:2`); Session 54 `item=socket:<id>;` lines (Crown-Runes in the Passive Web) and an 11th item field (a rune's amplification); Session 55 a 12th (a Rift Crest's `tier:MOD.MOD`); Session 62 `uid=` ([HeroState.saveId]): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
@@ -30,6 +30,7 @@ object SaveCodec {
     appendLine(VERSION)
     appendLine("name=${esc(s.profile.name)}")
     appendLine("class=${s.heroClass.name}")
+    if (s.saveId.isNotEmpty()) appendLine("uid=${s.saveId}")
     appendLine("level=${s.level}")
     appendLine("xp=${s.xp}")
     appendLine("gold=${s.gold}")
@@ -121,6 +122,7 @@ object SaveCodec {
       act3 = Act3State.decode(kv["act3"]),
       resumeAt = ActTab.QUESTS.map { Waystone.hub(it) }.firstOrNull { it.name == kv["resume"] } ?: Waystone.OAKHAVEN,
       runes = runes,
+      saveId = kv["uid"].orEmpty().filter { it.isLetterOrDigit() }.take(32),
     )
     hero.copy(flask = flask.copy(charges = minOf(flask.charges, hero.maxFlask)))
   }.getOrNull()

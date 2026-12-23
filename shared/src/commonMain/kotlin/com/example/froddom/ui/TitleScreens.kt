@@ -111,7 +111,7 @@ fun TitleScreen(
   onPlay: (Int) -> Unit,
   onCreate: (Int) -> Unit,
   onDelete: (Int) -> Unit,
-  /** Session 24 (web): Import Saves replaced the stored saves, so the slots must be re-read. */
+  /** Session 24: Import Saves replaced the stored saves, so the slots must be re-read. */
   onSavesImported: () -> Unit = {},
 ) {
   // Which slot is asking "Delete for good?"; a second tap on the red button confirms.
@@ -169,18 +169,21 @@ fun TitleScreen(
       modifier = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp, start = 12.dp),
     )
     // Session 8: a clean way out of the game from the Character Select header (saves are already on disk here).
-    // Session 24: the browser edition has no Exit (a tab can't close itself) but backs up / restores its saves here.
+    // Session 24: the browser edition has no Exit (a tab can't close itself) but backs up / restores its saves here. Session 62: Android does
+    // both, so there the two save buttons take the other corner, under the build label, clear of the title.
     val platform = LocalPlatform.current
     val corner = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 10.dp, end = 16.dp)
     platform.exitApp?.let { exit -> TitleHeaderButton("🚪", "Exit", onClick = exit, modifier = corner) }
     platform.saveTransfer?.let { transfer ->
       var status by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
       LaunchedEffect(status) { if (status != null) { delay(4500); status = null } }
-      Column(corner, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+      val left = platform.exitApp != null
+      val side = if (!left) corner else
+        Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 23.dp, start = 12.dp)
+      Column(side, horizontalAlignment = if (left) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           TitleHeaderButton("📤", if (compact) "Export" else "Export Saves", onClick = {
-            transfer.exportSaves()
-            status = true to "Saves exported to a .json file."
+            transfer.exportSaves { ok, message -> status = ok to message }
           })
           TitleHeaderButton("📥", if (compact) "Import" else "Import Saves", onClick = {
             transfer.importSaves { ok, message ->
@@ -202,7 +205,7 @@ fun TitleScreen(
   }
 }
 
-/** A title-header button (Exit on Android; Export / Import Saves on the web): a small dark-wood plaque with a glyph. */
+/** A title-header button (Exit on Android; Export / Import Saves): a small dark-wood plaque with a glyph. */
 @Composable
 private fun TitleHeaderButton(glyph: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
   Row(

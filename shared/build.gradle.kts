@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+import org.gradle.api.tasks.options.Option
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 /**
@@ -132,6 +133,42 @@ tasks.register("testDebugUnitTest") {
   group = "verification"
   description = "Runs the shared module's JVM host tests (alias of testAndroidHostTest)."
   dependsOn("testAndroidHostTest")
+}
+
+/**
+ * Session 62: `./gradlew balanceSim [--runs N] [--preset name]`: headless heroes of every build preset play the whole campaign on the real engine, and a
+ * table says how each fared against each boss (also written to `shared/build/reports/balance.txt`). The bot lives with the tests (`sim/`), so no build of
+ * the game carries it.
+ */
+abstract class BalanceSimTask : JavaExec() {
+  @get:Input @get:Optional
+  @get:Option(option = "runs", description = "Campaigns per preset (default 5)")
+  abstract val runs: Property<String>
+
+  @get:Input @get:Optional
+  @get:Option(option = "preset", description = "Only presets matching this, e.g. bear, bear_righteous_bulwark, \"Deadeye Hawk\" (default all)")
+  abstract val preset: Property<String>
+
+  @get:Internal abstract val report: RegularFileProperty
+
+  override fun exec() {
+    runs.orNull?.let { args("--runs", it) }
+    preset.orNull?.let { args("--preset", it) }
+    args("--out", report.get().asFile.path)
+    super.exec()
+  }
+}
+
+tasks.register<BalanceSimTask>("balanceSim") {
+  group = "verification"
+  description = "Plays the campaign headless with every build preset and prints a boss balance table."
+  // The tests' classes, not the tests themselves: a provider mapped from the task would run them all first.
+  classpath(tasks.named<Test>("testAndroidHostTest").get().classpath)
+  mainClass.set("com.example.froddom.sim.BalanceSim")
+  maxHeapSize = "3g"
+  providers.systemProperty("froddom.trace").orNull?.let { systemProperty("froddom.trace", it) }
+  report.set(layout.buildDirectory.file("reports/balance.txt"))
+  outputs.upToDateWhen { false }
 }
 
 /**

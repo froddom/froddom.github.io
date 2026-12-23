@@ -1,5 +1,6 @@
 package com.example.froddom.web
 
+import com.example.froddom.data.FlatJson.quote
 import com.example.froddom.engine.Interaction
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.ui.GameViewModel
