@@ -48,6 +48,9 @@ object ClockworkBelfry {
   /** The Great Bell, on the crown's north wall (drawing only). */
   val GREAT_BELL = Vec2(36f, 4.1f)
   val CORVUS = Vec2(36f, 10.5f)
+  /** Session 65: the last stair, up to the [SunstoneSummit] (locked until Corvus falls), and where it lets out coming down. */
+  val SUMMIT_GATE = Vec2(45.8f, 4.5f)
+  val SUMMIT_RETURN = Vec2(45.8f, 6.6f)
 
   val PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
     Vec2(27.4f, 101.6f) to CavePropKind.CRATE, Vec2(28.6f, 101.2f) to CavePropKind.BARREL, Vec2(44.6f, 109.6f) to CavePropKind.CRATE,
@@ -61,7 +64,7 @@ object ClockworkBelfry {
   )
   val BANNERS: List<Vec2> = listOf(
     Vec2(32f, 100f), Vec2(40f, 100f), Vec2(30f, 74f), Vec2(42f, 74f), Vec2(4.6f, 75f), Vec2(11.4f, 75f), Vec2(60.6f, 75f), Vec2(67.4f, 75f), Vec2(32f, 53f), Vec2(40f, 53f),
-    Vec2(26f, 29f), Vec2(32f, 29f), Vec2(40f, 29f), Vec2(48f, 29f), Vec2(23f, 4f), Vec2(29.6f, 4f), Vec2(42.4f, 4f), Vec2(49f, 4f),
+    Vec2(26f, 29f), Vec2(32f, 29f), Vec2(40f, 29f), Vec2(48f, 29f), Vec2(23f, 4f), Vec2(29.6f, 4f), Vec2(41.4f, 4f), Vec2(50.2f, 4f),
   )
 
   const val GARRISON_BONUS = 3

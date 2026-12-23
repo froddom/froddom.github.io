@@ -131,7 +131,7 @@ class Session60Test {
   @Test fun wheelsRollInActTwoAndPendulumsSwingInActThreeAllOnOpenFloor() {
     val w = World(3)
     assertEquals(setOf(Zone.CRYSTAL_GALLERIES, Zone.PETRIFIED_VAULTS), w.tracks.filter { it.kind == TrackKind.GEODE_WHEEL }.map { w.zoneAt(it.center) }.toSet())
-    assertEquals(setOf(Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY), w.tracks.filter { it.kind == TrackKind.SUN_PENDULUM }.map { w.zoneAt(it.center) }.toSet())
+    assertEquals(setOf(Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.SUNSTONE_SUMMIT), w.tracks.filter { it.kind == TrackKind.SUN_PENDULUM }.map { w.zoneAt(it.center) }.toSet())
     for (t in w.tracks) {
       for (k in 0..20) {
         val p = t.from + (t.to - t.from) * (k / 20f)
@@ -245,7 +245,7 @@ class Session60Test {
     assertTrue(g.world.inOutpost(g.pos))
     assertTrue(g.travel(Waystone.DEEPDELVE))
     assertEquals(Zone.DEEPDELVE_HOLD, g.zone)
-    assertEquals(listOf(Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY), Waystone.inTab(ActTab.ACT_III))
+    assertEquals(listOf(Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY, Waystone.SPIRE_SUMMIT), Waystone.inTab(ActTab.ACT_III))
   }
 
   // ---- The Sunstone Approach ----

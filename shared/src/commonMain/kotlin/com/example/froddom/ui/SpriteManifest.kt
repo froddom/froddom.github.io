@@ -173,5 +173,11 @@ internal object SpriteManifest {
     "sprite_trap_spikes_extended" to SpriteFrameMeta(160, 160, 79.8f, 80.0f, 77),
     "sprite_waystone_arch_empty" to SpriteFrameMeta(190, 192, 95.1f, 176.8f, 174),
     "sprite_prop_chime_bell" to SpriteFrameMeta(118, 166, 59.0f, 10.1f, 6),
+    "sprite_archon_solarius_idle" to SpriteFrameMeta(216, 256, 96.4f, 250.7f, 246),
+    "sprite_archon_solarius_action" to SpriteFrameMeta(252, 255, 98.6f, 249.3f, 245),
+    "sprite_crest_tier9" to SpriteFrameMeta(124, 128, 62.2f, 64.0f, 61),
+    "sprite_crest_tier10" to SpriteFrameMeta(110, 128, 54.9f, 64.0f, 61),
+    "sprite_crest_tier11" to SpriteFrameMeta(122, 128, 61.1f, 64.0f, 61),
+    "sprite_crest_tier12" to SpriteFrameMeta(121, 128, 60.3f, 64.0f, 61),
   )
 }

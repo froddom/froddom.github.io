@@ -195,6 +195,13 @@ enum class EnemyType(
     "Belfry Master Corvus", 4300, 84, 3.4f, 0.72f, 13f, 1.7f, 1.7f, 0.4f, 9000, 1f, 37, Zone.CLOCKWORK_BELFRY, armour = 320,
     artOf = SUN_FALCONER, miniBoss = true, toughness = 2f, might = 1.25f,
   ),
+  // ---- Session 65: the Sunstone Spire Summit (Lv 37–40): the same garrison, six levels higher, and Act III's last boss ----
+  /** Quest XII's quarry ([SolariusFight]). */
+  ARCHON_SOLARIUS(
+    "Archon Solarius, Warden of the Highreach", 62000, 82, 2.9f, 0.95f, 17f, 2.4f, 1.35f, 0.5f, 26000, 1f, 40, Zone.SUNSTONE_SUMMIT, isBoss = true, armour = 340,
+  ),
+  /** The brass guards he calls to the throne: summons (no loot, no quest credit). */
+  CLOCKWORK_SENTINEL("Clockwork Sentinel", 1300, 70, 2.5f, 0.7f, 20f, 1.6f, 2.4f, 0.8f, 700, 0f, 40, Zone.SUNSTONE_SUMMIT, armour = 260, artOf = BRASS_AUTOMATON),
   ;
 
   /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
@@ -241,6 +248,8 @@ enum class AttackKind {
   FALCON_DASH, TWIN_SLASH, SUN_DIVE, BELL_SHOCKWAVE, ARBALEST_BOLT,
   /** Session 61: Corvus's dash, his chime, and the Great Bell's answer to it: a ring with a safe middle. */
   TALON_DASH, BELL_CHIME, CHIME_ECHO,
+  /** Session 65: Archon Solarius: a volley of beams, his staff's sweep, a burning ring with a safe middle, and its fall into that middle. */
+  SOLAR_LANCE, SUN_SWEEP, SUN_RING, SUN_COLLAPSE,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -258,6 +267,8 @@ sealed interface Telegraph {
   data class Line(
     val from: Vec2, val to: Vec2, val width: Float, override val progress: Float, val charge: Boolean = false, val dust: Boolean = false, val locked: Boolean = false,
   ) : Telegraph
+  /** Session 65: several beams at once from one spot, each to where a wall stops it. */
+  data class Rays(val from: Vec2, val ends: List<Vec2>, val width: Float, override val progress: Float) : Telegraph
   data class Arc(val center: Vec2, val facing: Float, val radius: Float, val arc: Float, override val progress: Float) : Telegraph
 }
 
@@ -390,6 +401,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var springTimer = 0f
   /** Session 61: Corvus is past the first dash of his run (it winds up faster). */
   var chained = false
+  /** Session 65: Archon Solarius: how many attacks into his phase he is, where his lances were aimed, and where the volley in hand ends. */
+  var beat = 0
+  var lanceAim = 0f
+  var rays: List<Vec2> = emptyList()
   /** Session 58: share of its usual health (Krag's called beetles, [KragFight.BROOD_HP]). */
   var hpShare = 1f
   /** Session 39: a side-cellar creature's extra levels ([Cellar.LEVEL_BONUS]); its HP, damage and drops scale with them. */
@@ -516,6 +531,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.TALON_DASH -> Telegraph.Line(pos, pendingTarget, CorvusFight.DASH_WIDTH, p)
       AttackKind.BELL_CHIME -> Telegraph.Circle(pos, CorvusFight.CHIME_RADIUS, p)
       AttackKind.CHIME_ECHO -> Telegraph.Ring(pos, CorvusFight.ECHO_INNER, CorvusFight.ECHO_OUTER, p)
+      AttackKind.SOLAR_LANCE -> Telegraph.Rays(pos, rays, SolariusFight.LANCE_WIDTH, p)
+      AttackKind.SUN_SWEEP -> Telegraph.Arc(pos, facing, SolariusFight.SWEEP_RADIUS, SolariusFight.SWEEP_ARC, p)
+      AttackKind.SUN_RING -> Telegraph.Ring(pos, SolariusFight.RING_INNER, SolariusFight.RING_OUTER, p)
+      AttackKind.SUN_COLLAPSE -> Telegraph.Circle(pos, SolariusFight.CORE_RADIUS, p)
       AttackKind.SUN_DIVE -> Telegraph.Circle(pendingTarget, SUN_DIVE_RADIUS, p)
       AttackKind.BELL_SHOCKWAVE -> Telegraph.Circle(pos, BELL_RADIUS, p)
       AttackKind.ARBALEST_BOLT -> Telegraph.Line(pos, pendingTarget, BOLT_LANE_WIDTH, p)
@@ -556,6 +575,11 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.BELL_CHIME -> return CorvusFight.CHIME_WINDUP
       AttackKind.CHIME_ECHO -> return CorvusFight.ECHO_WINDUP
       AttackKind.BELL_SHOCKWAVE -> return BELL_WINDUP
+      // Session 65: Solarius's telegraphs keep their length too.
+      AttackKind.SOLAR_LANCE -> return if (chained) SolariusFight.SECOND_WINDUP else SolariusFight.LANCE_WINDUP
+      AttackKind.SUN_SWEEP -> return SolariusFight.SWEEP_WINDUP
+      AttackKind.SUN_RING -> return SolariusFight.RING_WINDUP
+      AttackKind.SUN_COLLAPSE -> return SolariusFight.CORE_WINDUP
       AttackKind.SHIELD_SLAM -> return SHIELD_SLAM_WINDUP // always readable, surging or not
       else -> type.windup
     }
@@ -572,6 +596,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f; awake = false; chain = 0
     stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false; staggered = false
     lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = DIVE_FIRST; secondCut = 0f; springTimer = 0f; chained = false
+    beat = 0; rays = emptyList()
     clearVenom()
   }
 

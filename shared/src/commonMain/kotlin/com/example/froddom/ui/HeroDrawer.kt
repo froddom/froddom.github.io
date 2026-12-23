@@ -554,6 +554,21 @@ private fun ActThreeQuests(hero: HeroState) {
         "Reward: ${Act3State.CHIME_GOLD} gold, ${Act3State.CHIME_SHARDS} shards, ${Act3State.CHIME_XP} XP and an iLvl ${Act3State.CHIME_ITEM_LEVEL} Rare or a Unique.",
         "The gate behind the Watchtower opens when Aurek falls. Leave Corvus's stroke, then step back in before the Great Bell answers. Gear up there is iLvl ${ActPacing.ACT_VI_BELFRY.first}–${ActPacing.ACT_VI_BELFRY.last}.",
       )
+      Spacer(Modifier.height(8.dp))
+      QuestBlock(
+        "${Act3State.CROWN_NUMERAL} · ${Act3State.CROWN_TITLE}",
+        "Area level ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last} · The Sunstone Spire Summit",
+        when {
+          a.chime != QuestStage.COMPLETE -> "Locked: finish ${Act3State.CHIME_NUMERAL} for Juniper."
+          a.crown == QuestStage.NOT_STARTED -> "Available: speak with Juniper at the Hearth Outpost."
+          a.crown == QuestStage.ACTIVE -> "In progress"
+          a.crown == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Juniper!"
+          else -> "Complete. ${Act3State.ACT_NUMERAL} is told, and the sun is anybody's."
+        },
+        listOf("Defeat Archon Solarius, Warden of the Highreach" to a.solariusSlain),
+        "Reward: ${Act3State.CROWN_GOLD} gold, ${Act3State.CROWN_SHARDS} shards, ${Act3State.CROWN_XP} XP and an iLvl ${Act3State.CROWN_ITEM_LEVEL} Rare or a Unique.",
+        "The stair behind the Great Bell opens when Corvus falls. Stand between Solarius's lances; when his Sun-Ring opens, stand close or far, then leave the middle. Gear up there is iLvl ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last}, and Rift Crests of Tiers 9–12 fall.",
+      )
     }
   }
 }

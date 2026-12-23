@@ -35,7 +35,7 @@ enum class Skill(
   PAW_STEP_DASH("Paw-Step Dash", "»", SkillSlot.DASH, 2.5f, 0, "Nimble dash through foes; untouchable while moving."),
 
   // ---- Mole Warlock (Session 6: tighter mana, pricier hex and siphon) ----
-  VOID_BOLT("Void Bolt", "✦", SkillSlot.ATTACK, 0.6f, 0, "Piercing bolt of void that passes through every foe in line."),
+  VOID_BOLT("Void Bolt", "✦", SkillSlot.ATTACK, 0.6f, 0, "Piercing bolt of void that passes through every foe in line. +2% damage per level past Lv 14, up to +46%."),
   BRAMBLE_HEX("Bramble Hex", "❋", SkillSlot.SKILL_1, 4f, 22, "Thorny rune: slows foes 50% and deals damage over 4 s."),
   SOUL_SIPHON("Soul Siphon", "◎", SkillSlot.SKILL_2, 8f, 36, "Draining nova; heals for 35% of the damage dealt. Healing past full life becomes a 4 s Blood-Ward (up to 25% of Max HP)."),
   BURROW_BLINK("Burrow Blink", "↯", SkillSlot.DASH, 3.5f, 0, "Tunnel underground and pop up further ahead."),

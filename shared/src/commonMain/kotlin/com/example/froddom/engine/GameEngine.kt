@@ -156,6 +156,8 @@ class GameEngine(
   private val spireRandom = Random(seed * 191 + 79)
   /** Session 61: the Clockwork Belfry's champions. */
   private val belfryRandom = Random(seed * 193 + 83)
+  /** Session 65: and the Summit's. */
+  private val summitRandom = Random(seed * 197 + 89)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -375,6 +377,9 @@ class GameEngine(
   private val spireStart = beetleStart + KragFight.POOL
   /** Session 61: the Clockwork Belfry's garrison, Corvus last. */
   private val belfryStart = spireStart + SunstoneApproach.CAMPS.size
+  /** Session 65: the Summit's garrison, Solarius last; and the Clockwork Sentinels he calls. */
+  private val summitStart = belfryStart + ClockworkBelfry.CAMPS.size + 1
+  private val sentinelStart = summitStart + SunstoneSummit.CAMPS.size + 1
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -406,7 +411,9 @@ class GameEngine(
     List(RIFT_SURPLUS) { i -> dormant(Enemy(surplusStart + i, EnemyType.RIFT_SHADE, world.riftBox.let { Vec2(it.left + 4f, 40f) })).apply { rift = true } } +
     List(KragFight.POOL) { i -> dormant(Enemy(beetleStart + i, EnemyType.CRYSTAL_BEETLE, world.gallery(Deepdelve.KRAG_HOME))).apply { minion = true } } +
     SunstoneApproach.CAMPS.mapIndexed { i, (t, p) -> Enemy(spireStart + i, t, world.spire(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
-    (ClockworkBelfry.CAMPS + (EnemyType.BELFRY_MASTER to ClockworkBelfry.CORVUS)).mapIndexed { i, (t, p) -> Enemy(belfryStart + i, t, world.belfry(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } }
+    (ClockworkBelfry.CAMPS + (EnemyType.BELFRY_MASTER to ClockworkBelfry.CORVUS)).mapIndexed { i, (t, p) -> Enemy(belfryStart + i, t, world.belfry(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
+    (SunstoneSummit.CAMPS + (EnemyType.ARCHON_SOLARIUS to SunstoneSummit.SOLARIUS)).mapIndexed { i, (t, p) -> Enemy(summitStart + i, t, world.summit(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
+    List(SolariusFight.SENTINELS) { i -> dormant(Enemy(sentinelStart + i, EnemyType.CLOCKWORK_SENTINEL, world.summit(SunstoneSummit.SOLARIUS))).apply { minion = true } }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -506,6 +513,11 @@ class GameEngine(
     // Session 61: the Belfry's garrison is the Approach's, three levels on.
     belfryGarrison().forEach { e ->
       if (e.type != EnemyType.BELFRY_MASTER) e.levelBonus = ClockworkBelfry.GARRISON_BONUS
+      e.hp = e.maxHp
+    }
+    // Session 65: and the Summit's, six.
+    summitGarrison().forEach { e ->
+      if (e.type != EnemyType.ARCHON_SOLARIUS) e.levelBonus = SunstoneSummit.GARRISON_BONUS
       e.hp = e.maxHp
     }
     syncAct2()
@@ -657,10 +669,13 @@ class GameEngine(
     list.filter { it.type.alwaysNamed && !it.pooled }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
     val common = list.filter { !it.pooled && !it.type.alwaysNamed && !it.type.isTotem }
     Champions.roll(common.filter { !it.type.zone.isSpire }, championOdds, championRandom)
-    val (belfry, approach) = common.filter { it.type.zone.isSpire }.partition { world.zoneAt(it.home) == Zone.CLOCKWORK_BELFRY }
+    val spire = common.filter { it.type.zone.isSpire && !it.type.isBoss }.groupBy { world.zoneAt(it.home) }
+    val approach = spire[Zone.SUNSTONE_APPROACH].orEmpty()
+    val belfry = spire[Zone.CLOCKWORK_BELFRY].orEmpty()
     Champions.roll(approach, championOdds, spireRandom) // Session 60: on a stream of their own
     // Session 61: the Belfry's packs are picked troops, twice as often champions.
     Champions.roll(belfry, ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), belfryRandom)
+    Champions.roll(spire[Zone.SUNSTONE_SUMMIT].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), summitRandom) // Session 65
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -783,6 +798,7 @@ class GameEngine(
     updateHazards(dt)
     updateTraps(dt)
     updateDeep(dt)
+    updateSolarius()
     updateBurn(dt)
     updateSlag(dt)
     updateBossMechanics(dt)
@@ -940,6 +956,7 @@ class GameEngine(
     // Whoever stands up here has ascended, whichever way they came (the tester's waystones answer without the lift).
     if (zone.isSpire && !hero.act3.ascended) setHero(hero.copy(act3 = hero.act3.ascend()))
     if (zone == Zone.CLOCKWORK_BELFRY && !hero.act3.climbed) setHero(hero.copy(act3 = hero.act3.climb()))
+    if (zone == Zone.SUNSTONE_SUMMIT && !hero.act3.summited) setHero(hero.copy(act3 = hero.act3.summit()))
   }
 
   private fun blockedByEnemies(p: Vec2): Vec2 {
@@ -1137,7 +1154,7 @@ class GameEngine(
   }
 
   private fun voidBolt(at: Vec2, by: String = Skill.VOID_BOLT.name): Projectile {
-    val h = hit(1f, DamageTag.SHADOW)
+    val h = hit(CombatEngine.voidBoltScale(hero.level), DamageTag.SHADOW)
     return Projectile(at, Vec2.fromAngle(facing, BOLT_SPEED), BOLT_RANGE, 0.3f, h.amount, fromHero = true, crit = h.crit, ramps = has(UniquePower.ATTACKS_PIERCE), origin = by)
   }
 
@@ -1725,6 +1742,8 @@ class GameEngine(
         NpcKind.BELFRY_GATE -> enterBelfry()
         NpcKind.BELFRY_EXIT -> teleport(world.belfryReturn)
         NpcKind.CHIME_BELL -> stillBell(i.npc.id)
+        NpcKind.SUMMIT_GATE -> enterSummit()
+        NpcKind.SUMMIT_EXIT -> teleport(world.summitReturn)
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -2162,6 +2181,99 @@ class GameEngine(
     startWindup(e, if (e.chain > 0) AttackKind.TALON_DASH else AttackKind.BELL_CHIME)
   }
 
+  // ---- Session 65: the Sunstone Spire Summit ----
+
+  /** The Summit's garrison, and Archon Solarius (Quest XII's quarry). */
+  fun summitGarrison(): List<Enemy> = enemies.subList(summitStart, summitStart + SunstoneSummit.CAMPS.size + 1)
+  val solarius: Enemy get() = enemies[summitStart + SunstoneSummit.CAMPS.size]
+  private val sentinelPool: List<Enemy> get() = enemies.subList(sentinelStart, sentinelStart + SolariusFight.SENTINELS)
+  /** The Clockwork Sentinels that stand right now. */
+  fun liveSentinels(): List<Enemy> = sentinelPool.filter { it.alive }
+
+  /** Up the last stair, once Corvus has fallen. The waystone at its head answers at once. */
+  fun enterSummit(): Boolean {
+    if (!hero.act3.summitOpen) {
+      events += GameEvent.Toast(Act3State.SUMMIT_SEALED)
+      return false
+    }
+    teleport(world.summitArrival)
+    if (Waystone.SPIRE_SUMMIT !in hero.waystones) {
+      setHero(hero.attune(Waystone.SPIRE_SUMMIT))
+      events += GameEvent.WaystoneAttuned(Waystone.SPIRE_SUMMIT)
+    }
+    return true
+  }
+
+  fun acceptCrown(): Boolean {
+    val next = hero.act3.acceptCrown()
+    if (next == hero.act3) return false
+    setHero(hero.copy(act3 = next))
+    events += GameEvent.Toast("${Act3State.CROWN_NUMERAL}: ${Act3State.CROWN_TITLE}. Climb to the Summit and defeat Archon Solarius.")
+    return true
+  }
+
+  fun turnInCrown(): Item? {
+    if (hero.act3.crown != QuestStage.READY_TO_TURN_IN) return null
+    val reward = payQuest(hero.copy(act3 = hero.act3.turnInCrown()), Act3State.CROWN_GOLD, Act3State.CROWN_SHARDS, Act3State.CROWN_XP, Act3State.CROWN_ITEM_LEVEL)
+    events += GameEvent.Banner("${Act3State.ACT_NUMERAL} complete!", "The Crown of the Sunstone Spire belongs to the morning again")
+    return reward
+  }
+
+  /** Solarius's thresholds ([SolariusFight]): his Sentinels and his second phase. Out of his Sanctuary there is no fight, and he is whole again. */
+  private fun updateSolarius() {
+    val s = solarius
+    if (!s.alive) return
+    if (heroDead || zone != Zone.SUNSTONE_SUMMIT || !world.inThroneSanctuary(pos)) {
+      if (s.awake || s.state != AiState.IDLE || s.hp < s.maxHp) {
+        s.reset()
+        dismissMinions(EnemyType.CLOCKWORK_SENTINEL)
+      }
+      return
+    }
+    if (!s.awake) return
+    val health = s.hp / s.maxHp
+    if (health <= SolariusFight.FIRST_CALL / 100f && s.thresholdsCrossed.add(SolariusFight.FIRST_CALL)) callSentinels(s, SolariusFight.FIRST_SENTINELS)
+    if (health <= SolariusFight.PHASE_TWO && s.phaseSeen < 2) {
+      s.phaseSeen = 2
+      s.beat = 0
+      events += GameEvent.Toast("Solarius burns white! When the Sun-Ring opens, stand close or stand far, and then keep out of the middle.")
+      float("Archon Solarius is enraged!", s.pos + Vec2(0f, -3f), FloatKind.INFO, 1.6f)
+    }
+    if (health <= SolariusFight.SECOND_CALL / 100f && s.thresholdsCrossed.add(SolariusFight.SECOND_CALL)) callSentinels(s, SolariusFight.SECOND_SENTINELS)
+  }
+
+  /** [n] Clockwork Sentinels step out round him, none of them on top of the hero. */
+  private fun callSentinels(s: Enemy, n: Int) {
+    val away = (pos - s.pos).angle
+    sentinelPool.filter { !it.alive }.take(n).forEachIndexed { i, m ->
+      val angle = away + 1.3f + i * (2f * PI.toFloat() - 2.6f) / (n - 1).coerceAtLeast(1)
+      m.home = world.resolve(world.travel(s.pos, Vec2.fromAngle(angle), 3.4f, m.type.radius), m.type.radius)
+      m.reset()
+      m.state = AiState.CHASE
+      effects += Fx(FxKind.JUDGEMENT, m.pos, 0f, 1.5f, 0.6f)
+    }
+    cue(SoundCue.TRAP_CLANK)
+    // No banner: it would lie over the ground he is about to burn.
+    float("Sentinels, to the Throne!", s.pos + Vec2(0f, -3.6f), FloatKind.INFO, 1.8f)
+  }
+
+  /** Solarius, free to act: his next attack, or a few paces of rest in which he closes in or sidles round. */
+  private fun holdCourt(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
+    if (!world.inThroneSanctuary(pos)) return true // updateSolarius sends him home
+    e.awake = true
+    e.chained = false
+    if (e.attackTimer <= 0f) {
+      startWindup(e, SolariusFight.next(e.beat++, e.phaseSeen >= 2, dist))
+      return true
+    }
+    val ahead = toHero.normalized()
+    if (dist > SolariusFight.STAND) { e.pos += ahead * (speed * dt); return true }
+    val side = Vec2(-ahead.y, ahead.x) * e.flankSide
+    if (!world.walkableFor(e, e.pos + side * 0.3f)) e.flankSide = -e.flankSide
+    e.pos += side * (speed * 0.4f * dt)
+    return true
+  }
+
   fun turnInThrone(): Item? {
     if (hero.act2.throne != QuestStage.READY_TO_TURN_IN) return null
     return payAct2(hero.act2.turnInThrone(), Act2State.THRONE_GOLD, Act2State.THRONE_SHARDS, Act2State.THRONE_XP, Act2State.THRONE_ITEM_LEVEL)
@@ -2549,6 +2661,7 @@ class GameEngine(
     when (e.type) {
       EnemyType.SUN_FALCONER -> return duel(e, dt, speed, toHero, dist)
       EnemyType.BELFRY_MASTER -> return weave(e, dt, speed, toHero, dist)
+      EnemyType.ARCHON_SOLARIUS -> return holdCourt(e, dt, speed, toHero, dist)
       EnemyType.BELL_WARDEN, EnemyType.GATE_CAPTAIN -> {
         // Session 60: whenever the hammer is wound and the hero inside its ring, the bell comes first.
         e.slamTimer -= dt
@@ -4331,6 +4444,7 @@ class GameEngine(
     ResetArea.THRONE -> hero.act2.throneOpen || Waystone.HOLLOW_THRONE in hero.waystones
     ResetArea.APPROACH -> hero.act3.ascended || Waystone.SUNSTONE_APPROACH in hero.waystones
     ResetArea.BELFRY -> hero.act3.belfryOpen || Waystone.CLOCKWORK_BELFRY in hero.waystones
+    ResetArea.SUMMIT -> hero.act3.summitOpen || Waystone.SPIRE_SUMMIT in hero.waystones
     else -> area.huntRegion?.let { regionUnlocked(it) } == true
   }
 
@@ -4544,7 +4658,7 @@ class GameEngine(
   /** Session 50: a fresh item level for one of [e]'s drops: under the open Rift's ceiling, or its zone's. */
   private fun dropLevel(e: Enemy, random: Random = levelRandom): Int {
     val r = riftRun
-    return if (e.rift && r != null) dropTier(e).roll(r.plan.itemLevel, random) else lootLevel(e.type, random, dropTier(e), e.levelBonus)
+    return if (e.rift && r != null) dropTier(e).roll(r.plan.itemLevel, random).coerceAtLeast(r.plan.itemFloor) else lootLevel(e.type, random, dropTier(e), e.levelBonus)
   }
 
   /**
@@ -5189,10 +5303,34 @@ class GameEngine(
         val mf = magicFind() + 25
         dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.9f, 1f))
         dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.9f, 1.2f))
+        dropCrest(RiftCrests.CORVUS_CHANCE, e.pos + Vec2(1.7f, 0.2f)) { RiftCrests.spireTier(e.type.zone.levels.first, crestRandom) } // Session 65
         dropGold(600 + random.nextInt(300), e.pos + Vec2(-0.4f, 1.6f))
         dropShards(16 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
-        events += GameEvent.Banner("Belfry Master Corvus falls!", if (hero.act3.greatBellSilent) "The tower is still" else "But the Great Bell rings on: its Chime-Bells drive it yet")
+        events += GameEvent.Banner("Belfry Master Corvus falls!", if (hero.act3.greatBellSilent) "The stair to the Summit stands open" else "But the Great Bell rings on: its Chime-Bells drive it yet")
         cue(SoundCue.BOSS_DOWN)
+      }
+      EnemyType.ARCHON_SOLARIUS -> {
+        // Session 65: Quest XII's quarry, the last boss of the campaign.
+        val first = !hero.act3.solariusSlain
+        setHero(hero.copy(act3 = hero.act3.solariusFell(), flask = hero.flask.refill(hero.maxFlask)))
+        dismissMinions(EnemyType.CLOCKWORK_SENTINEL)
+        val mf = magicFind() + 35
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.9f, 0.3f))
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(0.9f, 0.3f))
+        dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0f, 1.2f))
+        dropGold(1100 + random.nextInt(500), e.pos + Vec2(0f, 1.9f))
+        dropShards(32 + random.nextInt(12), e.pos + Vec2(0.5f, -0.6f))
+        repeat(4) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1.5f + it, 1.7f)) }
+        dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
+        dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
+        if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
+        dropCrest(if (first) 1f else RiftCrests.SOLARIUS_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.solariusTier(crestRandom) }
+        dropBossUnique(e, VESPERA_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        events += GameEvent.BossSlain(e.type)
+        events += if (first) GameEvent.Banner("Archon Solarius falls!", "The sun is anybody's again. Bring word to Juniper at the Hearth Outpost")
+        else GameEvent.Banner("Archon Solarius falls again!", "The Sunstone Throne stands empty")
+        cue(SoundCue.BOSS_DOWN)
+        return
       }
       EnemyType.ROOT_WARDEN -> events += GameEvent.Toast("Gorrath falls, and the last Chrysalis Seal dims. It can be shattered now.")
       EnemyType.VESPERA -> {
@@ -5246,7 +5384,9 @@ class GameEngine(
     }
     val mf = magicFind()
     dropChampionLoot(e, mf)
-    if (e.isChampion) dropCrest(if (e.rank == MonsterRank.RARE) RiftCrests.NAMED_CHANCE else RiftCrests.MAGIC_CHANCE, e.pos + Vec2(0f, 1.4f)) { RiftCrests.TIERS.first }
+    if (e.isChampion) dropCrest(if (e.rank == MonsterRank.RARE) RiftCrests.NAMED_CHANCE else RiftCrests.MAGIC_CHANCE, e.pos + Vec2(0f, 1.4f)) {
+      if (e.type.zone.isSpire) RiftCrests.spireTier(e.type.zone.levels.first + e.levelBonus, crestRandom) else RiftCrests.TIERS.first // Session 65
+    }
     if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * MAIN_PATH_DROP_SCALE * itemQuantity()) {
       dropItem(spoils(e, magicFind = mf), e.pos)
     }
@@ -5605,7 +5745,7 @@ class GameEngine(
         }
         e.attackTimer -= dt
         championPowers(e, dt, dist)
-        if (e.type.isBoss && e.type != EnemyType.VESPERA) {
+        if (e.type.isBoss && e.type != EnemyType.VESPERA && e.type != EnemyType.ARCHON_SOLARIUS) {
           e.specialTimer -= dt
           val inReach = when (e.type) {
             EnemyType.ABBOT_HOLLOWBONE -> dist < Enemy.BONE_NOVA_RADIUS - 0.6f
@@ -5808,7 +5948,7 @@ class GameEngine(
     EnemyType.BRIAR_BOAR -> AttackKind.GORE
     EnemyType.ABBEY_RAT_KNIGHT -> AttackKind.SLASH
     EnemyType.CANDLE_WRAITH -> AttackKind.WISP
-    EnemyType.STONE_GARGOYLE, EnemyType.BRASS_AUTOMATON -> AttackKind.STONE_SWIPE
+    EnemyType.STONE_GARGOYLE, EnemyType.BRASS_AUTOMATON, EnemyType.CLOCKWORK_SENTINEL -> AttackKind.STONE_SWIPE
     EnemyType.CINDER_ELEMENTAL, EnemyType.OWL_MAGUS -> AttackKind.WISP
     EnemyType.HEDGE_KNIGHT, EnemyType.FOREMAN_IRONWHISKER, EnemyType.INQUISITOR_VANE -> AttackKind.SLASH
     EnemyType.DREAD_BADGER -> AttackKind.GORE
@@ -5845,6 +5985,11 @@ class GameEngine(
     }
     // Session 60: so do the Falconer's dash and the Sentinel's bolt; where they are aimed now is where they go.
     if (kind == AttackKind.TALON_DASH) e.pendingTarget = world.travel(e.pos, Vec2.fromAngle(e.facing), CorvusFight.DASH_LENGTH, e.type.radius)
+    // Session 65: Solarius's second volley keeps the first one's aim, so it comes down the gaps.
+    if (kind == AttackKind.SOLAR_LANCE) {
+      if (e.chained) e.facing = e.lanceAim else e.lanceAim = e.facing
+      e.rays = SolariusFight.lances(e.chained).map { world.travel(e.pos, Vec2.fromAngle(e.facing + it), SolariusFight.LANCE_LENGTH, 0.1f) }
+    }
     if (kind == AttackKind.FALCON_DASH || kind == AttackKind.ARBALEST_BOLT) {
       val bolt = kind == AttackKind.ARBALEST_BOLT
       e.pendingTarget = world.travel(e.pos, Vec2.fromAngle(e.facing), if (bolt) Enemy.BOLT_LANE else Enemy.FALCON_DASH_LENGTH, if (bolt) 0.1f else e.type.radius)
@@ -5941,6 +6086,25 @@ class GameEngine(
         if ((if (echo) CorvusFight.echoStrikes(d) else d <= CorvusFight.CHIME_RADIUS + HERO_RADIUS) && world.lineOfSight(e.pos, pos)) hurtHero(slam(e, kind), e)
         e.attackTimer = CorvusFight.BREATHER * e.cooldownMultiplier
         if (!echo && !heroDead && CorvusFight.echoes(e.hp / e.maxHp, hero.act3.greatBellSilent)) startWindup(e, AttackKind.CHIME_ECHO)
+      }
+      AttackKind.SOLAR_LANCE -> {
+        for (end in e.rays) effects += Fx(FxKind.LANCE, e.pos, (end - e.pos).angle, e.pos.dist(end), 0.4f)
+        cue(SoundCue.SPELL)
+        if (e.rays.any { SolariusFight.lanceStrikes(e.pos, it, pos, HERO_RADIUS) }) hurtHero(slam(e, kind), e)
+        if (e.phaseSeen >= 2 && !e.chained && !heroDead) { e.chained = true; startWindup(e, AttackKind.SOLAR_LANCE) } else restSolarius(e)
+      }
+      AttackKind.SUN_SWEEP -> {
+        effects += Fx(FxKind.CLEAVE, e.pos, e.facing, SolariusFight.SWEEP_RADIUS, 0.35f)
+        if (CombatEngine.inArc(e.pos, e.facing, pos, SolariusFight.SWEEP_RADIUS, SolariusFight.SWEEP_ARC, HERO_RADIUS)) hurtHero(slam(e, kind), e)
+        restSolarius(e)
+      }
+      AttackKind.SUN_RING, AttackKind.SUN_COLLAPSE -> {
+        val ring = kind == AttackKind.SUN_RING
+        effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, if (ring) SolariusFight.RING_OUTER else SolariusFight.CORE_RADIUS, 0.55f)
+        cue(SoundCue.SPELL)
+        val d = e.pos.dist(pos)
+        if (if (ring) SolariusFight.ringStrikes(d) else d <= SolariusFight.CORE_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
+        if (ring && !heroDead) startWindup(e, AttackKind.SUN_COLLAPSE) else restSolarius(e)
       }
       AttackKind.TWIN_SLASH -> {
         scimitar(e)
@@ -6088,6 +6252,8 @@ class GameEngine(
       null -> Unit
     }
   }
+
+  private fun restSolarius(e: Enemy) { e.attackTimer = (if (e.phaseSeen >= 2) SolariusFight.BREATHER_HURT else SolariusFight.BREATHER) * e.cooldownMultiplier }
 
   /** Session 5: a boss's telegraphed slam / nova ring lands for a share of an on-level hero's Max HP. */
   private fun slam(e: Enemy, kind: AttackKind): Float = CombatEngine.bossSlamHit(kind, e.level) * e.might
@@ -6304,8 +6470,8 @@ class GameEngine(
     const val HEX_RADIUS = 2.3f
     const val HEX_DURATION = 4f
     const val HEX_TICK = 0.5f
-    /** Each tick, as a multiple of the Mole's whole hit (base, Spell Power and all). Session 64: +25% (was 0.4). */
-    const val HEX_DAMAGE = 0.5f
+    /** Each tick, as a multiple of the Mole's whole hit (base, Spell Power and all). Session 64 made it 0.5; Session 65 put it back: the Mole's late power is Void Bolt's ([CombatEngine.voidBoltScale]). */
+    const val HEX_DAMAGE = 0.4f
     const val SIPHON_RADIUS = 3.4f
     /** Session 64: +60% (was 1.3). */
     const val SIPHON_DAMAGE = 2.08f
@@ -6657,7 +6823,7 @@ class GameEngine(
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
       Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES,
-      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY -> null
+      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.SUNSTONE_SUMMIT -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
@@ -6671,6 +6837,7 @@ class GameEngine(
       Zone.HOLLOW_THRONE -> ResetArea.THRONE
       Zone.SUNSTONE_APPROACH -> ResetArea.APPROACH
       Zone.CLOCKWORK_BELFRY -> ResetArea.BELFRY
+      Zone.SUNSTONE_SUMMIT -> ResetArea.SUMMIT
       else -> huntRegionOf(z)?.let { ResetArea.of(it) }
     }
 

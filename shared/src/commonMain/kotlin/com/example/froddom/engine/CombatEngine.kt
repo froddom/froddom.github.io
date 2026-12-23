@@ -75,9 +75,23 @@ object CombatEngine {
     AttackKind.BULL_CHARGE -> 0.60f // Session 58
     AttackKind.BELL_CHIME -> 0.44f // Session 61: Corvus's, and the Great Bell's answer
     AttackKind.CHIME_ECHO -> 0.36f
+    // Session 65: Archon Solarius's.
+    AttackKind.SOLAR_LANCE -> 0.64f
+    AttackKind.SUN_SWEEP -> 0.68f
+    AttackKind.SUN_RING -> 0.84f
+    AttackKind.SUN_COLLAPSE -> 0.78f
     AttackKind.BELL_SHOCKWAVE -> 0.34f // Session 60: a common creature's, so lighter
     else -> null
   }
+
+  /**
+   * Session 65: the Mole's late glass-cannon power: Void Bolt's Spell Power coefficient grows by [BOLT_STEP] for every hero level past [BOLT_FROM], up to +46% at
+   * Lv 37. Up to Lv 14 it is 1, so Act I's early fights keep their pace.
+   */
+  fun voidBoltScale(level: Int): Float = 1f + BOLT_STEP * (level - BOLT_FROM).coerceIn(0, BOLT_LEVELS)
+  const val BOLT_STEP = 0.02f
+  const val BOLT_FROM = 14
+  const val BOLT_LEVELS = 23
 
   /** Session 50: the extra hit of being thrown into a wall, as a share of an on-level hero's Max HP. */
   const val WALL_SLAM_SHARE = 0.20f

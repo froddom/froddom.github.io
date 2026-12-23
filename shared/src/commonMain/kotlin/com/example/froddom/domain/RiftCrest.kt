@@ -35,12 +35,12 @@ data class RiftJuice(val quantity: Int = 0, val packSize: Int = 0, val runes: In
 }
 
 /**
- * Session 55: Rift Crests, the scarce map items Rift Tiers 5–8 are opened with (one is used up each time). An [Item] in [Slot.RIFT_CREST]
+ * Session 55: Rift Crests, the scarce map items Rift Tiers 5–12 (5–8 until Session 65) are opened with (one is used up each time). An [Item] in [Slot.RIFT_CREST]
  * with a [RiftCrest]: Normal (no modifiers), Magic (1–2) or Rare (3–6), worked with the same orbs as gear but without Forging Potential,
  * so a Crest can always be rerolled again. Pure.
  */
 object RiftCrests {
-  val TIERS = Rifts.GATE_TIER + 1..Rifts.VESPERA_TIER
+  val TIERS = Rifts.GATE_TIER + 1..Rifts.SUMMIT_TIER
   const val MAX_MODS = 6
   /** How many modifiers a Rare Crest drops with, or gets from a Thistle of Chaos: 4 (65%), 5 (27%) or 6 (8%). A Regal's has 3. */
   const val MIN_RARE_MODS = 4
@@ -51,7 +51,7 @@ object RiftCrests {
   fun name(tier: Int): String = "Rift Crest (Tier $tier)"
 
   /** The item level written on a Crest: the ceiling of the loot it leads to. */
-  fun itemLevel(tier: Int): Int = Rifts.itemLevel(tier, LootGenerator.VESPERA_ITEM_LEVEL)
+  fun itemLevel(tier: Int): Int = Rifts.itemLevel(tier, LootGenerator.SUMMIT_ITEM_LEVEL)
 
   fun of(tier: Int, mods: List<RiftModifier>, id: Long): Item {
     require(tier in TIERS && mods.size <= MAX_MODS) { "no such Crest: Tier $tier, ${mods.size} modifiers" }
@@ -109,6 +109,19 @@ object RiftCrests {
   private val KRAG_TIERS = intArrayOf(70, 25, 5, 0)
   fun vesperaTier(random: Random): Int = TIERS.first + weighted(VESPERA_TIERS, random)
   fun kragTier(random: Random): Int = TIERS.first + weighted(KRAG_TIERS, random)
+
+  // Session 65: Act III's elites and quarries carry the Crests of Tiers 9–12, higher the further up the Spire.
+  const val CORVUS_CHANCE = 0.30f
+  const val SOLARIUS_CHANCE = 0.50f
+  private val APPROACH_TIERS = intArrayOf(75, 25, 0, 0)
+  private val BELFRY_TIERS = intArrayOf(50, 35, 15, 0)
+  private val SUMMIT_TIERS = intArrayOf(20, 35, 30, 15)
+  private val SOLARIUS_TIERS = intArrayOf(0, 25, 40, 35)
+  private fun spire(weights: IntArray, random: Random): Int = Rifts.VESPERA_TIER + 1 + weighted(weights, random)
+  /** The tier of a Crest dropped in an Act III region whose creatures begin at [level]. */
+  fun spireTier(level: Int, random: Random): Int =
+    spire(if (level >= ActPacing.ACT_VI_SUMMIT.first) SUMMIT_TIERS else if (level >= ActPacing.ACT_VI_BELFRY.first) BELFRY_TIERS else APPROACH_TIERS, random)
+  fun solariusTier(random: Random): Int = spire(SOLARIUS_TIERS, random)
 
   /** The odds that a Guardian's Crest is a tier above its own Rift: 10%, up to 50% with dangerous modifiers and an Empower. */
   fun climbChance(plan: RiftPlan): Float = (0.10f + plan.juice.crests * 0.002f + (if (plan.empowered) 0.08f else 0f)).coerceAtMost(0.5f)

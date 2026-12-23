@@ -35,6 +35,8 @@ object ActPacing {
   val ACT_VI_APPROACH: IntRange = 31..34
   /** Session 61: Chapter 2: Quest XI's Clockwork Belfry (Belfry Master Corvus is its top level). */
   val ACT_VI_BELFRY: IntRange = 34..37
+  /** Session 65: Chapter 3, the finale: Quest XII's Sunstone Spire Summit (Archon Solarius is its top level, and the game's). */
+  val ACT_VI_SUMMIT: IntRange = 37..40
 
   /** The creature-level band of [act]'s region. */
   fun band(act: StoryAct): IntRange = when (act) {

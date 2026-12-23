@@ -654,7 +654,7 @@ class Session49Test {
     val slain = Rifts.openVesperaTiers(h.copy(act2 = deepDone.copy(vesperaSlain = true)))
     assertEquals(8, Rifts.maxTier(slain))
     assertTrue("Session 55: by Crest", "Rift Crest" in Rifts.blocker(slain, 5, empower = false)!!)
-    assertEquals("Session 55: the ladder ends at 8", 8, Rifts.maxTier(Rifts.complete(slain, 8)))
+    assertEquals("Session 65: and Tier 8 leads on to 9", 9, Rifts.maxTier(Rifts.complete(slain, 8)))
     val veteran = h.copy(rift = RiftState(highestTier = 11))
     assertEquals(11, Rifts.maxTier(Rifts.complete(veteran, 8)))
   }

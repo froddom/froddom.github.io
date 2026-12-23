@@ -88,7 +88,12 @@ private fun snapshot(vm: GameViewModel): String {
           // Session 61: the Clockwork Belfry, Quest XI and Corvus.
           "\"gateOpen\":${a.belfryOpen},\"climbed\":${a.climbed},\"chime\":${quote(a.chime.name)},\"bells\":[${(0 until com.example.froddom.domain.Act3State.BELLS).joinToString(",") { a.bellStilled(it).toString() }}],\"wakeHub\":${quote(g.wakeHub.name)}," +
           "\"belfryGarrison\":${g.belfryGarrison().count { it.alive }},\"corvus\":" + g.corvus.let { c ->
-            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"state\":${quote(c.state.name)},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
+            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"state\":${quote(c.state.name)},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"screen\":${scr(c.pos.x, c.pos.y)}}"
+          } +
+          // Session 65: the Summit, Quest XII and Archon Solarius.
+          ",\"summitOpen\":${a.summitOpen},\"summited\":${a.summited},\"crown\":${quote(a.crown.name)},\"solariusSlain\":${a.solariusSlain},\"summitGarrison\":${g.summitGarrison().count { it.alive }}," +
+          "\"sentinels\":${g.liveSentinels().size},\"solarius\":" + g.solarius.let { c ->
+            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
           }
       },
       "\"tracks\":[" + g.world.tracks.filter { it.center.dist(g.pos) < 24f }.joinToString(",") { t ->

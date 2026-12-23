@@ -130,6 +130,10 @@ object Bestiary {
       EnemyType.VESPERA, BestiaryChapter.DEPTHS, "Way-Chart Tier 8, and items up to iLvl 30",
       "She was the Glow-Root's gardener once, and lit the caverns from end to end. Then the blight came down through the roots, and she would not let the garden go.",
     ),
+    boss(
+      EnemyType.ARCHON_SOLARIUS, BestiaryChapter.SPIRE, "Items up to iLvl 40, and Rift Crests of Tiers 10–12",
+      "He swore to keep the sun over all of Froddom, and kept it. Stand between his lances. When he burns a ring about himself, be close or be far, and then be gone from the middle: it always comes home to him.",
+    ),
   )
 
   fun of(type: EnemyType): BestiaryEntry? = entries.firstOrNull { it.type == type }
@@ -156,6 +160,7 @@ object Bestiary {
     EnemyType.VESPERA -> h.act2.vesperaSlain
     EnemyType.GATE_CAPTAIN -> h.act3.captainSlain
     EnemyType.BELFRY_MASTER -> h.act3.corvusSlain
+    EnemyType.ARCHON_SOLARIUS -> h.act3.solariusSlain
     else -> t.wardenKey?.let { it in h.sealKeys } == true
   }
 

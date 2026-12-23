@@ -71,11 +71,11 @@ object CrownRunes {
     else -> GUARDIAN_CHANCE
   }
 
-  /** What a rune's amplification can roll at [itemLevel], in percent: 13–21 at iLvl 22, 15–23 at iLvl 30. */
+  /** What a rune's amplification can roll at [itemLevel], in percent: 13–21 at iLvl 22, 15–23 at iLvl 30, 18–26 at iLvl 40. */
   fun amplifyRange(itemLevel: Int): IntRange = (8 + itemLevel / 4).let { it..it + AMPLIFY_SPREAD }
   private const val AMPLIFY_SPREAD = 8
   /** No saved rune claims more than this. */
-  const val MAX_AMPLIFY = 25
+  const val MAX_AMPLIFY = 26
 
   /** [range], as a rune's line rolls it. */
   fun share(range: IntRange): IntRange {

@@ -1569,3 +1569,14 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   standing geode ends it in a 0.8 s stagger (`Enemy.staggered`). Beetles never shove him mid-charge (`separateEnemies`).
 - **Drawing**: `Telegraph.Line(dust, locked)` → `drawRamLane` (amber bed, dust, motes; bright edges once locked), `FxKind.RAM_DUST` (shakes the screen from 1.5 tiles up), the shudder and sifting dust in `drawEnemy`.
 - The hook's `act2.krag` adds `hp`, `maxHp`, `attack`, `waves`, `staggered`, `screen`, `brood`. Version 0.58.
+
+## Session 59: tall lit masonry walls in every Act II cavern (`Session59Test`)
+- **`CavernRock`** (`engine/CavernWalls.kt`, drawing only; `World.cavernRockRow` = the row above the floor, 0 = not wall; it replaces `holdRockRow` and `isMyceliumRock`): every tile with a
+  floor somewhere below it is wall, up to the top of the map or the floor above, and 2 tiles past the ends of a stretch. **The Sunken Mycelium** has it under its chambers only, 3 tiles tall
+  within `MOAT` 3 of a catwalk or the bridge, which keep open water on both sides. South and side edges are still dark earth. The one-tile boulder face is gone.
+- **Stone and light**: `masonryOf(zone)` tints; `World.wallLights` (`WallLight.clips` = wall tiles only, tested) drawn by `drawCavernWallLight` twice: most under the bodies, the rest additive over
+  the gloom (all of it over the props washed them out). Spore-gold, prism blue / violet, amber, violet with a gold heart; 35 % during Quest V's escort. The Hold keeps `drawHoldWallLight`.
+- **Props**: mine workings keep clear of an arch's or crystal's drawn width (`CavernWalls.drawnHalf`); `drawArchMouth` fills a root-arch's mouth (the pale wall showed through); the caverns' exit stairs are drawn
+  0.22 tiles east (they overhung the floor). The Deep Gate and the Throne's archway stand free on the floor, as before: their spots are gameplay.
+- **The Throne's four islands are flat floor** (`drawThroneIslands`: flags in a thin bevelled border; the user didn't want them looking like raised blocks). Only the outer cavern walls are masonry.
+- `nothingUnderfootMovedSinceV058` holds a fingerprint of Act II's floors, props, doors, braziers, chests and spawns: update it only for a deliberate layout change. Version 0.59.

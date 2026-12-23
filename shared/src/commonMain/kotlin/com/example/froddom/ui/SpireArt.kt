@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.froddom.engine.ClockworkBelfry
+import com.example.froddom.engine.SunstoneSummit
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.SpireGround
 import com.example.froddom.engine.SpriteFrame
@@ -65,13 +66,14 @@ private val BrassLight = Color(0xFFE2BC72)
 
 /** One tile of the citadel: flags, a wall's courses under its battlements, the cliff under a floor's edge, or the bright haze below. */
 internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Float) {
-  val belfry = ix >= World.BELFRY_X.toInt() - 1
-  val lx = ix - (if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
-  val ground = if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
+  val summit = ix >= World.SUMMIT_X.toInt() - 1
+  val belfry = !summit && ix >= World.BELFRY_X.toInt() - 1
+  val lx = ix - (if (summit) World.SUMMIT_X else if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
+  val ground = if (summit) SunstoneSummit.ground else if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
   val sz = Size(u + 1f, u + 1f)
   when (ground.at(lx, iy)) {
     SpireGround.Kind.FLOOR -> {
-      if (belfry && ground.onSpan(lx, iy)) {
+      if ((belfry || summit) && ground.onSpan(lx, iy)) {
         drawGearPlate(ground, lx, iy, tl, u)
         return
       }
@@ -93,6 +95,7 @@ internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Fl
       if (north) drawRect(FlagLight, at, Size(size.width, u * 0.04f))
       if ((h ushr 5) % 6 == 0) drawCircle(FlagSeam, u * 0.035f, tl + Offset(u * 0.3f, u * 0.62f), alpha = 0.6f)
       if ((h ushr 9) % 9 == 0) drawLine(FlagSeam, tl + Offset(u * 0.62f, u * 0.2f), tl + Offset(u * 0.44f, u * 0.55f), u * 0.022f, alpha = 0.7f)
+      if (summit) drawRect(SunGold, tl, sz, alpha = 0.1f) // Session 65: the top of the Spire stands in full sun
       // Session 61: a terrace's step: the riser under the upper flags' worn edge.
       if (belfry && ClockworkBelfry.isStep(lx, iy)) {
         drawRect(Coping, tl, Size(u + 1f, u * 0.12f))
@@ -255,6 +258,7 @@ internal fun bannerBodies(cam: Camera, time: Float, bodies: ArrayList<Pair<Float
   }
   stand(World.SPIRE_X, SunstoneApproach.BANNERS)
   stand(World.BELFRY_X, ClockworkBelfry.BANNERS)
+  stand(World.SUMMIT_X, SunstoneSummit.BANNERS)
 }
 
 /** Where the painted banner's parts lie (sprite px): the cloth's top, the row its pole comes out from behind it, the pole's right edge, and the plinth's top and right edge. */
@@ -344,6 +348,59 @@ internal fun DrawScope.drawWallBell(foot: Offset, u: Float, time: Float, rings: 
 internal fun greatBellBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
   val at = g.world.belfry(ClockworkBelfry.GREAT_BELL)
   if (cam.visible(at, 5f)) bodies += at.y to { drawWallBell(cam.s(at), cam.unit, g.time * 0.6f, !g.hero.act3.greatBellSilent, 2.7f, 2.9f) }
+}
+
+// ---- Session 65: the Summit's astrolabes ----
+
+private val Inlay = Color(0xFF9A6A24)
+private val InlayLight = Color(0xFFFFE9A8)
+
+/** The astrolabe plates let into the Summit's terraces: brass rings and hour-marks flush with the flags, one ring turning with the sun's light. Ground: it lies under everything. */
+internal fun DrawScope.drawAstrolabes(cam: Camera, time: Float) {
+  val u = cam.unit
+  for ((at, reach) in SunstoneSummit.ASTROLABES) {
+    val world = Vec2(World.SUMMIT_X + at.x, at.y)
+    if (!cam.visible(world, reach + 1f)) continue
+    val c = cam.s(world)
+    val r = reach * u
+    fun ring(q: Float, wide: Float, o: Offset = Offset.Zero) {
+      drawCircle(Inlay, r * q, c + o, alpha = 0.55f, style = Stroke(u * wide))
+      drawCircle(InlayLight, r * q - u * wide * 0.4f, c + o, alpha = 0.45f, style = Stroke(u * 0.03f))
+    }
+    ring(1f, 0.16f)
+    ring(0.84f, 0.07f)
+    ring(0.34f, 0.12f)
+    // The ecliptic, off the middle as on any astrolabe, turning once in two minutes.
+    val turn = time * 0.052f
+    ring(0.5f, 0.09f, Offset(cos(turn), sin(turn)) * (r * 0.3f))
+    for (k in 0 until 48) {
+      val a = k * PI.toFloat() / 24f
+      val d = Offset(cos(a), sin(a))
+      drawLine(Inlay, c + d * (r * (if (k % 4 == 0) 0.86f else 0.93f)), c + d * (r * 0.985f), u * (if (k % 4 == 0) 0.08f else 0.04f), alpha = 0.55f)
+    }
+    for (k in 0 until 8) {
+      val a = k * PI.toFloat() / 4f
+      val d = Offset(cos(a), sin(a))
+      drawLine(Inlay, c + d * (r * 0.36f), c + d * (r * (if (k % 2 == 0) 0.82f else 0.6f)), u * 0.07f, alpha = 0.45f)
+    }
+    drawGlowOval(c, r * 0.36f, r * 0.34f, SunGold, 0.3f + 0.05f * sin(time * 1.3f), BlendMode.Plus)
+  }
+}
+
+private val SunlitStone = ColorFilter.tint(Color(0xFFFFE3A6), BlendMode.Modulate)
+
+/** The Sunstone Throne: the carved arch in the Spire's own stone with the greatest of the beacons burning under it, and a lesser one to either hand. */
+internal fun sunstoneThroneBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
+  val seat = g.world.summit(SunstoneSummit.SEAT)
+  if (!cam.visible(seat, 6f)) return
+  for (side in listOf(-3.1f, 3.1f)) (seat + Vec2(side, 0.1f)).let { at -> bodies += at.y to { drawBeacon(cam.s(at), cam.unit, g.time + side, true, SunlitStone) } }
+  bodies += seat.y to {
+    val c = cam.s(seat)
+    val u = cam.unit
+    drawGlowOval(c - Offset(0f, u * 1.7f), u * 3.4f, u * 2.9f, SunGold, 0.5f + 0.05f * sin(g.time * 2.1f))
+    drawSprite(SpriteId.WAYSTONE_ARCH_EMPTY, Upright, c + Offset(0f, u * 0.2f), u, 1.55f, colorFilter = SunlitStone)
+    drawBeacon(c, u, g.time, true, SunlitStone)
+  }
 }
 
 // ---- The lifts and the beacons ----

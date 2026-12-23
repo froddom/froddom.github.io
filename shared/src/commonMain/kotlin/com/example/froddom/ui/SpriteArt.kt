@@ -200,6 +200,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   CREST_TIER6("sprite_crest_tier6", 0.6f, single = true),
   CREST_TIER7("sprite_crest_tier7", 0.6f, single = true),
   CREST_TIER8("sprite_crest_tier8", 0.6f, single = true),
+  // Session 65: Tiers 9-12, the same four in sunfire and ivory or gilt (slice_sprites.py's RECOLOURS).
+  CREST_TIER9("sprite_crest_tier9", 0.6f, single = true),
+  CREST_TIER10("sprite_crest_tier10", 0.6f, single = true),
+  CREST_TIER11("sprite_crest_tier11", 0.6f, single = true),
+  CREST_TIER12("sprite_crest_tier12", 0.6f, single = true),
   UNIQUE_GEODE_MAUL("sprite_unique_geode_maul", 0.6f, single = true),
   UNIQUE_VENOM_STAFF("sprite_unique_venom_staff", 0.6f, single = true),
   UNIQUE_CHITIN_AEGIS("sprite_unique_chitin_aegis", 0.6f, single = true),
@@ -217,6 +222,8 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   SUNSTONE_LIFT("sprite_prop_sunstone_lift", 1f, single = true),
   // Session 61: the Belfry's bells (off the Bell-Warden's hammer), sized in SpireArt.
   CHIME_BELL("sprite_prop_chime_bell", 1f, single = true),
+  /** Session 65: the Inquisitor's two poses in ivory, azure and sunfire (RECOLOURS too). */
+  ARCHON_SOLARIUS("sprite_archon_solarius", 2.2f),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -241,7 +248,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       tier <= 5 -> CREST_TIER5
       tier == 6 -> CREST_TIER6
       tier == 7 -> CREST_TIER7
-      else -> CREST_TIER8
+      tier == 8 -> CREST_TIER8
+      tier == 9 -> CREST_TIER9
+      tier == 10 -> CREST_TIER10
+      tier == 11 -> CREST_TIER11
+      else -> CREST_TIER12
     }
     fun unique(u: ChaseUnique): SpriteId = when (u) {
       ChaseUnique.GEODE_BREAKER_MAUL -> UNIQUE_GEODE_MAUL
@@ -345,6 +356,8 @@ object CreatureArt {
     EnemyType.BELL_WARDEN to CreatureLook(SpriteId.BELL_WARDEN),
     EnemyType.GATE_CAPTAIN to CreatureLook(SpriteId.BELL_WARDEN),
     EnemyType.BELFRY_MASTER to CreatureLook(SpriteId.SUN_FALCONER), // Session 61: the greatest of the Falconers, in blued steel
+    // Session 65: the Archon (his Sentinels are Brass Automata by artOf, in gilt).
+    EnemyType.ARCHON_SOLARIUS to CreatureLook(SpriteId.ARCHON_SOLARIUS),
     EnemyType.AMBER_CHRYSALIS to CreatureLook(SpriteId.AMBER_CHRYSALIS),
   )
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }
@@ -353,7 +366,7 @@ object CreatureArt {
   private val SmelterGolem = CreatureLook(SpriteId.SMELTER_GOLEM)
 
   fun of(t: EnemyType, champion: Boolean = false): CreatureLook =
-    if (champion && t.art == EnemyType.BRASS_AUTOMATON) SmelterGolem
+    if (champion && t == EnemyType.BRASS_AUTOMATON) SmelterGolem
     else looks[t] ?: looks[t.art] ?: error("$t has no art: give it an artOf or a look") // Session28Test covers every EnemyType
 
   /** Session 34: the Wing Warden whose look suits the Named Rares of [zone]'s creatures. */

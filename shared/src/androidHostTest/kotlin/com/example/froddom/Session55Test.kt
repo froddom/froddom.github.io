@@ -136,7 +136,7 @@ class Session55Test {
     g.idle(1)
     g.slayIt(g.riftGuardian)
     assertTrue(8 in g.hero.rift.ledgerComplete)
-    assertEquals(8, Rifts.maxTier(g.hero))
+    assertEquals(9, Rifts.maxTier(g.hero))
   }
 
   // ============================================================== 2. The brutal modifiers

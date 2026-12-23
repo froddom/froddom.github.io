@@ -136,6 +136,7 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
   private fun depth(t: Telegraph, p: Vec2): Float = when (t) {
     is Telegraph.Circle -> t.radius + ROOM - p.dist(t.center)
     is Telegraph.Ring -> p.dist(t.center).let { d -> if (d < t.inner - ROOM || d > t.outer + ROOM) 0f else minOf(d - t.inner + ROOM, t.outer + ROOM - d) }
+    is Telegraph.Rays -> t.ends.maxOf { t.width / 2f + ROOM - toSegment(p, t.from, it) } // Session 65
     is Telegraph.Line -> t.width / 2f + ROOM - toSegment(p, t.from, t.to + (t.to - t.from).normalized() * 0.6f)
     is Telegraph.Arc -> {
       val d = p.dist(t.center)

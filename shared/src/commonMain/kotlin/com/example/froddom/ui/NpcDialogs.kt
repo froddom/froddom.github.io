@@ -280,7 +280,7 @@ private fun TalkFrame(vm: GameViewModel, kind: NpcKind, name: String, act: Strin
   }
 }
 
-/** Session 60: Juniper the Beacon-Keeper, Act III's quest giver (Quests X and XI), at the Hearth Outpost. */
+/** Session 60: Juniper the Beacon-Keeper, Act III's quest giver (Quests X to XII), at the Hearth Outpost. */
 @Composable
 fun JuniperDialog(vm: GameViewModel) {
   @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
@@ -293,7 +293,12 @@ fun JuniperDialog(vm: GameViewModel) {
       QuestStage.COMPLETE -> when (hero.act3.chime) { // Session 61: Quest XI
         QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act3State.CHIME_TITLE}", vm::acceptChime, primary = true)
         QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act3State.CHIME_TITLE}", vm::turnInChime, primary = true)
-        else -> Unit
+        QuestStage.ACTIVE -> Unit
+        QuestStage.COMPLETE -> when (hero.act3.crown) { // Session 65: Quest XII
+          QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act3State.CROWN_TITLE}", vm::acceptCrown, primary = true)
+          QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act3State.CROWN_TITLE}", vm::turnInCrown, primary = true)
+          else -> Unit
+        }
       }
     }
     ParchmentButton("Farewell", vm::closeModal)
@@ -872,7 +877,7 @@ fun RiftDialog(vm: GameViewModel) {
             lineHeight = 21.sp, maxLines = 1, softWrap = false,
           )
           Text(
-            if (Rifts.pastGate(hero)) "Tiers 1–${Rifts.GATE_TIER} are free. Tiers ${Rifts.GATE_TIER + 1}–${Rifts.VESPERA_TIER} use up a Rift Crest each."
+            if (Rifts.pastGate(hero)) "Tiers 1–${Rifts.GATE_TIER} are free. Tiers ${Rifts.GATE_TIER + 1}–${Rifts.SUMMIT_TIER} use up a Rift Crest each."
             else "Fill the Rift's bar to call its Guardian. Slay it to open the next tier.", color = Color(0xFFCFC0E0),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
@@ -1101,7 +1106,7 @@ private fun RiftLockedRow(hero: HeroState, tier: Int) {
   ) {
     Text("T$tier", color = dim, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(38.dp))
     Text(
-      "Lv ${Rifts.monsterLevel(tier)} · iLvl ${Rifts.itemLevel(tier, LootGenerator.VESPERA_ITEM_LEVEL)}", color = dim, fontSize = 10.sp, lineHeight = 12.sp,
+      "Lv ${Rifts.monsterLevel(tier)} · iLvl ${Rifts.itemLevel(tier, LootGenerator.SUMMIT_ITEM_LEVEL)}", color = dim, fontSize = 10.sp, lineHeight = 12.sp,
       maxLines = 1, softWrap = false,
     )
     Spacer(Modifier.weight(1f))

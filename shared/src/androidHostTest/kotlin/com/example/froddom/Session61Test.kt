@@ -128,7 +128,7 @@ class Session61Test {
       val step = mid(l) / mid(l - 1)
       assertTrue("$type iLvl $l grows by $step", step in 1.02f..1.12f)
     }
-    assertEquals(37, LootFilter.MAX_ITEM_LEVEL)
+    assertEquals(40, LootFilter.MAX_ITEM_LEVEL) // Session 65
     val r = Random(5)
     val got = List(400) { GameEngine.lootLevel(EnemyType.SUN_FALCONER, r, bonus = ClockworkBelfry.GARRISON_BONUS) }
     assertTrue(got.all { it in 34..37 } && 37 in got && 34 in got)
@@ -165,7 +165,7 @@ class Session61Test {
   }
 
   @Test fun theBelfryWaystoneTravelsBothWays() {
-    assertEquals(listOf(Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY), Waystone.inTab(ActTab.ACT_III))
+    assertEquals(listOf(Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY, Waystone.SPIRE_SUMMIT), Waystone.inTab(ActTab.ACT_III))
     assertEquals(34..37, Waystone.levels(Waystone.CLOCKWORK_BELFRY))
     val g = engine(climber())
     g.placeHero(g.world.spire(com.example.froddom.engine.SunstoneApproach.BELFRY_RETURN))

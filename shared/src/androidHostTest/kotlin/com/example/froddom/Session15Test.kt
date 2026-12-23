@@ -93,8 +93,9 @@ class Session15Test {
 
   // ============================================================== 2. High tiers (Session 55: the ladder ends at Tier 8, older records stand)
 
-  @Test fun theLadderEndsAtTierEightAndOlderRecordsStand() {
-    assertEquals(8, Rifts.maxTier(Rifts.complete(crowned().copy(rift = RiftState(highestTier = 8)), 8)))
+  @Test fun theLadderEndsAtTierTwelveAndOlderRecordsStand() {
+    assertEquals("Session 65: Tier 8 leads on to 9", 9, Rifts.maxTier(Rifts.complete(crowned().copy(rift = RiftState(highestTier = 8)), 8)))
+    assertEquals(12, Rifts.maxTier(Rifts.complete(crowned().copy(rift = RiftState(highestTier = 12)), 12)))
     val h = Rifts.complete(crowned().copy(rift = RiftState(highestTier = 25)), 8)
     assertEquals(25, h.rift.highestTier)
     for (t in 1..4) assertNull(Rifts.blocker(h, t, false))

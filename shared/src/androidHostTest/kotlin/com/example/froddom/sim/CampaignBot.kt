@@ -36,7 +36,8 @@ enum class SimBoss(val title: String, val zone: Zone) {
   VANE("Inquisitor Vane", Zone.KINGS_HIGHROAD),
   KRAG("Krag", Zone.CRYSTAL_GALLERIES),
   VESPERA("Matriarch Vespera", Zone.PETRIFIED_VAULTS),
-  CORVUS("Belfry Master Corvus", Zone.CLOCKWORK_BELFRY);
+  CORVUS("Belfry Master Corvus", Zone.CLOCKWORK_BELFRY),
+  SOLARIUS("Archon Solarius", Zone.SUNSTONE_SUMMIT); // Session 65
 }
 
 /** One boss in one campaign. [shards] to [uniques] are what was earned since the boss before (or the start). */
@@ -165,6 +166,12 @@ class CampaignBot(
     }
     boss(SimBoss.CORVUS, { g.corvus }) { true }
     reward(g.turnInChime())
+    // Session 65: the finale.
+    must("Quest XII") { g.acceptCrown() }
+    must("the Summit") { g.enterSummit() }
+    clear(Zone.SUNSTONE_SUMMIT)
+    boss(SimBoss.SOLARIUS, { g.solarius }) { true }
+    reward(g.turnInCrown())
   }
 
   /** With `-Dfroddom.trace=true`: what the bot is about, for working on it. */

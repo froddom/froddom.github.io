@@ -78,7 +78,7 @@ class Session64Test {
 
   @Test fun theFlaggedSkillsHitAsMuchHarderAsPromised() {
     assertEquals(1.3f * 1.6f, GameEngine.SIPHON_DAMAGE, 1e-4f)
-    assertEquals(0.4f * 1.25f, GameEngine.HEX_DAMAGE, 1e-4f)
+    assertEquals("Session 65 took the Hex's quarter back", 0.4f, GameEngine.HEX_DAMAGE, 1e-4f)
     assertEquals(0.75f * 1.45f, GameEngine.FAN_DAMAGE, 1e-4f)
     assertEquals(1.64f * 1.6f, GameEngine.LANCE_DAMAGE, 1e-4f)
     // And in play: one Siphon, one Lance.
@@ -86,16 +86,16 @@ class Session64Test {
     assertEquals(1.64f * 1.6f, multiple(HeroClass.PALADIN, SkillSlot.SKILL_1, 1), 0.15f)
   }
 
-  @Test fun brambleHexTakesItsQuarterMoreOnSpellPowerToo() {
+  @Test fun brambleHexTakesTheSameShareOnSpellPowerToo() {
     fun tick(spellPower: Int): Float = (1..40).map { seed ->
       val g = fighter(HeroClass.WARLOCK, gear = Stats(spellPowerPct = spellPower), seed = seed.toLong())
       g.dummy(Vec2(3f, 0f))
       assertTrue(g.useSkill(SkillSlot.SKILL_1))
       // Out of the crit roll: a plain tick is under the least a crit can be.
       g.hexFields.last().tickDamage / g.plainHit()
-    }.filter { it < 0.5f * 1.1f + 1e-3f }.average().toFloat()
-    assertEquals(0.5f, tick(0), 0.03f)
-    assertEquals("the same share of a hit however much Spell Power", 0.5f, tick(200), 0.03f)
+    }.filter { it < 0.4f * 1.1f + 1e-3f }.average().toFloat()
+    assertEquals(0.4f, tick(0), 0.03f)
+    assertEquals("the same share of a hit however much Spell Power", 0.4f, tick(200), 0.03f)
   }
 
   @Test fun fanOfThornsVenomGrowsWithItsKnives() {

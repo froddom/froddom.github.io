@@ -52,6 +52,8 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   SUNSTONE_APPROACH("The Sunstone Approach", false, levels = ActPacing.ACT_VI_APPROACH),
   /** Session 61: Chapter 2: the bell-tower behind the Watchtower ([ClockworkBelfry]). Its Mid-Spire Landing is safe too. */
   CLOCKWORK_BELFRY("The Clockwork Belfry", false, levels = ActPacing.ACT_VI_BELFRY),
+  /** Session 65: Chapter 3, the finale ([SunstoneSummit]). Its Archon's Rest is safe too. */
+  SUNSTONE_SUMMIT("The Sunstone Spire Summit", false, levels = ActPacing.ACT_VI_SUMMIT),
   ;
 
   /** Session 45: one of Act II's cavern areas (the Hold or its regions). */
@@ -61,7 +63,7 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   /** Session 49: the Act whose tab the Quests view and the Waystone menu open on for a hero standing here. */
   val actTab: ActTab get() = if (isDeep) ActTab.ACT_II else if (isSpire) ActTab.ACT_III else ActTab.ACT_I
   /** Session 60: one of Act III's areas. */
-  val isSpire: Boolean get() = this == SUNSTONE_APPROACH || this == CLOCKWORK_BELFRY
+  val isSpire: Boolean get() = this == SUNSTONE_APPROACH || this == CLOCKWORK_BELFRY || this == SUNSTONE_SUMMIT
 
   /** Session 39: one of the four side cellars. */
   val isCellar: Boolean get() = name.endsWith("_CELLAR")
@@ -264,6 +266,9 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   BELFRY_GATE("Belfry Gate", "Climb", 0.6f),
   BELFRY_EXIT("Stair to the Watchtower", "Descend", 0.5f),
   CHIME_BELL("Chime-Bell", "Still", 0.3f),
+  // ---- Session 65: the Sunstone Spire Summit: the locked stair behind the Belfry's crown, and the way back down ----
+  SUMMIT_GATE("Summit Stair", "Climb", 0.6f),
+  SUMMIT_EXIT("Stair to the Belfry", "Descend", 0.5f),
 }
 
 /**
@@ -293,7 +298,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * [redress] on every zone reset. Oakhaven, the Boss Lairs and the Abbey Causeway are hand-made.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
-  val width = BELFRY_X + ClockworkBelfry.W + 2f
+  val width = SUMMIT_X + SunstoneSummit.W + 2f
   /** Session 29: 144 tiles, for the big regions (the lairs, the Causeway and the Rift box stay within the top [CLASSIC_H]). */
   val height = WORLD_H
 
@@ -426,17 +431,28 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val belfryArrival get() = belfry(ClockworkBelfry.ARRIVAL)
   val belfryReturn get() = spire(SunstoneApproach.BELFRY_RETURN)
   /** Is [p] on the Mid-Spire Landing? */
-  fun onLanding(p: Vec2): Boolean = p.x >= BELFRY_X && ClockworkBelfry.LANDING.let { o -> p.x - BELFRY_X > o.left && p.x - BELFRY_X < o.right && p.y > o.top && p.y < o.bottom }
+  fun onLanding(p: Vec2): Boolean = p.x >= BELFRY_X && p.x < SUMMIT_X && ClockworkBelfry.LANDING.let { o -> p.x - BELFRY_X > o.left && p.x - BELFRY_X < o.right && p.y > o.top && p.y < o.bottom }
+  // ---- Session 65: the Sunstone Spire Summit ----
+  val summitBox = Area(SUMMIT_X, 0f, SUMMIT_X + SunstoneSummit.W, SunstoneSummit.H)
+  fun summit(v: Vec2) = Vec2(SUMMIT_X + v.x, v.y)
+  val summitArrival get() = summit(SunstoneSummit.ARRIVAL)
+  val summitReturn get() = belfry(ClockworkBelfry.SUMMIT_RETURN)
+  private fun onSummit(p: Vec2, o: Area): Boolean = p.x >= SUMMIT_X && p.x - SUMMIT_X > o.left && p.x - SUMMIT_X < o.right && p.y > o.top && p.y < o.bottom
+  /** Is [p] in the Archon's Rest? */
+  fun atRest(p: Vec2): Boolean = onSummit(p, SunstoneSummit.REST)
+  /** Is [p] in Archon Solarius's Throne Sanctuary? */
+  fun inThroneSanctuary(p: Vec2): Boolean = onSummit(p, SunstoneSummit.THRONE)
   /** A safe corner of one of Act III's regions: no creature sets foot there, notices a hero in it, or shoots into it. */
-  fun inSanctuary(p: Vec2): Boolean = inOutpost(p) || onLanding(p)
+  fun inSanctuary(p: Vec2): Boolean = inOutpost(p) || onLanding(p) || atRest(p)
   /** [p], a body of radius [r], put back outside whichever sanctuary it has strayed into. */
   fun pushOutOfSanctuary(p: Vec2, r: Float): Vec2 = when {
     inOutpost(p) -> Vec2(SPIRE_X + SunstoneApproach.OUTPOST.right + r, p.y)
     onLanding(p) -> ClockworkBelfry.LANDING.let { o -> Vec2(p.x, if (p.y > (o.top + o.bottom) / 2f) o.bottom + r else o.top - r) }
+    atRest(p) -> SunstoneSummit.REST.let { o -> Vec2(p.x, if (p.y > (o.top + o.bottom) / 2f) o.bottom + r else o.top - r) }
     else -> p
   }
   /** Session 60: every Smooth-Patrolling Track Trap: Act II's Geode-Wheels and Act III's Sunstone Pendulums. They never move or stop. */
-  val tracks: List<TrackTrap> = Deepdelve.tracks(GALLERY_X, VAULTS_X) + SunstoneApproach.tracks(SPIRE_X) + ClockworkBelfry.tracks(BELFRY_X)
+  val tracks: List<TrackTrap> = Deepdelve.tracks(GALLERY_X, VAULTS_X) + SunstoneApproach.tracks(SPIRE_X) + ClockworkBelfry.tracks(BELFRY_X) + SunstoneSummit.tracks(SUMMIT_X)
   /** Where a saved game wakes a hero whose Act has this hub ([Waystone.hub]). */
   fun resumeSpot(hub: Waystone): Vec2 = if (hub == Waystone.OAKHAVEN) heroSpawn else waystoneArrival(hub)
   val vaultsArrival get() = vaults(Deepdelve.VAULTS_ARRIVAL)
@@ -672,6 +688,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Waystone.PETRIFIED_VAULTS to Vec2(VAULTS_X, 0f) + Deepdelve.VAULTS_WAYSTONE,
     Waystone.SUNSTONE_APPROACH to Vec2(SPIRE_X, 0f) + SunstoneApproach.WAYSTONE,
     Waystone.CLOCKWORK_BELFRY to Vec2(BELFRY_X, 0f) + ClockworkBelfry.WAYSTONE,
+    Waystone.SPIRE_SUMMIT to Vec2(SUMMIT_X, 0f) + SunstoneSummit.WAYSTONE,
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
@@ -726,6 +743,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.BELFRY_EXIT, belfry(ClockworkBelfry.EXIT)),
     Npc(NpcKind.CAMPFIRE, belfry(ClockworkBelfry.HEARTH), 3),
     Npc(NpcKind.STASH, belfry(ClockworkBelfry.STASH), 3),
+    // Session 65: the last stair, the way back down, and the Archon's Rest's hearth and stash (the fifth).
+    Npc(NpcKind.SUMMIT_GATE, belfry(ClockworkBelfry.SUMMIT_GATE)),
+    Npc(NpcKind.SUMMIT_EXIT, summit(SunstoneSummit.EXIT)),
+    Npc(NpcKind.CAMPFIRE, summit(SunstoneSummit.HEARTH), 4),
+    Npc(NpcKind.STASH, summit(SunstoneSummit.STASH), 4),
   ) + ClockworkBelfry.BELLS.mapIndexed { i, b -> Npc(NpcKind.CHIME_BELL, belfry(b), i) } + SunstoneApproach.BEACONS.mapIndexed { i, b -> Npc(NpcKind.SUNSTONE_BEACON, spire(b), i) } + Deepdelve.VALVES.mapIndexed { i, v -> Npc(NpcKind.SLUICE_VALVE, mycelium(v), i) } + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +
@@ -862,7 +884,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       causewayFloor + cellars.flatMap { it.rooms } + offset(ProvingGround.ROOMS, PROVING_X) +
       offset(Deepdelve.HOLD_ROOMS, DEEP_X) + offset(Deepdelve.WILDS_ROOMS, WILDS_X) + offset(Deepdelve.GALLERY_ROOMS, GALLERY_X) +
       offset(Deepdelve.MYCELIUM_ROOMS, MYCELIUM_X) + offset(Deepdelve.THRONE_ROOMS, THRONE_X) +
-      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X) + offset(ClockworkBelfry.ROOMS, BELFRY_X)
+      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X) + offset(ClockworkBelfry.ROOMS, BELFRY_X) + offset(SunstoneSummit.ROOMS, SUMMIT_X)
     for (r in rooms) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = true
   }
 
@@ -988,7 +1010,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       Deepdelve.THRONE_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(THRONE_X, 0f) + p, k.radius, kind(k), i) } +
       Deepdelve.VAULTS_PROPS.mapIndexed { i, (p, k) -> Obstacle(vaults(p), k.radius, kind(k), i) } +
       SunstoneApproach.PROPS.mapIndexed { i, (p, k) -> Obstacle(spire(p), k.radius, kind(k), i) } + SunstoneApproach.PILLARS.mapIndexed { i, p -> Obstacle(spire(p), 0.5f, ObstacleKind.PILLAR, i) } +
-      ClockworkBelfry.PROPS.mapIndexed { i, (p, k) -> Obstacle(belfry(p), k.radius, kind(k), i) } + ClockworkBelfry.PILLARS.mapIndexed { i, p -> Obstacle(belfry(p), 0.5f, ObstacleKind.PILLAR, i) }
+      ClockworkBelfry.PROPS.mapIndexed { i, (p, k) -> Obstacle(belfry(p), k.radius, kind(k), i) } + ClockworkBelfry.PILLARS.mapIndexed { i, p -> Obstacle(belfry(p), 0.5f, ObstacleKind.PILLAR, i) } +
+      SunstoneSummit.PROPS.mapIndexed { i, (p, k) -> Obstacle(summit(p), k.radius, kind(k), i) } + SunstoneSummit.PILLARS.mapIndexed { i, p -> Obstacle(summit(p), 0.5f, ObstacleKind.PILLAR, i) }
   }
 
   /**
@@ -1300,6 +1323,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= SUMMIT_X -> Zone.SUNSTONE_SUMMIT
     p.x >= BELFRY_X -> Zone.CLOCKWORK_BELFRY
     p.x >= SPIRE_X -> Zone.SUNSTONE_APPROACH
     p.x >= VAULTS_X -> Zone.PETRIFIED_VAULTS
@@ -1334,6 +1358,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= SUMMIT_X -> summitBox
     p.x >= BELFRY_X -> belfryBox
     p.x >= SPIRE_X -> spireBox
     p.x >= VAULTS_X -> vaultsBox
@@ -2005,6 +2030,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val SPIRE_X = VAULTS_X + Deepdelve.VAULTS_W + 4f
     /** Session 61: and its Clockwork Belfry. */
     const val BELFRY_X = SPIRE_X + SunstoneApproach.W + 4f
+    /** Session 65: and its Summit, last on the map. */
+    const val SUMMIT_X = BELFRY_X + ClockworkBelfry.W + 4f
     /** Session 29: world height (was 80). The lairs, the Causeway and the Rifts keep to the top [CLASSIC_H] rows. */
     const val WORLD_H = 144f
     const val CLASSIC_H = 80f

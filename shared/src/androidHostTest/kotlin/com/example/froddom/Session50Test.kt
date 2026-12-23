@@ -169,7 +169,7 @@ class Session50Test {
     assertEquals(5..8, Rifts.lockedTiers(crowned(tier = 4)))
     val done = crowned(tier = 8, vespera = true)
     assertTrue("Session 55: past the gate Tiers 5–8 wait for Crests, not locks", Rifts.lockedTiers(done).isEmpty())
-    assertTrue(Rifts.unlockHint(done).let { "Act II complete" in it && "Tiers 5–8 open with Rift Crests" in it })
+    assertTrue(Rifts.unlockHint(done).let { "Act II complete" in it && "Tiers 5–12 open with Rift Crests" in it })
     // A record from before the gate still needs her for better gear only.
     assertEquals("Defeat Matriarch Vespera at the end of Act II to unlock iLvl 30 gear", Rifts.unlockHint(crowned(tier = 11)))
     val ui = File(root, "shared/src/commonMain/kotlin/com/example/froddom/ui/NpcDialogs.kt").readText()

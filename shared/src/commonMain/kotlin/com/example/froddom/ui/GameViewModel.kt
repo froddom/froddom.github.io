@@ -831,6 +831,17 @@ class GameViewModel(
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 
+  // ---- Session 65: Quest XII ----
+  fun acceptCrown() {
+    if (engine?.acceptCrown() == true) toast("Quest accepted: ${Act3State.CROWN_TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInCrown() {
+    val reward = engine?.turnInCrown() ?: return
+    toast("Quest complete! +${Act3State.CROWN_GOLD} gold, +${Act3State.CROWN_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
   fun hearRiftTalk() {
     if (engine?.hearRiftTalk() == true) heroVersion++
   }
