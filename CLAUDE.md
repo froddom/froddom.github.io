@@ -68,7 +68,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - **TESTING43** (no seeding needed): at 1280 × 720 slot 1 Create (190, 358), wait for `#froddom-name` (`style.display === 'block'`), click it
   (1117, 167), Ctrl+A, type `TESTING43`, Enter Froddom (1117, 669). Esc → "Trap Proving Ground" (510, 478) on the pause menu. E at spawn opens
   the waystone menu (Deepdelve Travel at (958, 599)). Clicking a `state().npcs` entry's screen coords walks to it and uses it.
-- **Mobile check** (Session 72): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec → Confirm and the Rift Stone in both editions at 360 × 800 and 1280 × 720 (about a minute).
+- **Mobile check** (Session 72): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec → Confirm in both editions at 360 × 800 and 1280 × 720 (about a minute).
 - Compose draws into a canvas inside a shadow root under `#froddom` (`document.querySelector('#froddom canvas')` is null); copy it to a 2D canvas
   inside rAF for exact frames. Mobile: `newContext({viewport 844x390, deviceScaleFactor 3, isMobile, hasTouch})`. Keyboard input switches the HUD
   to desktop controls, so screenshot the touch HUD first. Headless SwiftShader runs ~40–60 fps.
@@ -77,7 +77,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 ```
 shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
-           CrownRune/CrownRunes, RiftCrest/RiftCrests, RiftAtlas (AtlasMod, RiftRolls), RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
+           CrownRune/CrownRunes, RiftCrest/RiftCrests, RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
@@ -221,15 +221,15 @@ hub; stand-in recolours go in `RECOLOURS`, never a boss.)*
   Malakor 99 % (0.1–0.4 Flasks a fight), Aurelion 91 % in 99 s with 2.0 Flasks; the extra 0.1 s hardly matters, as these bosses give long warnings. No blow on his Throne takes over 85 % of Max HP (`WORST_BLOW`).
 - The hook's `act4` adds `observatory`, `crown`, `astralMinions`, `beams`, `fists`, `tempest` (`raging`, `left`, `sheltered`), `aurelion`. Version 0.71.
 
-## Session 72: the Respec button, rolled Rift modifiers and the Shattered Crown Atlas (`Session72Test`)
+## Session 72: the Respec button, upright phones and the bot's gear score (`Session72Test`)
 - **Respec**: Confirm did nothing for two reasons: "Confirm?" was narrower than "Respec · 480g", so a second tap on the same spot missed it; and a refusal (no haven, too little gold) was a toast *behind* the drawer.
   Now `RespecPrompt` (pure, held by the ViewModel, 6 s) drives it, the pill keeps its width (`WebPill(holds =)`), and the pane says why. **Toasts lie under every modal: a modal must show its own refusals.**
 - **Upright phones**: `#rotate` has a "Play upright anyway" button (the hint covered every tap at 360 × 800), and the drawer's tabs take their own line under 520 dp (they pushed ✕ off the screen).
-- **Rolled modifiers** (`AtlasMod`, `RiftRolls`; panel `RiftRollPanel`): at the Rift Stone "Roll Mods" pays 100 + 50 × tier gold and 4 + tier Forge Shards (there are no "Arcane Shards") for 1–3 of Swarming, Volatile Embers
-  (`MOLTEN_NOVA`), Hasted Elites (`riftCooldownMul`), Twin Guardians (`riftTwin`, the next biome's boss, each at 75 % life; the Rift closes when both are down) and Astral Starfall (`STARFALL`). A new roll replaces the last. On a Crest
-  they are saved as `tier:MODS:ROLLED` and orbs leave them alone; on a free Tier 1–4 in `RiftState.rolls`. `RiftPlan.juice` adds what they pay; `RiftJuice.rarity` is magic find. Not the older "Empower ◆10 & Open" (one more plain modifier).
-- **Atlas** (`RiftAtlas`, `ui/RiftAtlasViews.kt`, key `rift_atlas`, one for the account like the stash; `GameEngine.atlasDirty` saves at once): closing Tiers 10–12 gives 1 point, 13–15 give 2; Solarius and Aurelion 2 on their first
-  fall, then 1 every third. Twenty points fill the eight nodes: Unique chance, Rare Crown-Runes, pack size, a bonus Relic. Stream `atlasRandom`. Backups carry it (`save_tool.py` too); one without it leaves the Atlas as it is.
 - **Gear score** (`sim/GearAttributes`): all 24 `StatKind`s have a `StatRole` per class and a size, in `when`s without `else`, so **a new stat must be placed there** (tested: no attribute unmapped). `BuildPreset.score` first cuts the sheet
   to the game's caps; `cooldownShare` is the measured share of a build's damage that waits on cooldowns (it was 0.4 for all). The report's section 4 ranks every attribute for every build. Mana regen comes from Max Mana; leech is Life on Hit.
-- The hook adds `atlas`, `rift.rolled` and `crests[].rolled`. Version 0.72.
+- Version 0.72.
+
+## Session 73: the Atlas and the rolled Rift modifiers taken out again
+- v0.72 also had a Shattered Crown Atlas (account-wide perks) and "Roll Mods" at the Rift Stone. Both were clutter and are gone, saves, hook and `save_tool.py` included: **don't bring them back unasked**. Rifts are v0.71's: pick a
+  tier or set a Crest, then "Open Rift" or Session 13's "Empower ◆10 & Open" (one more plain modifier). Session 15's Rift Ledger, called an atlas in its tests, stays.
+- What v0.72 saved of them is ignored: a Crest's third field (`tier:MODS:ROLLED`), `rift=`'s sixth and the `rift_atlas` key. Version 0.73.

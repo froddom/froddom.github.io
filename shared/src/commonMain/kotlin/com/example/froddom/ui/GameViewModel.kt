@@ -31,7 +31,6 @@ import com.example.froddom.domain.SideQuest
 import com.example.froddom.domain.RegionQuestState
 import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.RespecPrompt
-import com.example.froddom.domain.RiftAtlas
 import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
@@ -86,8 +85,6 @@ data class AppState(
   /** The six save slots (null = empty), as last loaded or saved. */
   val slots: List<HeroState?> = List(SaveSlots.COUNT) { null },
   val stash: SharedStash = SharedStash(),
-  /** Session 72: the Shattered Crown Atlas, shared by every slot like the stash. */
-  val atlas: RiftAtlas = RiftAtlas(),
   /** The slot being played, or the empty slot a new hero is being created in. */
   val activeSlot: Int = 0,
   val modal: Modal = Modal.NONE,
@@ -279,7 +276,7 @@ class GameViewModel(
       val snap = repo.load()
       settings = snap.settings
       sound.apply(snap.settings)
-      _state.update { it.copy(screen = if (it.screen == Screen.LOADING) Screen.TITLE else it.screen, slots = snap.slots, stash = snap.stash, atlas = snap.atlas) }
+      _state.update { it.copy(screen = if (it.screen == Screen.LOADING) Screen.TITLE else it.screen, slots = snap.slots, stash = snap.stash) }
     }
   }
 
@@ -316,7 +313,7 @@ class GameViewModel(
   private fun startGame(slot: Int, hero: HeroState) {
     // Session 29: the hero's own maps, with a fresh layout of camps, woods and crates for this session.
     engine = GameEngine(
-      hero, com.example.froddom.engine.World(hero.mapSeed), seed = kotlin.random.Random.nextLong(), initialStash = _state.value.stash, initialAtlas = _state.value.atlas,
+      hero, com.example.froddom.engine.World(hero.mapSeed), seed = kotlin.random.Random.nextLong(), initialStash = _state.value.stash,
     )
     automapOpen = false
     lastFrameNanos = 0L
@@ -346,7 +343,7 @@ class GameViewModel(
   fun exitToTitle() {
     saveNow()
     engine = null
-    _state.update { AppState(screen = Screen.TITLE, slots = it.slots, stash = it.stash, atlas = it.atlas, activeSlot = it.activeSlot) }
+    _state.update { AppState(screen = Screen.TITLE, slots = it.slots, stash = it.stash, activeSlot = it.activeSlot) }
   }
 
   // ---------------------------------------------------------------- frame loop
@@ -366,8 +363,8 @@ class GameViewModel(
       lastHero = g.hero
       heroVersion++
     }
-    if (g.stashDirty || g.atlasDirty) {
-      saveNow() // the stash (Session 72: and the Atlas) is shared by every slot: never let a transfer sit unsaved
+    if (g.stashDirty) {
+      saveNow() // the stash is shared by every slot: never let a transfer sit unsaved
     } else if (g.dirty) {
       saveCooldown -= dt
       if (saveCooldown <= 0f) saveNow()
@@ -431,7 +428,7 @@ class GameViewModel(
       causewayQuest = h.causewayQuest,
       rift = g.riftRun?.let { r ->
         RiftHud(
-          r.plan.tier, r.plan.biome.displayName, (r.plan.modifiers.map { it.short } + r.plan.atlas.map { it.short }).joinToString(" · ").ifEmpty { "No modifiers" }, r.plan.empowered,
+          r.plan.tier, r.plan.biome.displayName, r.plan.modifiers.joinToString(" · ") { it.short }.ifEmpty { "No modifiers" }, r.plan.empowered,
           r.progressPct, r.guardianSpawned && !r.guardianSlain, r.guardianSlain,
         )
       },
@@ -927,15 +924,6 @@ class GameViewModel(
     drainEvents(g)
   }
 
-  /** Session 72: pays for fresh Atlas Modifiers on the Rift on offer. */
-  fun rollRiftMods() {
-    if (engine?.rollRiftMods() == true) heroVersion++
-  }
-
-  fun allocateAtlas(id: String) {
-    if (engine?.allocateAtlas(id) == true) heroVersion++
-  }
-
   fun openRift(empower: Boolean) {
     val g = engine ?: return
     if (g.openRift(empower)) {
@@ -1103,11 +1091,10 @@ class GameViewModel(
     saveCooldown = SAVE_INTERVAL
     val snapshot = g.saveState()
     val stash = g.stash
-    val atlas = g.atlas
     val slot = _state.value.activeSlot
     g.markSaved()
-    _state.update { it.copy(slots = it.slots.withSlot(slot, snapshot), stash = stash, atlas = atlas) }
-    viewModelScope.launch { repo.saveSlot(slot, snapshot, stash, atlas) }
+    _state.update { it.copy(slots = it.slots.withSlot(slot, snapshot), stash = stash) }
+    viewModelScope.launch { repo.saveSlot(slot, snapshot, stash) }
   }
 
   private fun List<HeroState?>.withSlot(slot: Int, hero: HeroState) = toMutableList().also { it[slot] = hero }

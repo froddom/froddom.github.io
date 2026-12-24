@@ -2,26 +2,25 @@ package com.example.froddom.domain
 
 import kotlin.random.Random
 
-/** Session 55: what a Rift Crest carries: the Rift Tier it opens and its modifiers. Saved on the [Item] as `tier:MOD.MOD`, and
- * (Session 72) `:ATLAS.ATLAS` after it once the Rift Stone has rolled [atlas] modifiers onto it. */
-data class RiftCrest(val tier: Int, val mods: List<RiftModifier> = emptyList(), val atlas: List<AtlasMod> = emptyList()) {
+/** Session 55: what a Rift Crest carries: the Rift Tier it opens and its modifiers. Saved on the [Item] as `tier:MOD.MOD`. */
+data class RiftCrest(val tier: Int, val mods: List<RiftModifier> = emptyList()) {
   val juice: RiftJuice get() = RiftJuice.of(mods)
 
-  fun encode(): String = "$tier:${mods.joinToString(".") { it.name }}" + if (atlas.isEmpty()) "" else ":${AtlasMod.encode(atlas)}"
+  fun encode(): String = "$tier:${mods.joinToString(".") { it.name }}"
 
   companion object {
     /** Unknown and repeated modifiers are skipped; a tier no Crest has is null. */
     fun decode(s: String?): RiftCrest? {
       val tier = s?.substringBefore(':')?.toIntOrNull()?.takeIf { it in RiftCrests.TIERS } ?: return null
+      // Session 73: a third field is v0.72's rolled modifiers, which are gone.
       val mods = s.split(':').getOrElse(1) { "" }.split('.').mapNotNull { n -> RiftModifier.entries.firstOrNull { it.name == n } }
-      return RiftCrest(tier, mods.distinct().take(RiftCrests.MAX_MODS), AtlasMod.decode(s.split(':').getOrNull(2)))
+      return RiftCrest(tier, mods.distinct().take(RiftCrests.MAX_MODS))
     }
   }
 }
 
-/** Session 55: what a Crest's modifiers pay, in percent more: loot quantity, creatures a pack, and the odds of Crown-Runes and Crests. Session 72: [rarity] is magic find. */
-data class RiftJuice(val quantity: Int = 0, val packSize: Int = 0, val runes: Int = 0, val crests: Int = 0, val rarity: Int = 0) {
-  operator fun plus(o: RiftJuice) = RiftJuice(quantity + o.quantity, packSize + o.packSize, runes + o.runes, crests + o.crests, rarity + o.rarity)
+/** Session 55: what a Crest's modifiers pay, in percent more: loot quantity, creatures a pack, and the odds of Crown-Runes and Crests. */
+data class RiftJuice(val quantity: Int = 0, val packSize: Int = 0, val runes: Int = 0, val crests: Int = 0) {
   val quantityScale: Float get() = 1f + quantity / 100f
 
   companion object {

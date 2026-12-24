@@ -7,11 +7,7 @@ import com.example.froddom.domain.ChaseUnique
 import com.example.froddom.domain.UniqueMight
 import com.example.froddom.domain.UniquePower
 import com.example.froddom.domain.UniqueSource
-import com.example.froddom.domain.AtlasMod
-import com.example.froddom.domain.AtlasPerk
-import com.example.froddom.domain.RiftAtlas
 import com.example.froddom.domain.RiftBiome
-import com.example.froddom.domain.RiftRolls
 import com.example.froddom.domain.RiftModifier
 import com.example.froddom.domain.DropTier
 import com.example.froddom.domain.RiftCrests
@@ -120,8 +116,6 @@ class GameEngine(
   val world: World = World(),
   seed: Long = 1L,
   initialStash: SharedStash = SharedStash(),
-  /** Session 72: the account's Shattered Crown Atlas, shared like the stash. */
-  initialAtlas: RiftAtlas = RiftAtlas(),
   /** Magic-pack / Named-Rare odds; tests that need plain creatures pass [ChampionOdds.NONE]. */
   val championOdds: ChampionOdds = ChampionOdds.DEFAULT,
   /** Session 35: the odds of each region's Woodland Wanderer per layout (tests pass 0 or 1). */
@@ -156,9 +150,6 @@ class GameEngine(
   private val materialRandom = Random(seed * 167 + 43)
   /** Session 54: dropped Crown-Runes, on their own stream. */
   private val runeRandom = Random(seed * 173 + 59)
-  /** Session 72: the Rift Stone's rolls, what they do in the Rift, and the Atlas' own drops. */
-  private val atlasRandom = Random(seed * 199 + 83)
-  private var starTimer = AtlasMod.STAR_INTERVAL
   /** Session 55: Rift Crests, Exalts from Act II's bosses, and the crits of a Crest's creatures, on their own stream. */
   private val crestRandom = Random(seed * 179 + 67)
   /** Session 56: Krag's and Vespera's own Uniques, on their own stream. */
@@ -187,12 +178,6 @@ class GameEngine(
   /** Session 56: the item level each power works at ([UniqueMight]). */
   private var powerLevels: Map<UniquePower, Int> = initial.equipment.powerLevels
   /** The Shared Stash Chest; the ViewModel persists it whenever [stashDirty] is set. */
-  var atlas: RiftAtlas = initialAtlas
-    private set
-  /** Set when [atlas] changed: the ViewModel saves it at once. */
-  var atlasDirty = false
-    private set
-  private fun setAtlas(a: RiftAtlas) { if (a != atlas) { atlas = a; atlasDirty = true } }
   var stash: SharedStash = initialStash
     private set
 
@@ -421,8 +406,6 @@ class GameEngine(
   /** Session 71: the Star-Crown Observatory's garrison, Aurelion last, and then his Astral Minions. */
   private val observatoryStart = starRoadStart + AstralCauseway.CAMPS.size + 1
   private val astralMinionStart = observatoryStart + StarCrownObservatory.CAMPS.size + 1
-  /** Session 72: the second of the Twin Rift Guardians. */
-  private val twinStart = astralMinionStart + AurelionFight.MINIONS
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -460,8 +443,7 @@ class GameEngine(
     (StarfallSanctum.CAMPS + (EnemyType.STAR_SEER_AELIRA to StarfallSanctum.AELIRA)).mapIndexed { i, (t, p) -> Enemy(starfallStart + i, t, world.starfall(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
     (AstralCauseway.CAMPS + (EnemyType.LORD_MALAKOR to AstralCauseway.MALAKOR)).mapIndexed { i, (t, p) -> Enemy(starRoadStart + i, t, world.starRoad(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
     (StarCrownObservatory.CAMPS + (EnemyType.SOVEREIGN_AURELION to StarCrownObservatory.AURELION)).mapIndexed { i, (t, p) -> Enemy(observatoryStart + i, t, world.observatory(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
-    List(AurelionFight.MINIONS) { i -> dormant(Enemy(astralMinionStart + i, EnemyType.ASTRAL_MINION, world.observatory(StarCrownObservatory.AURELION))).apply { minion = true } } +
-    dormant(Enemy(twinStart, EnemyType.RIFT_SHADE, world.riftBox.let { Vec2(it.left + 4f, 40f) })).apply { rift = true; riftGuardian = true }
+    List(AurelionFight.MINIONS) { i -> dormant(Enemy(astralMinionStart + i, EnemyType.ASTRAL_MINION, world.observatory(StarCrownObservatory.AURELION))).apply { minion = true } }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -481,7 +463,6 @@ class GameEngine(
   /** Session 13: the Rift creature pool (Guardian last). */
   private val riftPool: List<Enemy> get() = enemies.subList(riftStart, riftStart + RIFT_POOL) + enemies.subList(surplusStart, surplusStart + RIFT_SURPLUS)
   val riftGuardian: Enemy get() = enemies[riftStart + RIFT_POOL]
-  val riftTwin: Enemy get() = enemies[twinStart]
   /** Combat Shrines (by [Npc.id]) prayed at since the last zone reset. */
   val usedShrines = mutableSetOf<Int>()
   val projectiles = mutableListOf<Projectile>()
@@ -773,7 +754,7 @@ class GameEngine(
 
   fun cooldownFraction(slot: SkillSlot): Float = (cooldowns[slot.ordinal] / cooldownTotals[slot.ordinal]).coerceIn(0f, 1f)
 
-  fun markSaved() { dirty = false; stashDirty = false; atlasDirty = false }
+  fun markSaved() { dirty = false; stashDirty = false }
 
   /** Hero state with the loot id counter folded in, ready to persist. */
   fun saveState(): HeroState =
@@ -884,7 +865,7 @@ class GameEngine(
     attuneNearbyWaystones()
     updateLairs()
     updateHeroPortal()
-    updateRift(dt)
+    updateRift()
     settleQuakes()
     settleSunlances()
     settleShades()
@@ -3913,11 +3894,7 @@ class GameEngine(
     if (vane.alive && world.isSealed(Lair.INQUISITORS_COURT)) updateVane(vane, dt)
     // Session 13: a Rift Guardian fights with its boss's signature mechanic (Grimfang's charge, the Abbot's
     // rings, the Foreman's vortex, Vane's Shadow-Steps and clones).
-    guardianSignature(riftGuardian, dt)
-    guardianSignature(riftTwin, dt)
-  }
-
-  private fun guardianSignature(rg: Enemy, dt: Float) {
+    val rg = riftGuardian
     if (rg.alive && zone == Zone.SHATTERED_RIFT) when (rg.type) {
       EnemyType.GRIMFANG -> updateGrimfangCharge(rg, dt)
       EnemyType.ABBOT_HOLLOWBONE -> updateAbbotRings(rg, dt)
@@ -4660,24 +4637,7 @@ class GameEngine(
     private set
 
   /** Rolls a fresh offer at [tier] (clamped to the free tiers the hero has opened), putting any Crest aside. */
-  fun planRift(tier: Int): RiftPlan = Rifts.roll(tier.coerceIn(1, Rifts.freeTier(hero)), riftRandom).let {
-    it.copy(itemCeiling = hero.itemCeiling, atlas = hero.rift.rolls[it.tier].orEmpty())
-  }.also { riftPlan = it }
-
-  /** Session 72: pays for fresh [AtlasMod]s on the Rift on offer, Crest or free tier ([RiftRolls]). False if it can't be paid or opened. */
-  fun rollRiftMods(): Boolean {
-    val plan = riftPlan ?: return false
-    if (!nearRiftStone()) return false
-    val next = RiftRolls.apply(hero, plan, atlasRandom) ?: return false
-    setHero(next)
-    riftPlan = if (plan.crest == null) plan.copy(atlas = next.rift.rolls[plan.tier].orEmpty())
-    else Rifts.fromCrest(next.bag.first { it.id == plan.crestId }, next.itemCeiling, plan.seed)
-    cue(SoundCue.WAYSTONE)
-    return true
-  }
-
-  /** Session 72: a point into the Atlas, at the Rift Stone. */
-  fun allocateAtlas(id: String): Boolean = atlas.allocate(id)?.let { setAtlas(it); true } ?: false
+  fun planRift(tier: Int): RiftPlan = Rifts.roll(tier.coerceIn(1, Rifts.freeTier(hero)), riftRandom).copy(itemCeiling = hero.itemCeiling).also { riftPlan = it }
 
   /** Session 15: the player picked [tier] at the Rift Stone: roll it and remember it on the hero (saved per character). */
   fun selectRiftTier(tier: Int): RiftPlan {
@@ -4721,8 +4681,7 @@ class GameEngine(
       plan = Rifts.empower(plan, riftRandom)
       setHero(hero.copy(forgeShards = hero.forgeShards - Rifts.EMPOWER_COST))
     }
-    setHero(if (crest != null) hero.copy(bag = hero.bag.filterNot { it.id == crest.id }) else Rifts.select(hero, plan.tier).let { it.copy(rift = it.rift.copy(rolls = it.rift.rolls - plan.tier)) })
-    starTimer = AtlasMod.STAR_INTERVAL
+    setHero(if (crest != null) hero.copy(bag = hero.bag.filterNot { it.id == crest.id }) else Rifts.select(hero, plan.tier))
     val layout = RiftGen.generate(plan.seed, World.RIFT_X.toInt())
     world.buildRift(layout.rooms, plan.biome)
     fogs.remove(world.riftBox)
@@ -4734,7 +4693,7 @@ class GameEngine(
     effects += Fx(FxKind.RIFT_BURST, pos, 0f, 2.4f, 0.9f)
     events += GameEvent.Banner(
       "Rift Tier ${plan.tier} · ${plan.biome.displayName}",
-      (if (plan.empowered) "Empowered · " else "") + (plan.modifiers.map { if (plan.crest == null) it.label else it.short } + plan.atlas.map { it.short }).joinToString(" · ").ifEmpty { "No modifiers" },
+      (if (plan.empowered) "Empowered · " else "") + plan.modifiers.joinToString(" · ") { if (plan.crest == null) it.label else it.short }.ifEmpty { "No modifiers" },
     )
     return true
   }
@@ -4773,7 +4732,7 @@ class GameEngine(
     var total = 0
     for (room in layout.packRooms) {
       val base = 3 + riftRandom.nextInt(3)
-      val more = (if (plan.has(RiftModifier.PACK_SIZE)) RiftModifier.PACK_SIZE_PCT else 0) + plan.juice.packSize + atlas.percent(AtlasPerk.PACKS)
+      val more = (if (plan.has(RiftModifier.PACK_SIZE)) RiftModifier.PACK_SIZE_PCT else 0) + plan.juice.packSize
       val size = if (more > 0) (base * (100 + more) / 100f).roundToInt() else base
       val roll = riftRandom.nextFloat()
       val rare = roll < RIFT_RARE_PACK
@@ -4791,7 +4750,6 @@ class GameEngine(
         e.riftHpMul = hpMul
         e.riftDamageMul = dmgMul
         e.riftSpeedMul = speed
-        e.riftCooldownMul = 1f
         e.reset()
         when {
           rare && i == 0 -> {
@@ -4808,32 +4766,16 @@ class GameEngine(
             e.riftPoints = RIFT_NORMAL_POINTS
           }
         }
-        if (e.isChampion && plan.has(AtlasMod.HASTED_ELITES)) haste(e)
         total += e.riftPoints
       }
     }
     return ceil(total * RIFT_GOAL_SHARE).toInt().coerceAtLeast(1)
   }
 
-  /** Session 72: [AtlasMod.HASTED_ELITES] on a champion or a Guardian. */
-  private fun haste(e: Enemy) {
-    e.riftSpeedMul *= AtlasMod.HASTE_MOVE
-    e.riftCooldownMul = AtlasMod.HASTE_COOLDOWN
-  }
-
   /** Raises the Guardian beside the hero once the Rift's progress is full. */
-  private fun updateRift(dt: Float) {
+  private fun updateRift() {
     val r = riftRun ?: return
     if (!r.guardianSpawned && r.points >= r.goal && zone == Zone.SHATTERED_RIFT && !heroDead) spawnGuardian(r)
-    // Session 72: Astral Starfall: a star where the hero stands, while there is anything left to fight.
-    if (r.plan.has(AtlasMod.ASTRAL_STARFALL) && !r.guardianSlain && !heroDead && zone == Zone.SHATTERED_RIFT) {
-      starTimer -= dt
-      if (starTimer <= 0f) {
-        starTimer = AtlasMod.STAR_INTERVAL * (0.8f + 0.4f * atlasRandom.nextFloat())
-        val level = r.plan.monsterLevel
-        hazards += Hazard(HazardKind.STARFALL, pos, AeliraFight.METEOR_RADIUS, AtlasMod.STAR_FUSE + BLOOM_AFTER, CombatEngine.referenceHeroHp(level) * AtlasMod.STAR_SHARE, level)
-      }
-    }
   }
 
   /**
@@ -4842,27 +4784,16 @@ class GameEngine(
    */
   private fun spawnGuardian(r: RiftRun) {
     r.guardianSpawned = true
-    raiseGuardian(r, riftGuardian, guardianType(r.plan.biome), facing)
-    // Session 72: the twin is the next biome's boss, so the two never fight over one signature.
-    val twin = r.plan.has(AtlasMod.TWIN_GUARDIANS)
-    if (twin) raiseGuardian(r, riftTwin, guardianType(RiftBiome.entries[(r.plan.biome.ordinal + 1) % RiftBiome.entries.size]), facing + PI.toFloat())
-    float(if (twin) "The Twin Guardians emerge!" else "The Rift Guardian emerges!", riftGuardian.pos + Vec2(0f, -2.6f), FloatKind.INFO, 1.8f)
-    events += if (twin) GameEvent.Banner("The Twin Guardians emerge", "${riftGuardian.type.displayName} & ${riftTwin.type.displayName}")
-    else GameEvent.Banner("The Rift Guardian emerges", "${riftGuardian.type.displayName} · Rift Tier ${r.plan.tier}")
-  }
-
-  private fun raiseGuardian(r: RiftRun, g: Enemy, type: EnemyType, toward: Float) {
-    g.type = type
+    val g = riftGuardian
+    g.type = guardianType(r.plan.biome)
     g.riftLevel = r.plan.monsterLevel
     val life = if (r.plan.has(RiftModifier.MONSTER_LIFE)) RiftModifier.LIFE_MULT else 1f
-    g.riftHpMul = RIFT_GUARDIAN_HP / g.type.baseHp * (1f + RIFT_GUARDIAN_TIER_HP * (r.plan.tier - 1)) * life * (if (r.plan.has(AtlasMod.TWIN_GUARDIANS)) AtlasMod.TWIN_LIFE else 1f)
+    g.riftHpMul = RIFT_GUARDIAN_HP / g.type.baseHp * (1f + RIFT_GUARDIAN_TIER_HP * (r.plan.tier - 1)) * life
     g.riftDamageMul = RIFT_GUARDIAN_DAMAGE / g.type.baseDamage * (if (r.plan.has(RiftModifier.MONSTER_DAMAGE)) RiftModifier.DAMAGE_MULT else 1f)
     g.riftSpeedMul = if (r.plan.has(RiftModifier.MONSTER_SPEED)) RiftModifier.SPEED_MULT else 1f
-    g.riftCooldownMul = 1f
-    if (r.plan.has(AtlasMod.HASTED_ELITES)) haste(g)
     var spot = pos
     for (i in 0 until 16) {
-      val p = pos + Vec2.fromAngle(toward + i * (2f * PI.toFloat() / 16f), 4.5f)
+      val p = pos + Vec2.fromAngle(facing + i * (2f * PI.toFloat() / 16f), 4.5f)
       if (!world.isSolidAt(p) && world.lineOfSight(pos, p)) { spot = p; break }
     }
     g.home = world.resolve(spot, g.type.radius)
@@ -4871,6 +4802,8 @@ class GameEngine(
     g.state = AiState.CHASE
     g.specialTimer = 2.5f
     effects += Fx(FxKind.RIFT_BURST, g.pos, 0f, 2.8f, 0.9f)
+    float("The Rift Guardian emerges!", g.pos + Vec2(0f, -2.6f), FloatKind.INFO, 1.8f)
+    events += GameEvent.Banner("The Rift Guardian emerges", "${g.type.displayName} · Rift Tier ${r.plan.tier}")
   }
 
   /** A Rift creature falls: progress, XP, loot at the Rift's item level, and (the Guardian) the Rift's prize. */
@@ -4881,19 +4814,10 @@ class GameEngine(
     val mf = magicFind()
     val stock = Rifts.materialScale(r.plan.tier)
     if (e.riftGuardian) {
-      if (riftGuardian.alive || riftTwin.alive) {
-        // Session 72: the first of the twins leaves a taste of the hoard; the last one closes the Rift.
-        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = 40 + mf), e.pos)
-        dropRiftShards(r, 6 + r.plan.tier, e.pos + Vec2(0.5f, -0.4f))
-        events += GameEvent.BossSlain(e.type)
-        events += GameEvent.Banner("One Guardian falls", "Its twin still holds the Rift")
-        return
-      }
       r.guardianSlain = true
       dismissVaneSummons()
       dropGuardianLoot(e, r, mf)
       setHero(Rifts.complete(hero, r.plan.tier, r.plan.empowered))
-      earnAtlas(atlas.closed(r.plan.tier))
       world.setRiftExits(r.layout.entrance + Vec2(-1.8f, 0f), portalSpot(e.pos))
       events += GameEvent.BossSlain(e.type)
       cue(SoundCue.BOSS_DOWN)
@@ -4910,9 +4834,6 @@ class GameEngine(
       hazards += Hazard(
         HazardKind.SPORE_BLOOM, e.pos, MINE_RADIUS, MINE_FUSE + BLOOM_AFTER, CombatEngine.referenceHeroHp(e.level) * RiftModifier.MINE_SHARE, e.level,
       )
-    }
-    if (r.plan.has(AtlasMod.VOLATILE_EMBERS)) {
-      hazards += Hazard(HazardKind.MOLTEN_NOVA, e.pos, Champions.NOVA_RADIUS, AtlasMod.EMBER_FUSE, CombatEngine.referenceHeroHp(e.level) * AtlasMod.EMBER_SHARE, e.level)
     }
     when (e.rank) {
       MonsterRank.RARE -> {
@@ -4983,9 +4904,9 @@ class GameEngine(
     val qty = Rifts.masteryQuantity(hero) * r.plan.juice.quantityScale
     dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(-0.8f, 0.2f))
     dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0.8f, 0.3f))
-    if (random.nextFloat() < guardianRelicChance(r.plan) * atlas.scale(AtlasPerk.UNIQUES)) dropItem(spoils(e, minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
+    if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(spoils(e, minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
     // Session 56: a second try for a Unique (it was a parody Relic of any level), like the first out of what Rifts favour at this item level.
-    if (random.nextFloat() < guardianUniqueChance(r.plan) * atlas.scale(AtlasPerk.UNIQUES)) dropItem(spoils(e, minRarity = Rarity.RELIC), at + Vec2(-1.2f, -0.6f))
+    if (random.nextFloat() < guardianUniqueChance(r.plan)) dropItem(spoils(e, minRarity = Rarity.RELIC), at + Vec2(-1.2f, -0.6f))
     if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e)), at + Vec2(1.2f, -0.6f))
     // Session 15 Rift Mastery Bonus: its share of an extra Magic+ item (a full one past +100%), more orbs and shards.
     // Session 55: a Crest's item quantity adds to it, and can be worth several.
@@ -5010,28 +4931,12 @@ class GameEngine(
     if (r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < riftBaseChance(r.plan)) dropRiftBase(e, at + Vec2(1.9f, 1.7f))
     dropRune(e, CrownRunes.guardianChance(r.plan), prime = r.plan.tier > Rifts.GATE_TIER, at + Vec2(-1.9f, 1.7f))
     dropCrest(RiftCrests.guardianChance(r.plan), at + Vec2(1.9f, -0.9f)) { RiftCrests.riftTier(r.plan, crestRandom) }
-    if (r.plan.tier >= RiftAtlas.FIRST_TIER) dropAtlasRelic(e, at + Vec2(0f, 2.9f))
-  }
-
-  /** Session 72: the Atlas' share of one more Relic, from a Guardian of Tiers 10–15, Solarius or Aurelion. */
-  private fun dropAtlasRelic(e: Enemy, at: Vec2) {
-    val chance = atlas.percent(AtlasPerk.RELICS) / 100f
-    if (chance <= 0f || atlasRandom.nextFloat() >= chance) return
-    val table = LootGenerator(atlasRandom, loot.reserveId()).also { it.ceiling = hero.itemCeiling }
-    table.rollUnique(dropLevel(e, atlasRandom), areaLevel = lootCeiling(e), source = uniqueSource(e))?.let { dropItem(it, at) }
-  }
-
-  /** Session 72: the Atlas after a feat: a word on any point it earned. */
-  private fun earnAtlas(next: RiftAtlas) {
-    val won = next.earned - atlas.earned
-    setAtlas(next)
-    if (won > 0) events += GameEvent.Starlight("✦ +$won Atlas Mastery Point${if (won == 1) "" else "s"}: spend at the Rift Stone", rift = true)
   }
 
   /** Session 54: [e]'s Crown-Rune, at [chance]: rolled on its own stream after everything else, on the boss curve under the usual ceilings. */
   private fun dropRune(e: Enemy, chance: Float, prime: Boolean, at: Vec2) {
     if (runeRandom.nextFloat() >= chance) return
-    val item = CrownRunes.rollDrop(minOf(dropLevel(e, runeRandom), hero.itemCeiling), prime, loot.reserveId(), runeRandom, rarer = if (e.rift) atlas.percent(AtlasPerk.RUNE_TIER) / 100f else 0f)
+    val item = CrownRunes.rollDrop(minOf(dropLevel(e, runeRandom), hero.itemCeiling), prime, loot.reserveId(), runeRandom)
     dropItem(item, at)
   }
 
@@ -5826,7 +5731,7 @@ class GameEngine(
     stats.magicFindPct + (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_MAGIC_FIND else 0) + blessed(ShrineKind.FORTUNE, Blessing.FORTUNE_MAGIC_FIND) +
       // Session 13: a Rift's "+50% Loot & Relic Rarity" (and an Empower) while inside it.
       (riftRun?.takeIf { zone == Zone.SHATTERED_RIFT }?.let { r ->
-        (if (r.plan.has(RiftModifier.LOOT_RARITY)) RiftModifier.LOOT_MAGIC_FIND else 0) + (if (r.plan.empowered) EMPOWER_MAGIC_FIND else 0) + r.plan.juice.rarity
+        (if (r.plan.has(RiftModifier.LOOT_RARITY)) RiftModifier.LOOT_MAGIC_FIND else 0) + (if (r.plan.empowered) EMPOWER_MAGIC_FIND else 0)
       } ?: 0)
 
   private fun kill(e: Enemy) {
@@ -6027,9 +5932,7 @@ class GameEngine(
         dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
         dropCrest(if (first) 1f else RiftCrests.SOLARIUS_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.solariusTier(crestRandom) }
-        dropBossUnique(e, SOLARIUS_UNIQUE_CHANCE * atlas.scale(AtlasPerk.UNIQUES), e.pos + Vec2(0f, 2.6f))
-        dropAtlasRelic(e, e.pos + Vec2(0f, 3.3f))
-        earnAtlas(atlas.solariusFell())
+        dropBossUnique(e, SOLARIUS_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("Archon Solarius falls!", "The sun is anybody's again. Bring word to Juniper at the Hearth Outpost")
         else GameEvent.Banner("Archon Solarius falls again!", "The Sunstone Throne stands empty")
@@ -6098,9 +6001,7 @@ class GameEngine(
         dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
         dropCrest(if (first) 1f else RiftCrests.AURELION_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aurelionTier(crestRandom) }
-        dropBossUnique(e, AURELION_UNIQUE_CHANCE * atlas.scale(AtlasPerk.UNIQUES), e.pos + Vec2(0f, 2.6f))
-        dropAtlasRelic(e, e.pos + Vec2(0f, 3.3f))
-        earnAtlas(atlas.aurelionFell())
+        dropBossUnique(e, AURELION_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("Aurelion falls!", "The heavens hold still. Bring word to Astronomer Lyra in the Lee")
         else GameEvent.Banner("Aurelion falls again!", "The Star-Crown Throne stands empty")

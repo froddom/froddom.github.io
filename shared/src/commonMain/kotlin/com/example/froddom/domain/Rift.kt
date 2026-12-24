@@ -75,13 +75,10 @@ data class RiftPlan(
   /** Session 55: the Rift Crest it is opened with (Tiers 5–8), and that item's id in the bag. */
   val crest: RiftCrest? = null,
   val crestId: Long = 0L,
-  /** Session 72: what the Rift Stone rolled onto it ([RiftRolls]). */
-  val atlas: List<AtlasMod> = emptyList(),
 ) {
-  /** What the Crest's modifiers pay (nothing in Tiers 1–4, whose modifiers are only the Rift's own), and any tier's [atlas] ones. */
-  val juice: RiftJuice get() = (crest?.juice ?: RiftJuice()) + AtlasMod.pays(atlas)
+  /** What the Crest's modifiers pay; nothing in Tiers 1–4, whose modifiers are only the Rift's own. */
+  val juice: RiftJuice get() = crest?.juice ?: RiftJuice()
   fun has(m: RiftModifier): Boolean = m in modifiers
-  fun has(m: AtlasMod): Boolean = m in atlas
   /** Creature level: Tier 1 opens at Lv 20, +1 per tier. */
   val monsterLevel: Int get() = Rifts.monsterLevel(tier)
   /** The highest item level this Rift's loot can have (Session 50: a true ceiling; every drop rolls under it, [DropTier]). */
@@ -102,15 +99,12 @@ data class RiftState(
   val lastTier: Int = 0,
   val standardClears: Set<Int> = emptySet(),
   val empoweredClears: Set<Int> = emptySet(),
-  /** Session 72: the modifiers rolled onto free tiers ([RiftRolls]), each kept until its Rift opens. */
-  val rolls: Map<Int, List<AtlasMod>> = emptyMap(),
 ) {
   /** Tiers with both Ledger boxes ticked. */
   val ledgerComplete: Set<Int> get() = standardClears intersect empoweredClears
 
-  /** `highest,completed,last,standard,empowered`; the tier sets are dot-separated runs such as `1-7.9`. Session 72: `,tier:MOD.MOD/tier:MOD` after them, if any [rolls] wait. */
-  fun encode(): String = "$highestTier,$completed,$lastTier,${encodeTiers(standardClears)},${encodeTiers(empoweredClears)}" +
-    if (rolls.isEmpty()) "" else "," + rolls.entries.sortedBy { it.key }.joinToString("/") { "${it.key}:${AtlasMod.encode(it.value)}" }
+  /** `highest,completed,last,standard,empowered`; the tier sets are dot-separated runs such as `1-7.9`. */
+  fun encode(): String = "$highestTier,$completed,$lastTier,${encodeTiers(standardClears)},${encodeTiers(empoweredClears)}"
 
   companion object {
     fun decode(s: String?): RiftState {
@@ -125,10 +119,6 @@ data class RiftState(
         // Session 20: an Empowered clear also counts as a Standard one, so older saves' Empowered-only tiers backfill.
         standardClears = (if (legacy) (1 until highest).toSet() else decodeTiers(p.getOrNull(3))) + decodeTiers(p.getOrNull(4)),
         empoweredClears = decodeTiers(p.getOrNull(4)),
-        rolls = p.getOrNull(5).orEmpty().split('/').mapNotNull { r ->
-          val tier = r.substringBefore(':').toIntOrNull()?.takeIf { it in 1..Rifts.GATE_TIER } ?: return@mapNotNull null
-          AtlasMod.decode(r.substringAfter(':', "")).takeIf { it.isNotEmpty() }?.let { tier to it }
-        }.toMap(),
       )
     }
 
@@ -292,7 +282,7 @@ object Rifts {
   fun fromCrest(item: Item, ceiling: Int, seed: Long): RiftPlan? {
     val crest = item.crest ?: return null
     val biome = RiftBiome.entries[Random(item.id * 7919 + crest.tier).nextInt(RiftBiome.entries.size)]
-    return RiftPlan(crest.tier, biome, crest.mods, seed, itemCeiling = ceiling, crest = crest, crestId = item.id, atlas = crest.atlas)
+    return RiftPlan(crest.tier, biome, crest.mods, seed, itemCeiling = ceiling, crest = crest, crestId = item.id)
   }
 
   /** Why the hero can't open the Rift of the Crest [item] (null if they can). */

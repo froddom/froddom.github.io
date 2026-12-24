@@ -106,10 +106,10 @@ object CrownRunes {
   /** A dropped rune's colour: an even one in four, never the player's to choose, and never changed by an orb. */
   fun randomColor(random: Random): CrownRune = CrownRune.entries[random.nextInt(CrownRune.entries.size)]
 
-  /** A drop: a rune of a random colour, Rare with [DROP_RARE_CHANCE] and [rarer] more (Session 72: the Atlas). */
-  fun rollDrop(itemLevel: Int, prime: Boolean, id: Long, random: Random, rarer: Float = 0f): Item {
+  /** A drop: a rune of a random colour, Rare with [DROP_RARE_CHANCE]. */
+  fun rollDrop(itemLevel: Int, prime: Boolean, id: Long, random: Random): Item {
     val rune = randomColor(random)
-    return roll(rune, itemLevel, if (random.nextFloat() < DROP_RARE_CHANCE + rarer) Rarity.RARE else Rarity.MAGIC, id, random, prime)
+    return roll(rune, itemLevel, if (random.nextFloat() < DROP_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, id, random, prime)
   }
 
   // ---- Garrick's bench ----

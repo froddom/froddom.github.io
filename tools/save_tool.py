@@ -30,10 +30,9 @@ import tempfile
 FORMAT = "froddom-saves"
 SLOTS = 6
 STASH_KEY = "shared_stash"
-ATLAS_KEY = "rift_atlas"  # Session 72: the Shattered Crown Atlas, shared by all heroes
 MIGRATED_KEY = "slots_migrated"
 LEGACY_KEY = "hero_save_v1"
-SAVE_KEYS = ["hero_slot_%d" % (i + 1) for i in range(SLOTS)] + [STASH_KEY, ATLAS_KEY]
+SAVE_KEYS = ["hero_slot_%d" % (i + 1) for i in range(SLOTS)] + [STASH_KEY]
 
 PACKAGE = "com.example.froddom"
 DATASTORE = "files/datastore/froddom_hero.preferences_pb"
@@ -615,8 +614,6 @@ def push(device, save, backup):
     if old:
         SaveFile(old).write(backup)
     for k in SAVE_KEYS:
-        if k == ATLAS_KEY and k not in save.store:
-            continue  # a backup from before Session 72 leaves the device's Atlas alone
         prefs.pop(k, None)
         if k in save.store:
             prefs[k] = chunk(5, save.store[k].encode("utf-8"))

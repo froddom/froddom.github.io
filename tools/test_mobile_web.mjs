@@ -25,7 +25,7 @@ async function play(edition, phone, gold, name, steps) {
   const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}: ${what}`); };
   const ctx = await browser.newContext(phone ? { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } });
   try {
-    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero(gold), rift_atlas: '6,0,0,0,' }));
+    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero(gold) }));
     const p = await ctx.newPage(), errors = [];
     p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
     await p.goto(`http://127.0.0.1:${server.address().port}/?edition=${edition}`);
@@ -58,27 +58,10 @@ const respec = (phone, pays) => async ({ p, check, state, tap }) => {
   else check(c.spent === 12 && c.gold === a.gold, 'too poor: nothing taken');
 };
 
-const stone = phone => async ({ p, check, state, tap }) => {
-  for (let i = 0; i < 60 && (await state()).modal !== 'RIFT'; i++) {
-    const s = await state(), dx = 19.8 - s.hero.x, dy = 18.5 - s.hero.y; // the Rift Stone's near side
-    if (Math.hypot(dx, dy) < 0.7) { await p.keyboard.press('e'); await p.waitForTimeout(400); continue; }
-    const keys = [Math.abs(dx) > 0.25 && (dx > 0 ? 'd' : 'a'), Math.abs(dy) > 0.25 && (dy > 0 ? 's' : 'w')].filter(Boolean);
-    for (const k of keys) await p.keyboard.down(k); await p.waitForTimeout(130); for (const k of keys) await p.keyboard.up(k);
-  }
-  await p.waitForTimeout(400);
-  const a = await state(); check(a.modal === 'RIFT', 'the Rift Stone opens');
-  await tap(...(phone ? [124, 168] : [211, 235])); await tap(...(phone ? [288, 220] : [705, 304]));
-  const b = await state();
-  check(b.rift.tier === 15 && b.crests[0].rolled.length >= 1 && b.crests[0].rolled.length <= 3 && b.web.gold === a.web.gold - 850 && b.web.shards === a.web.shards - 19, `rolled ${b.crests[0].rolled} for 850 gold and 19 shards`);
-  await tap(...(phone ? [250, 42] : [1092, 60])); await tap(...(phone ? [306, 275] : [592, 304]));
-  const c = (await state()).atlas;
-  check(c.points === 5 && c.ranks.uq1 === 1, `an Atlas point spent: ${JSON.stringify(c)}`);
-};
-
 const only = process.env.ONLY ?? '';
 const runs = [];
 for (const edition of ['wasm', 'js']) for (const phone of [true, false]) {
-  runs.push([edition, phone, 5000, 'respec', respec(phone, true)], [edition, phone, 9000, 'rift-atlas', stone(phone)]);
+  runs.push([edition, phone, 5000, 'respec', respec(phone, true)]);
   if (phone) runs.push([edition, phone, 100, 'respec-poor', respec(phone, false)]);
 }
 const queue = runs.filter(r => r[3].includes(only));

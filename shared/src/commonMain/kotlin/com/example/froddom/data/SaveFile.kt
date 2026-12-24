@@ -1,6 +1,5 @@
 package com.example.froddom.data
 
-import com.example.froddom.domain.RiftAtlas
 import com.example.froddom.domain.SaveCodec
 import com.example.froddom.domain.SaveSlots
 
@@ -12,7 +11,7 @@ import com.example.froddom.domain.SaveSlots
 object SaveFile {
   const val FORMAT = "froddom-saves"
   const val VERSION = 1
-  val SAVE_KEYS: List<String> = List(SaveSlots.COUNT) { SaveSlots.slotKey(it) } + SaveSlots.STASH_KEY + RiftAtlas.KEY
+  val SAVE_KEYS: List<String> = List(SaveSlots.COUNT) { SaveSlots.slotKey(it) } + SaveSlots.STASH_KEY
 
   fun name(isoTime: String): String = "froddom-saves-${isoTime.take(10)}.json"
 
@@ -33,9 +32,8 @@ object SaveFile {
           "\n\nYour current saves will be overwritten."
       val done: String get() = "Imported ${names.size} hero${if (names.size == 1) "" else "es"}${if (stash) " and the stash" else ""}."
 
-      /** The store changes that replace every slot and the stash (absent ones become empty). Settings are left alone, and so is the Atlas when
-       * the backup is from before Session 72 and has none. */
-      fun changes(): Map<String, String?> = SAVE_KEYS.filter { it != RiftAtlas.KEY || it in entries }.associateWith { entries[it] } + (SaveSlots.MIGRATED_KEY to "1")
+      /** The store changes that replace every slot and the stash (absent ones become empty). Settings are left alone. */
+      fun changes(): Map<String, String?> = SAVE_KEYS.associateWith { entries[it] } + (SaveSlots.MIGRATED_KEY to "1")
     }
   }
 

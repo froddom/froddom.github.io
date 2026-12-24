@@ -883,8 +883,6 @@ fun RiftDialog(vm: GameViewModel) {
   val maxTier = Rifts.freeTier(hero)
   val plan = g.riftPlan ?: return // rolled by the engine when the Rift Stone is touched
   val violet = Color(0xFFC77DFF)
-  // Session 72: the Atlas takes the place of the offer while it is open.
-  var atlasOpen by remember { mutableStateOf(false) }
   BoxWithConstraints(
     Modifier.fillMaxSize().background(Color(0x99000000))
       .modalScrim(vm::closeModal)
@@ -901,26 +899,19 @@ fun RiftDialog(vm: GameViewModel) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
           Text(
-            if (atlasOpen) "Shattered Crown Atlas" else "Shattered Crown Rifts", color = Color(0xFFE6C8FF), fontFamily = MedievalFont, fontWeight = FontWeight.Black,
-            fontSize = if (wide) 19.sp else 15.sp, lineHeight = 21.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            "Shattered Crown Rifts", color = Color(0xFFE6C8FF), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 19.sp,
+            lineHeight = 21.sp, maxLines = 1, softWrap = false,
           )
           Text(
-            if (atlasOpen) "Lasting perks for every hero's endgame."
-            else if (Rifts.pastGate(hero)) "Tiers 1–${Rifts.GATE_TIER} are free. Tiers ${Rifts.GATE_TIER + 1}–${Rifts.STARFALL_TIER} use up a Rift Crest each."
+            if (Rifts.pastGate(hero)) "Tiers 1–${Rifts.GATE_TIER} are free. Tiers ${Rifts.GATE_TIER + 1}–${Rifts.STARFALL_TIER} use up a Rift Crest each."
             else "Fill the Rift's bar to call its Guardian. Slay it to open the next tier.", color = Color(0xFFCFC0E0),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
         }
         Spacer(Modifier.width(8.dp))
-        TabChip(if (atlasOpen) "Rifts" else if (g.atlas.points > 0) "Atlas (${g.atlas.points})" else "Atlas", atlasOpen, horizontalPadding = 9.dp) { atlasOpen = !atlasOpen }
-        Spacer(Modifier.width(6.dp))
         CloseButton(vm::closeModal)
       }
       Spacer(Modifier.height(6.dp))
-      if (atlasOpen) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { AtlasTree(g.atlas, wide, vm::allocateAtlas) }
-        return@Column
-      }
       LedgerMasteryBanner(hero)
       // Session 55: past the gate the header says it all, and the altar needs the room.
       if (!Rifts.pastGate(hero)) {
@@ -1016,9 +1007,6 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
     CrestShelf(hero, plan.crestId.takeIf { crest != null }, onPick = vm::insertCrest)
     Spacer(Modifier.height(6.dp))
   }
-  // Session 72: above the Rift's own card, so a landscape phone shows it without scrolling.
-  RiftRollPanel(hero, plan, vm::rollRiftMods)
-  Spacer(Modifier.height(6.dp))
   Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2238)).padding(horizontal = 10.dp, vertical = 6.dp),
   ) {
@@ -1031,7 +1019,7 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
       overflow = TextOverflow.Ellipsis,
     )
     Spacer(Modifier.height(4.dp))
-    if (crest != null) CrestModifiers(plan.modifiers, plan.crest?.juice ?: com.example.froddom.domain.RiftJuice())
+    if (crest != null) CrestModifiers(plan.modifiers, plan.juice)
     else plan.modifiers.forEach { m ->
       GlyphText(
         "◆ ${m.label}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
