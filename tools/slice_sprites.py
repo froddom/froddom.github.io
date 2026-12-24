@@ -38,6 +38,7 @@ character. Deterministic and Pillow-only (numpy is not needed). Pipeline per she
    are transparent as well.
 
 9. Session 66: WHITE_PAGES are sheets on white instead of magenta: the page is flood-filled away and painted light becomes translucent (key_white).
+   Session 68: on SMOKY_PAGES painted smoke and dust become translucent too.
 
 Usage: python3 tools/slice_sprites.py [--preview DIR]
 """
@@ -473,6 +474,16 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   "sheet_clockwork_sentinel": (2, 1, 208, "rim", [
     Prop("sprite_enemy_clockwork_sentinel", feet=(315, 692), box=(0, 0, 590, 756)), Prop("sprite_enemy_clockwork_sentinel_strike", feet=(245, 692), box=(590, 0, 1344, 756)),
   ]),
+  # Session 68: Krag's and Belfry Master Corvus's four poses each, on white pages with grey smoke and dust (SMOKY_PAGES). Everyone is cut facing right. The
+  # charge's dust and the dash's speed lines cross the middle of the page, hence the boxes. Feet = the ground between the front fists and the hind feet / between the talons.
+  "sheet_krag": (2, 2, 320, "rim", [
+    Prop("sprite_boss_krag", feet=(268, 446)), Prop("sprite_boss_krag_slam", feet=(275, 446), flip=True),
+    Prop("sprite_boss_krag_charge", feet=(270, 436), flip=True, box=(0, 512, 531, 1024)), Prop("sprite_boss_krag_phase2", feet=(246, 460), flip=True, box=(531, 512, 1024, 1024)),
+  ]),
+  "sheet_corvus": (2, 2, 320, "rim", [
+    Prop("sprite_boss_corvus", feet=(236, 462)), Prop("sprite_boss_corvus_dash", feet=(220, 446), box=(488, 0, 1024, 512)),
+    Prop("sprite_boss_corvus_toll", feet=(268, 474)), Prop("sprite_boss_corvus_phase2", feet=(250, 466)),
+  ]),
   # Session 66: the Tier 9-12 Rift Crests' own icons (they were Tiers 5-8 in new inks), on a white page; unevenly spaced, hence the boxes.
   "sheet_rift_crests_9_12": (4, 1, 128, "rim", [
     Prop("sprite_crest_tier9", feet_y=0.5, limit=128, box=(0, 0, 355, 756)), Prop("sprite_crest_tier10", feet_y=0.5, limit=128, box=(355, 0, 660, 756)),
@@ -484,14 +495,20 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
 # Session 66: sheets of fine, hard-inked detail that quality 85 blurs past LOSSY_MAX_ERROR: kept lossless, and crisp.
-LOSSLESS_PROPS = {"act3_pinnacle_uniques", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12"}
+LOSSLESS_PROPS = {"act3_pinnacle_uniques", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12", "sheet_krag", "sheet_corvus"}
 # Session 66: sheets on a white page -> discs (x, y, radius in sheet px) of white-hot light that stays, though ink closes it in as it does a gap (see key_white).
 WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   # The sweep's, the channel's and the second phase's suns, and the flame in his hand.
   "sheet_solarius": ((918, 352, 18), (147, 593, 17), (378, 642, 31), (612, 686, 16)),
   "sheet_clockwork_sentinel": (),
   "sheet_rift_crests_9_12": ((832, 380, 56), (1153, 380, 44)),
+  "sheet_krag": (),
+  "sheet_corvus": (),
 }
+# Session 68: white pages whose smoke, dust and speed lines are painted as grey fades into the page: they become translucent smoke (see key_white).
+SMOKY_PAGES = {"sheet_krag", "sheet_corvus"}
+# Session 68: gaps in the art (a point in each) too small to be told from a glint: rents in Corvus's cloak.
+WHITE_GAPS: dict[str, tuple[tuple[int, int], ...]] = {"sheet_corvus": ((137, 358), (233, 395), (555, 220), (559, 219), (610, 263), (613, 247), (340, 544), (346, 543))}
 # Sheets that live outside raw_sprites/ (none at present).
 SHEET_DIRS: dict[str, Path] = {}
 
@@ -932,14 +949,20 @@ def peel_halo(cell: Image.Image, reach: int = 45) -> Image.Image:
 WHITE_MIN = 238  # a page pixel has every channel above this
 WHITE_POCKET = 14  # px: a smaller patch of white closed in by ink is a glint, not the page
 GLOW_REACH = 0.62  # how solid a fade into the page may get before it counts as paint
+FIRE_BODY = 2.6  # Session 68: how much more solid than it is dark a flame on a smoky page is
 SUNLIGHT = (255, 224, 142)  # what such light is mostly made of: un-mixed all the way it turns olive
 
 
-def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = ()) -> Image.Image:
+SMOKE_LIGHT = 96  # Session 68: a smoke pixel's darkest channel is above this: darker is ink
+SMOKE_CHROMA = 62  # and its channels lie no further apart
+SMOKE_INK = 0.62  # how dark full smoke is: a wisp is as solid as it is dark beside this
+
+
+def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = (), smoky: bool = False, gaps: tuple[tuple[int, int], ...] = ()) -> Image.Image:
   """
   Session 66: cuts art off a white page. The page is flood-filled from the border, then every closed-in patch of it (between a staff's spokes) that isn't in
   a [keep] disc. Light painted as a fade into the page is followed inwards from there and becomes translucent light of its own colour; the ink's soft edge
-  loses the white mixed into it.
+  loses the white mixed into it. Session 68: on a [smoky] page grey smoke and brown dust are followed inwards the same way, up to the ink they lie against.
   """
   w, h = img.size
   px = pixels(img.convert("RGB"))
@@ -968,7 +991,7 @@ def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = ()) -> 
     if white[i] and not page[i]:
       patch = fill([i])
       x, y = sum(j % w for j in patch) / len(patch), sum(j // w for j in patch) / len(patch)
-      if len(patch) < WHITE_POCKET or lit(round(y) * w + round(x)):
+      if len(patch) < WHITE_POCKET and not any(y * w + x in patch for x, y in gaps) or lit(round(y) * w + round(x)):
         for j in patch:
           page[j] = 2  # white paint, or a glint in a glow
   out = [(*c, 255) for c in px]
@@ -986,8 +1009,23 @@ def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = ()) -> 
       if page[j] != 1 and not glow[j] and not lit(j) and r > 232 and (page[j] or r >= g >= b - 2) and light(px[j]) < GLOW_REACH and g > 0.62 * r:
         glow[j] = 1
         a = max(light(px[j]), 0.01)
-        out[j] = (*(round(0.4 * max(0, min(255, (c - 255 * (1 - a)) / a)) + 0.6 * s) for c, s in zip((r, g, b), SUNLIGHT)), round(255 * min(1, a * 1.35)))
+        if smoky:  # fire: only its pale rim is a fade; any thinner and yellow goes olive in the dark
+          a = min(1.0, a * FIRE_BODY)
+          out[j] = (*(max(0, min(255, round((c - 255 * (1 - a)) / a))) for c in px[j]), round(255 * a))
+        else:
+          out[j] = (*(round(0.4 * max(0, min(255, (c - 255 * (1 - a)) / a)) + 0.6 * s) for c, s in zip((r, g, b), SUNLIGHT)), round(255 * min(1, a * 1.35)))
         q.append(j)
+  if smoky:
+    q.extend(i for i in range(w * h) if page[i] == 1 or glow[i])
+    while q:
+      i = q.popleft()
+      for j in near(i):
+        c = px[j]
+        if page[j] != 1 and not glow[j] and not lit(j) and min(c) > SMOKE_LIGHT and max(c) - min(c) < SMOKE_CHROMA:
+          glow[j] = 1
+          a = max(0.01, min(1.0, light(c) / SMOKE_INK))
+          out[j] = (*(max(0, min(255, round((v - 255 * (1 - a)) / a))) for v in c), round(255 * a))
+          q.append(j)
   soft = [i for i in range(w * h) if page[i] != 1 and not glow[i] and not lit(i) and any(page[j] == 1 or glow[j] for j in near(i))]
   soft += [j for i in soft for j in near(i) if page[j] != 1 and not glow[j] and not lit(j)]
   for i in set(soft):  # ink over page: as solid as it is dark beside the darkest ink next to it
@@ -1006,7 +1044,7 @@ def slice_props(path: Path) -> list[Frame]:
   cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
   raw = Image.open(path).convert("RGB")
   white = path.stem in WHITE_PAGES
-  pages = {despill: key_white(raw, WHITE_PAGES[path.stem]) if white else key_out(raw, despill)}
+  pages = {despill: key_white(raw, WHITE_PAGES[path.stem], path.stem in SMOKY_PAGES, WHITE_GAPS.get(path.stem, ())) if white else key_out(raw, despill)}
   for p in cells:
     if p.despill and p.despill not in pages:
       pages[p.despill] = key_out(raw, p.despill)
@@ -1065,6 +1103,8 @@ def slice_props(path: Path) -> list[Frame]:
     ax = round(crop.width * prop.feet_x, 1)
     if prop.feet:
       ax, ay = float(prop.feet[0] - x0 + 2), float(prop.feet[1] - y0 + 2)
+      if prop.flip:  # Session 68: the point is given on the page, so it is mirrored with the art
+        ax = crop.width - ax
     # One group per sheet (sprite = the sheet), so shrink_group scales all its cells alike.
     frames.append(Frame(prop.name, crop.width, crop.height, ax, ay, round(ay) - 2, crop, prop.limit or limit, prop.name if prop.limit else path.stem, "idle", path.stem not in LOSSLESS_PROPS))
   return frames

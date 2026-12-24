@@ -39,7 +39,10 @@ import com.example.froddom.engine.Deepdelve
 import com.example.froddom.engine.AttackKind
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.Breakable
+import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.CorvusFight
+import com.example.froddom.engine.CorvusPose
+import com.example.froddom.engine.KragPose
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EventStage
 import com.example.froddom.engine.Wayside
@@ -1382,6 +1385,9 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   if (e.type == EnemyType.ABBOT_HOLLOWBONE) drawCircle(Color(0x449B5ACF), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   if (e.type == EnemyType.FOREMAN_IRONWHISKER) drawCircle(Color(0x44FF8A2A), r * (1.9f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.6f))
   if (e.type == EnemyType.ARCHON_SOLARIUS) drawGlow(c + Offset(0f, -r * 0.9f), r * (if (e.phaseSeen >= 2) 3.6f else 2.8f), Color(0xFFFFC53D), 0.36f + 0.07f * sin(e.animTime * 3f)) // Session 65
+  // Session 68: the heat of Krag's split shell, and the violet of Corvus's flock, from half health.
+  if (e.poses.now == KragPose.ENRAGED) drawGlow(c + Offset(0f, -r * 0.9f), r * 2.3f, Color(0xFFFF7A2A), (0.34f + 0.07f * sin(e.animTime * 4f)) * e.poses.blend)
+  if (e.poses.now == CorvusPose.SHADOW_FLOCK) drawGlow(c + Offset(0f, -r * 0.9f), r * 3f, Color(0xFF8A5AD8), (0.32f + 0.07f * sin(e.animTime * 4f)) * e.poses.blend)
   if (e.type == EnemyType.VESPERA) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.6f, MushroomGlow, 0.32f + 0.06f * sin(e.animTime * 3f))
   // Session 52: the Chrysalis Seals' amber (dim while the Warden still wards his), and Void-Surge: violet fire, brighter by the stack.
   if (e.type == EnemyType.AMBER_CHRYSALIS) drawGlow(c + Offset(0f, -r), r * 2.6f, LanternAmber, 0.3f + 0.08f * sin(e.animTime * 2f))
@@ -1421,8 +1427,8 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   val feet = (if (look.hover > 0f) c - Offset(0f, u * (look.hover + 0.07f * sin(e.animTime * 4f + e.id))) else c) + shudder
   val flashColor = if (e.type.isBoss || e.isChampion) Palette.Gold else if (e.isWanderer) StarTeal else if (clone) Color(0xFFC77DFF) else Color.White
   // Session 27: never vector art. Until the first frame of a creature has loaded it is a smoky shade of its size.
-  val drawn = if (e.type == EnemyType.ARCHON_SOLARIUS) drawSolarius(e, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor)
-  else drawSprite(sprite, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f, colorFilter = if (e.type == EnemyType.BELFRY_MASTER) CorvusSteel else null)
+  val drawn = if (BossPose.resting(e.type) != null) drawPosedBoss(e, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor)
+  else drawSprite(sprite, SpriteAnimation.frame(motion), feet, u, sizeMul, flashColor, alpha = if (clone) 0.5f else 1f)
   if (!drawn) {
     val h = u * sprite.heightTiles * sizeMul
     drawGlowOval(c + Offset(0f, -h * 0.5f), h * 0.45f, h * 0.6f, Color(0xFF1E1208), 0.85f)
@@ -1464,9 +1470,9 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
 /** Session 11: the creature's size multiplier and the screen height (px) of its drawn top above its feet. */
 private fun enemySizeMul(e: Enemy): Float = when {
   e.riftGuardian -> 1.25f
-  e.type == EnemyType.KRAG -> 2.1f // Session 45: the Geode Colossus
+  e.type == EnemyType.KRAG -> 1.35f // Session 68: in his own art (he was a beetle drawn x 2.1)
   e.type.isWarden -> 1.35f
-  e.type == EnemyType.BELFRY_MASTER -> 1.38f // Session 61
+  e.type == EnemyType.BELFRY_MASTER -> 1.35f // Session 68
   e.type.alwaysNamed -> 1.2f // Session 34: Vesper, in the Abbey Warden's mail, stands a size below Graveknell
   e.type == EnemyType.VANE_SHADOW -> 0.9f
   e.type == EnemyType.VANE_MIRROR -> 1.05f
@@ -1480,8 +1486,8 @@ private fun enemySizeMul(e: Enemy): Float = when {
 }
 
 private fun enemyTop(e: Enemy, u: Float): Float {
-  // Session 66: a Sentinel's bar stays where it is as the glaive comes down.
-  val look = if (e.type == EnemyType.CLOCKWORK_SENTINEL) CreatureArt.of(e.type) else CreatureArt.of(e)
+  // Session 66: a Sentinel's bar stays where it is as the glaive comes down. Session 68: so do Krag's and Corvus's as they change pose.
+  val look = if (e.type == EnemyType.CLOCKWORK_SENTINEL || e.type == EnemyType.KRAG || e.type == EnemyType.BELFRY_MASTER) CreatureArt.of(e.type) else CreatureArt.of(e)
   return maxOf(u * (look.sprite.heightTiles * enemySizeMul(e) + look.hover), e.type.radius * u * 2.4f)
 }
 
@@ -3343,8 +3349,6 @@ private fun DrawScope.drawPip(time: Float, ground: Offset, u: Float, faceRight: 
   drawGlow(lamp, u * (0.9f + 0.9f * glow), LanternAmber, 0.7f + 0.1f * sin(time * 9f))
   drawCircle(Color(0xFFFFF0C0), u * 0.1f, lamp)
 }
-/** Session 61: Corvus wears the Falconers' sprite in blued steel. */
-private val CorvusSteel = ColorFilter.tint(Color(0xFFA6B8E6), BlendMode.Modulate)
 private val FlareTint = ColorFilter.tint(Color(0xFFFFC24A), BlendMode.Modulate)
 
 /** Session 51: the Lantern Flare's wave: a bloom of warm gold swelling to the edge of the knockback, and embers thrown out with it. */

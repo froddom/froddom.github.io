@@ -77,6 +77,7 @@ private fun snapshot(vm: GameViewModel): String {
           "\"farewell\":${g.pipFarewell != null},\"krag\":{\"alive\":${g.krag.alive},\"x\":${g.krag.pos.x},\"y\":${g.krag.pos.y},\"state\":${quote(g.krag.state.name)}," +
           // Session 58: his health, what he is winding up, the waves called, the stagger, and his beetles.
           "\"hp\":${g.krag.hp.roundToInt()},\"maxHp\":${g.krag.maxHp.roundToInt()},\"attack\":${quote(g.krag.pendingAttack?.name ?: "")},\"waves\":[${g.krag.thresholdsCrossed.joinToString(",")}],\"staggered\":${g.krag.staggered}," +
+          "\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(g.krag).sprite.base)}," +
           "\"screen\":${scr(g.krag.pos.x, g.krag.pos.y)},\"brood\":[${g.kragBrood().joinToString(",") { "{\"x\":${it.pos.x},\"y\":${it.pos.y}}" }}]}," +
           "\"resettable\":[${com.example.froddom.domain.ResetArea.entries.filter { g.areaUnlocked(it) }.joinToString(",") { quote(it.name) }}]," +
           "\"vesperaSlain\":${a.vesperaSlain},\"portalHub\":${if (g.world.returnPortalTo == null) "null" else quote(g.portalHub)},\"itemCeiling\":${g.hero.itemCeiling},\"passives\":${g.hero.passives.size}}"
@@ -88,7 +89,7 @@ private fun snapshot(vm: GameViewModel): String {
           // Session 61: the Clockwork Belfry, Quest XI and Corvus.
           "\"gateOpen\":${a.belfryOpen},\"climbed\":${a.climbed},\"chime\":${quote(a.chime.name)},\"bells\":[${(0 until com.example.froddom.domain.Act3State.BELLS).joinToString(",") { a.bellStilled(it).toString() }}],\"wakeHub\":${quote(g.wakeHub.name)}," +
           "\"belfryGarrison\":${g.belfryGarrison().count { it.alive }},\"corvus\":" + g.corvus.let { c ->
-            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"state\":${quote(c.state.name)},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"screen\":${scr(c.pos.x, c.pos.y)}}"
+            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"state\":${quote(c.state.name)},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}"
           } +
           // Session 65: the Summit, Quest XII and Archon Solarius.
           ",\"summitOpen\":${a.summitOpen},\"summited\":${a.summited},\"crown\":${quote(a.crown.name)},\"solariusSlain\":${a.solariusSlain},\"summitGarrison\":${g.summitGarrison().count { it.alive }}," +

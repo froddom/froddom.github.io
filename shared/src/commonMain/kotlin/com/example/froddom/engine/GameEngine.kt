@@ -807,6 +807,7 @@ class GameEngine(
     updateTraps(dt)
     updateDeep(dt)
     updateSolarius(dt)
+    for (e in enemies) if (e.alive) BossPose.of(e)?.let { e.poses.step(it, dt) } // Session 68: every many-posed boss, in a Rift too
     updateBurn(dt)
     updateSlag(dt)
     updateBossMechanics(dt)
@@ -2291,7 +2292,6 @@ class GameEngine(
   private fun updateSolarius(dt: Float) {
     val s = solarius
     if (!s.alive) return
-    s.poses.step(SolariusPose.of(s), dt)
     if (heroDead || zone != Zone.SUNSTONE_SUMMIT || !world.inThroneSanctuary(pos)) {
       if (s.awake || s.state != AiState.IDLE || s.hp < s.maxHp) {
         s.reset()
@@ -2915,6 +2915,7 @@ class GameEngine(
 
   private fun callBeetles(k: Enemy, count: Int) {
     k.sinceAction = 0f
+    k.stepped = false
     k.stepLeft = 0f
     k.attackTimer = maxOf(k.attackTimer, 0.6f)
     effects += Fx(FxKind.RAM_DUST, k.pos, 0f, 2.6f, 0.7f)
@@ -3064,6 +3065,7 @@ class GameEngine(
           e.lungeStepTimer = KragTactics.STEP_INTERVAL
           e.stepDir = way
           e.stepLeft = far
+          e.stepped = true
           e.sinceAction = 0f
           return true
         }
@@ -6089,6 +6091,7 @@ class GameEngine(
     val kind = e.pendingAttack
     e.pendingAttack = null
     e.lastAttack = kind
+    e.stepped = false
     e.sinceAction = 0f
     e.state = AiState.CHASE
     e.attackTimer = e.type.attackCooldown * (if (e.enraged) 0.75f else 1f) * e.cooldownMultiplier

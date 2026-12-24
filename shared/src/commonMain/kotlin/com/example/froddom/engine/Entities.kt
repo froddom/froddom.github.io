@@ -313,8 +313,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var animTime = 0f
   /** Session 7 sprites: seconds since its last attack landed (the action frame holds 0.22 s). */
   var sinceAction = 99f
-  /** Session 66: Solarius's poses as they change. */
-  val poses = PoseTrack()
+  /** Session 66: a many-posed boss's poses as they change ([BossPose]). */
+  val poses = PoseTrack(BossPose.resting(type) ?: SolariusPose.IDLE)
+  /** Session 68: Krag's last move was a lunge step, no blow ([KragPose]). */
+  var stepped = false
   /** Session 7 sprites: did it move last frame (drives the 2-frame walk)? */
   var moving = false
   var returnTimer = 0f
@@ -598,6 +600,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     sporeTimer = 0f; shardTimer = 0f; flankTimer = 0f; awake = false; chain = 0
     stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false; staggered = false
     poses.reset()
+    stepped = false
     lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = DIVE_FIRST; secondCut = 0f; springTimer = 0f; chained = false
     beat = 0; rays = emptyList()
     clearVenom()
@@ -728,16 +731,73 @@ enum class VesperaPose {
   }
 }
 
-/** Session 66: which of his four sprites Archon Solarius wears. At rest he is [IDLE], or from half health [PHASE_TWO]: crest and wings spread. */
-enum class SolariusPose {
-  IDLE, SWEEP, CHANNEL, PHASE_TWO;
-
+/**
+ * Session 68: a pose of one of the bosses with a sheet of their own: which sprite they wear ([com.example.froddom.ui.SpriteId.boss]), read off what they are doing.
+ * [PoseTrack] melts one into the next.
+ */
+sealed interface BossPose {
   companion object {
     /** How long a pose is held after its attack lands, as Vespera's is; and how long one pose takes to melt into the next. */
     const val HOLD = VesperaPose.HOLD
     const val BLEND = 0.14f
 
-    fun of(e: Enemy): SolariusPose = when (if (e.state == AiState.WINDUP) e.pendingAttack else e.lastAttack.takeIf { e.sinceAction < HOLD }) {
+    /** What [e] is in the middle of, or landed a moment ago. */
+    internal fun attackOf(e: Enemy): AttackKind? =
+      if (e.state == AiState.WINDUP || e.state == AiState.LUNGING) e.pendingAttack ?: e.lastAttack else e.lastAttack.takeIf { e.sinceAction < HOLD && !e.stepped }
+
+    /** The pose [t] has before anything happens, or null for a creature without poses. */
+    fun resting(t: EnemyType): BossPose? = when (t) {
+      EnemyType.KRAG -> KragPose.IDLE
+      EnemyType.BELFRY_MASTER -> CorvusPose.IDLE
+      EnemyType.ARCHON_SOLARIUS -> SolariusPose.IDLE
+      else -> null
+    }
+
+    fun of(e: Enemy): BossPose? = when (e.type) {
+      EnemyType.KRAG -> KragPose.of(e)
+      EnemyType.BELFRY_MASTER -> CorvusPose.of(e)
+      EnemyType.ARCHON_SOLARIUS -> SolariusPose.of(e)
+      else -> null
+    }
+  }
+}
+
+/** Session 68: Krag on all his fists, hammering the floor (his slam, or calling his brood), head down in a Bull-Charge, or from half health reared up and molten. */
+enum class KragPose : BossPose {
+  IDLE, SLAM, CHARGE, ENRAGED;
+
+  companion object {
+    fun of(e: Enemy): KragPose = when {
+      BossPose.attackOf(e) == AttackKind.BULL_CHARGE -> CHARGE
+      e.state == AiState.WINDUP || e.sinceAction < BossPose.HOLD && !e.stepped -> SLAM
+      e.hp <= e.maxHp * KragFight.CHARGE_AT -> ENRAGED
+      else -> IDLE
+    }
+  }
+}
+
+/** Session 68: Corvus with his blade up, behind it in a talon-dash, tolling the Great Bell (his chime and its echo), or from half health with his wings spread. */
+enum class CorvusPose : BossPose {
+  IDLE, DASH, TOLL, SHADOW_FLOCK;
+
+  companion object {
+    fun of(e: Enemy): CorvusPose = when (BossPose.attackOf(e)) {
+      AttackKind.TALON_DASH -> DASH
+      AttackKind.BELL_CHIME, AttackKind.CHIME_ECHO -> TOLL
+      else -> if (e.hp <= e.maxHp * CorvusFight.HURT) SHADOW_FLOCK else IDLE
+    }
+  }
+}
+
+/** Session 66: which of his four sprites Archon Solarius wears. At rest he is [IDLE], or from half health [PHASE_TWO]: crest and wings spread. */
+enum class SolariusPose : BossPose {
+  IDLE, SWEEP, CHANNEL, PHASE_TWO;
+
+  companion object {
+    const val HOLD = BossPose.HOLD
+    const val BLEND = BossPose.BLEND
+
+    fun of(e: Enemy): SolariusPose = when (BossPose.attackOf(e)) {
       AttackKind.SOLAR_LANCE, AttackKind.SUN_RING, AttackKind.SUN_COLLAPSE -> CHANNEL
       AttackKind.SUN_SWEEP -> SWEEP
       else -> if (e.phaseSeen >= 2) PHASE_TWO else IDLE
@@ -749,20 +809,20 @@ enum class SolariusPose {
 fun sentinelStrikes(e: Enemy): Boolean = e.state == AiState.WINDUP || e.sinceAction < SolariusPose.HOLD
 
 /** Session 66: the pose a many-posed boss last wore, so the renderer can melt it into the next. It is only looked at, never acted on. */
-class PoseTrack {
-  var now = SolariusPose.IDLE
+class PoseTrack(private val rest: BossPose = SolariusPose.IDLE) {
+  var now: BossPose = rest
     private set
-  var before = SolariusPose.IDLE
+  var before: BossPose = rest
     private set
   /** 0 as a pose begins, 1 once the last one is gone. */
   var blend = 1f
     private set
 
-  fun step(pose: SolariusPose, dt: Float) {
-    if (pose != now) { before = now; now = pose; blend = 0f } else blend = (blend + dt / SolariusPose.BLEND).coerceAtMost(1f)
+  fun step(pose: BossPose, dt: Float) {
+    if (pose != now) { before = now; now = pose; blend = 0f } else blend = (blend + dt / BossPose.BLEND).coerceAtMost(1f)
   }
 
-  fun reset() { now = SolariusPose.IDLE; before = now; blend = 1f }
+  fun reset() { now = rest; before = rest; blend = 1f }
 }
 
 class Projectile(

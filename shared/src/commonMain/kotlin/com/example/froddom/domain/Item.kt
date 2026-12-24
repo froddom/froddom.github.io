@@ -70,7 +70,7 @@ enum class AffixType(
   DAMAGE_REDUCTION(2, 0.25f, { Stats(damageReductionPct = it) }, "Harlequin's", "of the Jester", unique = true),
   COOLDOWN_REDUCTION(3, 0.3f, { Stats(cooldownReductionPct = it) }, "Wound-Up", "of the Spring", unique = true),
   TREASURE_FIND(8, 1.2f, { Stats(findPct = it) }, "Gilded", "of the Hoard", unique = true),
-  /** Session 67: the pinnacle caster staff's line. Every other Spell Power is a base's own. */
+  /** Session 67: the pinnacle caster staff's line. Session 68: and a random one on wands, staves and tomes alone ([CasterGear.WEIGHTS]). */
   SPELL_POWER(4, 0.6f, { Stats(spellPowerPct = it) }, "Radiant", "of Daybreak", unique = true),
   ;
 

@@ -181,7 +181,7 @@ class Session45Test {
     assertEquals(SpriteId.LAMPLIGHTER, SpriteId.of(NpcKind.PIP))
     assertEquals(SpriteId.CAVE_NEWT, CreatureArt.of(EnemyType.CAVE_NEWT).sprite)
     assertEquals(SpriteId.CRYSTAL_BEETLE, CreatureArt.of(EnemyType.CRYSTAL_BEETLE).sprite)
-    assertEquals(SpriteId.CRYSTAL_BEETLE, CreatureArt.of(EnemyType.KRAG).sprite)
+    assertEquals(SpriteId.KRAG, CreatureArt.of(EnemyType.KRAG).sprite)
     assertEquals(SpriteId.SPORE_BAT, CreatureArt.of(EnemyType.SPORE_BAT).sprite)
     assertEquals(SpriteId.BLIGHT_GEODE, CreatureArt.of(EnemyType.BLIGHT_GEODE).sprite)
     val props = world.fixedObstacles.filter { world.zoneAt(it.pos).isDeep }.map { it.kind }.toSet()

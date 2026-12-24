@@ -17,5 +17,6 @@ Permanent rules for content and art. They hold for every session; architecture, 
   standard—never single-frame recolors."*
 - Ink a boss's poses on one sheet at one scale, give its `PROP_SHEETS` cells no `limit` of their own, and set each `SpriteId` height to its frame's
   `bodyHeight` times one factor, so the boss never changes size with its pose. A pure `XPose.of(enemy)` in `engine/` picks the pose, `CreatureArt.of` maps
-  it to a sprite, and a `PoseTrack` melts one into the next. `Session66Test` (Archon Solarius) is the test to copy.
-- Bosses from before Session 66 that fall short (Corvus wears the Falconers' sprite, Krag the Beetles') get their own poses when next reworked.
+  it to a sprite, and a `PoseTrack` melts one into the next. `Session68Test` (Krag and Corvus) is the test to copy: a new boss needs its enum of poses (`BossPose`), a line in
+  `BossPose.resting` / `of` and a branch in `SpriteId.boss`.
+- Every pose faces right in its cut frame (`Prop(flip = True)` mirrors one inked the other way), or the boss turns about as it changes pose.

@@ -139,27 +139,28 @@ object OrbCrafting {
   fun apply(orb: CraftOrb, item: Item, loot: LootGenerator): Item {
     item.rune?.let { return CrownRunes.crafted(orb, item, it, loot) }
     if (item.crest != null) return RiftCrests.crafted(orb, item, Random(loot.nextInt(0, Int.MAX_VALUE)))
-    val base = LootGenerator.baseOf(item)?.name ?: item.baseName.ifEmpty { item.name }
+    val kind = LootGenerator.baseOf(item)
+    val base = kind?.name ?: item.baseName.ifEmpty { item.name }
     return when (orb) {
       CraftOrb.TRANSMUTATION -> {
-        val affixes = loot.rollAffixes(loot.nextInt(1, 3), item.itemLevel, Rarity.MAGIC)
+        val affixes = loot.rollAffixes(loot.nextInt(1, 3), item.itemLevel, Rarity.MAGIC, kind)
         item.copy(rarity = Rarity.MAGIC, affixes = affixes, name = LootGenerator.magicName(base, affixes))
       }
       CraftOrb.ALTERATION -> {
-        val affixes = loot.rollAffixes(loot.nextInt(1, 3), item.itemLevel, Rarity.MAGIC)
+        val affixes = loot.rollAffixes(loot.nextInt(1, 3), item.itemLevel, Rarity.MAGIC, kind)
         item.copy(affixes = affixes, name = LootGenerator.magicName(base, affixes))
       }
       CraftOrb.REGAL -> {
-        val type = loot.pickAffixType(item.affixes.map { it.type })
+        val type = loot.pickAffixType(item.affixes.map { it.type }, kind)
         val extra = listOfNotNull(type?.let { loot.rollAffix(it, item.itemLevel, Rarity.RARE) })
         item.copy(rarity = Rarity.RARE, affixes = item.affixes + extra, name = loot.rareName(base))
       }
       CraftOrb.CHAOS -> {
         val count = loot.nextInt(Rarity.RARE.minAffixes, Rarity.RARE.maxAffixes + 1)
-        item.copy(affixes = loot.rollAffixes(count, item.itemLevel, Rarity.RARE))
+        item.copy(affixes = loot.rollAffixes(count, item.itemLevel, Rarity.RARE, kind))
       }
       CraftOrb.EXALT -> {
-        val type = loot.pickAffixType(item.affixes.map { it.type }) ?: return item
+        val type = loot.pickAffixType(item.affixes.map { it.type }, kind) ?: return item
         item.copy(affixes = item.affixes + loot.rollAffix(type, item.itemLevel, Rarity.RARE))
       }
       CraftOrb.MOONSTONE -> refine(item, loot)

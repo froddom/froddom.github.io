@@ -470,7 +470,7 @@ class Session13Test {
     assertTrue(List(400) { gen.roll(itemLevel = 25, minRarity = Rarity.RELIC, parodies = false) }.none { ParodyRelic.of(it) != null })
     assertTrue(AffixType.ROLLABLE.none { it.unique })
     assertTrue(List(2000) { gen.roll(itemLevel = 20, minRarity = Rarity.RARE) }.filter { ParodyRelic.of(it) == null }
-      .flatMap { it.affixes }.none { it.type.unique })
+      .none { i -> i.affixes.any { it.type.unique && !(it.type == AffixType.SPELL_POWER && LootGenerator.baseOf(i)!!.caster) } }) // Session 68: but Spell Power does on wands and tomes
   }
 
   @Test fun riftGuardiansBoostTheParodyOdds() {

@@ -34,6 +34,9 @@ import com.example.froddom.engine.SpriteAnimation
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpriteMotion
 import com.example.froddom.engine.SpritePose
+import com.example.froddom.engine.BossPose
+import com.example.froddom.engine.CorvusPose
+import com.example.froddom.engine.KragPose
 import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.VesperaPose
 import com.example.froddom.engine.sentinelStrikes
@@ -238,6 +241,15 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   SOLARIUS_PHASE_TWO("sprite_boss_solarius_phase2", 2.333f, single = true),
   CLOCKWORK_SENTINEL("sprite_enemy_clockwork_sentinel", 2.1f, single = true),
   SENTINEL_STRIKE("sprite_enemy_clockwork_sentinel_strike", 1.715f, single = true),
+  /** Session 68: Krag's four poses ([KragPose]) and Corvus's ([CorvusPose]), sized like the Archon's (Session68Test). */
+  KRAG("sprite_boss_krag", 2.3f, single = true),
+  KRAG_SLAM("sprite_boss_krag_slam", 2.418f, single = true),
+  KRAG_CHARGE("sprite_boss_krag_charge", 2.035f, single = true),
+  KRAG_ENRAGED("sprite_boss_krag_phase2", 2.615f, single = true),
+  CORVUS("sprite_boss_corvus", 1.9f, single = true),
+  CORVUS_DASH("sprite_boss_corvus_dash", 1.481f, single = true),
+  CORVUS_TOLL("sprite_boss_corvus_toll", 2.237f, single = true),
+  CORVUS_SHADOW_FLOCK("sprite_boss_corvus_phase2", 2.095f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -303,6 +315,23 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       VesperaPose.LUNGE -> VESPERA_LUNGE
     }
 
+    /** Session 68: the sprite of a many-posed boss's [pose]. */
+    fun boss(pose: BossPose): SpriteId = when (pose) {
+      is SolariusPose -> solarius(pose)
+      is KragPose -> when (pose) {
+        KragPose.IDLE -> KRAG
+        KragPose.SLAM -> KRAG_SLAM
+        KragPose.CHARGE -> KRAG_CHARGE
+        KragPose.ENRAGED -> KRAG_ENRAGED
+      }
+      is CorvusPose -> when (pose) {
+        CorvusPose.IDLE -> CORVUS
+        CorvusPose.DASH -> CORVUS_DASH
+        CorvusPose.TOLL -> CORVUS_TOLL
+        CorvusPose.SHADOW_FLOCK -> CORVUS_SHADOW_FLOCK
+      }
+    }
+
     /** Session 66: Archon Solarius at rest, sweeping, channelling his lances and Sun-Ring, or burning in his second phase. */
     fun solarius(pose: SolariusPose): SpriteId = when (pose) {
       SolariusPose.IDLE -> ARCHON_SOLARIUS
@@ -365,12 +394,12 @@ object CreatureArt {
     EnemyType.LUNAR_SILKMOTH to CreatureLook(SpriteId.WANDERER_MOTH, hover = 0.5f),
     EnemyType.CLOCKWORK_RELIC_SCARAB to CreatureLook(SpriteId.WANDERER_SCARAB),
     EnemyType.MOSS_STAG_BEETLE to CreatureLook(SpriteId.WANDERER_STAG),
-    // Session 45: Act II. Krag is a Crystal-Shell Beetle grown colossal (drawn ×2.1), the geodes their own crystal.
+    // Session 45: Act II, the geodes in their own crystal; Session 68: Krag in his own art.
     EnemyType.CAVE_NEWT to CreatureLook(SpriteId.CAVE_NEWT),
     EnemyType.CRYSTAL_BEETLE to CreatureLook(SpriteId.CRYSTAL_BEETLE),
     EnemyType.SPORE_BAT to CreatureLook(SpriteId.SPORE_BAT, hover = 0.55f),
     EnemyType.BLIGHT_GEODE to CreatureLook(SpriteId.BLIGHT_GEODE),
-    EnemyType.KRAG to CreatureLook(SpriteId.CRYSTAL_BEETLE),
+    EnemyType.KRAG to CreatureLook(SpriteId.KRAG),
     // Session 49: Act II's finale.
     EnemyType.CRYSTAL_SALAMANDER to CreatureLook(SpriteId.CRYSTAL_SALAMANDER),
     EnemyType.VOID_TENDRIL to CreatureLook(SpriteId.VOID_TENDRIL),
@@ -382,14 +411,16 @@ object CreatureArt {
     EnemyType.HIGHREACH_CROSSBOW to CreatureLook(SpriteId.HIGHREACH_CROSSBOW),
     EnemyType.BELL_WARDEN to CreatureLook(SpriteId.BELL_WARDEN),
     EnemyType.GATE_CAPTAIN to CreatureLook(SpriteId.BELL_WARDEN),
-    EnemyType.BELFRY_MASTER to CreatureLook(SpriteId.SUN_FALCONER), // Session 61: the greatest of the Falconers, in blued steel
+    EnemyType.BELFRY_MASTER to CreatureLook(SpriteId.CORVUS), // Session 68: in his own art
     // Session 65: the Archon, hovering on his wings, and his Sentinels (Session 66: in their own art).
     EnemyType.ARCHON_SOLARIUS to CreatureLook(SpriteId.ARCHON_SOLARIUS, hover = SOLARIUS_HOVER),
     EnemyType.CLOCKWORK_SENTINEL to CreatureLook(SpriteId.CLOCKWORK_SENTINEL),
     EnemyType.AMBER_CHRYSALIS to CreatureLook(SpriteId.AMBER_CHRYSALIS),
   )
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }
-  private val solariusLooks = SolariusPose.entries.map { CreatureLook(SpriteId.solarius(it), hover = SOLARIUS_HOVER) }
+  /** Session 66: the bosses that have their poses on a sheet (Session 68: Krag and Corvus too). */
+  private val posedLooks: Map<BossPose, CreatureLook> =
+    (SolariusPose.entries + KragPose.entries + CorvusPose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
   private val SentinelStrike = CreatureLook(SpriteId.SENTINEL_STRIKE)
 
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
@@ -414,7 +445,7 @@ object CreatureArt {
    */
   fun of(e: Enemy): CreatureLook {
     if (e.type == EnemyType.VESPERA) return vesperaLooks[VesperaPose.of(e).ordinal]
-    if (e.type == EnemyType.ARCHON_SOLARIUS) return solariusLooks[SolariusPose.of(e).ordinal]
+    BossPose.of(e)?.let { return posedLooks.getValue(it) }
     if (e.type == EnemyType.CLOCKWORK_SENTINEL && sentinelStrikes(e)) return SentinelStrike
     val elite = e.isElite && !e.type.alwaysNamed && (e.rift || e.type.zone == Zone.ABBEY_CAUSEWAY)
     return of((if (elite) wardenOf(e.type.zone) else null) ?: e.type, e.isChampion)

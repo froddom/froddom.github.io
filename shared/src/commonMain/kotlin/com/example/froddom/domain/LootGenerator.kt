@@ -25,6 +25,9 @@ data class ItemBase(
   val twoHanded: Boolean = false,
   val implicit: (Int) -> Stats,
 ) {
+  /** Session 68: a wand, staff or tome: a hand-held base with Spell Power of its own, which rolls a caster's affixes ([CasterGear]). */
+  val caster: Boolean = (slot == Slot.MAIN_HAND || slot == Slot.OFF_HAND) && implicit(1).spellPowerPct > 0
+
   /** Session 14: a class-flavored signature base (Sun-Scepter, Bramble-Staff, ..., Shadow Hood). */
   val signature: Boolean get() = flavor.isNotEmpty()
 }
@@ -81,7 +84,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       is ChaseUnique -> base(unique.baseName)!!
       is RelicLegend -> basesFor(level, slot).filter { unique.fits(it.slot) }.random(random)
     }
-    val affixes = if (unique.lines.isEmpty()) rollAffixes(Rarity.RELIC.maxAffixes, level, Rarity.RELIC)
+    val affixes = if (unique.lines.isEmpty()) rollAffixes(Rarity.RELIC.maxAffixes, level, Rarity.RELIC, base)
     else unique.lines.map { t -> Affix(t, ParodyRelic.boosted(rollValue(t, level, Rarity.RELIC))) }
     return Item(nextId++, unique.displayName, base.slot, Rarity.RELIC, level, base.implicit(level), affixes, base.name)
   }
@@ -158,7 +161,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
   private fun build(base: ItemBase, rarity: Rarity, level: Int): Item {
     val count = random.nextInt(rarity.minAffixes, rarity.maxAffixes + 1)
-    val affixes = rollAffixes(count, level, rarity)
+    val affixes = rollAffixes(count, level, rarity, base)
     return Item(
       id = nextId++,
       name = nameFor(base, rarity, affixes),
@@ -171,16 +174,26 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     )
   }
 
-  /** [count] affixes of distinct random types, rolled for [level] and [rarity]. */
-  fun rollAffixes(count: Int, level: Int, rarity: Rarity): List<Affix> =
-    AffixType.ROLLABLE.shuffled(random).take(count).map { type -> Affix(type, rollValue(type, level, rarity)) }
+  /**
+   * [count] affixes of distinct random types, rolled for [level] and [rarity]. Session 68: a caster [base] draws them by [CasterGear.WEIGHTS] instead, on a
+   * stream seeded by the shuffle, so whatever is rolled after it comes out as it always did.
+   */
+  fun rollAffixes(count: Int, level: Int, rarity: Rarity, base: ItemBase? = null): List<Affix> {
+    val order = AffixType.ROLLABLE.shuffled(random)
+    val types = if (base?.caster != true) order.take(count) else {
+      val own = Random(order.fold(nextId * CASTER_STREAM) { seed, t -> seed * 31 + t.ordinal })
+      buildList { repeat(count) { CasterGear.pick(this, own)?.let(::add) } }
+    }
+    return types.map { type -> Affix(type, rollValue(type, level, rarity)) }
+  }
 
   /** One affix of [type], rolled for [level] and [rarity]. */
   fun rollAffix(type: AffixType, level: Int, rarity: Rarity): Affix = Affix(type, rollValue(type, level, rarity))
 
-  /** Picks a random affix type not already in [exclude]; null if every type is taken. */
-  fun pickAffixType(exclude: Collection<AffixType>): AffixType? =
-    AffixType.ROLLABLE.filter { it !in exclude }.takeIf { it.isNotEmpty() }?.random(random)
+  /** Picks a random affix type not already in [exclude], as a [base] of its kind rolls them; null if every type is taken. */
+  fun pickAffixType(exclude: Collection<AffixType>, base: ItemBase? = null): AffixType? =
+    if (base?.caster == true) CasterGear.pick(exclude, random)
+    else AffixType.ROLLABLE.filter { it !in exclude }.takeIf { it.isNotEmpty() }?.random(random)
 
   /** A Rare's name; a Wanderer's trophy keeps its base in it ("Gloom Moon-Silk Cowl"). */
   fun rareName(baseName: String): String = if (isWandererBase(baseName) || isRiftBase(baseName)) "${RARE_FIRST.random(random)} $baseName" else rareName()
@@ -226,6 +239,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     const val BELFRY_ITEM_LEVEL = 37
     /** Session 65: and at the Sunstone Spire Summit: iLvl 37–40, the best there is. */
     const val SUMMIT_ITEM_LEVEL = 40
+    private const val CASTER_STREAM = 6_800_003L
     /**
      * Session 60: each item level past [VESPERA_ITEM_LEVEL] adds this share to every affix, on top of its usual growth (about 3% a level by then),
      * so a piece from Act III is plainly better than one from the Hollow Throne.
@@ -289,26 +303,26 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
     /**
      * Every base. The tier-1 bases keep their Session 1 implicits (old saves are matched on them),
-     * except that shields now also carry Block Chance.
+     * except that shields now also carry Block Chance, and (Session 68) wands and tomes Spell Power.
      */
     val BASES = listOf(
       // ---- Main hand: maces/cudgels hit hardest, swords swing fastest, wands cast fastest ----
       ItemBase("Oak Cudgel", Slot.MAIN_HAND, 1, 1) { Stats(flatDamage = 3 + it) },
       ItemBase("Thorn Sword", Slot.MAIN_HAND, 1, 1) { Stats(flatDamage = 2 + it, attackSpeedPct = 5) },
-      ItemBase("Willow Wand", Slot.MAIN_HAND, 1, 1) { Stats(flatDamage = 2 + it, castSpeedPct = 5) },
+      ItemBase("Willow Wand", Slot.MAIN_HAND, 1, 1) { Stats(flatDamage = 2 + it, castSpeedPct = 5, spellPowerPct = 3 + CasterGear.spellPower(it, 60)) },
       ItemBase("Ironbark Mace", Slot.MAIN_HAND, 2, TIER2_LEVEL) { Stats(flatDamage = 6 + it + it / 2) },
       ItemBase("Briar Rapier", Slot.MAIN_HAND, 2, TIER2_LEVEL) { Stats(flatDamage = 4 + it, attackSpeedPct = 10) },
-      ItemBase("Hazel Wand", Slot.MAIN_HAND, 2, TIER2_LEVEL) { Stats(flatDamage = 3 + it, castSpeedPct = 10, spellPowerPct = 5) },
+      ItemBase("Hazel Wand", Slot.MAIN_HAND, 2, TIER2_LEVEL) { Stats(flatDamage = 3 + it, castSpeedPct = 10, spellPowerPct = 7 + CasterGear.spellPower(it, 80)) },
       ItemBase("Heartwood Maul", Slot.MAIN_HAND, 3, TIER3_LEVEL) { Stats(flatDamage = 10 + 2 * it) },
       ItemBase("Moonsteel Sabre", Slot.MAIN_HAND, 3, TIER3_LEVEL) { Stats(flatDamage = 6 + it + it / 2, attackSpeedPct = 15) },
-      ItemBase("Elderwood Wand", Slot.MAIN_HAND, 3, TIER3_LEVEL) { Stats(flatDamage = 4 + it, castSpeedPct = 15, spellPowerPct = 12) },
+      ItemBase("Elderwood Wand", Slot.MAIN_HAND, 3, TIER3_LEVEL) { Stats(flatDamage = 4 + it, castSpeedPct = 15, spellPowerPct = 12 + CasterGear.spellPower(it)) },
       // ---- Off hand: shields block, tomes deepen the mana well ----
       ItemBase("Acorn Buckler", Slot.OFF_HAND, 1, 1) { Stats(armour = 6 + 2 * it, blockChance = 5) },
-      ItemBase("Toadstool Tome", Slot.OFF_HAND, 1, 1) { Stats(maxMana = 10 + 3 * it) },
+      ItemBase("Toadstool Tome", Slot.OFF_HAND, 1, 1) { Stats(maxMana = 10 + 3 * it, spellPowerPct = 2 + CasterGear.spellPower(it, 20)) },
       ItemBase("Oak Kite Shield", Slot.OFF_HAND, 2, TIER2_LEVEL) { Stats(armour = 10 + 3 * it, blockChance = 10) },
-      ItemBase("Mushroom Grimoire", Slot.OFF_HAND, 2, TIER2_LEVEL) { Stats(maxMana = 15 + 4 * it, spellPowerPct = 8) },
+      ItemBase("Mushroom Grimoire", Slot.OFF_HAND, 2, TIER2_LEVEL) { Stats(maxMana = 15 + 4 * it, spellPowerPct = 8 + CasterGear.spellPower(it, 25)) },
       ItemBase("Tower of Bark", Slot.OFF_HAND, 3, TIER3_LEVEL) { Stats(armour = 16 + 4 * it, blockChance = 15) },
-      ItemBase("Starbound Codex", Slot.OFF_HAND, 3, TIER3_LEVEL) { Stats(maxMana = 20 + 5 * it, spellPowerPct = 15) },
+      ItemBase("Starbound Codex", Slot.OFF_HAND, 3, TIER3_LEVEL) { Stats(maxMana = 20 + 5 * it, spellPowerPct = 15 + CasterGear.spellPower(it, 30)) },
       // ---- Chest ----
       ItemBase("Quilted Gambeson", Slot.CHEST, 1, 1) { Stats(armour = 8 + 2 * it, maxHp = 5 + it) },
       ItemBase("Rabbit-Hide Robe", Slot.CHEST, 1, 1) { Stats(maxMana = 12 + 2 * it, armour = 3 + it) },
@@ -350,7 +364,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
         Stats(flatDamage = 4 + it + it / 3, damagePct = 4 + it / 4, holyDamagePct = 10 + it / 2)
       },
       ItemBase("Bramble-Staff", Slot.MAIN_HAND, 2, SIGNATURE_LEVEL, "Warlock", setOf(HeroClass.WARLOCK)) {
-        Stats(flatDamage = 3 + it + it / 4, spellPowerPct = 5 + it / 3, shadowDamagePct = 10 + it / 2)
+        Stats(flatDamage = 3 + it + it / 4, spellPowerPct = 5 + it / 3 + CasterGear.spellPower(it, 75), shadowDamagePct = 10 + it / 2)
       },
       ItemBase("Oak-Maul", Slot.MAIN_HAND, 2, SIGNATURE_LEVEL, "Bear Guardian", setOf(HeroClass.TEDDY_GUARDIAN)) {
         Stats(flatDamage = 6 + it + it / 2, heavyHitPct = 12 + it / 2)
@@ -411,13 +425,13 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
      */
     val UNIQUE_BASES = listOf(
       ItemBase("Geode Great-Maul", Slot.MAIN_HAND, 3, UniqueItems.DEEP_LEVEL, twoHanded = true) { Stats(flatDamage = 16 + 3 * it, heavyHitPct = 15 + it / 2, critChance = 5 + it / 5) },
-      ItemBase("Venom-Spire", Slot.MAIN_HAND, 3, 24) { Stats(flatDamage = 4 + it + it / 4, spellPowerPct = 14 + it / 2, castSpeedPct = 8 + it / 3) },
+      ItemBase("Venom-Spire", Slot.MAIN_HAND, 3, 24) { Stats(flatDamage = 4 + it + it / 4, spellPowerPct = 14 + it / 2 + CasterGear.spellPower(it, 75), castSpeedPct = 8 + it / 3) },
       ItemBase("Chitin Aegis", Slot.OFF_HAND, 3, 24) { Stats(armour = 22 + 5 * it, blockChance = 12 + it / 3) },
       ItemBase("Void-Root Striders", Slot.BOOTS, 3, UniqueItems.DEEP_LEVEL) { Stats(moveSpeedPct = 12 + it / 3, armour = 6 + it) },
-      ItemBase("Sun-Lantern", Slot.OFF_HAND, 3, UniqueItems.DEEP_LEVEL) { Stats(maxMana = 20 + 4 * it, spellPowerPct = 6 + it / 3, magicFindPct = 4 + it / 3) },
+      ItemBase("Sun-Lantern", Slot.OFF_HAND, 3, UniqueItems.DEEP_LEVEL) { Stats(maxMana = 20 + 4 * it, spellPowerPct = 6 + it / 3 + CasterGear.spellPower(it, 30), magicFindPct = 4 + it / 3) },
       ItemBase("Shatterer's Signet", Slot.RING, 3, 25) { (it / 3).let { n -> Stats(damagePct = 4 + n, spellPowerPct = n, holyDamagePct = n, shadowDamagePct = n, heavyHitPct = n) } },
       // Session 67: the pinnacle Uniques'.
-      ItemBase("Daybreak Spire", Slot.MAIN_HAND, 3, 37) { Stats(flatDamage = 4 + it + it / 4, spellPowerPct = 20 + it * 5 / 8, castSpeedPct = 10 + it / 3) },
+      ItemBase("Daybreak Spire", Slot.MAIN_HAND, 3, 37) { Stats(flatDamage = 4 + it + it / 4, spellPowerPct = 20 + it * 5 / 8 + CasterGear.spellPower(it), castSpeedPct = 10 + it / 3) },
       ItemBase("Midnight Escapement", Slot.AMULET, 3, 35) { Stats(damagePct = 8 + it / 3, cooldownReductionPct = 4 + it / 8, evasionPct = 2 + it / 10) },
       ItemBase("Sunstone Cuirass", Slot.CHEST, 3, 36) { Stats(armour = 26 + 4 * it + it / 2, maxHp = 20 + 3 * it + it / 2, lifeRegen = it / 5) },
     )
@@ -429,10 +443,10 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     /**
      * The base an item was rolled from: by [Item.baseName], or for pre-Session-3 items (no stored
      * base) recovered from its slot and implicit stats, ignoring the Block Chance shields gained
-     * later. Null for items whose implicit matches no base, e.g. hand-made test items.
+     * later (and Session 68's Spell Power on wands and tomes). Null for items whose implicit matches no base, e.g. hand-made test items.
      */
     fun baseOf(item: Item): ItemBase? = baseByName[item.baseName]
-      ?: BASES.firstOrNull { it.slot == item.slot && it.implicit(item.itemLevel).copy(blockChance = 0) == item.implicit.copy(blockChance = 0) }
+      ?: BASES.firstOrNull { it.slot == item.slot && it.implicit(item.itemLevel).let { i -> if (it.caster) i.copy(spellPowerPct = item.implicit.spellPowerPct) else i }.copy(blockChance = 0) == item.implicit.copy(blockChance = 0) }
 
     /** The middle of an affix's roll range at [level], before spread and the Relic bonus. */
     fun affixMid(type: AffixType, level: Int): Float = type.min + type.perLevel * level

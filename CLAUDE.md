@@ -172,19 +172,7 @@ end of `CHANGELOG.md`.)*
 
 *(Session 60, level 40, the track traps, the Sunstone Approach, Quest X and waking in the Act's hub, is at the end of `CHANGELOG.md`.)*
 
-## Session 61: waking in the fallen Act's hub, the hand-inked track props, iLvl 37, Act III's Clockwork Belfry and Corvus (`Session61Test`)
-- **Death** (`GameEngine.wakeHub` = `Waystone.hub(zone.actTab)`): Act II wakes in the Lantern-Hold, Act III at the Hearth Outpost, Act I, Rifts and the Proving Ground in Oakhaven. Every creature not idle resets.
-- **Track props**: `raw_sprites/act3_track_props.png` is the user's hand-inked sheet: pendulum, banner and lift are cut from it, but **not its angled wheel** (it can't turn; the user asked for the square-on one),
-  which keeps `raw_sprites/act3_geode_wheel.png` (`tools/make_geode_wheel.py`). The bracket stays upright over the leaning blade; banners stand on plinths and only the cloth moves. `Prop.erase` / `turn` cut
-  `sprite_prop_chime_bell` out of the Bell-Warden's hammer (the bells hang from the pendulum's bracket).
-- **Loot**: `LootGenerator.BELFRY_ITEM_LEVEL` 37 once `act3.climbed` (34 before); `sunstoneScale` runs on at 4 % a level; the Belfry drops iLvl 34–37.
-- **`Zone.CLOCKWORK_BELFRY`** (`engine/ClockworkBelfry.kt`, x 0 = `World.BELFRY_X`, last on the map, climbed south to north): the gate behind the Watchtower (`BELFRY_GATE`) opens when Aurek falls and attunes the
-  waystone. `SpireGround` is both spire regions' tile lookup. The garrison is the Approach's types at `GARRISON_BONUS` 3 (so `e.type.zone` is still the Approach: ask `zoneAt(e.home)`), champions 2.5 × as often on
-  `belfryRandom`. The Mid-Spire Landing is a second haven: `World.inSanctuary` / `pushOutOfSanctuary`.
-- **Belfry Master Corvus** (`CorvusFight`, `weave`, `afterTalonDash`; the Falconer's sprite, tinted, × 1.38): 2 talon-dashes (3 at half health), a `BELL_CHIME` ring, then the Great Bell's `CHIME_ECHO`
-  (`Telegraph.Ring`, safe in the middle) while any Chime-Bell rings or he is at half health, then a 1.7 s breather.
-- **Quest XI** (`Act3State`, four more fields in `act3=`): Juniper, after Quest X; three Chime-Bells (guards within `BELL_GUARD` down first) and Corvus → an iLvl 36 Rare, or a Unique. The hook's `act3` adds `gateOpen`,
-  `climbed`, `chime`, `bells`, `wakeHub`, `belfryGarrison`, `corvus`. Version 0.61.
+*(Session 61, waking in the fallen Act's hub, the hand-inked track props, iLvl 37, the Clockwork Belfry and Corvus's fight, is at the end of `CHANGELOG.md`.)*
 
 ## Session 62: portable saves on Android, `tools/save_tool.py`, the balance bot (`Session62Test`)
 - **`data/SaveFile.kt`** is the one reader / writer of the backup (`{"format":"froddom-saves","version":1,"exported","store":{hero_slot_1..6, shared_stash}}`), with `FlatJson`; the
@@ -243,8 +231,21 @@ end of `CHANGELOG.md`.)*
 - **Uniques**: every deep one's window now ends at `SUMMIT_ITEM_LEVEL` 40 and `UniqueItems.levelIn` holds them to 40 (30 before). `UniqueMight` is unchanged up to iLvl 30, then grows at `LATE_PACE` (half) to 40.
 - **Pinnacle Uniques** (`ChaseUnique`, own bases in `UNIQUE_BASES`): **Solarius's Daybreak Staff** (37–40, `SUNLANCE`: every 4th blow, at most twice a second), **Corvus's Midnight Escapement** (amulet, 35–40, `CLOCKWORK_SHADE`:
   the spot a movement skill leaves is struck 0.8 s later, 1 s off its cooldown), **Dawnplate of the Last Light** (chest, 36–40, `LAST_LIGHT`: a shield under 40 % HP every 20 s; Rifts only, so Tier 10+).
-  `UniqueSource.CORVUS` / `SOLARIUS`, bonus chances 8 % / 10 %. `AffixType.SPELL_POWER` is `unique`: no random roll picks it. TESTING43 (Lv 29) isn't handed these.
+  `UniqueSource.CORVUS` / `SOLARIUS`, bonus chances 8 % / 10 %. `AffixType.SPELL_POWER` is `unique`: no random roll picks it (but see Session 68). TESTING43 (Lv 29) isn't handed these.
 - **Icons**: `tools/make_pinnacle_icons.py` puts `raw_sprites/act3_pinnacle_uniques.png` together from the user's own sheets (the Archon's staff and cuirass, the Belfry's pendulum), then `slice_sprites.py --only` cuts it.
 - **Mole gear in the bot**: `BuildPreset.priorities = CASTER` ranks gear by a set order (Spell Power, Cast Speed, Crit, Max HP, Max Mana, Armour) in place of the damage formula. Flat Damage does
-  feed spells (`heroHit`), so against the damage-weighted order it costs damage: over 15 campaigns at Solarius, Arcanist −17 %, Eldritch Overcharge −25 %, Lantern Conduit +7 %. No random affix gives Spell Power.
+  feed spells (`heroHit`), so against the damage-weighted order it costs damage: over 15 campaigns at Solarius, Arcanist −17 %, Eldritch Overcharge −25 %, Lantern Conduit +7 %. (Session 68 mended that.)
   Version 0.67.
+
+## Session 68: caster weapons worth a caster's hands, Krag's and Corvus's hand-inked poses (`Session68Test`)
+- **Caster bases** (`ItemBase.caster`: a hand-held base with Spell Power: the three wands, Bramble-Staff, the three tomes, Venom-Spire, Sun-Lantern, Daybreak Spire). `CasterGear.spellPower(iLvl, share)` adds
+  6 % a level over iLvl 11–20 and 1 % a level after (74 % at iLvl 40): wands and the pinnacle staff take all of it (lower tiers less), staves 75 %, tomes 20–30 %. Nothing lost a stat; items made before keep what
+  they were saved with. **No staff or Heartwood Maul is two-handed** (only the Geode Great-Maul is), so a wand has to beat a maul on its own, and does from about iLvl 24; with a tome, from iLvl 20.
+- **Caster affixes**: `CasterGear.WEIGHTS` on those bases, for drops, orbs and legends' random lines: Spell Power (only there), Cast Speed and Crit Chance first, Attack Speed next to never. `AffixType.ROLLABLE` and
+  every other base's seeded stream are unchanged: **pass the base to `rollAffixes` / `pickAffixType`**. Flat Damage keeps a fair share, because it feeds spells.
+- **How steep**: a steeper late climb, or heavier caster weights, broke `normalPacksAreStillFights` (Moles in Act III). At 15 campaigns a build the Moles' figures swing widely: compare 60. v0.67 → v0.68 at 60 (Arcanist / Conduit / Overcharge):
+  Vane won 42 / 39 / 58 → 62 / 51 / 61 %; DPS on Corvus 2961 / 2664 / 2128 → 4045 / 3579 / 3993, on Solarius 3958 / 3176 / 4326 → 5218 / 4502 / 5255.
+- **`BossPose`** (`KragPose`, `CorvusPose`, `SolariusPose`): `SpriteId.boss(pose)`, stepped for all of them in one line of `update`, cross-faded by `drawPosedBoss`. Krag: `SLAM` also when he calls his brood, never for
+  a lunge step (`Enemy.stepped`), `CHARGE` through the whole run, `ENRAGED` at rest from half health. Corvus: `DASH`, `TOLL` (chime and echo), `SHADOW_FLOCK` from half health.
+- **Slicer**: `SMOKY_PAGES` (grey smoke, dust and flame rims become translucent), `WHITE_GAPS` (rents too small to tell from glints); `flip` now mirrors a `feet` point too.
+- The hook's `act2.krag` and `act3.corvus` add `sprite`. Version 0.68.

@@ -17,6 +17,7 @@ import com.example.froddom.engine.ClockworkBelfry
 import com.example.froddom.engine.SunstoneSummit
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Enemy
+import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.SpireGround
 import com.example.froddom.engine.SpriteFrame
@@ -598,22 +599,25 @@ private val SolariusLights = SolariusPose.entries.map { solariusLights(it) }
 private val SolariusFlare = Color(0xFFFFD873)
 
 /**
- * The Archon in the pose his fight asks for. Each pose melts into the next ([com.example.froddom.engine.PoseTrack]): the new one comes up over the old, which
- * goes only then, so he is never seen through. His lights breathe, and burn brighter as he channels. False until the sprites have loaded.
+ * Session 68: a many-posed boss ([BossPose]) in the pose the fight asks for. Each pose melts into the next ([com.example.froddom.engine.PoseTrack]): the new one
+ * comes up over the old, which goes only then, so nobody is ever seen through. False until the sprites have loaded.
  */
-internal fun DrawScope.drawSolarius(e: Enemy, f: SpriteFrame, feet: Offset, u: Float, sizeMul: Float, flash: Color): Boolean {
+internal fun DrawScope.drawPosedBoss(e: Enemy, f: SpriteFrame, feet: Offset, u: Float, sizeMul: Float, flash: Color): Boolean {
   val track = e.poses
   val k = track.blend
   var drawn = true
-  if (k < 1f) drawn = drawSprite(SpriteId.solarius(track.before), f, feet, u, sizeMul, flash, alpha = (2f - 2f * k).coerceIn(0f, 1f))
-  drawn = drawSprite(SpriteId.solarius(track.now), f, feet, u, sizeMul, flash, alpha = if (drawn) (2f * k).coerceIn(0f, 1f) else 1f) || drawn
-  if (!drawn) return false
-  val side = if (f.facingRight) 1f else -1f
-  val power = (if (track.now == SolariusPose.IDLE) 0.3f else 0.5f) + 0.08f * sin(e.animTime * 5f)
-  for (at in SolariusLights[track.now.ordinal]) {
+  if (k < 1f) drawn = drawSprite(SpriteId.boss(track.before), f, feet, u, sizeMul, flash, alpha = (2f - 2f * k).coerceIn(0f, 1f))
+  drawn = drawSprite(SpriteId.boss(track.now), f, feet, u, sizeMul, flash, alpha = if (drawn) (2f * k).coerceIn(0f, 1f) else 1f) || drawn
+  if (drawn) (track.now as? SolariusPose)?.let { drawSolariusLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) }
+  return drawn
+}
+
+/** The Archon's lights breathe, and burn brighter as he channels. */
+private fun DrawScope.drawSolariusLights(e: Enemy, pose: SolariusPose, k: Float, side: Float, feet: Offset, u: Float) {
+  val power = (if (pose == SolariusPose.IDLE) 0.3f else 0.5f) + 0.08f * sin(e.animTime * 5f)
+  for (at in SolariusLights[pose.ordinal]) {
     val c = feet + Offset(at.x * side, at.y) * u
     drawGlow(c, u * (0.55f + power), SolariusFlare, power * k)
     drawGlow(c, u * 0.3f, Color(0xFFFFF6D8), power * k)
   }
-  return true
 }
