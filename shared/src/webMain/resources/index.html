@@ -42,7 +42,7 @@
       word-break: break-word; -webkit-user-select: text; user-select: text; }
     button { font: 700 15px Georgia, serif; color: #1A1208; background: #F08A24; border: 2px solid #1A1208; border-radius: 10px; padding: 8px 18px; }
     /* Froddom is a landscape game: a phone held upright gets a hint instead of a squashed HUD. */
-    @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
+    @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } #rotate.off { display: none; } }
   </style>
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
@@ -217,7 +217,8 @@
     <div>Lighting the Oakhaven lanterns…</div><div class="lanterns"><i></i><i></i><i></i><i></i><i></i></div>
     <div id="slow" class="small">The road is long on a slow connection (about 13 MB the first time).
       <span id="switch"><br><br><button onclick="froddomBoot.retry(true)">Try the compatibility build</button></span></div></div>
-  <div id="rotate" class="page"><img src="icon.png" alt=""><div>Turn your device sideways to play Froddom.</div></div>
+  <div id="rotate" class="page"><img src="icon.png" alt=""><div>Turn your device sideways to play Froddom.</div>
+    <button onclick="document.getElementById('rotate').className='page off'">Play upright anyway</button></div>
   <div id="failed" class="page"><div class="title">FRODDOM</div><p>The lanterns would not light: the game could not start here.</p>
     <p class="small" id="advice"></p><div id="reason"></div><button onclick="froddomBoot.retry()">Try again</button></div>
   <noscript><div class="page" style="z-index:40"><div class="title">FRODDOM</div><p>Froddom needs JavaScript. Please switch it on and reload.</p></div></noscript>

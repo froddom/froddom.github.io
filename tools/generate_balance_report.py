@@ -270,6 +270,36 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
 
     # ---- 4. builds ----
 
+    @staticmethod
+    def worth(guide, attribute):
+        """An attribute's worth to a build, its best one being 100."""
+        top = max((a["worth"] for a in guide["affixWorth"]), default=0) or 1
+        return max(0, 100 * attribute["worth"] / top)
+
+    @staticmethod
+    def points(w):
+        return "&lt;1" if 0 < w < 1 else f"{w:.0f}"
+
+    def attributes(self):
+        """Session 72: every item attribute there is against every build."""
+        by_build = [{a["affix"]: a for a in x["guide"]["affixWorth"]} for x in self.builds]
+        def cell(x, a):
+            if a["role"] == "NONE":
+                return '<td class="dim">–</td>'
+            w = self.worth(x["guide"], a)
+            return f'<td style="background:rgba(93,138,104,{0.75 * w / 100:.2f})">{self.points(w)}</td>'
+        def mean(name):
+            return statistics.mean(self.worth(x["guide"], b[name]) for x, b in zip(self.builds, by_build))
+        rows = [f'<tr><th class="l">{esc(n)}</th>{"".join(cell(x, b[n]) for x, b in zip(self.builds, by_build))}</tr>' for n in sorted(by_build[0], key=lambda n: -mean(n))]
+        heads = ["<th class='l'>Attribute</th>"] + [f'<th>{esc(x["name"])}</th>' for x in self.builds]
+        return f'''<section class="page"><h2 id="attributes">4. Item attributes</h2>
+<p>All {len(by_build[0])} attributes an item can carry, and what the bot's gear score makes of each for every build: what one middling Rare affix's worth adds late in the campaign, the build's best attribute being 100.</p>
+{table(heads, rows, "attrs")}
+<p class="note">– does nothing for that class. A low figure can mean the build is at or near the cap (Crit Chance 75 %, Block Chance 60 %, Damage Reduction 50 %, Cooldown Reduction 40 %, Evasion 30 %).
+Attributes no random affix rolls (Block, Evasion, Cooldown Reduction, Life Regen, % Armour, the finds and more) come on bases, sets and Uniques, and are sized by the nearest affix.
+Mana regeneration is no attribute of its own: it is a flat rate plus 2 % of Max Mana a second. Leech is Life on Hit. Evasion counts for half, as it doesn't work on bosses' blows. The finds, pickup radius and shrine duration win no fights, so they only settle ties (but the Swift Scavenger is after the finds).
+Cooldown Reduction is weighed by the share of a build's boss damage that waits on a cooldown, and never speeds up the basic attack. The Moles gear by a set order instead.</p></section>'''
+
     def build(self, x):
         g = x["guide"]
         w, deaths = self.overall(x)
@@ -278,8 +308,9 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
             rank = f' {n["rank"]}/{n["ranks"]}' if n["ranks"] > 1 else ""
             nodes.append(f'<li class="{"key" if n["keystone"] else ""}"><i>{n["level"]}</i><span><b>{esc(n["name"])}{rank}</b><small>{esc(", ".join(n["bonus"]))}</small></span></li>')
         keys = "".join(f'<p><b>{esc(k["name"])}</b> (Lv {k["level"]}). {esc(k["description"])} <span class="dim">{esc(", ".join(k["bonus"]))}</span></p>' for k in g["keystones"])
-        top = max((a["worth"] for a in g["affixWorth"]), default=0) or 1
-        bars = "".join(f'<tr><td class="l">{esc(a["affix"])}</td><td class="bar"><i style="width:{max(0, 100 * a["worth"] / top):.0f}%"></i></td><td>{max(0, 100 * a["worth"] / top):.0f}</td></tr>' for a in g["affixWorth"])
+        used = [(a["affix"], self.worth(g, a)) for a in g["affixWorth"] if a["role"] != "NONE"]
+        bars = "".join(f'<tr><td class="l">{esc(n)}</td><td class="bar"><i style="width:{w:.1f}%"></i></td><td>{self.points(w)}</td></tr>' for n, w in used)
+        unused = ", ".join(a["affix"] for a in g["affixWorth"] if a["role"] == "NONE")
         weights = g["weights"]
         extras = ", ".join(f'{esc(k)} +{v:g} a point' for k, v in weights["extras"].items()) or "none"
         # Session 67: the Moles gear by a set order of stats instead of by what each does for damage and staying power.
@@ -287,7 +318,7 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
             basis = ("Ranked by a set order for casters, not by the damage formula. Spell Power is never a random affix: it comes on wands, staves, tomes, robes, circlets and amulets, and is sized here as if it were one. "
                      f"Flat Damage adds to spells as well, but is ranked low on purpose, as most of it comes on mauls. Crit Chance counts up to its cap. Attack Speed does nothing for a caster. Extra liking: {extras}.")
         else:
-            basis = f"Weights: damage x{weights['offense']:g}, staying power x{weights['defense']:g}. Extra liking: {extras}."
+            basis = f"Weights: damage x{weights['offense']:g}, staying power x{weights['defense']:g}. {100 * weights['cooldownShare']:.0f} % of its damage is taken to wait on cooldowns. Extra liking: {extras}."
         points = {c["boss"]: c for c in x["checkpoints"]}
         shown = [b for b in self.bosses if b["id"] in points]
         rows = [f'<tr><th class="l">Usual weapon</th>{"".join("<td class=\"tiny\">" + esc(points[b["id"]]["weapon"]) + "</td>" for b in shown)}</tr>']
@@ -310,7 +341,7 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
 <h3>Passive path, by the level each point is spent</h3><ol class="path">{"".join(nodes)}</ol>
 <div class="cols"><div><h3>Keystones</h3>{keys}<h3>Rotation, first things first</h3><ol class="rot">{"".join(f"<li>{esc(r)}</li>" for r in g["rotation"])}</ol></div>
 <div><h3>Gear priorities</h3><table class="bars">{bars}</table>
-<p class="note">Worth of one middling Rare affix of the hero's level at {esc(SHORT[g["affixWorthAt"]])}, best = 100. {basis}{" Prefers " + esc(g["taste"]) + "." if g["taste"] else ""}</p></div></div>
+<p class="note">Worth of one middling Rare affix's size of each attribute at {esc(SHORT[g["affixWorthAt"]])}, best = 100. {basis}{" Prefers " + esc(g["taste"]) + "." if g["taste"] else ""} No use to it: {esc(unused)}.</p></div></div>
 <h3 class="break">Stat sheet before each boss</h3>{table(["<th class='l'>Average on arrival</th>"] + [f'<th>{SHORT[b["id"]]}<br><small>Lv {b["level"]}</small></th>' for b in shown], rows, "sheet")}
 <h3>Skills in boss fights</h3>{table(self.head(["Skill"], x["usesRage"]), skills, "skills")}{f'<ul class="small">{flags}</ul>' if flags else ""}
 <h3>Where it struggled</h3>{self.bot_note(x)}{f'<p class="note">No trouble with {esc(", ".join(fine))}.</p>' if fine and trouble else ""}{diag or "<p>Nowhere: at least 80 % of attempts won and under one death a campaign against every boss.</p>"}
@@ -340,8 +371,8 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
         fonts = "".join(f"@font-face{{font-family:{fam};font-weight:{wt};src:url('{(FONTS / f).as_uri()}')}}" for fam, wt, f in (
             ("Body", 400, "roboto-400.ttf"), ("Body", 700, "roboto-700.ttf"), ("Head", 700, "notoserif-700.ttf")) if (FONTS / f).exists())
         return f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Froddom balance report v{esc(self.d["version"])}</title><style>{fonts}{CSS}</style></head><body>
-{self.summary()}{self.audit()}{self.packs()}
-<section><h2 id="builds">4. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
+{self.summary()}{self.audit()}{self.packs()}{self.attributes()}
+<section><h2 id="builds">5. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
 {"".join(self.build(x) for x in self.builds)}</body></html>'''
 
 
@@ -368,6 +399,7 @@ th, td { padding: 2.4pt 4pt; text-align: right; border-bottom: .4pt solid #dcd8c
 .diag { border: .6pt solid #dcd8cc; border-radius: 4pt; padding: 5pt 7pt; margin-bottom: 6pt; break-inside: avoid; } .diag p { font-size: 8.4pt; margin-bottom: 3pt; } .diag .note { font-size: 7.4pt; margin: 0; } .pill { font: 700 7.4pt Body, sans-serif; color: #23251f; margin-left: 6pt; padding: 1pt 5pt; border-radius: 6pt; }
 .play { background: #f1efe4; border-radius: 4pt; padding: 6pt 8pt 3pt; margin: 6pt 0; break-inside: avoid; } .play p { font-size: 8.4pt; margin-bottom: 4pt; } .bot { background: #e6edf2; border-radius: 4pt; padding: 5pt 7pt; font-size: 8.2pt; break-inside: avoid; }
 .toc { columns: 2; }
+.attrs { font-size: 7.6pt; } .attrs th, .attrs td { text-align: center; padding: 2pt 3pt; } .attrs thead th { font-size: 6.6pt; } .attrs th.l { text-align: left; white-space: nowrap; }
 """
 
 

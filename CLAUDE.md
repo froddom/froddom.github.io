@@ -68,6 +68,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - **TESTING43** (no seeding needed): at 1280 × 720 slot 1 Create (190, 358), wait for `#froddom-name` (`style.display === 'block'`), click it
   (1117, 167), Ctrl+A, type `TESTING43`, Enter Froddom (1117, 669). Esc → "Trap Proving Ground" (510, 478) on the pause menu. E at spawn opens
   the waystone menu (Deepdelve Travel at (958, 599)). Clicking a `state().npcs` entry's screen coords walks to it and uses it.
+- **Mobile check** (Session 72): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec → Confirm and the Rift Stone in both editions at 360 × 800 and 1280 × 720 (about a minute).
 - Compose draws into a canvas inside a shadow root under `#froddom` (`document.querySelector('#froddom canvas')` is null); copy it to a 2D canvas
   inside rAF for exact frames. Mobile: `newContext({viewport 844x390, deviceScaleFactor 3, isMobile, hasTouch})`. Keyboard input switches the HUD
   to desktop controls, so screenshot the touch HUD first. Headless SwiftShader runs ~40–60 fps.
@@ -76,7 +77,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 ```
 shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
-           CrownRune/CrownRunes, RiftCrest/RiftCrests, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
+           CrownRune/CrownRunes, RiftCrest/RiftCrests, RiftAtlas (AtlasMod, RiftRolls), RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
@@ -188,21 +189,8 @@ Krag, Vespera, Corvus, Solarius, Aelira or Malakor: judge those six by hand (Aur
 `CHANGELOG.md`. Still in force: a white-page sheet goes in `WHITE_PAGES` and is cut with `--only <sheet>` (a full slicer run takes over two minutes); every boss's poses are a `BossPose` mapped by
 `SpriteId.boss`, stepped in `update` and cross-faded by `drawPosedBoss`; **pass the base to `rollAffixes` / `pickAffixType`**; a Mole build's figures swing widely, so compare 60 campaigns.)*
 
-## Session 69: Level 50, iLvl 41–50, Rift Tiers 13–15, and Act IV's first chapter, the Starfall Sanctum (`Session69Test`)
-- **Caps**: `Progression.MAX_LEVEL` 50 (49 points; every bot preset's path has 49 ids). Levels 40–50 cost `Progression.LATE_XP`: Act III pays about six levels past 40, which the old cap hid; the bot now meets Aelira at Lv 43. `LootGenerator.STARFALL_ITEM_LEVEL` 50 once `Act4State.open` (Quest XII handed in, or the lift taken), 40 before. `sunstoneScale` and
-  `CasterGear.spellPower` run on (×1.8 and 84 % at iLvl 50); Unique windows end at 50 and `UniqueMight` grows at `STARFALL_PACE` past 40. Nothing at iLvl 40 or under changed.
-- **Tiers 13–15** (`Rifts.STARFALL_TIER`; `SUMMIT_TIER` stays 12): monsters, loot and XP ceilings 44 / 47 / 50, nothing under iLvl 41. Crests from the Sanctum's champions, Aelira (`sanctumTier` / `aeliraTier`; her first
-  fall always leaves one) and Tier 12+ Rifts; the altar refuses them until `Act4State.open`.
-- **`Zone.STARFALL_SANCTUM`** (`engine/StarfallSanctum.kt`, x 0 = `World.STARFALL_X`, last on the map; Lv 41–44; `isAstral`, and `isLateAct` = deep, spire or astral). The Starlight Lift in the Archon's Rest runs once Solarius falls; the
-  Astronomer's Lee (`World.inLee`) is haven, waystone and Act IV's hub. Astronomer Lyra is `NpcKind.ASTRONOMER` (Vesper until Session 70: Gatekeeper Vesper is Act I's). Own stream `starfallRandom`, reset `ResetArea.SANCTUM`.
-- **Pulsing Astral Wells** (`WELLS`, `updateWells`): `HazardKind.ASTRAL_WELL` every 5.4 s, 1.5 s of warning; none in the Lee or on the dais. **Creatures**: Stargazer (`blinkAway`, Session 37's rule), Void-Touched
-  Owl-Knight (flanks and dashes like the Cave-Newt), Astral Golem (`STAR_QUAKE`).
-- **Star-Seer Aelira** (`AeliraFight`, `updateAelira`, `readTheStars`): Crescent Glaive Sweep, Meteor Call (three `HazardKind.STARFALL`, one after another), from half health the Astral Nova (`Telegraph.Ring`) and ×0.72 fuses and
-  breathers. She fights only on her dais (`World.onDais`). `AeliraPose` IDLE / SWEEP / CHANNEL / AWAKENED, from `sheet_aelira.png`.
-- **Quest XIII** (`Act4State`, `act4=`): Lyra → an iLvl 44 Rare or a Unique, and the Star-Road arch lights (Session 70).
-- **Stand-in art**: `RECOLOURS` in `slice_sprites.py` (`--recolour` rewrites them), empty since Session 71; never a boss.
-- **Look**: `SpireArt`'s `Stonework` holds a region's masonry colours (`Sunlit`, `Starlit`); sky, wells, stars and Aelira's lights are in `StarfallArt`. The hook adds `act4` (`bridgeOpen`, `fragments`, `keepers`, `wells`, `stars`, `aelira`).
-  `save_tool.py --act 4`. The bot plays on through Aelira, and beats her as it does Solarius: judge her by hand. Version 0.69.
+*(Session 69, level 50, iLvl 41–50, Rift Tiers 13–15, the Starfall Sanctum and Star-Seer Aelira, is at the end of `CHANGELOG.md`. Still in force: `isLateAct` = deep, spire or astral; the Lee is Act IV's
+hub; stand-in recolours go in `RECOLOURS`, never a boss.)*
 
 ## Session 70: Act IV's second chapter, the Astral Causeway and Lord Malakor; Astronomer Lyra; Act IV's own creature and Crest art (`Session70Test`)
 - **Sheets**: `sheet_malakor`, `sheet_act4_enemies`, `sheet_rift_crests_13_15`, on white pages like Session 66's. `STARLIT_PAGES` / `STARLIT_HUES` turn violet and blue light painted as a fade into the page translucent.
@@ -232,3 +220,16 @@ Krag, Vespera, Corvus, Solarius, Aelira or Malakor: judge those six by hand (Aur
 - **Bot**: `PilotSkill.HUMAN`; the report's LATE BOSSES table (Flasks, health lost, untold share, biggest blow). At 0.35 s, 15 campaigns a build: Solarius and Aelira won 100 %,
   Malakor 99 % (0.1–0.4 Flasks a fight), Aurelion 91 % in 99 s with 2.0 Flasks; the extra 0.1 s hardly matters, as these bosses give long warnings. No blow on his Throne takes over 85 % of Max HP (`WORST_BLOW`).
 - The hook's `act4` adds `observatory`, `crown`, `astralMinions`, `beams`, `fists`, `tempest` (`raging`, `left`, `sheltered`), `aurelion`. Version 0.71.
+
+## Session 72: the Respec button, rolled Rift modifiers and the Shattered Crown Atlas (`Session72Test`)
+- **Respec**: Confirm did nothing for two reasons: "Confirm?" was narrower than "Respec · 480g", so a second tap on the same spot missed it; and a refusal (no haven, too little gold) was a toast *behind* the drawer.
+  Now `RespecPrompt` (pure, held by the ViewModel, 6 s) drives it, the pill keeps its width (`WebPill(holds =)`), and the pane says why. **Toasts lie under every modal: a modal must show its own refusals.**
+- **Upright phones**: `#rotate` has a "Play upright anyway" button (the hint covered every tap at 360 × 800), and the drawer's tabs take their own line under 520 dp (they pushed ✕ off the screen).
+- **Rolled modifiers** (`AtlasMod`, `RiftRolls`; panel `RiftRollPanel`): at the Rift Stone "Roll Mods" pays 100 + 50 × tier gold and 4 + tier Forge Shards (there are no "Arcane Shards") for 1–3 of Swarming, Volatile Embers
+  (`MOLTEN_NOVA`), Hasted Elites (`riftCooldownMul`), Twin Guardians (`riftTwin`, the next biome's boss, each at 75 % life; the Rift closes when both are down) and Astral Starfall (`STARFALL`). A new roll replaces the last. On a Crest
+  they are saved as `tier:MODS:ROLLED` and orbs leave them alone; on a free Tier 1–4 in `RiftState.rolls`. `RiftPlan.juice` adds what they pay; `RiftJuice.rarity` is magic find. Not the older "Empower ◆10 & Open" (one more plain modifier).
+- **Atlas** (`RiftAtlas`, `ui/RiftAtlasViews.kt`, key `rift_atlas`, one for the account like the stash; `GameEngine.atlasDirty` saves at once): closing Tiers 10–12 gives 1 point, 13–15 give 2; Solarius and Aurelion 2 on their first
+  fall, then 1 every third. Twenty points fill the eight nodes: Unique chance, Rare Crown-Runes, pack size, a bonus Relic. Stream `atlasRandom`. Backups carry it (`save_tool.py` too); one without it leaves the Atlas as it is.
+- **Gear score** (`sim/GearAttributes`): all 24 `StatKind`s have a `StatRole` per class and a size, in `when`s without `else`, so **a new stat must be placed there** (tested: no attribute unmapped). `BuildPreset.score` first cuts the sheet
+  to the game's caps; `cooldownShare` is the measured share of a build's damage that waits on cooldowns (it was 0.4 for all). The report's section 4 ranks every attribute for every build. Mana regen comes from Max Mana; leech is Life on Hit.
+- The hook adds `atlas`, `rift.rolled` and `crests[].rolled`. Version 0.72.

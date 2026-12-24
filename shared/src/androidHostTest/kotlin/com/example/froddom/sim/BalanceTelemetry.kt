@@ -1,7 +1,6 @@
 package com.example.froddom.sim
 
 import com.example.froddom.domain.ActTab
-import com.example.froddom.domain.AffixType
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.Skill
@@ -343,16 +342,16 @@ class BalanceTelemetry(private val presets: List<BuildPreset>, private val good:
       },
       "keystones" to p.keystones.map { mapOf("name" to it.displayName, "description" to it.description, "bonus" to PassiveTree.node(it.nodeId)!!.bonus.lines().map { l -> l.text }, "level" to p.path.indexOf(it.nodeId) + 2) },
       "rotation" to BotPilot.rotation(p.heroClass),
-      "weights" to mapOf("offense" to p.offense, "defense" to p.defense, "extras" to extras(p)),
+      "weights" to mapOf("offense" to p.offense, "defense" to p.defense, "extras" to extras(p), "cooldownShare" to p.cooldownShare),
       "taste" to p.tasteNote,
       "priorities" to p.priorities.entries.sortedByDescending { it.value }.map { it.key.label },
-      "affixWorth" to worth.entries.sortedByDescending { it.value }.map { mapOf("affix" to AffixType.valueOf(it.key).let { t -> t.toStats(1).lines().single().kind.label }, "worth" to it.value) },
+      "affixWorth" to worth.entries.sortedByDescending { it.value }.map { StatKind.valueOf(it.key).let { k -> mapOf("affix" to (if (k == StatKind.ARMOUR_PCT) "% Armour" else k.label), "worth" to it.value, "role" to GearAttributes.role(k, p.heroClass).name) } },
       "affixWorthAt" to last.name,
     )
   }
 
   /** A build's own liking for a stat, on top of what it does for damage and staying power: score a point, read off by asking. */
-  private fun extras(p: BuildPreset): Map<String, Float> = ONE_OF_EACH.mapNotNull { (k, s) -> (p.extras(s) - p.extras(Stats.ZERO)).takeIf { it != 0f }?.let { k.label to it } }.toMap()
+  private fun extras(p: BuildPreset): Map<String, Float> = GearAttributes.ONE.mapNotNull { (k, s) -> (p.extras(s) - p.extras(Stats.ZERO)).takeIf { it != 0f }?.let { k.label to it } }.toMap()
 
   companion object {
     const val STRUGGLE_WIN = 80f
@@ -370,10 +369,5 @@ class BalanceTelemetry(private val presets: List<BuildPreset>, private val good:
     const val WASTE = 0.5f
     /** This much of Max HP gone within [FightLog.BURST] seconds of dying is a burst. */
     const val BURST_SHARE = 0.6f
-    private val ONE_OF_EACH: Map<StatKind, Stats> = listOf(
-      Stats(maxHp = 1), Stats(maxMana = 1), Stats(armour = 1), Stats(flatDamage = 1), Stats(damagePct = 1), Stats(spellPowerPct = 1), Stats(attackSpeedPct = 1), Stats(castSpeedPct = 1), Stats(critChance = 1),
-      Stats(moveSpeedPct = 1), Stats(lifeOnHit = 1), Stats(blockChance = 1), Stats(damageReductionPct = 1), Stats(cooldownReductionPct = 1), Stats(findPct = 1), Stats(holyDamagePct = 1), Stats(shadowDamagePct = 1),
-      Stats(heavyHitPct = 1), Stats(evasionPct = 1), Stats(magicFindPct = 1), Stats(pickupRadiusPct = 1), Stats(shrineDurationPct = 1), Stats(lifeRegen = 1), Stats(armourPct = 1),
-    ).associateBy { it.lines().single().kind }
   }
 }

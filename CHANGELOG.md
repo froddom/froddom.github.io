@@ -1687,3 +1687,19 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   a lunge step (`Enemy.stepped`), `CHARGE` through the whole run, `ENRAGED` at rest from half health. Corvus: `DASH`, `TOLL` (chime and echo), `SHADOW_FLOCK` from half health.
 - **Slicer**: `SMOKY_PAGES` (grey smoke, dust and flame rims become translucent), `WHITE_GAPS` (rents too small to tell from glints); `flip` now mirrors a `feet` point too.
 - The hook's `act2.krag` and `act3.corvus` add `sprite`. Version 0.68.
+
+## Session 69: Level 50, iLvl 41–50, Rift Tiers 13–15, and Act IV's first chapter, the Starfall Sanctum (`Session69Test`)
+- **Caps**: `Progression.MAX_LEVEL` 50 (49 points; every bot preset's path has 49 ids). Levels 40–50 cost `Progression.LATE_XP`: Act III pays about six levels past 40, which the old cap hid; the bot now meets Aelira at Lv 43. `LootGenerator.STARFALL_ITEM_LEVEL` 50 once `Act4State.open` (Quest XII handed in, or the lift taken), 40 before. `sunstoneScale` and
+  `CasterGear.spellPower` run on (×1.8 and 84 % at iLvl 50); Unique windows end at 50 and `UniqueMight` grows at `STARFALL_PACE` past 40. Nothing at iLvl 40 or under changed.
+- **Tiers 13–15** (`Rifts.STARFALL_TIER`; `SUMMIT_TIER` stays 12): monsters, loot and XP ceilings 44 / 47 / 50, nothing under iLvl 41. Crests from the Sanctum's champions, Aelira (`sanctumTier` / `aeliraTier`; her first
+  fall always leaves one) and Tier 12+ Rifts; the altar refuses them until `Act4State.open`.
+- **`Zone.STARFALL_SANCTUM`** (`engine/StarfallSanctum.kt`, x 0 = `World.STARFALL_X`, last on the map; Lv 41–44; `isAstral`, and `isLateAct` = deep, spire or astral). The Starlight Lift in the Archon's Rest runs once Solarius falls; the
+  Astronomer's Lee (`World.inLee`) is haven, waystone and Act IV's hub. Astronomer Lyra is `NpcKind.ASTRONOMER` (Vesper until Session 70: Gatekeeper Vesper is Act I's). Own stream `starfallRandom`, reset `ResetArea.SANCTUM`.
+- **Pulsing Astral Wells** (`WELLS`, `updateWells`): `HazardKind.ASTRAL_WELL` every 5.4 s, 1.5 s of warning; none in the Lee or on the dais. **Creatures**: Stargazer (`blinkAway`, Session 37's rule), Void-Touched
+  Owl-Knight (flanks and dashes like the Cave-Newt), Astral Golem (`STAR_QUAKE`).
+- **Star-Seer Aelira** (`AeliraFight`, `updateAelira`, `readTheStars`): Crescent Glaive Sweep, Meteor Call (three `HazardKind.STARFALL`, one after another), from half health the Astral Nova (`Telegraph.Ring`) and ×0.72 fuses and
+  breathers. She fights only on her dais (`World.onDais`). `AeliraPose` IDLE / SWEEP / CHANNEL / AWAKENED, from `sheet_aelira.png`.
+- **Quest XIII** (`Act4State`, `act4=`): Lyra → an iLvl 44 Rare or a Unique, and the Star-Road arch lights (Session 70).
+- **Stand-in art**: `RECOLOURS` in `slice_sprites.py` (`--recolour` rewrites them), empty since Session 71; never a boss.
+- **Look**: `SpireArt`'s `Stonework` holds a region's masonry colours (`Sunlit`, `Starlit`); sky, wells, stars and Aelira's lights are in `StarfallArt`. The hook adds `act4` (`bridgeOpen`, `fragments`, `keepers`, `wells`, `stars`, `aelira`).
+  `save_tool.py --act 4`. The bot plays on through Aelira, and beats her as it does Solarius: judge her by hand. Version 0.69.

@@ -75,7 +75,7 @@ class Session62Test {
     assertEquals(saves - "settings", file.entries)
     assertEquals(listOf("O'Bear-Ünder", "Tester"), file.names)
     val changes = file.changes()
-    assertEquals("every slot is replaced, the empty ones too", SaveFile.SAVE_KEYS.toSet() + SaveSlots.MIGRATED_KEY, changes.keys)
+    assertEquals("every slot is replaced, the empty ones too; an Atlas the backup lacks is left alone", SaveFile.SAVE_KEYS.toSet() - "rift_atlas" + SaveSlots.MIGRATED_KEY, changes.keys)
     assertNull(changes[SaveSlots.slotKey(1)])
     assertEquals("froddom-saves-2026-12-23.json", SaveFile.name("2026-12-23T10:00:00.000Z"))
     // A browser's own store entry is taken as well.

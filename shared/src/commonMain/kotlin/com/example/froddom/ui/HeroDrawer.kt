@@ -2,6 +2,7 @@ package com.example.froddom.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -175,6 +176,15 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
     // subtitle room, and the gold/shard purse is its own never-ellipsized text: only the class name can clip.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val compact = maxWidth < 760.dp
+    // Session 72: on an upright phone the tabs take a line of their own (they pushed the close button off the screen).
+    val narrow = maxWidth < 520.dp
+    val tabs: @Composable () -> Unit = {
+      DrawerTab.entries.forEach { t ->
+        val label = if (t == DrawerTab.PASSIVES && hero.unspentPoints > 0) "${t.label} (${hero.unspentPoints})" else t.label
+        TabChip(label, t == tab, horizontalPadding = if (compact) 5.dp else 8.dp, fontSize = if (compact) 12.sp else 13.sp) { vm.setDrawerTab(t) }
+      }
+    }
+    Column {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Portrait(hero.heroClass, Modifier.size(40.dp))
       Spacer(Modifier.width(8.dp))
@@ -193,13 +203,12 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
         }
       }
       Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        DrawerTab.entries.forEach { t ->
-          val label = if (t == DrawerTab.PASSIVES && hero.unspentPoints > 0) "${t.label} (${hero.unspentPoints})" else t.label
-          TabChip(label, t == tab, horizontalPadding = if (compact) 5.dp else 8.dp, fontSize = if (compact) 12.sp else 13.sp) { vm.setDrawerTab(t) }
-        }
+        if (!narrow) tabs()
         Spacer(Modifier.width(2.dp))
         CloseButton(vm::closeModal)
       }
+    }
+    if (narrow) Row(Modifier.fillMaxWidth().padding(top = 5.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) { tabs() }
     }
     }
     Spacer(Modifier.height(6.dp))

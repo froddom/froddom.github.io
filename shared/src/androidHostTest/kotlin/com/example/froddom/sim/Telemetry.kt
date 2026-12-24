@@ -1,14 +1,12 @@
 package com.example.froddom.sim
 
 import com.example.froddom.domain.ActTab
-import com.example.froddom.domain.AffixType
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.Keystone
-import com.example.froddom.domain.LootGenerator
-import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.Skill
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
+import com.example.froddom.domain.StatKind
 import com.example.froddom.domain.Stats
 import com.example.froddom.domain.UniqueMight
 import com.example.froddom.domain.UniquePower
@@ -22,7 +20,6 @@ import com.example.froddom.engine.HazardKind
 import com.example.froddom.engine.Origin
 import com.example.froddom.engine.AttackKind
 import com.example.froddom.engine.EnemyType
-import kotlin.math.roundToInt
 
 /** Session 63: everything one skill did and cost, summed over some fights. The four times say what its button was up to. */
 class SkillUse {
@@ -201,7 +198,7 @@ class PackLog(val act: ActTab, val heroLevel: Int, val maxHp: Float) {
 }
 
 /** Session 63: a hero's whole stat sheet as it first stands before a boss. [values] keeps [KEYS]' order. */
-class StatSheet(val boss: SimBoss, val values: Map<String, Float>, val weapon: String, /** What a middling Rare affix of the hero's own level adds to the build's gear score. */ val affixWorth: Map<String, Float>) {
+class StatSheet(val boss: SimBoss, val values: Map<String, Float>, val weapon: String, /** What a middling Rare affix's worth of each [StatKind] adds to the build's gear score. */ val affixWorth: Map<String, Float>) {
   companion object {
     val KEYS = listOf(
       "level", "maxHp", "maxMana", "manaRegen", "weaponDamage", "flatDamage", "damagePct", "spellPowerPct", "schoolPct", "attackSpeedPct", "castSpeedPct", "attacksPerSecond",
@@ -228,12 +225,8 @@ class StatSheet(val boss: SimBoss, val values: Map<String, Float>, val weapon: S
       ).map { it.toFloat() }
       // Session 67: a set order is told as it stands, not as this hero has filled it (their Crit Chance may be near its cap).
       val from = if (preset.priorities.isEmpty()) s else Stats.ZERO
-      val now = preset.score(hero, from)
-      // Session 67: Spell Power is no random affix, but a caster is after it all the same: measured as if it were one.
-      val worth = (AffixType.ROLLABLE + if (c.isCaster) listOf(AffixType.SPELL_POWER) else emptyList()).associate { t ->
-        val range = LootGenerator.affixRange(t, hero.level, Rarity.RARE)
-        t.name to preset.score(hero, from + t.toStats(((range.first + range.last) / 2f).roundToInt())) - now
-      }
+      // Session 72: every attribute there is, also those no random affix rolls. % Armour needs Armour to work on.
+      val worth = StatKind.entries.associate { it.name to preset.worth(hero, if (it == StatKind.ARMOUR_PCT) s else from, it) }
       return StatSheet(boss, KEYS.zip(v).toMap(), weapon?.baseName.orEmpty().ifEmpty { "none" }, worth)
     }
   }

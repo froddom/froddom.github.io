@@ -134,10 +134,12 @@ private fun snapshot(vm: GameViewModel): String {
       // Session 55: the Rift on offer or open with its modifiers and what a Crest pays, the bagged Crests, the orbs, and the jackpots on the ground.
       "\"rift\":" + (g.riftRun?.plan ?: g.riftPlan).let { p ->
         "{\"open\":${g.riftRun != null},\"progress\":${g.riftRun?.progressPct ?: 0},\"tier\":${p?.tier ?: 0},\"crest\":${p?.crest != null},\"empowered\":${p?.empowered == true}," +
-          "\"mods\":[${p?.modifiers.orEmpty().joinToString(",") { quote(it.name) }}],\"quantity\":${p?.juice?.quantity ?: 0},\"packSize\":${p?.juice?.packSize ?: 0}," +
+          "\"mods\":[${p?.modifiers.orEmpty().joinToString(",") { quote(it.name) }}],\"rolled\":[${p?.atlas.orEmpty().joinToString(",") { quote(it.name) }}],\"quantity\":${p?.juice?.quantity ?: 0},\"packSize\":${p?.juice?.packSize ?: 0}," +
           "\"foes\":${g.enemies.count { it.rift && it.alive }}}"
       },
-      "\"crests\":[${g.hero.bag.mapNotNull { i -> i.crest?.let { c -> "{\"tier\":${c.tier},\"rarity\":${quote(i.rarity.name)},\"mods\":[${c.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
+      // Session 72: the account's Shattered Crown Atlas.
+      "\"atlas\":{\"points\":${g.atlas.points},\"earned\":${g.atlas.earned},\"ranks\":{${g.atlas.ranks.entries.joinToString(",") { "${quote(it.key)}:${it.value}" }}}}",
+      "\"crests\":[${g.hero.bag.mapNotNull { i -> i.crest?.let { c -> "{\"tier\":${c.tier},\"rarity\":${quote(i.rarity.name)},\"mods\":[${c.mods.joinToString(",") { quote(it.name) }}],\"rolled\":[${c.atlas.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
       "\"uniques\":[${g.hero.bag.mapNotNull { i -> i.unique?.let { "{\"name\":${quote(i.name)},\"iLvl\":${i.itemLevel}}" } }.joinToString(",")}]",
       "\"snares\":${g.snares.size}",
       "\"orbs\":{${com.example.froddom.domain.CraftOrb.entries.joinToString(",") { "${quote(it.name)}:${g.hero.orbs[it]}" }}}",

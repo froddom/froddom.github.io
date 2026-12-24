@@ -71,6 +71,7 @@ fun CrestDetail(item: Item, crest: RiftCrest, modifier: Modifier = Modifier) {
         lineHeight = 12.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 3.dp),
       )
     }
+    AtlasModLines(crest.atlas, details = true)
     Spacer(Modifier.height(4.dp))
     Text(
       "Set it in the Rift Stone's altar in Oakhaven Watch. It is used up when the Rift opens.", color = Color(0xFFE6C8FF), fontSize = 11.sp, lineHeight = 14.sp,

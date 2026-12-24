@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,7 @@ import com.example.froddom.domain.Item
 import com.example.froddom.domain.JewelSocket
 import com.example.froddom.domain.PassiveNode
 import com.example.froddom.domain.PassiveTree
+import com.example.froddom.domain.RespecPrompt
 import com.example.froddom.domain.StatKind
 import com.example.froddom.domain.Stats
 import com.example.froddom.ui.theme.MedievalFont
@@ -402,12 +404,16 @@ private fun DrawScope.drawName(hero: HeroState, n: PassiveNode, web: WebLayout, 
 private fun NodePane(
   vm: GameViewModel, hero: HeroState, selectedId: String?, zoom: Float, zoomBy: (Float) -> Unit, showAll: () -> Unit, modifier: Modifier,
 ) {
-  var confirming by remember { mutableStateOf(false) }
-  LaunchedEffect(confirming) { if (confirming) { delay(3000); confirming = false } }
+  val prompt = vm.respecPrompt
+  LaunchedEffect(prompt) { if (prompt != RespecPrompt()) { delay(RespecPrompt.SECONDS * 1000L); vm.clearRespecPrompt() } }
+  DisposableEffect(Unit) { onDispose { vm.clearRespecPrompt() } }
   SectionBox(modifier) {
     SectionTitle("Passive Points: ${hero.unspentPoints}")
+    // Session 72: why a respec can't happen is said here, where it was asked for, not in a toast behind the drawer.
     Text(
-      "${hero.pointsSpent} spent. Grow outward from a root by the centre to the outer Mastery Ring.", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp,
+      prompt.note ?: if (prompt.armed) "Unlearn all ${hero.pointsSpent} points for ${hero.respecCost} gold? Tap Confirm."
+      else "${hero.pointsSpent} spent. Grow outward from a root by the centre to the outer Mastery Ring.",
+      color = if (prompt.note != null || prompt.armed) Palette.Gold else Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, minLines = 2, maxLines = 2,
     )
     Spacer(Modifier.height(4.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -416,9 +422,9 @@ private fun NodePane(
       WebPill("Fit", enabled = zoom > 1.01f) { showAll() }
       Spacer(Modifier.weight(1f))
       if (hero.passives.isNotEmpty()) {
-        WebPill(if (confirming) "Confirm?" else "Respec · ${hero.respecCost}g", danger = confirming) {
-          if (confirming) { confirming = false; vm.respec() } else confirming = true
-        }
+        // Session 72: Confirm keeps the first label's width: it used to shrink away from under the finger that had just tapped Respec.
+        val ask = "Respec · ${hero.respecCost}g"
+        WebPill(if (prompt.armed) "Confirm?" else ask, danger = prompt.armed, holds = ask, tall = true, onClick = vm::tapRespec)
       }
     }
     Spacer(Modifier.height(5.dp))
@@ -573,13 +579,15 @@ private fun StatLines(stats: Stats, faded: Boolean = false) {
 }
 
 @Composable
-private fun WebPill(text: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
+private fun WebPill(text: String, enabled: Boolean = true, danger: Boolean = false, holds: String? = null, tall: Boolean = false, onClick: () -> Unit) {
   val shape = RoundedCornerShape(8.dp)
   Box(
     Modifier.clip(shape).background(if (danger) Palette.Blood else if (enabled) Palette.Leather else Color(0xFF3A3024)).border(1.5.dp, Palette.Ink, shape)
-      .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 9.dp, vertical = 5.dp),
+      .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 9.dp, vertical = if (tall) 9.dp else 5.dp),
     contentAlignment = Alignment.Center,
   ) {
+    // [holds]: a longer label this pill also carries at times, laid out unseen so its size never changes.
+    if (holds != null) Text(holds, color = Color.Transparent, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
     Text(
       text, color = if (enabled) Palette.Parchment else Color(0xFF8A7A5A), fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
     )

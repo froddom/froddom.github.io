@@ -455,6 +455,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var riftHpMul = 1f
   var riftDamageMul = 1f
   var riftSpeedMul = 1f
+  /** Session 72: a Hasted Elite's shorter waits between blows. */
+  var riftCooldownMul = 1f
   /** Progress the Rift gains when this one dies. */
   var riftPoints = 0
 
@@ -514,7 +516,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   /** Vane mid-Shadow-Step: gone from the world for [veilTimer] seconds (untargetable, harmless). */
   val veiled: Boolean get() = veilTimer > 0f
   val speedMultiplier: Float get() = (if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_MOVE else 1f) * riftSpeedMul * VoidSurge.speed(surge)
-  val cooldownMultiplier: Float get() = (if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_COOLDOWN else 1f) / VoidSurge.speed(surge)
+  val cooldownMultiplier: Float get() = riftCooldownMul * (if (has(MonsterMod.EXTRA_FAST)) MonsterMod.FAST_COOLDOWN else 1f) / VoidSurge.speed(surge)
   val isChampion: Boolean get() = rank != MonsterRank.NORMAL
   /** Session 34: a high-threat encounter (Wing Warden, Gatekeeper Vesper, any Named Rare): it stands in a golden-crimson ring. */
   val isElite: Boolean get() = (rank == MonsterRank.RARE || type.alwaysNamed) && !type.isBoss && !minion
