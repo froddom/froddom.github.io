@@ -3,7 +3,7 @@
 Top-down Diablo II / Path of Exile-style ARPG in the medieval woodland realm of **Froddom**. Four classes (Ginger Cat Paladin, Mole Warlock,
 Teddy Bear Guardian, Weasel Skirmisher), six save slots, the Oakhaven Watch hub, the campaign **"Act I: The Oakhaven March"** (Quests I–IV:
 Briar Hollow → Abbey Causeway → Sunken Abbey → Coppermill Foundry → King's Highroad, bosses Grimfang / Abbot Hollowbone / Foreman Ironwhisker /
-High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Sessions 60, 61 and 65; Quests X–XII, final boss Archon Solarius) above the caverns, and **Act IV: The Fallen Star** (Sessions 69 and 70; Quests XIII and XIV, Star-Seer Aelira, Lord Malakor) beyond it. One Kotlin
+High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Sessions 60, 61 and 65; Quests X–XII, final boss Archon Solarius) above the caverns, and **Act IV: The Fallen Star** (Sessions 69 to 71; Quests XIII to XV, final boss Celestial Sovereign Aurelion) beyond it. One Kotlin
 Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-JS fallback). Package / applicationId: `com.example.froddom`.
 
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
@@ -41,7 +41,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - Driving the game from adb: `input motionevent DOWN/MOVE/UP` holds the floating thumbstick (left 42% of the screen); a separate `input tap`
   cancels a held gesture (adb reuses one pointer id). The simulation runs in real time: script a route and its screenshots in one shell command.
   Compact-phone check: `wm size 720x1280 && wm density 320` (640 × 360 dp), then `wm size reset && wm density reset`.
-- **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear]` plays the whole campaign headless with every build preset and prints a boss
+- **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction]` (Session 71: nothing is dodged sooner than 0.35 s after it shows) plays the whole campaign headless with every build preset and prints a boss
   table (5 runs of all 12 take ~30 s; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
 - **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about a minute) and prints `balance_report.pdf` at the repo root (committed).
   Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
@@ -80,7 +80,7 @@ shared/src/commonMain/kotlin/com/example/froddom/
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
-           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, CorvusFight, SolariusFight, AeliraFight, MalakorFight, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
+           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, StarCrownObservatory, CorvusFight, SolariusFight, AeliraFight, MalakorFight, AurelionFight (+ Tempest, CloseBlow), TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
@@ -182,37 +182,11 @@ and `save_tool.py` mirrors the game's constants, so extend both.)*
 `referenceHeroHp` multiplies by `Enemy.might`, and town stations stand ≥ 3.8 tiles apart.)*
 
 *(Session 65, the Mole's late curve, the Sunstone Summit, Archon Solarius, Quest XII, iLvl 40 and Rift Tiers 9–12, is at the end of `CHANGELOG.md`. Still in force: the bot reads telegraphs too well to die to
-Krag, Vespera, Corvus, Solarius, Aelira or Malakor: judge those six by hand.)*
+Krag, Vespera, Corvus, Solarius, Aelira or Malakor: judge those six by hand (Aurelion does kill it).)*
 
-## Session 66: Archon Solarius's hand-inked poses, the Clockwork Sentinels' own art, icons for Crests 9–12 (`Session66Test`; no balance number changed)
-- **Sheets on white pages** (`WHITE_PAGES`, `key_white` in `slice_sprites.py`): `sheet_solarius`, `sheet_clockwork_sentinel`, `sheet_rift_crests_9_12`. The page (every channel > 238) is flood-filled from the border,
-  then its closed-in patches; light painted as a fade into it becomes translucent; the listed discs stay white-hot. Saved lossless. The recolouring code is gone. A full slicer run takes over two minutes: use `--only <sheet>`.
-- **`SolariusPose`** (`IDLE`, `SWEEP`, `CHANNEL` for the lances and the Sun-Ring, `PHASE_TWO` at rest from half health) → `SpriteId.solarius`. `Enemy.poses` (`PoseTrack`, stepped in `updateSolarius`) cross-fades them over
-  0.14 s in `drawSolarius` (`SpireArt`), which also lights his staff, hand and crest. He hovers and glides, never hops. A Sentinel wears `SENTINEL_STRIKE` while it winds up and strikes.
-- The hook's `act3.solarius` adds `sprite`. Version 0.66.
-
-## Session 67: Uniques to iLvl 40, three pinnacle Uniques, the Moles' gear order in the bot, parallel tests (`Session67Test`)
-- **Uniques**: every deep one's window now ends at `SUMMIT_ITEM_LEVEL` 40 and `UniqueItems.levelIn` holds them to 40 (30 before). `UniqueMight` is unchanged up to iLvl 30, then grows at `LATE_PACE` (half) to 40.
-- **Pinnacle Uniques** (`ChaseUnique`, own bases in `UNIQUE_BASES`): **Solarius's Daybreak Staff** (37–40, `SUNLANCE`: every 4th blow, at most twice a second), **Corvus's Midnight Escapement** (amulet, 35–40, `CLOCKWORK_SHADE`:
-  the spot a movement skill leaves is struck 0.8 s later, 1 s off its cooldown), **Dawnplate of the Last Light** (chest, 36–40, `LAST_LIGHT`: a shield under 40 % HP every 20 s; Rifts only, so Tier 10+).
-  `UniqueSource.CORVUS` / `SOLARIUS`, bonus chances 8 % / 10 %. `AffixType.SPELL_POWER` is `unique`: no random roll picks it (but see Session 68). TESTING43 (Lv 29) isn't handed these.
-- **Icons**: `tools/make_pinnacle_icons.py` puts `raw_sprites/act3_pinnacle_uniques.png` together from the user's own sheets (the Archon's staff and cuirass, the Belfry's pendulum), then `slice_sprites.py --only` cuts it.
-- **Mole gear in the bot**: `BuildPreset.priorities = CASTER` ranks gear by a set order (Spell Power, Cast Speed, Crit, Max HP, Max Mana, Armour) in place of the damage formula. Flat Damage does
-  feed spells (`heroHit`), so against the damage-weighted order it costs damage: over 15 campaigns at Solarius, Arcanist −17 %, Eldritch Overcharge −25 %, Lantern Conduit +7 %. (Session 68 mended that.)
-  Version 0.67.
-
-## Session 68: caster weapons worth a caster's hands, Krag's and Corvus's hand-inked poses (`Session68Test`)
-- **Caster bases** (`ItemBase.caster`: a hand-held base with Spell Power: the three wands, Bramble-Staff, the three tomes, Venom-Spire, Sun-Lantern, Daybreak Spire). `CasterGear.spellPower(iLvl, share)` adds
-  6 % a level over iLvl 11–20 and 1 % a level after (74 % at iLvl 40): wands and the pinnacle staff take all of it (lower tiers less), staves 75 %, tomes 20–30 %. Nothing lost a stat; items made before keep what
-  they were saved with. **No staff or Heartwood Maul is two-handed** (only the Geode Great-Maul is), so a wand has to beat a maul on its own, and does from about iLvl 24; with a tome, from iLvl 20.
-- **Caster affixes**: `CasterGear.WEIGHTS` on those bases, for drops, orbs and legends' random lines: Spell Power (only there), Cast Speed and Crit Chance first, Attack Speed next to never. `AffixType.ROLLABLE` and
-  every other base's seeded stream are unchanged: **pass the base to `rollAffixes` / `pickAffixType`**. Flat Damage keeps a fair share, because it feeds spells.
-- **How steep**: a steeper late climb, or heavier caster weights, broke `normalPacksAreStillFights` (Moles in Act III). At 15 campaigns a build the Moles' figures swing widely: compare 60. v0.67 → v0.68 at 60 (Arcanist / Conduit / Overcharge):
-  Vane won 42 / 39 / 58 → 62 / 51 / 61 %; DPS on Corvus 2961 / 2664 / 2128 → 4045 / 3579 / 3993, on Solarius 3958 / 3176 / 4326 → 5218 / 4502 / 5255.
-- **`BossPose`** (`KragPose`, `CorvusPose`, `SolariusPose`): `SpriteId.boss(pose)`, stepped for all of them in one line of `update`, cross-faded by `drawPosedBoss`. Krag: `SLAM` also when he calls his brood, never for
-  a lunge step (`Enemy.stepped`), `CHARGE` through the whole run, `ENRAGED` at rest from half health. Corvus: `DASH`, `TOLL` (chime and echo), `SHADOW_FLOCK` from half health.
-- **Slicer**: `SMOKY_PAGES` (grey smoke, dust and flame rims become translucent), `WHITE_GAPS` (rents too small to tell from glints); `flip` now mirrors a `feet` point too.
-- The hook's `act2.krag` and `act3.corvus` add `sprite`. Version 0.68.
+*(Sessions 66 to 68, the white-page sheets, `SolariusPose`, Uniques to iLvl 40 and the three pinnacle ones, the Moles' gear order, caster bases and affixes, Krag's and Corvus's poses, are at the end of
+`CHANGELOG.md`. Still in force: a white-page sheet goes in `WHITE_PAGES` and is cut with `--only <sheet>` (a full slicer run takes over two minutes); every boss's poses are a `BossPose` mapped by
+`SpriteId.boss`, stepped in `update` and cross-faded by `drawPosedBoss`; **pass the base to `rollAffixes` / `pickAffixType`**; a Mole build's figures swing widely, so compare 60 campaigns.)*
 
 ## Session 69: Level 50, iLvl 41–50, Rift Tiers 13–15, and Act IV's first chapter, the Starfall Sanctum (`Session69Test`)
 - **Caps**: `Progression.MAX_LEVEL` 50 (49 points; every bot preset's path has 49 ids). Levels 40–50 cost `Progression.LATE_XP`: Act III pays about six levels past 40, which the old cap hid; the bot now meets Aelira at Lv 43. `LootGenerator.STARFALL_ITEM_LEVEL` 50 once `Act4State.open` (Quest XII handed in, or the lift taken), 40 before. `sunstoneScale` and
@@ -226,7 +200,7 @@ Krag, Vespera, Corvus, Solarius, Aelira or Malakor: judge those six by hand.)*
 - **Star-Seer Aelira** (`AeliraFight`, `updateAelira`, `readTheStars`): Crescent Glaive Sweep, Meteor Call (three `HazardKind.STARFALL`, one after another), from half health the Astral Nova (`Telegraph.Ring`) and ×0.72 fuses and
   breathers. She fights only on her dais (`World.onDais`). `AeliraPose` IDLE / SWEEP / CHANNEL / AWAKENED, from `sheet_aelira.png`.
 - **Quest XIII** (`Act4State`, `act4=`): Lyra → an iLvl 44 Rare or a Unique, and the Star-Road arch lights (Session 70).
-- **Stand-in art**: Lyra, the star crystal, banner and lift are `RECOLOURS` in `slice_sprites.py` (`--recolour` rewrites them), to be replaced when sheets come; never a boss.
+- **Stand-in art**: `RECOLOURS` in `slice_sprites.py` (`--recolour` rewrites them), empty since Session 71; never a boss.
 - **Look**: `SpireArt`'s `Stonework` holds a region's masonry colours (`Sunlit`, `Starlit`); sky, wells, stars and Aelira's lights are in `StarfallArt`. The hook adds `act4` (`bridgeOpen`, `fragments`, `keepers`, `wells`, `stars`, `aelira`).
   `save_tool.py --act 4`. The bot plays on through Aelira, and beats her as it does Solarius: judge her by hand. Version 0.69.
 
@@ -239,5 +213,22 @@ Krag, Vespera, Corvus, Solarius, Aelira or Malakor: judge those six by hand.)*
 - **Pulsing Void Fissures** (`FISSURES`, `updateFissures`): `HazardKind.VOID_FISSURE` strikes along a segment (`Hazard.radius` is its half-length, `angle` its lie; `AstralCauseway.strikes`), every 4.8 s, 1.4 s of warning; none in the Sanctuary or on the altar.
 - **Lord Malakor** (`MalakorFight`, `updateMalakor`): Void Cleave (a 5-tile crescent), Astral Rift Pull (a marked `VOID_RIFT` that drags within 9 tiles, slower than any hero walks, and bursts 1.9 s on), from half health Void Lightning (five `VOID_BOLT`s)
   and ×0.72 windups. He fights only on his altar (`World.onAltar`). `MalakorPose` IDLE / CLEAVE / CHANNEL / SHATTERED.
-- **Quest XIV**, *Warden of the Star-Road* (`Act4State.warden`, three more fields in `act4=`): Lyra → an iLvl 47 Rare or a Unique, and the star gate behind the altar opens. The finale (Lv 48–50) isn't built: **it hangs its way in on `NpcKind.STAR_GATE` / `roadCleared`.**
+- **Quest XIV**, *Warden of the Star-Road* (`Act4State.warden`, three more fields in `act4=`): Lyra → an iLvl 47 Rare or a Unique, and the star gate behind the altar opens. (The finale behind it: Session 71.)
 - A warp clears `hazards`: a test that sets the hero down with `placeHero` puts its hazard back. The hook's `act4` adds `causeway`, `warden`, `gateOpen`, `garrison`, `fissures`, `rifts`, `bolts`, `malakor`. Version 0.70.
+
+## Session 71: Act IV's end, the Star-Crown Observatory, Sovereign Aurelion and his Astral Tempest; Lyra's own art; `--humanReaction` (`Session71Test`)
+- **Sheets**: `sheet_act4_finale_boss` (four poses), `sheet_act4_npc_props` (Lyra, now one frame, and the crystal, banner and lift). `PAINTED_WHITE` / `key_painted`: white plumage and marble on a white page stay, gold and blue
+  light fades out. `make_pinnacle_icons.py --crown` makes `act4_astral_crown.png` from his halo and staff. `drawBanner` sways by a `BannerCut` per sprite.
+- **`Zone.STAR_CROWN_OBSERVATORY`** (`engine/StarCrownObservatory.kt`, x 0 = `World.OBSERVATORY_X`, last on the map; hook x 1627; Lv 48–50): the Star-Gate (E) opens with Quest XIV handed in. Firmament Porch (`World.onPorch`: haven,
+  `Waystone.STAR_CROWN`), lower terrace, armillary court, Throne (`World.atStarCrown`, kept clear for the dome). The Sanctum's creatures at `GARRISON_BONUS` 7; `ResetArea.OBSERVATORY`; stream `observatoryRandom`; masonry `Marble`.
+- **Celestial Sovereign Aurelion** (`AurelionFight`, `updateAurelion`, `holdTheHeavens`): Touch of the Heavens (`HEAVEN_TOUCH`, 1.5 s, 0.74 × reference HP: at 1.05 it felled heroes from full health), the Star-Lance (`HazardKind.STAR_BEAM`
+  crossing the half-moon shown, from the bright edge), above half health two `ASTRAL_MINION`s every 13 s, each a whole Flask charge. `AurelionPose` IDLE / STAR_LANCE / NOVA / PHASE_TWO.
+- **Astral Tempest** (`Tempest`, `rage`) at 45 % and 20 %, which no blow skips (**so a test needs three killing blows**): he is `storming` (80 % less damage); 1.8 s to gather, 7 s of 45 % of Max HP a second outside a drifting golden dome,
+  and `HEAVEN_FIST`s on the hero inside it (1.3 s told). Off his Throne it all ends and he is whole.
+- **Close blows** (`CloseBlow`): Solarius, Aelira and Malakor never used their `damage` (every blow was a told slam), so +15 % on it alone would have changed nothing. They and Aurelion now strike whoever stands within 3.9 tiles, untold,
+  every 1.6 s at most, for that figure (now 94 / 106 / 108 / 115). Malakor −15 % HP (86 700).
+- **Quest XV**, *Crown of the Fallen Heavens* (`Act4State.crown`, three more fields in `act4=`): an iLvl 50 Rare or a Unique, and always **Aurelion's Astral Crown** (`ChaseUnique.ASTRAL_CROWN`, iLvl 48–50, `SANCTUARY_DOME`: a Flask raises a
+  4 s dome, 26–32 % less damage, 10–14 % healed); also from him and from Rifts. `acceptHeavens` / `turnInHeavens` (`acceptCrown` is Act III's).
+- **Bot**: `PilotSkill.HUMAN`; the report's LATE BOSSES table (Flasks, health lost, untold share, biggest blow). At 0.35 s, 15 campaigns a build: Solarius and Aelira won 100 %,
+  Malakor 99 % (0.1–0.4 Flasks a fight), Aurelion 91 % in 99 s with 2.0 Flasks; the extra 0.1 s hardly matters, as these bosses give long warnings. No blow on his Throne takes over 85 % of Max HP (`WORST_BLOW`).
+- The hook's `act4` adds `observatory`, `crown`, `astralMinions`, `beams`, `fists`, `tempest` (`raging`, `left`, `sheltered`), `aurelion`. Version 0.71.

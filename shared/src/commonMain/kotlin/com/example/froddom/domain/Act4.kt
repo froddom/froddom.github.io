@@ -7,8 +7,10 @@ package com.example.froddom.domain
  * - Chapter 1, **Quest XIII, Fragments of the Fallen Star** (Lv 41–44): defeat Star-Seer Aelira at the far end of **The Starfall Sanctum**.
  *
  * - Chapter 2 (Session 70), **Quest XIV, Warden of the Star-Road** (Lv 45–47): through the arch behind her dais, defeat Lord Malakor on **The Astral Causeway**.
+ * - Chapter 3 and the finale (Session 71), **Quest XV, Crown of the Fallen Heavens** (Lv 48–50): through the Star-Gate behind his altar, defeat Celestial Sovereign Aurelion in
+ *   **The Star-Crown Observatory**.
  *
- * Saved as `act4=<entered>,<fragments stage>,<aeliraSlain>,<causeway>,<warden stage>,<malakorSlain>` (additive: missing or corrupt reads the defaults).
+ * Saved as `act4=<entered>,<fragments stage>,<aeliraSlain>,<causeway>,<warden stage>,<malakorSlain>,<observatory>,<crown stage>,<aurelionSlain>` (additive: missing or corrupt reads the defaults).
  */
 data class Act4State(
   /** The hero has crossed the Astral Bridge: the Act is open and its waystone answers. */
@@ -19,11 +21,17 @@ data class Act4State(
   val causeway: Boolean = false,
   val warden: QuestStage = QuestStage.NOT_STARTED,
   val malakorSlain: Boolean = false,
+  /** Session 71: the hero has stepped through the Star-Gate: the Observatory's waystone answers. */
+  val observatory: Boolean = false,
+  val crown: QuestStage = QuestStage.NOT_STARTED,
+  val aurelionSlain: Boolean = false,
 ) {
   /** Chapter 1 is told, and the Star-Road arch is lit. */
   val sanctumCleared: Boolean get() = fragments == QuestStage.COMPLETE
   /** Chapter 2 is told, and the Star-Gate stands open towards the Act's finale. */
   val roadCleared: Boolean get() = warden == QuestStage.COMPLETE
+  /** The Act is told to its end. */
+  val complete: Boolean get() = crown == QuestStage.COMPLETE
 
   fun enter(): Act4State = if (entered) this else copy(entered = true)
   fun acceptFragments(): Act4State = if (entered && fragments == QuestStage.NOT_STARTED) copy(fragments = QuestStage.ACTIVE).settle() else this
@@ -35,12 +43,18 @@ data class Act4State(
   /** Likewise a Warden. */
   fun malakorFell(): Act4State = copy(malakorSlain = true).settle()
   fun turnInWarden(): Act4State = if (warden == QuestStage.READY_TO_TURN_IN) copy(warden = QuestStage.COMPLETE) else this
+  fun passGate(): Act4State = if (observatory) this else copy(observatory = true)
+  fun acceptCrown(): Act4State = if (roadCleared && crown == QuestStage.NOT_STARTED) copy(crown = QuestStage.ACTIVE).settle() else this
+  /** Likewise a Sovereign. */
+  fun aurelionFell(): Act4State = copy(aurelionSlain = true).settle()
+  fun turnInCrown(): Act4State = if (crown == QuestStage.READY_TO_TURN_IN) copy(crown = QuestStage.COMPLETE) else this
   private fun settle(): Act4State = copy(
     fragments = if (fragments == QuestStage.ACTIVE && aeliraSlain) QuestStage.READY_TO_TURN_IN else fragments,
     warden = if (warden == QuestStage.ACTIVE && malakorSlain) QuestStage.READY_TO_TURN_IN else warden,
+    crown = if (crown == QuestStage.ACTIVE && aurelionSlain) QuestStage.READY_TO_TURN_IN else crown,
   )
 
-  fun encode(): String = "$entered,${fragments.name},$aeliraSlain,$causeway,${warden.name},$malakorSlain"
+  fun encode(): String = "$entered,${fragments.name},$aeliraSlain,$causeway,${warden.name},$malakorSlain,$observatory,${crown.name},$aurelionSlain"
 
   /** What Astronomer Lyra says in the Sanctum's lee. */
   fun lyraDialogue(name: String): String = when (fragments) {
@@ -61,9 +75,18 @@ data class Act4State(
         "The road has cracked across, and the cracks open one after another: wait for one, then cross. Malakor stands at the altar. If he opens a rift under you, walk, and don't stop walking until " +
           "it bursts. Past half his strength he calls the lightning, and swings before you've got your breath back."
       QuestStage.READY_TO_TURN_IN -> "He laid the sword down? Himself? ...Then he's off duty at last, and so is the road. This was his, $name, from when he still knew what he was keeping. Take it."
-      QuestStage.COMPLETE ->
-        "There's a gate behind his altar, and it stands open tonight. I have pointed every glass I own at it and seen only my own eye. Whatever the star fell out of is through there. " +
-          "Give me time to read it, $name. Until then the Rift Stone has Crests of Tiers ${Rifts.SUMMIT_TIER + 1} to ${Rifts.STARFALL_TIER} to answer."
+      QuestStage.COMPLETE -> when (crown) {
+        QuestStage.NOT_STARTED ->
+          "There's a gate behind his altar, and it stands open tonight. I've read it, $name. The star never fell. It was thrown. Aurelion sits through there, who wove the heavens and has taken against " +
+            "what he made. Aelira heard him. Malakor let him in. Take the crown off him before he throws another. (Lv ${ActPacing.ACT_VII_OBSERVATORY.first}–${ActPacing.ACT_VII_OBSERVATORY.last})"
+        QuestStage.ACTIVE ->
+          "When he lifts both hands, stop hitting him and move: the sky comes down where you stood. His little ones carry starlight, and it fills a Flask. Then twice the whole hall will burn, and there will be one " +
+            "gold dome. Forget him. He'll barely feel you. Stay under it, go where it goes, and step out from under his fists."
+        QuestStage.READY_TO_TURN_IN -> "I counted them just now, $name. The stars. They're all there. Not one of them moved. He left you this, whether he meant to or not, and I've added what I had put by."
+        QuestStage.COMPLETE ->
+          "Nobody is holding the sky up any more, and it turns out nobody had to. I'll be here, writing it down. The Rift Stone still has Crests of Tiers ${Rifts.SUMMIT_TIER + 1} to ${Rifts.STARFALL_TIER} to answer, $name, " +
+            "and the Throne has an echo in it that would like another word with you."
+      }
     }
   }
 
@@ -88,7 +111,14 @@ data class Act4State(
     const val WARDEN_XP = 150000
     const val WARDEN_ITEM_LEVEL = 47
     const val GATE_DARK = "A greater arch, cold and shut. It was made to be opened from this side, and only once its Warden is relieved."
-    const val GATE_OPEN = "The Star-Gate stands open, and the dark in it looks back. $ACT_NUMERAL's finale (Lv 48–50) lies through here, once Lyra has read the way."
+
+    // Session 71: Chapter 3, the Act's finale.
+    const val CROWN_TITLE = "Crown of the Fallen Heavens"
+    const val CROWN_NUMERAL = "Quest XV"
+    const val CROWN_GOLD = 24000
+    const val CROWN_SHARDS = 520
+    const val CROWN_XP = 220000
+    const val CROWN_ITEM_LEVEL = LootGenerator.STARFALL_ITEM_LEVEL
 
     /** The Starlight Lift runs once Solarius has fallen. */
     fun bridgeOpen(h: HeroState): Boolean = h.act3.solariusSlain || h.act4.entered
@@ -105,6 +135,9 @@ data class Act4State(
         causeway = p.getOrNull(3) == "true",
         warden = QuestStage.entries.firstOrNull { it.name == p.getOrNull(4) } ?: QuestStage.NOT_STARTED,
         malakorSlain = p.getOrNull(5) == "true",
+        observatory = p.getOrNull(6) == "true",
+        crown = QuestStage.entries.firstOrNull { it.name == p.getOrNull(7) } ?: QuestStage.NOT_STARTED,
+        aurelionSlain = p.getOrNull(8) == "true",
       )
     }
   }

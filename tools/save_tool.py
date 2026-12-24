@@ -58,7 +58,7 @@ WAYSTONES = {
     1: ["OAKHAVEN", "BRIAR_CROSSING", "ABBEY_CAUSEWAY", "SUNKEN_ABBEY", "COPPERMILL_FOUNDRY", "KINGS_HIGHROAD"],
     2: ["DEEPDELVE", "FUNGAL_WILDS", "CRYSTAL_GALLERIES", "SUNKEN_MYCELIUM", "PETRIFIED_VAULTS", "HOLLOW_THRONE"],
     3: ["SUNSTONE_APPROACH", "CLOCKWORK_BELFRY", "SPIRE_SUMMIT"],
-    4: ["STARFALL_SANCTUM", "ASTRAL_CAUSEWAY"],
+    4: ["STARFALL_SANCTUM", "ASTRAL_CAUSEWAY", "STAR_CROWN"],
 }
 ACT_NAMES = {1: "Act I: The Oakhaven March", 2: "Act II: The Glow-Root Depths", 3: "Act III: The Sunstone Spire", 4: "Act IV: The Fallen Star"}
 ACT_LEVELS = {1: 1, 2: 21, 3: 31, 4: 41}
@@ -77,12 +77,12 @@ ACT2_QUESTS = [
     (9, "The Hollow Throne", "The Hollow Throne"),
 ]
 ACT3_QUESTS = [(1, "The Sunstone Approach", "The Ascent to Highreach"), (5, "The Clockwork Belfry", "The Resonant Chime"), (9, "The Sunstone Spire Summit", "Crown of the Sunstone Spire")]
-ACT4_QUESTS = [(1, "The Starfall Sanctum", "Fragments of the Fallen Star"), (4, "The Astral Causeway", "Warden of the Star-Road")]
+ACT4_QUESTS = [(1, "The Starfall Sanctum", "Fragments of the Fallen Star"), (4, "The Astral Causeway", "Warden of the Star-Road"), (7, "The Star-Crown Observatory", "Crown of the Fallen Heavens")]
 ACT2_DEFAULT = "false,false,NOT_STARTED,0,NOT_STARTED,0,false,NOT_STARTED,0,NOT_STARTED,0,false,false,false,NOT_STARTED,0".split(",")
 ACT2_DONE = "true,true,COMPLETE,3,COMPLETE,3,true,COMPLETE,7,COMPLETE,3,true,true,true,COMPLETE,7".split(",")
 ACT3_DEFAULT = "false,NOT_STARTED,0,false,false,NOT_STARTED,0,false,false,NOT_STARTED,false".split(",")
 ACT3_DONE = "true,COMPLETE,7,true,true,COMPLETE,7,true,true,COMPLETE,true".split(",")
-ACT4_DEFAULT = "false,NOT_STARTED,false,false,NOT_STARTED,false".split(",")
+ACT4_DEFAULT = "false,NOT_STARTED,false,false,NOT_STARTED,false,false,NOT_STARTED,false".split(",")
 
 
 class SaveError(Exception):

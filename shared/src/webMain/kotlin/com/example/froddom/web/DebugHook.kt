@@ -107,7 +107,14 @@ private fun snapshot(vm: GameViewModel): String {
           ",\"causeway\":${a.causeway},\"warden\":${quote(a.warden.name)},\"malakorSlain\":${a.malakorSlain},\"gateOpen\":${a.roadCleared},\"garrison\":${g.roadGarrison().count { it.alive }}," +
           "\"fissures\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.VOID_FISSURE }},\"rifts\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.VOID_RIFT }}," +
           "\"bolts\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.VOID_BOLT }},\"malakor\":" + g.malakor.let { c ->
-            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
+            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}"
+          } +
+          // Session 71: the Star-Crown Observatory, Quest XV, Aurelion and the Astral Tempest.
+          ",\"observatory\":${a.observatory},\"crown\":${quote(a.crown.name)},\"aurelionSlain\":${a.aurelionSlain},\"astralMinions\":${g.liveAstralMinions().size}," +
+          "\"beams\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.STAR_BEAM }},\"fists\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.HEAVEN_FIST }}," +
+          "\"tempest\":" + (g.tempest?.let { t -> "{\"raging\":${t.raging},\"age\":${t.age},\"left\":${t.left},\"x\":${t.dome.x},\"y\":${t.dome.y},\"sheltered\":${t.shelters(g.pos)},\"screen\":${scr(t.dome.x, t.dome.y)}}" } ?: "null") +
+          ",\"aurelion\":" + g.aurelion.let { c ->
+            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"storming\":${c.storming},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
           }
       },
       "\"tracks\":[" + g.world.tracks.filter { it.center.dist(g.pos) < 24f }.joinToString(",") { t ->

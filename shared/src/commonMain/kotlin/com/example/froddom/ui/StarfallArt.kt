@@ -9,6 +9,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.example.froddom.engine.AeliraPose
 import com.example.froddom.engine.AstralCauseway
+import com.example.froddom.engine.AurelionFight
+import com.example.froddom.engine.AurelionPose
+import com.example.froddom.engine.Tempest
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Hazard
@@ -26,7 +29,8 @@ import kotlin.math.sin
 
 /*
  * Session 69: Act IV's look. The Starfall Sanctum is built of the Spire's masonry in indigo (SpireArt's Starlit colours); here are its night, its Astral
- * Wells and Aelira's falling stars: all of it light, over sprites. Session 70: the Astral Causeway's Void Fissures, and Lord Malakor's rift and lightning.
+ * Wells and Aelira's falling stars: all of it light, over sprites. Session 70: the Astral Causeway's Void Fissures, and Lord Malakor's rift and lightning. Session 71: Aurelion's Star-Lance,
+ * the Touch of the Heavens, the Astral Tempest and the golden dome in it.
  */
 
 private val Upright = SpriteFrame(SpritePose.IDLE, facingRight = true)
@@ -323,4 +327,172 @@ private val MalakorLights = MalakorPose.entries.map(::voidLights)
 internal fun DrawScope.drawMalakorLights(e: Enemy, pose: MalakorPose, k: Float, side: Float, feet: Offset, u: Float) {
   val power = (if (pose == MalakorPose.IDLE) 0.18f else 0.34f) + 0.05f * sin(e.animTime * 4f)
   for (at in MalakorLights[pose.ordinal]) drawGlowOval(feet + Offset(at.x * side, at.y) * u, u * 0.8f, u * 0.8f, VoidViolet, power * k, BlendMode.Plus)
+}
+
+// ---- Session 71: Celestial Sovereign Aurelion ----
+
+private val DomeGold = Color(0xFFFFCF6B)
+private val DomePale = Color(0xFFFFF3CC)
+
+/** Before the Star-Lance: light gathers along the edge of the half-moon that it will start from, so that a hero knows which way to go. */
+internal fun DrawScope.drawLanceEdge(e: Enemy, progress: Float, cam: Camera) {
+  val u = cam.unit
+  val a = e.facing - e.flankSide * AurelionFight.LANCE_ARC / 2f
+  val way = Offset(cos(a), sin(a))
+  val c = cam.s(e.pos)
+  for (k in 1..16) drawGlow(c + way * (AurelionFight.LANCE_LENGTH * u * k / 16f), u * (0.35f + 0.35f * progress), if (k % 2 == 0) StarWhite else StarBlue, 0.25f + 0.5f * progress)
+}
+
+/** The Star-Lance crossing its half-moon: a river of starlight from his staff, brightest down its middle, with what it has just left still glowing behind it. */
+internal fun DrawScope.drawStarBeam(h: Hazard, cam: Camera) {
+  val u = cam.unit
+  val c = cam.s(h.pos)
+  val fade = fade(h)
+  val reach = h.radius * u
+  for (trail in 5 downTo 0) {
+    val at = h.age.coerceAtMost(h.fuse) - trail * 0.05f
+    if (at < 0f) continue
+    val a = AurelionFight.beam(h.angle, h.way, at)
+    val way = Offset(cos(a), sin(a))
+    val power = fade * (if (trail == 0) 1f else 0.34f - 0.05f * trail)
+    val n = if (trail == 0) 30 else 14
+    for (k in 1..n) {
+      val p = c + way * (reach * k / n)
+      drawGlow(p, u * (if (trail == 0) 0.95f else 0.8f), StarBlue, 0.55f * power)
+      if (trail == 0) {
+        drawGlow(p, u * 0.5f, StarWhite, 0.85f * power)
+        if (k % 3 == 0) drawGlow(p + Offset(-way.y, way.x) * (u * 0.5f * sin(h.age * 14f + k)), u * 0.2f, DomePale, 0.8f * power)
+      }
+    }
+  }
+  val tip = AurelionFight.beam(h.angle, h.way, h.age.coerceAtMost(h.fuse))
+  drawGlow(c + Offset(cos(tip), sin(tip)) * reach, u * 1.3f, StarWhite, 0.6f * fade)
+}
+
+/** The Touch of the Heavens on its way: the sky's own light drawing together over the spot, and coming down on it. */
+internal fun DrawScope.drawHeavens(at: Vec2, progress: Float, cam: Camera) {
+  val u = cam.unit
+  val c = cam.s(at)
+  val r = AurelionFight.TOUCH_RADIUS * u
+  val fall = 1f - progress * progress * progress
+  val heart = c - Offset(0f, u * 6f * fall)
+  for (arm in 0 until 3) for (k in 0 until 10) {
+    val q = k / 10f
+    val a = arm * 2.094f + q * 2.6f + progress * 5f
+    drawGlow(heart + Offset(cos(a), sin(a) * 0.45f) * (r * (0.15f + 0.8f * q)), u * (0.55f - 0.28f * q), if (k % 3 == 0) DomePale else if (arm == 1) StarViolet else StarBlue, (0.25f + 0.5f * progress) * (1f - 0.5f * q))
+  }
+  drawGlowOval(heart, r * 0.5f, r * 0.26f, DomePale, 0.35f + 0.5f * progress)
+}
+
+/** A fist of the heavens over the dome: the ground reddens as under any blow to come, and a golden star drops on it. */
+internal fun DrawScope.drawHeavenFist(h: Hazard, cam: Camera) {
+  val u = cam.unit
+  val c = cam.s(h.pos)
+  val r = h.radius * u
+  val p = (h.age / h.fuse).coerceIn(0f, 1f)
+  val fade = fade(h)
+  drawCircle(Color(0xFFE0302A), r, c, alpha = (0.26f + 0.3f * p) * fade)
+  drawCircle(Color(0xFFFF3020), r * p, c, alpha = 0.4f * fade)
+  drawCircle(Color(0xFFFF6A4A), r, c, alpha = fade, style = Stroke(u * 0.07f))
+  if (h.age >= h.fuse) {
+    val out = 1f - fade
+    drawGlow(c, r * (1.2f + 0.5f * out), DomeGold, 0.9f * fade)
+    drawGlow(c, r * 0.8f, StarWhite, fade)
+    for (i in 0 until 12) {
+      val a = i * PI.toFloat() / 6f + h.pos.x
+      drawGlow(c + Offset(cos(a), sin(a) * 0.8f) * (r * (0.4f + 0.9f * out)), u * 0.2f, DomePale, 0.9f * fade)
+    }
+    return
+  }
+  val star = c - Offset(0f, u * 7f * (1f - p * p))
+  for (k in 1..7) drawGlow(star - Offset(0f, u * 0.4f * k), u * (0.7f - 0.07f * k), DomeGold, (0.6f - 0.07f * k) * (p * 5f).coerceAtMost(1f))
+  drawGlow(star, u * 0.8f, StarWhite, (p * 5f).coerceAtMost(1f))
+}
+
+/** A golden dome's floor, under whoever stands in it: its light on the marble, and its edge, plain to see. */
+private fun DrawScope.drawDomeFloor(c: Offset, r: Float, u: Float, time: Float, power: Float) {
+  drawCircle(DomeGold, r, c, alpha = 0.2f * power)
+  drawGlow(c, r * 1.15f, DomeGold, 0.5f * power)
+  drawCircle(DomeGold, r, c, alpha = 0.9f * power, style = Stroke(u * 0.1f))
+  drawCircle(DomePale, r - u * 0.08f, c, alpha = (0.6f + 0.2f * sin(time * 4f)) * power, style = Stroke(u * 0.04f))
+}
+
+/** The dome itself, over them: hardly there but for a sheen on its crown and motes climbing it. */
+private fun DrawScope.drawDomeShell(c: Offset, r: Float, u: Float, time: Float, power: Float) {
+  drawGlowOval(c - Offset(0f, r * 0.55f), r * 0.85f, r * 0.55f, DomePale, 0.13f * power, BlendMode.Plus)
+  for (i in 0 until 26) {
+    // Up the shell from the rim to the crown.
+    val p = (time * 0.22f + i * 0.0385f).let { it - floor(it) }
+    val a = i * 2.4f + time * 0.25f
+    val out = cos(p * PI.toFloat() / 2f)
+    drawGlow(c + Offset(cos(a) * r * out, sin(a) * r * out - r * 0.75f * sin(p * PI.toFloat() / 2f)), u * 0.16f, if (i % 2 == 0) DomePale else DomeGold, 0.8f * power * sin(p * PI.toFloat()).coerceAtLeast(0.15f))
+  }
+}
+
+/** The Sanctuary Dome on the ground, the storm's or (Sanctuary Dome, the Astral Crown's power) the hero's own. */
+internal fun DrawScope.drawDomes(g: GameEngine, cam: Camera, above: Boolean) {
+  val u = cam.unit
+  fun dome(at: Vec2, reach: Float, power: Float) {
+    if (!cam.visible(at, reach + 1f)) return
+    if (above) drawDomeShell(cam.s(at), reach * u, u, g.time, power) else drawDomeFloor(cam.s(at), reach * u, u, g.time, power)
+  }
+  g.tempest?.let { dome(it.dome, Tempest.DOME_RADIUS, (it.age * 3f).coerceAtMost(1f)) }
+  if (g.domeTimer > 0f) dome(g.domeAt, GameEngine.DOME_REACH, (g.domeTimer * 2f).coerceAtMost(1f) * 0.75f)
+}
+
+/** The Astral Tempest over everything: the hall goes dark but for the dome, and starlight comes down in sheets on all that lies outside it. */
+internal fun DrawScope.drawTempest(g: GameEngine, cam: Camera) {
+  val t = g.tempest ?: return
+  val u = cam.unit
+  val c = cam.s(t.dome)
+  val r = Tempest.DOME_RADIUS * u
+  val dark = (t.age / Tempest.GATHER).coerceIn(0f, 1f) * (t.left * 2f).coerceAtMost(1f)
+  val far = (size.width + size.height) * 1.5f
+  // One stroke so broad that it is everything beyond the dome's edge.
+  drawCircle(Night, r + far / 2f, c, alpha = 0.55f * dark, style = Stroke(far))
+  // His ward shines through the dark: that is why there is no use in hitting him.
+  if (g.aurelion.alive && cam.visible(g.aurelion.pos, 4f)) {
+    val heart = cam.s(g.aurelion.pos) - Offset(0f, u * 2f)
+    drawGlowOval(heart, u * 2.9f, u * 3.1f, DomeGold, (0.34f + 0.05f * sin(g.time * 3f)) * dark, BlendMode.Plus)
+    for (i in 0 until 20) {
+      val a = i * 0.314f + g.time * 1.1f
+      drawGlow(heart + Offset(cos(a) * u * 2.4f, sin(a) * u * 2.5f), u * 0.26f, DomePale, (0.65f + 0.25f * sin(g.time * 3f + i)) * dark)
+    }
+  }
+  val w = size.width / u + 6f
+  val h = size.height / u + 6f
+  val n = if (t.raging) 64 else (22 * dark).toInt()
+  for (i in 0 until n) {
+    val beat = g.time * (1.5f + i % 4 * 0.22f) + i * 0.137f
+    val p = beat - floor(beat)
+    val round = floor(beat)
+    val x = (((i * 7.919f + round * 3.77f - cam.center.x) % w + w) % w - 3f) * u
+    val y = (((i * 4.337f + round * 5.13f - cam.center.y) % h + h) % h - 3f) * u
+    val land = Offset(x, y)
+    if ((land - c).getDistance() < r + u * 0.7f) continue
+    if (p < 0.72f) {
+      val drop = (0.72f - p) / 0.72f * 5.5f
+      val star = land + Offset(u * 0.36f * drop, -u * drop)
+      if ((star - c).getDistance() < r) continue
+      for (k in 1..3) drawGlow(star + Offset(u * 0.17f * k, -u * 0.46f * k), u * (0.4f - 0.08f * k), if (i % 3 == 0) StarViolet else StarBlue, (0.6f - 0.14f * k) * dark)
+      drawGlow(star, u * 0.36f, StarWhite, 0.9f * dark)
+    } else {
+      val out = (p - 0.72f) / 0.28f
+      drawGlowOval(land, u * (0.5f + 1.1f * out), u * (0.35f + 0.75f * out), if (i % 3 == 0) StarViolet else StarBlue, 0.75f * (1f - out) * dark)
+    }
+  }
+}
+
+/** Where the light sits in each of Aurelion's poses, as [lights]: his staff's star, his crown, the heavens turning over his hands, or a star in either palm. */
+private fun crownLights(pose: AurelionPose): List<Offset> = when (pose) {
+  AurelionPose.IDLE -> listOf(Offset(1.42f, -3.05f), Offset(0.04f, -3.5f))
+  AurelionPose.STAR_LANCE -> listOf(Offset(1.73f, -1.04f))
+  AurelionPose.NOVA -> listOf(Offset(0.06f, -3.48f), Offset(1.67f, -2.56f))
+  AurelionPose.PHASE_TWO -> listOf(Offset(0f, -3.16f), Offset(-1.04f, -1.72f), Offset(1.05f, -1.72f))
+}
+private val AurelionLights = AurelionPose.entries.map(::crownLights)
+
+internal fun DrawScope.drawAurelionLights(e: Enemy, pose: AurelionPose, k: Float, side: Float, feet: Offset, u: Float) {
+  val power = (if (pose == AurelionPose.IDLE) 0.18f else 0.32f) + 0.05f * sin(e.animTime * 4f)
+  for (at in AurelionLights[pose.ordinal]) drawGlowOval(feet + Offset(at.x * side, at.y) * u, u * 0.8f, u * 0.8f, if (pose == AurelionPose.STAR_LANCE) StarBlue else DomeGold, power * k, BlendMode.Plus)
 }

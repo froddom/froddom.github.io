@@ -20,6 +20,8 @@ enum class BestiaryChapter(val title: String) {
   STARFALL("The Starfall Sanctum"),
   /** Session 70: and the road beyond it (its garrison's pages are the Sanctum's). */
   STAR_ROAD("The Astral Causeway"),
+  /** Session 71: and its end. */
+  STAR_CROWN("The Star-Crown Observatory"),
 }
 
 /** What an entry is, for its badge. */
@@ -150,6 +152,10 @@ object Bestiary {
       EnemyType.LORD_MALAKOR, BestiaryChapter.STAR_ROAD, "Items up to iLvl 47, and Rift Crests of Tiers 13–15",
       "He was told to let nothing past, and the void asked very politely. Get behind the blade. When the ground under you starts to turn, walk out of it and keep walking. Once he breaks, there is less rest between one swing and the next, and the lightning looks for whoever stands still.",
     ),
+    boss(
+      EnemyType.SOVEREIGN_AURELION, BestiaryChapter.STAR_CROWN, "Items up to iLvl 50, Rift Crests of Tiers 13–15, and a crown",
+      "He wove the heavens, and grew tired of being looked at. When both hands go up, let him be and walk. Twice he will pull the whole sky down, and there is one gold dome in it, and it will not wait for you. Do not fight him then. Only be there when it is over.",
+    ),
   )
 
   fun of(type: EnemyType): BestiaryEntry? = entries.firstOrNull { it.type == type }
@@ -179,6 +185,7 @@ object Bestiary {
     EnemyType.ARCHON_SOLARIUS -> h.act3.solariusSlain
     EnemyType.STAR_SEER_AELIRA -> h.act4.aeliraSlain
     EnemyType.LORD_MALAKOR -> h.act4.malakorSlain
+    EnemyType.SOVEREIGN_AURELION -> h.act4.aurelionSlain
     else -> t.wardenKey?.let { it in h.sealKeys } == true
   }
 

@@ -574,7 +574,7 @@ private fun ActThreeQuests(hero: HeroState) {
   }
 }
 
-/** Session 69: Act IV's page: Quest XIII (Session 70: and XIV). */
+/** Session 69: Act IV's page: Quests XIII to XV. */
 @Composable
 private fun ActFourQuests(hero: HeroState) {
   val a = hero.act4
@@ -611,6 +611,21 @@ private fun ActFourQuests(hero: HeroState) {
         listOf("Defeat Lord Malakor at his altar" to a.malakorSlain),
         "Reward: ${Act4State.WARDEN_GOLD} gold, ${Act4State.WARDEN_SHARDS} shards, ${Act4State.WARDEN_XP} XP and an iLvl ${Act4State.WARDEN_ITEM_LEVEL} Rare or a Unique.",
         "Walk through the arch behind Aelira's dais. Cross a Void Fissure just after it bursts. When Malakor's rift opens, walk out of it at once; past half his strength, never stand still. Gear here is iLvl ${ActPacing.ACT_VII_CAUSEWAY.first}–${ActPacing.ACT_VII_CAUSEWAY.last}.",
+      )
+      Spacer(Modifier.height(8.dp))
+      QuestBlock(
+        "${Act4State.CROWN_NUMERAL} · ${Act4State.CROWN_TITLE}",
+        "Area level ${ActPacing.ACT_VII_OBSERVATORY.first}–${ActPacing.ACT_VII_OBSERVATORY.last} · The Star-Crown Observatory",
+        when {
+          !a.roadCleared -> "Locked: finish ${Act4State.WARDEN_NUMERAL} for Astronomer Lyra."
+          a.crown == QuestStage.NOT_STARTED -> "Available: speak with Astronomer Lyra in the Lee."
+          a.crown == QuestStage.ACTIVE -> "In progress"
+          a.crown == QuestStage.READY_TO_TURN_IN -> "Objective complete: return to Astronomer Lyra!"
+          else -> "Complete. ${Act4State.ACT_NUMERAL} is told to its end."
+        },
+        listOf("Defeat Celestial Sovereign Aurelion at his Throne" to a.aurelionSlain),
+        "Reward: ${Act4State.CROWN_GOLD} gold, ${Act4State.CROWN_SHARDS} shards, ${Act4State.CROWN_XP} XP, an iLvl ${Act4State.CROWN_ITEM_LEVEL} Rare or a Unique, and Aurelion's Astral Crown.",
+        "Pass the Star-Gate behind Malakor's altar. When Aurelion lifts both hands, stop hitting him and move. His Astral Minions each fill a Flask charge. When the Astral Tempest gathers, get under the golden dome, stay under it as it drifts, and step out from under his fists. Gear here is iLvl ${ActPacing.ACT_VII_OBSERVATORY.first}–${ActPacing.ACT_VII_OBSERVATORY.last}.",
       )
     }
   }

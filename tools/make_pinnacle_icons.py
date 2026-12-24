@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Makes raw_sprites/act3_pinnacle_uniques.png (Session 67): the three pinnacle Uniques' icons, put together from the user's own hand-inked sheets, so they are
 the very things the bosses carry: Archon Solarius's staff and cuirass (sheet_solarius.png) and the Belfry's pendulum in Corvus's blued steel (act3_track_props.png).
-slice_sprites.py cuts the result like any other sheet. Pillow only.
+Session 71: and raw_sprites/act4_astral_crown.png, Aurelion's Astral Crown: the turning halo over his own head, with the star out of his staff burning in its heart.
+slice_sprites.py cuts the results like any other sheet. Pillow only.
 """
 from __future__ import annotations
 
 import colorsys
 import math
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -141,7 +143,51 @@ def pendulum(sheet: Image.Image) -> Image.Image:
   return art
 
 
+def crown(sheet: Image.Image) -> Image.Image:
+  """The Sovereign's halo from his first pose, and in the middle of it the blue star his staff carries, stood upright. [sheet] is the painted page itself."""
+  k = 8
+  def lift(box: tuple[int, int, int, int]) -> Image.Image:
+    art = sheet.crop(box).resize(((box[2] - box[0]) * k, (box[3] - box[1]) * k), Image.Resampling.LANCZOS).convert("RGBA")
+    # The page is white, and so is nothing in the halo but the shine on its rings, which is ringed in ink.
+    lo = ImageChops.darker(ImageChops.darker(*art.split()[:2]), art.getchannel("B"))
+    art.putalpha(lo.point(lambda v: max(0, min(255, (226 - v) * 8))))
+    return art
+  x0, y0 = 212, 40
+  halo = lift((x0, y0, 304, 96))
+  solid = halo.getchannel("A").point(lambda a: 255 if a > 90 else 0)
+  px = solid.load()
+  seed = next((x, 31 * k) for x in range(halo.width) if px[x, 31 * k])
+  ImageDraw.floodfill(solid, seed, 128)  # the rings hang together; the sparks round them, and his ears, don't
+  halo.putalpha(ImageChops.multiply(halo.getchannel("A"), solid.point(lambda v: 255 if v == 128 else 0).filter(ImageFilter.MaxFilter(3))))
+  # Inked all round, like the other icons.
+  body = halo.getchannel("A").point(lambda a: 255 if a > 150 else 0)
+  rim = Image.new("RGBA", halo.size, INK)
+  rim.putalpha(body.filter(ImageFilter.MaxFilter(7)))
+  halo.putalpha(body.filter(ImageFilter.MinFilter(3)))
+  rim.alpha_composite(halo)
+  halo = rim
+  gem = sheet.crop((399, 96, 429, 146)).resize((30 * k, 50 * k), Image.Resampling.LANCZOS).convert("RGBA")
+  mask = Image.new("L", gem.size, 0)
+  # The star's outline by eye (sheet px).
+  star = [(421, 100), (422.5, 114), (424, 120), (427.5, 124), (420, 126.5), (414, 132), (408, 143), (408, 131), (406, 124), (401, 117.5), (409, 117), (416, 111)]
+  pts = [((x - 399) * k, (y - 96) * k) for x, y in star]
+  ImageDraw.Draw(mask).polygon(pts, fill=255)
+  gem.putalpha(mask.filter(ImageFilter.GaussianBlur(1.5)))
+  ImageDraw.Draw(gem).line(pts + pts[:2], fill=INK, width=7, joint="curve")
+  gem = gem.rotate(17, Image.Resampling.BICUBIC, expand=True)
+  gem = gem.crop(gem.getbbox())
+  out = Image.new("RGBA", halo.size)
+  out.alpha_composite(halo)
+  heart = (258 - x0) * k, (68 - y0) * k
+  out.alpha_composite(gem, (heart[0] - gem.width // 2, heart[1] - gem.height // 2))
+  return out
+
+
 def main() -> None:
+  # Session 71: `--crown` makes only that one.
+  cell(crown(Image.open(RAW / "sheet_act4_finale_boss.png").convert("RGB")), 470).convert("RGB").save(RAW / "act4_astral_crown.png")
+  if "--crown" in sys.argv:
+    return
   sol = cut.key_white(Image.open(RAW / "sheet_solarius.png"), cut.WHITE_PAGES["sheet_solarius"])
   page = Image.new("RGBA", (CELL * 3, CELL), PAGE)
   for i, art in enumerate((staff(sol), pendulum(Image.open(RAW / "act3_track_props.png").convert("RGB")), cuirass(sol))):

@@ -35,7 +35,7 @@ class Session17Test {
   @Test fun waystoneMenuFollowsTheCampaign() {
     assertEquals(
       listOf(Waystone.OAKHAVEN, Waystone.BRIAR_CROSSING, Waystone.ABBEY_CAUSEWAY, Waystone.SUNKEN_ABBEY, Waystone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD, Waystone.DEEPDELVE,
-        Waystone.FUNGAL_WILDS, Waystone.CRYSTAL_GALLERIES, Waystone.SUNKEN_MYCELIUM, Waystone.PETRIFIED_VAULTS, Waystone.HOLLOW_THRONE, Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY, Waystone.SPIRE_SUMMIT, Waystone.STARFALL_SANCTUM, Waystone.ASTRAL_CAUSEWAY),
+        Waystone.FUNGAL_WILDS, Waystone.CRYSTAL_GALLERIES, Waystone.SUNKEN_MYCELIUM, Waystone.PETRIFIED_VAULTS, Waystone.HOLLOW_THRONE, Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY, Waystone.SPIRE_SUMMIT, Waystone.STARFALL_SANCTUM, Waystone.ASTRAL_CAUSEWAY, Waystone.STAR_CROWN),
       Waystone.MENU_ORDER,
     )
     assertEquals(Waystone.entries.toSet(), Waystone.MENU_ORDER.toSet())

@@ -44,6 +44,8 @@ enum class Waystone(val displayName: String, val region: String) {
   STARFALL_SANCTUM("The Starfall Sanctum", "The Astronomer's Lee, at the end of the Astral Bridge"),
   /** Session 70: past the Star-Road arch, attuned on arrival. */
   ASTRAL_CAUSEWAY("The Astral Causeway", "The Starlight Sanctuary, past the Star-Road arch"),
+  /** Session 71: past the Star-Gate, attuned on arrival. */
+  STAR_CROWN("The Star-Crown Observatory", "The Firmament Porch, past the Star-Gate"),
   ;
 
   companion object {
@@ -53,7 +55,7 @@ enum class Waystone(val displayName: String, val region: String) {
      * Session 17: the order the waystone menu lists the stones, following the campaign (town, then each
      * region as it opens). The enum order stays as it was: ordinals are the waystone NPCs' ids.
      */
-    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, BRIAR_CROSSING, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD, DEEPDELVE, FUNGAL_WILDS, CRYSTAL_GALLERIES, SUNKEN_MYCELIUM, PETRIFIED_VAULTS, HOLLOW_THRONE, SUNSTONE_APPROACH, CLOCKWORK_BELFRY, SPIRE_SUMMIT, STARFALL_SANCTUM, ASTRAL_CAUSEWAY)
+    val MENU_ORDER: List<Waystone> = listOf(OAKHAVEN, BRIAR_CROSSING, ABBEY_CAUSEWAY, SUNKEN_ABBEY, COPPERMILL_FOUNDRY, KINGS_HIGHROAD, DEEPDELVE, FUNGAL_WILDS, CRYSTAL_GALLERIES, SUNKEN_MYCELIUM, PETRIFIED_VAULTS, HOLLOW_THRONE, SUNSTONE_APPROACH, CLOCKWORK_BELFRY, SPIRE_SUMMIT, STARFALL_SANCTUM, ASTRAL_CAUSEWAY, STAR_CROWN)
 
     /** Session 49: which Act's tab of the menu lists [w]. */
     fun tab(w: Waystone): ActTab = when {
@@ -93,6 +95,7 @@ enum class Waystone(val displayName: String, val region: String) {
       SPIRE_SUMMIT -> ActPacing.ACT_VI_SUMMIT
       STARFALL_SANCTUM -> ActPacing.ACT_VII_SANCTUM
       ASTRAL_CAUSEWAY -> ActPacing.ACT_VII_CAUSEWAY
+      STAR_CROWN -> ActPacing.ACT_VII_OBSERVATORY
     }
 
     /** Session 30: which quest of "Act I: The Oakhaven March" [w]'s region belongs to (null for Oakhaven). */
@@ -114,6 +117,7 @@ enum class Waystone(val displayName: String, val region: String) {
       SPIRE_SUMMIT -> Act3State.CROWN_NUMERAL
       STARFALL_SANCTUM -> Act4State.FRAGMENTS_NUMERAL
       ASTRAL_CAUSEWAY -> Act4State.WARDEN_NUMERAL
+      STAR_CROWN -> Act4State.CROWN_NUMERAL
     }
 
     fun decode(s: String?): Set<Waystone> =
@@ -159,6 +163,7 @@ enum class ResetArea(val shortName: String, val areaName: String, val huntRegion
   SUMMIT("Summit", "The Sunstone Spire Summit", null, ActTab.ACT_III), // Session 65
   SANCTUM("Sanctum", "The Starfall Sanctum", null, ActTab.ACT_IV), // Session 69
   STAR_ROAD("Star-Road", "The Astral Causeway", null, ActTab.ACT_IV), // Session 70
+  OBSERVATORY("Star-Crown", "The Star-Crown Observatory", null, ActTab.ACT_IV), // Session 71
   ;
 
   companion object {

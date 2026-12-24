@@ -198,7 +198,7 @@ enum class EnemyType(
   // ---- Session 65: the Sunstone Spire Summit (Lv 37–40): the same garrison, six levels higher, and Act III's last boss ----
   /** Quest XII's quarry ([SolariusFight]). */
   ARCHON_SOLARIUS(
-    "Archon Solarius, Warden of the Highreach", 62000, 82, 2.9f, 0.95f, 17f, 2.4f, 1.35f, 0.5f, 26000, 1f, 40, Zone.SUNSTONE_SUMMIT, isBoss = true, armour = 340,
+    "Archon Solarius, Warden of the Highreach", 62000, 94, 2.9f, 0.95f, 17f, 2.4f, 1.35f, 0.5f, 26000, 1f, 40, Zone.SUNSTONE_SUMMIT, isBoss = true, armour = 340,
   ),
   /** The brass guards he calls to the throne: summons (no loot, no quest credit). */
   CLOCKWORK_SENTINEL("Clockwork Sentinel", 1300, 70, 2.5f, 0.7f, 20f, 1.6f, 2.4f, 0.8f, 700, 0f, 40, Zone.SUNSTONE_SUMMIT, armour = 260, artOf = BRASS_AUTOMATON),
@@ -210,9 +210,16 @@ enum class EnemyType(
   /** Star-metal walking: slow, never knocked back; it brings both fists down and the ground round it jumps. */
   ASTRAL_GOLEM("Astral Golem", 3900, 110, 1.7f, 0.8f, 8f, 1.8f, 2.3f, 0.65f, 2700, 0.6f, 43, Zone.STARFALL_SANCTUM, armour = 480),
   /** Quest XIII's quarry ([AeliraFight]). */
-  STAR_SEER_AELIRA("Star-Seer Aelira", 88000, 92, 3.1f, 0.85f, 18f, 2.3f, 1.3f, 0.45f, 34000, 1f, 44, Zone.STARFALL_SANCTUM, isBoss = true, armour = 360),
+  STAR_SEER_AELIRA("Star-Seer Aelira", 88000, 106, 3.1f, 0.85f, 18f, 2.3f, 1.3f, 0.45f, 34000, 1f, 44, Zone.STARFALL_SANCTUM, isBoss = true, armour = 360),
   /** Session 70: Quest XIV's quarry ([MalakorFight]), Lv 47. The rest of the Astral Causeway's garrison is the Sanctum's, some levels higher. */
-  LORD_MALAKOR("Lord Malakor, the Void-Shattered Warden", 102000, 94, 3.2f, 0.95f, 18f, 2.4f, 1.3f, 0.5f, 40000, 1f, 47, Zone.ASTRAL_CAUSEWAY, isBoss = true, armour = 390),
+  LORD_MALAKOR("Lord Malakor, the Void-Shattered Warden", 86700, 108, 3.2f, 0.95f, 18f, 2.4f, 1.3f, 0.5f, 40000, 1f, 47, Zone.ASTRAL_CAUSEWAY, isBoss = true, armour = 390),
+  // ---- Session 71: the Star-Crown Observatory (Lv 48–50): the same garrison, seven levels on, and Act IV's last boss ----
+  /** Quest XV's quarry ([AurelionFight]). */
+  SOVEREIGN_AURELION(
+    "Celestial Sovereign Aurelion, the Star-Forged Weaver", 92000, 115, 3.2f, 1f, 20f, 2.4f, 1.3f, 0.5f, 52000, 1f, 50, Zone.STAR_CROWN_OBSERVATORY, isBoss = true, armour = 410,
+  ),
+  /** The starlight he calls up to serve him: summons (no loot, no quest credit), each of which gives back a Flask charge as it goes out. */
+  ASTRAL_MINION("Astral Minion", 1300, 62, 3.3f, 0.4f, 24f, 1.4f, 1.8f, 0.5f, 700, 0f, 48, Zone.STAR_CROWN_OBSERVATORY, armour = 150, artOf = VOID_OWL_KNIGHT),
   ;
 
   /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
@@ -265,6 +272,8 @@ enum class AttackKind {
   ASTRAL_BOLT, STAR_QUAKE, CRESCENT_SWEEP, METEOR_CALL, ASTRAL_NOVA,
   /** Session 70: Lord Malakor's crescent, the rift he opens under the hero, and from half health his lightning. */
   VOID_CLEAVE, ASTRAL_RIFT, VOID_LIGHTNING,
+  /** Session 71: Aurelion's overhead slam, and the beam he sweeps. */
+  HEAVEN_TOUCH, STAR_LANCE,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -425,6 +434,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   /** Session 65: Archon Solarius: how many attacks into his phase he is, where his lances were aimed, and where the volley in hand ends. */
   var beat = 0
   var lanceAim = 0f
+  /** Session 71: Aurelion is weaving the Astral Tempest, and next to nothing reaches him. */
+  var storming = false
+  /** Session 71: seconds until a late boss can strike at arm's length again ([CloseBlow]). */
+  var closeTimer = 0f
   var rays: List<Vec2> = emptyList()
   /** Session 58: share of its usual health (Krag's called beetles, [KragFight.BROOD_HP]). */
   var hpShare = 1f
@@ -560,6 +573,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.ASTRAL_NOVA -> Telegraph.Ring(pos, AeliraFight.RING_INNER, AeliraFight.RING_OUTER, p)
       AttackKind.VOID_CLEAVE -> Telegraph.Arc(pos, facing, MalakorFight.CLEAVE_RADIUS, MalakorFight.CLEAVE_ARC, p)
       AttackKind.ASTRAL_RIFT -> Telegraph.Circle(pendingTarget, MalakorFight.RIFT_RADIUS, p)
+      AttackKind.HEAVEN_TOUCH -> Telegraph.Circle(pendingTarget, AurelionFight.TOUCH_RADIUS, p)
+      AttackKind.STAR_LANCE -> Telegraph.Arc(pos, facing, AurelionFight.LANCE_LENGTH, AurelionFight.LANCE_ARC, p)
       AttackKind.STAR_QUAKE -> Telegraph.Circle(pos, QUAKE_RADIUS, p)
       AttackKind.SUN_DIVE -> Telegraph.Circle(pendingTarget, SUN_DIVE_RADIUS, p)
       AttackKind.BELL_SHOCKWAVE -> Telegraph.Circle(pos, BELL_RADIUS, p)
@@ -614,6 +629,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.VOID_CLEAVE -> return MalakorFight.cleaveWindup(phaseSeen >= 2)
       AttackKind.ASTRAL_RIFT -> return MalakorFight.RIFT_WINDUP
       AttackKind.VOID_LIGHTNING -> return MalakorFight.BOLT_WINDUP
+      // Session 71: Aurelion's never quicken: only the rest between them does.
+      AttackKind.HEAVEN_TOUCH -> return AurelionFight.TOUCH_WINDUP
+      AttackKind.STAR_LANCE -> return AurelionFight.LANCE_WINDUP
       AttackKind.STAR_QUAKE -> return QUAKE_WINDUP
       AttackKind.SHIELD_SLAM -> return SHIELD_SLAM_WINDUP // always readable, surging or not
       else -> type.windup
@@ -633,7 +651,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     poses.reset()
     stepped = false
     lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = firstDive(); secondCut = 0f; springTimer = 0f; chained = false
-    beat = 0; rays = emptyList()
+    beat = 0; rays = emptyList(); storming = false; closeTimer = CloseBlow.EVERY
     clearVenom()
   }
 
@@ -792,6 +810,7 @@ sealed interface BossPose {
       EnemyType.ARCHON_SOLARIUS -> SolariusPose.IDLE
       EnemyType.STAR_SEER_AELIRA -> AeliraPose.IDLE
       EnemyType.LORD_MALAKOR -> MalakorPose.IDLE
+      EnemyType.SOVEREIGN_AURELION -> AurelionPose.IDLE
       else -> null
     }
 
@@ -801,6 +820,7 @@ sealed interface BossPose {
       EnemyType.ARCHON_SOLARIUS -> SolariusPose.of(e)
       EnemyType.STAR_SEER_AELIRA -> AeliraPose.of(e)
       EnemyType.LORD_MALAKOR -> MalakorPose.of(e)
+      EnemyType.SOVEREIGN_AURELION -> AurelionPose.of(e)
       else -> null
     }
   }
@@ -871,6 +891,22 @@ enum class MalakorPose : BossPose {
       AttackKind.VOID_CLEAVE -> CLEAVE
       AttackKind.ASTRAL_RIFT, AttackKind.VOID_LIGHTNING -> CHANNEL
       else -> if (e.phaseSeen >= 2) SHATTERED else IDLE
+    }
+  }
+}
+
+/**
+ * Session 71: Aurelion with his staff at rest, behind the Star-Lance, both hands lifted under a turning constellation (the Touch of the Heavens, and all through the Astral
+ * Tempest), or from half health star-forged: wings and crown spread.
+ */
+enum class AurelionPose : BossPose {
+  IDLE, STAR_LANCE, NOVA, PHASE_TWO;
+
+  companion object {
+    fun of(e: Enemy): AurelionPose = if (e.storming) NOVA else when (BossPose.attackOf(e)) {
+      AttackKind.STAR_LANCE -> STAR_LANCE
+      AttackKind.HEAVEN_TOUCH -> NOVA
+      else -> if (e.phaseSeen >= 2) PHASE_TWO else IDLE
     }
   }
 }
@@ -1067,6 +1103,8 @@ enum class HazardKind {
   STARFALL, ASTRAL_WELL,
   /** Session 70: a crack across the Astral Causeway ([Hazard.angle] its way, [Hazard.radius] half its length), Malakor's rift (it drags the hero in, then bursts) and one of his bolts. */
   VOID_FISSURE, VOID_RIFT, VOID_BOLT,
+  /** Session 71: Aurelion's Star-Lance crossing its half-moon ([Hazard.angle] where it began, [Hazard.way] which way it turns), and a fist of the heavens about to land on the Sanctuary Dome. */
+  STAR_BEAM, HEAVEN_FIST,
 }
 
 /**
@@ -1080,6 +1118,8 @@ class Hazard(
   val kind: HazardKind, var pos: Vec2, val radius: Float, var timeLeft: Float, val damage: Float, val level: Int = 0, val angle: Float = 0f,
   /** Session 39: a [HazardKind.VOID_WAVE]'s sweep. */
   val sweep: VoidWave.Sweep? = null,
+  /** Session 71: which way a [HazardKind.STAR_BEAM] turns (+1 or −1). */
+  val way: Float = 1f,
 ) {
   val age: Float get() = total - timeLeft
   val total = timeLeft

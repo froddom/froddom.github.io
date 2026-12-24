@@ -46,6 +46,10 @@ object Origin {
   const val SUN_LANTERN = "SUN_LANTERN"
   const val SUNLANCE = "SUNLANCE"
   const val SHADE = "CLOCKWORK_SHADE"
+  /** Session 71: the Astral Tempest's burning, a late boss's blow at arm's length, and Sanctuary Dome. */
+  const val TEMPEST = "ASTRAL_TEMPEST"
+  const val CLOSE_BLOW = "CLOSE_BLOW"
+  const val DOME = "SANCTUARY_DOME"
   const val TWIN_VOLLEY = "TWIN_VOLLEY"
   const val BLOWS_TAKEN = "BLOWS_TAKEN"
   const val KILL = "KILL"

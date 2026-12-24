@@ -41,6 +41,7 @@ character. Deterministic and Pillow-only (numpy is not needed). Pipeline per she
    Session 68: on SMOKY_PAGES painted smoke and dust become translucent too.
    Session 69: STARLIT_PAGES keep blue light; RECOLOURS are sliced frames in new inks: Act IV's folk and props until they have sheets of their own.
    Session 70: and violet or teal light (STARLIT_HUES); a sheet may be a .png, .jpg, .jpeg or .webp (raw_path).
+   Session 71: PAINTED_WHITE sheets show white plumage and marble on a white page: gold and blue light fades out, painted white stays (key_painted).
 
 Usage: python3 tools/slice_sprites.py [--preview DIR]
 """
@@ -54,7 +55,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "raw_sprites"
@@ -497,6 +498,21 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_boss_malakor", feet=(254, 466)), Prop("sprite_boss_malakor_cleave", feet=(238, 456)),
     Prop("sprite_boss_malakor_channel", feet=(268, 472)), Prop("sprite_boss_malakor_phase2", feet=(256, 470)),
   ]),
+  # Session 71: Celestial Sovereign Aurelion's four poses, on a white page: his halo and stars are painted as gold fades into it, the lance's trail and the galaxy he turns as blue ones.
+  "sheet_act4_finale_boss": (2, 2, 336, "rim", [
+    Prop("sprite_boss_aurelion", feet=(254, 462)), Prop("sprite_boss_aurelion_star_lance", feet=(212, 456)),
+    Prop("sprite_boss_aurelion_nova", feet=(246, 474)), Prop("sprite_boss_aurelion_phase2", feet=(256, 474)),
+  ]),
+  # Session 71: Aurelion's Astral Crown, put together by make_pinnacle_icons.py from his own sheet.
+  "act4_astral_crown": (1, 1, 128, "rim", [Prop("sprite_unique_astral_crown", feet_y=0.5, limit=128)]),
+  # Session 71: Astronomer Lyra, and the star-crystal, banner and lift that furnish Act IV (recoloured stand-ins in Session 69). The lift's feet are its disc's middle.
+  "sheet_act4_npc_props": (4, 1, 208, "rim", [
+    # They stand close: each box has its neighbours' corners cut out of it.
+    Prop("sprite_npc_astronomer", feet=(175, 580), limit=208, box=(30, 60, 415, 756), erase=(((325, 345), (385, 330), (385, 696), (325, 696)),)),
+    Prop("sprite_prop_star_crystal", feet=(177, 572), limit=208, box=(350, 0, 706, 756), erase=(((0, 0), (52, 0), (52, 330), (0, 330)), ((320, 0), (356, 0), (356, 330), (320, 330)))),
+    Prop("sprite_prop_star_banner", feet=(121, 638), limit=256, box=(690, 0, 926, 756), erase=(((225, 300), (236, 300), (236, 756), (225, 756)), ((0, 330), (20, 330), (20, 756), (0, 756)))),
+    Prop("sprite_prop_starlight_lift", feet=(202, 425), limit=240, box=(915, 0, 1344, 756), erase=(((0, 0), (12, 0), (12, 300), (0, 300)),)),
+  ]),
   # Session 70: Act IV's three common creatures (recoloured stand-ins in Session 69). The Stargazer's staff leans over the Golem's fist, hence the boxes and the
   # corners cut out of them. The Owl-Knight looks left on the page.
   "sheet_act4_enemies": (3, 1, 208, "rim", [
@@ -519,7 +535,7 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
 # Session 66: sheets of fine, hard-inked detail that quality 85 blurs past LOSSY_MAX_ERROR: kept lossless, and crisp.
-LOSSLESS_PROPS = {"act3_pinnacle_uniques", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12", "sheet_krag", "sheet_corvus", "sheet_aelira", "sheet_malakor", "sheet_act4_enemies", "sheet_rift_crests_13_15"}
+LOSSLESS_PROPS = {"act3_pinnacle_uniques", "act4_astral_crown", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12", "sheet_krag", "sheet_corvus", "sheet_aelira", "sheet_malakor", "sheet_act4_enemies", "sheet_rift_crests_13_15", "sheet_act4_finale_boss", "sheet_act4_npc_props"}
 # Session 66: sheets on a white page -> discs (x, y, radius in sheet px) of white-hot light that stays, though ink closes it in as it does a gap (see key_white).
 WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   # The sweep's, the channel's and the second phase's suns, and the flame in his hand.
@@ -536,6 +552,8 @@ WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   # His second phase's burning heart and eyes; the Stargazer's lantern glass and staff-star, and the shine on the Owl-Knight's blade; the Crests' star, gem and heart.
   "sheet_malakor": ((768, 718, 14), (758, 651, 6), (777, 651, 6)),
   "sheet_act4_enemies": ((126, 246, 29), (402, 173, 11), (914, 320, 14)),
+  "sheet_act4_finale_boss": (),  # see PAINTED_WHITE
+  "sheet_act4_npc_props": (),
   "sheet_rift_crests_13_15": ((239, 379, 13), (653, 358, 12), (661, 360, 8), (1100, 372, 34), (1093, 256, 20)),
 }
 # Session 68: white pages whose smoke, dust and speed lines are painted as grey fades into the page: they become translucent smoke (see key_white).
@@ -557,6 +575,27 @@ STARLIT_HUES = {
 WHITE_GAPS: dict[str, tuple[tuple[int, int], ...]] = {"sheet_corvus": ((137, 358), (233, 395), (555, 220), (559, 219), (610, 263), (613, 247), (340, 544), (346, 543)),
   "sheet_malakor": ((357, 358), (283, 903), (132, 354), (614, 304), (588, 682), (784, 371), (252, 912), (255, 910), (615, 847), (351, 855)), "sheet_act4_enemies": ((340, 529),),
 }
+# Session 71: white pages whose art is itself painted white (an owl's plumage, marble): what ink closes in is paint there, and page only at a WHITE_GAPS point. Light
+# fades into the page only in these regions (how many px in from the page it is solid, 0 = it stays as thin as it was painted; the corners in sheet px) and in loose
+# stars and dust, and it keeps its full brightness as it thins (see key_painted).
+PAINTED_WHITE: dict[str, tuple[tuple[int, tuple[tuple[int, int], ...]], ...]] = {
+  "sheet_act4_finale_boss": (
+    # His staff's star; the lance's trail in three parts; the galaxy, the light about his staff; the second phase's halo, and the compass and orbit at his hands.
+    (0, ((372, 60), (470, 44), (470, 175), (388, 175))),
+    (10, ((760, 70), (868, 84), (868, 98), (760, 84))),
+    (10, ((905, 112), (1000, 170), (1014, 290), (1014, 480), (700, 480), (665, 462), (665, 433), (790, 433), (800, 405), (850, 370), (880, 346), (866, 330), (890, 300), (930, 250), (935, 200))),
+    (10, ((570, 381), (600, 383), (640, 414), (630, 426), (600, 416))),
+    (14, ((95, 533), (415, 533), (415, 600), (395, 625), (385, 636), (340, 640), (340, 664), (282, 664), (275, 663), (262, 670), (245, 672), (228, 670), (212, 663), (211, 662), (186, 668), (180, 652), (168, 634), (155, 640), (140, 632), (128, 632), (125, 650), (95, 650))),
+    (8, ((376, 690), (392, 690), (392, 645), (482, 632), (482, 765), (455, 816), (398, 812), (368, 806), (376, 795), (400, 782))),
+    (0, ((698, 603), (720, 560), (817, 560), (850, 617), (857, 637), (841, 676), (822, 691), (811, 694), (804, 680), (803, 663), (804, 639), (787, 656), (768, 653), (750, 656), (733, 639), (733, 667), (732, 683), (726, 693), (715, 689), (702, 678), (690, 652))),
+    (0, ((547, 723), (627, 723), (627, 767), (620, 797), (635, 832), (633, 840), (613, 853), (580, 820), (547, 787))),
+    (0, ((911, 733), (933, 723), (997, 747), (997, 820), (950, 817), (943, 850), (920, 853), (904, 845), (917, 820), (909, 810), (912, 787))),
+  ),
+  "sheet_act4_npc_props": (),  # all ink and paint
+}
+# Between his halo's rings and his staff's spokes, his arms and his wings; under Lyra's satchel strap, and about the banner's cords and loops.
+WHITE_GAPS["sheet_act4_npc_props"] = ((105, 430), (792, 191), (829, 191), (771, 209), (801, 211), (824, 213), (856, 210))
+WHITE_GAPS["sheet_act4_finale_boss"] = ((246, 54), (266, 51), (260, 66), (277, 72), (240, 72), (271, 84), (138, 284), (340, 293), (775, 117), (801, 115), (783, 132), (805, 134), (770, 134), (898, 260), (861, 340), (758, 383), (698, 428), (159, 640), (167, 654), (200, 678), (242, 668), (402, 713), (413, 725), (416, 773), (398, 108), (394, 127), (426, 136), (415, 142), (246, 84), (107, 323), (246, 454), (772, 150), (801, 146))
 # Sheets that live outside raw_sprites/ (none at present).
 SHEET_DIRS: dict[str, Path] = {}
 
@@ -1101,6 +1140,75 @@ def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = (), smo
   return res
 
 
+LOOSE_PX = 6000  # a smaller patch of paint with page all round it is a star, a halo or dust
+HAZE, HAZE_REACH = 0.13, 16  # paint this near to white, this few px in from the page with no ink between, is the thin rim of some light
+RADIANCE = 2.2  # how much more solid than it is dark such light is
+
+
+def key_painted(img: Image.Image, regions: tuple[tuple[int, tuple[tuple[int, int], ...]], ...], gaps: tuple[tuple[int, int], ...]) -> Image.Image:
+  """
+  Session 71: cuts art that is painted white off a white page (see PAINTED_WHITE). Nothing but the page round it and the listed [gaps] is taken away. In the light
+  [regions], and in stars and dust that float free, paint is as solid as it is dark or deep in, un-mixed from the page and as bright as it can be: a glow, not a smudge.
+  """
+  w, h = img.size
+  px = pixels(img.convert("RGB"))
+  near = lambda i: [j for j in (i - 1 if i % w else -1, i + 1 if i % w < w - 1 else -1, i - w, i + w if i + w < w * h else -1) if j >= 0]
+  white = [min(c) > WHITE_MIN for c in px]
+  depth = [-1] * (w * h)  # px in from the page; 0 is page
+  q = deque(i for i in (*range(w), *range(w * (h - 1), w * h), *range(0, w * h, w), *range(w - 1, w * h, w), *(y * w + x for x, y in gaps)) if white[i])
+  for i in q:
+    depth[i] = 0
+  while q:
+    for j in near(q.popleft()):
+      if white[j] and depth[j]:
+        depth[j] = 0
+        q.append(j)
+  solid = [-1] * (w * h)  # a light region's depth of solid light; -1 = ink and paint
+  for k, corners in regions:
+    mask = Image.new("L", (w, h))
+    ImageDraw.Draw(mask).polygon(corners, fill=255)
+    for i, m in enumerate(mask.tobytes()):
+      if m:
+        solid[i] = k
+  loose = components(bytes(0 if d == 0 else 255 for d in depth), w, h)
+  feathers = set()
+  for comp in loose:
+    if len(comp) < LOOSE_PX:
+      grey = sum(max(px[i]) - min(px[i]) for i in comp) / len(comp) < 19  # a drifting feather is no light
+      for i in comp:
+        solid[i] = -1 if grey else 0
+      if grey:
+        feathers.update(comp)
+  q = deque(i for i in range(w * h) if depth[i] == 0)
+  while q:
+    i = q.popleft()
+    for j in near(i):
+      if depth[j] < 0:
+        depth[j] = depth[i] + 1
+        q.append(j)
+        if solid[j] < 0 and depth[j] <= HAZE_REACH and 1 - min(px[j]) / 255 < HAZE and (depth[i] == 0 or solid[i] >= 0) and j not in feathers:
+          solid[j] = 0
+  even = Image.frombytes("L", (w, h), bytes(min(255, 8 * d) for d in depth)).filter(ImageFilter.GaussianBlur(4)).tobytes()  # the page's rim is ragged
+  out = [(*c, 255) for c in px]
+  for i, c in enumerate(px):
+    if depth[i] == 0:
+      out[i] = (0, 0, 0, 0)
+    elif solid[i] >= 0:
+      a = max(0.01, min(1.0, max((1 - min(c) / 255) * RADIANCE, even[i] / 8 / solid[i] if solid[i] else 0)))
+      pure = [max(0.0, min(255.0, (v - 255 * (1 - a)) / a)) for v in c]
+      lift = 1 + (255 / max(1.0, *pure) - 1) * (1 - a)
+      out[i] = (*(min(255, round(v * lift)) for v in pure), round(255 * a))
+    elif depth[i] <= 2:  # ink over page: as solid as it is dark beside the darkest ink next to it
+      ink = min((px[k] for j in near(i) for k in (j, *near(j))), key=sum)
+      span = 765 - sum(ink)
+      a = min(1.0, (765 - sum(c)) / span) if span > 90 else 1.0
+      if a < 0.97:
+        out[i] = (*(max(0, min(255, round((v - 255 * (1 - a)) / max(a, 0.05)))) for v in c), round(255 * a))
+  res = Image.new("RGBA", (w, h))
+  res.putdata(out)
+  return res
+
+
 def raw_path(sheet: str, folder: Path = RAW) -> Path:
   """Session 70: [sheet]'s file, whichever kind of picture it is (its .png where there is none, for the "missing" message)."""
   return next((p for ext in ("png", "jpg", "jpeg", "webp") if (p := folder / f"{sheet}.{ext}").exists()), folder / f"{sheet}.png")
@@ -1111,7 +1219,8 @@ def slice_props(path: Path) -> list[Frame]:
   cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
   raw = Image.open(path).convert("RGB")
   white = path.stem in WHITE_PAGES
-  pages = {despill: key_white(raw, WHITE_PAGES[path.stem], path.stem in SMOKY_PAGES, WHITE_GAPS.get(path.stem, ()), STARLIT_PAGES.get(path.stem, ()), STARLIT_HUES.get(path.stem)) if white else key_out(raw, despill)}
+  painted = PAINTED_WHITE.get(path.stem)
+  pages = {despill: key_painted(raw, painted, WHITE_GAPS.get(path.stem, ())) if painted is not None else key_white(raw, WHITE_PAGES[path.stem], path.stem in SMOKY_PAGES, WHITE_GAPS.get(path.stem, ()), STARLIT_PAGES.get(path.stem, ()), STARLIT_HUES.get(path.stem)) if white else key_out(raw, despill)}
   for p in cells:
     if p.despill and p.despill not in pages:
       pages[p.despill] = key_out(raw, p.despill)
@@ -1286,12 +1395,8 @@ RED = lambda h, s, v: (h < 0.045 or h > 0.93) and s > 0.45
 GOLD = lambda h, s, v: 0.045 <= h < 0.17 and s > 0.35
 GREEN = lambda h, s, v: 0.2 < h < 0.5 and s > 0.2
 
-# New sprite -> (the sliced one it is made from, its frames' suffixes, the inks).
+# New sprite -> (the sliced one it is made from, its frames' suffixes, the inks). None at present: Session 71's sheet replaced the last.
 RECOLOURS = {
-  "sprite_npc_astronomer": ("sprite_elder_aldous", ("_idle", "_action"), inks((GREEN, MIDNIGHT, 0.95), (GOLD, STARSTEEL, 0.95))),
-  "sprite_prop_star_crystal": ("sprite_prop_crystal_spire", ("",), inks((lambda h, s, v: s > 0.12 and h > 0.45, STARLIGHT, 0.95), rest=(MIDNIGHT, 1.1))),
-  "sprite_prop_star_banner": ("sprite_prop_sun_banner", ("",), inks((RED, MIDNIGHT, 0.9), (GOLD, STARSTEEL, 1.0))),
-  "sprite_prop_starlight_lift": ("sprite_prop_sunstone_lift", ("",), inks((HOT, STARLIGHT, 1.0), rest=(STARSTEEL, 1.25))),
 }
 
 

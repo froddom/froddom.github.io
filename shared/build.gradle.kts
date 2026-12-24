@@ -141,7 +141,7 @@ tasks.withType<Test>().configureEach {
 }
 
 /**
- * Session 62: `./gradlew balanceSim [--runs N] [--preset name]`: headless heroes of every build preset play the whole campaign on the real engine, and a
+ * Session 62: `./gradlew balanceSim [--runs N] [--preset name] [--humanReaction]`: headless heroes of every build preset play the whole campaign on the real engine, and a
  * table says how each fared against each boss (also written to `shared/build/reports/balance.txt`). The bot lives with the tests (`sim/`), so no build of
  * the game carries it. Session 63: `build/reports/balance_sim.json` holds the full telemetry, and `./gradlew balanceReport` (same options, 15 runs unless
  * told otherwise) goes on to print it as `balance_report.pdf` at the root of the repository (`tools/generate_balance_report.py`).
@@ -155,6 +155,10 @@ abstract class BalanceSimTask : JavaExec() {
   @get:Option(option = "preset", description = "Only presets matching this, e.g. bear, bear_righteous_bulwark, \"Deadeye Hawk\" (default all)")
   abstract val preset: Property<String>
 
+  @get:Input
+  @get:Option(option = "humanReaction", description = "The bot dodges no sooner than a person could: 0.35 s after a danger shows")
+  abstract val humanReaction: Property<Boolean>
+
   @get:Internal abstract val report: RegularFileProperty
   @get:Internal abstract val json: RegularFileProperty
   /** The script that makes the PDF, and the PDF: only [balanceReport] has them. */
@@ -165,6 +169,7 @@ abstract class BalanceSimTask : JavaExec() {
   override fun exec() {
     runs.orNull?.let { args("--runs", it) }
     preset.orNull?.let { args("--preset", it) }
+    if (humanReaction.get()) args("--humanReaction") // Session 71
     args("--out", report.get().asFile.path, "--json", json.get().asFile.path)
     super.exec()
     if (script.isPresent) processes.exec { commandLine("python3", "-B", script.get().asFile.path, json.get().asFile.path, "-o", pdf.get().asFile.path) }
@@ -180,6 +185,7 @@ tasks.register<BalanceSimTask>("balanceReport") {
 }
 tasks.withType<BalanceSimTask>().configureEach {
   group = "verification"
+  humanReaction.convention(false)
   // The tests' classes, not the tests themselves: a provider mapped from the task would run them all first.
   classpath(tasks.named<Test>("testAndroidHostTest").get().classpath)
   mainClass.set("com.example.froddom.sim.BalanceSim")

@@ -58,6 +58,8 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   STARFALL_SANCTUM("The Starfall Sanctum", false, levels = ActPacing.ACT_VII_SANCTUM),
   /** Session 70: Chapter 2 ([AstralCauseway]). Its Starlight Sanctuary is safe. */
   ASTRAL_CAUSEWAY("The Astral Causeway", false, levels = ActPacing.ACT_VII_CAUSEWAY),
+  /** Session 71: Chapter 3 and the Act's end ([StarCrownObservatory]). Its Firmament Porch is safe. */
+  STAR_CROWN_OBSERVATORY("The Star-Crown Observatory", false, levels = ActPacing.ACT_VII_OBSERVATORY),
   ;
 
   /** Session 45: one of Act II's cavern areas (the Hold or its regions). */
@@ -69,7 +71,7 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   /** Session 60: one of Act III's areas. */
   val isSpire: Boolean get() = this == SUNSTONE_APPROACH || this == CLOCKWORK_BELFRY || this == SUNSTONE_SUMMIT
   /** Session 69: one of Act IV's areas. */
-  val isAstral: Boolean get() = this == STARFALL_SANCTUM || this == ASTRAL_CAUSEWAY
+  val isAstral: Boolean get() = this == STARFALL_SANCTUM || this == ASTRAL_CAUSEWAY || this == STAR_CROWN_OBSERVATORY
   /** Session 69: past Act I: its creatures die by [GameEngine]'s own later-Act rules (no hunts, no token quests). */
   val isLateAct: Boolean get() = isDeep || isSpire || isAstral
 
@@ -165,6 +167,8 @@ enum class ObstacleKind {
   STORE_CRATE, STORE_BARREL,
   // Session 52: a petrified root-archway and its lantern, against a wall of the Root-Vaults.
   PETRIFIED_ARCH,
+  // Session 71: the Star-Crown Throne.
+  STAR_THRONE,
 }
 
 /** A round blocker (tree trunk, rock, cottage...). */
@@ -287,6 +291,8 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   /** Session 70: the arch back from the Causeway, and the one that Quest XIV opens towards the Act's finale. */
   STAR_ROAD_RETURN("Star-Road to the Sanctum", "Return", 0.6f),
   STAR_GATE("The Star-Gate", "Look", 0.6f),
+  /** Session 71: and the gate back from the Star-Crown Observatory. */
+  STAR_GATE_RETURN("Star-Gate to the Causeway", "Return", 0.6f),
 }
 
 /**
@@ -316,7 +322,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * [redress] on every zone reset. Oakhaven, the Boss Lairs and the Abbey Causeway are hand-made.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
-  val width = STAR_ROAD_X + AstralCauseway.W + 2f
+  val width = OBSERVATORY_X + StarCrownObservatory.W + 2f
   /** Session 29: 144 tiles, for the big regions (the lairs, the Causeway and the Rift box stay within the top [CLASSIC_H]). */
   val height = WORLD_H
 
@@ -474,19 +480,31 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val starRoadBox = Area(STAR_ROAD_X, 0f, STAR_ROAD_X + AstralCauseway.W, AstralCauseway.H)
   fun starRoad(v: Vec2) = Vec2(STAR_ROAD_X + v.x, v.y)
   val starRoadArrival get() = starRoad(AstralCauseway.ARRIVAL)
-  private fun onStarRoad(p: Vec2, o: Area): Boolean = p.x >= STAR_ROAD_X && p.x - STAR_ROAD_X > o.left && p.x - STAR_ROAD_X < o.right && p.y > o.top && p.y < o.bottom
+  private fun onStarRoad(p: Vec2, o: Area): Boolean = p.x >= STAR_ROAD_X && p.x < OBSERVATORY_X && p.x - STAR_ROAD_X > o.left && p.x - STAR_ROAD_X < o.right && p.y > o.top && p.y < o.bottom
   /** Is [p] in the Starlight Sanctuary? */
   fun inStarSanctuary(p: Vec2): Boolean = onStarRoad(p, AstralCauseway.SANCTUARY)
   /** Is [p] on Lord Malakor's altar? */
   fun onAltar(p: Vec2): Boolean = onStarRoad(p, AstralCauseway.ALTAR)
+  // ---- Session 71: the Star-Crown Observatory ----
+  val observatoryBox = Area(OBSERVATORY_X, 0f, OBSERVATORY_X + StarCrownObservatory.W, StarCrownObservatory.H)
+  fun observatory(v: Vec2) = Vec2(OBSERVATORY_X + v.x, v.y)
+  val observatoryArrival get() = observatory(StarCrownObservatory.ARRIVAL)
+  private fun inObservatory(p: Vec2, o: Area): Boolean = p.x >= OBSERVATORY_X && p.x - OBSERVATORY_X > o.left && p.x - OBSERVATORY_X < o.right && p.y > o.top && p.y < o.bottom
+  /** Is [p] on the Firmament Porch? */
+  fun onPorch(p: Vec2): Boolean = inObservatory(p, StarCrownObservatory.PORCH)
+  /** Is [p] before the Star-Crown Throne? */
+  fun atStarCrown(p: Vec2): Boolean = inObservatory(p, StarCrownObservatory.THRONE)
+  /** The Throne's floor on the map. */
+  val starCrownFloor: Area = StarCrownObservatory.THRONE.let { Area(OBSERVATORY_X + it.left, it.top, OBSERVATORY_X + it.right, it.bottom) }
   /** A safe corner of one of Act III's or IV's regions: no creature sets foot there, notices a hero in it, or shoots into it. */
-  fun inSanctuary(p: Vec2): Boolean = inOutpost(p) || onLanding(p) || atRest(p) || inLee(p) || inStarSanctuary(p)
+  fun inSanctuary(p: Vec2): Boolean = inOutpost(p) || onLanding(p) || atRest(p) || inLee(p) || inStarSanctuary(p) || onPorch(p)
   /** [p], a body of radius [r], put back outside whichever sanctuary it has strayed into. */
   fun pushOutOfSanctuary(p: Vec2, r: Float): Vec2 = when {
     inOutpost(p) -> Vec2(SPIRE_X + SunstoneApproach.OUTPOST.right + r, p.y)
     onLanding(p) -> ClockworkBelfry.LANDING.let { o -> Vec2(p.x, if (p.y > (o.top + o.bottom) / 2f) o.bottom + r else o.top - r) }
     inLee(p) -> Vec2(STARFALL_X + StarfallSanctum.LEE.right + r, p.y)
     inStarSanctuary(p) -> Vec2(STAR_ROAD_X + AstralCauseway.SANCTUARY.right + r, p.y)
+    onPorch(p) -> Vec2(OBSERVATORY_X + StarCrownObservatory.PORCH.right + r, p.y)
     atRest(p) -> SunstoneSummit.REST.let { o -> Vec2(p.x, if (p.y > (o.top + o.bottom) / 2f) o.bottom + r else o.top - r) }
     else -> p
   }
@@ -730,6 +748,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Waystone.SPIRE_SUMMIT to Vec2(SUMMIT_X, 0f) + SunstoneSummit.WAYSTONE,
     Waystone.STARFALL_SANCTUM to Vec2(STARFALL_X, 0f) + StarfallSanctum.WAYSTONE,
     Waystone.ASTRAL_CAUSEWAY to Vec2(STAR_ROAD_X, 0f) + AstralCauseway.WAYSTONE,
+    Waystone.STAR_CROWN to Vec2(OBSERVATORY_X, 0f) + StarCrownObservatory.WAYSTONE,
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
@@ -801,6 +820,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.STAR_GATE, starRoad(AstralCauseway.STAR_GATE)),
     Npc(NpcKind.CAMPFIRE, starRoad(AstralCauseway.HEARTH), 6),
     Npc(NpcKind.STASH, starRoad(AstralCauseway.STASH), 6),
+    // Session 71: the gate back from the Star-Crown Observatory, and its porch's hearth and stash (the eighth).
+    Npc(NpcKind.STAR_GATE_RETURN, observatory(StarCrownObservatory.EXIT)),
+    Npc(NpcKind.CAMPFIRE, observatory(StarCrownObservatory.HEARTH), 7),
+    Npc(NpcKind.STASH, observatory(StarCrownObservatory.STASH), 7),
   ) + ClockworkBelfry.BELLS.mapIndexed { i, b -> Npc(NpcKind.CHIME_BELL, belfry(b), i) } + SunstoneApproach.BEACONS.mapIndexed { i, b -> Npc(NpcKind.SUNSTONE_BEACON, spire(b), i) } + Deepdelve.VALVES.mapIndexed { i, v -> Npc(NpcKind.SLUICE_VALVE, mycelium(v), i) } + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +
@@ -937,7 +960,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       causewayFloor + cellars.flatMap { it.rooms } + offset(ProvingGround.ROOMS, PROVING_X) +
       offset(Deepdelve.HOLD_ROOMS, DEEP_X) + offset(Deepdelve.WILDS_ROOMS, WILDS_X) + offset(Deepdelve.GALLERY_ROOMS, GALLERY_X) +
       offset(Deepdelve.MYCELIUM_ROOMS, MYCELIUM_X) + offset(Deepdelve.THRONE_ROOMS, THRONE_X) +
-      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X) + offset(ClockworkBelfry.ROOMS, BELFRY_X) + offset(SunstoneSummit.ROOMS, SUMMIT_X) + offset(StarfallSanctum.ROOMS, STARFALL_X) + offset(AstralCauseway.ROOMS, STAR_ROAD_X)
+      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X) + offset(ClockworkBelfry.ROOMS, BELFRY_X) + offset(SunstoneSummit.ROOMS, SUMMIT_X) + offset(StarfallSanctum.ROOMS, STARFALL_X) + offset(AstralCauseway.ROOMS, STAR_ROAD_X) + offset(StarCrownObservatory.ROOMS, OBSERVATORY_X)
     for (r in rooms) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = true
   }
 
@@ -1067,7 +1090,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       ClockworkBelfry.PROPS.mapIndexed { i, (p, k) -> Obstacle(belfry(p), k.radius, kind(k), i) } + ClockworkBelfry.PILLARS.mapIndexed { i, p -> Obstacle(belfry(p), 0.5f, ObstacleKind.PILLAR, i) } +
       SunstoneSummit.PROPS.mapIndexed { i, (p, k) -> Obstacle(summit(p), k.radius, kind(k), i) } + SunstoneSummit.PILLARS.mapIndexed { i, p -> Obstacle(summit(p), 0.5f, ObstacleKind.PILLAR, i) } +
       StarfallSanctum.PROPS.mapIndexed { i, (p, k) -> Obstacle(starfall(p), k.radius, kind(k), i) } + StarfallSanctum.PILLARS.mapIndexed { i, p -> Obstacle(starfall(p), 0.5f, ObstacleKind.PILLAR, i) } +
-      AstralCauseway.PROPS.mapIndexed { i, (p, k) -> Obstacle(starRoad(p), k.radius, kind(k), i) } + AstralCauseway.PILLARS.mapIndexed { i, p -> Obstacle(starRoad(p), 0.5f, ObstacleKind.PILLAR, i) }
+      AstralCauseway.PROPS.mapIndexed { i, (p, k) -> Obstacle(starRoad(p), k.radius, kind(k), i) } + AstralCauseway.PILLARS.mapIndexed { i, p -> Obstacle(starRoad(p), 0.5f, ObstacleKind.PILLAR, i) } +
+      StarCrownObservatory.PROPS.mapIndexed { i, (p, k) -> Obstacle(observatory(p), k.radius, kind(k), i) } + StarCrownObservatory.PILLARS.mapIndexed { i, p -> Obstacle(observatory(p), 0.5f, ObstacleKind.PILLAR, i) } +
+      Obstacle(observatory(StarCrownObservatory.SEAT), 1.5f, ObstacleKind.STAR_THRONE)
   }
 
   /**
@@ -1379,6 +1404,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= OBSERVATORY_X -> Zone.STAR_CROWN_OBSERVATORY
     p.x >= STAR_ROAD_X -> Zone.ASTRAL_CAUSEWAY
     p.x >= STARFALL_X -> Zone.STARFALL_SANCTUM
     p.x >= SUMMIT_X -> Zone.SUNSTONE_SUMMIT
@@ -1416,6 +1442,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= OBSERVATORY_X -> observatoryBox
     p.x >= STAR_ROAD_X -> starRoadBox
     p.x >= STARFALL_X -> starfallBox
     p.x >= SUMMIT_X -> summitBox
@@ -2094,8 +2121,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val SUMMIT_X = BELFRY_X + ClockworkBelfry.W + 4f
     /** Session 69: Act IV's Starfall Sanctum. */
     const val STARFALL_X = SUMMIT_X + SunstoneSummit.W + 4f
-    /** Session 70: and its Astral Causeway, last on the map. */
+    /** Session 70: and its Astral Causeway. */
     const val STAR_ROAD_X = STARFALL_X + StarfallSanctum.W + 4f
+    /** Session 71: and its Star-Crown Observatory, last on the map. */
+    const val OBSERVATORY_X = STAR_ROAD_X + AstralCauseway.W + 4f
     /** Session 29: world height (was 80). The lairs, the Causeway and the Rifts keep to the top [CLASSIC_H] rows. */
     const val WORLD_H = 144f
     const val CLASSIC_H = 80f

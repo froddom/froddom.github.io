@@ -68,7 +68,7 @@ class Session56Test {
   @Test fun everySpriteIsSlicedAndMapped() {
     val dir = listOf(File("src/commonMain/composeResources/drawable"), File("shared/src/commonMain/composeResources/drawable")).first { it.isDirectory }
     val ids = (5..8).map { SpriteId.crest(it) } + ChaseUnique.entries.map { SpriteId.unique(it) }
-    assertEquals(13, ids.map { it.base }.toSet().size)
+    assertEquals(14, ids.map { it.base }.toSet().size)
     assertEquals(listOf("sprite_crest_tier5", "sprite_crest_tier6", "sprite_crest_tier7", "sprite_crest_tier8"), ids.take(4).map { it.base })
     for (id in ids) {
       val meta = assertNotNull(id.base, SpriteManifest.frames[id.base]).let { SpriteManifest.frames.getValue(id.base) }
@@ -90,7 +90,7 @@ class Session56Test {
     for (u in UniqueItems.ALL) assertTrue(u.displayName, u.minItemLevel in 1..u.maxItemLevel && u.maxItemLevel <= LootGenerator.STARFALL_ITEM_LEVEL)
     for (u in UniqueItems.ALL.filter { it.minItemLevel <= 16 }) assertTrue(u.displayName, u.maxItemLevel < UniqueItems.DEEP_LEVEL)
     // Session 67: up to iLvl 40, and three more. Session 69: up to iLvl 50.
-    assertEquals(listOf(22..50, 24..50, 24..50, 22..50, 22..50, 25..50, 37..50, 35..50, 36..50), ChaseUnique.entries.map { it.window })
+    assertEquals(listOf(22..50, 24..50, 24..50, 22..50, 22..50, 25..50, 37..50, 35..50, 36..50, 48..50), ChaseUnique.entries.map { it.window })
     for (level in 1..50) assertTrue("iLvl $level", UniqueItems.eligible(level).isNotEmpty())
   }
 

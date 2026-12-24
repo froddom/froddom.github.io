@@ -1657,3 +1657,33 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   close or far) that falls in on him. `CLOCKWORK_SENTINEL`s at 60 % (2) and 30 % (3). He fights only while the hero is in `World.inThroneSanctuary`, and is whole again outside it.
 - **Quest XII** (`Act3State`, three more fields in `act3=`): Juniper, after Quest XI → an iLvl 40 Rare, or a Unique, and Act III is complete.
 - The bot never dies to Krag, Vespera, Corvus or Solarius (it reads telegraphs too well): judge those four by hand. The hook's `act3` adds `summitOpen`, `summited`, `crown`, `solarius`, `sentinels`, `summitGarrison`. Version 0.65.
+
+## Session 66: Archon Solarius's hand-inked poses, the Clockwork Sentinels' own art, icons for Crests 9–12 (`Session66Test`; no balance number changed)
+- **Sheets on white pages** (`WHITE_PAGES`, `key_white` in `slice_sprites.py`): `sheet_solarius`, `sheet_clockwork_sentinel`, `sheet_rift_crests_9_12`. The page (every channel > 238) is flood-filled from the border,
+  then its closed-in patches; light painted as a fade into it becomes translucent; the listed discs stay white-hot. Saved lossless. The recolouring code is gone. A full slicer run takes over two minutes: use `--only <sheet>`.
+- **`SolariusPose`** (`IDLE`, `SWEEP`, `CHANNEL` for the lances and the Sun-Ring, `PHASE_TWO` at rest from half health) → `SpriteId.solarius`. `Enemy.poses` (`PoseTrack`, stepped in `updateSolarius`) cross-fades them over
+  0.14 s in `drawSolarius` (`SpireArt`), which also lights his staff, hand and crest. He hovers and glides, never hops. A Sentinel wears `SENTINEL_STRIKE` while it winds up and strikes.
+- The hook's `act3.solarius` adds `sprite`. Version 0.66.
+
+## Session 67: Uniques to iLvl 40, three pinnacle Uniques, the Moles' gear order in the bot, parallel tests (`Session67Test`)
+- **Uniques**: every deep one's window now ends at `SUMMIT_ITEM_LEVEL` 40 and `UniqueItems.levelIn` holds them to 40 (30 before). `UniqueMight` is unchanged up to iLvl 30, then grows at `LATE_PACE` (half) to 40.
+- **Pinnacle Uniques** (`ChaseUnique`, own bases in `UNIQUE_BASES`): **Solarius's Daybreak Staff** (37–40, `SUNLANCE`: every 4th blow, at most twice a second), **Corvus's Midnight Escapement** (amulet, 35–40, `CLOCKWORK_SHADE`:
+  the spot a movement skill leaves is struck 0.8 s later, 1 s off its cooldown), **Dawnplate of the Last Light** (chest, 36–40, `LAST_LIGHT`: a shield under 40 % HP every 20 s; Rifts only, so Tier 10+).
+  `UniqueSource.CORVUS` / `SOLARIUS`, bonus chances 8 % / 10 %. `AffixType.SPELL_POWER` is `unique`: no random roll picks it (but see Session 68). TESTING43 (Lv 29) isn't handed these.
+- **Icons**: `tools/make_pinnacle_icons.py` puts `raw_sprites/act3_pinnacle_uniques.png` together from the user's own sheets (the Archon's staff and cuirass, the Belfry's pendulum), then `slice_sprites.py --only` cuts it.
+- **Mole gear in the bot**: `BuildPreset.priorities = CASTER` ranks gear by a set order (Spell Power, Cast Speed, Crit, Max HP, Max Mana, Armour) in place of the damage formula. Flat Damage does
+  feed spells (`heroHit`), so against the damage-weighted order it costs damage: over 15 campaigns at Solarius, Arcanist −17 %, Eldritch Overcharge −25 %, Lantern Conduit +7 %. (Session 68 mended that.)
+  Version 0.67.
+
+## Session 68: caster weapons worth a caster's hands, Krag's and Corvus's hand-inked poses (`Session68Test`)
+- **Caster bases** (`ItemBase.caster`: a hand-held base with Spell Power: the three wands, Bramble-Staff, the three tomes, Venom-Spire, Sun-Lantern, Daybreak Spire). `CasterGear.spellPower(iLvl, share)` adds
+  6 % a level over iLvl 11–20 and 1 % a level after (74 % at iLvl 40): wands and the pinnacle staff take all of it (lower tiers less), staves 75 %, tomes 20–30 %. Nothing lost a stat; items made before keep what
+  they were saved with. **No staff or Heartwood Maul is two-handed** (only the Geode Great-Maul is), so a wand has to beat a maul on its own, and does from about iLvl 24; with a tome, from iLvl 20.
+- **Caster affixes**: `CasterGear.WEIGHTS` on those bases, for drops, orbs and legends' random lines: Spell Power (only there), Cast Speed and Crit Chance first, Attack Speed next to never. `AffixType.ROLLABLE` and
+  every other base's seeded stream are unchanged: **pass the base to `rollAffixes` / `pickAffixType`**. Flat Damage keeps a fair share, because it feeds spells.
+- **How steep**: a steeper late climb, or heavier caster weights, broke `normalPacksAreStillFights` (Moles in Act III). At 15 campaigns a build the Moles' figures swing widely: compare 60. v0.67 → v0.68 at 60 (Arcanist / Conduit / Overcharge):
+  Vane won 42 / 39 / 58 → 62 / 51 / 61 %; DPS on Corvus 2961 / 2664 / 2128 → 4045 / 3579 / 3993, on Solarius 3958 / 3176 / 4326 → 5218 / 4502 / 5255.
+- **`BossPose`** (`KragPose`, `CorvusPose`, `SolariusPose`): `SpriteId.boss(pose)`, stepped for all of them in one line of `update`, cross-faded by `drawPosedBoss`. Krag: `SLAM` also when he calls his brood, never for
+  a lunge step (`Enemy.stepped`), `CHARGE` through the whole run, `ENRAGED` at rest from half health. Corvus: `DASH`, `TOLL` (chime and echo), `SHADOW_FLOCK` from half health.
+- **Slicer**: `SMOKY_PAGES` (grey smoke, dust and flame rims become translucent), `WHITE_GAPS` (rents too small to tell from glints); `flip` now mirrors a `feet` point too.
+- The hook's `act2.krag` and `act3.corvus` add `sprite`. Version 0.68.

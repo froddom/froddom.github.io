@@ -5,6 +5,7 @@ import com.example.froddom.domain.SkillSlot
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.Area
 import com.example.froddom.engine.AstralCauseway
+import com.example.froddom.engine.AurelionFight
 import com.example.froddom.engine.CavePaths
 import com.example.froddom.engine.CombatEngine
 import com.example.froddom.engine.Enemy
@@ -14,6 +15,7 @@ import com.example.froddom.engine.Hazard
 import com.example.froddom.engine.HazardKind
 import com.example.froddom.engine.ScrapVortex
 import com.example.froddom.engine.Telegraph
+import com.example.froddom.engine.Tempest
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.VoidWave
 import java.util.IdentityHashMap
@@ -21,8 +23,15 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.random.Random
 
-/** How well the bot plays: how long it takes to react to a telegraph, and the share of them it notices at all. */
-class PilotSkill(val reaction: Float = 0.25f, val attention: Float = 0.85f)
+/**
+ * How well the bot plays: how long it takes to react to a telegraph, and the share of them it notices at all. Session 71: [seesBolts] at once, or only after [reaction] like all else.
+ */
+class PilotSkill(val reaction: Float = 0.25f, val attention: Float = 0.85f, val seesBolts: Boolean = true) {
+  companion object {
+    /** Session 71: `balanceSim --humanReaction`: nothing at all, bolts included, is dodged sooner than 0.35 s after it shows. */
+    val HUMAN = PilotSkill(reaction = 0.35f, seesBolts = false)
+  }
+}
 
 /**
  * Session 62: the balance bot's hands. Each [step] looks at what a player sees (telegraphs, ground hazards, bolts, bodies), picks a thumbstick
@@ -60,13 +69,17 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
       press(target)
     }
     val reach = if (caster) GameEngine.BOLT_RANGE - 1f else MELEE + 0.5f
-    val attack = target != null && g.enemies.let { target.pos.dist(g.pos) < reach + target.type.radius || g.nearestEnemy(reach) != null }
+    // Session 71: nobody fights through the Astral Tempest.
+    val attack = target != null && storm() == null && g.enemies.let { target.pos.dist(g.pos) < reach + target.type.radius || g.nearestEnemy(reach) != null }
     g.update(dt, move, attack)
   }
 
   private fun notice() {
     for (h in g.hazards) if (h !in noticed) noticed[h] = roll()
-    if (noticed.size > 400) noticed.keys.retainAll(g.hazards.toSet())
+    // Session 71: the sky going dark is missed by nobody; it only takes them a moment.
+    g.tempest?.let { if (it !in noticed) noticed[it] = g.time + skill.reaction }
+    if (!skill.seesBolts) for (b in g.projectiles) if (!b.fromHero && b !in noticed) noticed[b] = g.time + skill.reaction
+    if (noticed.size > 400) noticed.keys.retainAll(g.hazards.toSet() + g.projectiles + listOfNotNull(g.tempest))
     for (e in g.enemies) {
       if (e.state != AiState.WINDUP) { if (e.id in windups) windups.remove(e.id); continue }
       if (windups[e.id]?.first != e.pendingAttack) windups[e.id] = e.pendingAttack to roll()
@@ -74,6 +87,9 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
   }
 
   private fun roll(): Float = if (random.nextFloat() < skill.attention) g.time + skill.reaction else Float.MAX_VALUE
+
+  /** The Astral Tempest, once it has been taken in. */
+  private fun storm(): Tempest? = g.tempest?.takeIf { g.time >= (noticed[it] ?: Float.MAX_VALUE) }
 
   /** Something to keep out of: how bad it is to be at a place [0] seconds from now. */
   private fun interface Threat { fun at(p: Vec2, tau: Float): Float }
@@ -96,9 +112,10 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
     }
     for (h in g.hazards) if (g.time >= (noticed[h] ?: Float.MAX_VALUE) && (h.sweep != null || h.pos.dist(g.pos) < h.radius + SIGHT)) hazard(h)?.let { out += it }
     for (b in g.projectiles) {
-      if (b.fromHero || b.dead || b.pos.dist(g.pos) > 9f) continue
+      if (b.fromHero || b.dead || b.pos.dist(g.pos) > 9f || !skill.seesBolts && g.time < (noticed[b] ?: Float.MAX_VALUE)) continue
       out += Threat { p, tau -> if (toSegment(p, b.pos + b.vel * (tau - 0.12f).coerceAtLeast(0f), b.pos + b.vel * (tau + 0.06f)) < b.radius + 0.5f) 4f else 0f }
     }
+    storm()?.let { t -> out += Threat { p, _ -> (p.dist(t.dome) - Tempest.DOME_RADIUS + 0.5f).let { if (it <= 0f) 0f else 4f + 2f * it } } }
     return out
   }
 
@@ -113,7 +130,11 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
       HazardKind.MOLTEN_NOVA -> blast(h.total)
       HazardKind.BONE_RING -> blast(GameEngine.RING_FUSE)
       HazardKind.JUDGMENT_CIRCLE -> blast(GameEngine.CIRCLE_FUSE)
-      HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.VOID_PULSE, HazardKind.STARFALL, HazardKind.ASTRAL_WELL, HazardKind.VOID_BOLT -> blast(h.fuse)
+      HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.VOID_PULSE, HazardKind.STARFALL, HazardKind.ASTRAL_WELL, HazardKind.VOID_BOLT, HazardKind.HEAVEN_FIST -> blast(h.fuse)
+      // Session 71: the Star-Lance is where it will be, not where it is.
+      HazardKind.STAR_BEAM -> if (h.age >= h.fuse) null else Threat { p, tau ->
+        if (h.age + tau - 0.15f < h.fuse && AurelionFight.beamStrikes(h.pos, h.angle, h.way, h.age + tau - 0.15f, h.age + tau + 0.2f, p, 0.6f)) 9f else 0f
+      }
       // Session 70: a crack strikes along its length; a rift drags, so a player keeps well clear of it.
       HazardKind.VOID_FISSURE -> if (h.tick != 0f || h.age >= h.fuse) null else (h.fuse - h.age).let { left ->
         Threat { p, tau -> if (AstralCauseway.strikes(h.pos, h.angle, h.radius, p, 0.55f)) (if (tau >= left - 0.12f) 7f else 1.75f) else 0f }
@@ -159,7 +180,9 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
     val goal: Vec2?
     val keep: Float
     val hold = anchor?.invoke()
+    val storm = storm()
     when {
+      storm != null -> { route = emptyList(); goal = storm.dome; keep = 1.2f }
       hold != null && (target == null || hold.dist(target.pos) > 6f || hold.dist(g.pos) > 5f) -> { goal = hold; keep = 1.5f }
       target == null -> { goal = null; keep = 0f }
       g.world.lineOfSight(g.pos, target.pos) -> { route = emptyList(); goal = target.pos; keep = target.type.radius + (if (caster) 5.5f else MELEE_KEEP) }
@@ -213,7 +236,7 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
       g.useSkill(SkillSlot.DASH)
       return
     }
-    if (target == null || g.zone.safe) return
+    if (target == null || g.zone.safe || storm() != null) return
     val near = target.pos.dist(g.pos) - target.type.radius
     val seen = g.world.lineOfSight(g.pos, target.pos)
     val crowd = g.enemies.count { it.alive && it.pos.dist(g.pos) < 5f }

@@ -335,7 +335,12 @@ private fun act4Line(a: Act4State): String = when (a.fragments) { // Session 69:
     QuestStage.NOT_STARTED -> "Astronomer Lyra has a new task"
     QuestStage.ACTIVE -> "Defeat Lord Malakor ${if (a.malakorSlain) "✔" else "✘"}"
     QuestStage.READY_TO_TURN_IN -> "Return to Astronomer Lyra!"
-    QuestStage.COMPLETE -> "The Star-Gate is open"
+    QuestStage.COMPLETE -> when (a.crown) { // Session 71: Quest XV
+      QuestStage.NOT_STARTED -> "Astronomer Lyra has a new task"
+      QuestStage.ACTIVE -> "Defeat Sovereign Aurelion ${if (a.aurelionSlain) "✔" else "✘"}"
+      QuestStage.READY_TO_TURN_IN -> "Return to Astronomer Lyra!"
+      QuestStage.COMPLETE -> "The heavens are at peace"
+    }
   }
 }
 

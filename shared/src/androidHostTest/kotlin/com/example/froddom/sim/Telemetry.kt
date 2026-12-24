@@ -109,6 +109,9 @@ class FightLog(val boss: SimBoss, val attempt: Int, val heroLevel: Int, val boss
   var killerFrom = ""
   var lastBlow = 0f
   var burst = 0f
+  /** Session 71: the most health a single blow cost, and whether one ever felled the hero from (nearly) full health. */
+  var biggest = 0f
+  var oneShot = false
   private val recent = ArrayDeque<Pair<Float, Float>>()
 
   val total: Float get() = taken.values.sum()
@@ -120,6 +123,8 @@ class FightLog(val boss: SimBoss, val attempt: Int, val heroLevel: Int, val boss
     if (b.taken <= 0f) return
     taken.merge(b.cause, b.taken, Float::plus)
     if (isMechanic(b)) mechanics += b.taken
+    biggest = maxOf(biggest, b.taken)
+    if (b.taken >= maxHp * 0.95f) oneShot = true
     recent += now to b.taken
     while (recent.first().first < now - BURST) recent.removeFirst()
     burst = recent.map { it.second }.sum()
@@ -130,12 +135,13 @@ class FightLog(val boss: SimBoss, val attempt: Int, val heroLevel: Int, val boss
 
   companion object {
     const val BURST = 2f
-    private val HAZARDS = HazardKind.entries.map { it.name }.toSet() + "WALL_SLAM"
+    private val HAZARDS = HazardKind.entries.map { it.name }.toSet() + "WALL_SLAM" + Origin.TEMPEST
     private val PLAIN = setOf(AttackKind.BITE, AttackKind.SLASH, AttackKind.WISP, AttackKind.GORE, AttackKind.SPIT, AttackKind.STONE_SWIPE).map { it.name }.toSet()
 
     /** A telegraphed attack or ground hazard, that good footwork avoids; anything else is ordinary blows and bolts. */
     fun isMechanic(b: Blow): Boolean {
       if (b.cause in HAZARDS) return true
+      if (b.cause == Origin.CLOSE_BLOW) return false // Session 71
       if (b.cause.endsWith("_BOLT") && b.cause != AttackKind.ARBALEST_BOLT.name || b.cause in PLAIN) return false
       return b.source?.type?.let { it.isBoss || it == EnemyType.KRAG } == true
     }

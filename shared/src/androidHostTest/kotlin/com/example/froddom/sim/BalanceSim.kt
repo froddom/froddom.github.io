@@ -8,7 +8,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.system.exitProcess
 
-/** Session 62: `./gradlew balanceSim [--runs N] [--preset name]`: every preset plays the campaign N times, and this is what came of it. */
+/** Session 62: `./gradlew balanceSim [--runs N] [--preset name] [--humanReaction]`: every preset plays the campaign N times, and this is what came of it. */
 object BalanceSim {
   /** What the numbers are held against to be called out. */
   private const val EASY_WIN = 95f
@@ -21,13 +21,15 @@ object BalanceSim {
 
   @JvmStatic
   fun main(args: Array<String>) {
-    val opts = args.toList().windowed(2, 2).associate { it[0] to it[1] }
+    val human = "--humanReaction" in args // Session 71: the one option that takes no value
+    val skill = if (human) PilotSkill.HUMAN else PilotSkill()
+    val opts = args.filter { it != "--humanReaction" }.windowed(2, 2).associate { it[0] to it[1] }
     val runs = opts["--runs"]?.let { it.toIntOrNull()?.takeIf { n -> n in 1..1000 } ?: fail("--runs takes a number from 1 to 1000, not \"$it\"") } ?: 5
     val presets = BuildPreset.matching(opts["--preset"])
     if (presets.isEmpty()) fail("no preset matches \"${opts["--preset"]}\". There are:\n" + BuildPreset.ALL.joinToString("\n") { "  %-30s %s".format(it.id, it.name) })
     val started = System.nanoTime()
-    val results = play(presets, runs)
-    val text = report(presets, results, runs) + "\nPlayed in ${(System.nanoTime() - started) / 1_000_000_000} s.\n"
+    val results = play(presets, runs, skill)
+    val text = "The bot dodges %.2f s after a danger shows%s.\n".fmt(skill.reaction, if (human) " (--humanReaction)" else "") + report(presets, results, runs) + "\nPlayed in ${(System.nanoTime() - started) / 1_000_000_000} s.\n"
     println(text)
     opts["--out"]?.let { File(it).apply { parentFile?.mkdirs() }.writeText(text); println("Also written to $it") }
     opts["--json"]?.let { File(it).apply { parentFile?.mkdirs() }.writeText(json(presets, results, runs)); println("Telemetry written to $it") }
@@ -41,12 +43,12 @@ object BalanceSim {
   private fun fail(why: String): Nothing { System.err.println("balanceSim: $why"); exitProcess(2) }
 
   /** Every campaign, on all but two of the machine's cores; a campaign that broke down comes back as its error. */
-  fun play(presets: List<BuildPreset>, runs: Int): List<Pair<CampaignResult?, String?>> {
+  fun play(presets: List<BuildPreset>, runs: Int, skill: PilotSkill = PilotSkill()): List<Pair<CampaignResult?, String?>> {
     val pool = Executors.newFixedThreadPool((Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, 14)) { Thread(it).apply { isDaemon = true } }
     try {
       // Long and short campaigns are mixed: by run, then by preset.
       val jobs = (1..runs).flatMap { seed -> presets.map { p -> pool.submit(Callable {
-        try { CampaignBot(p, seed).play() to null } catch (e: Exception) { null to "${p.id} #$seed: $e\n    at ${e.stackTrace.take(4).joinToString("\n    at ")}" }
+        try { CampaignBot(p, seed, skill).play() to null } catch (e: Exception) { null to "${p.id} #$seed: $e\n    at ${e.stackTrace.take(4).joinToString("\n    at ")}" }
       }) } }
       return jobs.map { it.get() }
     } finally {
@@ -118,6 +120,19 @@ object BalanceSim {
           all.sumOf { it.runes.toDouble() }, all.sumOf { it.uniques.toDouble() }, mine.map { it.gameSeconds }.average() / 3600f,
         ),
       )
+    }
+    appendLine()
+    // Session 71: do the last four still ask something of a hero who dodges as a person does?
+    appendLine("LATE BOSSES, all builds together. Flasks and health lost (% of Max HP) are per fight; Untold = the share of it no footwork avoids; Worst = the median and the biggest single blow, % of Max HP.")
+    appendLine("%-31s %6s %6s %7s %7s %7s %8s %8s %8s  %s".fmt("", "Fights", "Win %", "Fight s", "Flasks", "Lost %", "Untold", "Worst", "Biggest", "Felled from full · what felled them"))
+    for (b in SimBoss.LATE) {
+      val f = good.flatMap { r -> r.log.fights.filter { it.boss == b && !it.onTheWay } }
+      if (f.isEmpty()) continue
+      val killers = f.filter { !it.won && !it.timedOut }.groupingBy { it.killer }.eachCount().entries.sortedByDescending { it.value }.take(3).joinToString { "${it.key} ${it.value}" }
+      appendLine("  %-29s %6d %6.0f %7.0f %7.1f %7.0f %7.0f%% %7.0f%% %7.0f%%  %d · %s".fmt(
+        b.title, f.size, 100f * f.count { it.won } / f.size, f.map { it.seconds }.median(), f.map { it.flasks }.average(), 100f * f.map { it.total / it.maxHp }.average(),
+        100f * f.sumOf { (it.total - it.mechanics).toDouble() } / f.sumOf { it.total.toDouble() }.coerceAtLeast(1.0), 100f * f.map { it.biggest / it.maxHp }.median(), 100f * f.maxOf { it.biggest / it.maxHp },
+        f.count { it.oneShot }, killers.ifEmpty { "nobody fell" }))
     }
     appendLine()
     // Session 64: the fights between the bosses.

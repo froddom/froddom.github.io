@@ -167,7 +167,7 @@ class Session70Test {
     assertEquals(Zone.ASTRAL_CAUSEWAY, g.zone)
     assertTrue(g.inHaven)
     assertEquals(ActTab.ACT_IV, Waystone.tab(stone))
-    assertEquals(listOf(Waystone.STARFALL_SANCTUM, stone), Waystone.inTab(ActTab.ACT_IV))
+    assertEquals(listOf(Waystone.STARFALL_SANCTUM, stone, Waystone.STAR_CROWN), Waystone.inTab(ActTab.ACT_IV))
     assertEquals(45..47, Waystone.levels(stone))
     assertEquals("Quest XIV", Waystone.quest(stone))
   }
@@ -426,10 +426,12 @@ class Session70Test {
     assertEquals(47, Act4State.WARDEN_ITEM_LEVEL)
     assertEquals(gold + Act4State.WARDEN_GOLD, g.hero.gold)
     assertTrue(g.hero.act4.roadCleared)
-    assertEquals("the way to the finale", Act4State.GATE_OPEN, gateSays())
-    assertTrue("48–50" in Act4State.GATE_OPEN)
+    g.events.clear()
+    g.placeHero(g.world.npcs.single { it.kind == NpcKind.STAR_GATE }.pos + Vec2(0f, 1.1f))
+    g.interact()
+    assertEquals("the way to the finale (Session 71)", Zone.STAR_CROWN_OBSERVATORY, g.zone)
     assertNull("once", g.turnInWarden())
-    assertNull(townBadges(g.hero)[NpcKind.ASTRONOMER])
+    assertNotNull("Session 71: and she has Quest XV", townBadges(g.hero)[NpcKind.ASTRONOMER])
     assertEquals(g.hero.act4, SaveCodec.decode(SaveCodec.encode(g.hero))!!.act4)
   }
 

@@ -21,6 +21,8 @@ import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.AeliraPose
+import com.example.froddom.engine.AurelionPose
+import com.example.froddom.engine.StarCrownObservatory
 import com.example.froddom.engine.MalakorPose
 import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.SpireGround
@@ -71,6 +73,14 @@ private val Starlit = Stonework(
   Color(0xFF0D1030), Color(0xFF2B2466), Color(0x4A0A0B28),
   Color(0xFF6C78B4), Color(0xFF6570AA), Color(0xFF262A56), Color(0xFF3C4480), Color(0xFFBCCBF6),
 )
+/** Session 71: the Star-Crown Observatory: celestial marble, veined and banded with gold. Kept a middling blue-grey, so that both the dark garrison and the white Sovereign stand out on it. */
+private val Marble = Stonework(
+  Color(0xFF727B9E), Color(0xFF6B7598), Color(0xFF7A83A6), Color(0xFF656E92), Color(0xFF4E577D), Color(0xFF8A6C34), Color(0x66F2F5FF),
+  arrayOf(Color(0xFF6B77A8), Color(0xFF65709F), Color(0xFF7480B1), Color(0xFF5F6A98)), Color(0xFF3F4877), Color(0x55E6ECFF), Color(0xFFE0B866),
+  arrayOf(Color(0xFF555F90), Color(0xFF4E5887), Color(0xFF5E689A)), Color(0xFF2E3560), Color(0x66080920),
+  Color(0xFF0D1030), Color(0xFF2B2466), Color(0x4A0E1030),
+  Color(0xFFC99F52), Color(0xFFBD9448), Color(0xFF5E4720), Color(0xFF8A6A30), Color(0xFFF2D592),
+)
 private val SunGold = Color(0xFFFFC765)
 private val StarBlue = Color(0xFF9CC4FF)
 private val StarViolet = Color(0xFFA98BFF)
@@ -79,11 +89,12 @@ private val StarViolet = Color(0xFFA98BFF)
 internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Float) {
   val starfall = ix >= World.STARFALL_X.toInt() - 1 // Session 69
   val road = ix >= World.STAR_ROAD_X.toInt() - 1 // Session 70
-  val pal = if (starfall) Starlit else Sunlit
+  val crown = ix >= World.OBSERVATORY_X.toInt() - 1 // Session 71
+  val pal = if (crown) Marble else if (starfall) Starlit else Sunlit
   val summit = !starfall && ix >= World.SUMMIT_X.toInt() - 1
   val belfry = !starfall && !summit && ix >= World.BELFRY_X.toInt() - 1
-  val lx = ix - (if (road) World.STAR_ROAD_X else if (starfall) World.STARFALL_X else if (summit) World.SUMMIT_X else if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
-  val ground = if (road) AstralCauseway.ground else if (starfall) StarfallSanctum.ground else if (summit) SunstoneSummit.ground else if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
+  val lx = ix - (if (crown) World.OBSERVATORY_X else if (road) World.STAR_ROAD_X else if (starfall) World.STARFALL_X else if (summit) World.SUMMIT_X else if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
+  val ground = if (crown) StarCrownObservatory.ground else if (road) AstralCauseway.ground else if (starfall) StarfallSanctum.ground else if (summit) SunstoneSummit.ground else if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
   val sz = Size(u + 1f, u + 1f)
   when (ground.at(lx, iy)) {
     SpireGround.Kind.FLOOR -> {
@@ -275,15 +286,17 @@ internal fun bannerBodies(cam: Camera, time: Float, bodies: ArrayList<Pair<Float
   stand(World.SUMMIT_X, SunstoneSummit.BANNERS)
   stand(World.STARFALL_X, StarfallSanctum.BANNERS, SpriteId.STAR_BANNER) // Session 69
   stand(World.STAR_ROAD_X, AstralCauseway.BANNERS, SpriteId.STAR_BANNER) // Session 70
+  stand(World.OBSERVATORY_X, StarCrownObservatory.BANNERS, SpriteId.STAR_BANNER) // Session 71
 }
 
-/** Where the painted banner's parts lie (sprite px): the cloth's top, the row its pole comes out from behind it, the pole's right edge, and the plinth's top and right edge. */
-private const val CLOTH_TOP = 44
-private const val POLE_OUT = 98
-private const val POLE_RIGHT = 40
-private const val PLINTH_TOP = 130
-private const val PLINTH_RIGHT = 53
-private const val CLOTH_END = 150
+/**
+ * Where a painted banner's parts lie (sprite px): the cloth's top and end, the row its pole comes out from behind it, and what stands still among the cloth's rows from there on:
+ * the pole from [left] to [right], and from [plinthTop] the plinth, out to [plinthRight]. [tall] is its height in tiles.
+ */
+private class BannerCut(val tall: Float, val clothTop: Int, val poleOut: Int, val left: Int, val right: Int, val plinthTop: Int, val plinthRight: Int, val clothEnd: Int)
+private val SunBannerCut = BannerCut(2.8f, 44, 98, 0, 40, 130, 53, 150)
+/** Session 71: its pole runs down the middle, and both tails hang clear of the plinth. */
+private val StarBannerCut = BannerCut(3.1f, 60, 157, 47, 55, 196, 55, 196)
 
 /** One banner, its plinth's foot at [c]: only the cloth moves, drawn in rows, each swung a little further than the one above, so it ripples. */
 private fun DrawScope.drawBanner(c: Offset, u: Float, time: Float, sprite: SpriteId) {
@@ -291,7 +304,8 @@ private fun DrawScope.drawBanner(c: Offset, u: Float, time: Float, sprite: Sprit
   val img = SpriteBank.images[name] ?: return
   val meta = SpriteManifest.frames[name] ?: return
   shadow(c, u * 0.4f)
-  val s = u * 2.8f / meta.height
+  val cut = if (sprite == SpriteId.STAR_BANNER) StarBannerCut else SunBannerCut
+  val s = u * cut.tall / meta.height
   fun part(x0: Int, y0: Int, x1: Int, y1: Int, sway: Float) {
     val top = floor(c.y + (y0 - meta.anchorY) * s).toInt()
     drawImage(
@@ -299,18 +313,21 @@ private fun DrawScope.drawBanner(c: Offset, u: Float, time: Float, sprite: Sprit
       IntSize(((x1 - x0) * s).roundToInt().coerceAtLeast(1), (floor(c.y + (y1 - meta.anchorY) * s).toInt() - top).coerceAtLeast(1)), filterQuality = FilterQuality.Medium,
     )
   }
-  part(0, 0, meta.width, CLOTH_TOP, 0f)
-  var y = CLOTH_TOP
-  while (y < CLOTH_END) {
-    val to = minOf(y + 6, if (y < POLE_OUT) POLE_OUT else if (y < PLINTH_TOP) PLINTH_TOP else CLOTH_END)
-    val k = (y - CLOTH_TOP) / (CLOTH_END - CLOTH_TOP).toFloat()
+  part(0, 0, meta.width, cut.clothTop, 0f)
+  var y = cut.clothTop
+  while (y < cut.clothEnd) {
+    val to = minOf(y + 6, if (y < cut.poleOut) cut.poleOut else if (y < cut.plinthTop) cut.plinthTop else cut.clothEnd)
+    val k = (y - cut.clothTop) / (cut.clothEnd - cut.clothTop).toFloat()
     val sway = u * k * (0.09f * sin(time * 2.1f - k * 5f) + 0.035f * sin(time * 5.3f - k * 11f))
-    val still = if (y < POLE_OUT) 0 else if (y < PLINTH_TOP) POLE_RIGHT else PLINTH_RIGHT
-    if (still > 0) part(0, y, still, to, 0f)
-    part(still, y, meta.width, to, sway)
+    if (y < cut.poleOut) part(0, y, meta.width, to, sway) else {
+      val right = if (y < cut.plinthTop) cut.right else cut.plinthRight
+      if (cut.left > 0) part(0, y, cut.left, to, sway)
+      part(cut.left, y, right, to, 0f)
+      part(right, y, meta.width, to, sway)
+    }
     y = to
   }
-  part(0, CLOTH_END, meta.width, meta.height, 0f)
+  part(0, cut.clothEnd, meta.width, meta.height, 0f)
 }
 
 // ---- Session 61: the Belfry's bells ----
@@ -372,10 +389,10 @@ private val Inlay = Color(0xFF9A6A24)
 private val InlayLight = Color(0xFFFFE9A8)
 
 /** The astrolabe plates let into the Summit's terraces: brass rings and hour-marks flush with the flags, one ring turning with the sun's light. Ground: it lies under everything. */
-internal fun DrawScope.drawAstrolabes(cam: Camera, time: Float) {
+internal fun DrawScope.drawAstrolabes(cam: Camera, time: Float, starry: Boolean = false) {
   val u = cam.unit
-  for ((at, reach) in SunstoneSummit.ASTROLABES) {
-    val world = Vec2(World.SUMMIT_X + at.x, at.y)
+  for ((at, reach) in if (starry) StarCrownObservatory.ASTROLABES else SunstoneSummit.ASTROLABES) {
+    val world = Vec2((if (starry) World.OBSERVATORY_X else World.SUMMIT_X) + at.x, at.y)
     if (!cam.visible(world, reach + 1f)) continue
     val c = cam.s(world)
     val r = reach * u
@@ -389,6 +406,16 @@ internal fun DrawScope.drawAstrolabes(cam: Camera, time: Float) {
     // The ecliptic, off the middle as on any astrolabe, turning once in two minutes.
     val turn = time * 0.052f
     ring(0.5f, 0.09f, Offset(cos(turn), sin(turn)) * (r * 0.3f))
+    // Session 71: the Observatory's carry two more, turning the other way and each other's way, with a golden star riding every one.
+    if (starry) for (k in 0 until 3) {
+      val a = (if (k % 2 == 0) -1f else 1f) * time * (0.11f + 0.05f * k) + k * 2.1f
+      val q = 0.62f - 0.13f * k
+      val o = Offset(cos(a), sin(a)) * (r * 0.2f)
+      if (k > 0) ring(q, 0.08f, o)
+      val star = c + o + Offset(cos(a * 2f), sin(a * 2f)) * (r * q)
+      drawGlow(star, u * 0.7f, SunGold, 0.6f)
+      drawCircle(InlayLight, u * 0.13f, star, alpha = 0.9f)
+    }
     for (k in 0 until 48) {
       val a = k * PI.toFloat() / 24f
       val d = Offset(cos(a), sin(a))
@@ -419,6 +446,34 @@ internal fun sunstoneThroneBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pa
   }
 }
 
+private val CrownedStone = ColorFilter.tint(Color(0xFFFFEBC2), BlendMode.Modulate)
+
+/** Session 71: the Star-Crown Throne: the carved arch in gilded marble, the night turning in it, and a cluster of star-crystal to either hand. */
+internal fun starThroneBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
+  val seat = g.world.observatory(StarCrownObservatory.SEAT)
+  if (!cam.visible(seat, 6f)) return
+  for (side in listOf(-3.2f, 3.2f)) (seat + Vec2(side, 0.3f)).let { at ->
+    bodies += at.y to {
+      shadow(cam.s(at), cam.unit * 0.9f)
+      drawSprite(SpriteId.STAR_CRYSTAL, SpriteFrame(SpritePose.IDLE, facingRight = side < 0f), cam.s(at), cam.unit, 1.15f)
+      drawGlow(cam.s(at) - Offset(0f, cam.unit * 1.1f), cam.unit * 1.9f, StarBlue, 0.26f + 0.06f * sin(g.time * 1.7f + side))
+    }
+  }
+  bodies += seat.y to {
+    val c = cam.s(seat)
+    val u = cam.unit
+    val heart = c - Offset(0f, u * 1.9f)
+    drawGlowOval(heart, u * 3.8f, u * 3.2f, SunGold, 0.4f + 0.05f * sin(g.time * 1.9f))
+    drawGlowOval(heart, u * 1.5f, u * 1.9f, Color(0xFF0D1030), 0.95f)
+    for (i in 0 until 20) {
+      val p = (g.time * 0.16f + i * 0.05f).let { it - floor(it) }
+      val a = i * 2.4f + p * 4f
+      drawGlow(heart + Offset(cos(a) * u * 1.1f, sin(a) * u * 1.45f) * (1f - p), u * (0.26f - 0.12f * p), if (i % 3 == 0) SunGold else StarBlue, 0.85f * sin(p * PI.toFloat()))
+    }
+    drawSprite(SpriteId.WAYSTONE_ARCH_EMPTY, Upright, c + Offset(0f, u * 0.2f), u, 2f, colorFilter = CrownedStone)
+  }
+}
+
 // ---- The lifts and the beacons ----
 
 private val SealedLift = ColorFilter.tint(Color(0xFF7A7488), BlendMode.Modulate)
@@ -439,7 +494,8 @@ internal fun DrawScope.drawSunLift(c: Offset, u: Float, time: Float, open: Boole
     )
   }
   if (!open) return
-  drawGlowOval(c, u * 1.3f, u * 0.75f, if (starlit) StarBlue else SunGold, 0.26f + 0.08f * sin(time * 2.2f), BlendMode.Plus)
+  // Session 71: the starlit one's light keeps to the disc let into its marble.
+  drawGlowOval(c, u * (if (starlit) 1f else 1.3f), u * (if (starlit) 0.66f else 0.75f), if (starlit) StarBlue else SunGold, 0.26f + 0.08f * sin(time * 2.2f), BlendMode.Plus)
   for (i in 0 until 9) {
     val p = (time * 0.32f + i * 0.381f).let { it - floor(it) }
     drawGlow(c + Offset(u * 0.95f * sin(i * 2.4f), u * 0.35f * sin(i * 1.7f) - u * 1.9f * p), u * 0.12f, if (starlit) Color(0xFFE2ECFF) else Color(0xFFFFE2A0), 0.75f * sin(p * PI.toFloat()))
@@ -623,6 +679,7 @@ internal fun DrawScope.drawPosedBoss(e: Enemy, f: SpriteFrame, feet: Offset, u: 
   drawn = drawSprite(SpriteId.boss(track.now), f, feet, u, sizeMul, flash, alpha = if (drawn) (2f * k).coerceIn(0f, 1f) else 1f) || drawn
   if (drawn) (track.now as? AeliraPose)?.let { drawAeliraLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) } // Session 69
   if (drawn) (track.now as? MalakorPose)?.let { drawMalakorLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) } // Session 70
+  if (drawn) (track.now as? AurelionPose)?.let { drawAurelionLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) } // Session 71
   if (drawn) (track.now as? SolariusPose)?.let { drawSolariusLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) }
   return drawn
 }

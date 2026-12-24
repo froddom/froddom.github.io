@@ -3,6 +3,7 @@ package com.example.froddom.engine
 import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CausewayQuestState
+import com.example.froddom.domain.ChaseUnique
 import com.example.froddom.domain.UniqueMight
 import com.example.froddom.domain.UniquePower
 import com.example.froddom.domain.UniqueSource
@@ -163,6 +164,8 @@ class GameEngine(
   private val starfallRandom = Random(seed * 199 + 97)
   /** Session 70: and the Astral Causeway's. */
   private val starRoadRandom = Random(seed * 211 + 101)
+  /** Session 71: and the Star-Crown Observatory's. */
+  private val observatoryRandom = Random(seed * 223 + 103)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -329,6 +332,11 @@ class GameEngine(
   private var lanceTimer = 0f
   private val shades = ArrayList<Triple<Vec2, Float, Float>>()
   private var lastLightTimer = 0f
+  /** Session 71: Sanctuary Dome (Aurelion's Astral Crown): where it stands, and how long still. */
+  var domeAt: Vec2 = Vec2.ZERO
+    private set
+  var domeTimer = 0f
+    private set
   private var basicAttacks = 0
   private var flaskTimer = 0f
   /** The Ember-Step trail still being drawn out behind a dash. */
@@ -395,6 +403,9 @@ class GameEngine(
   private val starfallStart = sentinelStart + SolariusFight.SENTINELS
   /** Session 70: the Astral Causeway's garrison, Malakor last. */
   private val starRoadStart = starfallStart + StarfallSanctum.CAMPS.size + 1
+  /** Session 71: the Star-Crown Observatory's garrison, Aurelion last, and then his Astral Minions. */
+  private val observatoryStart = starRoadStart + AstralCauseway.CAMPS.size + 1
+  private val astralMinionStart = observatoryStart + StarCrownObservatory.CAMPS.size + 1
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -430,7 +441,9 @@ class GameEngine(
     (SunstoneSummit.CAMPS + (EnemyType.ARCHON_SOLARIUS to SunstoneSummit.SOLARIUS)).mapIndexed { i, (t, p) -> Enemy(summitStart + i, t, world.summit(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
     List(SolariusFight.SENTINELS) { i -> dormant(Enemy(sentinelStart + i, EnemyType.CLOCKWORK_SENTINEL, world.summit(SunstoneSummit.SOLARIUS))).apply { minion = true } } +
     (StarfallSanctum.CAMPS + (EnemyType.STAR_SEER_AELIRA to StarfallSanctum.AELIRA)).mapIndexed { i, (t, p) -> Enemy(starfallStart + i, t, world.starfall(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
-    (AstralCauseway.CAMPS + (EnemyType.LORD_MALAKOR to AstralCauseway.MALAKOR)).mapIndexed { i, (t, p) -> Enemy(starRoadStart + i, t, world.starRoad(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } }
+    (AstralCauseway.CAMPS + (EnemyType.LORD_MALAKOR to AstralCauseway.MALAKOR)).mapIndexed { i, (t, p) -> Enemy(starRoadStart + i, t, world.starRoad(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
+    (StarCrownObservatory.CAMPS + (EnemyType.SOVEREIGN_AURELION to StarCrownObservatory.AURELION)).mapIndexed { i, (t, p) -> Enemy(observatoryStart + i, t, world.observatory(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
+    List(AurelionFight.MINIONS) { i -> dormant(Enemy(astralMinionStart + i, EnemyType.ASTRAL_MINION, world.observatory(StarCrownObservatory.AURELION))).apply { minion = true } }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -540,6 +553,11 @@ class GameEngine(
     // Session 70: the Astral Causeway's is the Starfall Sanctum's, four on.
     roadGarrison().forEach { e ->
       if (e.type != EnemyType.LORD_MALAKOR) e.levelBonus = AstralCauseway.GARRISON_BONUS
+      e.hp = e.maxHp
+    }
+    // Session 71: and the Observatory's, seven.
+    observatoryGarrison().forEach { e ->
+      if (e.type != EnemyType.SOVEREIGN_AURELION) e.levelBonus = StarCrownObservatory.GARRISON_BONUS
       e.hp = e.maxHp
     }
     syncAct2()
@@ -703,6 +721,7 @@ class GameEngine(
     Champions.roll(astral[Zone.STARFALL_SANCTUM].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), starfallRandom)
     // Session 70: the Causeway's elites, thicker still.
     Champions.roll(astral[Zone.ASTRAL_CAUSEWAY].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * ROAD_ELITES, rare = championOdds.rare * ROAD_ELITES), starRoadRandom)
+    Champions.roll(astral[Zone.STAR_CROWN_OBSERVATORY].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * ROAD_ELITES, rare = championOdds.rare * ROAD_ELITES), observatoryRandom) // Session 71
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -792,6 +811,10 @@ class GameEngine(
     quakeTimer = (quakeTimer - dt).coerceAtLeast(0f)
     lanceTimer = (lanceTimer - dt).coerceAtLeast(0f)
     lastLightTimer = (lastLightTimer - dt).coerceAtLeast(0f)
+    if (domeTimer > 0f) {
+      domeTimer = (domeTimer - dt).coerceAtLeast(0f)
+      if (inDome()) from(Origin.DOME) { healHero(stats.maxHp * UniqueMight.domeHealPct(mightOf(UniquePower.SANCTUARY_DOME)) / 100f * dt / DOME_SECONDS, quiet = true) }
+    }
     pulseTimer = (pulseTimer - dt).coerceAtLeast(0f)
     stepTimer = (stepTimer - dt).coerceAtLeast(0f)
     lungeEvasionTimer = (lungeEvasionTimer - dt).coerceAtLeast(0f)
@@ -832,8 +855,9 @@ class GameEngine(
     updateAelira()
     updateFissures(dt)
     updateMalakor()
+    updateAurelion(dt)
     walkStarRoad()
-    for (e in enemies) if (e.alive) BossPose.of(e)?.let { e.poses.step(it, dt) } // Session 68: every many-posed boss, in a Rift too
+    for (e in enemies) if (e.alive) BossPose.of(e)?.let { e.poses.step(it, dt); e.closeTimer = (e.closeTimer - dt).coerceAtLeast(0f) } // Session 68: every many-posed boss, in a Rift too
     updateBurn(dt)
     updateSlag(dt)
     updateBossMechanics(dt)
@@ -996,6 +1020,7 @@ class GameEngine(
     if (zone == Zone.SUNSTONE_SUMMIT && !hero.act3.summited) setHero(hero.copy(act3 = hero.act3.summit()))
     if (zone.isAstral && !hero.act4.entered) setHero(hero.copy(act4 = hero.act4.enter())) // Session 69
     if (zone == Zone.ASTRAL_CAUSEWAY && !hero.act4.causeway) setHero(hero.copy(act4 = hero.act4.walkRoad())) // Session 70
+    if (zone == Zone.STAR_CROWN_OBSERVATORY && !hero.act4.observatory) setHero(hero.copy(act4 = hero.act4.passGate())) // Session 71
   }
 
   private fun blockedByEnemies(p: Vec2): Vec2 {
@@ -1148,6 +1173,9 @@ class GameEngine(
       }
     }
   }
+
+  /** Session 71: does the hero stand in the dome their own Flask raised? */
+  fun inDome(): Boolean = domeTimer > 0f && !heroDead && has(UniquePower.SANCTUARY_DOME) && pos.dist(domeAt) <= DOME_REACH
 
   /** Session 67, Lance of Daybreak: sunlight falls where every [SUNLANCE_EVERY]th blow landed. */
   private fun settleSunlances() {
@@ -1744,6 +1772,7 @@ class GameEngine(
       float("Bleeding stanched", pos + Vec2(0f, -1.3f), FloatKind.INFO, 1.0f)
     }
     from(Origin.FLASK) { healHero(stats.maxHp * Flask.HEAL_FRACTION) }
+    if (has(UniquePower.SANCTUARY_DOME)) { domeAt = pos; domeTimer = DOME_SECONDS } // Session 71
     effects += Fx(FxKind.HEAL, pos, 0f, 1.2f, 0.6f)
     cue(SoundCue.GULP)
     return true
@@ -1767,6 +1796,7 @@ class GameEngine(
         eventOf(it)?.stage == EventStage.CLEARED -> Interaction.WithNpc(it, "Open")
         it.kind == NpcKind.FIELD_PORTAL && zone.isLateAct -> Interaction.WithNpc(it, "To the Hold") // Session 49
         it.kind == NpcKind.STAR_ROAD && hero.act4.sanctumCleared -> Interaction.WithNpc(it, "Enter") // Session 70
+        it.kind == NpcKind.STAR_GATE && hero.act4.roadCleared -> Interaction.WithNpc(it, "Enter") // Session 71
         else -> Interaction.WithNpc(it)
       }
     }
@@ -1851,7 +1881,8 @@ class GameEngine(
         // Session 70: onto the Astral Causeway and back, and the gate at its far end.
         NpcKind.STAR_ROAD -> enterStarRoad()
         NpcKind.STAR_ROAD_RETURN -> leaveStarRoad()
-        NpcKind.STAR_GATE -> events += GameEvent.Toast(if (hero.act4.roadCleared) Act4State.GATE_OPEN else Act4State.GATE_DARK)
+        NpcKind.STAR_GATE -> enterObservatory() // Session 71
+        NpcKind.STAR_GATE_RETURN -> leaveObservatory()
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -2374,6 +2405,7 @@ class GameEngine(
       startWindup(e, SolariusFight.next(e.beat++, e.phaseSeen >= 2, dist))
       return true
     }
+    closeBlow(e, dist)
     val ahead = toHero.normalized()
     if (dist > SolariusFight.STAND) { e.pos += ahead * (speed * dt); return true }
     val side = Vec2(-ahead.y, ahead.x) * e.flankSide
@@ -2470,6 +2502,7 @@ class GameEngine(
       startWindup(e, AeliraFight.next(e.beat++, e.phaseSeen >= 2, dist))
       return true
     }
+    closeBlow(e, dist)
     val ahead = toHero.normalized()
     if (dist > AeliraFight.STAND) { e.pos += ahead * (speed * dt); return true }
     val side = Vec2(-ahead.y, ahead.x) * e.flankSide
@@ -2514,11 +2547,16 @@ class GameEngine(
   /** A lit arch needs no button: a hero who walks into it is through. Aelira, back on her dais before it, doesn't bar it. */
   private fun walkStarRoad() {
     if (!zone.isAstral || !walking || heroDead || helpless) return
-    val arch = world.npcs.firstOrNull { (it.kind == NpcKind.STAR_ROAD && hero.act4.sanctumCleared || it.kind == NpcKind.STAR_ROAD_RETURN) && it.pos.dist(pos) < it.kind.radius + HERO_RADIUS + 0.12f } ?: return
+    val arch = world.npcs.firstOrNull { (it.kind == NpcKind.STAR_ROAD && hero.act4.sanctumCleared || it.kind == NpcKind.STAR_ROAD_RETURN || it.kind == NpcKind.STAR_GATE && hero.act4.roadCleared || it.kind == NpcKind.STAR_GATE_RETURN) && it.pos.dist(pos) < it.kind.radius + HERO_RADIUS + 0.12f } ?: return
     val way = (arch.pos - pos).normalized()
     val step = Vec2.fromAngle(facing)
     if (way.x * step.x + way.y * step.y < 0.7f) return
-    if (arch.kind == NpcKind.STAR_ROAD) enterStarRoad() else leaveStarRoad()
+    when (arch.kind) {
+      NpcKind.STAR_ROAD -> enterStarRoad()
+      NpcKind.STAR_GATE -> enterObservatory()
+      NpcKind.STAR_GATE_RETURN -> leaveObservatory()
+      else -> leaveStarRoad()
+    }
   }
 
   fun acceptWarden(): Boolean {
@@ -2586,12 +2624,195 @@ class GameEngine(
       if (kind != null) { startWindup(e, kind); return true }
       e.slamTimer += dt
     }
+    closeBlow(e, dist)
     val ahead = toHero.normalized()
     if (dist > MalakorFight.STAND) { e.pos += ahead * (speed * dt); return true }
     val side = Vec2(-ahead.y, ahead.x) * e.flankSide
     if (!world.walkableFor(e, e.pos + side * 0.3f)) e.flankSide = -e.flankSide
     e.pos += side * (speed * 0.35f * dt)
     return true
+  }
+
+  // ---- Session 71: the Star-Crown Observatory ----
+
+  /** The Observatory's garrison, and Celestial Sovereign Aurelion (Quest XV's quarry). */
+  fun observatoryGarrison(): List<Enemy> = enemies.subList(observatoryStart, observatoryStart + StarCrownObservatory.CAMPS.size + 1)
+  val aurelion: Enemy get() = enemies[observatoryStart + StarCrownObservatory.CAMPS.size]
+  private val astralPool: List<Enemy> get() = enemies.subList(astralMinionStart, astralMinionStart + AurelionFight.MINIONS)
+  fun liveAstralMinions(): List<Enemy> = astralPool.filter { it.alive }
+  /** The Astral Tempest while one gathers or rages, or null. */
+  var tempest: Tempest? = null
+    private set
+  private var tempestTick = 0f
+
+  /** Through the Star-Gate, once Quest XIV is handed in. The waystone on the Firmament Porch answers at once. */
+  fun enterObservatory(): Boolean {
+    if (!hero.act4.roadCleared) {
+      events += GameEvent.Toast(Act4State.GATE_DARK)
+      return false
+    }
+    val first = !hero.act4.observatory
+    teleport(world.observatoryArrival, SoundCue.WAYSTONE)
+    if (first) {
+      setHero(hero.copy(act4 = hero.act4.passGate()))
+      events += GameEvent.Banner("The Star-Crown Observatory", "Marble adrift among the stars, and the one who hung them")
+    }
+    if (Waystone.STAR_CROWN !in hero.waystones) {
+      setHero(hero.attune(Waystone.STAR_CROWN))
+      events += GameEvent.WaystoneAttuned(Waystone.STAR_CROWN)
+    }
+    return true
+  }
+
+  /** The gate back: to the Starlight Sanctuary, not under Malakor's blade. */
+  private fun leaveObservatory() {
+    teleport(world.starRoadArrival, SoundCue.WAYSTONE)
+    events += GameEvent.Toast("The Star-Gate turns you about, and you step out in the Starlight Sanctuary.")
+  }
+
+  fun acceptHeavens(): Boolean {
+    val next = hero.act4.acceptCrown()
+    if (next == hero.act4) return false
+    setHero(hero.copy(act4 = next))
+    events += GameEvent.Toast("${Act4State.CROWN_NUMERAL}: ${Act4State.CROWN_TITLE}. Pass the Star-Gate behind Malakor's altar.")
+    return true
+  }
+
+  /** Quest XV's rewards: a piece at iLvl 50, and Aurelion's Astral Crown. Null until he has fallen. */
+  fun turnInHeavens(): List<Item>? {
+    if (hero.act4.crown != QuestStage.READY_TO_TURN_IN) return null
+    val reward = payQuest(hero.copy(act4 = hero.act4.turnInCrown()), Act4State.CROWN_GOLD, Act4State.CROWN_SHARDS, Act4State.CROWN_XP, Act4State.CROWN_ITEM_LEVEL)
+    val crown = loot.unique(ChaseUnique.ASTRAL_CROWN, Act4State.CROWN_ITEM_LEVEL)
+    setHero(hero.addToBag(crown) ?: hero.also { dropItem(crown, pos + Vec2(0.6f, 0.4f)) })
+    events += GameEvent.Banner("${Act4State.ACT_NUMERAL} complete!", "The fallen star is answered for, and the heavens are nobody's again")
+    return listOf(reward, crown)
+  }
+
+  /** The Astral Minions, his second phase and the Astral Tempest ([AurelionFight]). Away from his Throne there is no fight, and he is whole again. */
+  private fun updateAurelion(dt: Float) {
+    val a = aurelion
+    if (!a.alive) return
+    if (heroDead || zone != Zone.STAR_CROWN_OBSERVATORY || !world.atStarCrown(pos)) {
+      if (a.awake || a.state != AiState.IDLE || a.hp < a.maxHp || tempest != null) {
+        a.reset()
+        clearHeavens()
+      }
+      return
+    }
+    if (!a.awake) return
+    if (a.phaseSeen < 2) {
+      if (a.hp <= a.maxHp * AurelionFight.PHASE_TWO) {
+        a.phaseSeen = 2
+        a.beat = 0
+        events += GameEvent.Toast("Aurelion puts on the stars! When the whole hall darkens, stop fighting and get under the golden dome.")
+        float("Star-Forged Ascension!", a.pos + Vec2(0f, -3f), FloatKind.INFO, 1.6f)
+        effects += Fx(FxKind.JUDGEMENT, a.pos, 0f, 3.4f, 0.7f)
+      } else {
+        a.summonTimer -= dt
+        if (a.summonTimer <= -AurelionFight.MINION_FIRST) {
+          a.summonTimer = AurelionFight.MINION_EVERY - AurelionFight.MINION_FIRST
+          callAstralMinions(a)
+        }
+      }
+    }
+    val due = AurelionFight.TEMPESTS.filter { a.hp <= a.maxHp * it / 100f + 0.5f && it !in a.thresholdsCrossed }
+    if (tempest == null && due.isNotEmpty()) {
+      a.thresholdsCrossed += due
+      beginTempest(a)
+    }
+    tempest?.let { rage(a, it, dt) }
+  }
+
+  private fun callAstralMinions(a: Enemy) {
+    val away = (pos - a.pos).angle
+    astralPool.filter { !it.alive }.take(AurelionFight.MINIONS_CALLED).forEachIndexed { i, m ->
+      m.home = world.resolve(world.travel(a.pos, Vec2.fromAngle(away + (if (i % 2 == 0) 1.7f else -1.7f)), 3.6f, m.type.radius), m.type.radius)
+      m.reset()
+      m.state = AiState.CHASE
+      effects += Fx(FxKind.BLINK, m.pos, 0f, 1.3f, 0.6f)
+    }
+    cue(SoundCue.SPELL)
+    float("Astral Minions! Each one fills a Flask.", a.pos + Vec2(0f, -3.6f), FloatKind.INFO, 1.8f)
+  }
+
+  /** He leaves off whatever he was at, and goes to his Throne to weave. */
+  private fun beginTempest(a: Enemy) {
+    hazards.forEach { if (it.kind == HazardKind.STAR_BEAM) it.timeLeft = 0f }
+    effects += Fx(FxKind.BLINK, a.pos, 0f, 1.6f, 0.5f)
+    a.pos = a.home
+    a.pendingAttack = null
+    a.state = AiState.CHASE
+    a.storming = true
+    effects += Fx(FxKind.JUDGEMENT, a.pos, 0f, 3f, 0.7f)
+    tempest = Tempest.raise(pos, world.starCrownFloor, observatoryRandom)
+    tempestTick = 0f
+    cue(SoundCue.TRAP_CLANK)
+    events += GameEvent.Banner("Astral Tempest", "Stop fighting. Get under the golden dome, and stay under it")
+  }
+
+  /** One frame of the storm: the dome drifts, the fists fall, and whoever is outside it burns, however well armoured. */
+  private fun rage(a: Enemy, t: Tempest, dt: Float) {
+    if (t.step(dt)) {
+      cue(SoundCue.SPELL)
+      hazards += Hazard(HazardKind.HEAVEN_FIST, pos, Tempest.FIST_RADIUS, Tempest.FIST_FUSE + BLOOM_AFTER, CombatEngine.referenceHeroHp(a.level) * CombatEngine.HEAVEN_FIST_SHARE * a.might, a.level)
+    }
+    if (t.over) {
+      tempest = null
+      a.storming = false
+      a.attackTimer = AurelionFight.BREATHER
+      a.beat = 0
+      events += GameEvent.Toast("The Tempest breaks, and his ward with it. Now!")
+      return
+    }
+    if (!t.raging || heroDead) return
+    tempestTick -= dt
+    if (tempestTick > 0f) return
+    tempestTick = TEMPEST_TICK
+    if (t.shelters(pos)) return
+    val burn = stats.maxHp * Tempest.BURN * TEMPEST_TICK
+    combatLog?.blow(Blow(Origin.TEMPEST, null, BlowEnd.LANDED, burn, minOf(burn, hp)))
+    hp -= burn
+    sinceHurt = 0f
+    sinceCombat = 0f
+    hurtFlash = SpriteAnimation.FLASH_TIME
+    float("-${burn.roundToInt()}", pos + Vec2(0f, -0.5f), FloatKind.HURT)
+    if (hp <= 0f) heroFalls()
+  }
+
+  private fun clearHeavens() {
+    tempest = null
+    aurelion.storming = false
+    dismissMinions(EnemyType.ASTRAL_MINION)
+    hazards.forEach { if (it.kind == HazardKind.STAR_BEAM || it.kind == HazardKind.HEAVEN_FIST) it.timeLeft = 0f }
+  }
+
+  /** Aurelion, free to act: his next attack, or he closes in and sidles round. While his beam crosses the floor, or he weaves the storm, he stands. */
+  private fun holdTheHeavens(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
+    if (!world.atStarCrown(pos)) return true // updateAurelion sends him home
+    e.awake = true
+    if (e.storming || hazards.any { it.kind == HazardKind.STAR_BEAM && it.age < it.fuse }) return true
+    if (e.attackTimer <= 0f) {
+      startWindup(e, AurelionFight.next(e.beat++, e.phaseSeen >= 2))
+      return true
+    }
+    closeBlow(e, dist)
+    val ahead = toHero.normalized()
+    if (dist > AurelionFight.STAND) { e.pos += ahead * (speed * dt); return true }
+    val side = Vec2(-ahead.y, ahead.x) * e.flankSide
+    if (!world.walkableFor(e, e.pos + side * 0.3f)) e.flankSide = -e.flankSide
+    e.pos += side * (speed * 0.35f * dt)
+    return true
+  }
+
+  private fun restAurelion(e: Enemy) { e.attackTimer = AurelionFight.breather(e.phaseSeen >= 2) * e.cooldownMultiplier }
+
+  /** Session 71: one of the late bosses, between two great attacks, strikes whoever stands at arm's length ([CloseBlow]). */
+  private fun closeBlow(e: Enemy, dist: Float) {
+    if (e.closeTimer > 0f || heroDead || dist > CloseBlow.REACH || !world.lineOfSight(e.pos, pos)) return
+    e.closeTimer = CloseBlow.EVERY * e.cooldownMultiplier
+    effects += Fx(FxKind.CLEAVE, e.pos, (pos - e.pos).angle, dist.coerceIn(1.6f, CloseBlow.REACH), 0.22f)
+    cue(SoundCue.SWING)
+    threatened(Origin.CLOSE_BLOW) { hurtHero(e.damage, e) }
   }
 
   private fun restMalakor(e: Enemy) { e.attackTimer = MalakorFight.breather(e.phaseSeen >= 2) * e.cooldownMultiplier; e.slamTimer = 0f }
@@ -3013,6 +3234,7 @@ class GameEngine(
       EnemyType.HIGHREACH_CROSSBOW -> return stalk(e, dt, speed, toHero, dist, AttackKind.ARBALEST_BOLT)
       EnemyType.STAR_SEER_AELIRA -> return readTheStars(e, dt, speed, toHero, dist)
       EnemyType.LORD_MALAKOR -> return keepTheRoad(e, dt, speed, toHero, dist)
+      EnemyType.SOVEREIGN_AURELION -> return holdTheHeavens(e, dt, speed, toHero, dist)
       EnemyType.STARFALL_STARGAZER -> {
         e.diveTimer -= dt
         if (dist < Enemy.CORNERED && e.diveTimer <= 0f && blinkAway(e)) {
@@ -4374,6 +4596,7 @@ class GameEngine(
     snares.clear()
     shades.clear()
     hazards.clear()
+    domeTimer = 0f
     effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
     cue(sound)
     val z = world.zoneAt(pos)
@@ -4807,6 +5030,7 @@ class GameEngine(
     ResetArea.SUMMIT -> hero.act3.summitOpen || Waystone.SPIRE_SUMMIT in hero.waystones
     ResetArea.SANCTUM -> Act4State.bridgeOpen(hero) || Waystone.STARFALL_SANCTUM in hero.waystones
     ResetArea.STAR_ROAD -> hero.act4.sanctumCleared || Waystone.ASTRAL_CAUSEWAY in hero.waystones
+    ResetArea.OBSERVATORY -> hero.act4.roadCleared || Waystone.STAR_CROWN in hero.waystones
     else -> area.huntRegion?.let { regionUnlocked(it) } == true
   }
 
@@ -5024,7 +5248,7 @@ class GameEngine(
   }
 
   /** Session 70: the Astral Causeway spans three levels, not the Sanctum's four, so its garrison's bonus alone would run past its top. */
-  private fun astralLevel(e: Enemy, level: Int): Int = world.zoneAt(e.home).let { if (it == Zone.ASTRAL_CAUSEWAY) level.coerceIn(it.levels) else level }
+  private fun astralLevel(e: Enemy, level: Int): Int = world.zoneAt(e.home).let { if (it == Zone.ASTRAL_CAUSEWAY || it == Zone.STAR_CROWN_OBSERVATORY) level.coerceIn(it.levels) else level }
 
   /**
    * Session 56: one random piece of [e]'s spoils, at its own [dropLevel] (or [atLeast]). If it comes up a Unique, the place's ceiling decides
@@ -5043,6 +5267,7 @@ class GameEngine(
     e.type == EnemyType.VESPERA -> UniqueSource.VESPERA
     e.type == EnemyType.BELFRY_MASTER -> UniqueSource.CORVUS
     e.type == EnemyType.ARCHON_SOLARIUS -> UniqueSource.SOLARIUS
+    e.type == EnemyType.SOVEREIGN_AURELION -> UniqueSource.AURELION
     else -> null
   }
 
@@ -5201,13 +5426,13 @@ class GameEngine(
   }
 
   /** [kept]: what of the healing past a full bar was put to use after all (the Blood-Ward), so the log doesn't call it wasted. */
-  private fun healHero(amount: Float, kept: Float = 0f) {
+  private fun healHero(amount: Float, kept: Float = 0f, quiet: Boolean = false) {
     if (amount <= 0f) return
     val before = hp
     hp = (hp + amount).coerceAtMost(stats.maxHp.toFloat())
     combatLog?.healed(origin, hp - before, (amount - (hp - before) - kept).coerceAtLeast(0f))
     val healed = (hp - before).roundToInt()
-    if (healed > 0) float("+$healed", pos + Vec2(0f, -0.6f), FloatKind.HEAL)
+    if (healed > 0 && !quiet) float("+$healed", pos + Vec2(0f, -0.6f), FloatKind.HEAL)
   }
 
   /**
@@ -5253,6 +5478,7 @@ class GameEngine(
     if (hero.has(Keystone.BLOODTHIRSTY_VANGUARD)) dmg *= Keystone.VANGUARD_DAMAGE_TAKEN
     // Session 13: Damage Reduction (Harlequin's Nightcap, String of Whiskers), capped.
     if (stats.damageReductionPct > 0) dmg *= 1f - weakened(stats.damageReductionPct.coerceAtMost(MAX_DAMAGE_REDUCTION)) / 100f
+    if (inDome()) dmg *= 1f - UniqueMight.domePct(mightOf(UniquePower.SANCTUARY_DOME)) / 100f // Session 71
     if (source != null && source.has(MonsterMod.CHILLING) && !hero.has(Keystone.IRON_STUFFING)) {
       if (chillTimer <= 0f) float("Chilled", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
       chillTimer = MonsterMod.CHILL_SECONDS
@@ -5276,6 +5502,7 @@ class GameEngine(
         return true
       }
     }
+    if (world.atStarCrown(pos)) dmg = dmg.coerceAtMost(stats.maxHp * AurelionFight.WORST_BLOW) // Session 71
     logBlow(source, BlowEnd.LANDED, raw, minOf(dmg, hp), soaked)
     hp -= dmg
     sinceHurt = 0f
@@ -5344,6 +5571,7 @@ class GameEngine(
       sunlances.clear()
       shades.clear()
       lastLightTimer = 0f
+      domeTimer = 0f
       stepTimer = 0f
       stanchBleed()
       trapSlowTimer = 0f
@@ -5446,11 +5674,17 @@ class GameEngine(
     }
     // Session 39: Vane's Blight-Shield Ward halves every hit and holds him at 65% until the Acolytes fall.
     val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour) * (if (e.wardUp) WARD_DAMAGE_TAKEN else 1f) *
-      (if (shielded) SHIELD_LEAK else 1f)
+      (if (shielded) SHIELD_LEAK else 1f) * (if (e.storming) AurelionFight.TEMPEST_WARD else 1f)
     if (e.rift && !venom && !hero.heroClass.isCaster && cursed(RiftModifier.REFLECT_PHYSICAL)) reflected += minOf(amount, e.hp) * RiftModifier.REFLECT_SHARE
     val before = e.hp
     e.hp -= amount
     if (e.wardUp) e.hp = e.hp.coerceAtLeast(e.maxHp * VANE_PHASE_2)
+    // Session 71: no blow, however great, carries Aurelion past an Astral Tempest that has yet to come.
+    if (e.type == EnemyType.SOVEREIGN_AURELION && !e.rift) AurelionFight.TEMPESTS.firstOrNull { it !in e.thresholdsCrossed }?.let { e.maxHp * it / 100f }?.let { floor -> if (before >= floor) e.hp = e.hp.coerceAtLeast(floor) }
+    if (e.storming && !venom && time - critCalledAt >= CALLOUT_GAP) {
+      critCalledAt = time
+      floats += FloatingText("SHIELDED", e.pos + Vec2(0f, -2.6f), FloatKind.CALLOUT, 0.9f, 0f)
+    }
     combatLog?.dealt(origin, e, (before - e.hp.coerceAtLeast(0f)).coerceAtLeast(0f), hit.crit)
     e.hitFlash = 0.12f
     if (!venom) {
@@ -5532,8 +5766,10 @@ class GameEngine(
       return
     }
     if (e.minion) {
-      // Grimfang's summons: a little XP and a flask tick, but no loot and no quest credit.
-      setHero(hero.copy(flask = hero.flask.onKill(max = hero.maxFlask)))
+      // Grimfang's summons: a little XP and a flask tick, but no loot and no quest credit. Session 71: an Astral Minion fills a whole charge.
+      val drink = e.type == EnemyType.ASTRAL_MINION && !hero.flask.isFull(hero.maxFlask)
+      if (drink) float("+1 Flask", e.pos + Vec2(0f, -1.2f), FloatKind.INFO, 1.2f)
+      setHero(hero.copy(flask = if (drink) hero.flask.copy(charges = hero.flask.charges + 1) else hero.flask.onKill(max = hero.maxFlask)))
       gainXp(xp / 2)
       return
     }
@@ -5749,6 +5985,29 @@ class GameEngine(
         cue(SoundCue.BOSS_DOWN)
         return
       }
+      EnemyType.SOVEREIGN_AURELION -> {
+        // Session 71: Quest XV's quarry, the last boss of Act IV.
+        val first = !hero.act4.aurelionSlain
+        setHero(hero.copy(act4 = hero.act4.aurelionFell(), flask = hero.flask.refill(hero.maxFlask)))
+        clearHeavens()
+        val mf = magicFind() + 60
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.9f, 0.3f))
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(0.9f, 0.3f))
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(0f, 1.2f))
+        dropGold(2200 + random.nextInt(900), e.pos + Vec2(0f, 1.9f))
+        dropShards(56 + random.nextInt(20), e.pos + Vec2(0.5f, -0.6f))
+        repeat(5) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-2f + it, 1.7f)) }
+        dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
+        dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
+        if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
+        dropCrest(if (first) 1f else RiftCrests.AURELION_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aurelionTier(crestRandom) }
+        dropBossUnique(e, AURELION_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        events += GameEvent.BossSlain(e.type)
+        events += if (first) GameEvent.Banner("Aurelion falls!", "The heavens hold still. Bring word to Astronomer Lyra in the Lee")
+        else GameEvent.Banner("Aurelion falls again!", "The Star-Crown Throne stands empty")
+        cue(SoundCue.BOSS_DOWN)
+        return
+      }
       EnemyType.ROOT_WARDEN -> events += GameEvent.Toast("Gorrath falls, and the last Chrysalis Seal dims. It can be shattered now.")
       EnemyType.VESPERA -> {
         // Session 49: her fall raises the item-level ceiling first, so her own spoils can reach iLvl 30.
@@ -5802,7 +6061,7 @@ class GameEngine(
     val mf = magicFind()
     dropChampionLoot(e, mf)
     if (e.isChampion) dropCrest(if (e.rank == MonsterRank.RARE) RiftCrests.NAMED_CHANCE else RiftCrests.MAGIC_CHANCE, e.pos + Vec2(0f, 1.4f)) {
-      if (world.zoneAt(e.home) == Zone.ASTRAL_CAUSEWAY) RiftCrests.causewayTier(crestRandom) else if (e.type.zone.isAstral) RiftCrests.sanctumTier(crestRandom) else if (e.type.zone.isSpire) RiftCrests.spireTier(e.type.zone.levels.first + e.levelBonus, crestRandom) else RiftCrests.TIERS.first // Session 65
+      if (world.zoneAt(e.home) == Zone.STAR_CROWN_OBSERVATORY) RiftCrests.observatoryTier(crestRandom) else if (world.zoneAt(e.home) == Zone.ASTRAL_CAUSEWAY) RiftCrests.causewayTier(crestRandom) else if (e.type.zone.isAstral) RiftCrests.sanctumTier(crestRandom) else if (e.type.zone.isSpire) RiftCrests.spireTier(e.type.zone.levels.first + e.levelBonus, crestRandom) else RiftCrests.TIERS.first // Session 65
     }
     if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * MAIN_PATH_DROP_SCALE * itemQuantity()) {
       dropItem(spoils(e, magicFind = mf), e.pos)
@@ -6162,7 +6421,7 @@ class GameEngine(
         }
         e.attackTimer -= dt
         championPowers(e, dt, dist)
-        if (e.type.isBoss && e.type != EnemyType.VESPERA && e.type != EnemyType.ARCHON_SOLARIUS && e.type != EnemyType.STAR_SEER_AELIRA && e.type != EnemyType.LORD_MALAKOR) {
+        if (e.type.isBoss && e.type != EnemyType.VESPERA && e.type != EnemyType.ARCHON_SOLARIUS && e.type != EnemyType.STAR_SEER_AELIRA && e.type != EnemyType.LORD_MALAKOR && e.type != EnemyType.SOVEREIGN_AURELION) {
           e.specialTimer -= dt
           val inReach = when (e.type) {
             EnemyType.ABBOT_HOLLOWBONE -> dist < Enemy.BONE_NOVA_RADIUS - 0.6f
@@ -6320,10 +6579,15 @@ class GameEngine(
           effects += Fx(FxKind.JUDGEMENT, h.pos, 0f, h.radius, 0.5f)
           if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
         }
-        HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.STARFALL, HazardKind.ASTRAL_WELL, HazardKind.VOID_BOLT -> if (h.tick == 0f && h.age >= h.fuse) {
+        HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.STARFALL, HazardKind.ASTRAL_WELL, HazardKind.VOID_BOLT, HazardKind.HEAVEN_FIST -> if (h.tick == 0f && h.age >= h.fuse) {
           h.tick = 1f
           effects += Fx(if (h.kind == HazardKind.ROCKFALL) FxKind.BOSS_SLAM else FxKind.SHADOW_SLAM, h.pos, 0f, h.radius, 0.45f)
           if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
+        }
+        // Session 71: the Star-Lance strikes once whoever it passes over; a dash's invulnerability slips it.
+        HazardKind.STAR_BEAM -> if (h.tick == 0f && !heroDead && h.age - dt < h.fuse && AurelionFight.beamStrikes(h.pos, h.angle, h.way, h.age - dt, h.age, pos, HERO_RADIUS)) {
+          h.tick = 1f
+          hurtHero(h.damage, aurelion.takeIf { it.alive }, h.level)
         }
         // Session 70: a crack strikes along its whole length; a rift drags at the hero until it bursts.
         HazardKind.VOID_FISSURE -> if (h.tick == 0f && h.age >= h.fuse) {
@@ -6391,7 +6655,7 @@ class GameEngine(
     EnemyType.HIGHREACH_CROSSBOW -> AttackKind.ARBALEST_BOLT
     EnemyType.SPORE_STALKER -> AttackKind.VENOM_DART
     EnemyType.STARFALL_STARGAZER -> AttackKind.ASTRAL_BOLT
-    EnemyType.VOID_OWL_KNIGHT, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR -> AttackKind.SLASH
+    EnemyType.VOID_OWL_KNIGHT, EnemyType.ASTRAL_MINION, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR, EnemyType.SOVEREIGN_AURELION -> AttackKind.SLASH
     EnemyType.ASTRAL_GOLEM -> AttackKind.STONE_SWIPE
     else -> AttackKind.BITE
   }
@@ -6562,6 +6826,22 @@ class GameEngine(
         cue(SoundCue.SPELL)
         if (AeliraFight.ringStrikes(e.pos.dist(pos))) hurtHero(slam(e, kind), e)
         restAelira(e)
+      }
+      AttackKind.HEAVEN_TOUCH -> {
+        effects += Fx(FxKind.JUDGEMENT, e.pendingTarget, 0f, AurelionFight.TOUCH_RADIUS, 0.6f)
+        effects += Fx(FxKind.BOSS_SLAM, e.pendingTarget, 0f, AurelionFight.TOUCH_RADIUS, 0.5f)
+        cue(SoundCue.SPLINTER)
+        if (pos.dist(e.pendingTarget) <= AurelionFight.TOUCH_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
+        restAurelion(e)
+      }
+      AttackKind.STAR_LANCE -> {
+        cue(SoundCue.SPELL)
+        val way = e.flankSide
+        hazards += Hazard(
+          HazardKind.STAR_BEAM, e.pos, AurelionFight.LANCE_LENGTH, AurelionFight.LANCE_SWEEP + BLOOM_AFTER, slam(e, kind), e.level, e.facing - way * AurelionFight.LANCE_ARC / 2f, way = way,
+        )
+        e.flankSide = -way
+        restAurelion(e)
       }
       AttackKind.VOID_CLEAVE -> {
         effects += Fx(FxKind.CLEAVE, e.pos, e.facing, MalakorFight.CLEAVE_RADIUS, 0.35f)
@@ -7202,6 +7482,11 @@ class GameEngine(
     /** Session 70: Malakor's, likewise; and how often the Causeway's packs are champions. */
     const val MALAKOR_UNIQUE_CHANCE = 0.1f
     const val ROAD_ELITES = 3.5f
+    /** Session 71: Aurelion's, mostly his own Crown; how often the Tempest bites; and Sanctuary Dome's span and reach. */
+    const val AURELION_UNIQUE_CHANCE = 0.18f
+    const val TEMPEST_TICK = 0.25f
+    const val DOME_SECONDS = 4f
+    const val DOME_REACH = 2.6f
     const val ASTRAL_BOLT_SPEED = 12.5f
     const val ASTRAL_BOLT_RANGE = 14f
     const val BLINK_VEIL = 0.4f
@@ -7331,7 +7616,7 @@ class GameEngine(
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
       Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES,
-      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.SUNSTONE_SUMMIT, Zone.STARFALL_SANCTUM, Zone.ASTRAL_CAUSEWAY -> null
+      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.SUNSTONE_SUMMIT, Zone.STARFALL_SANCTUM, Zone.ASTRAL_CAUSEWAY, Zone.STAR_CROWN_OBSERVATORY -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
@@ -7348,6 +7633,7 @@ class GameEngine(
       Zone.SUNSTONE_SUMMIT -> ResetArea.SUMMIT
       Zone.STARFALL_SANCTUM -> ResetArea.SANCTUM
       Zone.ASTRAL_CAUSEWAY -> ResetArea.STAR_ROAD
+      Zone.STAR_CROWN_OBSERVATORY -> ResetArea.OBSERVATORY
       else -> huntRegionOf(z)?.let { ResetArea.of(it) }
     }
 

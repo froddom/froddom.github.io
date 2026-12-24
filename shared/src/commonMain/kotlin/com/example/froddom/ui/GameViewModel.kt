@@ -869,6 +869,17 @@ class GameViewModel(
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 
+  // ---- Session 71: Quest XV ----
+  fun acceptHeavens() {
+    if (engine?.acceptHeavens() == true) toast("Quest accepted: ${Act4State.CROWN_TITLE}", 0xFFBFD6FF)
+  }
+
+  fun turnInHeavens() {
+    val rewards = engine?.turnInHeavens() ?: return
+    toast("Quest complete! +${Act4State.CROWN_GOLD} gold, +${Act4State.CROWN_XP} XP", 0xFFFFC53D)
+    rewards.forEach { toast("Reward: ${it.name}", it.rarity.color) }
+  }
+
   fun hearRiftTalk() {
     if (engine?.hearRiftTalk() == true) heroVersion++
   }

@@ -319,7 +319,12 @@ fun AstronomerDialog(vm: GameViewModel) {
       QuestStage.COMPLETE -> when (hero.act4.warden) { // Session 70: Quest XIV
         QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act4State.WARDEN_TITLE}", vm::acceptWarden, primary = true)
         QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act4State.WARDEN_TITLE}", vm::turnInWarden, primary = true)
-        else -> Unit
+        QuestStage.ACTIVE -> Unit
+        QuestStage.COMPLETE -> when (hero.act4.crown) { // Session 71: Quest XV
+          QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act4State.CROWN_TITLE}", vm::acceptHeavens, primary = true)
+          QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act4State.CROWN_TITLE}", vm::turnInHeavens, primary = true)
+          else -> Unit
+        }
       }
     }
     ParchmentButton("Farewell", vm::closeModal)

@@ -58,6 +58,11 @@ enum class UniquePower(val title: String, val description: String, private val s
     "The Last Light", "A blow that leaves you badly hurt wraps you in sunlight.",
     { "A blow that leaves you under 40% of your Max HP grants a shield worth ${UniqueMight.lastLightPct(it)}% of it for 5 seconds. At most once every 20 seconds." },
   ),
+  // ---- Session 71: the pinnacle Unique of Act IV. ----
+  SANCTUARY_DOME(
+    "Sanctuary Dome", "Drinking from your Healing Flask raises a golden dome over you that turns blows aside.",
+    { "Drinking from your Healing Flask raises a golden dome where you stand for 4 seconds. Inside it you take ${UniqueMight.domePct(it)}% less damage and mend ${UniqueMight.domeHealPct(it)}% of your Max HP over its span." },
+  ),
   ;
 
   /** What it does on an item of [itemLevel]: the Session 56 powers say their numbers at that level. */
@@ -77,6 +82,7 @@ object UniqueMight {
     val top = LootGenerator.SUMMIT_ITEM_LEVEL
     val knee = if (window.first < LootGenerator.VESPERA_ITEM_LEVEL) LootGenerator.VESPERA_ITEM_LEVEL else top
     val at = level.coerceIn(window)
+    if (window.first > top) return (from + (to - from) * (at - window.first) / (window.last - window.first)).roundToInt() // Session 71: a window of its own past the last knee
     val steps = minOf(at, knee) - window.first + LATE_PACE * (minOf(at, top) - knee).coerceAtLeast(0) + STARFALL_PACE * (at - top).coerceAtLeast(0)
     return (from + (to - from) * steps / (knee - window.first)).roundToInt()
   }
@@ -94,10 +100,12 @@ object UniqueMight {
   fun sunlancePct(level: Int): Int = ramp(level, ChaseUnique.DAYBREAK_STAFF.window, 90f, 120f)
   fun shadePct(level: Int): Int = ramp(level, ChaseUnique.MIDNIGHT_ESCAPEMENT.window, 180f, 230f)
   fun lastLightPct(level: Int): Int = ramp(level, ChaseUnique.DAWNPLATE.window, 25f, 35f)
+  fun domePct(level: Int): Int = ramp(level, ChaseUnique.ASTRAL_CROWN.window, 26f, 32f)
+  fun domeHealPct(level: Int): Int = ramp(level, ChaseUnique.ASTRAL_CROWN.window, 10f, 14f)
 }
 
 /** Session 56: whose spoils a Unique can be likelier in. */
-enum class UniqueSource { KRAG, VESPERA, RIFT, CORVUS, SOLARIUS }
+enum class UniqueSource { KRAG, VESPERA, RIFT, CORVUS, SOLARIUS, AURELION }
 
 /**
  * Session 56: every named Unique ([RelicLegend], [ParodyRelic], [ChaseUnique]) in one drop table ([UniqueItems]). It drops only at item
@@ -200,6 +208,11 @@ enum class ChaseUnique(
   DAWNPLATE(
     "Dawnplate of the Last Light", Slot.CHEST, "Sunstone Cuirass", listOf(AffixType.MAX_HP, AffixType.ARMOUR, AffixType.DAMAGE_REDUCTION, AffixType.LIFE_ON_HIT),
     36, UniquePower.LAST_LIGHT, "\"Forged for the hour before morning, which is the longest one.\"", setOf(UniqueSource.RIFT), riftOnly = true,
+  ),
+  // ---- Session 71: Act IV's: Quest XV's reward, and what its Sovereign favours. ----
+  ASTRAL_CROWN(
+    "Aurelion's Astral Crown", Slot.HEAD, "Star-Crown", listOf(AffixType.SKILL_DAMAGE, AffixType.MAX_HP, AffixType.CRIT_CHANCE, AffixType.COOLDOWN_REDUCTION),
+    48, UniquePower.SANCTUARY_DOME, "\"He wove every star there is, and wore the ones he liked.\"", setOf(UniqueSource.AURELION, UniqueSource.RIFT),
   ),
   ;
 

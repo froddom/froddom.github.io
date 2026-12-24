@@ -137,6 +137,13 @@ object RiftCrests {
   fun causewayTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(CAUSEWAY_TIERS, random)
   fun malakorTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(MALAKOR_TIERS, random)
 
+  // Session 71: the Star-Crown Observatory's champions, and Aurelion.
+  const val AURELION_CHANCE = 0.60f
+  private val OBSERVATORY_TIERS = intArrayOf(25, 40, 35)
+  private val AURELION_TIERS = intArrayOf(5, 35, 60)
+  fun observatoryTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(OBSERVATORY_TIERS, random)
+  fun aurelionTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(AURELION_TIERS, random)
+
   /** The odds that a Guardian's Crest is a tier above its own Rift: 10%, up to 50% with dangerous modifiers and an Empower. */
   fun climbChance(plan: RiftPlan): Float = (0.10f + plan.juice.crests * 0.002f + (if (plan.empowered) 0.08f else 0f)).coerceAtMost(0.5f)
 

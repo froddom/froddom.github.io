@@ -295,11 +295,13 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   // Session 39: the timed floor traps.
   if (g.zone == Zone.HOLLOW_THRONE) drawThroneIslands(g, cam)
   if (g.zone == Zone.SUNSTONE_SUMMIT) drawAstrolabes(cam, g.time) // Session 65
-  if (g.zone.isAstral) { drawOrreries(cam, g.time); if (g.zone == Zone.ASTRAL_CAUSEWAY) drawFissures(g, cam) else drawWells(g, cam) } // Session 69
+  if (g.zone == Zone.STAR_CROWN_OBSERVATORY) drawAstrolabes(cam, g.time, starry = true) // Session 71
+  else if (g.zone.isAstral) { drawOrreries(cam, g.time); if (g.zone == Zone.ASTRAL_CAUSEWAY) drawFissures(g, cam) else drawWells(g, cam) } // Session 69
   drawTraps(g, cam)
   if (g.zone == Zone.PROVING_GROUND) drawProvingSigns(g, cam, tm)
   // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out (Session 39: a Void-Lantern Wave spans the Court), so they are drawn whenever they exist.
-  for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || h.kind == HazardKind.VOID_WAVE || cam.visible(h.pos, 5f)) {
+  drawDomes(g, cam, above = false) // Session 71
+  for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || h.kind == HazardKind.VOID_WAVE || h.kind == HazardKind.STAR_BEAM || cam.visible(h.pos, 5f)) {
     if (h.kind == HazardKind.SEISMIC_FISSURE) drawFissure(h, g.world, cam, g.time) else drawHazard(h, cam, g.time)
   }
   drawVaneWard(g, cam)
@@ -315,6 +317,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val t = e.telegraph() ?: continue
     drawTelegraph(t, cam)
     // Session 60: the falcon stooping out of the sun, and the bell's hum gathering under its hammer.
+    if (e.pendingAttack == AttackKind.HEAVEN_TOUCH) drawHeavens(e.pendingTarget, t.progress, cam) // Session 71
+    if (e.pendingAttack == AttackKind.STAR_LANCE) drawLanceEdge(e, t.progress, cam)
     if (e.pendingAttack == AttackKind.SUN_DIVE) drawSunGlint(e.pendingTarget, t.progress, cam)
     if (e.pendingAttack == AttackKind.BELL_SHOCKWAVE) drawBellHum(e.pos, Enemy.BELL_RADIUS, t.progress, cam)
     if (e.pendingAttack == AttackKind.BELL_CHIME) drawBellHum(e.pos, CorvusFight.CHIME_RADIUS, t.progress, cam) // Session 61
@@ -383,6 +387,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (g.zone.isSpire || g.zone.isAstral) bannerBodies(cam, g.time, bodies)
   if (g.zone == Zone.CLOCKWORK_BELFRY) greatBellBody(g, cam, bodies)
   if (g.zone == Zone.SUNSTONE_SUMMIT) sunstoneThroneBody(g, cam, bodies) // Session 65
+  if (g.zone == Zone.STAR_CROWN_OBSERVATORY) starThroneBody(g, cam, bodies) // Session 71
   // Session 32: the braziers along the walls.
   if (inCrypt) for (t in g.world.torches) if (cam.visible(t)) g.world.brazierFeet(t).let { at -> bodies += at.y to { drawBrazier(cam.s(at), u, g.time, t.x) } }
   // Session 27: a broken heap lies flat, so whoever stands on it is drawn over it.
@@ -422,6 +427,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (g.zone == Zone.HOLLOW_THRONE) drawTendrilWard(g, cam)
   if (g.zone.isSpire) drawSpireAir(cam, g.time)
   if (g.zone.isAstral) drawStarfallAir(cam, g.time) // Session 69
+  drawTempest(g, cam) // Session 71
+  drawDomes(g, cam, above = true)
   if (g.zone.isDeep) drawCaveLight(g, cam, above = true)
   if (g.escort != null && g.zone == Zone.FUNGAL_WILDS) {
     drawGloom(g, cam)
@@ -465,7 +472,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val label = when (n.kind) {
       NpcKind.ELDER -> "Elder Aldous"
       NpcKind.QUARTERMASTER -> if (n.id == 1) "Trader Wick" else "Quartermaster"
-      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else if (n.id == 3) "Belfry Hearth" else if (n.id == 4) "Archon's Rest" else if (n.id == 5) "Astronomer's Hearth" else if (n.id == 6) "Starlight Hearth" else "Healing Campfire"
+      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else if (n.id == 3) "Belfry Hearth" else if (n.id == 4) "Archon's Rest" else if (n.id == 5) "Astronomer's Hearth" else if (n.id == 6) "Starlight Hearth" else if (n.id == 7) "Firmament Hearth" else "Healing Campfire"
       NpcKind.STASH -> "Shared Stash"
       NpcKind.BLACKSMITH -> if (n.id == 1) "Forge-Badger Hollis" else "Blacksmith Garrick"
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
@@ -523,7 +530,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.ASTRONOMER -> "Astronomer Lyra"
       NpcKind.STAR_ROAD -> if (npcActive(g, n)) "Star-Road · The Astral Causeway · Lv 45–47" else "The Star-Road (dark)"
       NpcKind.STAR_ROAD_RETURN -> "Star-Road · The Starfall Sanctum" // Session 70
-      NpcKind.STAR_GATE -> if (npcActive(g, n)) "The Star-Gate" else "The Star-Gate (shut)"
+      NpcKind.STAR_GATE -> if (npcActive(g, n)) "Star-Gate · The Star-Crown Observatory · Lv 48–50" else "The Star-Gate (shut)"
+      NpcKind.STAR_GATE_RETURN -> "Star-Gate · The Astral Causeway" // Session 71
       NpcKind.CHIME_BELL -> if (npcActive(g, n)) "Chime-Bell" else "Chime-Bell (stilled)"
     }
     val plateColor = when (n.kind) {
@@ -532,7 +540,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.SHRINE -> Color(n.shrine!!.color)
       NpcKind.TOWN_PORTAL, NpcKind.GILDED_CHEST, NpcKind.PROVING_EXIT -> Palette.Gold
       NpcKind.SUNSTONE_LIFT, NpcKind.SUNSTONE_BEACON -> if (npcActive(g, n)) Palette.Gold else Palette.Parchment
-      NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN, NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE -> if (npcActive(g, n)) Color(0xFFBFD6FF) else Palette.Parchment
+      NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN, NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN -> if (npcActive(g, n)) Color(0xFFBFD6FF) else Palette.Parchment
       NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) Palette.Gold else Color(0xFFD9A8FF)
       else -> Palette.Parchment
     }
@@ -556,7 +564,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.PIP, NpcKind.JUNIPER -> 1.95f
       NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT, NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN -> 2.1f
       NpcKind.ASTRONOMER -> 2.3f
-      NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE -> 3.4f
+      NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN -> 3.4f
       NpcKind.BELFRY_GATE, NpcKind.SUMMIT_GATE, NpcKind.CHIME_BELL -> 3.3f
       NpcKind.SUNSTONE_BEACON -> 3.15f
       NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.THRONE_GATE, NpcKind.VAULTS_GATE -> 3.2f
@@ -1143,6 +1151,7 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
       drawProp(SpriteId.STAR_CRYSTAL, c, u, r * 1.3f, sizeMul = 0.8f + (o.variant % 3) * 0.12f, mirror = o.variant % 2 == 1)
       drawGlow(c - Offset(0f, u * 0.7f), u * 1.5f, Color(0xFF9CC4FF), 0.16f + 0.06f * sin(time * 1.5f + o.pos.x))
     }
+    ObstacleKind.STAR_THRONE -> Unit // Session 71: starThroneBody
     ObstacleKind.CAVE_CRYSTAL -> drawProp(SpriteId.CRYSTAL_SPIRE, c, u, r * 1.3f, sizeMul = 0.85f + (o.variant % 3) * 0.1f, mirror = o.variant % 2 == 1)
     ObstacleKind.MINE_CART -> drawProp(SpriteId.MINE_CART, c, u, r * 1.4f, mirror = o.variant % 2 == 1)
     // Session 49: the Lantern-Hold's stores.
@@ -1252,7 +1261,7 @@ fun DrawScope.drawNpc(
     NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT -> drawSunLift(c, u, time, active)
     // Session 69: Act IV's.
     NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN -> drawSunLift(c, u, time, active, starlit = true)
-    NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE -> drawStarRoad(c, u, time, active)
+    NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN -> drawStarRoad(c, u, time, active)
     NpcKind.ASTRONOMER -> drawPipFallback(c, u, time)
     NpcKind.BELFRY_GATE, NpcKind.SUMMIT_GATE -> drawSluiceGate(c, u, time, active) // Session 61
     NpcKind.CHIME_BELL -> drawWallBell(c, u, time + variant * 0.9f, rings = active, tall = 1.45f, hang = 2.75f)
@@ -1349,7 +1358,12 @@ fun townBadges(hero: HeroState): Map<NpcKind, QuestBadge> = buildMap {
     com.example.froddom.domain.QuestStage.COMPLETE -> when (hero.act4.warden) {
       com.example.froddom.domain.QuestStage.NOT_STARTED -> put(NpcKind.ASTRONOMER, QuestBadge.AVAILABLE)
       com.example.froddom.domain.QuestStage.READY_TO_TURN_IN -> put(NpcKind.ASTRONOMER, QuestBadge.TURN_IN)
-      else -> Unit
+      com.example.froddom.domain.QuestStage.ACTIVE -> Unit
+      com.example.froddom.domain.QuestStage.COMPLETE -> when (hero.act4.crown) { // Session 71: and XV
+        com.example.froddom.domain.QuestStage.NOT_STARTED -> put(NpcKind.ASTRONOMER, QuestBadge.AVAILABLE)
+        com.example.froddom.domain.QuestStage.READY_TO_TURN_IN -> put(NpcKind.ASTRONOMER, QuestBadge.TURN_IN)
+        else -> Unit
+      }
     }
   }
   // Session 60: Juniper's Quest X.
@@ -1422,6 +1436,9 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   if (e.type == EnemyType.ARCHON_SOLARIUS) drawGlow(c + Offset(0f, -r * 0.9f), r * (if (e.phaseSeen >= 2) 3.6f else 2.8f), Color(0xFFFFC53D), 0.36f + 0.07f * sin(e.animTime * 3f)) // Session 65
   if (e.type == EnemyType.STAR_SEER_AELIRA) drawGlow(c + Offset(0f, -r * 0.9f), r * (if (e.phaseSeen >= 2) 3.6f else 2.5f), Color(0xFF9CC4FF), 0.3f + 0.06f * sin(e.animTime * 3f)) // Session 69
   if (e.type == EnemyType.LORD_MALAKOR) drawGlow(c + Offset(0f, -r * 0.9f), r * (if (e.phaseSeen >= 2) 3.6f else 2.4f), Color(0xFF9A4DFF), (if (e.phaseSeen >= 2) 0.4f else 0.28f) + 0.06f * sin(e.animTime * 3f)) // Session 70
+  // Session 71: gold over blue; and an Astral Minion's own starlight.
+  if (e.type == EnemyType.SOVEREIGN_AURELION) drawGlow(c + Offset(0f, -r * 0.9f), r * (if (e.phaseSeen >= 2) 3.9f else 2.7f), if (e.phaseSeen >= 2) Color(0xFFFFCF6B) else Color(0xFFBFD6FF), 0.34f + 0.06f * sin(e.animTime * 3f))
+  if (e.type == EnemyType.ASTRAL_MINION) drawGlow(c + Offset(0f, -r * 1.2f), r * 3.4f, Color(0xFF8FE0FF), 0.55f + 0.1f * sin(e.animTime * 5f))
   // Session 68: the heat of Krag's split shell, and the violet of Corvus's flock, from half health.
   if (e.poses.now == KragPose.ENRAGED) drawGlow(c + Offset(0f, -r * 0.9f), r * 2.3f, Color(0xFFFF7A2A), (0.34f + 0.07f * sin(e.animTime * 4f)) * e.poses.blend)
   if (e.poses.now == CorvusPose.SHADOW_FLOCK) drawGlow(c + Offset(0f, -r * 0.9f), r * 3f, Color(0xFF8A5AD8), (0.32f + 0.07f * sin(e.animTime * 4f)) * e.poses.blend)
@@ -1437,7 +1454,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   }
   if (e.type == EnemyType.INQUISITOR_VANE) drawCircle(Color(0x44FFE08A), r * (2.0f + 0.12f * sin(e.animTime * 3f)), c + Offset(0f, -r * 0.8f))
   val clone = isVaneDouble(e)
-  if (e.minion && !clone && e.type != EnemyType.INQUISITOR_ACOLYTE && e.type != EnemyType.CLOCKWORK_SENTINEL) drawOval(Color(0x449BD14A), Offset(c.x - r * 1.2f, c.y - r * 0.45f), Size(r * 2.4f, r * 0.9f))
+  if (e.minion && !clone && e.type != EnemyType.INQUISITOR_ACOLYTE && e.type != EnemyType.CLOCKWORK_SENTINEL && e.type != EnemyType.ASTRAL_MINION) drawOval(Color(0x449BD14A), Offset(c.x - r * 1.2f, c.y - r * 0.45f), Size(r * 2.4f, r * 0.9f))
   // Session 13: Vane's Shadow Clones: a translucent violet double wreathed in smoke.
   if (clone) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.4f, Color(0xFF9B3ACF), 0.55f)
   if (e.riftGuardian) drawCircle(Color(0x55C77DFF), r * (2.2f + 0.15f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.6f))
@@ -1515,7 +1532,7 @@ private fun enemySizeMul(e: Enemy): Float = when {
   e.type == EnemyType.VANE_MIRROR -> 1.05f
   e.type == EnemyType.INQUISITOR_ACOLYTE -> 1.05f
   e.type == EnemyType.CLOCKWORK_SENTINEL -> 1f // Session 65
-  e.type == EnemyType.ARCHON_SOLARIUS || e.type == EnemyType.STAR_SEER_AELIRA || e.type == EnemyType.LORD_MALAKOR -> 1.35f
+  e.type == EnemyType.ARCHON_SOLARIUS || e.type == EnemyType.STAR_SEER_AELIRA || e.type == EnemyType.LORD_MALAKOR || e.type == EnemyType.SOVEREIGN_AURELION -> 1.35f
   e.minion -> 0.85f
   e.rank == MonsterRank.RARE -> 1.18f
   e.rank == MonsterRank.MAGIC -> 1.08f
@@ -1524,7 +1541,7 @@ private fun enemySizeMul(e: Enemy): Float = when {
 
 private fun enemyTop(e: Enemy, u: Float): Float {
   // Session 66: a Sentinel's bar stays where it is as the glaive comes down. Session 68: so do Krag's and Corvus's as they change pose.
-  val look = if (e.type == EnemyType.CLOCKWORK_SENTINEL || e.type == EnemyType.KRAG || e.type == EnemyType.BELFRY_MASTER || e.type == EnemyType.STAR_SEER_AELIRA || e.type == EnemyType.LORD_MALAKOR) CreatureArt.of(e.type) else CreatureArt.of(e)
+  val look = if (e.type == EnemyType.CLOCKWORK_SENTINEL || e.type == EnemyType.KRAG || e.type == EnemyType.BELFRY_MASTER || e.type == EnemyType.STAR_SEER_AELIRA || e.type == EnemyType.LORD_MALAKOR || e.type == EnemyType.SOVEREIGN_AURELION) CreatureArt.of(e.type) else CreatureArt.of(e)
   return maxOf(u * (look.sprite.heightTiles * enemySizeMul(e) + look.hover), e.type.radius * u * 2.4f)
 }
 
@@ -2678,6 +2695,8 @@ private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
     HazardKind.VOID_FISSURE -> drawFissureBurst(h, cam)
     HazardKind.VOID_RIFT -> drawVoidRift(h, cam)
     HazardKind.VOID_BOLT -> drawVoidBolt(h, cam)
+    HazardKind.STAR_BEAM -> drawStarBeam(h, cam) // Session 71
+    HazardKind.HEAVEN_FIST -> drawHeavenFist(h, cam)
     HazardKind.ROCKFALL -> {
       val p = (h.age / h.fuse).coerceIn(0f, 1f)
       val fade = if (h.age < h.fuse) 1f else (h.timeLeft / GameEngine.BLOOM_AFTER).coerceIn(0f, 1f)

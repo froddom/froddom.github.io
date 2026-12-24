@@ -126,7 +126,7 @@ class CommandLine(Files):
         h = save_tool.Hero(self.store()["hero_slot_1"])
         self.assertEqual("STARFALL_SANCTUM", h.get("resume"))
         self.assertEqual(",".join(save_tool.ACT3_DONE), h.get("act3"))
-        self.assertEqual("true,NOT_STARTED,false,false,NOT_STARTED,false", h.get("act4"))
+        self.assertEqual("true,NOT_STARTED,false,false,NOT_STARTED,false,false,NOT_STARTED,false", h.get("act4"))
         self.assertIn("SPIRE_SUMMIT", h.get("waystones"))
 
     def test_a_level_too_low_for_the_web_clears_it(self):

@@ -38,6 +38,7 @@ import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.CorvusPose
 import com.example.froddom.engine.KragPose
 import com.example.froddom.engine.AeliraPose
+import com.example.froddom.engine.AurelionPose
 import com.example.froddom.engine.MalakorPose
 import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.VesperaPose
@@ -226,6 +227,7 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   UNIQUE_DAYBREAK_STAFF("sprite_unique_daybreak_staff", 0.6f, single = true),
   UNIQUE_MIDNIGHT_ESCAPEMENT("sprite_unique_midnight_escapement", 0.6f, single = true),
   UNIQUE_DAWNPLATE("sprite_unique_dawnplate", 0.6f, single = true),
+  UNIQUE_ASTRAL_CROWN("sprite_unique_astral_crown", 0.6f, single = true),
   // Session 60: Act III's garrison and beacon (raw_sprites/act3_spire_enemies.png), then the track traps, banner and lift (act3_track_props.png), sized in SpireArt.
   SUN_FALCONER("sprite_enemy_sun_falconer", 1.75f, single = true),
   BELL_WARDEN("sprite_enemy_bell_warden", 2.1f, single = true),
@@ -266,12 +268,17 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   MALAKOR_CLEAVE("sprite_boss_malakor_cleave", 2.312f, single = true),
   MALAKOR_CHANNEL("sprite_boss_malakor_channel", 2.767f, single = true),
   MALAKOR_SHATTERED("sprite_boss_malakor_phase2", 2.786f, single = true),
+  /** Session 71: Celestial Sovereign Aurelion's four ([AurelionPose], sheet_act4_finale_boss.png), likewise (Session71Test). */
+  AURELION("sprite_boss_aurelion", 2.75f, single = true),
+  AURELION_LANCE("sprite_boss_aurelion_star_lance", 2.713f, single = true),
+  AURELION_NOVA("sprite_boss_aurelion_nova", 2.954f, single = true),
+  AURELION_PHASE_TWO("sprite_boss_aurelion_phase2", 2.889f, single = true),
   /** Session 69: Act IV's creatures (Session 70: in their own art, sheet_act4_enemies.png; the Stargazer's height is its staff's). */
   STARFALL_STARGAZER("sprite_enemy_starfall_stargazer", 1.95f, single = true),
   ASTRAL_GOLEM("sprite_enemy_astral_golem", 2.15f, single = true),
   OWL_KNIGHT("sprite_enemy_owl_knight", 1.75f, single = true),
-  /** Its astronomer and furnishings: recoloured stand-ins (slice_sprites.py's RECOLOURS) until they have a sheet. */
-  ASTRONOMER("sprite_npc_astronomer", 1.55f),
+  /** Its astronomer and furnishings (Session 71: in their own art, sheet_act4_npc_props.png). */
+  ASTRONOMER("sprite_npc_astronomer", 1.55f, single = true),
   STAR_CRYSTAL("sprite_prop_star_crystal", 2.1f, single = true),
   STAR_BANNER("sprite_prop_star_banner", 1f, single = true),
   STARLIGHT_LIFT("sprite_prop_starlight_lift", 1f, single = true),
@@ -318,6 +325,7 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       ChaseUnique.DAYBREAK_STAFF -> UNIQUE_DAYBREAK_STAFF
       ChaseUnique.MIDNIGHT_ESCAPEMENT -> UNIQUE_MIDNIGHT_ESCAPEMENT
       ChaseUnique.DAWNPLATE -> UNIQUE_DAWNPLATE
+      ChaseUnique.ASTRAL_CROWN -> UNIQUE_ASTRAL_CROWN
     }
     fun rune(r: CrownRune): SpriteId = when (r) {
       CrownRune.CRIMSON_VALOR -> RUNE_CRIMSON_VALOR
@@ -369,6 +377,12 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
         MalakorPose.CLEAVE -> MALAKOR_CLEAVE
         MalakorPose.CHANNEL -> MALAKOR_CHANNEL
         MalakorPose.SHATTERED -> MALAKOR_SHATTERED
+      }
+      is AurelionPose -> when (pose) {
+        AurelionPose.IDLE -> AURELION
+        AurelionPose.STAR_LANCE -> AURELION_LANCE
+        AurelionPose.NOVA -> AURELION_NOVA
+        AurelionPose.PHASE_TWO -> AURELION_PHASE_TWO
       }
     }
 
@@ -463,11 +477,12 @@ object CreatureArt {
     EnemyType.ASTRAL_GOLEM to CreatureLook(SpriteId.ASTRAL_GOLEM),
     EnemyType.STAR_SEER_AELIRA to CreatureLook(SpriteId.AELIRA),
     EnemyType.LORD_MALAKOR to CreatureLook(SpriteId.MALAKOR), // Session 70
+    EnemyType.SOVEREIGN_AURELION to CreatureLook(SpriteId.AURELION), // Session 71
   )
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }
   /** Session 66: the bosses that have their poses on a sheet (Session 68: Krag and Corvus too). */
   private val posedLooks: Map<BossPose, CreatureLook> =
-    (SolariusPose.entries + KragPose.entries + CorvusPose.entries + AeliraPose.entries + MalakorPose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
+    (SolariusPose.entries + KragPose.entries + CorvusPose.entries + AeliraPose.entries + MalakorPose.entries + AurelionPose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
   private val SentinelStrike = CreatureLook(SpriteId.SENTINEL_STRIKE)
 
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */

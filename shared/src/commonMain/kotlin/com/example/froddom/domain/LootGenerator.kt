@@ -436,6 +436,8 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       ItemBase("Daybreak Spire", Slot.MAIN_HAND, 3, 37) { Stats(flatDamage = 4 + it + it / 4, spellPowerPct = 20 + it * 5 / 8 + CasterGear.spellPower(it), castSpeedPct = 10 + it / 3) },
       ItemBase("Midnight Escapement", Slot.AMULET, 3, 35) { Stats(damagePct = 8 + it / 3, cooldownReductionPct = 4 + it / 8, evasionPct = 2 + it / 10) },
       ItemBase("Sunstone Cuirass", Slot.CHEST, 3, 36) { Stats(armour = 26 + 4 * it + it / 2, maxHp = 20 + 3 * it + it / 2, lifeRegen = it / 5) },
+      // Session 71: Act IV's.
+      ItemBase("Star-Crown", Slot.HEAD, 3, 48) { Stats(armour = 16 + 4 * it, maxHp = 20 + 2 * it, maxMana = 20 + it, damagePct = 4 + it / 5, spellPowerPct = 6 + it / 5) },
     )
 
     private val baseByName = (BASES + WANDERER_BASES + RIFT_BASES + UNIQUE_BASES).associateBy { it.name }

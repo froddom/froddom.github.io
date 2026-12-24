@@ -90,6 +90,9 @@ object CombatEngine {
     AttackKind.VOID_CLEAVE -> 0.70f
     AttackKind.ASTRAL_RIFT -> 0.82f
     AttackKind.VOID_LIGHTNING -> 0.44f
+    // Session 71: Aurelion's.
+    AttackKind.HEAVEN_TOUCH -> 0.74f
+    AttackKind.STAR_LANCE -> 0.66f
     else -> null
   }
 
@@ -111,6 +114,8 @@ object CombatEngine {
   const val ASTRAL_WELL_SHARE = 0.24f
   /** Session 70: a Pulsing Void Fissure's, likewise. */
   const val VOID_FISSURE_SHARE = 0.26f
+  /** Session 71: one of the Astral Tempest's fists, likewise. */
+  const val HEAVEN_FIST_SHARE = 0.70f
 
   /** Session 51: standing in a Seismic Fissure, per second, as a share of an on-level hero's Max HP. */
   const val FISSURE_SHARE = 0.06f

@@ -39,7 +39,10 @@ enum class SimBoss(val title: String, val zone: Zone) {
   CORVUS("Belfry Master Corvus", Zone.CLOCKWORK_BELFRY),
   SOLARIUS("Archon Solarius", Zone.SUNSTONE_SUMMIT), // Session 65
   AELIRA("Star-Seer Aelira", Zone.STARFALL_SANCTUM), // Session 69
-  MALAKOR("Lord Malakor", Zone.ASTRAL_CAUSEWAY); // Session 70
+  MALAKOR("Lord Malakor", Zone.ASTRAL_CAUSEWAY), // Session 70
+  AURELION("Sovereign Aurelion", Zone.STAR_CROWN_OBSERVATORY); // Session 71
+
+  companion object { val LATE = listOf(SOLARIUS, AELIRA, MALAKOR, AURELION) }
 }
 
 /** One boss in one campaign. [shards] to [uniques] are what was earned since the boss before (or the start). */
@@ -53,7 +56,7 @@ class BossRecord(
 class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<BossRecord>, val endLevel: Int, val notes: List<String>, val gameSeconds: Float, val log: CampaignLog)
 
 /**
- * Session 62: plays one hero of [preset] from Level 1 through Acts I to III and the first two chapters of Act IV on the real [GameEngine]: clears most of each region, does the main
+ * Session 62: plays one hero of [preset] from Level 1 through Acts I to IV on the real [GameEngine]: clears most of each region, does the main
  * quests, spends every passive point, wears the best of what drops, tempers it, and fights each boss until it falls.
  *
  * What it leaves out: the walking (it is set down a few steps from each pack, so floor and track traps rarely matter), side quests, Rifts,
@@ -177,7 +180,7 @@ class CampaignBot(
     reward(g.turnInCrown())
   }
 
-  /** Session 69: the Starfall Sanctum; Session 70: and the Astral Causeway. */
+  /** Session 69: the Starfall Sanctum; Session 70: the Astral Causeway; Session 71: and the Star-Crown Observatory. */
   private fun actFour() {
     must("the Starlight Lift") { g.enterStarfall() }
     must("Quest XIII") { g.acceptFragments() }
@@ -189,6 +192,11 @@ class CampaignBot(
     clear(Zone.ASTRAL_CAUSEWAY)
     boss(SimBoss.MALAKOR, { g.malakor }) { true }
     reward(g.turnInWarden())
+    must("Quest XV") { g.acceptHeavens() }
+    must("the Star-Gate") { g.enterObservatory() }
+    clear(Zone.STAR_CROWN_OBSERVATORY)
+    boss(SimBoss.AURELION, { g.aurelion }) { true }
+    reward(g.turnInHeavens()?.first())
   }
 
   /** With `-Dfroddom.trace=true`: what the bot is about, for working on it. */
