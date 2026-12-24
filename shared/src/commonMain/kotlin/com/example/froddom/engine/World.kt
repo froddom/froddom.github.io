@@ -54,6 +54,8 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   CLOCKWORK_BELFRY("The Clockwork Belfry", false, levels = ActPacing.ACT_VI_BELFRY),
   /** Session 65: Chapter 3, the finale ([SunstoneSummit]). Its Archon's Rest is safe too. */
   SUNSTONE_SUMMIT("The Sunstone Spire Summit", false, levels = ActPacing.ACT_VI_SUMMIT),
+  /** Session 69: Act IV, Chapter 1 ([StarfallSanctum]). Its Astronomer's Lee is safe. */
+  STARFALL_SANCTUM("The Starfall Sanctum", false, levels = ActPacing.ACT_VII_SANCTUM),
   ;
 
   /** Session 45: one of Act II's cavern areas (the Hold or its regions). */
@@ -61,9 +63,13 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
     this == HOLLOW_THRONE || this == PETRIFIED_VAULTS
 
   /** Session 49: the Act whose tab the Quests view and the Waystone menu open on for a hero standing here. */
-  val actTab: ActTab get() = if (isDeep) ActTab.ACT_II else if (isSpire) ActTab.ACT_III else ActTab.ACT_I
+  val actTab: ActTab get() = if (isDeep) ActTab.ACT_II else if (isSpire) ActTab.ACT_III else if (isAstral) ActTab.ACT_IV else ActTab.ACT_I
   /** Session 60: one of Act III's areas. */
   val isSpire: Boolean get() = this == SUNSTONE_APPROACH || this == CLOCKWORK_BELFRY || this == SUNSTONE_SUMMIT
+  /** Session 69: one of Act IV's areas. */
+  val isAstral: Boolean get() = this == STARFALL_SANCTUM
+  /** Session 69: past Act I: its creatures die by [GameEngine]'s own later-Act rules (no hunts, no token quests). */
+  val isLateAct: Boolean get() = isDeep || isSpire || isAstral
 
   /** Session 39: one of the four side cellars. */
   val isCellar: Boolean get() = name.endsWith("_CELLAR")
@@ -152,7 +158,7 @@ enum class ObstacleKind {
   // Session 28: Garrick's open-sided smithy and his anvil (FORGE is the furnace beside them).
   SMITHY, ANVIL,
   // Session 45: the Act II caverns' glowing mushroom clusters, crystal spires and abandoned mine-carts.
-  CAVE_MUSHROOMS, CAVE_CRYSTAL, MINE_CART,
+  CAVE_MUSHROOMS, CAVE_CRYSTAL, STAR_CRYSTAL, MINE_CART,
   // Session 49: the Lantern-Hold's stores (solid dressing, not breakable).
   STORE_CRATE, STORE_BARREL,
   // Session 52: a petrified root-archway and its lantern, against a wall of the Root-Vaults.
@@ -269,6 +275,13 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   // ---- Session 65: the Sunstone Spire Summit: the locked stair behind the Belfry's crown, and the way back down ----
   SUMMIT_GATE("Summit Stair", "Climb", 0.6f),
   SUMMIT_EXIT("Stair to the Belfry", "Descend", 0.5f),
+  // ---- Session 69: Act IV ----
+  /** The lift from the Archon's Rest over the Astral Bridge (dark until Solarius falls), and the one back. */
+  STARLIGHT_LIFT("Starlight Lift", "Cross", 0.7f),
+  STARLIGHT_RETURN("Lift to the Spire", "Return", 0.7f),
+  /** Quest XIII's giver in the Starfall Sanctum, and the arch that Quest XIII wakes: the way deeper, when it is charted. */
+  ASTRONOMER("Astronomer Vesper", "Talk"),
+  STAR_ROAD("The Star-Road", "Look", 0.6f),
 }
 
 /**
@@ -298,7 +311,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * [redress] on every zone reset. Oakhaven, the Boss Lairs and the Abbey Causeway are hand-made.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
-  val width = SUMMIT_X + SunstoneSummit.W + 2f
+  val width = STARFALL_X + StarfallSanctum.W + 2f
   /** Session 29: 144 tiles, for the big regions (the lairs, the Causeway and the Rift box stay within the top [CLASSIC_H]). */
   val height = WORLD_H
 
@@ -437,17 +450,28 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun summit(v: Vec2) = Vec2(SUMMIT_X + v.x, v.y)
   val summitArrival get() = summit(SunstoneSummit.ARRIVAL)
   val summitReturn get() = belfry(ClockworkBelfry.SUMMIT_RETURN)
-  private fun onSummit(p: Vec2, o: Area): Boolean = p.x >= SUMMIT_X && p.x - SUMMIT_X > o.left && p.x - SUMMIT_X < o.right && p.y > o.top && p.y < o.bottom
+  private fun onSummit(p: Vec2, o: Area): Boolean = p.x >= SUMMIT_X && p.x < STARFALL_X && p.x - SUMMIT_X > o.left && p.x - SUMMIT_X < o.right && p.y > o.top && p.y < o.bottom
   /** Is [p] in the Archon's Rest? */
   fun atRest(p: Vec2): Boolean = onSummit(p, SunstoneSummit.REST)
   /** Is [p] in Archon Solarius's Throne Sanctuary? */
   fun inThroneSanctuary(p: Vec2): Boolean = onSummit(p, SunstoneSummit.THRONE)
-  /** A safe corner of one of Act III's regions: no creature sets foot there, notices a hero in it, or shoots into it. */
-  fun inSanctuary(p: Vec2): Boolean = inOutpost(p) || onLanding(p) || atRest(p)
+  // ---- Session 69: the Starfall Sanctum ----
+  val starfallBox = Area(STARFALL_X, 0f, STARFALL_X + StarfallSanctum.W, StarfallSanctum.H)
+  fun starfall(v: Vec2) = Vec2(STARFALL_X + v.x, v.y)
+  val starfallArrival get() = starfall(StarfallSanctum.ARRIVAL)
+  val starfallReturn get() = summit(SunstoneSummit.STAR_LIFT_RETURN)
+  private fun inStarfall(p: Vec2, o: Area): Boolean = p.x >= STARFALL_X && p.x - STARFALL_X > o.left && p.x - STARFALL_X < o.right && p.y > o.top && p.y < o.bottom
+  /** Is [p] in the Astronomer's Lee? */
+  fun inLee(p: Vec2): Boolean = inStarfall(p, StarfallSanctum.LEE)
+  /** Is [p] on Star-Seer Aelira's dais? */
+  fun onDais(p: Vec2): Boolean = inStarfall(p, StarfallSanctum.DAIS)
+  /** A safe corner of one of Act III's or IV's regions: no creature sets foot there, notices a hero in it, or shoots into it. */
+  fun inSanctuary(p: Vec2): Boolean = inOutpost(p) || onLanding(p) || atRest(p) || inLee(p)
   /** [p], a body of radius [r], put back outside whichever sanctuary it has strayed into. */
   fun pushOutOfSanctuary(p: Vec2, r: Float): Vec2 = when {
     inOutpost(p) -> Vec2(SPIRE_X + SunstoneApproach.OUTPOST.right + r, p.y)
     onLanding(p) -> ClockworkBelfry.LANDING.let { o -> Vec2(p.x, if (p.y > (o.top + o.bottom) / 2f) o.bottom + r else o.top - r) }
+    inLee(p) -> Vec2(STARFALL_X + StarfallSanctum.LEE.right + r, p.y)
     atRest(p) -> SunstoneSummit.REST.let { o -> Vec2(p.x, if (p.y > (o.top + o.bottom) / 2f) o.bottom + r else o.top - r) }
     else -> p
   }
@@ -623,7 +647,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   /** Session 49: does the hero's portal belong to Act II (it was cast in its caverns, or since Session 60 up in Act III, so its other end stands in the Lantern-Hold)? */
-  val heroPortalDeep: Boolean get() = returnPortalTo?.let { zoneAt(it).let { z -> z.isDeep || z.isSpire } } == true
+  val heroPortalDeep: Boolean get() = returnPortalTo?.let { zoneAt(it).let { z -> z.isLateAct } } == true
   /** Session 49: the hub end of the hero's portal, and where stepping home through it sets them down. */
   val hubPortalSpot: Vec2 get() = if (heroPortalDeep) hold(Deepdelve.HOLD_PORTAL) else returnPortalSpot
   val hubPortalArrival: Vec2 get() = if (heroPortalDeep) hold(Deepdelve.HOLD_PORTAL) + Vec2(0f, 1.2f) else returnPortalArrival
@@ -689,6 +713,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Waystone.SUNSTONE_APPROACH to Vec2(SPIRE_X, 0f) + SunstoneApproach.WAYSTONE,
     Waystone.CLOCKWORK_BELFRY to Vec2(BELFRY_X, 0f) + ClockworkBelfry.WAYSTONE,
     Waystone.SPIRE_SUMMIT to Vec2(SUMMIT_X, 0f) + SunstoneSummit.WAYSTONE,
+    Waystone.STARFALL_SANCTUM to Vec2(STARFALL_X, 0f) + StarfallSanctum.WAYSTONE,
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
@@ -748,6 +773,13 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.SUMMIT_EXIT, summit(SunstoneSummit.EXIT)),
     Npc(NpcKind.CAMPFIRE, summit(SunstoneSummit.HEARTH), 4),
     Npc(NpcKind.STASH, summit(SunstoneSummit.STASH), 4),
+    // Session 69: the lift over the Astral Bridge and back, and the Sanctum's folk, hearth and stash (the sixth).
+    Npc(NpcKind.STARLIGHT_LIFT, summit(SunstoneSummit.STAR_LIFT)),
+    Npc(NpcKind.STARLIGHT_RETURN, starfall(StarfallSanctum.EXIT)),
+    Npc(NpcKind.ASTRONOMER, starfall(StarfallSanctum.VESPER)),
+    Npc(NpcKind.STAR_ROAD, starfall(StarfallSanctum.STAR_ROAD)),
+    Npc(NpcKind.CAMPFIRE, starfall(StarfallSanctum.HEARTH), 5),
+    Npc(NpcKind.STASH, starfall(StarfallSanctum.STASH), 5),
   ) + ClockworkBelfry.BELLS.mapIndexed { i, b -> Npc(NpcKind.CHIME_BELL, belfry(b), i) } + SunstoneApproach.BEACONS.mapIndexed { i, b -> Npc(NpcKind.SUNSTONE_BEACON, spire(b), i) } + Deepdelve.VALVES.mapIndexed { i, v -> Npc(NpcKind.SLUICE_VALVE, mycelium(v), i) } + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +
@@ -884,7 +916,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       causewayFloor + cellars.flatMap { it.rooms } + offset(ProvingGround.ROOMS, PROVING_X) +
       offset(Deepdelve.HOLD_ROOMS, DEEP_X) + offset(Deepdelve.WILDS_ROOMS, WILDS_X) + offset(Deepdelve.GALLERY_ROOMS, GALLERY_X) +
       offset(Deepdelve.MYCELIUM_ROOMS, MYCELIUM_X) + offset(Deepdelve.THRONE_ROOMS, THRONE_X) +
-      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X) + offset(ClockworkBelfry.ROOMS, BELFRY_X) + offset(SunstoneSummit.ROOMS, SUMMIT_X)
+      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X) + offset(ClockworkBelfry.ROOMS, BELFRY_X) + offset(SunstoneSummit.ROOMS, SUMMIT_X) + offset(StarfallSanctum.ROOMS, STARFALL_X)
     for (r in rooms) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = true
   }
 
@@ -1002,6 +1034,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       CavePropKind.BARREL -> ObstacleKind.STORE_BARREL
       CavePropKind.LANTERN -> ObstacleKind.LANTERN
       CavePropKind.ARCH -> ObstacleKind.PETRIFIED_ARCH
+      CavePropKind.STAR_CRYSTAL -> ObstacleKind.STAR_CRYSTAL
     }
     return (Deepdelve.HOLD_PROPS + Deepdelve.SMITH_PROPS + Deepdelve.TRADER_PROPS).mapIndexed { i, (p, k) -> Obstacle(Vec2(DEEP_X, 0f) + p, k.radius, kind(k), i) } +
       Deepdelve.WILDS_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(WILDS_X, 0f) + p, k.radius, kind(k), i) } +
@@ -1011,7 +1044,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       Deepdelve.VAULTS_PROPS.mapIndexed { i, (p, k) -> Obstacle(vaults(p), k.radius, kind(k), i) } +
       SunstoneApproach.PROPS.mapIndexed { i, (p, k) -> Obstacle(spire(p), k.radius, kind(k), i) } + SunstoneApproach.PILLARS.mapIndexed { i, p -> Obstacle(spire(p), 0.5f, ObstacleKind.PILLAR, i) } +
       ClockworkBelfry.PROPS.mapIndexed { i, (p, k) -> Obstacle(belfry(p), k.radius, kind(k), i) } + ClockworkBelfry.PILLARS.mapIndexed { i, p -> Obstacle(belfry(p), 0.5f, ObstacleKind.PILLAR, i) } +
-      SunstoneSummit.PROPS.mapIndexed { i, (p, k) -> Obstacle(summit(p), k.radius, kind(k), i) } + SunstoneSummit.PILLARS.mapIndexed { i, p -> Obstacle(summit(p), 0.5f, ObstacleKind.PILLAR, i) }
+      SunstoneSummit.PROPS.mapIndexed { i, (p, k) -> Obstacle(summit(p), k.radius, kind(k), i) } + SunstoneSummit.PILLARS.mapIndexed { i, p -> Obstacle(summit(p), 0.5f, ObstacleKind.PILLAR, i) } +
+      StarfallSanctum.PROPS.mapIndexed { i, (p, k) -> Obstacle(starfall(p), k.radius, kind(k), i) } + StarfallSanctum.PILLARS.mapIndexed { i, p -> Obstacle(starfall(p), 0.5f, ObstacleKind.PILLAR, i) }
   }
 
   /**
@@ -1323,6 +1357,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= STARFALL_X -> Zone.STARFALL_SANCTUM
     p.x >= SUMMIT_X -> Zone.SUNSTONE_SUMMIT
     p.x >= BELFRY_X -> Zone.CLOCKWORK_BELFRY
     p.x >= SPIRE_X -> Zone.SUNSTONE_APPROACH
@@ -1358,6 +1393,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= STARFALL_X -> starfallBox
     p.x >= SUMMIT_X -> summitBox
     p.x >= BELFRY_X -> belfryBox
     p.x >= SPIRE_X -> spireBox
@@ -2030,8 +2066,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val SPIRE_X = VAULTS_X + Deepdelve.VAULTS_W + 4f
     /** Session 61: and its Clockwork Belfry. */
     const val BELFRY_X = SPIRE_X + SunstoneApproach.W + 4f
-    /** Session 65: and its Summit, last on the map. */
+    /** Session 65: and its Summit. */
     const val SUMMIT_X = BELFRY_X + ClockworkBelfry.W + 4f
+    /** Session 69: Act IV's Starfall Sanctum, last on the map. */
+    const val STARFALL_X = SUMMIT_X + SunstoneSummit.W + 4f
     /** Session 29: world height (was 80). The lairs, the Causeway and the Rifts keep to the top [CLASSIC_H] rows. */
     const val WORLD_H = 144f
     const val CLASSIC_H = 80f

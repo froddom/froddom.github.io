@@ -108,7 +108,7 @@ data class Act3State(
     QuestStage.READY_TO_TURN_IN -> "The light changed. Did you see it? It's just morning now, $name, anybody's morning! This is the Crown of the Sunstone Spire's own hoard, and nobody has earned it more."
     QuestStage.COMPLETE ->
       "Three beacons, one quiet bell and an empty throne. They'll tell it for a hundred years, and I'll say I knew you, $name. The Rift Stone at Oakhaven has been restless since he " +
-        "fell: there are Crests about for Tiers ${Rifts.VESPERA_TIER + 1} to ${Rifts.SUMMIT_TIER}, if you still want a climb."
+        "fell: there are Crests about for Tiers ${Rifts.VESPERA_TIER + 1} to ${Rifts.SUMMIT_TIER}, if you still want a climb. And that lift by the throne, the silver one? It lights up at night now. I don't think it goes down."
   }
 
   companion object {

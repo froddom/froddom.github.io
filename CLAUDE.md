@@ -3,7 +3,7 @@
 Top-down Diablo II / Path of Exile-style ARPG in the medieval woodland realm of **Froddom**. Four classes (Ginger Cat Paladin, Mole Warlock,
 Teddy Bear Guardian, Weasel Skirmisher), six save slots, the Oakhaven Watch hub, the campaign **"Act I: The Oakhaven March"** (Quests I–IV:
 Briar Hollow → Abbey Causeway → Sunken Abbey → Coppermill Foundry → King's Highroad, bosses Grimfang / Abbot Hollowbone / Foreman Ironwhisker /
-High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Sessions 60, 61 and 65; Quests X–XII, final boss Archon Solarius) above the caverns. One Kotlin
+High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Sessions 60, 61 and 65; Quests X–XII, final boss Archon Solarius) above the caverns, and **Act IV: The Fallen Star** (Session 69; Quest XIII, Star-Seer Aelira) beyond it. One Kotlin
 Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-JS fallback). Package / applicationId: `com.example.froddom`.
 
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
@@ -78,14 +78,14 @@ shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
            CrownRune/CrownRunes, RiftCrest/RiftCrests, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
-           SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State
+           SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
-           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, CorvusFight, SolariusFight, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
+           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, CorvusFight, SolariusFight, AeliraFight, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
   ui/      Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer, ZoneArt, PropArt,
-           VillageArt, TrapArt, SpireArt, HazardArt, Polish, Glyphs, HeroDrawer, NpcDialogs, ItemViews, LootFilterViews, Automap, SpriteArt,
+           VillageArt, TrapArt, SpireArt, StarfallArt, HazardArt, Polish, Glyphs, HeroDrawer, NpcDialogs, ItemViews, LootFilterViews, Automap, SpriteArt,
            SpriteManifest (GENERATED), Platform (PlatformHost seams), theme/
 shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, WebTextInput, DebugHook (the state() hook)
 ```
@@ -174,39 +174,12 @@ end of `CHANGELOG.md`.)*
 
 *(Session 61, waking in the fallen Act's hub, the hand-inked track props, iLvl 37, the Clockwork Belfry and Corvus's fight, is at the end of `CHANGELOG.md`.)*
 
-## Session 62: portable saves on Android, `tools/save_tool.py`, the balance bot (`Session62Test`)
-- **`data/SaveFile.kt`** is the one reader / writer of the backup (`{"format":"froddom-saves","version":1,"exported","store":{hero_slot_1..6, shared_stash}}`), with `FlatJson`; the
-  web's `WebSaveTransfer` and `androidMain/data/AndroidSaveTransfer.kt` (`CreateDocument` / `OpenDocument`, made in `MainActivity.onCreate`) are thin shells. An import replaces all six slots and
-  the stash. On Android the two buttons sit top-left under the build label, Exit stays top-right.
-- **On the device** every key is its own entry of the Preferences DataStore `files/datastore/froddom_hero.preferences_pb` (`hero_slot_N`, `shared_stash`, `slots_migrated`, `settings`; there is no
-  `active_slot`). `push-android` rewrites only the save keys, keeps the rest, stops the app, and first writes the device's heroes to `froddom-saves-android-before-*.json` (git-ignored). Debug builds only.
-- **`HeroState.saveId`** (`uid=`, additive): new heroes and clones get one. A clone drops `explored=`, since `mapSeed` comes from the name.
-- **`save_tool.py`** mirrors some constants (classes, orbs, Keystones, waystones, finished-quest lines, level cap): `theToolKnowsTheGamesConstants` compares them, so extend both. `--act N` finishes
-  what leads up to that Act and moves `resume=`; it never undoes progress.
-- **The bot** (`androidHostTest/.../sim/`, so it never ships): `BuildPresets.kt` (12 presets, all ten Keystones, four of them Bears; `path` = one node id a level, 39 of them, tested), `BotPilot.kt` (reads telegraphs and
-  hazards, 0.25 s reaction, misses 15 %), `CampaignBot.kt` (clears 85 % of each region, main quests, wears and tempers the best, 6 attempts a boss), `BalanceSim.kt` (the table and outliers). It is set down
-  beside each pack, so walking and most floor traps are left out, as are side quests, Rifts and orb crafting. **A new hazard or telegraph kind needs a branch in `BotPilot`.** Krag is not `isBoss`.
-- In Gradle, a classpath mapped from the test task's provider runs all the tests first: `balanceSim` reads it with `.get()`. Version 0.62.
+*(Sessions 62 and 63, portable saves on Android, `save_tool.py`, the balance bot, `CombatLog` and the balance report, are at the end of `CHANGELOG.md`. Still in force: **a new
+hazard or telegraph kind needs a branch in `BotPilot`; a skill's delayed damage needs `from(origin) { }`, a trap's or hazard's `threatened(cause) { }`; a new preset needs a `Playstyles.ALL` entry**;
+and `save_tool.py` mirrors the game's constants, so extend both.)*
 
-## Session 63: the bot's telemetry and `balance_report.pdf` (`Session63Test`; no balance number changed)
-- **`engine/CombatLog.kt`**: `GameEngine.combatLog`, null in the game, hears casts, damage, healing, Rage and every blow at the hero. It only listens (`theLogOnlyListens`). `from(origin) { }` names what deals damage or heals,
-  `threatened(cause) { }` what hurts the hero when it is no creature's own swing: **a new skill's delayed damage, hazard or trap needs one**, or it is filed under `OTHER`. A projectile carries its `origin`.
-- **`sim/Telemetry.kt`** (`CampaignLog`: `SkillUse`, `Tally`, `FightLog`, `StatSheet`) → **`sim/BalanceTelemetry.kt`** (the JSON, the audit's flags, `causeOf` / `diagnose`; all thresholds in its companion) →
-  `tools/generate_balance_report.py`. Fights the bot is helped in are muted. A boss counts as a struggle under 80 % won or from one death a campaign.
-- **Keep in step**: `BotPilot.rotation` says `press` in words; a new preset needs a `Playstyles.ALL` entry (how a person should play it, and where the bot doesn't) and, with a `taste`, a `tasteNote`.
-- **What v0.62's numbers showed** (15 runs): the Abbot is the wall (every build arrives about 3 levels under him, since the bot skips side quests); the Moles die to one-blow bursts in Act I; Krag, Vespera and Corvus
-  threaten nobody. Smoke & Cloak's Evasion never applies to bosses. The bot uses no Keystone's window on purpose (Shadow-Step's lunge, Overcharge's half mana). Version 0.63.
-
-## Session 64: flagged skills, the glass-cannon Mole, tougher Act II / III bosses, the pack benchmark, Oakhaven's roomier square (`Session64Test`)
-- **Skills**: `SIPHON_DAMAGE` 2.08 (+60 %), `HEX_DAMAGE` 0.5 (+25 %), `FAN_DAMAGE` 1.0875 (+45 %; the Venom is a share of the hit, so never scale it too), `LANCE_DAMAGE` 2.624 (+60 %). Attack Speed shortens
-  Judgment Lance's cooldown (`useSkill`). `siphonHeal`: healing past a full bar becomes a Blood-Ward (`shield`, 4 s, at most 25 % of Max HP; crimson ring). `evasionAgainst(source)`: against an `isBoss` only the
-  Cloak's 35 counts. The Mole's life is unchanged.
-- **Bosses**: `EnemyType.toughness` / `might` multiply health and all damage (Krag 1.6 / 1.15, Vespera 2 / 1.2, Corvus 2 / 1.25, everything else 1). `Enemy.might` also goes on what is sized by `referenceHeroHp`
-  (`slam`, rocks, fissures, wall slams): **a new attack of theirs needs it**. In a Rift it is 1. Grimfang and the Abbot stay as they are, by the user's wish.
-- **Pack benchmark**: `CampaignBot.hunt` times each pack (`PackLog`), `PackPace` averages them by Act, plain and elite; in the table, the JSON (`packs`) and the report's section 3. `normalPacksAreStillFights` is the guardrail
-  (3.5 s and 4 presses a pack, 6 % of Max HP lost, at most 10 % one-cast kills). An instant skill belongs in `PackLog.INSTANT`.
-- **Oakhaven**: every station and the Return Portal stand ≥ 3.8 tiles apart and answer within `TOWN_TALK_RADIUS` 1.9 (`World.promptReach`; 2.4 elsewhere), so no spot offers two and spawn offers none. The well is in the
-  western cottage yard, the Rift Stone in the north-east corner. Nothing may stand more than 4.1 tiles south of `heroSpawn` (the skill bar). Version 0.64.
+*(Session 64, the flagged skills' damage, `EnemyType.toughness` / `might`, the pack benchmark and Oakhaven's roomier square, is at the end of `CHANGELOG.md`. Still in force: a boss attack sized by
+`referenceHeroHp` multiplies by `Enemy.might`, and town stations stand ≥ 3.8 tiles apart.)*
 
 ## Session 65: the Mole's early-versus-late curve, Act III's Sunstone Spire Summit, Archon Solarius, iLvl 40, Rift Tiers 9–12 (`Session65Test`)
 - **Mole**: `HEX_DAMAGE` is back at 0.4 (v0.63); `CombatEngine.voidBoltScale(level)` multiplies Void Bolt by +2 % a level past Lv 14, up to +46 % at Lv 37 (Twin Volley's second bolt too). Siphon keeps v0.64's.
@@ -249,3 +222,19 @@ end of `CHANGELOG.md`.)*
   a lunge step (`Enemy.stepped`), `CHARGE` through the whole run, `ENRAGED` at rest from half health. Corvus: `DASH`, `TOLL` (chime and echo), `SHADOW_FLOCK` from half health.
 - **Slicer**: `SMOKY_PAGES` (grey smoke, dust and flame rims become translucent), `WHITE_GAPS` (rents too small to tell from glints); `flip` now mirrors a `feet` point too.
 - The hook's `act2.krag` and `act3.corvus` add `sprite`. Version 0.68.
+
+## Session 69: Level 50, iLvl 41–50, Rift Tiers 13–15, and Act IV's first chapter, the Starfall Sanctum (`Session69Test`)
+- **Caps**: `Progression.MAX_LEVEL` 50 (49 points; every bot preset's path has 49 ids). Levels 40–50 cost `Progression.LATE_XP`: Act III pays about six levels past 40, which the old cap hid; the bot now meets Aelira at Lv 43. `LootGenerator.STARFALL_ITEM_LEVEL` 50 once `Act4State.open` (Quest XII handed in, or the lift taken), 40 before. `sunstoneScale` and
+  `CasterGear.spellPower` run on (×1.8 and 84 % at iLvl 50); Unique windows end at 50 and `UniqueMight` grows at `STARFALL_PACE` past 40. Nothing at iLvl 40 or under changed.
+- **Tiers 13–15** (`Rifts.STARFALL_TIER`; `SUMMIT_TIER` stays 12): monsters, loot and XP ceilings 44 / 47 / 50, nothing under iLvl 41. Crests from the Sanctum's champions, Aelira (`sanctumTier` / `aeliraTier`; her first
+  fall always leaves one) and Tier 12+ Rifts; the altar refuses them until `Act4State.open`.
+- **`Zone.STARFALL_SANCTUM`** (`engine/StarfallSanctum.kt`, x 0 = `World.STARFALL_X`, last on the map; Lv 41–44; `isAstral`, and `isLateAct` = deep, spire or astral). The Starlight Lift in the Archon's Rest runs once Solarius falls; the
+  Astronomer's Lee (`World.inLee`) is haven, waystone and Act IV's hub. Astronomer Vesper is `NpcKind.ASTRONOMER` (Gatekeeper Vesper is Act I's). Own stream `starfallRandom`, reset `ResetArea.SANCTUM`.
+- **Pulsing Astral Wells** (`WELLS`, `updateWells`): `HazardKind.ASTRAL_WELL` every 5.4 s, 1.5 s of warning; none in the Lee or on the dais. **Creatures**: Stargazer (`blinkAway`, Session 37's rule), Void-Touched
+  Owl-Knight (flanks and dashes like the Cave-Newt), Astral Golem (`STAR_QUAKE`).
+- **Star-Seer Aelira** (`AeliraFight`, `updateAelira`, `readTheStars`): Crescent Glaive Sweep, Meteor Call (three `HazardKind.STARFALL`, one after another), from half health the Astral Nova (`Telegraph.Ring`) and ×0.72 fuses and
+  breathers. She fights only on her dais (`World.onDais`). `AeliraPose` IDLE / SWEEP / CHANNEL / AWAKENED, from `sheet_aelira.png`.
+- **Quest XIII** (`Act4State`, `act4=`): Vesper → an iLvl 44 Rare or a Unique, and the Star-Road arch lights; what lies past it isn't built. **Act IV's next chapter hangs its gate on `NpcKind.STAR_ROAD` / `sanctumCleared`.**
+- **Stand-in art**: only Aelira had a sheet. The three creatures, Vesper, the star crystal, banner, lift and Crests 13–15 are `RECOLOURS` in `slice_sprites.py` (`--recolour` rewrites them), to be replaced when sheets come; never a boss.
+- **Look**: `SpireArt`'s `Stonework` holds a region's masonry colours (`Sunlit`, `Starlit`); sky, wells, stars and Aelira's lights are in `StarfallArt`. The hook adds `act4` (`bridgeOpen`, `fragments`, `keepers`, `wells`, `stars`, `aelira`).
+  `save_tool.py --act 4`. The bot plays on through Aelira, and beats her as it does Solarius: judge her by hand. Version 0.69.

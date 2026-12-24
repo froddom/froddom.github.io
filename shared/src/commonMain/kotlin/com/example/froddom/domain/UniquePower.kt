@@ -66,15 +66,18 @@ enum class UniquePower(val title: String, val description: String, private val s
 
 /**
  * Session 56: how strong each chase power is at an item level. Every one grows across its Unique's whole window and stops at its ends. Session 67: Act II's
- * reach their second number at iLvl 30, as they always did, and go on growing at [LATE_PACE] of that pace up to iLvl 40.
+ * reach their second number at iLvl 30, as they always did, and go on growing at [LATE_PACE] of that pace up to iLvl 40, then [STARFALL_PACE] up to 50.
  */
 object UniqueMight {
   const val LATE_PACE = 0.5f
+  /** Session 69: and from iLvl 40, Act III's pinnacle ones' second number, to 50. */
+  const val STARFALL_PACE = 0.25f
 
   private fun ramp(level: Int, window: IntRange, from: Float, to: Float): Int {
-    val knee = if (window.first < LootGenerator.VESPERA_ITEM_LEVEL) LootGenerator.VESPERA_ITEM_LEVEL else window.last
+    val top = LootGenerator.SUMMIT_ITEM_LEVEL
+    val knee = if (window.first < LootGenerator.VESPERA_ITEM_LEVEL) LootGenerator.VESPERA_ITEM_LEVEL else top
     val at = level.coerceIn(window)
-    val steps = minOf(at, knee) - window.first + LATE_PACE * (at - knee).coerceAtLeast(0)
+    val steps = minOf(at, knee) - window.first + LATE_PACE * (minOf(at, top) - knee).coerceAtLeast(0) + STARFALL_PACE * (at - top).coerceAtLeast(0)
     return (from + (to - from) * steps / (knee - window.first)).roundToInt()
   }
 
@@ -147,9 +150,9 @@ object UniqueItems {
   /**
    * The item level of a Unique rolled at [itemLevel] in a place whose own ceiling is [areaLevel]: a deep place's Uniques are never under
    * [DEEP_LEVEL], so a low roll there can't bring back one of Act I's. Session 67: they keep the level they
-   * roll at up to iLvl 40 (Session 60 to 66: 30).
+   * roll at up to iLvl 50 (Session 67: 40; before: 30).
    */
-  fun levelIn(itemLevel: Int, areaLevel: Int): Int = (if (areaLevel >= DEEP_LEVEL) maxOf(itemLevel, DEEP_LEVEL) else itemLevel).coerceAtMost(LootGenerator.SUMMIT_ITEM_LEVEL)
+  fun levelIn(itemLevel: Int, areaLevel: Int): Int = (if (areaLevel >= DEEP_LEVEL) maxOf(itemLevel, DEEP_LEVEL) else itemLevel).coerceAtMost(LootGenerator.STARFALL_ITEM_LEVEL)
 }
 
 /**
@@ -200,7 +203,7 @@ enum class ChaseUnique(
   ),
   ;
 
-  override val maxItemLevel: Int get() = LootGenerator.SUMMIT_ITEM_LEVEL
+  override val maxItemLevel: Int get() = LootGenerator.STARFALL_ITEM_LEVEL
   override val slots: Set<Slot> get() = setOf(slot)
   override val weight: Int get() = 10
 
@@ -225,8 +228,8 @@ enum class RelicLegend(
   SUNPAW_RELIQUARY("Sunpaw Reliquary", 12, 19, UniquePower.FLASK_RECHARGE, setOf(Slot.OFF_HAND, Slot.RING, Slot.AMULET)),
   OLD_BURROW_KING("The Old Burrow King", 13, 21, UniquePower.FLASK_RECHARGE, setOf(Slot.HEAD, Slot.CHEST)),
   GRIMFANGS_BANE("Grimfang's Bane", 14, 21, UniquePower.TWIN_VOLLEY, setOf(Slot.MAIN_HAND, Slot.RING, Slot.AMULET)),
-  THOUSAND_THORNS("The Thousand Thorns", 17, LootGenerator.SUMMIT_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE, setOf(Slot.MAIN_HAND, Slot.OFF_HAND)),
-  CROWN_OF_THE_HOLLOW_OAK("Crown of the Hollow Oak", 18, LootGenerator.SUMMIT_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE, setOf(Slot.HEAD)),
+  THOUSAND_THORNS("The Thousand Thorns", 17, LootGenerator.STARFALL_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE, setOf(Slot.MAIN_HAND, Slot.OFF_HAND)),
+  CROWN_OF_THE_HOLLOW_OAK("Crown of the Hollow Oak", 18, LootGenerator.STARFALL_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE, setOf(Slot.HEAD)),
   ;
 
   override val weight: Int get() = 10

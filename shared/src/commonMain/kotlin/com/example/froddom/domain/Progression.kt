@@ -4,15 +4,23 @@ import kotlin.math.roundToInt
 
 /** XP curve and level-derived stats. */
 object Progression {
-  /** Session 49: 30 (was 25), the level of Act II's finale. */
-  const val MAX_LEVEL = 40
+  /** Session 69: 50 (30 at Act II's finale, 40 from Session 60 on). A passive point a level all the way. */
+  const val MAX_LEVEL = 50
 
   /** Session 10: Levels 1–7 need this much more XP, so Act I ends around Level 4–5 instead of 7–8. */
   const val EARLY_XP_BUMP = 1.2f
   const val EARLY_XP_LEVELS = 7
 
-  /** XP needed to go from [level] to level + 1 (+20% on Levels 1–7 since Session 10). */
+  /**
+   * Session 69: from Level 40 to 50, steps of their own. The old curve ran out under Act III: its quests and garrisons are worth some six levels past 40, which the
+   * old cap hid, so a hero would have been Level 50 before Act IV's first boss. These bring them to Aelira around Level 43 and out of the chapter at 44; the rest is a dozen clears of the Sanctum (reset at its
+   * waystone), or Rifts of Tiers 13–15, or some of both.
+   */
+  private val LATE_XP = intArrayOf(90_000, 104_000, 118_000, 130_000, 140_000, 148_000, 156_000, 164_000, 172_000, 180_000)
+
+  /** XP needed to go from [level] to level + 1 (+20% on Levels 1–7 since Session 10; Levels 40 and up: [LATE_XP]). */
   fun xpToNext(level: Int): Int {
+    if (level >= 40) return LATE_XP[(level - 40).coerceAtMost(LATE_XP.size - 1)]
     val base = 40 * level + 20 * level * level
     return if (level <= EARLY_XP_LEVELS) (base * EARLY_XP_BUMP).toInt() else base
   }

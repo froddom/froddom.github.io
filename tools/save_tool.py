@@ -38,7 +38,7 @@ PACKAGE = "com.example.froddom"
 DATASTORE = "files/datastore/froddom_hero.preferences_pb"
 
 # ---- What the game's rules say. `save_tool.py schema` prints these, and Session62Test compares them with the Kotlin source. ----
-MAX_LEVEL = 40
+MAX_LEVEL = 50
 MAX_NAME = 16
 MAX_AMOUNT = 1_000_000_000  # the game reads these as 32-bit integers
 CLASSES = {
@@ -52,15 +52,16 @@ KEYSTONES = {
 SOCKETS = {"jl": "Lantern Socket", "jm": "Martial Socket", "jp": "Precision Socket"}
 SEAL_KEYS = ["ROOT_DEN", "OSSUARY", "WORKS", "COURT"]
 GEAR_SLOTS = ["MAIN_HAND", "OFF_HAND", "HEAD", "CHEST", "BOOTS", "RING", "AMULET"]
-HUBS = {1: "OAKHAVEN", 2: "DEEPDELVE", 3: "SUNSTONE_APPROACH"}
-HUB_NAMES = {"OAKHAVEN": "Oakhaven Watch", "DEEPDELVE": "Deepdelve Lantern-Hold", "SUNSTONE_APPROACH": "The Hearth Outpost"}
+HUBS = {1: "OAKHAVEN", 2: "DEEPDELVE", 3: "SUNSTONE_APPROACH", 4: "STARFALL_SANCTUM"}
+HUB_NAMES = {"OAKHAVEN": "Oakhaven Watch", "DEEPDELVE": "Deepdelve Lantern-Hold", "SUNSTONE_APPROACH": "The Hearth Outpost", "STARFALL_SANCTUM": "The Astronomer's Lee"}
 WAYSTONES = {
     1: ["OAKHAVEN", "BRIAR_CROSSING", "ABBEY_CAUSEWAY", "SUNKEN_ABBEY", "COPPERMILL_FOUNDRY", "KINGS_HIGHROAD"],
     2: ["DEEPDELVE", "FUNGAL_WILDS", "CRYSTAL_GALLERIES", "SUNKEN_MYCELIUM", "PETRIFIED_VAULTS", "HOLLOW_THRONE"],
     3: ["SUNSTONE_APPROACH", "CLOCKWORK_BELFRY", "SPIRE_SUMMIT"],
+    4: ["STARFALL_SANCTUM"],
 }
-ACT_NAMES = {1: "Act I: The Oakhaven March", 2: "Act II: The Glow-Root Depths", 3: "Act III: The Sunstone Spire"}
-ACT_LEVELS = {1: 1, 2: 21, 3: 31}
+ACT_NAMES = {1: "Act I: The Oakhaven March", 2: "Act II: The Glow-Root Depths", 3: "Act III: The Sunstone Spire", 4: "Act IV: The Fallen Star"}
+ACT_LEVELS = {1: 1, 2: 21, 3: 31, 4: 41}
 # Save key, region, quest title and the finished line, in campaign order.
 ACT1_QUESTS = [
     ("quest", "Briar Hollow", "Clear the Briar Hollow", "COMPLETE,10,true"),
@@ -69,16 +70,19 @@ ACT1_QUESTS = [
     ("quest3", "The Coppermill Foundry", "Stoke Out the Coppermill", "COMPLETE,14,true"),
     ("quest4", "King's Blighted Highroad", "Reclaim the King's Highroad", "COMPLETE,16,true"),
 ]
-# Index into `act2=` / `act3=`, region, title.
+# Index into `act2=` / `act3=` / `act4=`, region, title.
 ACT2_QUESTS = [
     (2, "The Fungal Wilds", "The Lost Lamplighter"), (4, "The Crystal Galleries", "The Crystal Galleries"),
     (7, "The Sunken Mycelium", "The Sunken Mycelium"), (14, "The Petrified Root-Vaults", "The Root-Vault Wardens"),
     (9, "The Hollow Throne", "The Hollow Throne"),
 ]
 ACT3_QUESTS = [(1, "The Sunstone Approach", "The Ascent to Highreach"), (5, "The Clockwork Belfry", "The Resonant Chime"), (9, "The Sunstone Spire Summit", "Crown of the Sunstone Spire")]
+ACT4_QUESTS = [(1, "The Starfall Sanctum", "Fragments of the Fallen Star")]
 ACT2_DEFAULT = "false,false,NOT_STARTED,0,NOT_STARTED,0,false,NOT_STARTED,0,NOT_STARTED,0,false,false,false,NOT_STARTED,0".split(",")
 ACT2_DONE = "true,true,COMPLETE,3,COMPLETE,3,true,COMPLETE,7,COMPLETE,3,true,true,true,COMPLETE,7".split(",")
 ACT3_DEFAULT = "false,NOT_STARTED,0,false,false,NOT_STARTED,0,false,false,NOT_STARTED,false".split(",")
+ACT3_DONE = "true,COMPLETE,7,true,true,COMPLETE,7,true,true,COMPLETE,true".split(",")
+ACT4_DEFAULT = "false,NOT_STARTED,false".split(",")
 
 
 class SaveError(Exception):
@@ -210,7 +214,8 @@ class Hero:
             if open_[2][2] != "NOT_STARTED":
                 del open_[1]  # the Causeway can be passed by
         else:
-            f, quests = (self.fields("act2", ACT2_DEFAULT), ACT2_QUESTS) if self.act == 2 else (self.fields("act3", ACT3_DEFAULT), ACT3_QUESTS)
+            key, default, quests = {2: ("act2", ACT2_DEFAULT, ACT2_QUESTS), 3: ("act3", ACT3_DEFAULT, ACT3_QUESTS), 4: ("act4", ACT4_DEFAULT, ACT4_QUESTS)}[self.act]
+            f = self.fields(key, default)
             open_ = [(region, title, f[i]) for i, region, title in quests]
         for region, title, stage in open_:
             if stage != "COMPLETE":
@@ -244,11 +249,17 @@ class Hero:
             want += WAYSTONES[1]
             f = self.fields("act2", ACT2_DEFAULT)
             f[0] = f[1] = "true"
-            if act == 3:
+            if act >= 3:
                 f = list(ACT2_DONE)
                 want += WAYSTONES[2]
                 g = self.fields("act3", ACT3_DEFAULT)
                 g[0] = "true"
+                if act == 4:
+                    g = list(ACT3_DONE)
+                    want += WAYSTONES[3]
+                    s = self.fields("act4", ACT4_DEFAULT)
+                    s[0] = "true"
+                    self.set("act4", ",".join(s))
                 self.set("act3", ",".join(g))
             self.set("act2", ",".join(f))
         self.set("waystones", ",".join(stones + [w for w in want if w not in stones]))
@@ -614,7 +625,7 @@ def push(device, save, backup):
 # ---------------------------------------------------------------- the terminal UI
 
 HELP = "Up/Down slot  c clone  l level  a act  g gold  s shards  o orbs  w save  q quit"
-EDITS = {"l": ("level", "Level (1-%d): " % MAX_LEVEL), "a": ("act", "Wake in Act (1, 2 or 3): "), "g": ("gold", "Gold: "), "s": ("shards", "Forge Shards: "),
+EDITS = {"l": ("level", "Level (1-%d): " % MAX_LEVEL), "a": ("act", "Wake in Act (1 to 4): "), "g": ("gold", "Gold: "), "s": ("shards", "Forge Shards: "),
          "o": ("orbs", "How many of each Crafting Orb: ")}
 MIN_ROWS, MIN_COLS = 14, 60
 
@@ -822,7 +833,7 @@ def parser():
     c.add_argument("save")
     c.add_argument("--slot", type=int, required=True, help="whom to change (1-6)")
     c.add_argument("--level", type=int, help="1-%d; its passive points come with it" % MAX_LEVEL)
-    c.add_argument("--act", type=int, choices=(1, 2, 3), help="the hub to wake in (Oakhaven, the Lantern-Hold, the Hearth Outpost), with the way there finished")
+    c.add_argument("--act", type=int, choices=(1, 2, 3, 4), help="the hub to wake in (Oakhaven, the Lantern-Hold, the Hearth Outpost, the Astronomer's Lee), with the way there finished")
     c.add_argument("--gold", type=int)
     c.add_argument("--shards", type=int, help="Forge Shards")
     c.add_argument("--orbs", type=int, help="how many of each Crafting Orb")

@@ -75,7 +75,7 @@ object CrownRunes {
   fun amplifyRange(itemLevel: Int): IntRange = (8 + itemLevel / 4).let { it..it + AMPLIFY_SPREAD }
   private const val AMPLIFY_SPREAD = 8
   /** No saved rune claims more than this. */
-  const val MAX_AMPLIFY = 26
+  const val MAX_AMPLIFY = 28
 
   /** [range], as a rune's line rolls it. */
   fun share(range: IntRange): IntRange {

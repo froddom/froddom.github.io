@@ -128,7 +128,7 @@ class Session61Test {
       val step = mid(l) / mid(l - 1)
       assertTrue("$type iLvl $l grows by $step", step in 1.02f..1.12f)
     }
-    assertEquals(40, LootFilter.MAX_ITEM_LEVEL) // Session 65
+    assertEquals(50, LootFilter.MAX_ITEM_LEVEL) // Session 69
     val r = Random(5)
     val got = List(400) { GameEngine.lootLevel(EnemyType.SUN_FALCONER, r, bonus = ClockworkBelfry.GARRISON_BONUS) }
     assertTrue(got.all { it in 34..37 } && 37 in got && 34 in got)

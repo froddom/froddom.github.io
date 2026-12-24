@@ -57,7 +57,9 @@ class Session66Test {
       assertTrue(File(root, "raw_sprites/$sheet.png").exists())
       assertTrue(sheet, "\"$sheet\": (" in slicer)
     }
-    assertFalse("nothing is recoloured any more", "RECOLOURS" in slicer)
+    // Session 69: only the Starfall Sanctum's furnishings and common creatures are recoloured (stand-ins until they have a sheet), never a boss, nor anything of Act III's.
+    val recoloured = Regex("\"(sprite_\\w+)\": \\(").findAll(slicer.substringAfter("\nRECOLOURS = {").substringBefore("\n}")).map { it.groupValues[1] }.toList()
+    assertTrue("$recoloured", recoloured.size == 10 && recoloured.none { "boss" in it || it in names })
   }
 
   @Test fun nobodyGrowsOrShrinksAsThePoseChanges() {
@@ -69,7 +71,7 @@ class Session66Test {
 
   @Test fun theTopCrestsHaveIconsOfTheirOwn() {
     val icons = RiftCrests.TIERS.map { File(drawables, "${SpriteId.crest(it).base}.webp").readBytes().toList() }
-    assertEquals(8, icons.toSet().size)
+    assertEquals(11, icons.toSet().size)
     for (t in 9..12) assertTrue(SpriteManifest.frames.getValue("sprite_crest_tier$t").let { maxOf(it.width, it.height) } in 120..128)
   }
 

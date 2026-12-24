@@ -239,13 +239,15 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     const val BELFRY_ITEM_LEVEL = 37
     /** Session 65: and at the Sunstone Spire Summit: iLvl 37–40, the best there is. */
     const val SUMMIT_ITEM_LEVEL = 40
+    /** Session 69: and Act IV's, the game's last: iLvl 41–44 fall in the Starfall Sanctum, 41–50 in Rift Tiers 13–15. */
+    const val STARFALL_ITEM_LEVEL = 50
     private const val CASTER_STREAM = 6_800_003L
     /**
      * Session 60: each item level past [VESPERA_ITEM_LEVEL] adds this share to every affix, on top of its usual growth (about 3% a level by then),
      * so a piece from Act III is plainly better than one from the Hollow Throne.
      */
     const val SUNSTONE_STEP = 0.04f
-    fun sunstoneScale(level: Int): Float = 1f + SUNSTONE_STEP * (level - VESPERA_ITEM_LEVEL).coerceIn(0, SUMMIT_ITEM_LEVEL - VESPERA_ITEM_LEVEL)
+    fun sunstoneScale(level: Int): Float = 1f + SUNSTONE_STEP * (level - VESPERA_ITEM_LEVEL).coerceIn(0, STARFALL_ITEM_LEVEL - VESPERA_ITEM_LEVEL)
 
     /** "Keen Oak Cudgel of the Hare": first affix as prefix, second as suffix. */
     fun magicName(baseName: String, affixes: List<Affix>): String = buildString {

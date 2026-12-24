@@ -87,11 +87,11 @@ class Session56Test {
   // ---- 2. Drop windows ----
 
   @Test fun everyUniqueHasAWindowAndTheEarlyOnesEndBeforeTheDeep() {
-    for (u in UniqueItems.ALL) assertTrue(u.displayName, u.minItemLevel in 1..u.maxItemLevel && u.maxItemLevel <= LootGenerator.SUMMIT_ITEM_LEVEL)
+    for (u in UniqueItems.ALL) assertTrue(u.displayName, u.minItemLevel in 1..u.maxItemLevel && u.maxItemLevel <= LootGenerator.STARFALL_ITEM_LEVEL)
     for (u in UniqueItems.ALL.filter { it.minItemLevel <= 16 }) assertTrue(u.displayName, u.maxItemLevel < UniqueItems.DEEP_LEVEL)
-    // Session 67: up to iLvl 40, and three more.
-    assertEquals(listOf(22..40, 24..40, 24..40, 22..40, 22..40, 25..40, 37..40, 35..40, 36..40), ChaseUnique.entries.map { it.window })
-    for (level in 1..40) assertTrue("iLvl $level", UniqueItems.eligible(level).isNotEmpty())
+    // Session 67: up to iLvl 40, and three more. Session 69: up to iLvl 50.
+    assertEquals(listOf(22..50, 24..50, 24..50, 22..50, 22..50, 25..50, 37..50, 35..50, 36..50), ChaseUnique.entries.map { it.window })
+    for (level in 1..50) assertTrue("iLvl $level", UniqueItems.eligible(level).isNotEmpty())
   }
 
   @Test fun noEarlyUniqueFallsInTheDeepOrInARift() {
@@ -127,7 +127,7 @@ class Session56Test {
     for (u in UniqueItems.ALL) {
       // The mean of many rolls, stat by stat.
       fun mean(level: Int): Map<StatKind, Double> {
-        val gen = LootGenerator(Random(level)).also { it.ceiling = 40 }
+        val gen = LootGenerator(Random(level)).also { it.ceiling = 50 }
         val items = List(60) { gen.unique(u, level) }
         assertTrue(items.all { it.itemLevel == level && it.name == u.displayName })
         if (u.lines.isNotEmpty()) for (i in items) {

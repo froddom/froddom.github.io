@@ -1611,3 +1611,37 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   (`Telegraph.Ring`, safe in the middle) while any Chime-Bell rings or he is at half health, then a 1.7 s breather.
 - **Quest XI** (`Act3State`, four more fields in `act3=`): Juniper, after Quest X; three Chime-Bells (guards within `BELL_GUARD` down first) and Corvus → an iLvl 36 Rare, or a Unique. The hook's `act3` adds `gateOpen`,
   `climbed`, `chime`, `bells`, `wakeHub`, `belfryGarrison`, `corvus`. Version 0.61.
+
+## Session 62: portable saves on Android, `tools/save_tool.py`, the balance bot (`Session62Test`)
+- **`data/SaveFile.kt`** is the one reader / writer of the backup (`{"format":"froddom-saves","version":1,"exported","store":{hero_slot_1..6, shared_stash}}`), with `FlatJson`; the
+  web's `WebSaveTransfer` and `androidMain/data/AndroidSaveTransfer.kt` (`CreateDocument` / `OpenDocument`, made in `MainActivity.onCreate`) are thin shells. An import replaces all six slots and
+  the stash. On Android the two buttons sit top-left under the build label, Exit stays top-right.
+- **On the device** every key is its own entry of the Preferences DataStore `files/datastore/froddom_hero.preferences_pb` (`hero_slot_N`, `shared_stash`, `slots_migrated`, `settings`; there is no
+  `active_slot`). `push-android` rewrites only the save keys, keeps the rest, stops the app, and first writes the device's heroes to `froddom-saves-android-before-*.json` (git-ignored). Debug builds only.
+- **`HeroState.saveId`** (`uid=`, additive): new heroes and clones get one. A clone drops `explored=`, since `mapSeed` comes from the name.
+- **`save_tool.py`** mirrors some constants (classes, orbs, Keystones, waystones, finished-quest lines, level cap): `theToolKnowsTheGamesConstants` compares them, so extend both. `--act N` finishes
+  what leads up to that Act and moves `resume=`; it never undoes progress.
+- **The bot** (`androidHostTest/.../sim/`, so it never ships): `BuildPresets.kt` (12 presets, all ten Keystones, four of them Bears; `path` = one node id a level, 39 of them, tested), `BotPilot.kt` (reads telegraphs and
+  hazards, 0.25 s reaction, misses 15 %), `CampaignBot.kt` (clears 85 % of each region, main quests, wears and tempers the best, 6 attempts a boss), `BalanceSim.kt` (the table and outliers). It is set down
+  beside each pack, so walking and most floor traps are left out, as are side quests, Rifts and orb crafting. **A new hazard or telegraph kind needs a branch in `BotPilot`.** Krag is not `isBoss`.
+- In Gradle, a classpath mapped from the test task's provider runs all the tests first: `balanceSim` reads it with `.get()`. Version 0.62.
+
+## Session 63: the bot's telemetry and `balance_report.pdf` (`Session63Test`; no balance number changed)
+- **`engine/CombatLog.kt`**: `GameEngine.combatLog`, null in the game, hears casts, damage, healing, Rage and every blow at the hero. It only listens (`theLogOnlyListens`). `from(origin) { }` names what deals damage or heals,
+  `threatened(cause) { }` what hurts the hero when it is no creature's own swing: **a new skill's delayed damage, hazard or trap needs one**, or it is filed under `OTHER`. A projectile carries its `origin`.
+- **`sim/Telemetry.kt`** (`CampaignLog`: `SkillUse`, `Tally`, `FightLog`, `StatSheet`) → **`sim/BalanceTelemetry.kt`** (the JSON, the audit's flags, `causeOf` / `diagnose`; all thresholds in its companion) →
+  `tools/generate_balance_report.py`. Fights the bot is helped in are muted. A boss counts as a struggle under 80 % won or from one death a campaign.
+- **Keep in step**: `BotPilot.rotation` says `press` in words; a new preset needs a `Playstyles.ALL` entry (how a person should play it, and where the bot doesn't) and, with a `taste`, a `tasteNote`.
+- **What v0.62's numbers showed** (15 runs): the Abbot is the wall (every build arrives about 3 levels under him, since the bot skips side quests); the Moles die to one-blow bursts in Act I; Krag, Vespera and Corvus
+  threaten nobody. Smoke & Cloak's Evasion never applies to bosses. The bot uses no Keystone's window on purpose (Shadow-Step's lunge, Overcharge's half mana). Version 0.63.
+
+## Session 64: flagged skills, the glass-cannon Mole, tougher Act II / III bosses, the pack benchmark, Oakhaven's roomier square (`Session64Test`)
+- **Skills**: `SIPHON_DAMAGE` 2.08 (+60 %), `HEX_DAMAGE` 0.5 (+25 %), `FAN_DAMAGE` 1.0875 (+45 %; the Venom is a share of the hit, so never scale it too), `LANCE_DAMAGE` 2.624 (+60 %). Attack Speed shortens
+  Judgment Lance's cooldown (`useSkill`). `siphonHeal`: healing past a full bar becomes a Blood-Ward (`shield`, 4 s, at most 25 % of Max HP; crimson ring). `evasionAgainst(source)`: against an `isBoss` only the
+  Cloak's 35 counts. The Mole's life is unchanged.
+- **Bosses**: `EnemyType.toughness` / `might` multiply health and all damage (Krag 1.6 / 1.15, Vespera 2 / 1.2, Corvus 2 / 1.25, everything else 1). `Enemy.might` also goes on what is sized by `referenceHeroHp`
+  (`slam`, rocks, fissures, wall slams): **a new attack of theirs needs it**. In a Rift it is 1. Grimfang and the Abbot stay as they are, by the user's wish.
+- **Pack benchmark**: `CampaignBot.hunt` times each pack (`PackLog`), `PackPace` averages them by Act, plain and elite; in the table, the JSON (`packs`) and the report's section 3. `normalPacksAreStillFights` is the guardrail
+  (3.5 s and 4 presses a pack, 6 % of Max HP lost, at most 10 % one-cast kills). An instant skill belongs in `PackLog.INSTANT`.
+- **Oakhaven**: every station and the Return Portal stand ≥ 3.8 tiles apart and answer within `TOWN_TALK_RADIUS` 1.9 (`World.promptReach`; 2.4 elsewhere), so no spot offers two and spawn offers none. The well is in the
+  western cottage yard, the Rift Stone in the north-east corner. Nothing may stand more than 4.1 tiles south of `heroSpawn` (the skill bar). Version 0.64.

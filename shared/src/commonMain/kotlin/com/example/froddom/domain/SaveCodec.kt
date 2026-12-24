@@ -56,6 +56,7 @@ object SaveCodec {
     appendLine("filters=${s.lootFilter.encode()}")
     appendLine("act2=${s.act2.encode()}")
     appendLine("act3=${s.act3.encode()}")
+    appendLine("act4=${s.act4.encode()}")
     appendLine("resume=${s.resumeAt.name}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.runes.forEach { (socket, rune) -> appendLine("item=$SOCKET$socket;" + item(rune)) }
@@ -120,6 +121,7 @@ object SaveCodec {
       lootFilter = LootFilter.decode(kv["filters"]),
       act2 = Act2State.decode(kv["act2"]),
       act3 = Act3State.decode(kv["act3"]),
+      act4 = Act4State.decode(kv["act4"]),
       resumeAt = ActTab.QUESTS.map { Waystone.hub(it) }.firstOrNull { it.name == kv["resume"] } ?: Waystone.OAKHAVEN,
       runes = runes,
       saveId = kv["uid"].orEmpty().filter { it.isLetterOrDigit() }.take(32),

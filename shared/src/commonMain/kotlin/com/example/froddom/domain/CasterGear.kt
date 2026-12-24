@@ -14,7 +14,7 @@ object CasterGear {
   const val EARLY = 6
   const val LATE = 1
 
-  /** The Spell Power a caster base gains by [itemLevel], on top of what it starts with: [share] percent of the whole climb (74 at iLvl 40). */
+  /** The Spell Power a caster base gains by [itemLevel], on top of what it starts with: [share] percent of the whole climb (74 at iLvl 40, 84 at 50). */
   fun spellPower(itemLevel: Int, share: Int = 100): Int =
     (EARLY * (itemLevel.coerceAtMost(KNEE) - FROM).coerceAtLeast(0) + LATE * (itemLevel - KNEE).coerceAtLeast(0)) * share / 100
 

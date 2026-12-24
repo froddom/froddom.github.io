@@ -61,8 +61,8 @@ class Session60Test {
 
   // ---- 1. Level 40 and iLvl 31–34 ----
 
-  @Test fun theCapIsFortyAndEveryLevelPaysItsPoint() {
-    assertEquals(40, Progression.MAX_LEVEL)
+  @Test fun everyLevelToFortyPaysItsPoint() {
+    assertTrue(Progression.MAX_LEVEL >= 40) // 50 since Session 69
     for (l in 30 until 40) assertTrue("Lv $l", Progression.xpToNext(l) > Progression.xpToNext(l - 1))
     // No jump at the old cap: each step costs a few percent more than the last.
     for (l in 28 until 40) assertTrue("Lv $l", Progression.xpToNext(l).toFloat() / Progression.xpToNext(l - 1) < 1.08f)
@@ -72,8 +72,6 @@ class Session60Test {
     g.gainXp(need)
     assertEquals(40, g.hero.level)
     assertEquals(before + 10, g.hero.unspentPoints)
-    g.gainXp(1_000_000)
-    assertEquals(40, g.hero.level)
     assertEquals(40, SaveCodec.decode(SaveCodec.encode(g.hero))!!.level)
   }
 

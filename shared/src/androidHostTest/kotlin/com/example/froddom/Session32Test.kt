@@ -154,7 +154,7 @@ class Session32Test {
     // Session 45: Act II (the Glow-Root Depths) is a real second Act; its numeral is spelled out once, in Act2State.
     // Session 49: the Act tabs and the Elder's two buttons name the Acts themselves, never a region.
     val acts = setOf("\"${com.example.froddom.domain.ActTab.ACT_I.label}\"", "\"${com.example.froddom.domain.ElderStep.GO}\"", "\"${com.example.froddom.domain.ElderStep.STAY}\"",
-      "\"${com.example.froddom.domain.Act3State.ACT_NUMERAL}\"") // Session 60: as Act II's, spelled out once
+      "\"${com.example.froddom.domain.Act3State.ACT_NUMERAL}\"", "\"${com.example.froddom.domain.Act4State.ACT_NUMERAL}\"") // Sessions 60 and 69: as Act II's, spelled out once
     assertEquals(listOf("\"${StoryAct.MARCH}\"", "\"${com.example.froddom.domain.Act2State.ACT_NUMERAL}\""), found.filterNot { it in acts })
   }
 

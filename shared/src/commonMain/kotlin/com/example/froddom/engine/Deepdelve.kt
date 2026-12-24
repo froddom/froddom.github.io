@@ -347,6 +347,8 @@ enum class CavePropKind(val radius: Float) {
   SMITHY(1f), ANVIL(0.32f), FORGE(0.6f), STALL(0.95f), CRATE(0.42f), BARREL(0.38f), LANTERN(0.15f),
   /** Session 52: a petrified root-archway with its lantern, against a vault wall. */
   ARCH(1f),
+  /** Session 69: a fallen star-crystal of the Starfall Sanctum. */
+  STAR_CRYSTAL(0.75f),
 }
 
 /** Session 45: a cavern prop standing in an Act II area (world tiles). */

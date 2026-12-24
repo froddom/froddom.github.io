@@ -39,9 +39,9 @@ private val Still = SpriteFrame(SpritePose.IDLE, facingRight = true)
 private val Mirrored = SpriteFrame(SpritePose.IDLE, facingRight = false)
 
 /** A prop on its contact shadow, [shadowRx] px wide to each side. */
-internal fun DrawScope.drawProp(id: SpriteId, c: Offset, u: Float, shadowRx: Float, sizeMul: Float = 1f, mirror: Boolean = false, alpha: Float = 1f) {
+internal fun DrawScope.drawProp(id: SpriteId, c: Offset, u: Float, shadowRx: Float, sizeMul: Float = 1f, mirror: Boolean = false, alpha: Float = 1f, colorFilter: ColorFilter? = null) {
   shadow(c, shadowRx, alpha = alpha)
-  drawSprite(id, if (mirror) Mirrored else Still, c, u, sizeMul, alpha = alpha)
+  drawSprite(id, if (mirror) Mirrored else Still, c, u, sizeMul, alpha = alpha, colorFilter = colorFilter)
 }
 
 /** A crate or barrel: intact, bursting into splinters for [Breakable.BURST_SECONDS], then a heap that fades away ([Breakable.heapAlpha]). */
@@ -78,7 +78,7 @@ internal fun DrawScope.drawStandingStone(o: Obstacle, c: Offset, u: Float, alpha
   val id = pillarSprite(o)
   // The art's footing fits the body: a radius of 0.55 is its natural size.
   val size = (o.radius / 0.55f).coerceIn(0.9f, 1.12f)
-  drawProp(id, c, u, u * 0.82f * size, sizeMul = size, mirror = (o.pos.x * 3f).toInt() % 2 == 1, alpha = alpha)
+  drawProp(id, c, u, u * 0.82f * size, sizeMul = size, mirror = (o.pos.x * 3f).toInt() % 2 == 1, alpha = alpha, colorFilter = if (o.pos.x >= com.example.froddom.engine.World.STARFALL_X) MoonlitStone else null)
 }
 
 /** Session 33: a loose round hedge clump: in flower, or a thorny tangle weeping violet sap where the land is [blighted]. */

@@ -29,7 +29,7 @@ STATS = [  # key, label, digits, unit
     ("damageReductionPct", "Damage Reduction", 0, "%"), ("blockChance", "Block Chance", 0, "%"), ("evasion", "Evasion", 0, "%"), ("lifeOnHit", "Life on Hit", 0, ""), ("lifeRegen", "Life Regen / s", 1, ""),
     ("moveSpeedPct", "Move Speed bonus", 0, "%"), ("tilesPerSecond", "Move Speed, tiles / s", 1, ""), ("cooldownReductionPct", "Cooldown Reduction", 0, "%"),
 ]
-SHORT = {"GRIMFANG": "Grimfang", "ABBOT": "Abbot", "FOREMAN": "Foreman", "VANE": "Vane", "KRAG": "Krag", "VESPERA": "Vespera", "CORVUS": "Corvus", "SOLARIUS": "Solarius"}
+SHORT = {"GRIMFANG": "Grimfang", "ABBOT": "Abbot", "FOREMAN": "Foreman", "VANE": "Vane", "KRAG": "Krag", "VESPERA": "Vespera", "CORVUS": "Corvus", "SOLARIUS": "Solarius", "AELIRA": "Aelira"}
 FLAGS = {
     "BROKEN": ("Broken", "never went off, or 20+ casts that did nothing measurable"),
     "MANA_NEGATIVE": ("Mana-negative", "costs more mana than comes back over its cooldown, and is ready but unaffordable for 20 %+ of the fight"),
@@ -252,7 +252,7 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
     def packs(self):
         """Session 64: the fights between the bosses, by Act."""
         out = ['<section><h2 id="packs">3. Normal packs</h2><p>Everything fought outside the boss fights: the bot is set down about 6 tiles from a creature and fights until it and whoever joined in are dead. Packs it had help with are left out.</p>']
-        for act, label in (("ACT_I", "Act I"), ("ACT_II", "Act II"), ("ACT_III", "Act III")):
+        for act, label in (("ACT_I", "Act I"), ("ACT_II", "Act II"), ("ACT_III", "Act III"), ("ACT_IV", "Act IV")):
             rows = []
             for x in self.builds:
                 a, plain, elite = (x["packs"][act][k] for k in ("all", "normal", "elite"))

@@ -97,6 +97,13 @@ private fun snapshot(vm: GameViewModel): String {
             "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
           }
       },
+      // Session 69: the Starfall Sanctum, Quest XIII and Star-Seer Aelira.
+      "\"act4\":" + g.hero.act4.let { a ->
+        "{\"bridgeOpen\":${com.example.froddom.domain.Act4State.bridgeOpen(g.hero)},\"entered\":${a.entered},\"fragments\":${quote(a.fragments.name)},\"aeliraSlain\":${a.aeliraSlain},\"roadOpen\":${a.sanctumCleared}," +
+          "\"keepers\":${g.starfallKeepers().count { it.alive }},\"wells\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.ASTRAL_WELL }},\"stars\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.STARFALL }},\"aelira\":" + g.aelira.let { c ->
+            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
+          }
+      },
       "\"tracks\":[" + g.world.tracks.filter { it.center.dist(g.pos) < 24f }.joinToString(",") { t ->
         t.posAt(g.time).let { p -> "{\"kind\":${quote(t.kind.name)},\"x\":${p.x},\"y\":${p.y},\"screen\":${scr(p.x, p.y)},\"from\":[${t.from.x},${t.from.y}],\"to\":[${t.to.x},${t.to.y}]}" }
       } + "]",

@@ -23,7 +23,7 @@ enum class ParodyRelic(
   STONE_OF_GORDON(
     "The Stone of Gordon", Slot.RING, "Gold Signet",
     listOf(AffixType.SKILL_DAMAGE, AffixType.CRIT_CHANCE, AffixType.TREASURE_FIND, AffixType.MAX_MANA),
-    20, LootGenerator.SUMMIT_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE,
+    20, LootGenerator.STARFALL_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE,
     "\"Not to be confused with a far more famous ring. Gordon was a toad, and he was very proud of this pebble.\"",
   ),
   HARLEQUINS_NIGHTCAP(

@@ -74,6 +74,7 @@ import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.Act3State
+import com.example.froddom.domain.Act4State
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.RegionQuest
 import com.example.froddom.engine.CombatEngine
@@ -187,6 +188,7 @@ fun GameScreen(vm: GameViewModel) {
       Modal.LOOT_FILTER -> LootFilterDialog(vm)
       Modal.PIP -> PipDialog(vm)
       Modal.JUNIPER -> JuniperDialog(vm)
+      Modal.ASTRONOMER -> AstronomerDialog(vm)
       Modal.SUN_LIFT -> SunLiftDialog(vm)
       Modal.NONE -> Unit
     }
@@ -325,6 +327,13 @@ private fun act2Line(a: Act2State): String = when {
 }
 
 /** Session 60: the tracker line in Act III: Quest X. */
+private fun act4Line(a: Act4State): String = when (a.fragments) { // Session 69: Quest XIII
+  QuestStage.NOT_STARTED -> "Speak with Astronomer Vesper in the Lee"
+  QuestStage.ACTIVE -> "Defeat Star-Seer Aelira ${if (a.aeliraSlain) "✔" else "✘"}"
+  QuestStage.READY_TO_TURN_IN -> "Return to Astronomer Vesper!"
+  QuestStage.COMPLETE -> "The Star-Road is open"
+}
+
 private fun act3Line(a: Act3State): String = when (a.ascent) {
   QuestStage.NOT_STARTED -> "Speak with Juniper at the Hearth Outpost"
   QuestStage.ACTIVE -> "Sunstone Beacons ${a.beacons}/${Act3State.BEACONS} · Gate Captain ${if (a.captainSlain) "✔" else "✘"}"
@@ -361,7 +370,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
       a.stage == QuestStage.ACTIVE ->
         "Crypt ${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS} · ${keyMark(hud, SealKey.OSSUARY)} · Abbot ${if (a.abbotSlain) "✔" else "✘"}"
       else -> regionLine(hud)
-    }.let { if (hud.zone.isDeep) act2Line(hud.act2) else if (hud.zone.isSpire) act3Line(hud.act3) else it }
+    }.let { if (hud.zone.isDeep) act2Line(hud.act2) else if (hud.zone.isSpire) act3Line(hud.act3) else if (hud.zone.isAstral) act4Line(hud.act4) else it }
     // Session 13: one slim, see-through pill (≈ 65% opaque) so the hero and anything just north of the
     // camera centre stay visible through it. Inside a Rift it shows the tier, modifiers and progress instead.
     val rift = hud.rift

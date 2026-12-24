@@ -56,6 +56,7 @@ import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.Act3State
+import com.example.froddom.domain.Act4State
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.ActPacing
 import com.example.froddom.domain.AbbeyQuestState
@@ -316,7 +317,7 @@ private fun QuestTab(hero: HeroState, here: ActTab) {
   Column(Modifier.fillMaxSize()) {
     ActTabs(ActTab.QUESTS, tab) { tab = it }
     Spacer(Modifier.height(6.dp))
-    Box(Modifier.weight(1f)) { when (tab) { ActTab.ACT_II -> ActTwoQuests(hero); ActTab.ACT_III -> ActThreeQuests(hero); else -> ActOneQuests(hero) } }
+    Box(Modifier.weight(1f)) { when (tab) { ActTab.ACT_II -> ActTwoQuests(hero); ActTab.ACT_III -> ActThreeQuests(hero); ActTab.ACT_IV -> ActFourQuests(hero); else -> ActOneQuests(hero) } }
   }
 }
 
@@ -568,6 +569,33 @@ private fun ActThreeQuests(hero: HeroState) {
         listOf("Defeat Archon Solarius, Warden of the Highreach" to a.solariusSlain),
         "Reward: ${Act3State.CROWN_GOLD} gold, ${Act3State.CROWN_SHARDS} shards, ${Act3State.CROWN_XP} XP and an iLvl ${Act3State.CROWN_ITEM_LEVEL} Rare or a Unique.",
         "The stair behind the Great Bell opens when Corvus falls. Stand between Solarius's lances; when his Sun-Ring opens, stand close or far, then leave the middle. Gear up there is iLvl ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last}, and Rift Crests of Tiers 9–12 fall.",
+      )
+    }
+  }
+}
+
+/** Session 69: Act IV's page: Quest XIII. */
+@Composable
+private fun ActFourQuests(hero: HeroState) {
+  val a = hero.act4
+  SectionBox(Modifier.fillMaxSize()) {
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+      SectionTitle(Act4State.ACT_TITLE)
+      Spacer(Modifier.height(4.dp))
+      QuestBlock(
+        "${Act4State.FRAGMENTS_NUMERAL} · ${Act4State.FRAGMENTS_TITLE}",
+        "Area level ${ActPacing.ACT_VII_SANCTUM.first}–${ActPacing.ACT_VII_SANCTUM.last} · The Starfall Sanctum",
+        when {
+          !Act4State.bridgeOpen(hero) -> "Locked: slay Archon Solarius to wake the Starlight Lift."
+          !a.entered -> "Ride the Starlight Lift, in the Archon's Rest at the Spire's Summit."
+          a.fragments == QuestStage.NOT_STARTED -> "Available: speak with Astronomer Vesper in the Lee."
+          a.fragments == QuestStage.ACTIVE -> "In progress"
+          a.fragments == QuestStage.READY_TO_TURN_IN -> "Objective complete: return to Astronomer Vesper!"
+          else -> "Complete. The Star-Road is open."
+        },
+        listOf("Defeat Star-Seer Aelira on her dais" to a.aeliraSlain),
+        "Reward: ${Act4State.FRAGMENTS_GOLD} gold, ${Act4State.FRAGMENTS_SHARDS} shards, ${Act4State.FRAGMENTS_XP} XP and an iLvl ${Act4State.FRAGMENTS_ITEM_LEVEL} Rare or a Unique.",
+        "Step off an Astral Well as it brightens. When Aelira looks up, keep moving until three stars have landed; past half her strength, stand close or far when the ring opens. Gear here is iLvl ${ActPacing.ACT_VII_SANCTUM.first}–${ActPacing.ACT_VII_SANCTUM.last}, and Rift Crests of Tiers ${Rifts.SUMMIT_TIER + 1}–${Rifts.STARFALL_TIER} fall.",
       )
     }
   }

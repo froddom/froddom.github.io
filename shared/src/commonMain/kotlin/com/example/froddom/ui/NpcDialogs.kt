@@ -3,6 +3,7 @@ package com.example.froddom.ui
 import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.Act3State
+import com.example.froddom.domain.Act4State
 import com.example.froddom.domain.ActPacing
 import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.ElderStep
@@ -300,6 +301,21 @@ fun JuniperDialog(vm: GameViewModel) {
           else -> Unit
         }
       }
+    }
+    ParchmentButton("Farewell", vm::closeModal)
+  }
+}
+
+/** Session 69: Astronomer Vesper, Act IV's quest giver, in the Starfall Sanctum's lee. */
+@Composable
+fun AstronomerDialog(vm: GameViewModel) {
+  @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
+  val hero = (vm.engine ?: return).hero
+  TalkFrame(vm, NpcKind.ASTRONOMER, "Astronomer Vesper", Act4State.ACT_TITLE, hero.act4.vesperDialogue(hero.profile.name)) {
+    when (hero.act4.fragments) {
+      QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act4State.FRAGMENTS_TITLE}", vm::acceptFragments, primary = true)
+      QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act4State.FRAGMENTS_TITLE}", vm::turnInFragments, primary = true)
+      else -> Unit
     }
     ParchmentButton("Farewell", vm::closeModal)
   }
@@ -877,7 +893,7 @@ fun RiftDialog(vm: GameViewModel) {
             lineHeight = 21.sp, maxLines = 1, softWrap = false,
           )
           Text(
-            if (Rifts.pastGate(hero)) "Tiers 1–${Rifts.GATE_TIER} are free. Tiers ${Rifts.GATE_TIER + 1}–${Rifts.SUMMIT_TIER} use up a Rift Crest each."
+            if (Rifts.pastGate(hero)) "Tiers 1–${Rifts.GATE_TIER} are free. Tiers ${Rifts.GATE_TIER + 1}–${Rifts.STARFALL_TIER} use up a Rift Crest each."
             else "Fill the Rift's bar to call its Guardian. Slay it to open the next tier.", color = Color(0xFFCFC0E0),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
@@ -1106,7 +1122,7 @@ private fun RiftLockedRow(hero: HeroState, tier: Int) {
   ) {
     Text("T$tier", color = dim, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(38.dp))
     Text(
-      "Lv ${Rifts.monsterLevel(tier)} · iLvl ${Rifts.itemLevel(tier, LootGenerator.SUMMIT_ITEM_LEVEL)}", color = dim, fontSize = 10.sp, lineHeight = 12.sp,
+      "Lv ${Rifts.monsterLevel(tier)} · iLvl ${Rifts.itemLevel(tier, LootGenerator.STARFALL_ITEM_LEVEL)}", color = dim, fontSize = 10.sp, lineHeight = 12.sp,
       maxLines = 1, softWrap = false,
     )
     Spacer(Modifier.weight(1f))
@@ -1162,6 +1178,7 @@ fun WaystoneDialog(vm: GameViewModel) {
               ActTab.ACT_I -> "${StoryAct.MARCH} (${StoryAct.QUESTS}). Touch the runes to travel."
               ActTab.ACT_II -> "${Act2State.ACT_TITLE}. Touch the runes to travel."
               ActTab.ACT_III -> "${Act3State.ACT_TITLE}. Touch the runes to travel."
+              ActTab.ACT_IV -> "${Act4State.ACT_TITLE}. Touch the runes to travel."
               ActTab.DEV -> "The tester's own road."
             }, color = Color(0xFFB8D0D6),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,

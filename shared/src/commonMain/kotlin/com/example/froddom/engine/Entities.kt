@@ -202,13 +202,22 @@ enum class EnemyType(
   ),
   /** The brass guards he calls to the throne: summons (no loot, no quest credit). */
   CLOCKWORK_SENTINEL("Clockwork Sentinel", 1300, 70, 2.5f, 0.7f, 20f, 1.6f, 2.4f, 0.8f, 700, 0f, 40, Zone.SUNSTONE_SUMMIT, armour = 260, artOf = BRASS_AUTOMATON),
+  // ---- Session 69: Act IV, the Starfall Sanctum (Lv 41–44) ----
+  /** An owl who throws bolts of starlight from range, and blinks away when cornered. */
+  STARFALL_STARGAZER("Starfall Stargazer", 1700, 98, 2.9f, 0.5f, 13f, 10.5f, 1.9f, 0.6f, 1900, 0.4f, 41, Zone.STARFALL_SANCTUM, ranged = true, armour = 170),
+  /** An owl in void-touched mail, the quickest thing on the terraces: it circles to the hero's flank and dashes in from there. */
+  VOID_OWL_KNIGHT("Void-Touched Owl-Knight", 2150, 80, 4.1f, 0.5f, 10.5f, 1.5f, 1.4f, 0.35f, 2050, 0.45f, 42, Zone.STARFALL_SANCTUM, armour = 220),
+  /** Star-metal walking: slow, never knocked back; it brings both fists down and the ground round it jumps. */
+  ASTRAL_GOLEM("Astral Golem", 3900, 110, 1.7f, 0.8f, 8f, 1.8f, 2.3f, 0.65f, 2700, 0.6f, 43, Zone.STARFALL_SANCTUM, armour = 480),
+  /** Quest XIII's quarry ([AeliraFight]). */
+  STAR_SEER_AELIRA("Star-Seer Aelira", 88000, 92, 3.1f, 0.85f, 18f, 2.3f, 1.3f, 0.45f, 34000, 1f, 44, Zone.STARFALL_SANCTUM, isBoss = true, armour = 360),
   ;
 
   /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
   val isTotem: Boolean get() = this == BLIGHT_GEODE || this == VOID_TENDRIL || this == AMBER_CHRYSALIS
 
   /** Session 60: too heavy for any blow, pull or flare of the hero's to move. */
-  val immovable: Boolean get() = art == BELL_WARDEN
+  val immovable: Boolean get() = art == BELL_WARDEN || this == ASTRAL_GOLEM
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
   val maxHp: Int get() = (baseHp * toughness * CombatEngine.levelHpScale(level)).roundToInt()
@@ -250,6 +259,8 @@ enum class AttackKind {
   TALON_DASH, BELL_CHIME, CHIME_ECHO,
   /** Session 65: Archon Solarius: a volley of beams, his staff's sweep, a burning ring with a safe middle, and its fall into that middle. */
   SOLAR_LANCE, SUN_SWEEP, SUN_RING, SUN_COLLAPSE,
+  /** Session 69: the Stargazer's bolt, the Astral Golem's ring; Star-Seer Aelira's glaive, her call for falling stars, and her ring with a safe middle. */
+  ASTRAL_BOLT, STAR_QUAKE, CRESCENT_SWEEP, METEOR_CALL, ASTRAL_NOVA,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -400,7 +411,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var laneFrom: Vec2 = Vec2.ZERO
   var staggered = false
   /** Session 60: seconds to a Falconer's next dive, and to the second cut of the pair it is in the middle of (0: none). */
-  var diveTimer = DIVE_FIRST
+  var diveTimer = firstDive()
+  /** Session 69: a Stargazer (whose blink this times) is ready to be gone from the start. */
+  private fun firstDive(): Float = if (type == EnemyType.STARFALL_STARGAZER) 0f else DIVE_FIRST
   var secondCut = 0f
   var springTimer = 0f
   /** Session 61: Corvus is past the first dash of his run (it winds up faster). */
@@ -413,7 +426,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var hpShare = 1f
   /** Session 39: a side-cellar creature's extra levels ([Cellar.LEVEL_BONUS]); its HP, damage and drops scale with them. */
   var levelBonus = 0
-  val inCellar: Boolean get() = levelBonus > 0 && !type.zone.isDeep && !type.zone.isSpire // Session 52: the Throne's guards stand a level higher too (Session 61: and the Belfry's)
+  val inCellar: Boolean get() = levelBonus > 0 && !type.zone.isLateAct // Session 52: the Throne's guards stand a level higher too (Session 61: and the Belfry's)
 
   // ---- Session 13: Shattered Crown Rift creatures (a fixed pool, re-formed for every Rift) ----
   /** One of the Rift pool: never respawns, never counts for quests, collapses with its Rift. */
@@ -539,6 +552,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.SUN_SWEEP -> Telegraph.Arc(pos, facing, SolariusFight.SWEEP_RADIUS, SolariusFight.SWEEP_ARC, p)
       AttackKind.SUN_RING -> Telegraph.Ring(pos, SolariusFight.RING_INNER, SolariusFight.RING_OUTER, p)
       AttackKind.SUN_COLLAPSE -> Telegraph.Circle(pos, SolariusFight.CORE_RADIUS, p)
+      AttackKind.CRESCENT_SWEEP -> Telegraph.Arc(pos, facing, AeliraFight.SWEEP_RADIUS, AeliraFight.SWEEP_ARC, p)
+      AttackKind.ASTRAL_NOVA -> Telegraph.Ring(pos, AeliraFight.RING_INNER, AeliraFight.RING_OUTER, p)
+      AttackKind.STAR_QUAKE -> Telegraph.Circle(pos, QUAKE_RADIUS, p)
       AttackKind.SUN_DIVE -> Telegraph.Circle(pendingTarget, SUN_DIVE_RADIUS, p)
       AttackKind.BELL_SHOCKWAVE -> Telegraph.Circle(pos, BELL_RADIUS, p)
       AttackKind.ARBALEST_BOLT -> Telegraph.Line(pos, pendingTarget, BOLT_LANE_WIDTH, p)
@@ -584,6 +600,11 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.SUN_SWEEP -> return SolariusFight.SWEEP_WINDUP
       AttackKind.SUN_RING -> return SolariusFight.RING_WINDUP
       AttackKind.SUN_COLLAPSE -> return SolariusFight.CORE_WINDUP
+      // Session 69: Aelira's too; only her call quickens, from half health.
+      AttackKind.CRESCENT_SWEEP -> return AeliraFight.SWEEP_WINDUP
+      AttackKind.METEOR_CALL -> return AeliraFight.CALL_WINDUP * (if (phaseSeen >= 2) AeliraFight.HASTE else 1f)
+      AttackKind.ASTRAL_NOVA -> return AeliraFight.RING_WINDUP
+      AttackKind.STAR_QUAKE -> return QUAKE_WINDUP
       AttackKind.SHIELD_SLAM -> return SHIELD_SLAM_WINDUP // always readable, surging or not
       else -> type.windup
     }
@@ -601,7 +622,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     stepLeft = 0f; lungeStepTimer = 0f; route = emptyList(); routeTimer = 0f; flankSpot = null; dazzled = false; staggered = false
     poses.reset()
     stepped = false
-    lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = DIVE_FIRST; secondCut = 0f; springTimer = 0f; chained = false
+    lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = firstDive(); secondCut = 0f; springTimer = 0f; chained = false
     beat = 0; rays = emptyList()
     clearVenom()
   }
@@ -674,6 +695,13 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     const val BELL_RADIUS = 4f
     const val BELL_WINDUP = 1f
     const val BELL_INTERVAL = 6f
+    // ---- Session 69: Act IV's: the Golem's quake, and how near a Stargazer lets the hero come before it blinks, how far it goes and how often. ----
+    const val QUAKE_RADIUS = 4.2f
+    const val QUAKE_WINDUP = 1.1f
+    const val QUAKE_INTERVAL = 6.5f
+    const val CORNERED = 3.2f
+    const val BLINK_LENGTH = 6f
+    const val BLINK_INTERVAL = 6f
     const val BOLT_LANE = 12f
     const val BOLT_LANE_WIDTH = 0.7f
     const val RIFT_XP_PER_LEVEL = 16f
@@ -698,6 +726,8 @@ enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE, SHOCKWAVE,
   VENOM_DART,
   /** Session 60: a Highreach Sentinel's arbalest bolt: it flies on through the hero (and strikes once). */
   ARBALEST_BOLT,
+  /** Session 69: a Starfall Stargazer's bolt of starlight. */
+  ASTRAL_BOLT,
 }
 
 /**
@@ -750,6 +780,7 @@ sealed interface BossPose {
       EnemyType.KRAG -> KragPose.IDLE
       EnemyType.BELFRY_MASTER -> CorvusPose.IDLE
       EnemyType.ARCHON_SOLARIUS -> SolariusPose.IDLE
+      EnemyType.STAR_SEER_AELIRA -> AeliraPose.IDLE
       else -> null
     }
 
@@ -757,6 +788,7 @@ sealed interface BossPose {
       EnemyType.KRAG -> KragPose.of(e)
       EnemyType.BELFRY_MASTER -> CorvusPose.of(e)
       EnemyType.ARCHON_SOLARIUS -> SolariusPose.of(e)
+      EnemyType.STAR_SEER_AELIRA -> AeliraPose.of(e)
       else -> null
     }
   }
@@ -801,6 +833,19 @@ enum class SolariusPose : BossPose {
       AttackKind.SOLAR_LANCE, AttackKind.SUN_RING, AttackKind.SUN_COLLAPSE -> CHANNEL
       AttackKind.SUN_SWEEP -> SWEEP
       else -> if (e.phaseSeen >= 2) PHASE_TWO else IDLE
+    }
+  }
+}
+
+/** Session 69: Star-Seer Aelira with her glaive at rest, behind its half-moon sweep, calling a star down (her nova too), or from half health awakened, wings and halo spread. */
+enum class AeliraPose : BossPose {
+  IDLE, SWEEP, CHANNEL, AWAKENED;
+
+  companion object {
+    fun of(e: Enemy): AeliraPose = when (BossPose.attackOf(e)) {
+      AttackKind.CRESCENT_SWEEP -> SWEEP
+      AttackKind.METEOR_CALL, AttackKind.ASTRAL_NOVA -> CHANNEL
+      else -> if (e.phaseSeen >= 2) AWAKENED else IDLE
     }
   }
 }
@@ -993,6 +1038,8 @@ enum class HazardKind {
   SEISMIC_FISSURE,
   /** Session 52: a standing Void-Root Tendril's pulse: light gathers for [Hazard.fuse] seconds, then bursts, throwing back and slowing the hero. */
   VOID_PULSE,
+  /** Session 69: one of Aelira's stars about to land, and a Pulsing Astral Well gathering its light: both burst after [Hazard.fuse] seconds. */
+  STARFALL, ASTRAL_WELL,
 }
 
 /**

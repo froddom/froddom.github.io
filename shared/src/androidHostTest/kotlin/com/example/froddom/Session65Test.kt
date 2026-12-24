@@ -109,7 +109,6 @@ class Session65Test {
     assertEquals(1.28f, LootGenerator.sunstoneScale(37), 1e-4f)
     assertEquals(1.32f, LootGenerator.sunstoneScale(38), 1e-4f)
     assertEquals(1.40f, LootGenerator.sunstoneScale(40), 1e-4f)
-    assertEquals("and no further", 1.40f, LootGenerator.sunstoneScale(45), 1e-4f)
     for (type in AffixType.entries) {
       (30..40).map { LootGenerator.affixRange(type, it, Rarity.RARE) }.zipWithNext { a, b -> assertTrue("$type $a $b", b.first >= a.first && b.last >= a.last) }
     }
@@ -117,7 +116,7 @@ class Session65Test {
       fun mid(i: Int) = LootGenerator.affixRange(type, i, Rarity.RARE).let { (it.first + it.last) / 2f }
       assertTrue("$type iLvl $l", mid(l) / mid(l - 1) in 1.02f..1.12f)
     }
-    assertEquals(40, LootFilter.MAX_ITEM_LEVEL)
+    assertEquals(50, LootFilter.MAX_ITEM_LEVEL)
     val r = Random(5)
     val got = List(400) { GameEngine.lootLevel(EnemyType.SUN_FALCONER, r, bonus = SunstoneSummit.GARRISON_BONUS) } + List(400) { GameEngine.lootLevel(EnemyType.ARCHON_SOLARIUS, r) }
     assertTrue(got.all { it in 37..40 } && 40 in got && 37 in got)
@@ -137,10 +136,10 @@ class Session65Test {
   private fun plan(tier: Int, ceiling: Int = 40, empowered: Boolean = false) =
     RiftPlan(tier, RiftBiome.THORNWILD, emptyList(), 5L, empowered = empowered, itemCeiling = ceiling, crest = RiftCrests.of(tier, emptyList(), 1L).crest)
 
-  @Test fun theLadderRunsToTierTwelve() {
-    assertEquals(5..12, RiftCrests.TIERS)
-    assertEquals(listOf(27, 28, 29, 30, 33, 36, 38, 40), RiftCrests.TIERS.map { Rifts.itemLevel(it, 40) })
-    assertEquals(listOf(24, 25, 26, 27, 33, 36, 38, 40), RiftCrests.TIERS.map { Rifts.monsterLevel(it) })
+  @Test fun theLadderRunsThroughTierTwelve() {
+    assertEquals(5..15, RiftCrests.TIERS) // Session 69: and three more
+    assertEquals(listOf(27, 28, 29, 30, 33, 36, 38, 40), (5..12).map { Rifts.itemLevel(it, 40) })
+    assertEquals(listOf(24, 25, 26, 27, 33, 36, 38, 40), (5..12).map { Rifts.monsterLevel(it) })
     assertEquals(listOf(34, 36, 38, 40), (9..12).map { Rifts.levelCeiling(it) })
     (1..30).map { Rifts.monsterLevel(it) }.zipWithNext { a, b -> assertTrue(b > a) }
     for (t in 9..12) {
@@ -153,7 +152,7 @@ class Session65Test {
     assertTrue(CrownRunes.amplifyRange(40).last > CrownRunes.amplifyRange(30).last && CrownRunes.amplifyRange(40).last <= CrownRunes.MAX_AMPLIFY)
     assertEquals(4, CrownRune.entries.size)
     // Each has a picture of its own.
-    assertEquals(8, RiftCrests.TIERS.map { SpriteId.crest(it) }.toSet().size)
+    assertEquals(11, RiftCrests.TIERS.map { SpriteId.crest(it) }.toSet().size)
     for (t in RiftCrests.TIERS) assertNotNull(SpriteManifest.frames[SpriteId.crest(t).frameName(SpritePose.IDLE)])
   }
 

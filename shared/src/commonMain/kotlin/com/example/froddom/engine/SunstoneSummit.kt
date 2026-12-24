@@ -41,6 +41,9 @@ object SunstoneSummit {
   val HEARTH = Vec2(42.6f, 42f)
   val STASH = Vec2(54.4f, 39f)
   val SOLARIUS = Vec2(48f, 11.5f)
+  /** Session 69: the Starlight Lift to Act IV, in the Rest, and where it sets a hero down again. */
+  val STAR_LIFT = Vec2(53.4f, 43.4f)
+  val STAR_LIFT_RETURN = Vec2(51.4f, 44.8f)
 
   /** The Sunstone Throne's seat, against the Sanctuary's north wall (drawing only). */
   val SEAT = Vec2(48f, 4.5f)

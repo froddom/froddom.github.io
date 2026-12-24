@@ -66,7 +66,7 @@ class Session67Test {
       item.affixes.forEach { a -> assertTrue("${item.name} $a", a.value in LootGenerator.itemAffixRange(item, a.type)) }
       assertEquals(item, SaveCodec.decode(SaveCodec.encode(endgameHero(40).copy(bag = listOf(item))))!!.bag.single())
     }
-    for (u in listOf(RelicLegend.THOUSAND_THORNS, RelicLegend.CROWN_OF_THE_HOLLOW_OAK, ParodyRelic.STONE_OF_GORDON) + ChaseUnique.entries) assertEquals(u.displayName, 40, u.maxItemLevel)
+    for (u in listOf(RelicLegend.THOUSAND_THORNS, RelicLegend.CROWN_OF_THE_HOLLOW_OAK, ParodyRelic.STONE_OF_GORDON) + ChaseUnique.entries) assertEquals(u.displayName, 50, u.maxItemLevel) // Session 69
     // Act I's still stop where they did, and a hero's own ceiling still holds.
     assertEquals(21, RelicLegend.GRIMFANGS_BANE.maxItemLevel)
     assertEquals(30, LootGenerator(Random(1)).also { it.ceiling = 30 }.roll(38, Rarity.RELIC, areaLevel = 38).itemLevel)
@@ -87,7 +87,8 @@ class Session67Test {
     for (m in listOf<(Int) -> Int>(UniqueMight::shockwavePct, UniqueMight::venomPct, UniqueMight::snareHastePct, UniqueMight::signetCritPct)) {
       assertTrue(m(40) > m(30))
       (30..39).forEach { assertTrue(m(it + 1) >= m(it)) }
-      assertEquals(m(40), m(45))
+      assertTrue(m(50) >= m(40)) // Session 69: on to iLvl 50, at half that pace again
+      assertEquals(m(50), m(55))
     }
   }
 
@@ -103,7 +104,7 @@ class Session67Test {
   // ---- 2. The pinnacle Uniques ----
 
   @Test fun thePinnacleUniquesAreWhatTheyShouldBe() {
-    assertEquals(listOf(37..40, 35..40, 36..40), pinnacle.map { it.window })
+    assertEquals(listOf(37..50, 35..50, 36..50), pinnacle.map { it.window })
     assertEquals(listOf(Slot.MAIN_HAND, Slot.AMULET, Slot.CHEST), pinnacle.map { it.slot })
     for (u in pinnacle) {
       val item = unique(u)

@@ -81,6 +81,11 @@ object CombatEngine {
     AttackKind.SUN_RING -> 0.84f
     AttackKind.SUN_COLLAPSE -> 0.78f
     AttackKind.BELL_SHOCKWAVE -> 0.34f // Session 60: a common creature's, so lighter
+    // Session 69: Star-Seer Aelira's (each of her stars; they come in threes), and the Astral Golem's.
+    AttackKind.CRESCENT_SWEEP -> 0.68f
+    AttackKind.METEOR_CALL -> 0.50f
+    AttackKind.ASTRAL_NOVA -> 0.84f
+    AttackKind.STAR_QUAKE -> 0.36f
     else -> null
   }
 
@@ -98,6 +103,8 @@ object CombatEngine {
 
   /** Session 52: a Void-Root Tendril's pulse, as a share of an on-level hero's Max HP. */
   const val VOID_PULSE_SHARE = 0.14f
+  /** Session 69: a Pulsing Astral Well's burst, likewise. */
+  const val ASTRAL_WELL_SHARE = 0.24f
 
   /** Session 51: standing in a Seismic Fissure, per second, as a share of an on-level hero's Max HP. */
   const val FISSURE_SHARE = 0.06f

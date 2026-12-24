@@ -35,12 +35,12 @@ data class RiftJuice(val quantity: Int = 0, val packSize: Int = 0, val runes: In
 }
 
 /**
- * Session 55: Rift Crests, the scarce map items Rift Tiers 5–12 (5–8 until Session 65) are opened with (one is used up each time). An [Item] in [Slot.RIFT_CREST]
+ * Session 55: Rift Crests, the scarce map items Rift Tiers 5–15 (5–8 until Session 65, 5–12 until Session 69) are opened with (one is used up each time). An [Item] in [Slot.RIFT_CREST]
  * with a [RiftCrest]: Normal (no modifiers), Magic (1–2) or Rare (3–6), worked with the same orbs as gear but without Forging Potential,
  * so a Crest can always be rerolled again. Pure.
  */
 object RiftCrests {
-  val TIERS = Rifts.GATE_TIER + 1..Rifts.SUMMIT_TIER
+  val TIERS = Rifts.GATE_TIER + 1..Rifts.STARFALL_TIER
   const val MAX_MODS = 6
   /** How many modifiers a Rare Crest drops with, or gets from a Thistle of Chaos: 4 (65%), 5 (27%) or 6 (8%). A Regal's has 3. */
   const val MIN_RARE_MODS = 4
@@ -51,7 +51,7 @@ object RiftCrests {
   fun name(tier: Int): String = "Rift Crest (Tier $tier)"
 
   /** The item level written on a Crest: the ceiling of the loot it leads to. */
-  fun itemLevel(tier: Int): Int = Rifts.itemLevel(tier, LootGenerator.SUMMIT_ITEM_LEVEL)
+  fun itemLevel(tier: Int): Int = Rifts.itemLevel(tier, LootGenerator.STARFALL_ITEM_LEVEL)
 
   fun of(tier: Int, mods: List<RiftModifier>, id: Long): Item {
     require(tier in TIERS && mods.size <= MAX_MODS) { "no such Crest: Tier $tier, ${mods.size} modifiers" }
@@ -123,16 +123,23 @@ object RiftCrests {
     spire(if (level >= ActPacing.ACT_VI_SUMMIT.first) SUMMIT_TIERS else if (level >= ActPacing.ACT_VI_BELFRY.first) BELFRY_TIERS else APPROACH_TIERS, random)
   fun solariusTier(random: Random): Int = spire(SOLARIUS_TIERS, random)
 
+  // Session 69: Act IV's, Tiers 13–15.
+  const val AELIRA_CHANCE = 0.50f
+  private val SANCTUM_TIERS = intArrayOf(62, 28, 10)
+  private val AELIRA_TIERS = intArrayOf(35, 40, 25)
+  fun sanctumTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(SANCTUM_TIERS, random)
+  fun aeliraTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(AELIRA_TIERS, random)
+
   /** The odds that a Guardian's Crest is a tier above its own Rift: 10%, up to 50% with dangerous modifiers and an Empower. */
   fun climbChance(plan: RiftPlan): Float = (0.10f + plan.juice.crests * 0.002f + (if (plan.empowered) 0.08f else 0f)).coerceAtMost(0.5f)
 
-  /** A Crest found in [plan]'s Rift: from an early Rift Tier 5 (or 6 from an Empowered Tier 4), else its own tier, one above or one below. */
+  /** A Crest found in [plan]'s Rift: from an early Rift Tier 5 (or 6 from an Empowered Tier 4), else its own tier, one above or one below. Session 69: past Tier 12 only for a hero whose Act IV is open. */
   fun riftTier(plan: RiftPlan, random: Random): Int {
     val r = random.nextFloat()
     if (plan.crest == null) return if (plan.tier == Rifts.GATE_TIER && plan.empowered && r < 0.2f) TIERS.first + 1 else TIERS.first
     val climb = climbChance(plan)
     val t = if (r < climb) plan.tier + 1 else if (r < climb + (1f - climb) * 0.55f) plan.tier else plan.tier - 1
-    return t.coerceIn(TIERS.first, TIERS.last)
+    return t.coerceIn(TIERS.first, if (plan.itemCeiling > LootGenerator.SUMMIT_ITEM_LEVEL) TIERS.last else Rifts.SUMMIT_TIER)
   }
 
   // ---- orbs ----

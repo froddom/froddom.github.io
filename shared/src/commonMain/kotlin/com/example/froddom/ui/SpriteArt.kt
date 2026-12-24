@@ -37,6 +37,7 @@ import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.CorvusPose
 import com.example.froddom.engine.KragPose
+import com.example.froddom.engine.AeliraPose
 import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.VesperaPose
 import com.example.froddom.engine.sentinelStrikes
@@ -210,6 +211,10 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   CREST_TIER10("sprite_crest_tier10", 0.6f, single = true),
   CREST_TIER11("sprite_crest_tier11", 0.6f, single = true),
   CREST_TIER12("sprite_crest_tier12", 0.6f, single = true),
+  // Session 69: Tiers 13-15, recut in star-silver from the three above (stand-ins: slice_sprites.py's RECOLOURS).
+  CREST_TIER13("sprite_crest_tier13", 0.6f, single = true),
+  CREST_TIER14("sprite_crest_tier14", 0.6f, single = true),
+  CREST_TIER15("sprite_crest_tier15", 0.6f, single = true),
   UNIQUE_GEODE_MAUL("sprite_unique_geode_maul", 0.6f, single = true),
   UNIQUE_VENOM_STAFF("sprite_unique_venom_staff", 0.6f, single = true),
   UNIQUE_CHITIN_AEGIS("sprite_unique_chitin_aegis", 0.6f, single = true),
@@ -250,6 +255,19 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   CORVUS_DASH("sprite_boss_corvus_dash", 1.481f, single = true),
   CORVUS_TOLL("sprite_boss_corvus_toll", 2.237f, single = true),
   CORVUS_SHADOW_FLOCK("sprite_boss_corvus_phase2", 2.095f, single = true),
+  /** Session 69: Star-Seer Aelira's four poses ([AeliraPose], sheet_aelira.png), sized likewise (Session69Test). */
+  AELIRA("sprite_boss_aelira", 2.499f, single = true),
+  AELIRA_SWEEP("sprite_boss_aelira_sweep", 2.168f, single = true),
+  AELIRA_CHANNEL("sprite_boss_aelira_channel", 2.414f, single = true),
+  AELIRA_AWAKENED("sprite_boss_aelira_phase2", 2.448f, single = true),
+  /** Session 69: the Sanctum's keepers, its astronomer and its furnishings: recoloured stand-ins (slice_sprites.py's RECOLOURS) until they have a sheet. */
+  STARFALL_STARGAZER("sprite_enemy_starfall_stargazer", 1.6f, single = true),
+  ASTRAL_GOLEM("sprite_enemy_astral_golem", 2.15f, single = true),
+  OWL_KNIGHT("sprite_enemy_owl_knight", 1.75f, single = true),
+  ASTRONOMER("sprite_npc_astronomer", 1.55f),
+  STAR_CRYSTAL("sprite_prop_star_crystal", 2.1f, single = true),
+  STAR_BANNER("sprite_prop_star_banner", 1f, single = true),
+  STARLIGHT_LIFT("sprite_prop_starlight_lift", 1f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -278,7 +296,10 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       tier == 9 -> CREST_TIER9
       tier == 10 -> CREST_TIER10
       tier == 11 -> CREST_TIER11
-      else -> CREST_TIER12
+      tier == 12 -> CREST_TIER12
+      tier == 13 -> CREST_TIER13
+      tier == 14 -> CREST_TIER14
+      else -> CREST_TIER15
     }
     fun unique(u: ChaseUnique): SpriteId = when (u) {
       ChaseUnique.GEODE_BREAKER_MAUL -> UNIQUE_GEODE_MAUL
@@ -330,6 +351,12 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
         CorvusPose.TOLL -> CORVUS_TOLL
         CorvusPose.SHADOW_FLOCK -> CORVUS_SHADOW_FLOCK
       }
+      is AeliraPose -> when (pose) {
+        AeliraPose.IDLE -> AELIRA
+        AeliraPose.SWEEP -> AELIRA_SWEEP
+        AeliraPose.CHANNEL -> AELIRA_CHANNEL
+        AeliraPose.AWAKENED -> AELIRA_AWAKENED
+      }
     }
 
     /** Session 66: Archon Solarius at rest, sweeping, channelling his lances and Sun-Ring, or burning in his second phase. */
@@ -345,6 +372,7 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       NpcKind.QUARTERMASTER -> QUARTERMASTER_BRAMWELL
       NpcKind.BLACKSMITH -> GARRICK
       NpcKind.PIP, NpcKind.JUNIPER -> LAMPLIGHTER // Session 60: cousins (Juniper in a warmer coat)
+      NpcKind.ASTRONOMER -> ASTRONOMER
       else -> null
     }
 
@@ -359,7 +387,7 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
 }
 
 /**
- * The hand-inked art a creature wears. Session 28: every creature art has its own sheet (no recoloured stand-ins left);
+ * The hand-inked art a creature wears. Session 28: every creature art has its own sheet (Session 69: but for the Starfall Sanctum's three, recoloured stand-ins);
  * [hover] lifts a flier's dangling feet that many tiles off its shadow.
  */
 class CreatureLook(val sprite: SpriteId, val hover: Float = 0f)
@@ -416,11 +444,16 @@ object CreatureArt {
     EnemyType.ARCHON_SOLARIUS to CreatureLook(SpriteId.ARCHON_SOLARIUS, hover = SOLARIUS_HOVER),
     EnemyType.CLOCKWORK_SENTINEL to CreatureLook(SpriteId.CLOCKWORK_SENTINEL),
     EnemyType.AMBER_CHRYSALIS to CreatureLook(SpriteId.AMBER_CHRYSALIS),
+    // Session 69: the Starfall Sanctum.
+    EnemyType.STARFALL_STARGAZER to CreatureLook(SpriteId.STARFALL_STARGAZER, hover = 0.35f),
+    EnemyType.VOID_OWL_KNIGHT to CreatureLook(SpriteId.OWL_KNIGHT),
+    EnemyType.ASTRAL_GOLEM to CreatureLook(SpriteId.ASTRAL_GOLEM),
+    EnemyType.STAR_SEER_AELIRA to CreatureLook(SpriteId.AELIRA),
   )
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }
   /** Session 66: the bosses that have their poses on a sheet (Session 68: Krag and Corvus too). */
   private val posedLooks: Map<BossPose, CreatureLook> =
-    (SolariusPose.entries + KragPose.entries + CorvusPose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
+    (SolariusPose.entries + KragPose.entries + CorvusPose.entries + AeliraPose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
   private val SentinelStrike = CreatureLook(SpriteId.SENTINEL_STRIKE)
 
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */

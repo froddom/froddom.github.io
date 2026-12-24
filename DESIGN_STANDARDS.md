@@ -19,4 +19,5 @@ Permanent rules for content and art. They hold for every session; architecture, 
   `bodyHeight` times one factor, so the boss never changes size with its pose. A pure `XPose.of(enemy)` in `engine/` picks the pose, `CreatureArt.of` maps
   it to a sprite, and a `PoseTrack` melts one into the next. `Session68Test` (Krag and Corvus) is the test to copy: a new boss needs its enum of poses (`BossPose`), a line in
   `BossPose.resting` / `of` and a branch in `SpriteId.boss`.
+- A common creature, townsfolk or prop that has no sheet yet may stand in as a recolour of a sliced sprite (`RECOLOURS` in `tools/slice_sprites.py`, Session 69), until its sheet comes. A boss never may.
 - Every pose faces right in its cut frame (`Prop(flip = True)` mirrors one inked the other way), or the boss turns about as it changes pose.

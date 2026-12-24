@@ -98,7 +98,7 @@ data class LootFilter(
     "rarity:${minRarity.name},ilvl:$minItemLevel,$GEAR_KEY:${slots.sortedBy { it.ordinal }.joinToString("/") { it.name }},class:${classBases.name}"
 
   companion object {
-    const val MAX_ITEM_LEVEL = LootGenerator.SUMMIT_ITEM_LEVEL
+    const val MAX_ITEM_LEVEL = LootGenerator.STARFALL_ITEM_LEVEL
     /** Session 25's slot-group key (see [encode]); [LEGACY_SLOTS_KEY] is the Session 14–24 one. */
     const val GEAR_KEY = "gear"
     const val LEGACY_SLOTS_KEY = "slots"

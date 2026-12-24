@@ -15,9 +15,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.froddom.engine.ClockworkBelfry
 import com.example.froddom.engine.SunstoneSummit
+import com.example.froddom.engine.StarfallSanctum
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.BossPose
+import com.example.froddom.engine.AeliraPose
 import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.SpireGround
 import com.example.froddom.engine.SpriteFrame
@@ -41,46 +43,52 @@ import kotlin.math.sin
 
 private val Upright = SpriteFrame(SpritePose.IDLE, facingRight = true)
 
-// ---- Golden limestone in full sun ----
-private val FlagA = Color(0xFFE0CC9C)
-private val FlagB = Color(0xFFDAC493)
-private val FlagC = Color(0xFFE5D3A6)
-private val FlagD = Color(0xFFD5BD8B)
-private val FlagSeam = Color(0xFFC0A873)
-private val Edge = Color(0xFFAE945F)
-private val FlagLight = Color(0x55FFF3CF)
-private val Course = arrayOf(Color(0xFFBC9A5E), Color(0xFFB29056), Color(0xFFC3A267), Color(0xFFAC8A50))
-private val CourseSeam = Color(0xFF8A6C3E)
-private val CourseLight = Color(0x50FFE9B8)
-private val Coping = Color(0xFFE9D3A0)
-private val CliffStone = arrayOf(Color(0xFFA58753), Color(0xFF9C7F4F), Color(0xFFAE905B))
-private val CliffSeam = Color(0xFF7A6140)
-/** The haze far below the cliff, and what the cliff's foot fades into. */
-private val Haze = Color(0xFF9DB4BF)
-private val HazePale = Color(0xFFB4C6CC)
+/** The colours of a region's masonry: the Sunstone Spire's golden limestone and brass, or (Session 69) the Starfall Sanctum's indigo stone and star-silver. */
+private class Stonework(
+  val flagA: Color, val flagB: Color, val flagC: Color, val flagD: Color, val flagSeam: Color, val edge: Color, val flagLight: Color,
+  val course: Array<Color>, val courseSeam: Color, val courseLight: Color, val coping: Color,
+  val cliffStone: Array<Color>, val cliffSeam: Color, val cliffShade: Color,
+  /** What lies far below the cliff, and what the cliff's foot fades into. */
+  val haze: Color, val hazePale: Color, val wallShade: Color,
+  // The walkways' metal.
+  val brassA: Color, val brassB: Color, val brassSeam: Color, val brassDeep: Color, val brassLight: Color,
+)
+
+private val Sunlit = Stonework(
+  Color(0xFFE0CC9C), Color(0xFFDAC493), Color(0xFFE5D3A6), Color(0xFFD5BD8B), Color(0xFFC0A873), Color(0xFFAE945F), Color(0x55FFF3CF),
+  arrayOf(Color(0xFFBC9A5E), Color(0xFFB29056), Color(0xFFC3A267), Color(0xFFAC8A50)), Color(0xFF8A6C3E), Color(0x50FFE9B8), Color(0xFFE9D3A0),
+  arrayOf(Color(0xFFA58753), Color(0xFF9C7F4F), Color(0xFFAE905B)), Color(0xFF7A6140), Color(0x66402C12),
+  Color(0xFF9DB4BF), Color(0xFFB4C6CC), Color(0x3A4A3416),
+  Color(0xFFB98C46), Color(0xFFAE8240), Color(0xFF5E421D), Color(0xFF7C5826), Color(0xFFE2BC72),
+)
+/** Session 69: midnight indigo under starlight. The flags stay light enough for a dark creature to stand out on. */
+private val Starlit = Stonework(
+  Color(0xFF55598F), Color(0xFF4F5387), Color(0xFF5C6098), Color(0xFF494D7F), Color(0xFF383B68), Color(0xFF2C2E57), Color(0x40C6D2FF),
+  arrayOf(Color(0xFF3A3D70), Color(0xFF353868), Color(0xFF414478), Color(0xFF313461)), Color(0xFF20224A), Color(0x38B4C4FF), Color(0xFF8E9BD0),
+  arrayOf(Color(0xFF2C2E5A), Color(0xFF282A52), Color(0xFF323464)), Color(0xFF191A3A), Color(0x66080920),
+  Color(0xFF0D1030), Color(0xFF2B2466), Color(0x4A0A0B28),
+  Color(0xFF6C78B4), Color(0xFF6570AA), Color(0xFF262A56), Color(0xFF3C4480), Color(0xFFBCCBF6),
+)
 private val SunGold = Color(0xFFFFC765)
-private val WallShade = Color(0x3A4A3416)
-// ---- The Belfry's brass ----
-private val BrassA = Color(0xFFB98C46)
-private val BrassB = Color(0xFFAE8240)
-private val BrassSeam = Color(0xFF5E421D)
-private val BrassDeep = Color(0xFF7C5826)
-private val BrassLight = Color(0xFFE2BC72)
+private val StarBlue = Color(0xFF9CC4FF)
+private val StarViolet = Color(0xFFA98BFF)
 
 /** One tile of the citadel: flags, a wall's courses under its battlements, the cliff under a floor's edge, or the bright haze below. */
 internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Float) {
-  val summit = ix >= World.SUMMIT_X.toInt() - 1
-  val belfry = !summit && ix >= World.BELFRY_X.toInt() - 1
-  val lx = ix - (if (summit) World.SUMMIT_X else if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
-  val ground = if (summit) SunstoneSummit.ground else if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
+  val starfall = ix >= World.STARFALL_X.toInt() - 1 // Session 69
+  val pal = if (starfall) Starlit else Sunlit
+  val summit = !starfall && ix >= World.SUMMIT_X.toInt() - 1
+  val belfry = !starfall && !summit && ix >= World.BELFRY_X.toInt() - 1
+  val lx = ix - (if (starfall) World.STARFALL_X else if (summit) World.SUMMIT_X else if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
+  val ground = if (starfall) StarfallSanctum.ground else if (summit) SunstoneSummit.ground else if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
   val sz = Size(u + 1f, u + 1f)
   when (ground.at(lx, iy)) {
     SpireGround.Kind.FLOOR -> {
-      if ((belfry || summit) && ground.onSpan(lx, iy)) {
-        drawGearPlate(ground, lx, iy, tl, u)
+      if ((belfry || summit || starfall) && ground.onSpan(lx, iy)) {
+        drawGearPlate(ground, pal, lx, iy, tl, u)
         return
       }
-      drawRect(FlagSeam, tl, sz)
+      drawRect(pal.flagSeam, tl, sz)
       // Broad square paving, two tiles to a slab, some of them cut in quarters: it must not read as the walls' coursed blocks.
       val bx = floorDiv2(lx)
       val by = floorDiv2(iy)
@@ -93,41 +101,41 @@ internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Fl
       val south = quartered || iy % 2 != 0
       val at = tl + Offset(if (west) m else 0f, if (north) m else 0f)
       val size = Size(u - (if (west) m else 0f) - (if (east) m else -1f), u - (if (north) m else 0f) - (if (south) m else -1f))
-      val flag = when ((if (quartered) h ushr 3 else slab ushr 4) % 4) { 0 -> FlagA; 1 -> FlagB; 2 -> FlagC; else -> FlagD }
+      val flag = when ((if (quartered) h ushr 3 else slab ushr 4) % 4) { 0 -> pal.flagA; 1 -> pal.flagB; 2 -> pal.flagC; else -> pal.flagD }
       drawRect(flag, at, size)
-      if (north) drawRect(FlagLight, at, Size(size.width, u * 0.04f))
-      if ((h ushr 5) % 6 == 0) drawCircle(FlagSeam, u * 0.035f, tl + Offset(u * 0.3f, u * 0.62f), alpha = 0.6f)
-      if ((h ushr 9) % 9 == 0) drawLine(FlagSeam, tl + Offset(u * 0.62f, u * 0.2f), tl + Offset(u * 0.44f, u * 0.55f), u * 0.022f, alpha = 0.7f)
+      if (north) drawRect(pal.flagLight, at, Size(size.width, u * 0.04f))
+      if ((h ushr 5) % 6 == 0) drawCircle(pal.flagSeam, u * 0.035f, tl + Offset(u * 0.3f, u * 0.62f), alpha = 0.6f)
+      if ((h ushr 9) % 9 == 0) drawLine(pal.flagSeam, tl + Offset(u * 0.62f, u * 0.2f), tl + Offset(u * 0.44f, u * 0.55f), u * 0.022f, alpha = 0.7f)
       if (summit) drawRect(SunGold, tl, sz, alpha = 0.1f) // Session 65: the top of the Spire stands in full sun
       // Session 61: a terrace's step: the riser under the upper flags' worn edge.
       if (belfry && ClockworkBelfry.isStep(lx, iy)) {
-        drawRect(Coping, tl, Size(u + 1f, u * 0.12f))
-        drawRect(Course[(lx * 3 + iy) and 3], tl + Offset(0f, u * 0.12f), Size(u + 1f, u * 0.26f))
-        drawRect(CourseSeam, tl + Offset(0f, u * 0.38f), Size(u + 1f, u * 0.03f))
-        if (lx % 2 == 0) drawRect(CourseSeam, tl + Offset(0f, u * 0.12f), Size(u * 0.03f, u * 0.26f))
-        drawRect(WallShade, tl + Offset(0f, u * 0.4f), Size(u + 1f, u * 0.22f))
+        drawRect(pal.coping, tl, Size(u + 1f, u * 0.12f))
+        drawRect(pal.course[(lx * 3 + iy) and 3], tl + Offset(0f, u * 0.12f), Size(u + 1f, u * 0.26f))
+        drawRect(pal.courseSeam, tl + Offset(0f, u * 0.38f), Size(u + 1f, u * 0.03f))
+        if (lx % 2 == 0) drawRect(pal.courseSeam, tl + Offset(0f, u * 0.12f), Size(u * 0.03f, u * 0.26f))
+        drawRect(pal.wallShade, tl + Offset(0f, u * 0.4f), Size(u + 1f, u * 0.22f))
       }
       // The wall's shade on the flags at its foot, and a coping where the floor ends over the drop.
       if (ground.wallRow(lx, iy - 1) == 1) {
-        drawRect(WallShade, tl, Size(u + 1f, u * 0.42f))
-        drawRect(WallShade, tl, Size(u + 1f, u * 0.18f))
+        drawRect(pal.wallShade, tl, Size(u + 1f, u * 0.42f))
+        drawRect(pal.wallShade, tl, Size(u + 1f, u * 0.18f))
       }
       fun open(x: Int, y: Int) = ground.at(x, y) != SpireGround.Kind.FLOOR
       if (open(lx, iy + 1)) {
-        drawRect(Coping, tl + Offset(0f, u * 0.74f), Size(u + 1f, u * 0.27f))
-        drawRect(Edge, tl + Offset(0f, u * 0.72f), Size(u + 1f, u * 0.035f))
+        drawRect(pal.coping, tl + Offset(0f, u * 0.74f), Size(u + 1f, u * 0.27f))
+        drawRect(pal.edge, tl + Offset(0f, u * 0.72f), Size(u + 1f, u * 0.035f))
       }
       if (open(lx, iy - 1) && ground.wallRow(lx, iy - 1) == 0) {
-        drawRect(Coping, tl, Size(u + 1f, u * 0.22f))
-        drawRect(Edge, tl + Offset(0f, u * 0.22f), Size(u + 1f, u * 0.035f))
+        drawRect(pal.coping, tl, Size(u + 1f, u * 0.22f))
+        drawRect(pal.edge, tl + Offset(0f, u * 0.22f), Size(u + 1f, u * 0.035f))
       }
       if (open(lx - 1, iy)) {
-        drawRect(Coping, tl, Size(u * 0.22f, u + 1f))
-        drawRect(Edge, tl + Offset(u * 0.22f, 0f), Size(u * 0.03f, u + 1f))
+        drawRect(pal.coping, tl, Size(u * 0.22f, u + 1f))
+        drawRect(pal.edge, tl + Offset(u * 0.22f, 0f), Size(u * 0.03f, u + 1f))
       }
       if (open(lx + 1, iy)) {
-        drawRect(Coping, tl + Offset(u * 0.78f, 0f), Size(u * 0.23f, u + 1f))
-        drawRect(Edge, tl + Offset(u * 0.76f, 0f), Size(u * 0.03f, u + 1f))
+        drawRect(pal.coping, tl + Offset(u * 0.78f, 0f), Size(u * 0.23f, u + 1f))
+        drawRect(pal.edge, tl + Offset(u * 0.76f, 0f), Size(u * 0.03f, u + 1f))
       }
     }
     SpireGround.Kind.WALL -> {
@@ -136,22 +144,22 @@ internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Fl
         // The battlements: merlons a tile wide with the haze between, on a course of their own.
         val merlon = lx % 2 == 0
         val top = if (merlon) 0.12f else 0.58f
-        drawRect(Course[(lx * 5 + 1) % 4], tl + Offset(0f, u * top), Size(u + 1f, u * (1f - top) + 1f))
-        drawRect(Coping, tl + Offset(0f, u * top), Size(u + 1f, u * 0.15f))
-        drawRect(CourseSeam, tl + Offset(0f, u * (top + 0.15f)), Size(u + 1f, u * 0.03f))
-        if (merlon) drawRect(WallShade, tl + Offset(u * 0.86f, u * top), Size(u * 0.15f, u * 0.48f))
+        drawRect(pal.course[(lx * 5 + 1) % 4], tl + Offset(0f, u * top), Size(u + 1f, u * (1f - top) + 1f))
+        drawRect(pal.coping, tl + Offset(0f, u * top), Size(u + 1f, u * 0.15f))
+        drawRect(pal.courseSeam, tl + Offset(0f, u * (top + 0.15f)), Size(u + 1f, u * 0.03f))
+        if (merlon) drawRect(pal.wallShade, tl + Offset(u * 0.86f, u * top), Size(u * 0.15f, u * 0.48f))
         return
       }
       // Two courses to a tile, every block its own shade, lit along its top edge.
-      drawRect(CourseSeam, tl, sz)
+      drawRect(pal.courseSeam, tl, sz)
       for (c in 0 until 2) {
         val course = iy * 2 + c
         val cut = if (course % 2 == 0) 0.5f else 0.0f
         val y = tl.y + u * (0.5f * c + 0.02f)
         fun block(x0: Float, x1: Float, id: Int) {
-          val col = Course[((id * 7 + course * 13) and 0x7fffffff) % 4]
+          val col = pal.course[((id * 7 + course * 13) and 0x7fffffff) % 4]
           drawRect(col, Offset(tl.x + u * x0, y), Size(u * (x1 - x0) + (if (x1 >= 1f) 1f else 0f), u * 0.465f))
-          drawRect(CourseLight, Offset(tl.x + u * x0, y), Size(u * (x1 - x0), u * 0.05f))
+          drawRect(pal.courseLight, Offset(tl.x + u * x0, y), Size(u * (x1 - x0), u * 0.05f))
         }
         if (cut > 0f) {
           block(0f, 0.485f, lx * 2)
@@ -160,18 +168,18 @@ internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Fl
           block(if (lx % 2 == 0) 0.03f else 0f, 1f, lx / 2 * 2 + 500)
         }
       }
-      if (row == 1) drawRect(WallShade, tl + Offset(0f, u * 0.8f), Size(u + 1f, u * 0.2f + 1f))
+      if (row == 1) drawRect(pal.wallShade, tl + Offset(0f, u * 0.8f), Size(u + 1f, u * 0.2f + 1f))
     }
     SpireGround.Kind.CLIFF -> {
       val row = ground.cliffRow(lx, iy)
       if (row == SpireGround.CLIFF_ROWS) return // lost in the haze
-      drawRect(CliffSeam, tl, sz)
+      drawRect(pal.cliffSeam, tl, sz)
       val shift = (h ushr 4) % 3 * 0.12f
-      drawRect(CliffStone[(h ushr 7) % 3], tl, Size(u * (0.42f + shift), u * 0.94f))
-      drawRect(CliffStone[(h ushr 10) % 3], tl + Offset(u * (0.46f + shift), 0f), Size(u * (0.54f - shift) + 1f, u * (0.55f + shift)))
-      drawRect(CliffStone[(h ushr 13) % 3], tl + Offset(u * (0.46f + shift), u * (0.6f + shift)), Size(u * (0.54f - shift) + 1f, u * (0.4f - shift) + 1f))
-      if (row == 1) drawRect(Color(0x66402C12), tl, Size(u + 1f, u * 0.3f))
-      drawRect(Haze, tl, sz, alpha = ((row - 0.6f) / (SpireGround.CLIFF_ROWS - 1f)).coerceIn(0f, 1f))
+      drawRect(pal.cliffStone[(h ushr 7) % 3], tl, Size(u * (0.42f + shift), u * 0.94f))
+      drawRect(pal.cliffStone[(h ushr 10) % 3], tl + Offset(u * (0.46f + shift), 0f), Size(u * (0.54f - shift) + 1f, u * (0.55f + shift)))
+      drawRect(pal.cliffStone[(h ushr 13) % 3], tl + Offset(u * (0.46f + shift), u * (0.6f + shift)), Size(u * (0.54f - shift) + 1f, u * (0.4f - shift) + 1f))
+      if (row == 1) drawRect(pal.cliffShade, tl, Size(u + 1f, u * 0.3f))
+      drawRect(pal.haze, tl, sz, alpha = ((row - 0.6f) / (SpireGround.CLIFF_ROWS - 1f)).coerceIn(0f, 1f))
     }
     SpireGround.Kind.SKY -> Unit // the open air (drawSpireSky)
   }
@@ -181,36 +189,36 @@ internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Fl
  * Session 61: the Belfry's walkways: riveted brass plates two tiles square, each with a cog let into it. Ground, like the flags: shapes in the metal's own
  * tones, a rail of darker brass along either edge.
  */
-private fun DrawScope.drawGearPlate(ground: SpireGround, lx: Int, iy: Int, tl: Offset, u: Float) {
+private fun DrawScope.drawGearPlate(ground: SpireGround, pal: Stonework, lx: Int, iy: Int, tl: Offset, u: Float) {
   val east = lx and 1 == 1
   val south = iy and 1 == 1
-  drawRect(BrassSeam, tl, Size(u + 1f, u + 1f))
+  drawRect(pal.brassSeam, tl, Size(u + 1f, u + 1f))
   val m = u * 0.03f
   val at = tl + Offset(if (east) 0f else m, if (south) 0f else m)
-  drawRect(if ((lx / 2 + iy / 2) and 1 == 0) BrassA else BrassB, at, Size(u - (if (east) m else -1f), u - (if (south) m else -1f)))
-  if (!south) drawRect(BrassLight, at, Size(u, u * 0.04f), alpha = 0.6f)
+  drawRect(if ((lx / 2 + iy / 2) and 1 == 0) pal.brassA else pal.brassB, at, Size(u - (if (east) m else -1f), u - (if (south) m else -1f)))
+  if (!south) drawRect(pal.brassLight, at, Size(u, u * 0.04f), alpha = 0.6f)
   // The cog, a quarter of it on each tile.
   val hub = tl + Offset(if (east) 0f else u, if (south) 0f else u)
   clipRect(tl.x, tl.y, tl.x + u + 1f, tl.y + u + 1f) {
-    drawCircle(BrassDeep, u * 0.7f, hub)
+    drawCircle(pal.brassDeep, u * 0.7f, hub)
     for (k in 0 until 12) {
       val a = k * PI.toFloat() / 6f
       val d = Offset(cos(a), sin(a))
-      drawLine(BrassDeep, hub + d * (u * 0.6f), hub + d * (u * 0.84f), u * 0.17f)
-      drawLine(BrassLight, hub + d * (u * 0.6f), hub + d * (u * 0.8f), u * 0.1f, alpha = 0.55f)
+      drawLine(pal.brassDeep, hub + d * (u * 0.6f), hub + d * (u * 0.84f), u * 0.17f)
+      drawLine(pal.brassLight, hub + d * (u * 0.6f), hub + d * (u * 0.8f), u * 0.1f, alpha = 0.55f)
     }
-    drawCircle(BrassLight, u * 0.64f, hub, alpha = 0.6f)
-    drawCircle(BrassA, u * 0.52f, hub)
-    drawCircle(BrassDeep, u * 0.52f, hub, style = Stroke(u * 0.035f))
-    for (k in 0 until 3) (k * PI.toFloat() / 3f + 0.26f).let { a -> Offset(cos(a), sin(a)) * (u * 0.5f) }.let { d -> drawLine(BrassDeep, hub - d, hub + d, u * 0.06f, alpha = 0.7f) }
-    drawCircle(BrassDeep, u * 0.18f, hub)
-    drawCircle(BrassLight, u * 0.11f, hub)
+    drawCircle(pal.brassLight, u * 0.64f, hub, alpha = 0.6f)
+    drawCircle(pal.brassA, u * 0.52f, hub)
+    drawCircle(pal.brassDeep, u * 0.52f, hub, style = Stroke(u * 0.035f))
+    for (k in 0 until 3) (k * PI.toFloat() / 3f + 0.26f).let { a -> Offset(cos(a), sin(a)) * (u * 0.5f) }.let { d -> drawLine(pal.brassDeep, hub - d, hub + d, u * 0.06f, alpha = 0.7f) }
+    drawCircle(pal.brassDeep, u * 0.18f, hub)
+    drawCircle(pal.brassLight, u * 0.11f, hub)
   }
-  drawCircle(BrassDeep, u * 0.055f, tl + Offset(if (east) u * 0.84f else u * 0.16f, if (south) u * 0.84f else u * 0.16f))
+  drawCircle(pal.brassDeep, u * 0.055f, tl + Offset(if (east) u * 0.84f else u * 0.16f, if (south) u * 0.84f else u * 0.16f))
   fun open(x: Int, y: Int) = ground.at(x, y) != SpireGround.Kind.FLOOR
   fun rail(o: Offset, size: Size, lit: Size) {
-    drawRect(BrassDeep, tl + o, size)
-    drawRect(BrassLight, tl + o, lit, alpha = 0.8f)
+    drawRect(pal.brassDeep, tl + o, size)
+    drawRect(pal.brassLight, tl + o, lit, alpha = 0.8f)
   }
   if (open(lx - 1, iy)) rail(Offset.Zero, Size(u * 0.16f, u + 1f), Size(u * 0.05f, u + 1f))
   if (open(lx + 1, iy)) rail(Offset(u * 0.84f, 0f), Size(u * 0.17f, u + 1f), Size(u * 0.05f, u + 1f))
@@ -222,7 +230,7 @@ private fun floorDiv2(v: Int): Int = if (v >= 0) v / 2 else (v - 1) / 2
 
 /** The bright haze far under the cliffs, with slow banks of cloud, laid down before the tiles: open air draws nothing over it. */
 internal fun DrawScope.drawSpireSky(cam: Camera, time: Float) {
-  drawRect(Haze)
+  drawRect(Sunlit.haze)
   val u = cam.unit
   val w = size.width / u + 12f
   val h = size.height / u + 6f
@@ -231,7 +239,7 @@ internal fun DrawScope.drawSpireSky(cam: Camera, time: Float) {
     val x = ((i * 9.73f + time * (0.25f + i % 3 * 0.08f) - cam.center.x * 0.5f) % w + w) % w - 6f
     val y = ((i * 5.31f - cam.center.y * 0.5f) % h + h) % h - 3f
     val c = Offset(x * u, y * u)
-    drawGlowOval(c, u * (4.2f + i % 4), u * (1.3f + i % 3 * 0.3f), HazePale, 0.85f)
+    drawGlowOval(c, u * (4.2f + i % 4), u * (1.3f + i % 3 * 0.3f), Sunlit.hazePale, 0.85f)
     drawGlowOval(c - Offset(u * 0.6f, u * 0.3f), u * (2.4f + i % 3), u * 0.6f, Color.White, 0.3f)
   }
 }
@@ -253,15 +261,16 @@ internal fun DrawScope.drawSpireAir(cam: Camera, time: Float) {
 
 /** The Sun-banners, standing at the foot of the north walls, in the wind (Session 61: on their own plinths). */
 internal fun bannerBodies(cam: Camera, time: Float, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
-  fun stand(x0: Float, at: List<Vec2>) {
+  fun stand(x0: Float, at: List<Vec2>, sprite: SpriteId = SpriteId.SUN_BANNER) {
     for (b in at) {
       val feet = Vec2(x0 + b.x, b.y + 0.42f)
-      if (cam.visible(feet, 3f)) bodies += feet.y to { drawBanner(cam.s(feet), cam.unit, time + b.x * 0.61f) }
+      if (cam.visible(feet, 3f)) bodies += feet.y to { drawBanner(cam.s(feet), cam.unit, time + b.x * 0.61f, sprite) }
     }
   }
   stand(World.SPIRE_X, SunstoneApproach.BANNERS)
   stand(World.BELFRY_X, ClockworkBelfry.BANNERS)
   stand(World.SUMMIT_X, SunstoneSummit.BANNERS)
+  stand(World.STARFALL_X, StarfallSanctum.BANNERS, SpriteId.STAR_BANNER) // Session 69
 }
 
 /** Where the painted banner's parts lie (sprite px): the cloth's top, the row its pole comes out from behind it, the pole's right edge, and the plinth's top and right edge. */
@@ -273,8 +282,8 @@ private const val PLINTH_RIGHT = 53
 private const val CLOTH_END = 150
 
 /** One banner, its plinth's foot at [c]: only the cloth moves, drawn in rows, each swung a little further than the one above, so it ripples. */
-private fun DrawScope.drawBanner(c: Offset, u: Float, time: Float) {
-  val name = SpriteId.SUN_BANNER.frameName(SpritePose.IDLE)
+private fun DrawScope.drawBanner(c: Offset, u: Float, time: Float, sprite: SpriteId) {
+  val name = sprite.frameName(SpritePose.IDLE)
   val img = SpriteBank.images[name] ?: return
   val meta = SpriteManifest.frames[name] ?: return
   shadow(c, u * 0.4f)
@@ -413,9 +422,9 @@ private val SealedLift = ColorFilter.tint(Color(0xFF7A7488), BlendMode.Modulate)
 internal val JuniperTint = ColorFilter.tint(Color(0xFFFFDFAE), BlendMode.Modulate)
 
 /** The Sunstone Lift, its deck's middle at [c]: a railed timber platform hung on chains from something out of sight. */
-internal fun DrawScope.drawSunLift(c: Offset, u: Float, time: Float, open: Boolean) {
+internal fun DrawScope.drawSunLift(c: Offset, u: Float, time: Float, open: Boolean, starlit: Boolean = false) {
   drawGlowOval(c + Offset(0f, u * 0.75f), u * 1.75f, u * 0.95f, Color(0xFF1E1208), 0.55f)
-  val name = SpriteId.SUNSTONE_LIFT.frameName(SpritePose.IDLE)
+  val name = (if (starlit) SpriteId.STARLIGHT_LIFT else SpriteId.SUNSTONE_LIFT).frameName(SpritePose.IDLE)
   val img = SpriteBank.images[name]
   val meta = SpriteManifest.frames[name]
   if (img != null && meta != null) {
@@ -426,10 +435,10 @@ internal fun DrawScope.drawSunLift(c: Offset, u: Float, time: Float, open: Boole
     )
   }
   if (!open) return
-  drawGlowOval(c, u * 1.3f, u * 0.75f, SunGold, 0.26f + 0.08f * sin(time * 2.2f), BlendMode.Plus)
+  drawGlowOval(c, u * 1.3f, u * 0.75f, if (starlit) StarBlue else SunGold, 0.26f + 0.08f * sin(time * 2.2f), BlendMode.Plus)
   for (i in 0 until 9) {
     val p = (time * 0.32f + i * 0.381f).let { it - floor(it) }
-    drawGlow(c + Offset(u * 0.95f * sin(i * 2.4f), u * 0.35f * sin(i * 1.7f) - u * 1.9f * p), u * 0.12f, Color(0xFFFFE2A0), 0.75f * sin(p * PI.toFloat()))
+    drawGlow(c + Offset(u * 0.95f * sin(i * 2.4f), u * 0.35f * sin(i * 1.7f) - u * 1.9f * p), u * 0.12f, if (starlit) Color(0xFFE2ECFF) else Color(0xFFFFE2A0), 0.75f * sin(p * PI.toFloat()))
   }
 }
 
@@ -608,6 +617,7 @@ internal fun DrawScope.drawPosedBoss(e: Enemy, f: SpriteFrame, feet: Offset, u: 
   var drawn = true
   if (k < 1f) drawn = drawSprite(SpriteId.boss(track.before), f, feet, u, sizeMul, flash, alpha = (2f - 2f * k).coerceIn(0f, 1f))
   drawn = drawSprite(SpriteId.boss(track.now), f, feet, u, sizeMul, flash, alpha = if (drawn) (2f * k).coerceIn(0f, 1f) else 1f) || drawn
+  if (drawn) (track.now as? AeliraPose)?.let { drawAeliraLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) } // Session 69
   if (drawn) (track.now as? SolariusPose)?.let { drawSolariusLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) }
   return drawn
 }

@@ -280,15 +280,15 @@ class Session49Test {
   @Test fun waystonesAndQuestsAreTabbedByActAndOpenOnTheActTheHeroStandsIn() {
     val plain = hero(level = 20)
     val tester = DevPreset.newHero(HeroProfile.create("TESTING43", HeroClass.PALADIN))
-    assertEquals(listOf(ActTab.ACT_I, ActTab.ACT_II, ActTab.ACT_III), ActTab.waystones(plain))
-    assertEquals(listOf(ActTab.ACT_I, ActTab.ACT_II, ActTab.ACT_III, ActTab.DEV), ActTab.waystones(tester))
-    assertEquals(listOf("Act I", "Act II", "Act III"), ActTab.QUESTS.map { it.label })
+    assertEquals(listOf(ActTab.ACT_I, ActTab.ACT_II, ActTab.ACT_III, ActTab.ACT_IV), ActTab.waystones(plain))
+    assertEquals(listOf(ActTab.ACT_I, ActTab.ACT_II, ActTab.ACT_III, ActTab.ACT_IV, ActTab.DEV), ActTab.waystones(tester))
+    assertEquals(listOf("Act I", "Act II", "Act III", "Act IV"), ActTab.QUESTS.map { it.label })
     assertEquals(listOf(Waystone.OAKHAVEN, Waystone.BRIAR_CROSSING, Waystone.ABBEY_CAUSEWAY, Waystone.SUNKEN_ABBEY, Waystone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD), Waystone.inTab(ActTab.ACT_I))
     assertEquals(
       listOf(Waystone.DEEPDELVE, Waystone.FUNGAL_WILDS, Waystone.CRYSTAL_GALLERIES, Waystone.SUNKEN_MYCELIUM, Waystone.PETRIFIED_VAULTS, Waystone.HOLLOW_THRONE), Waystone.inTab(ActTab.ACT_II),
     )
-    assertEquals("every stone is on one tab", Waystone.entries.toSet(), (Waystone.inTab(ActTab.ACT_I) + Waystone.inTab(ActTab.ACT_II) + Waystone.inTab(ActTab.ACT_III)).toSet())
-    for (z in Zone.entries) assertEquals("$z", if (z.isDeep) ActTab.ACT_II else if (z.isSpire) ActTab.ACT_III else ActTab.ACT_I, z.actTab)
+    assertEquals("every stone is on one tab", Waystone.entries.toSet(), (Waystone.inTab(ActTab.ACT_I) + Waystone.inTab(ActTab.ACT_II) + Waystone.inTab(ActTab.ACT_III) + Waystone.inTab(ActTab.ACT_IV)).toSet())
+    for (z in Zone.entries) assertEquals("$z", if (z.isDeep) ActTab.ACT_II else if (z.isSpire) ActTab.ACT_III else if (z.isAstral) ActTab.ACT_IV else ActTab.ACT_I, z.actTab)
     // Both screens use the tabs and start from the hero's zone; the Proving Ground row is on the Dev tab only.
     val dialogs = source("ui/NpcDialogs.kt")
     assertTrue("mutableStateOf(g.zone.actTab)" in dialogs && "ActTabs(ActTab.waystones(hero), tab)" in dialogs)

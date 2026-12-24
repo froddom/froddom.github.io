@@ -121,6 +121,14 @@ class CommandLine(Files):
         self.assertTrue(h.get("act3").startswith("true,"))
         self.assertEqual(",".join(save_tool.ACT2_DONE), h.get("act2"))
 
+    def test_act_four_opens_with_the_spire_finished(self):
+        self.tool("edit", self.path, "--slot", "1", "--level", "41", "--act", "4")
+        h = save_tool.Hero(self.store()["hero_slot_1"])
+        self.assertEqual("STARFALL_SANCTUM", h.get("resume"))
+        self.assertEqual(",".join(save_tool.ACT3_DONE), h.get("act3"))
+        self.assertEqual("true,NOT_STARTED,false", h.get("act4"))
+        self.assertIn("SPIRE_SUMMIT", h.get("waystones"))
+
     def test_a_level_too_low_for_the_web_clears_it(self):
         self.assertIn("cleared", self.tool("edit", self.path, "--slot", "1", "--level", "5"))
         h = save_tool.Hero(self.store()["hero_slot_1"])
@@ -128,7 +136,7 @@ class CommandLine(Files):
         self.assertIsNone(h.get("ranks"))
 
     def test_edit_refuses(self):
-        for args in (["--level", "41"], ["--level", "0"], ["--gold", "-1"], ["--shards", "99999999999"], []):
+        for args in (["--level", "51"], ["--level", "0"], ["--gold", "-1"], ["--shards", "99999999999"], []):
             self.tool("edit", self.path, "--slot", "1", *args, code=1)
         self.tool("edit", self.path, "--slot", "9", "--gold", "1", code=1)
         self.assertEqual(BEAR, self.store()["hero_slot_1"])

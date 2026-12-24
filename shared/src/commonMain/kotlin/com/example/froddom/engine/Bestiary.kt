@@ -16,6 +16,8 @@ enum class BestiaryChapter(val title: String) {
   DEPTHS("The Glow-Root Depths"),
   /** Session 60: Act III's citadel. */
   SPIRE("The Sunstone Spire"),
+  /** Session 69: Act IV's observatory. */
+  STARFALL("The Starfall Sanctum"),
 }
 
 /** What an entry is, for its badge. */
@@ -134,6 +136,14 @@ object Bestiary {
       EnemyType.ARCHON_SOLARIUS, BestiaryChapter.SPIRE, "Items up to iLvl 40, and Rift Crests of Tiers 10–12",
       "He swore to keep the sun over all of Froddom, and kept it. Stand between his lances. When he burns a ring about himself, be close or be far, and then be gone from the middle: it always comes home to him.",
     ),
+
+    creature(EnemyType.STARFALL_STARGAZER, BestiaryChapter.STARFALL, "Kept the charts, until the charts began keeping them. Corner one and it is simply somewhere else, a little put out and already aiming."),
+    creature(EnemyType.VOID_OWL_KNIGHT, BestiaryChapter.STARFALL, "The Sanctum's own guard. They stood nearest when the star came down, and something in it looked back. You will see one of them. The other is at your side."),
+    creature(EnemyType.ASTRAL_GOLEM, BestiaryChapter.STARFALL, "Star-metal, cast to carry the great lenses about. It has nothing left to carry. When both fists go up, be five paces off before they come down."),
+    boss(
+      EnemyType.STAR_SEER_AELIRA, BestiaryChapter.STARFALL, "Items up to iLvl 44, and Rift Crests of Tiers 13–15",
+      "She charted the heavens for forty years, and one night they answered. When she looks up, move, and move again, and once more. When the ring opens round her, be close or be far. She does not hate you. She is only listening to somebody else.",
+    ),
   )
 
   fun of(type: EnemyType): BestiaryEntry? = entries.firstOrNull { it.type == type }
@@ -161,6 +171,7 @@ object Bestiary {
     EnemyType.GATE_CAPTAIN -> h.act3.captainSlain
     EnemyType.BELFRY_MASTER -> h.act3.corvusSlain
     EnemyType.ARCHON_SOLARIUS -> h.act3.solariusSlain
+    EnemyType.STAR_SEER_AELIRA -> h.act4.aeliraSlain
     else -> t.wardenKey?.let { it in h.sealKeys } == true
   }
 

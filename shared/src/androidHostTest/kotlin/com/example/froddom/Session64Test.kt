@@ -240,7 +240,7 @@ class Session64Test {
     for (c in builds.map { it.heroClass }.distinct()) for (act in ActTab.QUESTS) {
       val p = PackPace.of(all.filter { it.preset.heroClass == c }, act)
       val what = "$c in $act: ${p.json()}"
-      assertTrue(what, p.count >= 40)
+      assertTrue(what, p.count >= (if (act == ActTab.ACT_IV) 20 else 40)) // Session 69: Act IV is one region so far
       assertTrue("too quick: $what", p.seconds >= 3.5f)
       assertTrue("too few presses: $what", p.attacks + p.casts >= 4f)
       assertTrue("no threat: $what", p.taken + p.soaked >= 0.06f)
@@ -328,7 +328,8 @@ class Session64Test {
 
   @Test fun theDocsAreInStep() {
     val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "CLAUDE.md").exists() && File(it, "gradle.properties").exists() }
-    assertTrue(File(root, "CLAUDE.md").readText().let { it.length < 35_000 && "## Session 64" in it })
+    assertTrue(File(root, "CLAUDE.md").readText().let { it.length < 35_000 })
+    assertTrue("archived in Session 69", "## Session 64" in File(root, "CHANGELOG.md").readText())
     assertEquals(4, SealKey.entries.size)
     assertTrue(Waystone.OAKHAVEN in Waystone.entries)
   }

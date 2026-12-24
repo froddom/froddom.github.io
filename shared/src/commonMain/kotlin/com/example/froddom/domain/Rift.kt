@@ -156,7 +156,7 @@ data class RiftState(
 object Rifts {
   /**
    * The highest record a save can hold. Session 15 let every closed tier open the next without end; since Session 55 Tiers past [GATE_TIER]
-   * need a [RiftCrest], and those stop at [SUMMIT_TIER] (8 until Session 65). Older, higher records stand (and keep their Ledger boxes).
+   * need a [RiftCrest], and those stop at [STARFALL_TIER] (8 until Session 65, 12 until Session 69). Older, higher records stand (and keep their Ledger boxes).
    */
   const val MAX_TIER = 999
   const val EMPOWER_COST = 10
@@ -174,8 +174,10 @@ object Rifts {
    */
   const val GATE_TIER = 4
   const val VESPERA_TIER = 8
-  /** Session 65: the last tier there is a Crest for. Tiers 9–12 are Act III's: iLvl 33–40, and creatures to match. */
+  /** Session 65: Tiers 9–12 are Act III's: iLvl 33–40, and creatures to match. */
   const val SUMMIT_TIER = 12
+  /** Session 69: the last tier there is a Crest for. Tiers 13–15 are Act IV's: iLvl 41–50 ([Act4State.open]). */
+  const val STARFALL_TIER = 15
   fun pastGate(h: HeroState): Boolean = h.act2.vesperaSlain || maxTier(h) > GATE_TIER
 
   /** Vespera has fallen: the Way-Chart reaches Tier [VESPERA_TIER]. */
@@ -209,22 +211,23 @@ object Rifts {
 
   /** Tier 1 opens at Lv 20, +1 a tier; Session 65: Tiers 9–12 are as high as their loot ([SPIRE_LEVELS]). */
   fun monsterLevel(tier: Int): Int = if (tier <= VESPERA_TIER) 19 + tier else spireLevel(tier).coerceAtMost(MAX_MONSTER_LEVEL)
-  /** Session 65: the item level, and the creatures', of Tiers 9–12. (An old record past them climbs on by one a tier.) */
-  private val SPIRE_LEVELS = listOf(33, 36, 38, 40)
-  private fun spireLevel(tier: Int): Int = SPIRE_LEVELS[(tier - VESPERA_TIER - 1).coerceIn(SPIRE_LEVELS.indices)] + (tier - SUMMIT_TIER).coerceAtLeast(0)
+  /** Session 65: the item level, and the creatures', of Tiers 9–12 (Session 69: and 13–15). (An old record past them climbs on by one a tier.) */
+  private val SPIRE_LEVELS = listOf(33, 36, 38, 40, 44, 47, 50)
+  private fun spireLevel(tier: Int): Int = SPIRE_LEVELS[(tier - VESPERA_TIER - 1).coerceIn(SPIRE_LEVELS.indices)] + (tier - STARFALL_TIER).coerceAtLeast(0)
   /**
    * The ceiling of a tier's loot. Session 50: iLvl [EARLY_ITEM_LEVEL] for Tiers 1–[GATE_TIER] (iLvl 23–30 wait in Act 2 and past the gate), then
-   * 27, 28, 29 and 30 for Tiers 5–8 and (Session 65) 33, 36, 38 and 40 for Tiers 9–12, held to the hero's own ceiling (29 until Vespera falls, for a record from before the gate).
+   * 27, 28, 29 and 30 for Tiers 5–8 and (Session 65) 33, 36, 38 and 40 for Tiers 9–12, (Session 69) 44, 47 and 50 for Tiers 13–15, held to the hero's own ceiling (29 until Vespera falls, for a record from before the gate).
    */
   fun itemLevel(tier: Int, ceiling: Int = MAX_ITEM_LEVEL): Int = when {
     tier <= GATE_TIER -> EARLY_ITEM_LEVEL.coerceAtMost(ceiling)
     tier <= VESPERA_TIER -> (VESPERA_BASE_LEVEL + tier).coerceAtMost(ceiling)
-    else -> spireLevel(tier).coerceAtMost(minOf(ceiling, LootGenerator.SUMMIT_ITEM_LEVEL))
+    else -> spireLevel(tier).coerceAtMost(minOf(ceiling, LootGenerator.STARFALL_ITEM_LEVEL))
   }
   private const val VESPERA_BASE_LEVEL = 22
-  /** Session 65: what a tier's drops never fall under: iLvl 31 in Tiers 9–12, as in Act III. */
-  fun itemFloor(tier: Int, ceiling: Int = MAX_ITEM_LEVEL): Int = if (tier <= VESPERA_TIER) 1 else SPIRE_FLOOR.coerceAtMost(itemLevel(tier, ceiling))
+  /** Session 65: what a tier's drops never fall under: iLvl 31 in Tiers 9–12, as in Act III; Session 69: 41 in Tiers 13–15, as in Act IV. */
+  fun itemFloor(tier: Int, ceiling: Int = MAX_ITEM_LEVEL): Int = if (tier <= VESPERA_TIER) 1 else (if (tier > SUMMIT_TIER) STARFALL_FLOOR else SPIRE_FLOOR).coerceAtMost(itemLevel(tier, ceiling))
   private const val SPIRE_FLOOR = 31
+  private const val STARFALL_FLOOR = 41
   const val EARLY_ITEM_LEVEL = 22
 
   /** Session 50: Tiers 1–[GATE_TIER] pay this share of the Forge Shards and orbs, so a run of early Rifts doesn't overgear a hero for Act 2. */
@@ -236,9 +239,9 @@ object Rifts {
   /** Session 57: each level above a tier's [levelCeiling] takes this much more off its XP, down to [OVERLEVEL_FLOOR] of it. */
   const val OVERLEVEL_STEP = 0.4f
   const val OVERLEVEL_FLOOR = 0.05f
-  private val LEVEL_CEILINGS = listOf(19, 20, 21, 22, 25, 27, 29, 31, 34, 36, 38, 40)
+  private val LEVEL_CEILINGS = listOf(19, 20, 21, 22, 25, 27, 29, 31, 34, 36, 38, 40, 44, 47, 50)
 
-  /** The highest hero level [tier] still pays its full XP to: 19–22 for Tiers 1–4, 25, 27, 29 and 31 for Tiers 5–8, 34, 36, 38 and 40 for Tiers 9–12 (one more a tier past them). */
+  /** The highest hero level [tier] still pays its full XP to: 19–22 for Tiers 1–4, 25, 27, 29 and 31 for Tiers 5–8, 34, 36, 38 and 40 for Tiers 9–12, 44, 47 and 50 for Tiers 13–15 (one more a tier past them). */
   fun levelCeiling(tier: Int): Int = LEVEL_CEILINGS[(tier - 1).coerceIn(LEVEL_CEILINGS.indices)] + (tier - LEVEL_CEILINGS.size).coerceAtLeast(0)
 
   /** What a hero of [heroLevel] keeps of [tier]'s XP: all of it up to the ceiling, then 60%, 20% and [OVERLEVEL_FLOOR]. */
@@ -260,6 +263,7 @@ object Rifts {
     val top = LootGenerator.VESPERA_ITEM_LEVEL
     val vespera = "Defeat Matriarch Vespera at the end of ${Act2State.ACT_NUMERAL} to"
     return when {
+      Act4State.open(h) -> "iLvl ${LootGenerator.STARFALL_ITEM_LEVEL} gear unlocked. Tiers ${GATE_TIER + 1}–$STARFALL_TIER open with Rift Crests"
       h.act3.summited -> "iLvl ${LootGenerator.SUMMIT_ITEM_LEVEL} gear unlocked. Tiers ${GATE_TIER + 1}–$SUMMIT_TIER open with Rift Crests"
       h.act2.vesperaSlain -> "${Act2State.ACT_NUMERAL} complete: iLvl $top gear unlocked. Tiers ${GATE_TIER + 1}–$SUMMIT_TIER open with Rift Crests"
       pastGate(h) -> "$vespera unlock iLvl $top gear"
@@ -286,6 +290,7 @@ object Rifts {
     !unlocked(h) -> COLD
     item?.crest == null || h.bag.none { it.id == item.id } -> "That Rift Crest is no longer in your bag."
     !pastGate(h) -> "Defeat Matriarch Vespera in the Hollow Throne before you set a Rift Crest."
+    item.crest.tier > SUMMIT_TIER && !Act4State.open(h) -> "Tiers ${SUMMIT_TIER + 1}–$STARFALL_TIER answer only to a hero of ${Act4State.ACT_NUMERAL}: finish ${Act3State.CROWN_NUMERAL} first."
     empower && h.forgeShards < EMPOWER_COST -> "Empowering a Rift costs $EMPOWER_COST Forge Shards."
     else -> null
   }
@@ -316,7 +321,7 @@ object Rifts {
   fun complete(h: HeroState, tier: Int, empowered: Boolean = false): HeroState {
     val r = h.rift
     val t = tier.coerceIn(1, MAX_TIER)
-    val opens = if (t == GATE_TIER && !pastGate(h)) GATE_TIER else min(t + 1, SUMMIT_TIER)
+    val opens = if (t == GATE_TIER && !pastGate(h)) GATE_TIER else min(t + 1, if (Act4State.open(h)) STARFALL_TIER else SUMMIT_TIER)
     return h.copy(
       rift = r.copy(
         highestTier = min(MAX_TIER, maxOf(r.highestTier, opens)),

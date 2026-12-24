@@ -112,7 +112,7 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
       HazardKind.MOLTEN_NOVA -> blast(h.total)
       HazardKind.BONE_RING -> blast(GameEngine.RING_FUSE)
       HazardKind.JUDGMENT_CIRCLE -> blast(GameEngine.CIRCLE_FUSE)
-      HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.VOID_PULSE -> blast(h.fuse)
+      HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.VOID_PULSE, HazardKind.STARFALL, HazardKind.ASTRAL_WELL -> blast(h.fuse)
       HazardKind.SCRAP_RING -> if (h.tick != 0f) null else Threat { p, tau ->
         if (ScrapVortex.sweeps(h.pos, h.angle, h.age + tau - 0.15f, h.age + tau + 0.15f, p, 0.45f)) 9f
         // Get in line with a gap before it closes in.

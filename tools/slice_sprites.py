@@ -39,6 +39,7 @@ character. Deterministic and Pillow-only (numpy is not needed). Pipeline per she
 
 9. Session 66: WHITE_PAGES are sheets on white instead of magenta: the page is flood-filled away and painted light becomes translucent (key_white).
    Session 68: on SMOKY_PAGES painted smoke and dust become translucent too.
+   Session 69: STARLIT_PAGES keep blue light; RECOLOURS are sliced frames in new inks: Act IV's folk and props until they have sheets of their own.
 
 Usage: python3 tools/slice_sprites.py [--preview DIR]
 """
@@ -46,6 +47,7 @@ Usage: python3 tools/slice_sprites.py [--preview DIR]
 from __future__ import annotations
 
 import argparse
+import colorsys
 import sys
 from collections import deque
 from dataclasses import dataclass, field
@@ -484,6 +486,11 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_boss_corvus", feet=(236, 462)), Prop("sprite_boss_corvus_dash", feet=(220, 446), box=(488, 0, 1024, 512)),
     Prop("sprite_boss_corvus_toll", feet=(268, 474)), Prop("sprite_boss_corvus_phase2", feet=(250, 466)),
   ]),
+  # Session 69: Star-Seer Aelira's four poses, on a white page whose stardust and starlight are painted as fades into it.
+  "sheet_aelira": (2, 2, 320, "rim", [
+    Prop("sprite_boss_aelira", feet=(266, 474)), Prop("sprite_boss_aelira_sweep", feet=(240, 454)),
+    Prop("sprite_boss_aelira_channel", feet=(272, 468)), Prop("sprite_boss_aelira_phase2", feet=(258, 468)),
+  ]),
   # Session 66: the Tier 9-12 Rift Crests' own icons (they were Tiers 5-8 in new inks), on a white page; unevenly spaced, hence the boxes.
   "sheet_rift_crests_9_12": (4, 1, 128, "rim", [
     Prop("sprite_crest_tier9", feet_y=0.5, limit=128, box=(0, 0, 355, 756)), Prop("sprite_crest_tier10", feet_y=0.5, limit=128, box=(355, 0, 660, 756)),
@@ -495,7 +502,7 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
 # Session 66: sheets of fine, hard-inked detail that quality 85 blurs past LOSSY_MAX_ERROR: kept lossless, and crisp.
-LOSSLESS_PROPS = {"act3_pinnacle_uniques", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12", "sheet_krag", "sheet_corvus"}
+LOSSLESS_PROPS = {"act3_pinnacle_uniques", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12", "sheet_krag", "sheet_corvus", "sheet_aelira"}
 # Session 66: sheets on a white page -> discs (x, y, radius in sheet px) of white-hot light that stays, though ink closes it in as it does a gap (see key_white).
 WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   # The sweep's, the channel's and the second phase's suns, and the flame in his hand.
@@ -504,9 +511,16 @@ WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   "sheet_rift_crests_9_12": ((832, 380, 56), (1153, 380, 44)),
   "sheet_krag": (),
   "sheet_corvus": (),
+  # The orb's star and ring, the medallions' white gems, the stars in her wings and the glints on her glaive.
+  "sheet_aelira": (
+    (340, 588, 22), (304, 605, 4), (373, 567, 4), (238, 772, 12), (752, 771, 12), (243, 233, 12), (977, 633, 5), (970, 608, 5), (682, 674, 5), (556, 632, 5),
+    (728, 562, 5), (113, 76, 5), (987, 236, 9), (975, 218, 9), (978, 243, 5), (896, 333, 5), (939, 304, 9),
+  ),
 }
 # Session 68: white pages whose smoke, dust and speed lines are painted as grey fades into the page: they become translucent smoke (see key_white).
 SMOKY_PAGES = {"sheet_krag", "sheet_corvus"}
+# Session 69: white pages with blue starlight painted as a fade into the page -> the boxes it is in: the star Aelira calls down, and the rim of her glaive's trail.
+STARLIT_PAGES: dict[str, tuple[tuple[int, int, int, int], ...]] = {"sheet_aelira": ((270, 530, 410, 642), (984, 180, 1008, 330))}
 # Session 68: gaps in the art (a point in each) too small to be told from a glint: rents in Corvus's cloak.
 WHITE_GAPS: dict[str, tuple[tuple[int, int], ...]] = {"sheet_corvus": ((137, 358), (233, 395), (555, 220), (559, 219), (610, 263), (613, 247), (340, 544), (346, 543))}
 # Sheets that live outside raw_sprites/ (none at present).
@@ -949,6 +963,7 @@ def peel_halo(cell: Image.Image, reach: int = 45) -> Image.Image:
 WHITE_MIN = 238  # a page pixel has every channel above this
 WHITE_POCKET = 14  # px: a smaller patch of white closed in by ink is a glint, not the page
 GLOW_REACH = 0.62  # how solid a fade into the page may get before it counts as paint
+STAR_REACH, STAR_BODY = 0.5, 1.6  # Session 69: how deep blue starlight is followed into the art, and how solid it is
 FIRE_BODY = 2.6  # Session 68: how much more solid than it is dark a flame on a smoky page is
 SUNLIGHT = (255, 224, 142)  # what such light is mostly made of: un-mixed all the way it turns olive
 
@@ -958,11 +973,12 @@ SMOKE_CHROMA = 62  # and its channels lie no further apart
 SMOKE_INK = 0.62  # how dark full smoke is: a wisp is as solid as it is dark beside this
 
 
-def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = (), smoky: bool = False, gaps: tuple[tuple[int, int], ...] = ()) -> Image.Image:
+def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = (), smoky: bool = False, gaps: tuple[tuple[int, int], ...] = (), starlit: tuple[tuple[int, int, int, int], ...] = ()) -> Image.Image:
   """
   Session 66: cuts art off a white page. The page is flood-filled from the border, then every closed-in patch of it (between a staff's spokes) that isn't in
   a [keep] disc. Light painted as a fade into the page is followed inwards from there and becomes translucent light of its own colour; the ink's soft edge
   loses the white mixed into it. Session 68: on a [smoky] page grey smoke and brown dust are followed inwards the same way, up to the ink they lie against.
+  Session 69: so is blue light (an orb's halo) inside its boxes, which keeps its own blue.
   """
   w, h = img.size
   px = pixels(img.convert("RGB"))
@@ -1026,6 +1042,17 @@ def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = (), smo
           a = max(0.01, min(1.0, light(c) / SMOKE_INK))
           out[j] = (*(max(0, min(255, round((v - 255 * (1 - a)) / a))) for v in c), round(255 * a))
           q.append(j)
+  if starlit:
+    q.extend(i for i in range(w * h) if page[i] == 1 or glow[i])
+    while q:
+      i = q.popleft()
+      for j in near(i):
+        r, g, b = px[j]
+        if page[j] != 1 and not glow[j] and not lit(j) and b >= g >= r - 6 and b > 196 and light(px[j]) < STAR_REACH and any(x0 <= j % w < x1 and y0 <= j // w < y1 for x0, y0, x1, y1 in starlit):
+          glow[j] = 1
+          a = max(0.01, min(1.0, light(px[j]) * STAR_BODY))
+          out[j] = (*(max(0, min(255, round((v - 255 * (1 - a)) / a))) for v in px[j]), round(255 * a))
+          q.append(j)
   soft = [i for i in range(w * h) if page[i] != 1 and not glow[i] and not lit(i) and any(page[j] == 1 or glow[j] for j in near(i))]
   soft += [j for i in soft for j in near(i) if page[j] != 1 and not glow[j] and not lit(j)]
   for i in set(soft):  # ink over page: as solid as it is dark beside the darkest ink next to it
@@ -1044,7 +1071,7 @@ def slice_props(path: Path) -> list[Frame]:
   cols, rows, limit, despill, cells = PROP_SHEETS[path.stem]
   raw = Image.open(path).convert("RGB")
   white = path.stem in WHITE_PAGES
-  pages = {despill: key_white(raw, WHITE_PAGES[path.stem], path.stem in SMOKY_PAGES, WHITE_GAPS.get(path.stem, ())) if white else key_out(raw, despill)}
+  pages = {despill: key_white(raw, WHITE_PAGES[path.stem], path.stem in SMOKY_PAGES, WHITE_GAPS.get(path.stem, ()), STARLIT_PAGES.get(path.stem, ())) if white else key_out(raw, despill)}
   for p in cells:
     if p.despill and p.despill not in pages:
       pages[p.despill] = key_out(raw, p.despill)
@@ -1187,6 +1214,70 @@ def verify(frame: Frame, key: tuple[int, int, int] = (255, 0, 255)) -> list[str]
   return problems
 
 
+# ---- Session 69: hand-inked frames in new colours. A look here is cut from no page: it is an already sliced sprite with its inks changed, so the line work and
+# the anchors stay the original's. For creatures, folk and props only: a boss has a sheet of its own (DESIGN_STANDARDS.md).
+
+def ramp(stops, t: float) -> tuple[int, int, int]:
+  """[t] 0..1 along [stops]."""
+  t = max(0.0, min(1.0, t)) * (len(stops) - 1)
+  i = min(int(t), len(stops) - 2)
+  return tuple(round(stops[i][k] + (stops[i + 1][k] - stops[i][k]) * (t - i)) for k in range(3))
+
+
+MIDNIGHT = [(12, 10, 30), (36, 32, 84), (72, 68, 150), (128, 130, 210), (206, 212, 250)]
+STARSTEEL = [(16, 18, 32), (62, 70, 100), (122, 134, 170), (186, 200, 226), (244, 250, 255)]
+STARLIGHT = [(20, 40, 96), (52, 120, 200), (110, 200, 246), (190, 238, 255), (252, 255, 255)]
+VOID = [(18, 8, 34), (62, 26, 104), (120, 62, 178), (182, 122, 232), (236, 210, 255)]
+luma = lambda r, g, b: (0.3 * r + 0.59 * g + 0.11 * b) / 255
+
+
+def inks(*rules, rest=None):
+  """The first rule (a test on hue, saturation, value; a ramp; how bright along it) that fits a colour re-inks it; anything else runs along [rest] or stays."""
+  def ink(r: int, g: int, b: int) -> tuple[int, int, int]:
+    h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+    for fits, stops, gain in rules:
+      if fits(h, s, v):
+        return ramp(stops, v * gain * (1.2 - 0.4 * s))
+    return ramp(rest[0], luma(r, g, b) * rest[1]) if rest else (r, g, b)
+  return ink
+
+
+HOT = lambda h, s, v: (h < 0.14 or h > 0.96) and s > 0.55 and v > 0.62  # fire and lamplight
+RED = lambda h, s, v: (h < 0.045 or h > 0.93) and s > 0.45
+GOLD = lambda h, s, v: 0.045 <= h < 0.17 and s > 0.35
+GREEN = lambda h, s, v: 0.2 < h < 0.5 and s > 0.2
+
+# New sprite -> (the sliced one it is made from, its frames' suffixes, the inks).
+RECOLOURS = {
+  "sprite_enemy_starfall_stargazer": ("sprite_owl_magus", ("",), inks((HOT, STARLIGHT, 1.1), rest=(MIDNIGHT, 1.9))),
+  "sprite_enemy_astral_golem": ("sprite_smelter_golem", ("",), inks((HOT, STARLIGHT, 1.0), rest=(STARSTEEL, 1.35))),
+  "sprite_enemy_owl_knight": ("sprite_enemy_sun_falconer", ("",), inks((RED, VOID, 0.95), (GOLD, STARSTEEL, 0.85))),
+  "sprite_npc_astronomer": ("sprite_elder_aldous", ("_idle", "_action"), inks((GREEN, MIDNIGHT, 0.95), (GOLD, STARSTEEL, 0.95))),
+  "sprite_prop_star_crystal": ("sprite_prop_crystal_spire", ("",), inks((lambda h, s, v: s > 0.12 and h > 0.45, STARLIGHT, 0.95), rest=(MIDNIGHT, 1.1))),
+  "sprite_prop_star_banner": ("sprite_prop_sun_banner", ("",), inks((RED, MIDNIGHT, 0.9), (GOLD, STARSTEEL, 1.0))),
+  "sprite_prop_starlight_lift": ("sprite_prop_sunstone_lift", ("",), inks((HOT, STARLIGHT, 1.0), rest=(STARSTEEL, 1.25))),
+  "sprite_crest_tier13": ("sprite_crest_tier9", ("",), inks((HOT, STARLIGHT, 0.8), rest=(STARSTEEL, 1.3))),
+  "sprite_crest_tier14": ("sprite_crest_tier11", ("",), inks((RED, VOID, 1.0), rest=(STARLIGHT, 1.1))),
+  "sprite_crest_tier15": ("sprite_crest_tier12", ("",), inks((lambda h, s, v: h > 0.93 and s > 0.4 or 0.6 < h, VOID, 1.2), (HOT, STARLIGHT, 0.85), rest=(STARSTEEL, 1.4))),
+}
+
+
+def recolour() -> None:
+  """Writes every [RECOLOURS] look, and its lines in the manifest: the original's sizes and anchors."""
+  lines = MANIFEST.read_text().split("\n")
+  for name, (source, suffixes, ink) in RECOLOURS.items():
+    for suffix in suffixes:
+      img = Image.open(OUT / f"{source}{suffix}.{EXT}").convert("RGBA")
+      out = Image.new("RGBA", img.size)
+      out.putdata([(*ink(*c[:3]), c[3]) if c[3] else (0, 0, 0, 0) for c in pixels(img)])
+      save_frame(out, f"{name}{suffix}")
+      meta = next(l for l in lines if l.startswith(f'    "{source}{suffix}" ')).split(" to ")[1]
+      lines = [l for l in lines if not l.startswith(f'    "{name}{suffix}" ')]
+      lines.insert(lines.index("  )"), f'    "{name}{suffix}" to {meta}')
+      print(f"  {name}{suffix}: recoloured from {source}{suffix}")
+  MANIFEST.write_text("\n".join(lines))
+
+
 def write_manifest(frames: list[Frame]) -> None:
   lines = [
     "// GENERATED by tools/slice_sprites.py from raw_sprites/: do not edit by hand.",
@@ -1260,8 +1351,12 @@ def main() -> int:
   ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   ap.add_argument("--preview", type=Path, help="also write contact sheets to this directory")
   ap.add_argument("--only", action="append", metavar="SHEET", help="cut just these prop sheets and update their lines in the manifest (the full run stays the check of record)")
+  ap.add_argument("--recolour", action="store_true", help="only remake the recoloured looks (Session 69) from the sprites already cut")
   args = ap.parse_args()
   OUT.mkdir(parents=True, exist_ok=True)
+  if args.recolour:
+    recolour()
+    return 0
   frames: list[Frame] = []
   keys: dict[str, tuple[int, int, int]] = {}
   for sheet, sprites in ({} if args.only else SHEETS).items():
@@ -1310,6 +1405,7 @@ def main() -> int:
     update_manifest(frames)
   else:
     write_manifest(frames)
+    recolour()
   if args.preview:
     write_preview(frames, args.preview)
   if failed:

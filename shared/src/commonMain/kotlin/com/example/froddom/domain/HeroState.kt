@@ -43,6 +43,8 @@ data class HeroState(
   val act2: Act2State = Act2State(),
   /** Session 60: Act III (the Sunstone Lift ridden, Quest X), and the hub of the Act the hero is in ([Waystone.hub]): where a saved game wakes them. */
   val act3: Act3State = Act3State(),
+  /** Session 69: Act IV (the Astral Bridge crossed, Quest XIII). */
+  val act4: Act4State = Act4State(),
   val resumeAt: Waystone = Waystone.OAKHAVEN,
   /** Session 54: the Crown-Runes set in the Passive Web's Jewel Sockets (socket id to rune). */
   val runes: Map<String, Item> = emptyMap(),
@@ -52,8 +54,8 @@ data class HeroState(
   /** Session 29: picks this hero's own maps of the wild regions: the same every time they are played, so the automap stays true. */
   val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF
   val heroClass: HeroClass get() = profile.heroClass
-  /** Session 49: the highest item level that drops or is made for this hero: 29 (Session 53, was 25), or 30 once Matriarch Vespera has fallen; Session 60: 34 once Act III is reached; Session 61: 37 once the Clockwork Belfry is; Session 65: 40 at the Summit. */
-  val itemCeiling: Int get() = if (act3.summited) LootGenerator.SUMMIT_ITEM_LEVEL else if (act3.climbed) LootGenerator.BELFRY_ITEM_LEVEL else if (act3.ascended) LootGenerator.ACT3_ITEM_LEVEL else if (act2.vesperaSlain) LootGenerator.VESPERA_ITEM_LEVEL else LootGenerator.MAX_ITEM_LEVEL
+  /** Session 49: the highest item level that drops or is made for this hero: 29 (Session 53, was 25), or 30 once Matriarch Vespera has fallen; Session 60: 34 once Act III is reached; Session 61: 37 once the Clockwork Belfry is; Session 65: 40 at the Summit; Session 69: 50 once Act IV is open. */
+  val itemCeiling: Int get() = if (Act4State.open(this)) LootGenerator.STARFALL_ITEM_LEVEL else if (act3.summited) LootGenerator.SUMMIT_ITEM_LEVEL else if (act3.climbed) LootGenerator.BELFRY_ITEM_LEVEL else if (act3.ascended) LootGenerator.ACT3_ITEM_LEVEL else if (act2.vesperaSlain) LootGenerator.VESPERA_ITEM_LEVEL else LootGenerator.MAX_ITEM_LEVEL
   /** Session 43: the hidden TESTING43 Cat ([DevPreset]): only this hero sees the Trap Proving Ground. */
   val provingGround: Boolean get() = DevPreset.isTester(profile)
   val stats: Stats get() = Progression.stats(heroClass, level, equipment, passives, passiveRanks, runes)
