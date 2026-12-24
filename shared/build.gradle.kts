@@ -135,6 +135,11 @@ tasks.register("testDebugUnitTest") {
   dependsOn("testAndroidHostTest")
 }
 
+// Session 67: the test classes are spread over up to four JVMs (each starts afresh with its share of them).
+tasks.withType<Test>().configureEach {
+  maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(2).coerceAtMost(4)
+}
+
 /**
  * Session 62: `./gradlew balanceSim [--runs N] [--preset name]`: headless heroes of every build preset play the whole campaign on the real engine, and a
  * table says how each fared against each boss (also written to `shared/build/reports/balance.txt`). The bot lives with the tests (`sim/`), so no build of

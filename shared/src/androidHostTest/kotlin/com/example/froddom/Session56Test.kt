@@ -44,6 +44,9 @@ import org.junit.Test
 import java.io.File
 import kotlin.random.Random
 
+/** Session 67: the tester is handed those a Lv 29 hero can wear. */
+private val WEARABLE = ChaseUnique.entries.filter { it.minItemLevel <= 28 }
+
 /** Session 56: Unique drop windows, the six chase Uniques, their sprites and the Rift Crests', and the crafting materials' list. */
 class Session56Test {
   private fun unique(u: ChaseUnique, level: Int = 28, id: Long = 900): Item = LootGenerator(Random(5), id).unique(u, level)
@@ -62,16 +65,18 @@ class Session56Test {
 
   // ---- 1. Sprites ----
 
-  @Test fun allTenSpritesAreSlicedAndMapped() {
+  @Test fun everySpriteIsSlicedAndMapped() {
     val dir = listOf(File("src/commonMain/composeResources/drawable"), File("shared/src/commonMain/composeResources/drawable")).first { it.isDirectory }
     val ids = (5..8).map { SpriteId.crest(it) } + ChaseUnique.entries.map { SpriteId.unique(it) }
-    assertEquals(10, ids.map { it.base }.toSet().size)
+    assertEquals(13, ids.map { it.base }.toSet().size)
     assertEquals(listOf("sprite_crest_tier5", "sprite_crest_tier6", "sprite_crest_tier7", "sprite_crest_tier8"), ids.take(4).map { it.base })
     for (id in ids) {
       val meta = assertNotNull(id.base, SpriteManifest.frames[id.base]).let { SpriteManifest.frames.getValue(id.base) }
       assertEquals(id.base, 128, maxOf(meta.width, meta.height))
       val b = File(dir, "${id.base}.webp").readBytes()
       assertEquals("RIFF", String(b, 0, 4, Charsets.US_ASCII))
+      // Session 67: the pinnacle Uniques are kept lossless; the slicer has checked their size.
+      if (String(b, 12, 4, Charsets.US_ASCII) == "VP8L") { assertTrue(id.base, ChaseUnique.entries.filter { it !in WEARABLE }.any { SpriteId.unique(it) == id }); continue }
       // An alpha WebP (VP8X) whose canvas is what the manifest says.
       assertEquals("VP8X", String(b, 12, 4, Charsets.US_ASCII))
       fun u24(at: Int) = (b[at].toInt() and 255) or ((b[at + 1].toInt() and 255) shl 8) or ((b[at + 2].toInt() and 255) shl 16)
@@ -82,10 +87,11 @@ class Session56Test {
   // ---- 2. Drop windows ----
 
   @Test fun everyUniqueHasAWindowAndTheEarlyOnesEndBeforeTheDeep() {
-    for (u in UniqueItems.ALL) assertTrue(u.displayName, u.minItemLevel in 1..u.maxItemLevel && u.maxItemLevel <= LootGenerator.VESPERA_ITEM_LEVEL)
+    for (u in UniqueItems.ALL) assertTrue(u.displayName, u.minItemLevel in 1..u.maxItemLevel && u.maxItemLevel <= LootGenerator.SUMMIT_ITEM_LEVEL)
     for (u in UniqueItems.ALL.filter { it.minItemLevel <= 16 }) assertTrue(u.displayName, u.maxItemLevel < UniqueItems.DEEP_LEVEL)
-    assertEquals(listOf(22..30, 24..30, 24..30, 22..30, 22..30, 25..30), ChaseUnique.entries.map { it.window })
-    for (level in 1..30) assertTrue("iLvl $level", UniqueItems.eligible(level).isNotEmpty())
+    // Session 67: up to iLvl 40, and three more.
+    assertEquals(listOf(22..40, 24..40, 24..40, 22..40, 22..40, 25..40, 37..40, 35..40, 36..40), ChaseUnique.entries.map { it.window })
+    for (level in 1..40) assertTrue("iLvl $level", UniqueItems.eligible(level).isNotEmpty())
   }
 
   @Test fun noEarlyUniqueFallsInTheDeepOrInARift() {
@@ -121,7 +127,7 @@ class Session56Test {
     for (u in UniqueItems.ALL) {
       // The mean of many rolls, stat by stat.
       fun mean(level: Int): Map<StatKind, Double> {
-        val gen = LootGenerator(Random(level)).also { it.ceiling = 30 }
+        val gen = LootGenerator(Random(level)).also { it.ceiling = 40 }
         val items = List(60) { gen.unique(u, level) }
         assertTrue(items.all { it.itemLevel == level && it.name == u.displayName })
         if (u.lines.isNotEmpty()) for (i in items) {
@@ -141,7 +147,7 @@ class Session56Test {
       UniqueMight::lanternAuraPct, UniqueMight::lanternQuantityPct, UniqueMight::signetCritPct, UniqueMight::signetRiftPct,
     )
     for (m in might) { assertTrue(m(30) > m(25)); (22..29).forEach { assertTrue(m(it + 1) >= m(it)) } }
-    for (u in ChaseUnique.entries) assertTrue(u.power.describe(u.minItemLevel) != u.power.describe(30))
+    for (u in ChaseUnique.entries) assertTrue(u.power.describe(u.minItemLevel) != u.power.describe(u.maxItemLevel))
     assertTrue("a level outside the window is held to it", LootGenerator(Random(1)).unique(RelicLegend.MOONWHISKER, 28).itemLevel == 19)
   }
 
@@ -321,13 +327,13 @@ class Session56Test {
 
   @Test fun theTesterCarriesOneOfEach() {
     val h = DevPreset.newHero(HeroProfile.create(DevPreset.NAME, HeroClass.WARLOCK))
-    assertEquals(ChaseUnique.entries.toSet(), h.bag.mapNotNull { ChaseUnique.of(it) }.toSet())
+    assertEquals(WEARABLE.toSet(), h.bag.mapNotNull { ChaseUnique.of(it) }.toSet())
     assertEquals(h.bag.size, h.bag.map { it.id }.toSet().size)
     assertEquals(h, DevPreset.promote(h))
     val old = h.copy(bag = h.bag.filter { ChaseUnique.of(it) == null })
-    assertEquals(ChaseUnique.entries.toSet(), DevPreset.promote(old).bag.mapNotNull { ChaseUnique.of(it) }.toSet())
+    assertEquals(WEARABLE.toSet(), DevPreset.promote(old).bag.mapNotNull { ChaseUnique.of(it) }.toSet())
     assertFalse(ParodyRelic.entries.any { p -> h.bag.any { it.name == p.displayName } })
-    assertTrue(h.bag.mapNotNull { it.power }.toSet().containsAll(ChaseUnique.entries.map { it.power }))
+    assertTrue(h.bag.mapNotNull { it.power }.toSet().containsAll(WEARABLE.map { it.power }))
     assertTrue(UniquePower.entries.all { it.describe(26).isNotBlank() })
   }
 }

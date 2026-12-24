@@ -838,6 +838,8 @@ enum class FxKind {
   GEODE_QUAKE, SPORE_PULSE,
   // Session 58: dust and amber chips where Krag's charge pounds the floor, meets a wall, or a beetle digs out.
   RAM_DUST,
+  // Session 67: the Daybreak Staff's sunlance, the Clockwork Shade waiting and then striking, and the Dawnplate's Last Light.
+  SUNLANCE, SHADE_WAIT, SHADE_STRIKE, LAST_LIGHT,
 }
 
 /** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */

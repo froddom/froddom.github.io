@@ -183,5 +183,8 @@ internal object SpriteManifest {
     "sprite_trap_spikes_warn" to SpriteFrameMeta(160, 160, 80.0f, 80.0f, 77),
     "sprite_trap_spikes_extended" to SpriteFrameMeta(160, 160, 79.8f, 80.0f, 77),
     "sprite_waystone_arch_empty" to SpriteFrameMeta(190, 192, 95.1f, 176.8f, 174),
+    "sprite_unique_dawnplate" to SpriteFrameMeta(128, 121, 64.0f, 60.6f, 58),
+    "sprite_unique_daybreak_staff" to SpriteFrameMeta(118, 128, 59.1f, 64.0f, 61),
+    "sprite_unique_midnight_escapement" to SpriteFrameMeta(128, 102, 64.0f, 51.2f, 49),
   )
 }

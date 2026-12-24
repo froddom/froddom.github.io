@@ -451,6 +451,11 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_prop_chime_bell", feet_x=0.5, feet_y=0.05, limit=176, box=(512, 180, 640, 360), erase=(((121, 0), (128, 0), (128, 180), (114, 180), (114, 119), (121, 116)),), turn=15),
   ]),
   # Session 60: the Rolling Geode-Wheel, square on so it can turn (feet = its hub). Painted by tools/make_geode_wheel.py.
+  # Session 67: the three pinnacle Uniques of Act III, icons put together by make_pinnacle_icons.py from the Archon's sheet and the Belfry's pendulum.
+  "act3_pinnacle_uniques": (3, 1, 128, "rim", [
+    Prop("sprite_unique_daybreak_staff", feet_y=0.5, limit=128), Prop("sprite_unique_midnight_escapement", feet_y=0.5, limit=128),
+    Prop("sprite_unique_dawnplate", feet_y=0.5, limit=128),
+  ]),
   "act3_geode_wheel": (1, 1, 160, "violet", [Prop("sprite_trap_geode_wheel", feet_y=0.5, limit=160)]),
   # Session 61: the hand-inked pendulum (feet = the blade's lowest point), banner (feet = its plinth) and lift (feet = the middle of its deck). The sheet's
   # first cell is an angled wheel, which isn't used: it can't turn.
@@ -479,7 +484,7 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
 # Session 66: sheets of fine, hard-inked detail that quality 85 blurs past LOSSY_MAX_ERROR: kept lossless, and crisp.
-LOSSLESS_PROPS = {"sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12"}
+LOSSLESS_PROPS = {"act3_pinnacle_uniques", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12"}
 # Session 66: sheets on a white page -> discs (x, y, radius in sheet px) of white-hot light that stays, though ink closes it in as it does a gap (see key_white).
 WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   # The sweep's, the channel's and the second phase's suns, and the flame in his hand.

@@ -45,16 +45,38 @@ enum class UniquePower(val title: String, val description: String, private val s
     "Crown-Shatterer", "Critical Strikes hit harder, and all your damage grows inside Shattered Crown Rifts.",
     { "+${UniqueMight.signetCritPct(it)}% Critical Strike damage. Inside Shattered Crown Rifts, all your damage is +${UniqueMight.signetRiftPct(it)}%." },
   ),
+  // ---- Session 67: the pinnacle Uniques of the Clockwork Belfry, the Summit and the Tier 10+ Rifts. ----
+  SUNLANCE(
+    "Lance of Daybreak", "Every 4th blow you land calls a sunlance down on the foe.",
+    { "Every 4th blow you land calls a sunlance down on the foe: everything within 2 tiles of it takes ${UniqueMight.sunlancePct(it)}% of the blow. At most twice a second." },
+  ),
+  CLOCKWORK_SHADE(
+    "Clockwork Shade", "Your movement skill leaves a shade behind that strikes a moment later.",
+    { "Your movement skill leaves a shade where you stood. 0.8 seconds later it strikes every foe within 2.6 tiles for ${UniqueMight.shadePct(it)}% of a hit and, if it hits, takes 1 second off your movement skill's cooldown." },
+  ),
+  LAST_LIGHT(
+    "The Last Light", "A blow that leaves you badly hurt wraps you in sunlight.",
+    { "A blow that leaves you under 40% of your Max HP grants a shield worth ${UniqueMight.lastLightPct(it)}% of it for 5 seconds. At most once every 20 seconds." },
+  ),
   ;
 
   /** What it does on an item of [itemLevel]: the Session 56 powers say their numbers at that level. */
   fun describe(itemLevel: Int): String = scaled?.invoke(itemLevel) ?: description
 }
 
-/** Session 56: how strong each chase power is at an item level. Every one grows across its Unique's whole window and stops at its ends. */
+/**
+ * Session 56: how strong each chase power is at an item level. Every one grows across its Unique's whole window and stops at its ends. Session 67: Act II's
+ * reach their second number at iLvl 30, as they always did, and go on growing at [LATE_PACE] of that pace up to iLvl 40.
+ */
 object UniqueMight {
-  private fun ramp(level: Int, window: IntRange, from: Float, to: Float): Int =
-    (from + (to - from) * (level.coerceIn(window) - window.first) / (window.last - window.first)).roundToInt()
+  const val LATE_PACE = 0.5f
+
+  private fun ramp(level: Int, window: IntRange, from: Float, to: Float): Int {
+    val knee = if (window.first < LootGenerator.VESPERA_ITEM_LEVEL) LootGenerator.VESPERA_ITEM_LEVEL else window.last
+    val at = level.coerceIn(window)
+    val steps = minOf(at, knee) - window.first + LATE_PACE * (at - knee).coerceAtLeast(0)
+    return (from + (to - from) * steps / (knee - window.first)).roundToInt()
+  }
 
   fun shockwavePct(level: Int): Int = ramp(level, ChaseUnique.GEODE_BREAKER_MAUL.window, 40f, 56f)
   fun venomPct(level: Int): Int = ramp(level, ChaseUnique.VENOM_SPIRE_STAFF.window, 9f, 15f)
@@ -66,10 +88,13 @@ object UniqueMight {
   fun lanternQuantityPct(level: Int): Int = ramp(level, ChaseUnique.SUN_LANTERN.window, 6f, 10f)
   fun signetCritPct(level: Int): Int = ramp(level, ChaseUnique.CROWN_SIGNET.window, 20f, 35f)
   fun signetRiftPct(level: Int): Int = ramp(level, ChaseUnique.CROWN_SIGNET.window, 10f, 20f)
+  fun sunlancePct(level: Int): Int = ramp(level, ChaseUnique.DAYBREAK_STAFF.window, 90f, 120f)
+  fun shadePct(level: Int): Int = ramp(level, ChaseUnique.MIDNIGHT_ESCAPEMENT.window, 180f, 230f)
+  fun lastLightPct(level: Int): Int = ramp(level, ChaseUnique.DAWNPLATE.window, 25f, 35f)
 }
 
 /** Session 56: whose spoils a Unique can be likelier in. */
-enum class UniqueSource { KRAG, VESPERA, RIFT }
+enum class UniqueSource { KRAG, VESPERA, RIFT, CORVUS, SOLARIUS }
 
 /**
  * Session 56: every named Unique ([RelicLegend], [ParodyRelic], [ChaseUnique]) in one drop table ([UniqueItems]). It drops only at item
@@ -121,13 +146,14 @@ object UniqueItems {
 
   /**
    * The item level of a Unique rolled at [itemLevel] in a place whose own ceiling is [areaLevel]: a deep place's Uniques are never under
-   * [DEEP_LEVEL], so a low roll there can't bring back one of Act I's. Session 60: nor over 30, the top of the deepest [UniqueItem.window]: Act III drops them too, at iLvl 30.
+   * [DEEP_LEVEL], so a low roll there can't bring back one of Act I's. Session 67: they keep the level they
+   * roll at up to iLvl 40 (Session 60 to 66: 30).
    */
-  fun levelIn(itemLevel: Int, areaLevel: Int): Int = (if (areaLevel >= DEEP_LEVEL) maxOf(itemLevel, DEEP_LEVEL) else itemLevel).coerceAtMost(LootGenerator.VESPERA_ITEM_LEVEL)
+  fun levelIn(itemLevel: Int, areaLevel: Int): Int = (if (areaLevel >= DEEP_LEVEL) maxOf(itemLevel, DEEP_LEVEL) else itemLevel).coerceAtMost(LootGenerator.SUMMIT_ITEM_LEVEL)
 }
 
 /**
- * Session 56: the chase Uniques of Act II and the deep Rifts, each on a base of its own ([LootGenerator.UNIQUE_BASES]) with fixed lines (boosted like a
+ * Session 56: the chase Uniques of Act II and the deep Rifts (Session 67: and Act III's three), each on a base of its own ([LootGenerator.UNIQUE_BASES]) with fixed lines (boosted like a
  * [ParodyRelic]'s). Identified by [displayName], which is the saved item name: never rename one.
  */
 enum class ChaseUnique(
@@ -159,9 +185,22 @@ enum class ChaseUnique(
     "Crown-Shatterer's Signet", Slot.RING, "Shatterer's Signet", listOf(AffixType.SKILL_DAMAGE, AffixType.CRIT_CHANCE, AffixType.FLAT_DAMAGE, AffixType.MAX_HP),
     25, UniquePower.CROWN_SHATTER, "\"Whoever broke the Crown kept the best piece.\"", setOf(UniqueSource.RIFT), riftOnly = true,
   ),
+  // ---- Session 67: the pinnacle Uniques. Each Act III boss favours his own; the Dawnplate falls only in Rifts of Tier 10 and up. ----
+  DAYBREAK_STAFF(
+    "Solarius's Daybreak Staff", Slot.MAIN_HAND, "Daybreak Spire", listOf(AffixType.SPELL_POWER, AffixType.CAST_SPEED, AffixType.CRIT_CHANCE, AffixType.MAX_MANA),
+    37, UniquePower.SUNLANCE, "\"He held the morning in it, and would not let it go.\"", setOf(UniqueSource.SOLARIUS),
+  ),
+  MIDNIGHT_ESCAPEMENT(
+    "Corvus's Midnight Escapement", Slot.AMULET, "Midnight Escapement", listOf(AffixType.SKILL_DAMAGE, AffixType.CRIT_CHANCE, AffixType.COOLDOWN_REDUCTION, AffixType.MAX_HP),
+    35, UniquePower.CLOCKWORK_SHADE, "\"It ticks a moment behind the world, and strikes just after you do.\"", setOf(UniqueSource.CORVUS),
+  ),
+  DAWNPLATE(
+    "Dawnplate of the Last Light", Slot.CHEST, "Sunstone Cuirass", listOf(AffixType.MAX_HP, AffixType.ARMOUR, AffixType.DAMAGE_REDUCTION, AffixType.LIFE_ON_HIT),
+    36, UniquePower.LAST_LIGHT, "\"Forged for the hour before morning, which is the longest one.\"", setOf(UniqueSource.RIFT), riftOnly = true,
+  ),
   ;
 
-  override val maxItemLevel: Int get() = LootGenerator.VESPERA_ITEM_LEVEL
+  override val maxItemLevel: Int get() = LootGenerator.SUMMIT_ITEM_LEVEL
   override val slots: Set<Slot> get() = setOf(slot)
   override val weight: Int get() = 10
 
@@ -186,8 +225,8 @@ enum class RelicLegend(
   SUNPAW_RELIQUARY("Sunpaw Reliquary", 12, 19, UniquePower.FLASK_RECHARGE, setOf(Slot.OFF_HAND, Slot.RING, Slot.AMULET)),
   OLD_BURROW_KING("The Old Burrow King", 13, 21, UniquePower.FLASK_RECHARGE, setOf(Slot.HEAD, Slot.CHEST)),
   GRIMFANGS_BANE("Grimfang's Bane", 14, 21, UniquePower.TWIN_VOLLEY, setOf(Slot.MAIN_HAND, Slot.RING, Slot.AMULET)),
-  THOUSAND_THORNS("The Thousand Thorns", 17, 30, UniquePower.ATTACKS_PIERCE, setOf(Slot.MAIN_HAND, Slot.OFF_HAND)),
-  CROWN_OF_THE_HOLLOW_OAK("Crown of the Hollow Oak", 18, 30, UniquePower.ATTACKS_PIERCE, setOf(Slot.HEAD)),
+  THOUSAND_THORNS("The Thousand Thorns", 17, LootGenerator.SUMMIT_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE, setOf(Slot.MAIN_HAND, Slot.OFF_HAND)),
+  CROWN_OF_THE_HOLLOW_OAK("Crown of the Hollow Oak", 18, LootGenerator.SUMMIT_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE, setOf(Slot.HEAD)),
   ;
 
   override val weight: Int get() = 10

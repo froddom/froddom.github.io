@@ -9,6 +9,7 @@ import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.Skill
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
+import com.example.froddom.domain.Stats
 import com.example.froddom.domain.UniqueMight
 import com.example.froddom.domain.UniquePower
 import com.example.froddom.engine.Blow
@@ -219,10 +220,13 @@ class StatSheet(val boss: SimBoss, val values: Map<String, Float>, val weapon: S
         s.damageReductionPct.coerceAtMost(GameEngine.MAX_DAMAGE_REDUCTION), s.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK), s.evasionPct.coerceIn(0, GameEngine.MAX_EVASION),
         s.lifeOnHit, s.lifeRegen, s.moveSpeedPct, CombatEngine.moveSpeed(c.moveSpeed, s.moveSpeedPct), s.cooldownReductionPct.coerceAtMost(GameEngine.MAX_COOLDOWN_REDUCTION),
       ).map { it.toFloat() }
-      val now = preset.score(hero, s)
-      val worth = AffixType.ROLLABLE.associate { t ->
+      // Session 67: a set order is told as it stands, not as this hero has filled it (their Crit Chance may be near its cap).
+      val from = if (preset.priorities.isEmpty()) s else Stats.ZERO
+      val now = preset.score(hero, from)
+      // Session 67: Spell Power is no random affix, but a caster is after it all the same: measured as if it were one.
+      val worth = (AffixType.ROLLABLE + if (c.isCaster) listOf(AffixType.SPELL_POWER) else emptyList()).associate { t ->
         val range = LootGenerator.affixRange(t, hero.level, Rarity.RARE)
-        t.name to preset.score(hero, s + t.toStats(((range.first + range.last) / 2f).roundToInt())) - now
+        t.name to preset.score(hero, from + t.toStats(((range.first + range.last) / 2f).roundToInt())) - now
       }
       return StatSheet(boss, KEYS.zip(v).toMap(), weapon?.baseName.orEmpty().ifEmpty { "none" }, worth)
     }

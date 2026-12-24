@@ -70,6 +70,8 @@ enum class AffixType(
   DAMAGE_REDUCTION(2, 0.25f, { Stats(damageReductionPct = it) }, "Harlequin's", "of the Jester", unique = true),
   COOLDOWN_REDUCTION(3, 0.3f, { Stats(cooldownReductionPct = it) }, "Wound-Up", "of the Spring", unique = true),
   TREASURE_FIND(8, 1.2f, { Stats(findPct = it) }, "Gilded", "of the Hoard", unique = true),
+  /** Session 67: the pinnacle caster staff's line. Every other Spell Power is a base's own. */
+  SPELL_POWER(4, 0.6f, { Stats(spellPowerPct = it) }, "Radiant", "of Daybreak", unique = true),
   ;
 
   /**
@@ -79,7 +81,7 @@ enum class AffixType(
   val isPrefix: Boolean get() = this in PREFIXES
 
   companion object {
-    private val PREFIXES = setOf(FLAT_DAMAGE, MAX_HP, MAX_MANA, ARMOUR, LIFE_ON_HIT, SKILL_DAMAGE, DAMAGE_REDUCTION)
+    private val PREFIXES = setOf(FLAT_DAMAGE, MAX_HP, MAX_MANA, ARMOUR, LIFE_ON_HIT, SKILL_DAMAGE, DAMAGE_REDUCTION, SPELL_POWER)
 
     /** Every affix a random roll, Regal or Exalt can pick: the nine pre-Session-13 ones, in their old order. */
     val ROLLABLE: List<AffixType> = entries.filter { !it.unique }

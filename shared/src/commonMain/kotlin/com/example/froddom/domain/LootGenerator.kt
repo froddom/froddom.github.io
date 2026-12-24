@@ -416,6 +416,10 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
       ItemBase("Void-Root Striders", Slot.BOOTS, 3, UniqueItems.DEEP_LEVEL) { Stats(moveSpeedPct = 12 + it / 3, armour = 6 + it) },
       ItemBase("Sun-Lantern", Slot.OFF_HAND, 3, UniqueItems.DEEP_LEVEL) { Stats(maxMana = 20 + 4 * it, spellPowerPct = 6 + it / 3, magicFindPct = 4 + it / 3) },
       ItemBase("Shatterer's Signet", Slot.RING, 3, 25) { (it / 3).let { n -> Stats(damagePct = 4 + n, spellPowerPct = n, holyDamagePct = n, shadowDamagePct = n, heavyHitPct = n) } },
+      // Session 67: the pinnacle Uniques'.
+      ItemBase("Daybreak Spire", Slot.MAIN_HAND, 3, 37) { Stats(flatDamage = 4 + it + it / 4, spellPowerPct = 20 + it * 5 / 8, castSpeedPct = 10 + it / 3) },
+      ItemBase("Midnight Escapement", Slot.AMULET, 3, 35) { Stats(damagePct = 8 + it / 3, cooldownReductionPct = 4 + it / 8, evasionPct = 2 + it / 10) },
+      ItemBase("Sunstone Cuirass", Slot.CHEST, 3, 36) { Stats(armour = 26 + 4 * it + it / 2, maxHp = 20 + 3 * it + it / 2, lifeRegen = it / 5) },
     )
 
     private val baseByName = (BASES + WANDERER_BASES + RIFT_BASES + UNIQUE_BASES).associateBy { it.name }

@@ -1776,6 +1776,39 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
         drawCircle(Color(if (i % 4 == 0) 0xFFC79BFF else 0xFF9FFFE4).copy(alpha = fade), u * (0.05f + 0.02f * (i % 3)), c + Offset(cos(a) * d, sin(a) * d * 0.8f - u * 0.5f * p))
       }
     }
+    FxKind.SUNLANCE -> {
+      // Session 67: a soft column of sunlight that thins as it fades, and the glow it leaves on the ground.
+      drawGlowOval(c, r * (0.6f + 0.5f * p), r * (0.45f + 0.4f * p), Color(0xFFFFB63A), 0.8f * fade)
+      for (i in 0 until 5) drawGlowOval(c + Offset(0f, -u * (0.4f + 0.95f * i)), u * 0.5f * (1f - 0.5f * p), u * 0.95f, Color(0xFFFFE7A0), 0.75f * fade)
+      for (i in 0 until 10) {
+        val a = i * 2.399f
+        drawCircle(Color(0xFFFFE08A).copy(alpha = fade), u * (0.04f + 0.02f * (i % 3)), c + Offset(cos(a) * r * p, sin(a) * r * p * 0.8f - u * 0.7f * p))
+      }
+    }
+    FxKind.SHADE_WAIT -> {
+      // Session 67: midnight-blue light gathering where the hero stood, as twelve motes tick round it.
+      drawGlowOval(c + Offset(0f, -u * 0.45f), u * 0.5f, u * 0.85f, Color(0xFF4C7BE0), 0.35f + 0.4f * p)
+      for (i in 0 until 12) if (i <= p * 12f) {
+        val a = (i / 12f - 0.25f) * 2f * PI.toFloat()
+        drawCircle(Color(0xFFA8D8FF).copy(alpha = 0.85f), u * 0.06f, c + Offset(cos(a) * u * 0.8f, sin(a) * u * 0.6f))
+      }
+    }
+    FxKind.SHADE_STRIKE -> {
+      drawGlowOval(c, r * (0.4f + 0.75f * p), r * (0.35f + 0.6f * p), Color(0xFF3F6FE0), 0.8f * fade)
+      drawGlowOval(c, r * 0.5f * (1f - 0.5f * p), r * 0.4f * (1f - 0.5f * p), Color(0xFFC8ECFF), 0.8f * fade)
+      for (i in 0 until 16) {
+        val a = i * 2.399f
+        val d = r * p * (0.55f + 0.45f * ((i * 7) % 5) / 4f)
+        drawCircle(Color(if (i % 3 == 0) 0xFFE0B860 else 0xFF9FD4FF).copy(alpha = fade), u * (0.05f + 0.02f * (i % 3)), c + Offset(cos(a) * d, sin(a) * d * 0.8f))
+      }
+    }
+    FxKind.LAST_LIGHT -> {
+      drawGlowOval(c + Offset(0f, -u * 0.4f), r * (0.7f + 0.6f * p), r * (0.7f + 0.6f * p), Color(0xFFFFC04A), 0.8f * fade)
+      for (i in 0 until 14) {
+        val a = i * 2.399f
+        drawCircle(Color(0xFFFFEDB0).copy(alpha = fade), u * (0.05f + 0.02f * (i % 3)), c + Offset(cos(a) * r * (0.4f + 0.8f * p), sin(a) * r * 0.6f - u * (0.4f + 1.2f * p)))
+      }
+    }
     FxKind.NOVA -> {
       drawCircle(Palette.Void.copy(alpha = 0.35f * fade), r * p, c)
       drawCircle(Color(0xFFE0B0FF).copy(alpha = fade), r * p, c, style = Stroke(u * 0.12f))

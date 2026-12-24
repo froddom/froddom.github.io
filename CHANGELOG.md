@@ -1580,3 +1580,20 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   0.22 tiles east (they overhung the floor). The Deep Gate and the Throne's archway stand free on the floor, as before: their spots are gameplay.
 - **The Throne's four islands are flat floor** (`drawThroneIslands`: flags in a thin bevelled border; the user didn't want them looking like raised blocks). Only the outer cavern walls are masonry.
 - `nothingUnderfootMovedSinceV058` holds a fingerprint of Act II's floors, props, doors, braziers, chests and spawns: update it only for a deliberate layout change. Version 0.59.
+
+## Session 60: level 40, Smooth-Patrolling Track Traps, Act III's Sunstone Approach, waking in the Act's hub (`Session60Test`)
+- **Levels and loot**: `Progression.MAX_LEVEL` 40 on the same curve. `LootGenerator.ACT3_ITEM_LEVEL` 34: from iLvl 31 `sunstoneScale` adds 4 % a level to core affixes on top of the
+  usual growth; iLvl 30 and below roll as before. `HeroState.itemCeiling` is 34 once `act3.ascended`; Act III's garrison never drops under 31. Uniques and Rifts stay capped at iLvl 30.
+- **Track traps** (`engine/TrackTraps.kt`, pure: position from the clock; `World.tracks`; `GameEngine.updateTracks`): steady speed, a short rest at each end, swept contact test (`strikes`), one hit then a throw
+  off the track. **`GEODE_WHEEL`** (18 % of `referenceHeroHp`, 2.6-tile throw): both side-gallery mouths of the Crystal Galleries, two in the Root-Vaults' nave. **`SUN_PENDULUM`** (12 % + a burn,
+  1.5 tiles): the Approach's bridges and walkways. Space them so a thrown hero lands clear of the next (tested).
+- **The way up**: Vespera's fall moves nobody. Pip points to the **Sunstone Lift** (`Deepdelve.SUN_LIFT`), which opens `SunLiftDialog` with `Act3State.LIFT_PROMPT`; only `ascendLift` moves the hero. The
+  outpost's waystone attunes on arrival and a `RETURN_LIFT` stands beside it. Being there at all counts as ascended (the tester's waystones).
+- **`Zone.SUNSTONE_APPROACH`** (`engine/SunstoneApproach.kt`, x 0 = `World.SPIRE_X`, last on the map; `Zone.isSpire`, `ActTab.ACT_III`): rooms, spans, camps, tracks, banners as data; `groundAt` / `wallRow` /
+  `cliffRow` pick the look (`ui/SpireArt.kt`: open air draws nothing, `drawSpireSky` lies under it). The Hearth Outpost is a haven (`inOutpost`): foes and bolts stay out.
+- **Garrison**: Sun-Crested Falconer (`duel`: dash into two cuts, springs back, `SUN_DIVE`), Clockwork Bell-Warden (`BELL_SHOCKWAVE`, always 1.0 s; `EnemyType.immovable`), Highreach Crossbow Sentinel (`stalk`
+  with a piercing `ARBALEST_BOLT`), and Aurek the Gate Captain (`GATE_CAPTAIN`).
+- **Quest X** (`Act3State`, saved `act3=`): Juniper; three beacons (each only once its guards within `BEACON_GUARD` are down) and Aurek → an iLvl 33 Rare.
+- **Resume** (`HeroState.resumeAt`, saved `resume=`, set by `rememberHub`): a save made in Act II wakes in the Lantern-Hold, in Act III at the Hearth Outpost; Act I and older saves in Oakhaven. (Dying
+  does the same since Session 61.)
+- `slice_sprites.py --only <sheet>` slices one sheet. The hook adds `act3`, `tracks`. Version 0.60.

@@ -21,6 +21,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   `src/webMain`) holds every source file, the sprites and the tests; `:app` is only `MainActivity`, the manifest, launcher icons and signing.
 - Unit tests (pure JVM): `./gradlew testDebugUnitTest` (in `:shared` an alias of `testAndroidHostTest`; tests in
   `shared/src/androidHostTest/kotlin`; one class: `./gradlew :shared:testAndroidHostTest --tests '*Session46Test*'`).
+  Test classes run on up to 4 JVMs at once (`maxParallelForks`, Session 67), so a test may not count on another class's state, a fixed port or a shared file.
 - Compile while iterating: `./gradlew :app:compileDebugKotlin` (Android) / `./gradlew :shared:compileKotlinWasmJs` (web).
 - Debug APK: `./gradlew assembleDebug`. Install & launch (prefer over `installDebug`):
   `adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk && adb shell am start -n com.example.froddom/.MainActivity`.
@@ -169,29 +170,14 @@ end of `CHANGELOG.md`.)*
 
 *(Session 59, the tall lit masonry walls of Act II's caverns and the Throne's flat islands, is at the end of `CHANGELOG.md`.)*
 
-## Session 60: level 40, Smooth-Patrolling Track Traps, Act III's Sunstone Approach, waking in the Act's hub (`Session60Test`)
-- **Levels and loot**: `Progression.MAX_LEVEL` 40 on the same curve. `LootGenerator.ACT3_ITEM_LEVEL` 34: from iLvl 31 `sunstoneScale` adds 4 % a level to core affixes on top of the
-  usual growth; iLvl 30 and below roll as before. `HeroState.itemCeiling` is 34 once `act3.ascended`; Act III's garrison never drops under 31. Uniques and Rifts stay capped at iLvl 30.
-- **Track traps** (`engine/TrackTraps.kt`, pure: position from the clock; `World.tracks`; `GameEngine.updateTracks`): steady speed, a short rest at each end, swept contact test (`strikes`), one hit then a throw
-  off the track. **`GEODE_WHEEL`** (18 % of `referenceHeroHp`, 2.6-tile throw): both side-gallery mouths of the Crystal Galleries, two in the Root-Vaults' nave. **`SUN_PENDULUM`** (12 % + a burn,
-  1.5 tiles): the Approach's bridges and walkways. Space them so a thrown hero lands clear of the next (tested).
-- **The way up**: Vespera's fall moves nobody. Pip points to the **Sunstone Lift** (`Deepdelve.SUN_LIFT`), which opens `SunLiftDialog` with `Act3State.LIFT_PROMPT`; only `ascendLift` moves the hero. The
-  outpost's waystone attunes on arrival and a `RETURN_LIFT` stands beside it. Being there at all counts as ascended (the tester's waystones).
-- **`Zone.SUNSTONE_APPROACH`** (`engine/SunstoneApproach.kt`, x 0 = `World.SPIRE_X`, last on the map; `Zone.isSpire`, `ActTab.ACT_III`): rooms, spans, camps, tracks, banners as data; `groundAt` / `wallRow` /
-  `cliffRow` pick the look (`ui/SpireArt.kt`: open air draws nothing, `drawSpireSky` lies under it). The Hearth Outpost is a haven (`inOutpost`): foes and bolts stay out.
-- **Garrison**: Sun-Crested Falconer (`duel`: dash into two cuts, springs back, `SUN_DIVE`), Clockwork Bell-Warden (`BELL_SHOCKWAVE`, always 1.0 s; `EnemyType.immovable`), Highreach Crossbow Sentinel (`stalk`
-  with a piercing `ARBALEST_BOLT`), and Aurek the Gate Captain (`GATE_CAPTAIN`).
-- **Quest X** (`Act3State`, saved `act3=`): Juniper; three beacons (each only once its guards within `BEACON_GUARD` are down) and Aurek → an iLvl 33 Rare.
-- **Resume** (`HeroState.resumeAt`, saved `resume=`, set by `rememberHub`): a save made in Act II wakes in the Lantern-Hold, in Act III at the Hearth Outpost; Act I and older saves in Oakhaven. (Dying
-  does the same since Session 61.)
-- `slice_sprites.py --only <sheet>` slices one sheet. The hook adds `act3`, `tracks`. Version 0.60.
+*(Session 60, level 40, the track traps, the Sunstone Approach, Quest X and waking in the Act's hub, is at the end of `CHANGELOG.md`.)*
 
 ## Session 61: waking in the fallen Act's hub, the hand-inked track props, iLvl 37, Act III's Clockwork Belfry and Corvus (`Session61Test`)
 - **Death** (`GameEngine.wakeHub` = `Waystone.hub(zone.actTab)`): Act II wakes in the Lantern-Hold, Act III at the Hearth Outpost, Act I, Rifts and the Proving Ground in Oakhaven. Every creature not idle resets.
 - **Track props**: `raw_sprites/act3_track_props.png` is the user's hand-inked sheet: pendulum, banner and lift are cut from it, but **not its angled wheel** (it can't turn; the user asked for the square-on one),
   which keeps `raw_sprites/act3_geode_wheel.png` (`tools/make_geode_wheel.py`). The bracket stays upright over the leaning blade; banners stand on plinths and only the cloth moves. `Prop.erase` / `turn` cut
   `sprite_prop_chime_bell` out of the Bell-Warden's hammer (the bells hang from the pendulum's bracket).
-- **Loot**: `LootGenerator.BELFRY_ITEM_LEVEL` 37 once `act3.climbed` (34 before); `sunstoneScale` runs on at 4 % a level; the Belfry drops iLvl 34–37. Uniques and Rifts still stop at 30.
+- **Loot**: `LootGenerator.BELFRY_ITEM_LEVEL` 37 once `act3.climbed` (34 before); `sunstoneScale` runs on at 4 % a level; the Belfry drops iLvl 34–37.
 - **`Zone.CLOCKWORK_BELFRY`** (`engine/ClockworkBelfry.kt`, x 0 = `World.BELFRY_X`, last on the map, climbed south to north): the gate behind the Watchtower (`BELFRY_GATE`) opens when Aurek falls and attunes the
   waystone. `SpireGround` is both spire regions' tile lookup. The garrison is the Approach's types at `GARRISON_BONUS` 3 (so `e.type.zone` is still the Approach: ask `zoneAt(e.home)`), champions 2.5 × as often on
   `belfryRandom`. The Mid-Spire Landing is a second haven: `World.inSanctuary` / `pushOutOfSanctuary`.
@@ -236,7 +222,7 @@ end of `CHANGELOG.md`.)*
 
 ## Session 65: the Mole's early-versus-late curve, Act III's Sunstone Spire Summit, Archon Solarius, iLvl 40, Rift Tiers 9–12 (`Session65Test`)
 - **Mole**: `HEX_DAMAGE` is back at 0.4 (v0.63); `CombatEngine.voidBoltScale(level)` multiplies Void Bolt by +2 % a level past Lv 14, up to +46 % at Lv 37 (Twin Volley's second bolt too). Siphon keeps v0.64's.
-- **Loot**: `LootGenerator.SUMMIT_ITEM_LEVEL` 40 once `act3.summited` (37 before); `sunstoneScale` runs on at 4 % a level. Uniques still stop at iLvl 30.
+- **Loot**: `LootGenerator.SUMMIT_ITEM_LEVEL` 40 once `act3.summited` (37 before); `sunstoneScale` runs on at 4 % a level.
 - **Rift Tiers 9–12** (`Rifts.SUMMIT_TIER`; `VESPERA_TIER` stays 8): monsters and loot at 33 / 36 / 38 / 40 (`SPIRE_LEVELS`), nothing under iLvl 31 (`RiftPlan.itemFloor`), XP ceilings 34 / 36 / 38 / 40. Crests fall from
   Act III's champions, Corvus and Solarius (`RiftCrests.spireTier` / `solariusTier`; his first fall always leaves one) and climb out of Tier 8 Rifts. Vespera and Krag still give 5–8. `CrownRunes.MAX_AMPLIFY` 26.
 - **`Zone.SUNSTONE_SUMMIT`** (`engine/SunstoneSummit.kt`, x 0 = `World.SUMMIT_X`, last on the map; hook x 1357): `SUMMIT_GATE` behind the Belfry's crown opens when Corvus falls. The Approach's garrison at `GARRISON_BONUS` 6, the
@@ -252,3 +238,13 @@ end of `CHANGELOG.md`.)*
 - **`SolariusPose`** (`IDLE`, `SWEEP`, `CHANNEL` for the lances and the Sun-Ring, `PHASE_TWO` at rest from half health) → `SpriteId.solarius`. `Enemy.poses` (`PoseTrack`, stepped in `updateSolarius`) cross-fades them over
   0.14 s in `drawSolarius` (`SpireArt`), which also lights his staff, hand and crest. He hovers and glides, never hops. A Sentinel wears `SENTINEL_STRIKE` while it winds up and strikes.
 - The hook's `act3.solarius` adds `sprite`. Version 0.66.
+
+## Session 67: Uniques to iLvl 40, three pinnacle Uniques, the Moles' gear order in the bot, parallel tests (`Session67Test`)
+- **Uniques**: every deep one's window now ends at `SUMMIT_ITEM_LEVEL` 40 and `UniqueItems.levelIn` holds them to 40 (30 before). `UniqueMight` is unchanged up to iLvl 30, then grows at `LATE_PACE` (half) to 40.
+- **Pinnacle Uniques** (`ChaseUnique`, own bases in `UNIQUE_BASES`): **Solarius's Daybreak Staff** (37–40, `SUNLANCE`: every 4th blow, at most twice a second), **Corvus's Midnight Escapement** (amulet, 35–40, `CLOCKWORK_SHADE`:
+  the spot a movement skill leaves is struck 0.8 s later, 1 s off its cooldown), **Dawnplate of the Last Light** (chest, 36–40, `LAST_LIGHT`: a shield under 40 % HP every 20 s; Rifts only, so Tier 10+).
+  `UniqueSource.CORVUS` / `SOLARIUS`, bonus chances 8 % / 10 %. `AffixType.SPELL_POWER` is `unique`: no random roll picks it. TESTING43 (Lv 29) isn't handed these.
+- **Icons**: `tools/make_pinnacle_icons.py` puts `raw_sprites/act3_pinnacle_uniques.png` together from the user's own sheets (the Archon's staff and cuirass, the Belfry's pendulum), then `slice_sprites.py --only` cuts it.
+- **Mole gear in the bot**: `BuildPreset.priorities = CASTER` ranks gear by a set order (Spell Power, Cast Speed, Crit, Max HP, Max Mana, Armour) in place of the damage formula. Flat Damage does
+  feed spells (`heroHit`), so against the damage-weighted order it costs damage: over 15 campaigns at Solarius, Arcanist −17 %, Eldritch Overcharge −25 %, Lantern Conduit +7 %. No random affix gives Spell Power.
+  Version 0.67.

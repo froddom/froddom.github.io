@@ -282,6 +282,12 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
         bars = "".join(f'<tr><td class="l">{esc(a["affix"])}</td><td class="bar"><i style="width:{max(0, 100 * a["worth"] / top):.0f}%"></i></td><td>{max(0, 100 * a["worth"] / top):.0f}</td></tr>' for a in g["affixWorth"])
         weights = g["weights"]
         extras = ", ".join(f'{esc(k)} +{v:g} a point' for k, v in weights["extras"].items()) or "none"
+        # Session 67: the Moles gear by a set order of stats instead of by what each does for damage and staying power.
+        if g.get("priorities"):
+            basis = ("Ranked by a set order for casters, not by the damage formula. Spell Power is never a random affix: it comes on wands, staves, tomes, robes, circlets and amulets, and is sized here as if it were one. "
+                     f"Flat Damage adds to spells as well, but is ranked low on purpose, as most of it comes on mauls. Crit Chance counts up to its cap. Attack Speed does nothing for a caster. Extra liking: {extras}.")
+        else:
+            basis = f"Weights: damage x{weights['offense']:g}, staying power x{weights['defense']:g}. Extra liking: {extras}."
         points = {c["boss"]: c for c in x["checkpoints"]}
         shown = [b for b in self.bosses if b["id"] in points]
         rows = [f'<tr><th class="l">Usual weapon</th>{"".join("<td class=\"tiny\">" + esc(points[b["id"]]["weapon"]) + "</td>" for b in shown)}</tr>']
@@ -304,7 +310,7 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
 <h3>Passive path, by the level each point is spent</h3><ol class="path">{"".join(nodes)}</ol>
 <div class="cols"><div><h3>Keystones</h3>{keys}<h3>Rotation, first things first</h3><ol class="rot">{"".join(f"<li>{esc(r)}</li>" for r in g["rotation"])}</ol></div>
 <div><h3>Gear priorities</h3><table class="bars">{bars}</table>
-<p class="note">Worth of one middling Rare affix of the hero's level at {esc(SHORT[g["affixWorthAt"]])}, best = 100. Weights: damage x{weights["offense"]:g}, staying power x{weights["defense"]:g}. Extra liking: {extras}.{" Prefers " + esc(g["taste"]) + "." if g["taste"] else ""}</p></div></div>
+<p class="note">Worth of one middling Rare affix of the hero's level at {esc(SHORT[g["affixWorthAt"]])}, best = 100. {basis}{" Prefers " + esc(g["taste"]) + "." if g["taste"] else ""}</p></div></div>
 <h3 class="break">Stat sheet before each boss</h3>{table(["<th class='l'>Average on arrival</th>"] + [f'<th>{SHORT[b["id"]]}<br><small>Lv {b["level"]}</small></th>' for b in shown], rows, "sheet")}
 <h3>Skills in boss fights</h3>{table(self.head(["Skill"], x["usesRage"]), skills, "skills")}{f'<ul class="small">{flags}</ul>' if flags else ""}
 <h3>Where it struggled</h3>{self.bot_note(x)}{f'<p class="note">No trouble with {esc(", ".join(fine))}.</p>' if fine and trouble else ""}{diag or "<p>Nowhere: at least 80 % of attempts won and under one death a campaign against every boss.</p>"}

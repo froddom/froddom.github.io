@@ -318,6 +318,12 @@ class GameEngine(
   private var searTimer = 0f
   /** Geode Shockwaves on their way (where, and how hard): they burst after every loop that struck the blows is done ([settleQuakes]). */
   private val quakes = ArrayList<Pair<Vec2, Float>>()
+  /** Session 67: sunlances on their way, like the quakes; the blows counted towards the next; the shades waiting to strike (where, when, how hard). */
+  private val sunlances = ArrayList<Pair<Vec2, Float>>()
+  private var sunBlows = 0
+  private var lanceTimer = 0f
+  private val shades = ArrayList<Triple<Vec2, Float, Float>>()
+  private var lastLightTimer = 0f
   private var basicAttacks = 0
   private var flaskTimer = 0f
   /** The Ember-Step trail still being drawn out behind a dash. */
@@ -763,6 +769,8 @@ class GameEngine(
     windTimer = (windTimer - dt).coerceAtLeast(0f)
     snareTimer = (snareTimer - dt).coerceAtLeast(0f)
     quakeTimer = (quakeTimer - dt).coerceAtLeast(0f)
+    lanceTimer = (lanceTimer - dt).coerceAtLeast(0f)
+    lastLightTimer = (lastLightTimer - dt).coerceAtLeast(0f)
     pulseTimer = (pulseTimer - dt).coerceAtLeast(0f)
     stepTimer = (stepTimer - dt).coerceAtLeast(0f)
     lungeEvasionTimer = (lungeEvasionTimer - dt).coerceAtLeast(0f)
@@ -808,6 +816,8 @@ class GameEngine(
     updateHeroPortal()
     updateRift()
     settleQuakes()
+    settleSunlances()
+    settleShades()
     settleReflected()
     updateEvents()
     noticeWanderers()
@@ -1081,6 +1091,11 @@ class GameEngine(
       quakeTimer = QUAKE_GAP
       quakes += e.pos to hit.amount * UniqueMight.shockwavePct(mightOf(UniquePower.GEODE_SHOCKWAVE)) / 100f
     }
+    if (has(UniquePower.SUNLANCE) && origin != Origin.SUNLANCE && ++sunBlows >= SUNLANCE_EVERY && lanceTimer <= 0f) {
+      sunBlows = 0
+      lanceTimer = SUNLANCE_GAP
+      sunlances += e.pos to hit.amount * UniqueMight.sunlancePct(mightOf(UniquePower.SUNLANCE)) / 100f
+    }
     // A caster's every blow is a spell; anyone else's are those of their skills, not the basic attack.
     if (e.alive && has(UniquePower.LUMINOUS_VENOM) && (hero.heroClass.isCaster || castSkill)) {
       applyVenom(e, hit.amount * UniqueMight.venomPct(mightOf(UniquePower.LUMINOUS_VENOM)) / 100f)
@@ -1103,6 +1118,53 @@ class GameEngine(
         if (e.alive && !e.type.isBoss && !e.riftGuardian && e.type != EnemyType.KRAG) stun(e, QUAKE_STAGGER)
       }
     }
+  }
+
+  /** Session 67, Lance of Daybreak: sunlight falls where every [SUNLANCE_EVERY]th blow landed. */
+  private fun settleSunlances() {
+    if (sunlances.isEmpty()) return
+    val due = sunlances.toList()
+    sunlances.clear()
+    if (heroDead) return
+    for ((at, amount) in due) {
+      effects += Fx(FxKind.SUNLANCE, at, 0f, SUNLANCE_RADIUS, 0.45f)
+      strikeAround(at, SUNLANCE_RADIUS, amount, Origin.SUNLANCE)
+    }
+  }
+
+  /** Session 67, Clockwork Shade: each shade strikes once its moment has come. */
+  private fun settleShades() {
+    if (shades.isEmpty()) return
+    val due = shades.filter { it.second <= time }
+    shades.removeAll(due)
+    if (heroDead) return
+    for ((at, _, amount) in due) {
+      effects += Fx(FxKind.SHADE_STRIKE, at, 0f, SHADE_RADIUS, 0.45f)
+      cue(SoundCue.HIT)
+      val dash = SkillSlot.DASH.ordinal
+      if (strikeAround(at, SHADE_RADIUS, amount, Origin.SHADE)) cooldowns[dash] = (cooldowns[dash] - SHADE_REFUND).coerceAtLeast(0f)
+    }
+  }
+
+  /** One plain blow of [amount] to every foe within [radius] of [at] and in its sight. True if there was one. */
+  private fun strikeAround(at: Vec2, radius: Float, amount: Float, by: String): Boolean {
+    var struck = false
+    for (e in liveEnemies()) {
+      if (e.pos.dist(at) > radius + e.type.radius || !world.lineOfSight(at, e.pos)) continue
+      struck = true
+      from(by) { damageEnemy(e, Hit(amount, false), lifeOnHit = false) }
+    }
+    return struck
+  }
+
+  /** Session 67, The Last Light: the blow that has just left the hero badly hurt lights the Dawnplate. */
+  private fun lastLight() {
+    if (!has(UniquePower.LAST_LIGHT) || lastLightTimer > 0f || hp <= 0f || hp >= stats.maxHp * LAST_LIGHT_BELOW) return
+    lastLightTimer = LAST_LIGHT_GAP
+    shield = maxOf(shield, stats.maxHp * UniqueMight.lastLightPct(mightOf(UniquePower.LAST_LIGHT)) / 100f)
+    shieldTimer = maxOf(shieldTimer, LAST_LIGHT_SECONDS)
+    effects += Fx(FxKind.LAST_LIGHT, pos, 0f, 1.6f, 0.8f)
+    float("The Last Light!", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
   }
 
   /** Spore-Pulse: a blocked blow bursts into spores. */
@@ -1167,6 +1229,12 @@ class GameEngine(
     if (has(UniquePower.VOID_SNARE)) {
       snareTimer = SNARE_HASTE_SECONDS
       if (!zone.safe) snares += VoidSnare(from, SNARE_RADIUS, SNARE_SECONDS)
+    }
+    if (has(UniquePower.CLOCKWORK_SHADE) && !zone.safe) {
+      // Like the embers, straight from the maths: a shade never crits, nor uses up Smoke & Cloak's sure one.
+      val h = CombatEngine.heroHit(stats.copy(critChance = 0), hero.heroClass, hero.heroClass.baseDamage, UniqueMight.shadePct(mightOf(UniquePower.CLOCKWORK_SHADE)) / 100f, random)
+      shades += Triple(from, time + SHADE_DELAY, h.amount * shattererDamage())
+      effects += Fx(FxKind.SHADE_WAIT, from, facing, 0.8f, SHADE_DELAY)
     }
     if (has(UniquePower.EMBER_STEP) && !zone.safe) {
       // Straight from the maths, not [hit]: the embers never crit, nor use up Smoke & Cloak's sure one.
@@ -4014,6 +4082,7 @@ class GameEngine(
     wards.clear()
     smokes.clear()
     snares.clear()
+    shades.clear()
     hazards.clear()
     effects += Fx(FxKind.BLINK, pos, facing, 1f, 0.4f)
     cue(sound)
@@ -4677,10 +4746,12 @@ class GameEngine(
     e.rift -> UniqueSource.RIFT
     e.type == EnemyType.KRAG -> UniqueSource.KRAG
     e.type == EnemyType.VESPERA -> UniqueSource.VESPERA
+    e.type == EnemyType.BELFRY_MASTER -> UniqueSource.CORVUS
+    e.type == EnemyType.ARCHON_SOLARIUS -> UniqueSource.SOLARIUS
     else -> null
   }
 
-  /** Session 56: Krag's and Vespera's own chance at a Unique, mostly one they favour: rolled after everything else on its own stream. */
+  /** Session 56: Krag's and Vespera's (Session 67: and Corvus's) own chance at a Unique, mostly one they favour: rolled after everything else on its own stream. */
   private fun dropBossUnique(e: Enemy, chance: Float, at: Vec2) {
     if (uniqueRandom.nextFloat() >= chance) return
     val table = LootGenerator(uniqueRandom, loot.reserveId()).also { it.ceiling = hero.itemCeiling }
@@ -4917,7 +4988,7 @@ class GameEngine(
       source.hp = (source.hp + dmg * MonsterMod.VAMPIRIC_LEECH).coerceAtMost(source.maxHp)
     }
     float("-${dmg.roundToInt().coerceAtLeast(1)}" + (if (crit) "!" else ""), pos + Vec2(0f, -0.5f), FloatKind.HURT)
-    if (hp <= 0f) heroFalls()
+    if (hp <= 0f) heroFalls() else lastLight()
     return true
   }
 
@@ -4975,6 +5046,9 @@ class GameEngine(
       windTimer = 0f
       snareTimer = 0f
       quakes.clear()
+      sunlances.clear()
+      shades.clear()
+      lastLightTimer = 0f
       stepTimer = 0f
       stanchBleed()
       trapSlowTimer = 0f
@@ -5305,6 +5379,7 @@ class GameEngine(
         dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.9f, 1f))
         dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0.9f, 1.2f))
         dropCrest(RiftCrests.CORVUS_CHANCE, e.pos + Vec2(1.7f, 0.2f)) { RiftCrests.spireTier(e.type.zone.levels.first, crestRandom) } // Session 65
+        dropBossUnique(e, CORVUS_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.3f)) // Session 67
         dropGold(600 + random.nextInt(300), e.pos + Vec2(-0.4f, 1.6f))
         dropShards(16 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
         events += GameEvent.Banner("Belfry Master Corvus falls!", if (hero.act3.greatBellSilent) "The stair to the Summit stands open" else "But the Great Bell rings on: its Chime-Bells drive it yet")
@@ -5326,7 +5401,7 @@ class GameEngine(
         dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
         dropCrest(if (first) 1f else RiftCrests.SOLARIUS_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.solariusTier(crestRandom) }
-        dropBossUnique(e, VESPERA_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        dropBossUnique(e, SOLARIUS_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("Archon Solarius falls!", "The sun is anybody's again. Bring word to Juniper at the Hearth Outpost")
         else GameEvent.Banner("Archon Solarius falls again!", "The Sunstone Throne stands empty")
@@ -6708,6 +6783,19 @@ class GameEngine(
     /** Krag's and Vespera's extra chance at a Unique. */
     const val KRAG_UNIQUE_CHANCE = 0.06f
     const val VESPERA_UNIQUE_CHANCE = 0.08f
+    /** Session 67: Corvus's and the Archon's (his was Vespera's), each mostly his own pinnacle Unique. */
+    const val CORVUS_UNIQUE_CHANCE = 0.08f
+    const val SOLARIUS_UNIQUE_CHANCE = 0.1f
+    // The pinnacle Uniques' powers.
+    const val SUNLANCE_EVERY = 4
+    const val SUNLANCE_GAP = 0.5f
+    const val SUNLANCE_RADIUS = 2f
+    const val SHADE_DELAY = 0.8f
+    const val SHADE_RADIUS = 2.6f
+    const val SHADE_REFUND = 1f
+    const val LAST_LIGHT_BELOW = 0.4f
+    const val LAST_LIGHT_SECONDS = 5f
+    const val LAST_LIGHT_GAP = 20f
     const val FLASK_RECHARGE_SECONDS = 8f
     /** Recharge counts as "in combat" until this long after the last blow dealt or taken. */
     const val FLASK_COMBAT_WINDOW = 3f

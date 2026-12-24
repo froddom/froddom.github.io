@@ -44,6 +44,8 @@ object Origin {
   const val QUAKE = "GEODE_SHOCKWAVE"
   const val EMBERS = "EMBER_STEP"
   const val SUN_LANTERN = "SUN_LANTERN"
+  const val SUNLANCE = "SUNLANCE"
+  const val SHADE = "CLOCKWORK_SHADE"
   const val TWIN_VOLLEY = "TWIN_VOLLEY"
   const val BLOWS_TAKEN = "BLOWS_TAKEN"
   const val KILL = "KILL"

@@ -77,8 +77,10 @@ object DevPreset {
   }
   private const val REGALS = 5
 
-  /** Session 56: one of each chase Unique, to try their powers with. */
-  fun chaseUniques(firstId: Long): List<Item> = LootGenerator(kotlin.random.Random(56), firstId).let { g -> ChaseUnique.entries.map { g.unique(it, ITEM_LEVEL) } }
+  private fun chaseFor() = ChaseUnique.entries.filter { it.minItemLevel <= ITEM_LEVEL }
+
+  /** Session 56: one of each chase Unique a [LEVEL] hero can wear, to try their powers with (Session 67: so not the pinnacle ones). */
+  fun chaseUniques(firstId: Long): List<Item> = LootGenerator(kotlin.random.Random(56), firstId).let { g -> chaseFor().map { g.unique(it, ITEM_LEVEL) } }
 
   /** A fresh TESTING43 hero for [profile]: see the class comment. */
   fun newHero(profile: HeroProfile): HeroState {
@@ -126,7 +128,7 @@ object DevPreset {
       val runes = crownRunes(h.nextItemId)
       h = h.copy(bag = h.bag + runes, nextItemId = h.nextItemId + runes.size)
     }
-    if ((h.bag + h.equipment.items.values).none { ChaseUnique.of(it) != null } && h.bag.size + ChaseUnique.entries.size <= HeroState.BAG_CAPACITY) {
+    if ((h.bag + h.equipment.items.values).none { ChaseUnique.of(it) != null } && h.bag.size + chaseFor().size <= HeroState.BAG_CAPACITY) {
       val uniques = chaseUniques(h.nextItemId)
       h = h.copy(bag = h.bag + uniques, nextItemId = h.nextItemId + uniques.size)
     }

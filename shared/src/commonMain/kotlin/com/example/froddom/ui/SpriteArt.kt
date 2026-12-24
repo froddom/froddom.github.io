@@ -213,6 +213,10 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   UNIQUE_STRIDER_BOOTS("sprite_unique_strider_boots", 0.6f, single = true),
   UNIQUE_SUN_LANTERN("sprite_unique_sun_lantern", 0.6f, single = true),
   UNIQUE_CROWN_SIGNET("sprite_unique_crown_signet", 0.6f, single = true),
+  // Session 67: the pinnacle Uniques (tools/make_pinnacle_icons.py).
+  UNIQUE_DAYBREAK_STAFF("sprite_unique_daybreak_staff", 0.6f, single = true),
+  UNIQUE_MIDNIGHT_ESCAPEMENT("sprite_unique_midnight_escapement", 0.6f, single = true),
+  UNIQUE_DAWNPLATE("sprite_unique_dawnplate", 0.6f, single = true),
   // Session 60: Act III's garrison and beacon (raw_sprites/act3_spire_enemies.png), then the track traps, banner and lift (act3_track_props.png), sized in SpireArt.
   SUN_FALCONER("sprite_enemy_sun_falconer", 1.75f, single = true),
   BELL_WARDEN("sprite_enemy_bell_warden", 2.1f, single = true),
@@ -271,6 +275,9 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       ChaseUnique.STRIDER_BOOTS -> UNIQUE_STRIDER_BOOTS
       ChaseUnique.SUN_LANTERN -> UNIQUE_SUN_LANTERN
       ChaseUnique.CROWN_SIGNET -> UNIQUE_CROWN_SIGNET
+      ChaseUnique.DAYBREAK_STAFF -> UNIQUE_DAYBREAK_STAFF
+      ChaseUnique.MIDNIGHT_ESCAPEMENT -> UNIQUE_MIDNIGHT_ESCAPEMENT
+      ChaseUnique.DAWNPLATE -> UNIQUE_DAWNPLATE
     }
     fun rune(r: CrownRune): SpriteId = when (r) {
       CrownRune.CRIMSON_VALOR -> RUNE_CRIMSON_VALOR

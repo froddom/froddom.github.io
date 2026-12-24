@@ -345,6 +345,7 @@ class BalanceTelemetry(private val presets: List<BuildPreset>, private val good:
       "rotation" to BotPilot.rotation(p.heroClass),
       "weights" to mapOf("offense" to p.offense, "defense" to p.defense, "extras" to extras(p)),
       "taste" to p.tasteNote,
+      "priorities" to p.priorities.entries.sortedByDescending { it.value }.map { it.key.label },
       "affixWorth" to worth.entries.sortedByDescending { it.value }.map { mapOf("affix" to AffixType.valueOf(it.key).let { t -> t.toStats(1).lines().single().kind.label }, "worth" to it.value) },
       "affixWorthAt" to last.name,
     )

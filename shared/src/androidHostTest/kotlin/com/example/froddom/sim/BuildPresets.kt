@@ -1,12 +1,15 @@
 package com.example.froddom.sim
 
+import com.example.froddom.domain.AffixType
 import com.example.froddom.domain.Equipment
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.Keystone
+import com.example.froddom.domain.LootGenerator
 import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.Slot
+import com.example.froddom.domain.StatKind
 import com.example.froddom.domain.Stats
 import com.example.froddom.engine.CombatEngine
 import kotlin.math.ln
@@ -31,10 +34,23 @@ class BuildPreset(
   val taste: (Item) -> Float = { 0f },
   /** Session 63: [taste] in words, for the balance report. */
   val tasteNote: String = "",
+  /** Session 67: a fixed order of stats to gear by, in place of [offense] and [defense] (see [ranked]). Empty for a build that weighs what each stat does. */
+  val priorities: Map<StatKind, Float> = emptyMap(),
 ) {
   val path: List<String> = path.trim().split(Regex("\\s+"))
 
-  fun score(hero: HeroState, s: Stats): Float {
+  fun score(hero: HeroState, s: Stats): Float = if (priorities.isNotEmpty()) ranked(hero.level, s) + extras(s) else modelled(hero, s)
+
+  /**
+   * Session 67: every stat counted in middling affixes of the hero's level ([unit]), times its weight in [priorities], so the order holds at every level.
+   * A stat past its cap is worth nothing more.
+   */
+  private fun ranked(level: Int, s: Stats): Float = priorities.entries.sumOf { (k, w) ->
+    val v = k.of(s)
+    (w * (if (k == StatKind.CRIT) v.coerceIn(0, CombatEngine.MAX_CRIT) else v) / unit(k, level)).toDouble()
+  }.toFloat() * RANKED_SCALE
+
+  private fun modelled(hero: HeroState, s: Stats): Float {
     val caster = hero.heroClass.isCaster
     val power = if (caster) s.spellPowerPct + s.shadowDamagePct else s.damagePct
     val speed = if (caster) s.castSpeedPct else s.attackSpeedPct
@@ -63,6 +79,30 @@ class BuildPreset(
     /** Slow, hard-hitting weapons, and quick ones. The only true two-hander is the deep caverns' Geode Great-Maul ([Item.twoHanded]). */
     val HEAVY = setOf("Oak Cudgel", "Ironbark Mace", "Heartwood Maul", "Oak-Maul", "Geode Great-Maul")
     val FAST = setOf("Thorn Sword", "Briar Rapier", "Moonsteel Sabre", "Fang-Dirk")
+
+    /** Session 67: brings a middling affix of a top priority to what one is worth to the other builds, so gain()'s thresholds and a Unique's bonus mean the same. */
+    private const val RANKED_SCALE = 0.2f
+
+    /** The affix a stat is measured by. Shadow and plain Damage work on the Mole's spells just as Spell Power does. */
+    private val MEASURE = mapOf(
+      StatKind.SPELL_POWER to AffixType.SPELL_POWER, StatKind.SHADOW_DAMAGE to AffixType.SPELL_POWER, StatKind.DAMAGE_PCT to AffixType.SPELL_POWER, StatKind.CAST_SPEED to AffixType.CAST_SPEED,
+      StatKind.CRIT to AffixType.CRIT_CHANCE, StatKind.MAX_HP to AffixType.MAX_HP, StatKind.MAX_MANA to AffixType.MAX_MANA, StatKind.ARMOUR to AffixType.ARMOUR,
+      StatKind.LIFE_ON_HIT to AffixType.LIFE_ON_HIT, StatKind.FLAT_DAMAGE to AffixType.FLAT_DAMAGE, StatKind.MOVE_SPEED to AffixType.MOVE_SPEED,
+      StatKind.COOLDOWN_REDUCTION to AffixType.COOLDOWN_REDUCTION, StatKind.DAMAGE_REDUCTION to AffixType.DAMAGE_REDUCTION, StatKind.EVASION to AffixType.DAMAGE_REDUCTION, StatKind.BLOCK to AffixType.CRIT_CHANCE,
+    )
+
+    /** How much of [k] one middling Rare affix gives at [level]. */
+    private fun unit(k: StatKind, level: Int): Float = MEASURE.getValue(k).let { LootGenerator.affixMid(it, level) * LootGenerator.AFFIX_SCALE * LootGenerator.coreAffixScale(it, level) }
+
+    /**
+     * Session 67: how a Mole gears: Spell Power, Cast Speed, Crit Chance, Max HP, Max Mana, Armour. A chosen order, not what the damage formula says: Flat Damage
+     * is added to a spell's base too, but it comes mostly from mauls and cudgels, which a caster has no business with. Attack Speed does nothing for one.
+     */
+    val CASTER: Map<StatKind, Float> = linkedMapOf(
+      StatKind.SPELL_POWER to 1f, StatKind.SHADOW_DAMAGE to 1f, StatKind.DAMAGE_PCT to 1f, StatKind.CAST_SPEED to 0.92f, StatKind.CRIT to 0.84f, StatKind.MAX_HP to 0.76f, StatKind.MAX_MANA to 0.5f,
+      StatKind.ARMOUR to 0.42f, StatKind.FLAT_DAMAGE to 0.36f, StatKind.LIFE_ON_HIT to 0.3f, StatKind.COOLDOWN_REDUCTION to 0.5f, StatKind.DAMAGE_REDUCTION to 0.5f, StatKind.EVASION to 0.3f, StatKind.BLOCK to 0.3f,
+      StatKind.MOVE_SPEED to 0.15f,
+    )
 
     private fun shieldBearer(i: Item): Float = if (i.twoHanded) -0.6f else if (i.slot == Slot.OFF_HAND && i.implicit.blockChance > 0) 0.2f else 0f
 
@@ -106,17 +146,17 @@ class BuildPreset(
       BuildPreset(
         "mole_arcanist", "Mole Overcharged Arcanist", HeroClass.WARLOCK, setOf(Keystone.OVERCHARGED_ARCANIST),
         "h1 h2 h4 h8 h3 g1 g3 g4 g8 lc2 lc2 lc2 lk2 h6 v1 v2 v4 v7 g2 g5 g7 mc2 mc2 mc2 v3 s1 s2 s4 s8 h5 h7 lc1 lc1 lc1 v5 g6 s3 s6 s7",
-        offense = 1.2f, defense = 1.2f,
+        offense = 1.2f, defense = 1.2f, priorities = CASTER,
       ),
       BuildPreset(
         "mole_conduit", "Mole Lantern Conduit", HeroClass.WARLOCK, setOf(Keystone.LANTERN_CONDUIT),
         "h1 h2 h4 h8 v1 v2 v4 v7 lc1 lc1 lc1 lk1 g1 g3 g4 g8 h3 h6 lc2 lc2 lc2 mc2 mc2 mc2 g2 g5 g7 v5 v3 h7 h5 s1 s2 s4 s8 g6 s3 s6 s7",
-        offense = 1.1f, defense = 1.3f, extras = { it.cooldownReductionPct * 0.006f },
+        offense = 1.1f, defense = 1.3f, priorities = CASTER, extras = { it.cooldownReductionPct * 0.006f },
       ),
       BuildPreset(
         "mole_overcharge", "Mole Eldritch Overcharge", HeroClass.WARLOCK, setOf(Keystone.ELDRITCH_OVERCHARGE),
         "h1 h2 h4 h8 hk h3 g1 g3 g4 g8 h6 h5 v1 v2 v4 v7 lc2 lc2 lc2 h7 g2 g5 g7 mc2 mc2 mc2 lc1 lc1 lc1 v5 v3 s1 s2 s4 s8 g6 s3 s6 s7",
-        offense = 1.2f, defense = 1.1f, extras = { it.maxMana * 0.002f },
+        offense = 1.2f, defense = 1.1f, priorities = CASTER, extras = { it.maxMana * 0.0002f },
       ),
       BuildPreset(
         "weasel_shadow", "Weasel Shadow-Step", HeroClass.WEASEL_SKIRMISHER, setOf(Keystone.SHADOW_STEP_SKIRMISHER),
