@@ -213,7 +213,7 @@ class Session70Test {
         g.damageEnemy(e, Hit(1e7f, false), lifeOnHit = false)
       }
     }
-    val gear = g.drops.mapNotNull { it.item }.filter { it.crest == null && it.rune == null }
+    val gear = g.drops.mapNotNull { it.item }.filter { !it.isMap && it.rune == null }
     assertTrue("${gear.size}", gear.size > 60)
     assertEquals(emptyList<Int>(), gear.filter { it.rarity != Rarity.RELIC && it.itemLevel !in 45..47 }.map { it.itemLevel })
     val r = Random(4)

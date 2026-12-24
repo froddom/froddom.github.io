@@ -20,6 +20,7 @@ import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.Zone
 import com.example.froddom.ui.PortraitCrop
+import com.example.froddom.ui.SpriteBank
 import com.example.froddom.ui.SpriteId
 import com.example.froddom.ui.SpriteManifest
 import com.example.froddom.ui.lootPillarHeight
@@ -57,7 +58,7 @@ class Session26Test {
     assertTrue("the vortex is at most 160 px", maxOf(town.width, town.height) <= 160)
     assertTrue("and stands smaller than the arch", SpriteId.TOWN_PORTAL.heightTiles < SpriteId.STONE_PORTAL.heightTiles)
     // Nothing unlisted is shipped, and nothing listed is missing.
-    assertEquals(SpriteManifest.frames.keys, drawables.listFiles()!!.filter { it.extension == "webp" }.map { it.nameWithoutExtension }.toSet())
+    assertEquals(SpriteManifest.frames.keys + SpriteBank.GROUND, drawables.listFiles()!!.filter { it.extension == "webp" }.map { it.nameWithoutExtension }.toSet())
   }
 
   @Test fun portraitsFrameTheFaceNotTheFeet() {

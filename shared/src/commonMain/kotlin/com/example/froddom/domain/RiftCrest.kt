@@ -80,10 +80,12 @@ object RiftCrests {
   const val DROP_RARE = 0.12f
 
   /** A Crest off the ground: 60% Normal, 28% Magic, 12% Rare. */
-  fun rollDrop(tier: Int, id: Long, random: Random): Item {
+  fun rollDrop(tier: Int, id: Long, random: Random): Item = of(tier, rollMods(random), id)
+
+  /** The modifiers of a map off the ground (Session 74: a Star-Lens's too). */
+  fun rollMods(random: Random): List<RiftModifier> {
     val r = random.nextFloat()
-    val count = if (r < DROP_RARE) rareCount(random) else if (r < DROP_RARE + DROP_MAGIC) 1 + random.nextInt(2) else 0
-    return of(tier, mods(count, random), id)
+    return mods(if (r < DROP_RARE) rareCount(random) else if (r < DROP_RARE + DROP_MAGIC) 1 + random.nextInt(2) else 0, random)
   }
 
   const val VESPERA_CHANCE = 0.35f
@@ -164,46 +166,49 @@ object RiftCrests {
     CraftOrb.TRANSMUTATION -> "Normal → Magic: adds 1–2 modifiers."
     CraftOrb.ALTERATION -> "Magic: adds the second modifier, or rerolls both."
     CraftOrb.REGAL -> "Magic with 2 modifiers → Rare with 3."
-    CraftOrb.CHAOS -> "Rerolls a Rare Crest: $MIN_RARE_MODS–$MAX_MODS new modifiers."
+    CraftOrb.CHAOS -> "Rerolls a Rare one: $MIN_RARE_MODS–$MAX_MODS new modifiers."
     CraftOrb.EXALT -> "Adds a dangerous, high-reward modifier (up to $MAX_MODS)."
-    CraftOrb.MOONSTONE -> "No use on a Crest."
-    CraftOrb.UNMAKING -> "Strikes 1 random modifier off a Rare Crest."
+    CraftOrb.MOONSTONE -> "No use on a map."
+    CraftOrb.UNMAKING -> "Strikes 1 random modifier off a Rare one."
   }
 
-  /** Why [orb] can't be used on the Crest [item], or null if it can. */
+  private fun modsOf(item: Item): List<RiftModifier>? = item.crest?.mods ?: item.lens?.mods
+
+  /** Why [orb] can't be used on the Crest or (Session 74) Star-Lens [item], or null if it can. */
   fun restriction(orb: CraftOrb, item: Item): String? {
-    val crest = item.crest ?: return "That is no Rift Crest."
+    val mods = modsOf(item) ?: return "That is no map."
+    val it = if (item.lens != null) "Lens" else "Crest"
     val rare = item.rarity == Rarity.RARE
     return when (orb) {
-      CraftOrb.TRANSMUTATION -> if (item.rarity != Rarity.NORMAL) "Transmutation needs a Normal (white) Crest." else null
-      CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) Crests." else null
+      CraftOrb.TRANSMUTATION -> if (item.rarity != Rarity.NORMAL) "Transmutation needs a Normal (white) $it." else null
+      CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) ${it}s." else null
       CraftOrb.REGAL -> when {
-        item.rarity != Rarity.MAGIC -> "Regal only upgrades Magic (blue) Crests."
-        crest.mods.size < 2 -> "Add the second modifier with a Bramble of Alteration first."
+        item.rarity != Rarity.MAGIC -> "Regal only upgrades Magic (blue) ${it}s."
+        mods.size < 2 -> "Add the second modifier with a Bramble of Alteration first."
         else -> null
       }
-      CraftOrb.CHAOS -> if (!rare) "Chaos only rerolls Rare (yellow) Crests." else null
-      CraftOrb.EXALT -> if (!rare) "Exalts only work on Rare (yellow) Crests." else if (crest.mods.size >= MAX_MODS) "This Crest is full ($MAX_MODS modifiers)." else null
-      CraftOrb.MOONSTONE -> "A Crest's modifiers have no values to refine."
-      CraftOrb.UNMAKING -> if (!rare || crest.mods.size < 2) "Unmaking needs a Rare Crest with a modifier to spare." else null
+      CraftOrb.CHAOS -> if (!rare) "Chaos only rerolls Rare (yellow) ${it}s." else null
+      CraftOrb.EXALT -> if (!rare) "Exalts only work on Rare (yellow) ${it}s." else if (mods.size >= MAX_MODS) "This $it is full ($MAX_MODS modifiers)." else null
+      CraftOrb.MOONSTONE -> "A $it's modifiers have no values to refine."
+      CraftOrb.UNMAKING -> if (!rare || mods.size < 2) "Unmaking needs a Rare $it with a modifier to spare." else null
     }
   }
 
   /** The worked Crest (no checks; call [restriction] first). Its tier never changes. */
   fun crafted(orb: CraftOrb, item: Item, random: Random): Item {
-    val crest = item.crest ?: return item
-    fun with(rarity: Rarity, mods: List<RiftModifier>) = item.copy(rarity = rarity, crest = crest.copy(mods = mods))
+    val old = modsOf(item) ?: return item
+    fun with(rarity: Rarity, mods: List<RiftModifier>) = item.copy(rarity = rarity, crest = item.crest?.copy(mods = mods), lens = item.lens?.copy(mods = mods))
     return when (orb) {
       CraftOrb.TRANSMUTATION -> with(Rarity.MAGIC, mods(1 + random.nextInt(2), random))
-      CraftOrb.ALTERATION -> with(Rarity.MAGIC, if (crest.mods.size < 2) crest.mods + mods(1, random, crest.mods) else mods(2, random))
-      CraftOrb.REGAL -> with(Rarity.RARE, crest.mods + mods(1, random, crest.mods))
+      CraftOrb.ALTERATION -> with(Rarity.MAGIC, if (old.size < 2) old + mods(1, random, old) else mods(2, random))
+      CraftOrb.REGAL -> with(Rarity.RARE, old + mods(1, random, old))
       CraftOrb.CHAOS -> with(Rarity.RARE, mods(rareCount(random), random))
       CraftOrb.EXALT -> {
-        val open = RiftModifier.entries.filter { it !in crest.mods }
-        with(Rarity.RARE, crest.mods + open.filter { it.brutal }.ifEmpty { open }.random(random))
+        val open = RiftModifier.entries.filter { it !in old }
+        with(Rarity.RARE, old + open.filter { it.brutal }.ifEmpty { open }.random(random))
       }
       CraftOrb.MOONSTONE -> item
-      CraftOrb.UNMAKING -> with(Rarity.RARE, crest.mods - crest.mods.random(random))
+      CraftOrb.UNMAKING -> with(Rarity.RARE, old - old.random(random))
     }
   }
 }

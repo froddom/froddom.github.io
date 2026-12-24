@@ -473,7 +473,7 @@ class CampaignBot(
     for (i in g.hero.bag.toList()) {
       if (i.slot == Slot.CROWN_RUNE && g.hero.bag.count { it.slot == Slot.CROWN_RUNE } <= 6) continue
       if (i.slot in Slot.GEAR && i.requiredLevel > g.hero.level && g.hero.bag.size < 16 && preset.gain(g.hero, i) > 0.02f) continue
-      if (i.slot == Slot.RIFT_CREST || i.rarity <= Rarity.MAGIC && g.hero.gold < 400 * g.hero.level) g.sell(i) else g.salvage(i)
+      if (i.isMap || i.rarity <= Rarity.MAGIC && g.hero.gold < 400 * g.hero.level) g.sell(i) else g.salvage(i)
     }
     count()
     if (g.hero.level != tidyLevel) { tidyLevel = g.hero.level; temper() }

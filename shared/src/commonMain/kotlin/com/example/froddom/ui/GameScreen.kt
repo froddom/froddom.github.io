@@ -185,6 +185,7 @@ fun GameScreen(vm: GameViewModel) {
       Modal.BLACKSMITH -> BlacksmithDialog(vm)
       Modal.WAYSTONE -> WaystoneDialog(vm)
       Modal.RIFT -> RiftDialog(vm)
+      Modal.STAR_CHART -> StarChartDialog(vm)
       Modal.LOOT_FILTER -> LootFilterDialog(vm)
       Modal.PIP -> PipDialog(vm)
       Modal.JUNIPER -> JuniperDialog(vm)
@@ -389,9 +390,10 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
         .padding(horizontal = 8.dp, vertical = 1.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      val title = if (rift != null) "Rift T${rift.tier} · ${rift.biome}" else hud.zone.displayName
+      val title = if (rift?.vision != null) "Vision T${rift.tier} · ${rift.vision}" else if (rift != null) "Rift T${rift.tier} · ${rift.biome}" else hud.zone.displayName
       val sub = when {
         rift == null -> line
+        rift.vision != null -> if (rift.guardianSlain) "Star lit · take the portal home" else "Find ${rift.guardian}"
         rift.guardianSlain -> "Rift closed · take the portal home"
         rift.guardianUp -> "Slay the Rift Guardian!"
         else -> (if (rift.empowered) "✦ " else "") + rift.mods
@@ -408,7 +410,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
           overflow = TextOverflow.Ellipsis, modifier = if (rift != null) Modifier.weight(1f, fill = false) else Modifier,
         )
       }
-      if (rift != null) {
+      if (rift != null && rift.vision == null) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
           Box(Modifier.width(150.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF2A1A36))) {
             Box(

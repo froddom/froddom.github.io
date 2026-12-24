@@ -678,7 +678,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
           return@SectionBox
         }
         // Session 8: every orb slam and Temper spends the item's Forging Potential.
-        if (selected != null && selected.crest == null) {
+        if (selected != null && !selected.isMap) {
           ForgingPotentialMeter(selected)
           Spacer(Modifier.height(4.dp))
         }
@@ -838,7 +838,7 @@ private fun OrbCard(orb: CraftOrb, item: Item?, hero: HeroState, onUse: () -> Un
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(
-        blocker ?: if (item?.crest != null) RiftCrests.orbEffect(orb) else orb.description, color = if (blocker == null) Palette.Parchment else Palette.ParchmentDark, fontSize = 10.sp,
+        blocker ?: if (item?.isMap == true) RiftCrests.orbEffect(orb) else orb.description, color = if (blocker == null) Palette.Parchment else Palette.ParchmentDark, fontSize = 10.sp,
         lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
       )
       Spacer(Modifier.width(4.dp))

@@ -1,0 +1,484 @@
+package com.example.froddom.ui
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.Item
+import com.example.froddom.domain.Rarity
+import com.example.froddom.domain.RiftCrests
+import com.example.froddom.domain.Rifts
+import com.example.froddom.domain.StarChart
+import com.example.froddom.domain.StarLens
+import com.example.froddom.domain.Vision
+import com.example.froddom.domain.VisionBiome
+import com.example.froddom.ui.theme.MedievalFont
+import com.example.froddom.ui.theme.Palette
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+/*
+ * Session 74: the Star Chart, at the Starlight Astrolabe: 68 Visions in fifteen tiers on a midnight sky to slide and zoom, and beside it the chosen
+ * star, the lenses that show it, the orbs to work them with, and the button that opens it. There is nothing on it to buy or to put points in.
+ */
+
+private val Sky = Color(0xFF0B1030)
+private val SkyDeep = Color(0xFF050716)
+private val StarGold = Color(0xFFFFE08A)
+private val Moon = Color(0xFFBFD2FF)
+private val Faint = Color(0xFF7C88B8)
+private val PaneBlue = Color(0xFF141A3C)
+
+private fun biomeColor(b: VisionBiome): Color = when (b) {
+  VisionBiome.MOSS_HOLLOW -> Color(0xFF9BD46A)
+  VisionBiome.BONECRYPT -> Color(0xFFD8CDB4)
+  VisionBiome.COPPERMILL -> Color(0xFFFF9A5A)
+  VisionBiome.HIGHROAD -> Color(0xFFD58BE0)
+  VisionBiome.FUNGAL_GROTTO -> Color(0xFF5FE0C4)
+  VisionBiome.CRYSTAL_GALLERY -> Color(0xFFC08CFF)
+  VisionBiome.ROOT_VAULT -> Color(0xFFE0A45A)
+  VisionBiome.SUNSTONE_TERRACE, VisionBiome.SUNSTONE_BELFRY -> Color(0xFFFFCB5C)
+  VisionBiome.SPIRE_SUMMIT -> Color(0xFFFFF0B0)
+  VisionBiome.STARFALL_SANCTUM -> Color(0xFF7FB2FF)
+  VisionBiome.ASTRAL_CAUSEWAY -> Color(0xFFA08CFF)
+  VisionBiome.STAR_CROWN -> Color(0xFFF4DCA0)
+}
+
+/** How the chart is looked at: its [zoom], and the place on it ([x] tiers, [y] lanes) that is in the middle. */
+data class ChartCamera(val zoom: Float, val x: Float, val y: Float)
+
+/**
+ * The chart laid out on a [size] canvas (pure). Tiers run left to right, or from the bottom up on a canvas taller than wide. At zoom 1 all fifteen
+ * fit; the middle can't leave the chart, so it can't be lost off screen.
+ */
+class ChartLayout(private val size: Size, private val density: Float, camera: ChartCamera) {
+  val upright: Boolean = size.height > size.width
+  private val along = if (upright) size.height else size.width
+  private val across = if (upright) size.width else size.height
+  val camera = ChartCamera(camera.zoom.coerceIn(1f, MAX_ZOOM), camera.x.coerceIn(1f, StarChart.TIERS.toFloat()), camera.y.coerceIn(0f, LANES))
+  /** Pixels from tier to tier, and from lane to lane. */
+  val tierGap: Float = ((along - 2 * PAD * density) / (StarChart.TIERS - 1)).coerceAtLeast(1f) * this.camera.zoom
+  private val laneGap: Float = minOf(((across - 2 * PAD * density) / LANES).coerceAtLeast(1f) * this.camera.zoom, tierGap * 1.5f)
+  /** 1 where stars and names have full room. */
+  val scale: Float = (minOf(tierGap, laneGap) / (FULL_GAP * density)).coerceIn(0.42f, 1.35f)
+  val named: Boolean = scale >= NAMES_FROM
+
+  private val cx = held(this.camera.x, 1f, StarChart.TIERS.toFloat(), tierGap, along)
+  private val cy = held(this.camera.y, 0f, LANES, laneGap, across)
+
+  /** The camera's place between [from] and [to], kept where the chart's edge would come inside the canvas'; all of it in view, the chart is centred. */
+  private fun held(at: Float, from: Float, to: Float, gap: Float, room: Float): Float {
+    val spare = ((to - from) * gap - (room - 2 * PAD * density)) / 2f / gap
+    val mid = (from + to) / 2f
+    return if (spare <= 0f) mid else at.coerceIn(mid - spare, mid + spare)
+  }
+
+  fun at(x: Float, y: Float): Offset {
+    val a = (x - cx) * tierGap
+    val b = (y - cy) * laneGap
+    return if (upright) Offset(size.width / 2f + b, size.height / 2f - a) else Offset(size.width / 2f + a, size.height / 2f + b)
+  }
+  fun at(v: Vision): Offset = at(v.x, v.y)
+  fun radius(): Float = STAR_R * density * scale
+
+  /** The star under a tap, with a finger's slack. */
+  fun hit(tap: Offset): Vision? = StarChart.visions.minByOrNull { (at(it) - tap).getDistance() }?.takeIf { (at(it) - tap).getDistance() < radius() + 16 * density }
+
+  /** Zoomed by [factor] about [point], which stays put under the finger or cursor, then slid by [slide]. */
+  fun moved(point: Offset, factor: Float, slide: Offset = Offset.Zero): ChartCamera {
+    val rel = point - Offset(size.width / 2f, size.height / 2f)
+    val zoom = (camera.zoom * factor).coerceIn(1f, MAX_ZOOM)
+    val to = ChartLayout(size, density, camera.copy(zoom = zoom))
+    fun a(o: Offset) = if (upright) -o.y else o.x
+    fun b(o: Offset) = if (upright) o.x else o.y
+    val x = cx + a(rel) / tierGap - (a(rel) + a(slide)) / to.tierGap
+    val y = cy + b(rel) / laneGap - (b(rel) + b(slide)) / to.laneGap
+    // Clamped to what will be shown, so a slide back takes hold at once.
+    return ChartLayout(size, density, ChartCamera(zoom, x, y)).let { ChartCamera(zoom, it.cx, it.cy) }
+  }
+
+  companion object {
+    const val LANES = 4f
+    const val MAX_ZOOM = 5f
+    const val PAD = 48f
+    const val FULL_GAP = 104f
+    const val STAR_R = 13f
+    const val NAMES_FROM = 0.68f
+    /** Opens close enough to read the names, about [on]. */
+    fun opening(size: Size, density: Float, on: Vision): ChartCamera {
+      val whole = ChartLayout(size, density, ChartCamera(1f, on.x, on.y))
+      return ChartCamera((FULL_GAP * density / whole.tierGap).coerceIn(1f, MAX_ZOOM), on.x, on.y)
+    }
+  }
+}
+
+/** The star to look at first: one a carried lens can open, else the highest dark star within reach. */
+internal fun firstStar(h: HeroState): Vision {
+  val held = h.bag.mapNotNull { it.lens?.vision }.filter { StarChart.open(h.chart, it) }
+  val dark = StarChart.visions.filter { StarChart.open(h.chart, it) && it.id !in h.chart.lit }
+  return held.filter { it.id !in h.chart.lit }.maxByOrNull { it.tier } ?: held.maxByOrNull { it.tier } ?: dark.maxByOrNull { it.tier } ?: StarChart.visions.last()
+}
+
+private fun lensesOf(h: HeroState, v: Vision): List<Item> = h.bag.filter { it.lens?.visionId == v.id }.sortedByDescending { it.lens!!.mods.size }
+
+@Composable
+fun StarChartDialog(vm: GameViewModel) {
+  @Suppress("UNUSED_VARIABLE") val version = vm.heroVersion
+  val g = vm.engine ?: return
+  val hero = g.hero
+  var starId by remember { mutableStateOf(firstStar(hero).id) }
+  var lensId by remember { mutableStateOf<Long?>(null) }
+  var camera by remember { mutableStateOf<ChartCamera?>(null) }
+  var canvas by remember { mutableStateOf(Size.Zero) }
+  val density = LocalDensity.current.density
+  val star = StarChart.vision(starId)!!
+  val lens = hero.bag.firstOrNull { it.id == lensId && it.lens?.visionId == starId } ?: lensesOf(hero, star).firstOrNull()
+  fun look(): ChartCamera = camera ?: ChartLayout.opening(canvas, density, star)
+  fun choose(v: Vision, item: Item? = null) { starId = v.id; lensId = item?.id }
+  val zoomBy = { f: Float -> if (canvas.width > 0f) camera = ChartLayout(canvas, density, look()).moved(Offset(canvas.width / 2f, canvas.height / 2f), f) }
+  Box(Modifier.fillMaxSize().background(Color(0xCC02030C)).modalScrim(vm::closeModal).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
+    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).swallowTaps().background(Color(0xFF0E1330)).border(3.dp, Color(0xFFB08A46), RoundedCornerShape(16.dp)).padding(8.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text("The Star Chart", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 19.sp, lineHeight = 21.sp, maxLines = 1, softWrap = false)
+          Text(
+            "${hero.chart.lit.size} of ${StarChart.visions.size} stars lit · A lens opens its Vision; the Guardian's fall lights the star and the ways on.",
+            color = Moon, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+          )
+        }
+        ZoomButton("−") { zoomBy(1f / 1.4f) }
+        Spacer(Modifier.width(6.dp))
+        ZoomButton("+") { zoomBy(1.4f) }
+        Spacer(Modifier.width(8.dp))
+        CloseButton(vm::closeModal)
+      }
+      Spacer(Modifier.height(6.dp))
+      val sky: @Composable (Modifier) -> Unit = { m ->
+        Box(m.clip(RoundedCornerShape(10.dp)).border(1.5.dp, Color(0xFF3C4A8A), RoundedCornerShape(10.dp))) {
+          SkyCanvas(hero, starId, ::look, { camera = it }, { canvas = it }) { choose(it) }
+        }
+      }
+      val pane: @Composable (Modifier) -> Unit = { m -> StarPane(vm, hero, star, lens, { choose(it.lens!!.vision, it); camera = look().copy(x = it.lens.vision.x, y = it.lens.vision.y) }, m) }
+      BoxWithConstraints(Modifier.weight(1f)) {
+        val high = maxHeight
+        val wide = maxWidth
+        if (high > wide) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          sky(Modifier.weight(1f).fillMaxWidth())
+          pane(Modifier.height(if (high > 640.dp) 384.dp else 280.dp).fillMaxWidth())
+        } else Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          sky(Modifier.weight(1f).fillMaxHeight())
+          pane(Modifier.width(if (wide < 760.dp) 250.dp else 310.dp).fillMaxHeight())
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ZoomButton(text: String, onClick: () -> Unit) = Box(
+  Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF26306A)).border(1.5.dp, Color(0xFF6C7CC4), RoundedCornerShape(9.dp)).clickable(onClick = onClick),
+  contentAlignment = Alignment.Center,
+) { Text(text, color = Color.White, fontSize = 18.sp, lineHeight = 20.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false) }
+
+// ---- the sky ----
+
+/** Far stars, by how near they seem: as shares of a field that slides slower than the chart. */
+private val Dust: List<List<Offset>> = List(3) { k -> Random(740 + k).let { r -> List(150 - k * 45) { Offset(r.nextFloat(), r.nextFloat()) } } }
+
+@Composable
+private fun SkyCanvas(hero: HeroState, selected: String, camera: () -> ChartCamera, onCamera: (ChartCamera) -> Unit, onSize: (Size) -> Unit, onSelect: (Vision) -> Unit) {
+  val tm = rememberTextMeasurer(cacheSize = 160)
+  val clock by rememberInfiniteTransition(label = "sky").animateFloat(0f, 600f, infiniteRepeatable(tween(600_000, easing = LinearEasing), RepeatMode.Restart), label = "sky-time")
+  Canvas(
+    Modifier.fillMaxSize().clipToBounds().background(Sky).onSizeChanged { onSize(Size(it.width.toFloat(), it.height.toFloat())) }
+      // One finger (or the mouse) slides, two pinch, the wheel zooms about the cursor.
+      .pointerInput(Unit) {
+        detectTransformGestures { centroid, slide, zoom, _ -> onCamera(ChartLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera()).moved(centroid, zoom, slide)) }
+      }
+      .pointerInput(Unit) {
+        awaitPointerEventScope {
+          while (true) {
+            val e = awaitPointerEvent()
+            val c = e.changes.firstOrNull()
+            if (e.type != PointerEventType.Scroll || c == null || c.scrollDelta.y == 0f) continue
+            onCamera(ChartLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera()).moved(c.position, if (c.scrollDelta.y < 0f) 1.15f else 1f / 1.15f))
+            c.consume()
+          }
+        }
+      }
+      .pointerInput(Unit) {
+        detectTapGestures { tap -> ChartLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera()).hit(tap)?.let(onSelect) }
+      },
+  ) {
+    if (size.width > 1f && size.height > 1f) drawSky(hero, selected, ChartLayout(size, density, camera()), clock, tm)
+  }
+}
+
+private fun DrawScope.drawSky(hero: HeroState, selected: String, map: ChartLayout, time: Float, tm: TextMeasurer) {
+  val s = map.scale
+  drawRect(Brush.radialGradient(0f to Color(0xFF1B2358), 0.55f to Sky, 1f to SkyDeep, center = Offset(size.width * 0.5f, size.height * 0.45f), radius = size.maxDimension * 0.75f))
+  // The band of the heavens, and far stars at three depths, each sliding a little less than the chart.
+  for (i in 0..5) drawGlow(map.at(1.5f + i * 2.7f, 2f + 1.3f * sin(i * 1.9f)), map.tierGap * 2.4f, if (i % 2 == 0) Color(0xFF4A3FA8) else Color(0xFF2C6AA8), 0.22f)
+  val origin = map.at(8f, 2f)
+  for ((k, stars) in Dust.withIndex()) {
+    val depth = 0.12f + 0.16f * k
+    val slide = Offset(origin.x * depth, origin.y * depth)
+    val points = stars.map { p -> Offset(wrap(p.x * size.width + slide.x, size.width), wrap(p.y * size.height + slide.y, size.height)) }
+    drawPoints(points, PointMode.Points, Color(0xFFD8E2FF).copy(alpha = 0.32f + 0.2f * k), (1f + 0.6f * k).dp.toPx(), StrokeCap.Round)
+  }
+  // The tiers, along one edge.
+  for (t in 1..StarChart.TIERS) {
+    val p = map.at(t.toFloat(), 0f)
+    val label = tm.measure("$t", TextStyle(color = Faint, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)
+    val c = if (map.upright) Offset(12.dp.toPx(), p.y) else Offset(p.x, 12.dp.toPx())
+    drawText(label, topLeft = c - Offset(label.size.width / 2f, label.size.height / 2f))
+  }
+  val lit = hero.chart.lit
+  for ((a, b) in StarChart.links) {
+    val from = map.at(StarChart.vision(a)!!)
+    val to = map.at(StarChart.vision(b)!!)
+    if (maxOf(from.x, to.x) < 0f || minOf(from.x, to.x) > size.width || maxOf(from.y, to.y) < 0f || minOf(from.y, to.y) > size.height) continue
+    val ends = (if (a in lit) 1 else 0) + (if (b in lit) 1 else 0)
+    when (ends) {
+      2 -> { drawLine(StarGold.copy(alpha = 0.22f), from, to, 8.dp.toPx() * s, StrokeCap.Round); drawLine(StarGold, from, to, 2.4f.dp.toPx() * s, StrokeCap.Round) }
+      1 -> { drawLine(Moon.copy(alpha = 0.16f + 0.08f * sin(time * 2.4f)), from, to, 7.dp.toPx() * s, StrokeCap.Round); drawLine(Moon, from, to, 1.9f.dp.toPx() * s, StrokeCap.Round) }
+      else -> { drawLine(Color(0xFF6A7CC8).copy(alpha = 0.10f), from, to, 5.dp.toPx() * s, StrokeCap.Round); drawLine(Color(0xFF56639E), from, to, 1.3f.dp.toPx() * s.coerceAtLeast(0.7f), StrokeCap.Round) }
+    }
+  }
+  val held = hero.bag.mapNotNull { it.lens?.visionId }.toSet()
+  val r = map.radius()
+  val shown = StarChart.visions.filter { v -> map.at(v).let { it.x > -r * 5 && it.x < size.width + r * 5 && it.y > -r * 5 && it.y < size.height + r * 5 } }
+  for (v in shown) drawStar(v, map.at(v), r, v.id in lit, StarChart.open(hero.chart, v), v.id == selected, v.id in held, time)
+  for (v in shown) if (map.named || v.id == selected) {
+    val p = map.at(v)
+    val open = StarChart.open(hero.chart, v)
+    val style = TextStyle(
+      color = if (v.id == selected) Color.White else if (v.id in lit) StarGold else if (open) Moon else Faint, fontSize = (if (map.named) 10.5f * s.coerceIn(0.85f, 1.1f) else 11f).sp,
+      lineHeight = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+    )
+    val room = maxOf(map.tierGap * (if (map.upright) 1.1f else 0.96f), 74.dp.toPx()).roundToInt()
+    val name = tm.measure(v.name, style, maxLines = 2, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = room))
+    // Kept whole beside a star in view; one that has slid off takes its name with it.
+    val left = p.x - name.size.width / 2f
+    val tl = Offset(if (p.x in 0f..size.width) left.coerceIn(2f, maxOf(2f, size.width - name.size.width - 2f)) else left, p.y + r * 1.35f)
+    drawText(name, Color(0xFF04050F), tl + Offset(1.2f.dp.toPx(), 1.2f.dp.toPx()), alpha = 0.9f)
+    drawText(name, topLeft = tl)
+  }
+}
+
+private fun wrap(v: Float, room: Float): Float = (v % room).let { if (it < 0f) it + room else it }
+
+private fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, lit: Boolean, open: Boolean, selected: Boolean, held: Boolean, time: Float) {
+  val hue = biomeColor(v.biome)
+  val beat = 0.5f + 0.5f * sin(time * 2.2f + v.tier * 0.7f + v.lane)
+  if (lit) drawGlow(c, r * 3.1f, StarGold, 0.62f + 0.12f * beat) else if (open) drawGlow(c, r * (2.3f + 0.4f * beat), hue, 0.42f + 0.16f * beat)
+  drawCircle(Color(0xFF070A20), r, c)
+  drawCircle(if (lit) StarGold else if (open) hue else hue.copy(alpha = 0.42f), r, c, style = Stroke(r * (if (lit || open) 0.17f else 0.11f)))
+  // The star itself: a point of light, a spark in its own colour while it is still dark.
+  if (lit) {
+    drawGlow(c, r * 1.05f, Color.White, 1f)
+    drawCircle(Color.White, r * 0.42f, c)
+  } else {
+    drawGlow(c, r * 0.8f, hue, if (open) 0.9f else 0.35f)
+    drawCircle(if (open) Color.White.copy(alpha = 0.85f) else hue.copy(alpha = 0.5f), r * 0.17f, c)
+  }
+  if (held) drawLensIcon(c + Offset(r * 0.95f, -r * 0.95f), r * 1.35f)
+  if (selected) drawCircle(Color.White, r * (1.42f + 0.08f * beat), c, style = Stroke(1.8f.dp.toPx()))
+}
+
+// ---- the pane ----
+
+@Composable
+private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?, onLens: (Item) -> Unit, modifier: Modifier) {
+  val lit = v.id in hero.chart.lit
+  val shape = RoundedCornerShape(10.dp)
+  Column(modifier.clip(shape).background(PaneBlue).border(1.5.dp, Color(0xFF3C4A8A), shape).padding(8.dp)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+      Text(v.name, color = if (lit) StarGold else Color.White, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(
+        "Tier ${v.tier} · Monsters Lv ${Rifts.monsterLevel(v.tier)} · " + (if (lit) "star lit" else if (StarChart.open(hero.chart, v)) "star dark" else "no way there yet"),
+        color = if (lit) StarGold else Moon, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
+      Text(v.biome.displayName, color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text("Guardian: ${v.guardian.displayName}", color = Color(0xFFFFB09A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(v.biome.flavor, color = Faint, fontSize = 11.sp, lineHeight = 13.sp, fontStyle = FontStyle.Italic)
+      Spacer(Modifier.height(5.dp))
+      LensShelf(hero, lens?.id, onLens)
+      Spacer(Modifier.height(5.dp))
+      if (lens == null) Text("Needs a ${com.example.froddom.domain.StarLenses.name(v)}.", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp)
+      else {
+        Text(lens.name, color = Color(lens.rarity.color), fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        LensModifiers(lens.lens!!, details = false)
+        Spacer(Modifier.height(5.dp))
+        CrestOrbs(lens, hero) { vm.craftOrb(lens, it) }
+      }
+    }
+    Spacer(Modifier.height(5.dp))
+    // Session 72's rule: toasts lie under a modal, so what bars the way is said here.
+    val refusal = vm.engine?.visionBlocker(v, lens?.id)
+    if (refusal != null && lens != null) Text(refusal, color = Color(0xFFFF9A8A), fontSize = 11.sp, lineHeight = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
+    val ready = refusal == null
+    Box(
+      Modifier.fillMaxWidth().clip(shape).background(if (ready) Color(0xFF3A56C8) else Color(0xFF262C4C)).border(2.dp, if (ready) StarGold else Color(0xFF444C78), shape)
+        .clickable(enabled = ready) { vm.openVision(v, lens!!) }.padding(vertical = 9.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text("Open Vision Portal", color = if (ready) Color.White else Faint, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false)
+    }
+  }
+}
+
+/** Every Star-Lens in the bag, highest tier first: a tap sets it and turns the chart to its star. */
+@Composable
+private fun LensShelf(hero: HeroState, inserted: Long?, onPick: (Item) -> Unit) {
+  val lenses = hero.bag.filter { it.lens != null }.sortedWith(compareByDescending<Item> { it.lens!!.vision.tier }.thenBy { it.name }.thenByDescending { it.lens!!.mods.size })
+  val shape = RoundedCornerShape(8.dp)
+  Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF0C1028)).border(1.dp, Color(0xFFB08A46), shape).padding(horizontal = 6.dp, vertical = 4.dp)) {
+    Text("Star-Lenses (${lenses.size})", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
+    if (lenses.isEmpty()) Text("None yet. Rift Guardians leave them, and the champions and bosses of Acts III and IV.", color = Moon, fontSize = 11.sp, lineHeight = 13.sp)
+    else Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      lenses.forEach { l -> ItemTile(l, null, l.id == inserted, 40.dp, { onPick(l) }) }
+    }
+  }
+}
+
+@Composable
+private fun LensModifiers(lens: StarLens, details: Boolean) {
+  if (lens.mods.isEmpty()) Text("No modifiers: a plain Vision, plain rewards.", color = Moon, fontSize = 12.sp, lineHeight = 14.sp) else CrestModifiers(lens.mods, lens.juice, details)
+}
+
+/** A Star-Lens's card, in the bag and on the ground. */
+@Composable
+fun LensDetail(item: Item, lens: StarLens, modifier: Modifier = Modifier) {
+  val v = lens.vision
+  Column(modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      LensIcon(Modifier.padding(end = 6.dp).size(46.dp))
+      Column(Modifier.weight(1f)) {
+        Text(item.name, color = Color(item.rarity.color), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("${item.rarity.displayName} Star-Lens · Monsters Lv ${Rifts.monsterLevel(v.tier)} · Max iLvl ${item.itemLevel}", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp)
+      }
+    }
+    Text("${v.biome.displayName} · Guardian: ${v.guardian.displayName}", color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(4.dp))
+    LensModifiers(lens, details = true)
+    if (lens.mods.isNotEmpty()) Text(
+      "Modifiers ${lens.mods.size}/${if (item.rarity == Rarity.RARE) RiftCrests.MAX_MODS else 2}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+    )
+    Spacer(Modifier.height(4.dp))
+    Text("Set it on the Star Chart, at the Starlight Astrolabe in Oakhaven Watch. It is used up when the Vision opens.", color = Moon, fontSize = 11.sp, lineHeight = 14.sp, fontStyle = FontStyle.Italic)
+  }
+}
+
+// ---- the art (tools/make_star_art.py) ----
+
+/** The Star-Lens, [size] px across. */
+internal fun DrawScope.drawLensIcon(c: Offset, size: Float) {
+  val img = SpriteBank.images["star_lens"] ?: return drawCircle(Moon, size * 0.35f, c)
+  drawImage(
+    img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset((c.x - size / 2f).roundToInt(), (c.y - size / 2f).roundToInt()), IntSize(size.roundToInt().coerceAtLeast(1), size.roundToInt().coerceAtLeast(1)),
+    filterQuality = FilterQuality.Medium,
+  )
+}
+
+/** A lens on the ground, in its biome's light. */
+internal fun DrawScope.drawLens(lens: StarLens, c: Offset, size: Float) {
+  drawGlow(c, size * 0.75f, biomeColor(lens.vision.biome), 0.5f)
+  drawLensIcon(c, size)
+}
+
+@Composable
+fun LensIcon(modifier: Modifier) = Canvas(modifier) { drawLensIcon(Offset(size.width / 2f, size.height / 2f), size.minDimension) }
+
+/** The Starlight Astrolabe: a star crystal afloat in brass rings over the astral pedestal. */
+internal fun DrawScope.drawAstrolabe(c: Offset, u: Float, time: Float, awake: Boolean) {
+  val beat = 0.5f + 0.5f * sin(time * 1.9f)
+  shadow(c, u * 0.95f, u * 0.4f)
+  drawSunLift(c, u * 0.62f, time, awake, starlit = true)
+  val bob = if (awake) u * 0.06f * sin(time * 1.4f) else 0f
+  val heart = c + Offset(0f, -u * 1.3f + bob)
+  if (awake) drawGlow(heart, u * (1.5f + 0.12f * beat), Color(0xFF7FA8FF), 0.4f + 0.14f * beat)
+  val rings = SpriteBank.images["astrolabe_rings"]
+  fun ring(front: Boolean) {
+    val img = rings ?: return
+    val w = (u * 2.05f).roundToInt()
+    drawImage(
+      img, IntOffset(if (front) 192 else 0, 0), IntSize(192, 192), IntOffset((heart.x - w / 2f).roundToInt(), (heart.y - w / 2f).roundToInt()), IntSize(w, w),
+      colorFilter = if (awake) null else ColdBrass, filterQuality = FilterQuality.Medium,
+    )
+  }
+  ring(front = false)
+  drawSprite(SpriteId.STAR_CRYSTAL, com.example.froddom.engine.SpriteFrame(com.example.froddom.engine.SpritePose.IDLE, facingRight = true), heart + Offset(0f, u * 0.52f), u, 0.52f, colorFilter = if (awake) null else ColdBrass)
+  ring(front = true)
+  if (awake) for (k in 0 until 6) {
+    val a = time * 0.7f + k * 1.047f
+    drawGlow(heart + Offset(u * 0.98f * kotlin.math.cos(a), u * 0.34f * sin(a)), u * 0.11f, Color(0xFFFFF4C8), 0.75f)
+  }
+}
+private val ColdBrass = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF6E7488), androidx.compose.ui.graphics.BlendMode.Modulate)

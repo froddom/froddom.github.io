@@ -354,6 +354,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
         drawRect(col.copy(alpha = beam * 0.5f), Offset(c.x - u * 0.08f, c.y - u * 1.6f), Size(u * 0.16f, u * 1.6f))
       }
       if (rune != null) drawRune(rune, c + Offset(0f, -u * 0.2f), u * 0.62f) else if (d.item.crest != null) drawCrest(d.item.crest.tier, c + Offset(0f, -u * 0.25f), u * 0.8f)
+      else if (d.item.lens != null) drawLens(d.item.lens, c + Offset(0f, -u * 0.25f), u * 0.8f)
       else if (unique != null) drawUnique(unique, c + Offset(0f, -u * 0.25f), u * 0.8f) else drawItemGlyph(d.item.slot.ordinal, c, u * 0.3f, col)
       if (rareBase) drawRareBaseSparkles(c, u, g.time + d.id)
       // Session 14 Loot Filter: the hero's preferred class base wears a pulsing gold star over its beam.
@@ -493,6 +494,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.ABBEY_POSTERN -> if (npcActive(g, n)) "Abbey Postern · Sunken Abbey" else "Abbey Postern (barred)"
       NpcKind.RIFT_STONE -> if (npcActive(g, n)) "Shattered Crown Rift Stone" else "Rift Stone (dormant)"
       NpcKind.RIFT_EXIT -> if (n.id == 1) "Portal · Oakhaven Watch" else "Rift Portal · Leave"
+      NpcKind.ASTROLABE -> if (npcActive(g, n)) "Starlight Astrolabe" else "Starlight Astrolabe (dark)"
+      NpcKind.VISION_EXIT -> if (n.id == 1) "Portal · Oakhaven Watch" else "Vision Portal · Leave"
       NpcKind.CELLAR_DOOR -> g.world.cellars[n.id].zone.displayName
       NpcKind.CELLAR_EXIT -> "To " + g.world.cellars[n.id].region.displayName
       NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) "Cleansed Cache" else "Cursed Blight Totem"
@@ -558,7 +561,8 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.BLACKSMITH -> 2.0f
       NpcKind.WAYSTONE -> 2.6f
       NpcKind.LAIR_PORTAL -> 2.6f
-      NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT -> 2.25f
+      NpcKind.ASTROLABE -> 2.7f
+      NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.VISION_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT -> 2.25f
       NpcKind.LAIR_EXIT -> 2.3f
       NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
       NpcKind.PIP, NpcKind.JUNIPER -> 1.95f
@@ -766,6 +770,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
 }
 
 private fun DrawScope.drawGround(world: World, cam: Camera, time: Float) {
+  if (OrganicGround.draw(this, world, cam)) return // Session 74: a Vision or a Rift
   val u = cam.unit
   val halfW = cam.width / u / 2f + 1
   val halfH = cam.height / u / 2f + 1
@@ -1177,6 +1182,7 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
     g.hero.causewayQuest.stage.ordinal >= com.example.froddom.domain.QuestStage.READY_TO_TURN_IN.ordinal)
   // Session 27: lit while Rifts can be (or are) open.
   NpcKind.RIFT_STONE -> com.example.froddom.domain.Rifts.unlocked(g.hero) || g.riftRun != null
+  NpcKind.ASTROLABE -> com.example.froddom.domain.StarChart.awake(g.hero)
   // Session 45: Act II.
   NpcKind.DESCENT_STAIR -> g.hero.act2.descentOpen
   NpcKind.GALLERY_TUNNEL -> g.hero.act2.galleriesOpen
@@ -1208,6 +1214,7 @@ fun DrawScope.drawNpc(
     NpcKind.LAIR_EXIT -> drawStonePortal(c, u, time, Lair.entries[variant], active, big = false)
     NpcKind.TOWN_PORTAL -> drawVortexPortal(c, u, time, Palette.Gold)
     NpcKind.RIFT_EXIT -> drawVortexPortal(c, u, time, if (variant == 1) Palette.Gold else Color(0xFFB45CFF))
+    NpcKind.VISION_EXIT -> drawVortexPortal(c, u, time, if (variant == 1) Palette.Gold else Color(0xFF7FA8FF))
     else -> false
   }
   if (portal) return
@@ -1272,6 +1279,8 @@ fun DrawScope.drawNpc(
       if (!active) drawCircle(Color(0x99101418), u * 0.5f, c + Offset(0f, -u * 0.9f))
     }
     NpcKind.RIFT_STONE -> drawRiftStone(c, u, time, active)
+    NpcKind.ASTROLABE -> drawAstrolabe(c, u, time, active)
+    NpcKind.VISION_EXIT -> drawTownPortal(c, u, ink, time)
     NpcKind.RIFT_EXIT -> if (variant == 1) drawTownPortal(c, u, ink, time) else drawRiftPortal(c, u, ink, time)
     NpcKind.FOUNDRY_GATE -> drawSluiceGate(c, u, time, active)
     NpcKind.HIGHROAD_GATE -> drawHighroadGate(c, u, time, active)

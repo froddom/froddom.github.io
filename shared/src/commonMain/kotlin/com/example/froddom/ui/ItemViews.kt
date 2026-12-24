@@ -75,6 +75,7 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
     val crest = item?.crest
     val unique = item?.let(ChaseUnique::of)
     if (rune != null) RuneIcon(rune, Modifier.size(size * 0.78f)) else if (crest != null) CrestIcon(crest.tier, Modifier.size(size * 0.8f))
+    else if (item?.lens != null) LensIcon(Modifier.size(size * 0.84f))
     else if (unique != null) UniqueIcon(unique, Modifier.size(size * 0.8f)) else Text(glyph, fontSize = (size.value * 0.42f).sp, color = Color.White.copy(alpha = if (item == null) 0.3f else 1f), maxLines = 1, softWrap = false)
     if (item != null && item.temper > 0) {
       Text(
@@ -90,7 +91,7 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
     }
     if (item != null) {
       Text(
-        crest?.let { "T${it.tier}" } ?: "${item.itemLevel}", Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), color = frame, fontSize = 9.sp,
+        crest?.let { "T${it.tier}" } ?: item.lens?.let { "T${it.vision.tier}" } ?: "${item.itemLevel}", Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), color = frame, fontSize = 9.sp,
         lineHeight = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
     }
@@ -162,6 +163,7 @@ internal fun affixLines(item: Item, a: Affix): List<String> {
 @Composable
 fun ItemDetail(item: Item, hero: HeroState, equipped: Boolean, modifier: Modifier = Modifier) {
   item.crest?.let { return CrestDetail(item, it, modifier) }
+  item.lens?.let { return LensDetail(item, it, modifier) }
   Column(modifier) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       ChaseUnique.of(item)?.let { UniqueIcon(it, Modifier.padding(end = 6.dp).size(46.dp)) }

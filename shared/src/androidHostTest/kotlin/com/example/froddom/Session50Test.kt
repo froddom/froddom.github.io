@@ -125,7 +125,7 @@ class Session50Test {
     assertEquals(listOf(22, 22, 22, 22), (1..4).map { Rifts.itemLevel(it, 30) })
     assertEquals(listOf(27, 28, 29, 30), (5..8).map { Rifts.itemLevel(it, 30) })
     for ((h, tier, top) in listOf(Triple(crowned(), 1, 22), Triple(crowned(), 4, 22), Triple(crowned(28, 8, vespera = true), 5, 27), Triple(crowned(28, 8, vespera = true), 8, 30))) {
-      val levels = runs(h, tier, 14).flatMap { g -> g.drops.mapNotNull { it.item } }.map { it.itemLevel }
+      val levels = runs(h, tier, 14).flatMap { g -> g.drops.mapNotNull { it.item } }.filter { !it.isMap }.map { it.itemLevel }
       assertTrue("Tier $tier: ${levels.size} drops", levels.size > 80)
       assertTrue("Tier $tier: ${levels.min()}..${levels.max()}", levels.all { it in top - 5..top })
       assertTrue("Tier $tier mean ${levels.average()}", levels.average() < top - 1.5)

@@ -334,7 +334,7 @@ class Session51Test {
   @Test fun everyCombatRegionOfEveryActCanBeResetAndNoHub() {
     // The rule in DESIGN_STANDARDS.md: a zone without a reset area is a hub, or an arena that is made anew on every visit.
     val without = Zone.entries.filter { GameEngine.resetAreaOf(it) == null }.toSet()
-    assertEquals(setOf(Zone.OAKHAVEN_WATCH, Zone.DEEPDELVE_HOLD, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND), without)
+    assertEquals(setOf(Zone.OAKHAVEN_WATCH, Zone.DEEPDELVE_HOLD, Zone.SHATTERED_RIFT, Zone.STAR_VISION, Zone.PROVING_GROUND), without)
     assertEquals(deep.keys.toList(), ResetArea.inTab(ActTab.ACT_II))
     for ((area, z) in deep) assertEquals(area, GameEngine.resetAreaOf(z))
     assertTrue(Zone.DEEPDELVE_HOLD.safe)

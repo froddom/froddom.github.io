@@ -21,3 +21,18 @@ Permanent rules for content and art. They hold for every session; architecture, 
   `BossPose.resting` / `of` and a branch in `SpriteId.boss`.
 - A common creature, townsfolk or prop that has no sheet yet may stand in as a recolour of a sliced sprite (`RECOLOURS` in `tools/slice_sprites.py`, Session 69), until its sheet comes (none do since Session 71). A boss never may.
 - Every pose faces right in its cut frame (`Prop(flip = True)` mirrors one inked the other way), or the boss turns about as it changes pose.
+
+## The two endgames
+
+Froddom has **two separate, mutually feeding endgames**, and they stay separate:
+
+1. **Rifts**, opened with **Rift Crests** at the **Rift Stone**: fast runs, random every time, dropping Crown-Runes and **Star-Lenses**. The Rift Stone gets no tabs, added modifiers or point-spending trees.
+2. **The Star Chart & Visions**, opened with **Star-Lenses** at the **Starlight Astrolabe**: fixed, organic layouts mirroring the campaign's biomes across Tiers 1–15, dropping Rift Crests. A Guardian's fall lights its star and
+   opens the stars linked to it. The chart has no point-spending or upgrade tree.
+
+A named Vision is always the same place: its id (and so its layout), biome and Guardian are permanent.
+
+## Dungeon ground
+
+Visions, Rifts and any new generated dungeon use `OrganicGen`: no bare rectangles or straight grid halls. Walkways bend and are 3–6 tiles wide, walls are bevelled at 45°, stone islands stand in the wider hollows, and the ground
+along the walls carries scatter that suits the biome. Every layout must be all one piece and walkable from the entrance to the boss (tested).

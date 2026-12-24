@@ -450,6 +450,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var rift = false
   /** The Rift Guardian (spawned at 100% progress). */
   var riftGuardian = false
+  /** Session 74: one of a Vision's creatures. ([rift] is set too: it is sized, looted and cleared away by the open map's rules, not its table's.) */
+  var vision = false
   /** The creature's level inside a Rift (0 = its table level), and its Rift scaling on table HP / damage / speed. */
   var riftLevel = 0
   var riftHpMul = 1f
@@ -1074,8 +1076,8 @@ class LootDrop(
   /** Gold, shards, orbs and quest tokens are vacuumed up; gear waits for the Loot button. */
   val isCurrency: Boolean get() = item == null
 
-  /** Session 55: a jackpot, shown by a golden-crimson pillar, a name plate and a chime: a Starlight Exalt, a Crown-Rune, a Rift Crest or (Session 56) any Unique. */
-  val isChase: Boolean get() = orb == CraftOrb.EXALT || item?.rune != null || item?.crest != null || item?.rarity == Rarity.RELIC
+  /** Session 55: a jackpot, shown by a golden-crimson pillar, a name plate and a chime: a Starlight Exalt, a Crown-Rune, a Rift Crest, a Star-Lens or (Session 56) any Unique. */
+  val isChase: Boolean get() = orb == CraftOrb.EXALT || item?.rune != null || item?.isMap == true || item?.rarity == Rarity.RELIC
   val chaseName: String get() = item?.name ?: orb?.displayName.orEmpty()
   /** The colour of its name plate: the item's rarity, or the Exalt's own. */
   val chaseColor: Long get() = item?.rarity?.color ?: orb?.color ?: 0xFFFFFFFF

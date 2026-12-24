@@ -532,7 +532,7 @@ object SpriteBank {
   suspend fun load() {
     if (images.isNotEmpty()) return
     for (attempt in 0 until LOAD_ATTEMPTS) {
-      val missing = SpriteManifest.frames.keys - images.keys
+      val missing = SpriteManifest.frames.keys + GROUND - images.keys
       if (missing.isEmpty()) return
       if (attempt > 0) delay(500L shl (attempt - 1))
       // Session 28: several at a time, each batch shown as it lands, so a phone on a slow link sees the town fill in.
@@ -546,6 +546,9 @@ object SpriteBank {
   @OptIn(ExperimentalResourceApi::class)
   private suspend fun decode(name: String): ImageBitmap? =
     runCatching { Res.readBytes("drawable/$name.webp").decodeToImageBitmap() }.getOrNull()
+
+  /** Session 74: the tileable ground textures (tools/make_ground_textures.py), which have no feet to stand on and so no manifest entry. */
+  internal val GROUND = listOf("flags", "cobbles", "earth", "marble", "rock", "face_rough", "face_brick", "scatter").map { "ground_$it" } + listOf("star_lens", "astrolabe_rings")
 
   private const val LOAD_ATTEMPTS = 7
   private const val LOAD_BATCH = 12

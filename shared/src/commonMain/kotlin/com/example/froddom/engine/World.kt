@@ -5,6 +5,7 @@ import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.RiftBiome
 import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.StoryAct
+import com.example.froddom.domain.VisionBiome
 import com.example.froddom.domain.Waystone
 import kotlin.math.PI
 import kotlin.math.abs
@@ -60,6 +61,8 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   ASTRAL_CAUSEWAY("The Astral Causeway", false, levels = ActPacing.ACT_VII_CAUSEWAY),
   /** Session 71: Chapter 3 and the Act's end ([StarCrownObservatory]). Its Firmament Porch is safe. */
   STAR_CROWN_OBSERVATORY("The Star-Crown Observatory", false, levels = ActPacing.ACT_VII_OBSERVATORY),
+  /** Session 74: the Vision a Star-Lens has opened (its real level comes from the star's tier). */
+  STAR_VISION("Vision", false, levels = 20..20),
   ;
 
   /** Session 45: one of Act II's cavern areas (the Hold or its regions). */
@@ -227,6 +230,11 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   RIFT_STONE("Rift Stone", "Rifts", 0.55f),
   /** A Rift's way out: [Npc.id] 0 is the entrance portal (abandons the Rift), 1 the Guardian's victory portal. */
   RIFT_EXIT("Rift Portal", "Leave", 0.55f),
+  // ---- Session 74 ----
+  /** Oakhaven's Starlight Astrolabe: the Star Chart, whose Visions are opened with Star-Lenses. */
+  ASTROLABE("Starlight Astrolabe", "Star Chart", 0.6f),
+  /** A Vision's way out: [Npc.id] 0 is the entrance portal (gives the Vision up), 1 the Guardian's victory portal. */
+  VISION_EXIT("Vision Portal", "Leave", 0.55f),
   // ---- Session 29 ([Npc.id] is the region's index in [ZoneDressing.ZONES]) ----
   /** The crypt door down to a region's optional side cellar, and the stair back up. */
   CELLAR_DOOR("Side Cellar", "Enter", 0.5f),
@@ -322,7 +330,7 @@ data class SpawnPoint(val type: EnemyType, val pos: Vec2)
  * [redress] on every zone reset. Oakhaven, the Boss Lairs and the Abbey Causeway are hand-made.
  */
 class World(seed: Int = 7, layoutSeed: Long = 1L) {
-  val width = OBSERVATORY_X + StarCrownObservatory.W + 2f
+  val width = VISION_X + OrganicGen.W + 2f
   /** Session 29: 144 tiles, for the big regions (the lairs, the Causeway and the Rift box stay within the top [CLASSIC_H]). */
   val height = WORLD_H
 
@@ -424,6 +432,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   // ---- Session 13: Oakhaven's Rift Stone, and the Rift box (rebuilt for every Rift) ----
   /** Session 64: in the square's open north-east corner, by itself (it stood at the plaza's south edge, under the skill bar). */
   val riftStone = Vec2(19.8f, 17.4f)
+  /** Session 74: the Starlight Astrolabe, by the north palisade between the gate and the Rift Stone's corner: on screen at spawn, and a station of its own. */
+  val astrolabe = Vec2(17.0f, 13.6f)
+  /** Session 74: the box a Vision is laid in. */
+  val visionBox = Area(VISION_X, 0f, VISION_X + OrganicGen.W, OrganicGen.H.toFloat())
   val riftBox = Area(RIFT_X, 0f, RIFT_X + RIFT_W, CLASSIC_H)
   /** Session 43: the Trap Proving Ground's box (proving-local x 0 = [PROVING_X]). */
   val provingBox = Area(PROVING_X, 0f, PROVING_X + ProvingGround.W, ProvingGround.H)
@@ -489,7 +501,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val observatoryBox = Area(OBSERVATORY_X, 0f, OBSERVATORY_X + StarCrownObservatory.W, StarCrownObservatory.H)
   fun observatory(v: Vec2) = Vec2(OBSERVATORY_X + v.x, v.y)
   val observatoryArrival get() = observatory(StarCrownObservatory.ARRIVAL)
-  private fun inObservatory(p: Vec2, o: Area): Boolean = p.x >= OBSERVATORY_X && p.x - OBSERVATORY_X > o.left && p.x - OBSERVATORY_X < o.right && p.y > o.top && p.y < o.bottom
+  private fun inObservatory(p: Vec2, o: Area): Boolean = p.x >= OBSERVATORY_X && p.x < VISION_X && p.x - OBSERVATORY_X > o.left && p.x - OBSERVATORY_X < o.right && p.y > o.top && p.y < o.bottom
   /** Is [p] on the Firmament Porch? */
   fun onPorch(p: Vec2): Boolean = inObservatory(p, StarCrownObservatory.PORCH)
   /** Is [p] before the Star-Crown Throne? */
@@ -690,7 +702,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   /** Fixed NPCs, the dressing's chests and shrines, open Town Portals and the Rift's portals. */
   private fun rebuildNpcs() {
-    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs() + heroPortalNpcs() + riftExits
+    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs() + heroPortalNpcs() + riftExits + visionExits
   }
 
   // ---- Session 13: the Shattered Crown Rift box ----
@@ -701,16 +713,60 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   var riftBiome: RiftBiome? = null
     private set
   private var riftExits: List<Npc> = emptyList()
+  /** Session 74: the open Rift's worn ground (null when none is, or when a test laid bare rooms). */
+  var riftMap: OrganicMap? = null
+    private set
+  /** Session 74: the open Vision's ground and tileset. */
+  var visionMap: OrganicMap? = null
+    private set
+  var visionBiome: VisionBiome? = null
+    private set
+  private var visionProps: List<Obstacle> = emptyList()
+  private var visionExits: List<Npc> = emptyList()
+
+  /** Lays [map] in the Vision box with [props] standing on it; nulls make it rock again. */
+  fun buildVision(map: OrganicMap?, biome: VisionBiome?, props: List<Obstacle> = emptyList()) {
+    for (x in VISION_X.toInt() until (VISION_X + OrganicGen.W).toInt()) {
+      val col = dungeonFloor[x - BRIAR_WIDTH.toInt()]
+      for (y in col.indices) col[y] = map?.isFloor(x, y) == true
+    }
+    visionMap = map
+    visionBiome = biome
+    visionProps = props
+    obstacles = everyObstacle()
+  }
+
+  fun setVisionExits(entrance: Vec2?, victory: Vec2?) {
+    visionExits = listOfNotNull(entrance?.let { Npc(NpcKind.VISION_EXIT, it, 0) }, victory?.let { Npc(NpcKind.VISION_EXIT, it, 1) })
+    rebuildNpcs()
+  }
+
+  /** The worn ground whose box holds column [ix], if any is laid there. */
+  fun organicAt(ix: Int): OrganicMap? = if (ix >= VISION_X.toInt()) visionMap else if (ix >= RIFT_X.toInt() && ix < (RIFT_X + RIFT_W).toInt()) riftMap else null
+
+  /** Session 74: the rock corner of floor tile ([ix], [iy]), cut at 45°. */
+  fun bevelAt(ix: Int, iy: Int): Bevel = organicAt(ix)?.bevel(ix, iy) ?: Bevel.NONE
+
+  /** The open floor nearest [p] where a body of [radius] stands clear of the walls. */
+  fun openSpot(p: Vec2, radius: Float): Vec2 {
+    fun fits(q: Vec2) = !isSolidAt(q) && listOf(Vec2(radius, 0f), Vec2(-radius, 0f), Vec2(0f, radius), Vec2(0f, -radius)).none { isSolidAt(q + it) }
+    for (ring in 0..24) for (k in 0 until maxOf(1, ring * 6)) {
+      val q = p + Vec2.fromAngle(k * 6.2832f / maxOf(1, ring * 6), ring * 0.5f)
+      if (fits(q)) return resolve(q, radius)
+    }
+    return resolve(p, radius)
+  }
 
   /** Carves a Rift's floor (every other tile of the box is rock). An empty list seals the box again. */
-  fun buildRift(rooms: List<IntArray>, biome: RiftBiome?) {
+  fun buildRift(rooms: List<IntArray>, biome: RiftBiome?, map: OrganicMap? = null) {
     val x0 = RIFT_X.toInt()
     val x1 = (RIFT_X + RIFT_W).toInt()
     for (x in x0 until x1) {
       val col = dungeonFloor[x - BRIAR_WIDTH.toInt()]
-      for (y in 0 until CLASSIC_H.toInt()) col[y] = rooms.any { r -> x >= r[0] && x < r[2] && y >= r[1] && y < r[3] }
+      for (y in 0 until CLASSIC_H.toInt()) col[y] = if (map != null) map.isFloor(x, y) else rooms.any { r -> x >= r[0] && x < r[2] && y >= r[1] && y < r[3] }
     }
     riftRooms = rooms
+    riftMap = map
     riftBiome = biome
   }
 
@@ -771,6 +827,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.CAUSEWAY_EXIT, causewayExit),
     Npc(NpcKind.ABBEY_POSTERN, postern),
     Npc(NpcKind.RIFT_STONE, riftStone),
+    Npc(NpcKind.ASTROLABE, astrolabe),
     Npc(NpcKind.PROVING_EXIT, provingExit),
     // Session 45: Act II. The Hold's stash, smith, trader and hearth are second instances (id 1) of Oakhaven's.
     Npc(NpcKind.DESCENT_STAIR, descentStair),
@@ -1331,7 +1388,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private val fixedChests: List<Vec2> = Deepdelve.VAULTS_CHESTS.map { vaults(it) }
   var dressing: ZoneDressing = generateDressing(layoutSeed)
     private set
-  /** Fixed obstacles plus the dressing's clusters. */
+  private fun everyObstacle(): List<Obstacle> = fixedObstacles + thicketWoods + layout.forest + dressing.obstacles + visionProps
+
+  /** Fixed obstacles plus the dressing's clusters (Session 74: and an open Vision's props). */
   var obstacles: List<Obstacle> = fixedObstacles + thicketWoods + layout.forest + dressing.obstacles
     private set(value) {
       field = value
@@ -1352,7 +1411,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun redress(layoutSeed: Long) {
     layout = rollLayout(layoutSeed, null, null)
     dressing = generateDressing(layoutSeed)
-    obstacles = fixedObstacles + thicketWoods + layout.forest + dressing.obstacles
+    obstacles = everyObstacle()
     rebuildNpcs()
   }
 
@@ -1388,7 +1447,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       old.slagPools.filter { kept(it.pos) } + fresh.slagPools,
       old.eliteSites + fresh.eliteSites,
     )
-    obstacles = fixedObstacles + thicketWoods + layout.forest + dressing.obstacles
+    obstacles = everyObstacle()
     rebuildNpcs()
     return RedressResult(chestIds, shrineIds)
   }
@@ -1404,6 +1463,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       d.shrines.mapIndexed { i, (kind, p) -> Npc(NpcKind.SHRINE, p, i, kind.ordinal) }
 
   fun zoneAt(p: Vec2): Zone = when {
+    p.x >= VISION_X -> Zone.STAR_VISION
     p.x >= OBSERVATORY_X -> Zone.STAR_CROWN_OBSERVATORY
     p.x >= STAR_ROAD_X -> Zone.ASTRAL_CAUSEWAY
     p.x >= STARFALL_X -> Zone.STARFALL_SANCTUM
@@ -1442,6 +1502,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   fun areaAt(p: Vec2): Area = when {
+    p.x >= VISION_X -> visionBox
     p.x >= OBSERVATORY_X -> observatoryBox
     p.x >= STAR_ROAD_X -> starRoadBox
     p.x >= STARFALL_X -> starfallBox
@@ -1495,7 +1556,17 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     return !dungeonFloor[ix - BRIAR_WIDTH.toInt()][iy]
   }
 
-  fun isSolidAt(p: Vec2): Boolean = isSolidTile(floor(p.x).toInt(), floor(p.y).toInt())
+  fun isSolidAt(p: Vec2): Boolean {
+    val ix = floor(p.x).toInt()
+    val iy = floor(p.y).toInt()
+    if (isSolidTile(ix, iy)) return true
+    if (ix < RIFT_X.toInt()) return false
+    val b = bevelAt(ix, iy)
+    return b != Bevel.NONE && bevelDepth(b, p.x - ix, p.y - iy) < 0f
+  }
+
+  /** How far point ([fx], [fy]) of a bevelled tile stands clear of its slope (negative inside the rock). */
+  private fun bevelDepth(b: Bevel, fx: Float, fy: Float): Float = ((0.5f - fx) * b.rockX + (0.5f - fy) * b.rockY) * SQRT_HALF
 
   /** A tile-grid floor tile (crypt, Foundry, Highroad or lair), ignoring whether a gate is sealed on it. */
   fun isCryptFloor(ix: Int, iy: Int): Boolean =
@@ -1601,6 +1672,17 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
         if (!isSolidTile(ix, iy)) continue
         val pushed = pushOutOfBox(x, y, radius, ix.toFloat(), iy.toFloat(), ix + 1f, iy + 1f)
         if (pushed != null) { x = pushed.x; y = pushed.y }
+      }
+      // Session 74: then off the slopes that cut the corners of worn ground.
+      if (cx >= RIFT_X.toInt() - 1 && organicAt(cx) != null) for (ix in cx - 1..cx + 1) for (iy in cy - 1..cy + 1) {
+        val b = bevelAt(ix, iy)
+        if (b == Bevel.NONE) continue
+        // Along the slope, measured from its middle: past either end the walls it joins do the pushing.
+        val along = ((x - ix - 0.5f) * b.rockY - (y - iy - 0.5f) * b.rockX) * SQRT_HALF
+        val short = radius - bevelDepth(b, x - ix, y - iy)
+        if (along < -SQRT_HALF || along > SQRT_HALF || short <= 0f || short > radius + SQRT_HALF) continue
+        x -= b.rockX * SQRT_HALF * short
+        y -= b.rockY * SQRT_HALF * short
       }
     }
     x = x.coerceIn(0.8f + radius, width - 0.8f - radius)
@@ -2101,6 +2183,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val CAUSEWAY_W = 56f
     const val CELLAR_X = 626f
     const val RIFT_X = 660f
+    private const val SQRT_HALF = 0.70710677f
     const val RIFT_W = 72f
     /** Session 43: the hidden Trap Proving Ground, east of the Rift box. */
     const val PROVING_X = RIFT_X + RIFT_W + 4f
@@ -2125,6 +2208,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val STAR_ROAD_X = STARFALL_X + StarfallSanctum.W + 4f
     /** Session 71: and its Star-Crown Observatory, last on the map. */
     const val OBSERVATORY_X = STAR_ROAD_X + AstralCauseway.W + 4f
+    const val VISION_X = OBSERVATORY_X + StarCrownObservatory.W + 4f
     /** Session 29: world height (was 80). The lairs, the Causeway and the Rifts keep to the top [CLASSIC_H] rows. */
     const val WORLD_H = 144f
     const val CLASSIC_H = 80f

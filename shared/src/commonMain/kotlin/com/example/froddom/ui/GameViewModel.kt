@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
 /** Session 14: [LOOT_FILTER] is the Loot Filter pane (from the HUD's 🔍 button or the Bag's filter chip). */
-enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP, JUNIPER, SUN_LIFT, ASTRONOMER }
+enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP, JUNIPER, SUN_LIFT, ASTRONOMER, STAR_CHART }
 
 /** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J, N and Esc). */
 enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, BESTIARY, MAP, ESCAPE }
@@ -166,6 +166,9 @@ data class RiftHud(
   val progressPct: Int,
   val guardianUp: Boolean,
   val guardianSlain: Boolean,
+  /** Session 74: the Vision this is instead of a Rift, and who keeps it. */
+  val vision: String? = null,
+  val guardian: String = "",
 )
 
 /**
@@ -431,6 +434,8 @@ class GameViewModel(
           r.plan.tier, r.plan.biome.displayName, r.plan.modifiers.joinToString(" · ") { it.short }.ifEmpty { "No modifiers" }, r.plan.empowered,
           r.progressPct, r.guardianSpawned && !r.guardianSlain, r.guardianSlain,
         )
+      } ?: g.visionRun?.let { r ->
+        RiftHud(r.plan.tier, r.vision.biome.displayName, "", false, 0, !r.guardianSlain, r.guardianSlain, r.vision.name, r.vision.guardian.displayName)
       },
     )
   }
@@ -464,6 +469,7 @@ class GameViewModel(
             NpcKind.BLACKSMITH -> Modal.BLACKSMITH
             NpcKind.WAYSTONE -> Modal.WAYSTONE
             NpcKind.RIFT_STONE -> Modal.RIFT
+            NpcKind.ASTROLABE -> Modal.STAR_CHART
             NpcKind.PIP -> Modal.PIP
             NpcKind.JUNIPER -> Modal.JUNIPER
             NpcKind.SUNSTONE_LIFT -> Modal.SUN_LIFT
@@ -758,6 +764,7 @@ class GameViewModel(
     toast("Quest complete: ${com.example.froddom.domain.Chronicle.CROWN_QUEST_TITLE}", 0xFFFFC53D)
     toast("Reward: ${crown.name}", crown.rarity.color)
     toast("The Rift Stone by the waystone wakes: Shattered Crown Rifts are open.", 0xFFB98CFF)
+    toast("The Starlight Astrolabe lights too: Star-Lenses found in Rifts open the Star Chart's Visions.", 0xFF9CC4FF)
     toast("Elder Aldous has seen the Crown's light and is waiting for you.", 0xFFFFC53D)
   }
 
@@ -924,6 +931,16 @@ class GameViewModel(
     drainEvents(g)
   }
 
+  /** Session 74: through the Star Chart into [vision], by [lens]. */
+  fun openVision(vision: com.example.froddom.domain.Vision, lens: Item) {
+    val g = engine ?: return
+    if (g.openVision(vision, lens.id)) {
+      _state.update { it.copy(modal = Modal.NONE) }
+      saveNow()
+    }
+    drainEvents(g)
+  }
+
   fun openRift(empower: Boolean) {
     val g = engine ?: return
     if (g.openRift(empower)) {
@@ -1029,7 +1046,7 @@ class GameViewModel(
 
   /** Session 8: what a craft cost in Forging Potential (a Critical Craft costs nothing). */
   private fun potentialToast(r: ForgeResult.Success) {
-    if (r.item.crest != null) return // Session 55: orbs on a Rift Crest spend none
+    if (r.item.isMap) return // Session 55: orbs on a Rift Crest (74: or a Star-Lens) spend none
     val fp = r.item.forgingPotential
     when {
       r.critical -> toast("✦ Critical Craft! No Forging Potential spent ($fp left)", 0xFF7FE6FF)

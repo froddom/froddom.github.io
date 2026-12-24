@@ -69,6 +69,14 @@ class CommandLine(Files):
                      "Slot 2: empty", "Slot 3: Sir Marmalade, Level 3", "Shared Stash: 1 item"):
             self.assertIn(want, out)
 
+    def test_inspect_counts_stars_and_lenses(self):
+        self.assertIn("Star Chart   none lit", self.tool("inspect", self.path))
+        lens = "item=bag;9;STAR_LENS;NORMAL;22;Tier 1 Moss-Vault Vision Lens;%s;;Tier 1 Moss-Vault Vision Lens;0;0;0;moss_vault:" % ZERO
+        self.write({"hero_slot_1": BEAR.rstrip("\n") + "\nchart=3;moss_vault,old_quarry\n" + lens + "\n"})
+        out = self.tool("inspect", self.path)
+        self.assertIn("Star Chart   2 stars lit", out)
+        self.assertIn("1 of them Star-Lenses", out)
+
     def test_clone_takes_the_first_free_slot(self):
         self.tool("clone", self.path, "--slot", "1", "--new-name", "Act Two Bear")
         s = self.store()

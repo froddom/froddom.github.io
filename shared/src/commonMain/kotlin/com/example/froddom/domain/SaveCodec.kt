@@ -53,6 +53,7 @@ object SaveCodec {
     appendLine("causeway=${s.causewayQuest.encode()}")
     appendLine("explored=${s.exploration.encode()}")
     appendLine("rift=${s.rift.encode()}")
+    if (s.chart != ChartState()) appendLine("chart=${s.chart.encode()}")
     appendLine("filters=${s.lootFilter.encode()}")
     appendLine("act2=${s.act2.encode()}")
     appendLine("act3=${s.act3.encode()}")
@@ -118,6 +119,7 @@ object SaveCodec {
       causewayQuest = CausewayQuestState.decode(kv["causeway"]),
       exploration = Exploration.decode(kv["explored"]),
       rift = RiftState.decode(kv["rift"]),
+      chart = ChartState.decode(kv["chart"]),
       lootFilter = LootFilter.decode(kv["filters"]),
       act2 = Act2State.decode(kv["act2"]),
       act3 = Act3State.decode(kv["act3"]),
@@ -149,7 +151,7 @@ object SaveCodec {
     i.id.toString(), i.slot.name, i.rarity.name, i.itemLevel.toString(), esc(i.name),
     statsToString(i.implicit), i.affixes.joinToString(",") { "${it.type.name}:${it.value}" }, esc(i.baseName),
     i.temper.toString(), i.forgingPotential.toString(),
-  ).joinToString(";") + (if (i.amplify > 0 || i.crest != null) ";${i.amplify}" else "") + (i.crest?.let { ";${it.encode()}" } ?: "")
+  ).joinToString(";") + (if (i.amplify > 0 || i.isMap) ";${i.amplify}" else "") + ((i.crest?.encode() ?: i.lens?.encode())?.let { ";$it" } ?: "")
 
   private fun parseItem(s: String): Item? = runCatching {
     val p = s.split(";")
@@ -158,6 +160,8 @@ object SaveCodec {
     val slot = Slot.valueOf(p[1])
     // Session 55: a Crest whose modifiers can't be read keeps its tier, which its item level gives away.
     val crest = if (slot != Slot.RIFT_CREST) null else RiftCrest.decode(p.getOrNull(11)) ?: RiftCrest(RiftCrests.TIERS.firstOrNull { RiftCrests.itemLevel(it) == itemLevel } ?: RiftCrests.TIERS.first)
+    // Session 74: a Star-Lens is its Vision, so one that can't be read (a Vision no longer on the chart) is dropped.
+    val lens = if (slot != Slot.STAR_LENS) null else StarLens.decode(p.getOrNull(11)) ?: return null
     Item(
       id = id,
       slot = slot,
@@ -174,6 +178,7 @@ object SaveCodec {
       forgingPotential = p.getOrNull(9)?.toIntOrNull()?.coerceIn(0, ForgingPotential.MAX) ?: ForgingPotential.initial(id, itemLevel),
       amplify = (p.getOrNull(10)?.toIntOrNull() ?: 0).coerceIn(0, CrownRunes.MAX_AMPLIFY),
       crest = crest,
+      lens = lens,
     )
   }.getOrNull()
 

@@ -185,7 +185,7 @@ private fun DrawScope.drawLandmark(g: GameEngine, n: Npc, p: Offset, r: Float) {
     NpcKind.LAIR_PORTAL -> drawDoorMark(p, r * 1.3f, GateRed)
     NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> if (g.eventOf(n)?.stage != EventStage.LOOTED) drawEventMark(p, r)
     NpcKind.CRYPT_ENTRANCE, NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_GATE, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_GATE, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT,
-    NpcKind.ABBEY_POSTERN, NpcKind.CELLAR_EXIT, NpcKind.LAIR_EXIT, NpcKind.RIFT_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_GATE, NpcKind.THRONE_EXIT, NpcKind.VAULTS_GATE, NpcKind.VAULTS_EXIT, NpcKind.TOWN_PORTAL, NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT, NpcKind.BELFRY_GATE, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_GATE, NpcKind.SUMMIT_EXIT,
+    NpcKind.ABBEY_POSTERN, NpcKind.CELLAR_EXIT, NpcKind.LAIR_EXIT, NpcKind.RIFT_EXIT, NpcKind.VISION_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_GATE, NpcKind.THRONE_EXIT, NpcKind.VAULTS_GATE, NpcKind.VAULTS_EXIT, NpcKind.TOWN_PORTAL, NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT, NpcKind.BELFRY_GATE, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_GATE, NpcKind.SUMMIT_EXIT,
     NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN, NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN,
     -> drawDoorMark(p, r * 0.9f, Color(0xFFF3E3BC))
     NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> drawDoorMark(p, r, Color(0xFF6FB8FF))

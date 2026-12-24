@@ -297,7 +297,7 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
           // Equip (or the greyed "Requires Lv X") gets a full row so the requirement is never clipped.
           if (selected.rune != null) ParchmentButton("Open Passive Web", { vm.setDrawerTab(DrawerTab.PASSIVES) }, Modifier.fillMaxWidth(), primary = true)
           // Session 55: a Rift Crest is worked right here in the bag.
-          else if (selected.crest != null) CrestOrbs(selected, hero) { vm.craftOrb(selected, it) }
+          else if (selected.isMap) CrestOrbs(selected, hero) { vm.craftOrb(selected, it) }
           else EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = Pick.Worn(selected.slot) }, Modifier.fillMaxWidth())
           Spacer(Modifier.height(6.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -404,7 +404,7 @@ private fun ActOneQuests(hero: HeroState) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-          if (Rifts.unlocked(hero)) "Endgame · ${StoryAct.ENDGAME}: open at the Rift Stone, up to Tier ${Rifts.maxTier(hero)}."
+          if (Rifts.unlocked(hero)) "Endgame · ${StoryAct.ENDGAME}: open at the Rift Stone, up to Tier ${Rifts.maxTier(hero)}. The Star Chart at the Astrolabe: ${hero.chart.lit.size} of ${com.example.froddom.domain.StarChart.visions.size} stars lit."
           else "Then the endgame · ${StoryAct.ENDGAME}: reforge the Sun-Seed Crown to open them.",
           color = Color(0xFFC9A0FF), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
         )

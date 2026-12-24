@@ -14,11 +14,13 @@ enum class Slot(val displayName: String, val icon: String) {
   HEAD("Head", "🎩"),
   CROWN_RUNE("Crown-Rune", "👑"),
   RIFT_CREST("Rift Crest", "✦"),
+  /** Session 74: a [StarLens], a map for the Starlight Astrolabe. */
+  STAR_LENS("Star-Lens", "✧"),
   ;
 
   companion object {
-    /** The slots gear is worn in, rolled for and sold for: all but [CROWN_RUNE] and [RIFT_CREST]. */
-    val GEAR: List<Slot> = entries - CROWN_RUNE - RIFT_CREST
+    /** The slots gear is worn in, rolled for and sold for: all but [CROWN_RUNE] and the two kinds of map. */
+    val GEAR: List<Slot> = entries - CROWN_RUNE - RIFT_CREST - STAR_LENS
   }
 }
 
@@ -115,7 +117,11 @@ data class Item(
   val amplify: Int = 0,
   /** Session 55: the tier and modifiers of a Rift Crest; null on everything else. */
   val crest: RiftCrest? = null,
+  /** Session 74: the Vision and modifiers of a Star-Lens; null on everything else. */
+  val lens: StarLens? = null,
 ) {
+  /** A Rift Crest or a Star-Lens: worked with orbs alone and used up when played. */
+  val isMap: Boolean get() = crest != null || lens != null
   /** The item's own stats before Tempering. */
   val rawStats: Stats get() = implicit + Stats.sum(affixes.map { it.stats })
   /** What the Temper ranks add to every stat, in percent. */

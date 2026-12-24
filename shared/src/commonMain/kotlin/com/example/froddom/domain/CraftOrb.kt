@@ -101,7 +101,7 @@ data class OrbPouch(val counts: Map<CraftOrb, Int> = emptyMap()) {
  */
 object OrbCrafting {
   /** Why [orb] can't be used on [item] (whatever the hero carries), or null if it can. */
-  fun restriction(orb: CraftOrb, item: Item): String? = if (item.crest != null) RiftCrests.restriction(orb, item)
+  fun restriction(orb: CraftOrb, item: Item): String? = if (item.isMap) RiftCrests.restriction(orb, item)
   else if (item.rarity.handcrafted && orb != CraftOrb.MOONSTONE) HANDCRAFTED
   else if (ForgingPotential.locked(item)) ForgingPotential.LOCKED
   else when (orb) {
@@ -138,7 +138,7 @@ object OrbCrafting {
   /** The crafted item (no checks; call [restriction] first). */
   fun apply(orb: CraftOrb, item: Item, loot: LootGenerator): Item {
     item.rune?.let { return CrownRunes.crafted(orb, item, it, loot) }
-    if (item.crest != null) return RiftCrests.crafted(orb, item, Random(loot.nextInt(0, Int.MAX_VALUE)))
+    if (item.isMap) return RiftCrests.crafted(orb, item, Random(loot.nextInt(0, Int.MAX_VALUE)))
     val kind = LootGenerator.baseOf(item)
     val base = kind?.name ?: item.baseName.ifEmpty { item.name }
     return when (orb) {
@@ -185,7 +185,7 @@ object OrbCrafting {
     val item = hero.findItem(itemId) ?: return ForgeResult.Failure("That item is gone.")
     blocker(orb, item, hero)?.let { return ForgeResult.Failure(it) }
     // Session 55: a Rift Crest is used up when it is played, so working it costs only the orb.
-    if (item.crest != null) return apply(orb, item, loot).let { ForgeResult.Success(hero.replaceItem(it).copy(orbs = hero.orbs.spend(orb)!!), it) }
+    if (item.isMap) return apply(orb, item, loot).let { ForgeResult.Success(hero.replaceItem(it).copy(orbs = hero.orbs.spend(orb)!!), it) }
     val spend = ForgingPotential.roll(loot::nextFloat, loot::nextInt, ForgingPotential.weightOf(orb))
     val made = ForgingPotential.pay(apply(orb, item, loot), spend)
     val next = hero.replaceItem(made).copy(orbs = hero.orbs.spend(orb)!!)

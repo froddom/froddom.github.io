@@ -192,17 +192,8 @@ Krag, Vespera, Corvus, Solarius, Aelira or Malakor: judge those six by hand (Aur
 *(Session 69, level 50, iLvl 41–50, Rift Tiers 13–15, the Starfall Sanctum and Star-Seer Aelira, is at the end of `CHANGELOG.md`. Still in force: `isLateAct` = deep, spire or astral; the Lee is Act IV's
 hub; stand-in recolours go in `RECOLOURS`, never a boss.)*
 
-## Session 70: Act IV's second chapter, the Astral Causeway and Lord Malakor; Astronomer Lyra; Act IV's own creature and Crest art (`Session70Test`)
-- **Sheets**: `sheet_malakor`, `sheet_act4_enemies`, `sheet_rift_crests_13_15`, on white pages like Session 66's. `STARLIT_PAGES` / `STARLIT_HUES` turn violet and blue light painted as a fade into the page translucent.
-  A raw sheet may be `.png`, `.jpg`, `.jpeg` or `.webp` (`raw_path`). The Stargazer now stands (no hover).
-- **`Zone.ASTRAL_CAUSEWAY`** (`engine/AstralCauseway.kt`, x 0 = `World.STAR_ROAD_X`, last on the map; hook x 1521; Lv 45–47): once Quest XIII is handed in, walking into the Star-Road arch (or E) crosses, and its twin leads back
-  (`walkStarRoad`; Aelira, back on her dais, doesn't bar it). The Starlight Sanctuary (`World.inStarSanctuary`) is haven and waystone; a fallen hero still wakes in the Lee, Act IV's hub. The Sanctum's three creatures at `GARRISON_BONUS` 4, champions
-  likelier (`ROAD_ELITES`). `ResetArea.STAR_ROAD`; loot held to iLvl 45–47 (`astralLevel`); Crests 13–15 (`causewayTier` / `malakorTier`; his first fall always leaves one).
-- **Pulsing Void Fissures** (`FISSURES`, `updateFissures`): `HazardKind.VOID_FISSURE` strikes along a segment (`Hazard.radius` is its half-length, `angle` its lie; `AstralCauseway.strikes`), every 4.8 s, 1.4 s of warning; none in the Sanctuary or on the altar.
-- **Lord Malakor** (`MalakorFight`, `updateMalakor`): Void Cleave (a 5-tile crescent), Astral Rift Pull (a marked `VOID_RIFT` that drags within 9 tiles, slower than any hero walks, and bursts 1.9 s on), from half health Void Lightning (five `VOID_BOLT`s)
-  and ×0.72 windups. He fights only on his altar (`World.onAltar`). `MalakorPose` IDLE / CLEAVE / CHANNEL / SHATTERED.
-- **Quest XIV**, *Warden of the Star-Road* (`Act4State.warden`, three more fields in `act4=`): Lyra → an iLvl 47 Rare or a Unique, and the star gate behind the altar opens. (The finale behind it: Session 71.)
-- A warp clears `hazards`: a test that sets the hero down with `placeHero` puts its hazard back. The hook's `act4` adds `causeway`, `warden`, `gateOpen`, `garrison`, `fissures`, `rifts`, `bolts`, `malakor`. Version 0.70.
+*(Session 70, the Astral Causeway, the Void Fissures, Lord Malakor, Quest XIV and Astronomer Lyra, is at the end of `CHANGELOG.md`. Still in force: violet or blue light painted as a fade into a white page goes in
+`STARLIT_PAGES` / `STARLIT_HUES`; a warp clears `hazards`, so a test that sets the hero down with `placeHero` puts its hazard back.)*
 
 ## Session 71: Act IV's end, the Star-Crown Observatory, Sovereign Aurelion and his Astral Tempest; Lyra's own art; `--humanReaction` (`Session71Test`)
 - **Sheets**: `sheet_act4_finale_boss` (four poses), `sheet_act4_npc_props` (Lyra, now one frame, and the crystal, banner and lift). `PAINTED_WHITE` / `key_painted`: white plumage and marble on a white page stay, gold and blue
@@ -233,3 +224,19 @@ hub; stand-in recolours go in `RECOLOURS`, never a boss.)*
 - v0.72 also had a Shattered Crown Atlas (account-wide perks) and "Roll Mods" at the Rift Stone. Both were clutter and are gone, saves, hook and `save_tool.py` included: **don't bring them back unasked**. Rifts are v0.71's: pick a
   tier or set a Crest, then "Open Rift" or Session 13's "Empower ◆10 & Open" (one more plain modifier). Session 15's Rift Ledger, called an atlas in its tests, stays.
 - What v0.72 saved of them is ignored: a Crest's third field (`tier:MODS:ROLLED`), `rift=`'s sixth and the `rift_atlas` key. Version 0.73.
+
+## Session 74: the second endgame, the Star Chart and its Visions; organic ground (`Session74Test`)
+**Permanent: Froddom has two separate, mutually feeding endgames.**
+1. **Rifts**: a **Rift Crest** at the **Rift Stone**; quick, random every run; they pay Crown-Runes and **Star-Lenses**. Nothing of the chart's goes on the Rift Stone: no tabs, no added modifiers, no point-spending trees.
+2. **The Star Chart & Visions**: a **Star-Lens** at the **Starlight Astrolabe** (`World.astrolabe`, Oakhaven); fixed, organic places in the campaign's biomes, Tiers 1–15; they pay Rift Crests. **No points, perks or upgrades.**
+- **`domain/StarChart.kt`**: 68 `Vision`s (five in odd tiers, four in even), each with a permanent id (**saved: never rename**; its ground's seed is the id's hash), a `VisionBiome`, a `VisionGuardian` and a `VisionShape`. `links` are derived from
+  the ids, so adding a star can move lines. A star is `open` in Tier 1, lit, or linked to a lit one; Tiers 13–15 also need Act IV. `ChartState` (`chart=count;ids`) holds only what is lit.
+- **Star-Lenses** (`Slot.STAR_LENS`, `Item.lens`, saved in the Crest's field): each named for one Vision, used up on opening. `Item.isMap` = Crest or Lens: same orbs, modifiers and juice (`RiftCrests.restriction`). Sources: Rift Guardians 55 % (the first
+  always), Acts III–IV's champions and bosses, Visions; `StarLenses.pick` never gives one the hero can't open. A star's first lighting always leaves a lens for a way it opened. Own stream (`visionRandom`).
+- **A Vision** (`GameEngine.openVision`, `VisionRun`, `Zone.STAR_VISION` at `World.VISION_X`, last on the map): its creatures have `rift` **and** `vision` set, so they take Rift rules (`openMap` is whichever is open). The Guardian waits in its hall, no
+  progress bar. The late bosses' own-arena checks are skipped with `!e.vision`, their second phase comes from `updateVision`, and Aurelion has no Tempest there. Leaving or falling spends the lens.
+- **`engine/OrganicGen.kt`**: hollows joined by meandering 3–6-tile ways, noise, a cellular automaton round a protected core, stone islands kept only where one can walk round them, then 45° `Bevel`s (solid in `World.isSolidAt`, a slope in `resolve`).
+  `vision(seed, shape, x)` and `rift(layout, seed, …)`: a Rift keeps `RiftGen`'s random chambers, worn organic. The campaign's own maps are as they were. **Changing the generator changes every named Vision.**
+- **`ui/OrganicArt.kt`**: paints 8 × 8-tile squares once onto bitmaps from the tileable `ground_*` textures (`tools/make_ground_textures.py`), tinted by a biome's `GroundStyle`; five a frame at most. `tools/make_star_art.py` makes the
+  lens and the Astrolabe's rings. Neither kind has a `SpriteManifest` entry: they are listed in `SpriteBank.GROUND`.
+- **`ui/StarChartViews.kt`**: `ChartLayout` (pure: slide, pinch, wheel; left to right, or bottom to top on an upright canvas) and the pane, which shows its own refusals. The hook adds `chart`, `lenses`, `vision`. Version 0.74.

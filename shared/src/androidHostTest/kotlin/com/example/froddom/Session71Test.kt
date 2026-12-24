@@ -164,7 +164,7 @@ class Session71Test {
     assertNotNull(Bestiary.of(EnemyType.SOVEREIGN_AURELION))
     g.placeHero(g.world.observatory(Vec2(47f, 50f)))
     repeat(20) { for (e in g.observatoryGarrison()) if (e.type != EnemyType.SOVEREIGN_AURELION) { if (!e.alive) e.reset(); g.damageEnemy(e, Hit(1e7f, false), lifeOnHit = false) } }
-    val gear = g.drops.mapNotNull { it.item }.filter { it.crest == null && it.rune == null }
+    val gear = g.drops.mapNotNull { it.item }.filter { !it.isMap && it.rune == null }
     assertTrue("${gear.size}", gear.size > 30)
     assertEquals(emptyList<Int>(), gear.filter { it.rarity != Rarity.RELIC && it.itemLevel !in 48..50 }.map { it.itemLevel })
     val r = Random(4)

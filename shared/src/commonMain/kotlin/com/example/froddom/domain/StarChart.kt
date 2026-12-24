@@ -1,0 +1,304 @@
+package com.example.froddom.domain
+
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Session 74: Froddom's second endgame, apart from the Shattered Crown Rifts: the Star Chart. Where a Rift is a fast, random run opened at the
+ * Rift Stone with a [RiftCrest], a Vision is a *fixed place*: its name, tileset, winding layout and Guardian never change, and it is opened at the
+ * Starlight Astrolabe with a [StarLens] made for it. Felling its Guardian lights its star, which opens the stars it is joined to. There is
+ * nothing to buy or spend on the chart, and there must never be: **no points, no upgrades**. The two feed each other: Rifts drop Star-Lenses,
+ * Visions drop Rift Crests.
+ */
+enum class VisionBiome(val displayName: String, val flavor: String) {
+  MOSS_HOLLOW("Briar Hollow", "Root and moss, and something that hunts between them"),
+  BONECRYPT("Sunken Abbey", "Drowned aisles where the candles never went out"),
+  COPPERMILL("Coppermill Foundry", "Slag-warm stone and the grind of brass teeth"),
+  HIGHROAD("King's Highroad", "Cobbles the hedges have been swallowing for years"),
+  FUNGAL_GROTTO("Fungal Wilds", "Damp earth lit by whatever grows on it"),
+  CRYSTAL_GALLERY("Crystal Galleries", "Violet stone that hums when you stand still"),
+  ROOT_VAULT("Petrified Root-Vaults", "Resin, bark and pillars that were once alive"),
+  SUNSTONE_TERRACE("Sunstone Approach", "Warm terraces above the clouds"),
+  SUNSTONE_BELFRY("Clockwork Belfry", "Gilded floors that tick underfoot"),
+  SPIRE_SUMMIT("Sunstone Summit", "Pale stone bleached by a sun too close"),
+  STARFALL_SANCTUM("Starfall Sanctum", "Midnight marble, still warm from the fall"),
+  ASTRAL_CAUSEWAY("Astral Causeway", "A road laid over nothing at all"),
+  STAR_CROWN("Star-Crown Observatory", "White marble under every star there is"),
+}
+
+/** Who waits at a Vision's far end. Only bosses with a full set of poses of their own (see DESIGN_STANDARDS.md). */
+enum class VisionGuardian(val displayName: String) {
+  GRIMFANG("Grimfang"),
+  HOLLOWBONE("Abbot Hollowbone"),
+  IRONWHISKER("Foreman Ironwhisker"),
+  VANE("High Inquisitor Vane"),
+  KRAG("Krag"),
+  CORVUS("Belfry Master Corvus"),
+  SOLARIUS("Archon Solarius"),
+  AELIRA("Star-Seer Aelira"),
+  MALAKOR("Lord Malakor"),
+  AURELION("Sovereign Aurelion"),
+}
+
+/** The overall lie of a Vision's ground (how `engine/OrganicGen` lays out its hollows before it wears them natural). */
+enum class VisionShape { WINDING, RING, FORK, CAVERNS, SPIRAL, ISLES }
+
+/**
+ * One star of the chart. [id] is saved: append, never rename. [x] runs along the tiers (1–15) and [y] across the chart (0–4), with the drift that
+ * makes it a constellation and not a grid. [seed] grows the Vision's layout and never changes, so a named Vision is always the same place.
+ */
+class Vision(
+  val id: String, val name: String, val tier: Int, val lane: Float, val biome: VisionBiome, val guardian: VisionGuardian, val shape: VisionShape,
+) {
+  /** FNV-1a of the id, written out so every platform agrees. */
+  val seed: Long = id.fold(2166136261L) { h, c -> ((h xor c.code.toLong()) * 16777619L) and 0xFFFFFFFFL }
+  val x: Float = tier + ((seed ushr 5) % 100 - 50) / 50f * 0.24f
+  val y: Float = lane + 0.62f * sin(tier * 0.62f) + ((seed ushr 13) % 100 - 50) / 50f * 0.2f
+  val guardianName: String get() = "${guardian.displayName}, Keeper of ${if (name.startsWith("The ")) name.replaceFirst("The", "the") else name}"
+}
+
+/** The chart itself: every Vision and the constellation lines between them. Pure data. */
+object StarChart {
+  const val TIERS = 15
+
+  private fun tier(tier: Int, vararg rows: Vision4): List<Vision> = rows.mapIndexed { i, r ->
+    Vision(r.id, r.name, tier, if (rows.size == 5) i.toFloat() else i + 0.5f, r.biome, r.guardian, r.shape)
+  }
+  private class Vision4(val id: String, val name: String, val biome: VisionBiome, val guardian: VisionGuardian, val shape: VisionShape)
+  private fun v(id: String, name: String, biome: VisionBiome, guardian: VisionGuardian, shape: VisionShape) = Vision4(id, name, biome, guardian, shape)
+
+  /** 68 stars: five in every odd tier, four in every even one. */
+  val visions: List<Vision> = listOf(
+    tier(1,
+      v("moss_vault", "Moss-Vault", VisionBiome.MOSS_HOLLOW, VisionGuardian.GRIMFANG, VisionShape.WINDING),
+      v("old_quarry", "Old Quarry", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.CAVERNS),
+      v("pilgrims_ossuary", "Pilgrim's Ossuary", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.FORK),
+      v("thornwood_dell", "Thornwood Dell", VisionBiome.MOSS_HOLLOW, VisionGuardian.GRIMFANG, VisionShape.RING),
+      v("hedge_knights_rest", "Hedge-Knight's Rest", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.WINDING)),
+    tier(2,
+      v("drowned_cloister", "Drowned Cloister", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.RING),
+      v("cinder_sluice", "Cinder Sluice", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.WINDING),
+      v("briar_labyrinth", "Briar Labyrinth", VisionBiome.MOSS_HOLLOW, VisionGuardian.GRIMFANG, VisionShape.CAVERNS),
+      v("milestone_barrows", "Milestone Barrows", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.FORK)),
+    tier(3,
+      v("candlewick_crypt", "Candlewick Crypt", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.SPIRAL),
+      v("slagworks_sump", "Slagworks Sump", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.ISLES),
+      v("sporelight_grotto", "Sporelight Grotto", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.CAVERNS),
+      v("grimfangs_run", "Grimfang's Run", VisionBiome.MOSS_HOLLOW, VisionGuardian.GRIMFANG, VisionShape.FORK),
+      v("gallows_crossroads", "Gallows Crossroads", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.RING)),
+    tier(4,
+      v("abbots_undercroft", "Abbot's Undercroft", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.FORK),
+      v("broken_millrace", "Broken Millrace", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.RING),
+      v("toadstool_warren", "Toadstool Warren", VisionBiome.FUNGAL_GROTTO, VisionGuardian.GRIMFANG, VisionShape.SPIRAL),
+      v("inquisitors_approach", "Inquisitor's Approach", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.WINDING)),
+    tier(5,
+      v("weeping_catacomb", "Weeping Catacomb", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.CAVERNS),
+      v("boilermans_folly", "Boilerman's Folly", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.SPIRAL),
+      v("glowcap_warrens", "Glowcap Warrens", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.WINDING),
+      v("amethyst_hollow", "Amethyst Hollow", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.ISLES),
+      v("rootbound_stair", "Rootbound Stair", VisionBiome.ROOT_VAULT, VisionGuardian.GRIMFANG, VisionShape.FORK)),
+    tier(6,
+      v("blighted_toll_road", "Blighted Toll-Road", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.WINDING),
+      v("lantern_moth_cavern", "Lantern-Moth Cavern", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.RING),
+      v("shardfall_gallery", "Shardfall Gallery", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.FORK),
+      v("petrified_arbor", "Petrified Arbor", VisionBiome.ROOT_VAULT, VisionGuardian.HOLLOWBONE, VisionShape.CAVERNS)),
+    tier(7,
+      v("black_thorn_court", "Black-Thorn Court", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.RING),
+      v("mycelium_deeps", "Mycelium Deeps", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.ISLES),
+      v("geode_cathedral", "Geode Cathedral", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.SPIRAL),
+      v("resin_vault", "Resin Vault", VisionBiome.ROOT_VAULT, VisionGuardian.HOLLOWBONE, VisionShape.WINDING),
+      v("colossus_burrow", "Colossus Burrow", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.CAVERNS)),
+    tier(8,
+      v("sunken_spore_canal", "Sunken Spore-Canal", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.FORK),
+      v("singing_crystal_mine", "Singing Crystal Mine", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.WINDING),
+      v("hollow_root_maze", "Hollow-Root Maze", VisionBiome.ROOT_VAULT, VisionGuardian.GRIMFANG, VisionShape.CAVERNS),
+      v("dawnlit_terrace", "Dawnlit Terrace", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.RING)),
+    tier(9,
+      v("violet_abyss", "Violet Abyss", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.ISLES),
+      v("amber_root_hall", "Amber Root-Hall", VisionBiome.ROOT_VAULT, VisionGuardian.HOLLOWBONE, VisionShape.RING),
+      v("sunstone_steps", "Sunstone Steps", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.WINDING),
+      v("falconers_ledge", "Falconer's Ledge", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.FORK),
+      v("rusted_clockyard", "Rusted Clockyard", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.IRONWHISKER, VisionShape.CAVERNS)),
+    tier(10,
+      v("beacon_cliffs", "Beacon Cliffs", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.CAVERNS),
+      v("sunstone_belfry", "Sunstone Belfry", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.CORVUS, VisionShape.SPIRAL),
+      v("pendulum_halls", "Pendulum Halls", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.IRONWHISKER, VisionShape.FORK),
+      v("scorched_parapet", "Scorched Parapet", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.WINDING)),
+    tier(11,
+      v("skyward_bridge", "Skyward Bridge", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.WINDING),
+      v("bellringers_rest", "Bellringer's Rest", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.CORVUS, VisionShape.RING),
+      v("thousand_cog_nave", "Thousand-Cog Nave", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.IRONWHISKER, VisionShape.ISLES),
+      v("noonday_spire", "Noonday Spire", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.SPIRAL),
+      v("gilded_aerie", "Gilded Aerie", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.CAVERNS)),
+    tier(12,
+      v("archons_causeway", "Archon's Causeway", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.FORK),
+      v("zenith_sanctum", "Zenith Sanctum", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.RING),
+      v("fallen_star_crater", "Fallen Star Crater", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.CAVERNS),
+      v("moonwell_cloister", "Moonwell Cloister", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.WINDING)),
+    tier(13,
+      v("starfall_sanctum", "Starfall Sanctum", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.RING),
+      v("comets_grave", "Comet's Grave", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.FORK),
+      v("astral_drift", "Astral Drift", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.ISLES),
+      v("stargazers_walk", "Stargazer's Walk", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.WINDING),
+      v("silver_orrery", "Silver Orrery", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.SPIRAL)),
+    tier(14,
+      v("aeliras_mirror", "Aelira's Mirror", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.ISLES),
+      v("shattered_star_road", "Shattered Star-Road", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.FORK),
+      v("void_rift_narrows", "Void-Rift Narrows", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.CAVERNS),
+      v("constellation_court", "Constellation Court", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.RING)),
+    tier(15,
+      v("crown_of_night", "Crown of Night", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.SPIRAL),
+      v("eclipse_throne", "Eclipse Throne", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.RING),
+      v("star_crown_observatory", "Star-Crown Observatory", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.WINDING),
+      v("heavens_anvil", "Heaven's Anvil", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.CAVERNS),
+      v("last_horizon", "The Last Horizon", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.ISLES)),
+  ).flatten()
+
+  private val byId: Map<String, Vision> = visions.associateBy { it.id }
+  fun vision(id: String?): Vision? = byId[id]
+  fun ofTier(tier: Int): List<Vision> = visions.filter { it.tier == tier }
+
+  /**
+   * The constellation lines. Every star is half a lane from two of the next tier: it always keeps one of them, chosen so that no star is left
+   * without a way in or out, and about half keep both; where a tier has gaps, neighbours in it are joined instead.
+   */
+  val links: List<Pair<String, String>> = buildList {
+    for (t in 1 until TIERS) {
+      val here = ofTier(t)
+      val next = ofTier(t + 1)
+      for (a in here) {
+        val ahead = next.filter { abs(it.lane - a.lane) < 0.6f }
+        val keep = ahead[(a.seed % ahead.size).toInt()]
+        for (b in ahead) if (b === keep || (a.seed xor b.seed) % 5 < 2) add(a.id to b.id)
+      }
+      for (b in next) if (none { it.second == b.id }) add(here.filter { abs(it.lane - b.lane) < 0.6f }.let { it[(b.seed % it.size).toInt()] }.id to b.id)
+    }
+    for (t in 1..TIERS) ofTier(t).zipWithNext { a, b -> if ((a.seed xor b.seed) % 10 < 4) add(a.id to b.id) }
+  }
+
+  private val neighbours: Map<String, List<Vision>> =
+    visions.associate { v -> v.id to links.mapNotNull { (a, b) -> if (a == v.id) byId[b] else if (b == v.id) byId[a] else null } }
+  /** The stars joined to [v] by a line. */
+  fun linked(v: Vision): List<Vision> = neighbours.getValue(v.id)
+
+  /** Past this tier the Visions belong to Act IV, as the Rift Crests do. */
+  const val ACT_IV_FROM = Rifts.SUMMIT_TIER + 1
+
+  /** The Astrolabe wakes with the Rift Stone: once the Sun-Seed Crown is reforged. */
+  fun awake(h: HeroState): Boolean = Rifts.unlocked(h)
+
+  /** Can the hero reach [v]: a first star, or one joined to a star they have lit? */
+  fun open(chart: ChartState, v: Vision): Boolean = v.tier == 1 || v.id in chart.lit || linked(v).any { it.id in chart.lit }
+
+  /** The highest tier the hero has a way to (and may enter): no Star-Lens is found past it. */
+  fun reach(h: HeroState): Int =
+    visions.filter { open(h.chart, it) }.maxOf { it.tier }.coerceAtMost(if (Act4State.open(h)) TIERS else Rifts.SUMMIT_TIER)
+
+  /** Why the hero can't open [v] with [item], or null if they can. */
+  fun blocker(h: HeroState, v: Vision, item: Item?): String? = when {
+    !awake(h) -> COLD
+    !open(h.chart, v) -> "No lit star leads to ${v.name} yet. Light one it is joined to."
+    v.tier >= ACT_IV_FROM && !Act4State.open(h) -> "Tiers $ACT_IV_FROM–$TIERS answer only to a hero of ${Act4State.ACT_NUMERAL}."
+    item?.lens == null || h.bag.none { it.id == item.id } -> "Needs a ${StarLenses.name(v)}."
+    item.lens.visionId != v.id -> "That lens shows ${item.lens.vision.name}, not ${v.name}."
+    else -> null
+  }
+  const val COLD = "The Astrolabe is dark. Garrick must reforge the Sun-Seed Crown first."
+
+  /** The run [item] opens. Its seed is the Vision's own, never rolled. */
+  fun plan(item: Item, ceiling: Int): RiftPlan? {
+    val lens = item.lens ?: return null
+    return RiftPlan(lens.vision.tier, RiftBiome.THORNWILD, lens.mods, lens.vision.seed, itemCeiling = ceiling, lens = lens)
+  }
+
+  /** [h] with [v]'s star lit (and one more Vision cleared). */
+  fun light(h: HeroState, v: Vision): HeroState = h.copy(chart = h.chart.copy(lit = h.chart.lit + v.id, cleared = h.chart.cleared + 1))
+
+  /** The stars that lighting [v] would open for the first time. */
+  fun opens(chart: ChartState, v: Vision): List<Vision> = if (v.id in chart.lit) emptyList() else linked(v).filter { !open(chart, it) }
+}
+
+/** What a hero has done on the Star Chart: the stars lit, and how many Visions they have cleared in all. Nothing else: there is nothing to spend. */
+data class ChartState(val lit: Set<String> = emptySet(), val cleared: Int = 0) {
+  fun encode(): String = "$cleared;${lit.sorted().joinToString(",")}"
+
+  companion object {
+    fun decode(s: String?): ChartState {
+      if (s == null) return ChartState()
+      val lit = s.substringAfter(';', "").split(',').filter { StarChart.vision(it) != null }.toSet()
+      return ChartState(lit, maxOf(s.substringBefore(';').toIntOrNull() ?: 0, lit.size))
+    }
+  }
+}
+
+/** Session 74: what a Star-Lens carries: the one Vision it shows, and its modifiers. Saved on the [Item] as `vision_id:MOD.MOD`. */
+data class StarLens(val visionId: String, val mods: List<RiftModifier> = emptyList()) {
+  val vision: Vision get() = StarChart.vision(visionId)!!
+  val juice: RiftJuice get() = RiftJuice.of(mods)
+  fun encode(): String = "$visionId:${mods.joinToString(".") { it.name }}"
+
+  companion object {
+    /** Unknown and repeated modifiers are skipped; a Vision that isn't on the chart is null. */
+    fun decode(s: String?): StarLens? {
+      val v = StarChart.vision(s?.substringBefore(':')) ?: return null
+      val mods = s!!.substringAfter(':', "").split('.').mapNotNull { n -> RiftModifier.entries.firstOrNull { it.name == n } }
+      return StarLens(v.id, mods.distinct().take(RiftCrests.MAX_MODS))
+    }
+  }
+}
+
+/**
+ * Star-Lenses: items in [Slot.STAR_LENS], each named for its Vision and used up when it opens it. Worked with the same orbs, the same modifiers
+ * and the same rules as a [RiftCrest] ([RiftCrests.restriction]), and like one without Forging Potential.
+ */
+object StarLenses {
+  const val NOT_WORN = "Set it in the Starlight Astrolabe"
+  fun name(v: Vision): String = "Tier ${v.tier} ${v.name} Vision Lens"
+
+  fun of(v: Vision, mods: List<RiftModifier>, id: Long): Item {
+    require(mods.size <= RiftCrests.MAX_MODS)
+    val rarity = if (mods.isEmpty()) Rarity.NORMAL else if (mods.size <= 2) Rarity.MAGIC else Rarity.RARE
+    return Item(
+      id, name(v), Slot.STAR_LENS, rarity, Rifts.itemLevel(v.tier, LootGenerator.STARFALL_ITEM_LEVEL), Stats.ZERO, emptyList(), name(v), lens = StarLens(v.id, mods),
+    )
+  }
+
+  /** A lens off the ground: Normal, Magic or Rare at a Crest's odds. */
+  fun rollDrop(v: Vision, id: Long, random: Random): Item = of(v, RiftCrests.rollMods(random), id)
+
+  // ---- odds ----
+  const val RIFT_GUARDIAN_CHANCE = 0.55f
+  const val VISION_GUARDIAN_CHANCE = 0.65f
+  const val NAMED_CHANCE = 0.05f
+  const val MAGIC_CHANCE = 0.01f
+  const val BOSS_CHANCE = 0.6f
+  const val MAX_CHANCE = 0.95f
+  /** A Vision Guardian's odds at a Rift Crest: more than a Rift's own, so the chart keeps the Rift Stone supplied. */
+  const val CREST_CHANCE = 0.40f
+  const val CREST_NAMED_CHANCE = 0.02f
+
+  /** [base], raised by what the open map's modifiers pay in maps. */
+  fun chance(base: Float, plan: RiftPlan?): Float = (base * (1f + (plan?.juice?.crests ?: 0) / 100f)).coerceAtMost(MAX_CHANCE)
+
+  /**
+   * Which Vision a lens found at [tier] shows: that tier or one below, never past what the hero's lit stars lead to ([StarChart.reach]), and
+   * always a star they can open. A star still dark is three times as likely as one already lit.
+   */
+  fun pick(h: HeroState, tier: Int, random: Random): Vision {
+    val top = tier.coerceIn(1, StarChart.reach(h))
+    val open = StarChart.visions.filter { it.tier <= top && StarChart.open(h.chart, it) }
+    val best = open.maxOf { it.tier }
+    val aim = if (random.nextFloat() < 0.35f) (best - 1).coerceAtLeast(1) else best
+    val near = open.filter { it.tier == aim }.ifEmpty { open.filter { it.tier == best } }
+    return near.flatMap { v -> List(if (v.id in h.chart.lit) 1 else 3) { v } }.random(random)
+  }
+
+  /** The Rift Crest a Vision of [tier] pays: about its own tier, never under the first or past what the hero may play. */
+  fun crestTier(h: HeroState, plan: RiftPlan, random: Random): Int {
+    val climb = 0.2f + plan.juice.crests * 0.002f
+    val r = random.nextFloat()
+    val t = if (r < climb) plan.tier + 1 else if (r < climb + 0.4f) plan.tier else plan.tier - 1
+    return t.coerceIn(RiftCrests.TIERS.first, if (Act4State.open(h)) RiftCrests.TIERS.last else Rifts.SUMMIT_TIER)
+  }
+}

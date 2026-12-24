@@ -111,7 +111,7 @@ def number(text, default=0):
 
 
 class Item:
-    """One `item=` line: where;id;slot;rarity;ilvl;name;implicit;affixes;base;temper;potential[;amplify[;crest]]."""
+    """One `item=` line: where;id;slot;rarity;ilvl;name;implicit;affixes;base;temper;potential[;amplify[;crest or Star-Lens]]."""
 
     def __init__(self, value):
         self.where, _, rest = value.partition(";")
@@ -432,6 +432,8 @@ def describe(slot, hero):
     bag = [i for i in items if i.where == "bag"]
     runes = [i for i in bag if i.slot == "CROWN_RUNE"]
     crests = [i for i in bag if i.slot == "RIFT_CREST"]
+    lenses = [i for i in bag if i.slot == "STAR_LENS"]
+    maps = [n for n in (len(crests) and "%d of them Rift Crests" % len(crests), len(lenses) and "%d of them Star-Lenses" % len(lenses)) if n]
     out = [
         "Slot %d: %s, Level %d %s" % (slot, hero.name, hero.level, CLASSES[hero.get("class")]),
         "  Save ID      %s" % (hero.get("uid") or "none (made before v0.62)"),
@@ -452,7 +454,9 @@ def describe(slot, hero):
     out.append("  Crown-Runes  %s" % ("" if socketed or runes else "none"))
     out += ["    %-16s %s" % (SOCKETS.get(k, k), v) for k, v in socketed.items()]
     out += ["    %-16s %s" % ("In the bag", r) for r in runes]
-    out.append("  Bag          %s%s" % (count(len(bag), "item"), ", %d of them Rift Crests" % len(crests) if crests else ""))
+    out.append("  Bag          %s%s" % (count(len(bag), "item"), "".join(", " + m for m in maps)))
+    lit = [s for s in hero.get("chart", "").partition(";")[2].split(",") if s]
+    out.append("  Star Chart   %s" % (count(len(lit), "star") + " lit" if lit else "none lit"))
     return out
 
 

@@ -75,9 +75,11 @@ data class RiftPlan(
   /** Session 55: the Rift Crest it is opened with (Tiers 5–8), and that item's id in the bag. */
   val crest: RiftCrest? = null,
   val crestId: Long = 0L,
+  /** Session 74: the Star-Lens a Vision is opened with. (Such a plan is never the Rift Stone's, and its [biome] means nothing.) */
+  val lens: StarLens? = null,
 ) {
   /** What the Crest's modifiers pay; nothing in Tiers 1–4, whose modifiers are only the Rift's own. */
-  val juice: RiftJuice get() = crest?.juice ?: RiftJuice()
+  val juice: RiftJuice get() = crest?.juice ?: lens?.juice ?: RiftJuice()
   fun has(m: RiftModifier): Boolean = m in modifiers
   /** Creature level: Tier 1 opens at Lv 20, +1 per tier. */
   val monsterLevel: Int get() = Rifts.monsterLevel(tier)

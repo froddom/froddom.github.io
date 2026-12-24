@@ -35,6 +35,8 @@ data class HeroState(
   /** Session 13: the Abbey Causeway bridge quest, and the Shattered Crown Rift record. */
   val causewayQuest: CausewayQuestState = CausewayQuestState(),
   val rift: RiftState = RiftState(),
+  /** Session 74: the stars lit on the Star Chart. */
+  val chart: ChartState = ChartState(),
   /** Session 14: the Loot Filter pane's settings (replaces Session 8's "Hide Normal Gear"). */
   val lootFilter: LootFilter = LootFilter(),
   /** Session 29: what the automap has uncovered of each wild region. */
@@ -115,6 +117,7 @@ data class HeroState(
   fun equipBlocker(item: Item): String? = when {
     item.slot == Slot.CROWN_RUNE -> CrownRunes.NOT_WORN
     item.slot == Slot.RIFT_CREST -> RiftCrests.NOT_WORN
+    item.slot == Slot.STAR_LENS -> StarLenses.NOT_WORN
     item.requiredLevel > level -> "Requires Lv ${item.requiredLevel}"
     equipment[item.slot] != null && equipment.displacedBy(item) != null && bagFull -> "Needs a free bag slot"
     else -> null

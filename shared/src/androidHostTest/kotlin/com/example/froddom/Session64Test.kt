@@ -276,7 +276,7 @@ class Session64Test {
 
   @Test fun noTwoPromptsShareASpotInOakhaven() {
     assertEquals(
-      setOf(NpcKind.ELDER, NpcKind.WAYSTONE, NpcKind.CAMPFIRE, NpcKind.STASH, NpcKind.BLACKSMITH, NpcKind.RIFT_STONE, NpcKind.QUARTERMASTER),
+      setOf(NpcKind.ELDER, NpcKind.WAYSTONE, NpcKind.CAMPFIRE, NpcKind.STASH, NpcKind.BLACKSMITH, NpcKind.RIFT_STONE, NpcKind.ASTROLABE, NpcKind.QUARTERMASTER),
       stations.map { it.kind }.toSet(),
     )
     val spots = stations.map { it.kind.name to it.pos } + ("RETURN_PORTAL" to w.returnPortalSpot)

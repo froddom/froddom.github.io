@@ -1703,3 +1703,15 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Stand-in art**: `RECOLOURS` in `slice_sprites.py` (`--recolour` rewrites them), empty since Session 71; never a boss.
 - **Look**: `SpireArt`'s `Stonework` holds a region's masonry colours (`Sunlit`, `Starlit`); sky, wells, stars and Aelira's lights are in `StarfallArt`. The hook adds `act4` (`bridgeOpen`, `fragments`, `keepers`, `wells`, `stars`, `aelira`).
   `save_tool.py --act 4`. The bot plays on through Aelira, and beats her as it does Solarius: judge her by hand. Version 0.69.
+
+## Session 70: Act IV's second chapter, the Astral Causeway and Lord Malakor; Astronomer Lyra; Act IV's own creature and Crest art (`Session70Test`)
+- **Sheets**: `sheet_malakor`, `sheet_act4_enemies`, `sheet_rift_crests_13_15`, on white pages like Session 66's. `STARLIT_PAGES` / `STARLIT_HUES` turn violet and blue light painted as a fade into the page translucent.
+  A raw sheet may be `.png`, `.jpg`, `.jpeg` or `.webp` (`raw_path`). The Stargazer now stands (no hover).
+- **`Zone.ASTRAL_CAUSEWAY`** (`engine/AstralCauseway.kt`, x 0 = `World.STAR_ROAD_X`, last on the map; hook x 1521; Lv 45–47): once Quest XIII is handed in, walking into the Star-Road arch (or E) crosses, and its twin leads back
+  (`walkStarRoad`; Aelira, back on her dais, doesn't bar it). The Starlight Sanctuary (`World.inStarSanctuary`) is haven and waystone; a fallen hero still wakes in the Lee, Act IV's hub. The Sanctum's three creatures at `GARRISON_BONUS` 4, champions
+  likelier (`ROAD_ELITES`). `ResetArea.STAR_ROAD`; loot held to iLvl 45–47 (`astralLevel`); Crests 13–15 (`causewayTier` / `malakorTier`; his first fall always leaves one).
+- **Pulsing Void Fissures** (`FISSURES`, `updateFissures`): `HazardKind.VOID_FISSURE` strikes along a segment (`Hazard.radius` is its half-length, `angle` its lie; `AstralCauseway.strikes`), every 4.8 s, 1.4 s of warning; none in the Sanctuary or on the altar.
+- **Lord Malakor** (`MalakorFight`, `updateMalakor`): Void Cleave (a 5-tile crescent), Astral Rift Pull (a marked `VOID_RIFT` that drags within 9 tiles, slower than any hero walks, and bursts 1.9 s on), from half health Void Lightning (five `VOID_BOLT`s)
+  and ×0.72 windups. He fights only on his altar (`World.onAltar`). `MalakorPose` IDLE / CLEAVE / CHANNEL / SHATTERED.
+- **Quest XIV**, *Warden of the Star-Road* (`Act4State.warden`, three more fields in `act4=`): Lyra → an iLvl 47 Rare or a Unique, and the star gate behind the altar opens. (The finale behind it: Session 71.)
+- A warp clears `hazards`: a test that sets the hero down with `placeHero` puts its hazard back. The hook's `act4` adds `causeway`, `warden`, `gateOpen`, `garrison`, `fissures`, `rifts`, `bolts`, `malakor`. Version 0.70.
