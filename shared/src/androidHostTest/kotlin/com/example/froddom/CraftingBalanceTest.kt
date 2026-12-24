@@ -27,7 +27,7 @@ class CraftingBalanceTest {
       val h = hero(level = 15).copy(bag = listOf(item), orbs = pouch)
       // Session 13: the Moonstone of Refinement is the one orb that rerolls a handcrafted item's values.
       for (orb in CraftOrb.entries - CraftOrb.MOONSTONE) {
-        assertEquals(OrbCrafting.HANDCRAFTED, OrbCrafting.restriction(orb, item))
+        assertEquals(if (item === set) OrbCrafting.SET_PIECE else OrbCrafting.HANDCRAFTED, OrbCrafting.restriction(orb, item))
         val r = OrbCrafting.craft(h, item.id, orb, gen)
         assertTrue("$orb on ${item.rarity}", r is ForgeResult.Failure)
       }

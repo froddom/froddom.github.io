@@ -19,7 +19,7 @@ class Session37Test {
         foundryQuest = RegionQuestState(QuestStage.COMPLETE, 14, true),
         highroadQuest = RegionQuestState(QuestStage.COMPLETE, 16, true),
         story = StoryState(crownReforged = true),
-      ),
+      ).riftsOpen(),
       seed = seed,
     )
     g.placeHero(g.world.riftStone + Vec2(0f, 1.2f))

@@ -25,6 +25,20 @@ object Progression {
     return if (level <= EARLY_XP_LEVELS) (base * EARLY_XP_BUMP).toInt() else base
   }
 
+  /**
+   * Session 75: what a hero of [heroLevel] keeps of the XP of a creature of [monsterLevel]: all of it from one level below them up (and [ELITE_BONUS] more
+   * for a champion or boss above them, [elite]), then 50 % at two below, 25 % at three and 10 % from four down. So a lower region or Rift pays in loot,
+   * not in levels.
+   */
+  fun levelGapXp(monsterLevel: Int, heroLevel: Int, elite: Boolean = false): Float = when (heroLevel - monsterLevel) {
+    in 4..Int.MAX_VALUE -> 0.10f
+    3 -> 0.25f
+    2 -> 0.50f
+    1, 0 -> 1f
+    else -> if (elite) 1f + ELITE_BONUS else 1f
+  }
+  const val ELITE_BONUS = 0.10f
+
   /** The hero's full stat sheet: class base + per-level growth + gear + passives + (Session 54) the socketed Crown-Runes. */
   fun stats(heroClass: HeroClass, level: Int, equipment: Equipment, passives: Set<String>, ranks: Map<String, Int> = emptyMap(), runes: Map<String, Item> = emptyMap()): Stats {
     val growth = Stats(

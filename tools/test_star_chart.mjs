@@ -1,4 +1,4 @@
-// Session 74: the Star Chart, a Vision and the Rift Stone in the built web edition, on an upright phone (360 x 800, touch) and a desktop, headless.
+// Session 74: the Star Chart, a Vision and the Rift Stone (Session 75: also before Aurelion falls, and a worn Set) in the built web edition, on an upright phone (360 x 800, touch) and a desktop, headless.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_star_chart.mjs [folder, default docs/]; SHOTS=dir keeps screenshots, ONLY=wasm|js picks an edition
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
@@ -16,17 +16,18 @@ const browser = await chromium.launch({
 
 const zeros = Array(24).fill(0).join(',');
 const strong = [900000, ...Array(23).fill(0)].join(','); // so that a pack at the door doesn't end the walk
-const hero = gold => `v1\nname=Tester\nclass=PALADIN\nlevel=50\ngold=${gold}\npassives=v1,v2,v3,v4,v5,v6,v7,v8,h1,h2,h3,h4\nnextItemId=100\nshards=600\nstory=255,true,0\nrift=15,3,4,1-4,
+const setPiece = (id, slot, name, base) => `item=worn;${id};${slot};SET;50;${name};${zeros};MAX_HP:150,ARMOUR:70;${base};0;0;0\n`;
+const hero = (gold, aurelion) => `v1\nname=Tester\nclass=PALADIN\nlevel=50\ngold=${gold}\npassives=v1,v2,v3,v4,v5,v6,v7,v8,h1,h2,h3,h4\nnextItemId=100\nshards=600\nstory=255,true,0\nrift=15,3,4,1-4,
 act2=true,true,COMPLETE,3,COMPLETE,3,true,NOT_STARTED,0,COMPLETE,0,true,false,false,NOT_STARTED,0\nact3=true,COMPLETE,7,true,true,COMPLETE,7,true,true,COMPLETE,true
-act4=true,COMPLETE,true,true,COMPLETE,true,true,ACTIVE,false\nresume=OAKHAVEN\norbs=ALTERATION:9,REGAL:9,CHAOS:9,EXALT:2,TRANSMUTATION:9,UNMAKING:3\nchart=9;moss_vault,drowned_cloister,candlewick_crypt,old_quarry\nitem=bag;50;RIFT_CREST;NORMAL;50;Rift Crest (Tier 15);${zeros};;Rift Crest (Tier 15);0;0;0;15:\nitem=bag;51;STAR_LENS;RARE;27;Tier 1 Moss-Vault Vision Lens;${zeros};;Tier 1 Moss-Vault Vision Lens;0;0;0;moss_vault:MONSTER_LIFE.MONSTER_DAMAGE.MONSTER_SPEED.NO_REGEN\nitem=bag;52;STAR_LENS;NORMAL;50;Tier 13 Astral Drift Vision Lens;${zeros};;Tier 13 Astral Drift Vision Lens;0;0;0;astral_drift:\nitem=worn;53;RING;RARE;50;Proof;${strong};;Gold Signet;0;0;0\n`;
+act4=true,COMPLETE,true,true,COMPLETE,true,true,${aurelion ? 'COMPLETE,true' : 'ACTIVE,false'}\nresume=OAKHAVEN\norbs=ALTERATION:9,REGAL:9,CHAOS:9,EXALT:2,TRANSMUTATION:9,UNMAKING:3\nchart=9;moss_vault,drowned_cloister,candlewick_crypt,old_quarry\nitem=bag;50;RIFT_CREST;NORMAL;50;Rift Crest (Tier 15);${zeros};;Rift Crest (Tier 15);0;0;0;15:\nitem=bag;51;STAR_LENS;RARE;27;Tier 1 Moss-Vault Vision Lens;${zeros};;Tier 1 Moss-Vault Vision Lens;0;0;0;moss_vault:MONSTER_LIFE.MONSTER_DAMAGE.MONSTER_SPEED.NO_REGEN\nitem=bag;52;STAR_LENS;NORMAL;50;Tier 13 Astral Drift Vision Lens;${zeros};;Tier 13 Astral Drift Vision Lens;0;0;0;astral_drift:\nitem=worn;53;RING;RARE;50;Proof;${strong};;Gold Signet;0;0;0\n${setPiece(54, 'BOOTS', 'Dawnguard Greaves', 'Ironroot Sabatons')}${setPiece(55, 'HEAD', 'Dawnguard Visor', 'Full Visor')}`;
 let failed = 0;
 
-async function play(edition, phone, gold, name, steps) {
+async function play(edition, phone, gold, name, steps, aurelion = true) {
   const label = `${name} ${edition} ${phone ? '360x800 touch' : '1280x720 mouse'}`;
   const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}: ${what}`); };
   const ctx = await browser.newContext(phone ? { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } });
   try {
-    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero(gold) }));
+    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero(gold, aurelion) }));
     const p = await ctx.newPage(), errors = [];
     p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
     await p.goto(`http://127.0.0.1:${server.address().port}/?edition=${edition}`);
@@ -89,9 +90,9 @@ const walk = (edition, phone) => async ({ p, check, state, tap }) => {
   const h = (await state()).hero;
   check(h.hp > 0, `walked to ${h.x.toFixed(1)}, ${h.y.toFixed(1)}`);
 };
-const SPOTS = { phone: { lens: [94, 548], open: [180, 758] }, desk: { lens: [933, 267], open: [1040, 661] } };
+const SPOTS = { phone: { lens: [94, 548], open: [180, 758], rift: [131, 292] }, desk: { lens: [933, 267], open: [1040, 661], rift: [220, 409] } };
 
-const rift = (edition, phone) => async ({ p, check, state, tap }) => {
+const rift = (edition, phone, name = '_8_riftstone') => async ({ p, check, state, tap }) => {
   const tag = `${edition}_${phone ? 'phone' : 'desk'}`;
   for (let i = 0; i < 6 && (await state()).modal === 'NONE'; i++) {
     const n = (await state()).npcs.find(n => n.kind === 'RIFT_STONE');
@@ -100,10 +101,31 @@ const rift = (edition, phone) => async ({ p, check, state, tap }) => {
     await p.waitForTimeout(400);
   }
   check((await state()).modal === 'RIFT', 'the Rift Stone opens');
-  await shot(p, tag + '_8_riftstone');
+  await p.waitForTimeout(500);
+  await shot(p, tag + name);
 };
 
-const queue = ['wasm', 'js'].filter(e => e.includes(process.env.ONLY ?? '')).flatMap(e => [true, false].flatMap(phone => [[e, phone, 5000, 'chart', walk(e, phone)], [e, phone, 5000, 'rift', rift(e, phone)]]));
+// Session 75: Solarius has fallen, Aurelion has not: Tiers 1-4 open, the rest and the Star Chart are shut.
+const gates = (edition, phone) => async g => {
+  const { p, check, state, tap } = g, tag = `${edition}_${phone ? 'phone' : 'desk'}`;
+  await rift(edition, phone, '_9_gates')(g);
+  await tap(...(phone ? SPOTS.phone.rift : SPOTS.desk.rift), 1500);
+  const s = await state();
+  check(s.zone === 'SHATTERED_RIFT', `in a free Rift: ${s.zone}`);
+  check(s.foes.length > 0 && s.foes.every(f => f.level === 42), `its creatures are Lv ${[...new Set(s.foes.map(f => f.level))]}`);
+  await shot(p, tag + '_10_free_rift');
+};
+const shut = (edition, phone) => async ({ p, check, state, tap }) => {
+  for (let i = 0; i < 3; i++) { const n = (await state()).npcs.find(n => n.kind === 'ASTROLABE'); await tap(n.screen[0], n.screen[1] - 6, 2500); await p.keyboard.press('e'); await p.waitForTimeout(300); }
+  await shot(p, `${edition}_${phone ? 'phone' : 'desk'}_11_dark_astrolabe`);
+  check((await state()).modal === 'NONE', 'the Astrolabe is dark');
+  await p.keyboard.press('i'); await p.waitForTimeout(900);
+  await shot(p, `${edition}_${phone ? 'phone' : 'desk'}_12_bag`);
+  await tap(...(phone ? [47, 200] : [69, 253]));
+  await shot(p, `${edition}_${phone ? 'phone' : 'desk'}_13_set`);
+};
+
+const queue = ['wasm', 'js'].filter(e => e.includes(process.env.ONLY ?? '')).flatMap(e => [true, false].flatMap(phone => [[e, phone, 5000, 'chart', walk(e, phone)], [e, phone, 5000, 'rift', rift(e, phone)], [e, phone, 5000, 'gates', gates(e, phone), false], [e, phone, 5000, 'shut', shut(e, phone), false]]));
 await Promise.all([1, 2].map(async () => { for (let r; (r = queue.shift());) await play(...r); })); // two pages at once: more starve each other
 await browser.close(); server.close();
 console.log(failed ? `${failed} checks failed` : 'All checks passed');

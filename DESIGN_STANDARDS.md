@@ -30,9 +30,16 @@ Froddom has **two separate, mutually feeding endgames**, and they stay separate:
 2. **The Star Chart & Visions**, opened with **Star-Lenses** at the **Starlight Astrolabe**: fixed, organic layouts mirroring the campaign's biomes across Tiers 1–15, dropping Rift Crests. A Guardian's fall lights its star and
    opens the stars linked to it. The chart has no point-spending or upgrade tree.
 
+Rift Tiers 1–4 (Lv 38–42) are free and open at the end of Act III; Tiers 5–15 (Lv 43–54) and the whole Star Chart (Lv 45–55) wait for the end of Act IV, so the endgame never runs ahead of the campaign (Session 75).
+
 A named Vision is always the same place: its id (and so its layout), biome and Guardian are permanent.
 
 ## Dungeon ground
 
 Visions, Rifts and any new generated dungeon use `OrganicGen`: no bare rectangles or straight grid halls. Walkways bend and are 3–6 tiles wide, walls are bevelled at 45°, stone islands stand in the wider hollows, and the ground
 along the walls carries scatter that suits the biome. Every layout must be all one piece and walkable from the entrance to the boss (tested).
+
+## Sets
+
+A Set has its own item-level band, like a Unique, and never drops outside it. Its affixes are fixed; Garrick's Tempering works on it and no orb does. An endgame set is boots, gauntlets (the ring's place) and helm, which fall often enough for
+the 2- and 3-piece bonuses, and one rare weapon or chest that completes it. Whole, it is about as good as the best crafted Rares for its class, never clearly better (tested with the bot's gear score).

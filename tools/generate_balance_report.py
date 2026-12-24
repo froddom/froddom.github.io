@@ -143,8 +143,8 @@ class Report:
 a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under 40 %) to green (95 % and up).</p>
 <h3>How to read these numbers</h3><ul class="small">
 <li><b>It is a bot.</b> It reacts in 0.25 s, misses 15 % of telegraphs and follows a fixed rotation (printed in each build's section). A good player will do better, and may use a skill quite differently.</li>
-<li><b>It skips side quests, Rifts, shopping and orb crafting,</b> so it reaches the Act I bosses at a lower level and in plainer gear than a thorough player would. Read Act I results as the harsh end of what players see.</li>
-<li><b>Playstyle advice is not simulated.</b> Each build's "Playstyle" box says how a person should play it, from the game's rules. "Bot against player" says where the bot does otherwise. Rifts are never played here.</li>
+<li><b>It skips side quests, shopping and orb crafting,</b> so it reaches the Act I bosses at a lower level and in plainer gear than a thorough player would. Read Act I results as the harsh end of what players see.</li>
+<li><b>Playstyle advice is not simulated.</b> Each build's "Playstyle" box says how a person should play it, from the game's rules. "Bot against player" says where the bot does otherwise. Rifts are played only for section 4; every other table is the campaign alone.</li>
 <li><b>Few losses mean weak diagnoses.</b> Where a build lost only a handful of fights, the count is given so you can weigh it.</li></ul></section>'''
 
     def name(self, boss_id):
@@ -280,6 +280,32 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
     def points(w):
         return "&lt;1" if 0 < w < 1 else f"{w:.0f}"
 
+    def detour(self):
+        """Session 75: Act IV with and without Rift Tiers 1-4 first, how the Crest tiers after it went, and how long an endgame set takes to find."""
+        d = self.d.get("detour")
+        if not d:
+            return ""
+        def pair(k, digits=0, unit="", win=False):
+            return lambda a, b: "".join(f'<td{f" class={win_class(v[k])}" if win else ""}>{num(v[k], digits)}{unit}</td>' for v in (a, b))
+        columns = [("Level", pair("level", 1)), ("Attempts won", pair("win", unit="%", win=True)), ("Damage / s", pair("dps")), ("Seconds a fight", pair("seconds")), ("Boss deaths", pair("deaths", 1)), ("Set pieces worn", pair("worn", 1))]
+        def row(name, x, cls=""):
+            return f'<tr class="{cls}"><th class="l">{esc(name)}</th>{"".join(f(x["straight"], x["detour"]) for _, f in columns)}</tr>'
+        head = ("<table class='skills tight duel'><thead><tr><th class='l' rowspan='2'></th>" + "".join(f"<th colspan='2'>{n}</th>" for n, _ in columns) + "</tr><tr>" + "<th>straight</th><th>Rifts</th>" * len(columns) + "</tr></thead><tbody>")
+        rows = [row(self.name(x["boss"]), x) for x in d["bosses"]] + [row("Aurelion: " + x["name"], x, "first" if i == 0 else "") for i, x in enumerate(d["builds"])]
+        tiers = [f'<tr><th class="l">Tier {t["tier"]}</th><td>{t["monsterLevel"]}</td><td>{t["itemLevel"]}</td><td>{num(t["heroLevel"], 1)}</td><td class="{win_class(t["win"])}">{t["win"]:.0f}%</td><td>{num(t["deaths"], 2)}</td>'
+                 f'<td>{num(t["seconds"])}</td><td>{num(t["sets"], 2)}</td><td>{t["runs"]}</td></tr>' for t in d["tiers"]]
+        a, b = d["bosses"][-1]["straight"], d["bosses"][-1]["detour"]
+        h = d["hunts"]
+        found = (f'<p>A closed Rift pays {d["setsARift"]:.2f} Set pieces, half of them of the hero\'s own class. At that rate a hero hunting their endgame set wears 2 of its pieces after {h["2"]:.0f} Rifts, '
+                 f'3 after {h["3"]:.0f}, and has all 4 after {h["4"]:.0f} (medians of 2,000 simulated hunts).</p>') if h else ""
+        return f'''<section class="page"><h2 id="detour">4. Post-Act III Rift detour</h2>
+<p>Rift Tiers 1 to 4 open when Archon Solarius falls. Every campaign here was played on from that moment twice, by the same hero in the same gear: <b>straight</b> into Act IV, and after one Rift of each free tier first (<b>Rifts</b>).
+The detour itself leaves heroes at Lv {d["levelAfter"]:.1f}, as its creatures are at or under their level; what it gives is gear. Against Aurelion it is worth {b["win"] - a["win"]:+.0f} points of win rate, {100 * (b["dps"] / a["dps"] - 1) if a["dps"] else 0:+.0f} % damage a second and {b["level"] - a["level"]:+.1f} levels.</p>
+{head}{"".join(rows)}</tbody></table>
+<h3>The Rifts themselves</h3>{table(["<th class='l'>Rift</th>", "<th>Creatures Lv</th>", "<th>Best iLvl</th>", "<th>Hero Lv</th>", "<th>Closed</th>", "<th>Deaths</th>", "<th>Seconds</th>", "<th>Set pieces</th>", "<th>Rifts run</th>"], tiers, "tight")}
+<p class="note">Tiers 1 to 4: the detour, up to three tries each. The higher ones: one try each after Aurelion, with a plain Crest, in what the campaign left on. The bot is set down beside each pack, so the walking is left out, and a plain Crest is the
+mildest there is: read "closed" as "the level gap can be beaten", not as "the tier is easy".</p>{found}</section>'''
+
     def attributes(self):
         """Session 72: every item attribute there is against every build."""
         by_build = [{a["affix"]: a for a in x["guide"]["affixWorth"]} for x in self.builds]
@@ -292,7 +318,7 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
             return statistics.mean(self.worth(x["guide"], b[name]) for x, b in zip(self.builds, by_build))
         rows = [f'<tr><th class="l">{esc(n)}</th>{"".join(cell(x, b[n]) for x, b in zip(self.builds, by_build))}</tr>' for n in sorted(by_build[0], key=lambda n: -mean(n))]
         heads = ["<th class='l'>Attribute</th>"] + [f'<th>{esc(x["name"])}</th>' for x in self.builds]
-        return f'''<section class="page"><h2 id="attributes">4. Item attributes</h2>
+        return f'''<section class="page"><h2 id="attributes">5. Item attributes</h2>
 <p>All {len(by_build[0])} attributes an item can carry, and what the bot's gear score makes of each for every build: what one middling Rare affix's worth adds late in the campaign, the build's best attribute being 100.</p>
 {table(heads, rows, "attrs")}
 <p class="note">– does nothing for that class. A low figure can mean the build is at or near the cap (Crit Chance 75 %, Block Chance 60 %, Damage Reduction 50 %, Cooldown Reduction 40 %, Evasion 30 %).
@@ -371,8 +397,8 @@ Cooldown Reduction is weighed by the share of a build's boss damage that waits o
         fonts = "".join(f"@font-face{{font-family:{fam};font-weight:{wt};src:url('{(FONTS / f).as_uri()}')}}" for fam, wt, f in (
             ("Body", 400, "roboto-400.ttf"), ("Body", 700, "roboto-700.ttf"), ("Head", 700, "notoserif-700.ttf")) if (FONTS / f).exists())
         return f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Froddom balance report v{esc(self.d["version"])}</title><style>{fonts}{CSS}</style></head><body>
-{self.summary()}{self.audit()}{self.packs()}{self.attributes()}
-<section><h2 id="builds">5. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
+{self.summary()}{self.audit()}{self.packs()}{self.detour()}{self.attributes()}
+<section><h2 id="builds">6. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
 {"".join(self.build(x) for x in self.builds)}</body></html>'''
 
 
@@ -398,7 +424,7 @@ th, td { padding: 2.4pt 4pt; text-align: right; border-bottom: .4pt solid #dcd8c
 .break { break-before: page; margin-top: 0; } .sheet { font-size: 7.9pt; } .sheet td, .sheet th { padding: 1.1pt 4pt; } .sheet + h3, .skills + h3 { margin-top: 9pt; } .tiny { font-size: 6.8pt; }
 .diag { border: .6pt solid #dcd8cc; border-radius: 4pt; padding: 5pt 7pt; margin-bottom: 6pt; break-inside: avoid; } .diag p { font-size: 8.4pt; margin-bottom: 3pt; } .diag .note { font-size: 7.4pt; margin: 0; } .pill { font: 700 7.4pt Body, sans-serif; color: #23251f; margin-left: 6pt; padding: 1pt 5pt; border-radius: 6pt; }
 .play { background: #f1efe4; border-radius: 4pt; padding: 6pt 8pt 3pt; margin: 6pt 0; break-inside: avoid; } .play p { font-size: 8.4pt; margin-bottom: 4pt; } .bot { background: #e6edf2; border-radius: 4pt; padding: 5pt 7pt; font-size: 8.2pt; break-inside: avoid; }
-.toc { columns: 2; }
+.toc { columns: 2; } .duel th, .duel td { padding-left: 3pt; padding-right: 3pt; }
 .attrs { font-size: 7.6pt; } .attrs th, .attrs td { text-align: center; padding: 2pt 3pt; } .attrs thead th { font-size: 6.6pt; } .attrs th.l { text-align: left; white-space: nowrap; }
 """
 

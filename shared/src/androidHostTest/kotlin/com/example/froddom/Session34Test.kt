@@ -36,7 +36,7 @@ class Session34Test {
     foundryQuest = RegionQuestState(QuestStage.COMPLETE, 14, true),
     highroadQuest = RegionQuestState(QuestStage.COMPLETE, 16, true),
     story = StoryState(crownReforged = true),
-  )
+  ).riftsOpen()
 
   @Test fun everyWingWardenWearsItsOwnSpriteInEveryPose() {
     assertEquals(EnemyType.entries.filter { it.isWarden }.toSet(), wardens.keys)

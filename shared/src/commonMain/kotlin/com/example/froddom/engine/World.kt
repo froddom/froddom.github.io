@@ -226,7 +226,7 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   CAUSEWAY_EXIT("Road to Oakhaven", "Return", 0.5f),
   /** The Causeway's far end: the Abbey postern, into the Sunken Abbey Crypts (once Gatekeeper Vesper falls). */
   ABBEY_POSTERN("Abbey Postern", "Enter", 0.5f),
-  /** Oakhaven's Rift Stone: opens Shattered Crown Rifts once the Sun-Seed Crown is reforged. */
+  /** Oakhaven's Rift Stone: opens Shattered Crown Rifts once Archon Solarius has fallen. */
   RIFT_STONE("Rift Stone", "Rifts", 0.55f),
   /** A Rift's way out: [Npc.id] 0 is the entrance portal (abandons the Rift), 1 the Guardian's victory portal. */
   RIFT_EXIT("Rift Portal", "Leave", 0.55f),

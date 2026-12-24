@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CausewayQuestState
+import com.example.froddom.domain.Progression
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.BagSelection
 import com.example.froddom.domain.Chronicle
@@ -904,7 +905,7 @@ fun RiftDialog(vm: GameViewModel) {
           )
           Text(
             if (Rifts.pastGate(hero)) "Tiers 1–${Rifts.GATE_TIER} are free. Tiers ${Rifts.GATE_TIER + 1}–${Rifts.STARFALL_TIER} use up a Rift Crest each."
-            else "Fill the Rift's bar to call its Guardian. Slay it to open the next tier.", color = Color(0xFFCFC0E0),
+            else "Fill the Rift's bar to call its Guardian, and slay it.", color = Color(0xFFCFC0E0),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
         }
@@ -936,7 +937,7 @@ fun RiftDialog(vm: GameViewModel) {
               items(maxTier, key = { it + 1 }) { i -> RiftLedgerRow(vm, hero, i + 1, i + 1 == plan.tier) }
               if (Rifts.pastGate(hero)) RiftCrests.TIERS.let { t -> items(t.count(), key = { t.first + it }) { i -> RiftLedgerRow(vm, hero, t.first + i, t.first + i == plan.tier) } }
               val locked = Rifts.lockedTiers(hero).toList()
-              items(locked.size, key = { locked[it] }) { i -> RiftLockedRow(hero, locked[i]) }
+              items(locked.size, key = { locked[it] }) { i -> RiftLockedRow(locked[i]) }
             }
           }
         }
@@ -949,7 +950,7 @@ fun RiftDialog(vm: GameViewModel) {
             RiftLedgerHeader(maxTier)
             for (t in 1..maxTier) RiftLedgerRow(vm, hero, t, t == plan.tier)
             if (Rifts.pastGate(hero)) for (t in RiftCrests.TIERS) RiftLedgerRow(vm, hero, t, t == plan.tier)
-            for (t in Rifts.lockedTiers(hero)) RiftLockedRow(hero, t)
+            for (t in Rifts.lockedTiers(hero)) RiftLockedRow(t)
           }
         }
       }
@@ -1031,9 +1032,9 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
       fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
     // Session 50: say so before a hero who has outgrown the tier goes in for the XP.
-    val kept = Rifts.overlevelScale(hero.level, plan.tier)
+    val kept = Progression.levelGapXp(plan.monsterLevel, hero.level)
     if (kept < 1f) Text(
-      "You have outgrown this tier (Lv ${Rifts.levelCeiling(plan.tier)}): ${((1f - kept) * 100).roundToInt()}% less XP.", color = Color(0xFFFFB38A), fontSize = 10.sp,
+      "You have outgrown this tier (Lv ${plan.monsterLevel}): ${((1f - kept) * 100).roundToInt()}% less XP.", color = Color(0xFFFFB38A), fontSize = 10.sp,
       lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
   }
@@ -1124,7 +1125,7 @@ private fun LedgerTick(ticked: Boolean, label: String, color: Color) {
 
 /** Session 50: a sealed tier under the open ones: a lock, what waits there, and what opens it. */
 @Composable
-private fun RiftLockedRow(hero: HeroState, tier: Int) {
+private fun RiftLockedRow(tier: Int) {
   val dim = Color(0xFF8A7AA0)
   Row(
     Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF221C30)).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1138,7 +1139,7 @@ private fun RiftLockedRow(hero: HeroState, tier: Int) {
     Spacer(Modifier.weight(1f))
     GlyphIcon(Glyph.LOCK, Palette.Gold.copy(alpha = 0.8f), 13.dp)
     Spacer(Modifier.width(4.dp))
-    Text(Rifts.lockReason(hero, tier), color = Color(0xFFB8A8D0), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
+    Text(Rifts.lockReason(tier), color = Color(0xFFB8A8D0), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
   }
 }
 
@@ -1322,7 +1323,7 @@ private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.Ga
 /**
  * Session 20: the Sun-Seed Crown as a quest turn-in at the top of Garrick's dialog. It shows once Act IV is handed in
  * to Aldous with all three Cursed Shards held (the gold "?" over Garrick); turning in reforges the Crown, and the card
- * stays for the rest of the visit as a celebration ([reforged]) announcing the Shattered Crown Rifts.
+ * stays for the rest of the visit as a celebration ([reforged]).
  */
 @Composable
 private fun CrownTurnInCard(hero: HeroState, reforged: Boolean, onTurnIn: () -> Unit) {
@@ -1345,7 +1346,7 @@ private fun CrownTurnInCard(hero: HeroState, reforged: Boolean, onTurnIn: () -> 
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       Text(
-        if (reforged) "Shattered Crown Rifts unlocked: the Rift Stone by the waystone is awake. The Crown (iLvl ${Chronicle.CROWN_ITEM_LEVEL} Relic helm) is in your bag."
+        if (reforged) "The Rift Stone by the waystone stirs, but sleeps on until Archon Solarius falls. The Crown (iLvl ${Chronicle.CROWN_ITEM_LEVEL} Relic helm) is in your bag."
         else "\"All three Cursed Shards, ${hero.profile.name}... Stand back. Only Sun-Seed fire welds a curse this deep.\"",
         color = if (reforged) Color(0xFFE6C8FF) else Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp,
         maxLines = 2, overflow = TextOverflow.Ellipsis,

@@ -338,7 +338,7 @@ fun ForgingPotentialMeter(item: Item, modifier: Modifier = Modifier) {
   }
 }
 
-/** The Set section of a tooltip: set name, its pieces (✔ worn), and the 2- and 4-piece bonuses, lit when active. */
+/** The Set section of a tooltip: set name, its pieces (✔ worn; Session 75: the rare one says so), its bonuses, lit when active, and where it falls. */
 @Composable
 fun SetBlock(set: ItemSet, hero: HeroState) {
   val worn = hero.equipment.piecesOf(set)
@@ -356,7 +356,7 @@ fun SetBlock(set: ItemSet, hero: HeroState) {
     set.pieces.forEach { p ->
       val has = p.name in wornNames
       Text(
-        (if (has) "✔ " else "· ") + p.name, color = if (has) green else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
+        (if (has) "✔ " else "· ") + p.name + (if (p.weight < com.example.froddom.domain.SetPiece.CORE) " (rare)" else ""), color = if (has) green else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
@@ -366,6 +366,7 @@ fun SetBlock(set: ItemSet, hero: HeroState) {
         text, color = if (active) Palette.Good else Color(0xFF8A8270), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold,
       )
     }
+    Text("Drops at iLvl ${set.minItemLevel}–${set.maxItemLevel}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
   }
 }
 

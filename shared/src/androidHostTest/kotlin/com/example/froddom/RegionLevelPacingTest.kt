@@ -92,7 +92,7 @@ class RegionLevelPacingTest {
   fun fullExplorationIsWorthAboutOneExtraLevel() {
     for ((i, old) in FULL_CLEAR_V028.withIndex()) {
       val gain = full.act(i).average() - old
-      assertTrue("${Lair.entries[i]}: $gain levels over v0.28", gain in -0.1..1.25)
+      assertTrue("${Lair.entries[i]}: $gain levels over v0.28", gain in -0.1..1.6) // Session 75: +10 % for champions above the hero (it was 1.25)
     }
   }
 

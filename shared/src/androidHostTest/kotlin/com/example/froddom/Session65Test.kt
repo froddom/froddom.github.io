@@ -131,23 +131,20 @@ class Session65Test {
     assertEquals(40, g.hero.itemCeiling)
   }
 
-  // ============================================================== 3. Rift Tiers 9–12
+  // ============================================================== 3. Rift Tiers 9–12 (their levels are Session 75's)
 
   private fun plan(tier: Int, ceiling: Int = 40, empowered: Boolean = false) =
     RiftPlan(tier, RiftBiome.THORNWILD, emptyList(), 5L, empowered = empowered, itemCeiling = ceiling, crest = RiftCrests.of(tier, emptyList(), 1L).crest)
 
   @Test fun theLadderRunsThroughTierTwelve() {
     assertEquals(5..15, RiftCrests.TIERS) // Session 69: and three more
-    assertEquals(listOf(27, 28, 29, 30, 33, 36, 38, 40), (5..12).map { Rifts.itemLevel(it, 40) })
-    assertEquals(listOf(24, 25, 26, 27, 33, 36, 38, 40), (5..12).map { Rifts.monsterLevel(it) })
-    assertEquals(listOf(34, 36, 38, 40), (9..12).map { Rifts.levelCeiling(it) })
+    assertEquals((43..50).toList(), (5..12).map { Rifts.itemLevel(it, 50) })
+    assertEquals((43..50).toList(), (5..12).map { Rifts.monsterLevel(it) })
     (1..30).map { Rifts.monsterLevel(it) }.zipWithNext { a, b -> assertTrue(b > a) }
     for (t in 9..12) {
-      assertEquals(31, plan(t).itemFloor)
+      assertEquals(Rifts.monsterLevel(t) - 5, plan(t, ceiling = 50).itemFloor)
       assertEquals("held to a hero who never climbed", 30, plan(t, ceiling = 30).itemFloor)
-      assertTrue(Rifts.itemLevel(t, 40) in 31..40)
     }
-    assertEquals(1, plan(8).itemFloor)
     // Higher-tier Crown-Runes, still under the cap.
     assertTrue(CrownRunes.amplifyRange(40).last > CrownRunes.amplifyRange(30).last && CrownRunes.amplifyRange(40).last <= CrownRunes.MAX_AMPLIFY)
     assertEquals(4, CrownRune.entries.size)
@@ -156,24 +153,24 @@ class Session65Test {
     for (t in RiftCrests.TIERS) assertNotNull(SpriteManifest.frames[SpriteId.crest(t).frameName(SpritePose.IDLE)])
   }
 
-  @Test fun theirCrestsFallInActThreeAndFromTierEightUp() {
+  @Test fun crestsFallInActThreeAndClimbFromRiftToRift() {
     fun tiers(level: Int): Set<Int> = Random(3).let { r -> List(600) { RiftCrests.spireTier(level, r) }.toSet() }
-    assertEquals(setOf(9, 10), tiers(31))
-    assertEquals(setOf(9, 10, 11), tiers(34))
-    assertEquals(setOf(9, 10, 11, 12), tiers(37))
+    assertEquals(setOf(5, 6), tiers(31))
+    assertEquals(setOf(5, 6, 7), tiers(34))
+    assertEquals(setOf(5, 6, 7, 8), tiers(37))
     val r = Random(4)
-    assertEquals(setOf(10, 11, 12), List(600) { RiftCrests.solariusTier(r) }.toSet())
+    assertEquals(setOf(6, 7, 8), List(600) { RiftCrests.solariusTier(r) }.toSet())
     assertEquals(setOf(7, 8, 9), List(600) { RiftCrests.riftTier(plan(8), r) }.toSet())
-    assertEquals("Tier 12 is the last", setOf(11, 12), List(600) { RiftCrests.riftTier(plan(12), r) }.toSet())
+    assertEquals("Tier 15 is the last", setOf(14, 15), List(600) { RiftCrests.riftTier(plan(15), r) }.toSet())
     assertTrue("Act II's own still stop at 8", List(600) { RiftCrests.vesperaTier(r) }.all { it in 5..8 })
-    // And in play: Solarius's first fall always leaves one.
+    // And in play: Session 75, none before Aurelion has fallen, but always iLvl 37-40 gear.
     val g = engine(climber())
     g.placeHero(g.world.summitReturn)
     g.enterSummit()
     g.tick(0.05f)
     g.clear(keep = g.solarius)
     g.fell(g.solarius)
-    assertTrue(g.drops.mapNotNull { it.item?.crest }.any { it.tier in 10..12 })
+    assertTrue(g.drops.none { it.item?.isMap == true })
     val gear = g.drops.mapNotNull { it.item }.filter { it.slot in Slot.GEAR && it.unique == null }
     assertTrue(gear.size >= 3)
     gear.forEach { assertTrue("${it.name} iLvl ${it.itemLevel}", it.itemLevel in 37..40) }
@@ -181,7 +178,7 @@ class Session65Test {
 
   @Test fun everyNewCrestLaunchesItsRift() {
     for (tier in 9..12) {
-      val g = engine(climber(chimeDone.summit()).let { it.copy(story = it.story.copy(crownReforged = true)) })
+      val g = engine(climber(chimeDone.summit()).let { it.copy(story = it.story.copy(crownReforged = true)).riftsOpen() })
       g.placeHero(g.world.riftStone + Vec2(0f, 1f))
       val crest = g.giveCrest(tier)
       assertTrue(g.insertCrest(crest.id))
@@ -192,7 +189,7 @@ class Session65Test {
       assertTrue(pack.isNotEmpty() && pack.all { it.level == Rifts.monsterLevel(tier) })
       g.tick(0.2f)
       repeat(3) { round -> pack.drop(round * 8).take(8).forEach { if (it.alive) g.fell(it) } }
-      g.drops.mapNotNull { it.item }.filter { it.slot in Slot.GEAR && it.unique == null }.forEach { assertTrue("Tier $tier: iLvl ${it.itemLevel}", it.itemLevel in 31..Rifts.itemLevel(tier, 40)) }
+      g.drops.mapNotNull { it.item }.filter { it.slot in Slot.GEAR && it.unique == null }.forEach { assertTrue("Tier $tier: iLvl ${it.itemLevel}", it.itemLevel in Rifts.itemFloor(tier)..Rifts.itemLevel(tier)) }
     }
   }
 

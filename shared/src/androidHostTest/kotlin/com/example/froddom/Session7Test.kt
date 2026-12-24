@@ -130,7 +130,8 @@ class Session7Test {
     // Session 49: with the Crown reforged he first has his two-step talk about the Rifts and Act II; then his old words again.
     val told = com.example.froddom.domain.Act2State(riftTalkHeard = true, actChoiceMade = true)
     assertTrue("Rifts" in elderDialogue(legend().copy(story = StoryState(crownReforged = true))))
-    assertTrue("hunt" in elderDialogue(legend().copy(story = StoryState(crownReforged = true), act2 = told)))
+    assertTrue("Session 75: the Stone sleeps until Solarius falls", "Solarius" in elderDialogue(legend().copy(story = StoryState(crownReforged = true), act2 = told)))
+    assertTrue("hunt" in elderDialogue(legend().copy(story = StoryState(crownReforged = true), act2 = told).riftsOpen()))
     assertEquals("Act I: The Oakhaven March · Quest II — Whispers Beneath the Nave", Chronicle.elderHeading(hero().copy(quest = done)))
   }
 

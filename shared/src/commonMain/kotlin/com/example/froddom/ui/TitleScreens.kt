@@ -298,7 +298,10 @@ private fun slotQuestLine(hero: HeroState): String {
   Chronicle.currentAct(hero)?.let { return it.heading }
   return when {
     hero.story.hunt != null -> "Blighted Hunt · Tier ${hero.story.hunt.tier}"
-    hero.story.crownReforged -> "Rift Tier ${com.example.froddom.domain.Rifts.maxTier(hero)} · ${com.example.froddom.domain.StoryAct.ENDGAME}"
+    com.example.froddom.domain.Rifts.pastGate(hero) -> "Rift Tier ${com.example.froddom.domain.Rifts.maxTier(hero)} · ${com.example.froddom.domain.StoryAct.ENDGAME}"
+    hero.act4.entered -> com.example.froddom.domain.Act4State.ACT_TITLE
+    hero.act3.ascended -> com.example.froddom.domain.Act3State.ACT_TITLE
+    hero.story.crownReforged -> com.example.froddom.domain.Act2State.ACT_TITLE
     else -> "Epilogue · Reforge the Sun-Seed Crown"
   }
 }

@@ -332,7 +332,7 @@ class Session38Test {
       endgameHero(25).copy(
         foundryQuest = RegionQuestState(QuestStage.COMPLETE, 14, true), highroadQuest = RegionQuestState(QuestStage.COMPLETE, 16, true),
         story = StoryState(crownReforged = true),
-      ),
+      ).riftsOpen(),
     )
     g.placeHero(g.world.riftStone + Vec2(0f, 1.2f))
     g.planRift(1)

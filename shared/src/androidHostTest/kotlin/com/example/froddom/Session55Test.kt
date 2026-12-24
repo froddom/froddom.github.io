@@ -66,7 +66,7 @@ class Session55Test {
   private fun champion(heroClass: HeroClass = HeroClass.PALADIN, slain: Boolean = true) = endgameHero(30, heroClass).copy(
     story = StoryState(crownReforged = true), rift = RiftState(highestTier = if (slain) 8 else 4), act2 = if (slain) deep else Act2State(), forgeShards = 500,
     orbs = OrbPouch(CraftOrb.entries.associateWith { 50 }),
-  )
+  ).riftsOpen(aurelion = slain)
 
   private fun atTheStone(h: HeroState = champion(), seed: Long = 5) = GameEngine(h, seed = seed).also { it.placeHero(it.world.riftStone + Vec2(0f, 1.2f)) }
   private fun inRift(tier: Int, mods: List<RiftModifier>, h: HeroState = champion(), seed: Long = 5): GameEngine =
@@ -104,7 +104,7 @@ class Session55Test {
     val run = g.riftRun!!
     assertEquals(7 to mods, run.plan.tier to run.plan.modifiers)
     for (m in RiftModifier.entries) assertEquals("$m", m in mods, g.cursed(m))
-    assertEquals(29, run.plan.itemLevel)
+    assertEquals(45, run.plan.itemLevel)
     assertEquals("free tiers are still what the stone remembers", 0, g.hero.rift.lastTier)
     assertTrue(g.leaveRift(victoryPortal = false))
     assertFalse("gone with the Rift", g.cursed(RiftModifier.NO_REGEN))
@@ -120,7 +120,7 @@ class Session55Test {
     assertNull(g.riftRun)
     assertNull("back to a free tier", g.riftPlan!!.crest)
     val early = atTheStone(champion(slain = false))
-    assertFalse("before Vespera falls", early.insertCrest(early.giveCrest(5).id))
+    assertFalse("before Aurelion falls (Session 75; it was Vespera)", early.insertCrest(early.giveCrest(5).id))
     assertFalse("not a Crest", g.insertCrest(12345L))
   }
 
@@ -136,7 +136,7 @@ class Session55Test {
     g.idle(1)
     g.slayIt(g.riftGuardian)
     assertTrue(8 in g.hero.rift.ledgerComplete)
-    assertEquals(9, Rifts.maxTier(g.hero))
+    assertEquals(8, g.hero.rift.highestTier)
   }
 
   // ============================================================== 2. The brutal modifiers
@@ -276,15 +276,16 @@ class Session55Test {
     assertTrue("Act I's bosses have none", crestsFrom(EnemyType.INQUISITOR_VANE, 60).isEmpty())
   }
 
-  @Test fun herFirstFallAlwaysLeavesTheFirstCrest() {
+  /** Session 75: she no longer leaves the first one (Aurelion does). */
+  @Test fun nothingLeavesACrestBeforeAurelionFalls() {
     for (seed in 1L..8L) {
-      val g = GameEngine(champion().copy(act2 = deep.copy(vesperaSlain = false), rift = RiftState(highestTier = 4)), seed = seed)
+      val g = GameEngine(champion().copy(act2 = deep.copy(vesperaSlain = false)).riftsOpen(aurelion = false), seed = seed)
       g.slayIt(g.vespera)
-      assertEquals(listOf(5), g.drops.mapNotNull { it.item?.crest?.tier })
+      assertTrue(g.drops.none { it.item?.isMap == true })
     }
   }
 
-  @Test fun guardiansPayMoreForDangerAndNothingBeforeVespera() {
+  @Test fun guardiansPayMoreForDangerAndNothingBeforeAurelion() {
     fun haul(tier: Int, mods: List<RiftModifier>, runs: Long, h: HeroState = champion()) = (1L..runs).flatMap { seed ->
       val g = inRift(tier, mods, h, seed)
       g.addRiftProgress(g.riftRun!!.goal)

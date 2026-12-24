@@ -92,13 +92,11 @@ class Session67Test {
     }
   }
 
-  /** The deepest places' own ceilings reach the new levels: Belfry 37, Summit 40, Rift Tiers 9-12. */
-  @Test fun actThreeAndTheDeepRiftsReachTheirLevels() {
-    assertEquals(listOf(33, 36, 38, 40), (9..12).map { Rifts.itemLevel(it, LootGenerator.SUMMIT_ITEM_LEVEL) })
-    val names = (9..12).associateWith { t -> Rifts.itemLevel(t, 40).let { top -> UniqueItems.eligible(top, source = UniqueSource.RIFT) } }
-    assertFalse(ChaseUnique.DAWNPLATE in names.getValue(9))
-    for (t in 10..12) assertTrue(ChaseUnique.DAWNPLATE in names.getValue(t))
-    for (t in 11..12) assertTrue(names.getValue(t).containsAll(pinnacle))
+  /** Session 75: a Rift has creatures of Lv 38 and up, so every Rift Unique of the late Acts can fall there, by the hero's own ceiling. */
+  @Test fun theRiftsReachTheirLevels() {
+    val names = (1..4).associateWith { t -> UniqueItems.eligible(Rifts.itemLevel(t, LootGenerator.SUMMIT_ITEM_LEVEL), source = UniqueSource.RIFT) }
+    for (t in 1..4) assertTrue(ChaseUnique.DAWNPLATE in names.getValue(t))
+    for (t in 3..4) assertTrue(names.getValue(t).containsAll(pinnacle))
   }
 
   // ---- 2. The pinnacle Uniques ----

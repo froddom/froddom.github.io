@@ -1715,3 +1715,33 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   and ×0.72 windups. He fights only on his altar (`World.onAltar`). `MalakorPose` IDLE / CLEAVE / CHANNEL / SHATTERED.
 - **Quest XIV**, *Warden of the Star-Road* (`Act4State.warden`, three more fields in `act4=`): Lyra → an iLvl 47 Rare or a Unique, and the star gate behind the altar opens. (The finale behind it: Session 71.)
 - A warp clears `hazards`: a test that sets the hero down with `placeHero` puts its hazard back. The hook's `act4` adds `causeway`, `warden`, `gateOpen`, `garrison`, `fissures`, `rifts`, `bolts`, `malakor`. Version 0.70.
+
+## Session 71: Act IV's end, the Star-Crown Observatory, Sovereign Aurelion and his Astral Tempest; Lyra's own art; `--humanReaction` (`Session71Test`)
+- **Sheets**: `sheet_act4_finale_boss` (four poses), `sheet_act4_npc_props` (Lyra, now one frame, and the crystal, banner and lift). `PAINTED_WHITE` / `key_painted`: white plumage and marble on a white page stay, gold and blue
+  light fades out. `make_pinnacle_icons.py --crown` makes `act4_astral_crown.png` from his halo and staff. `drawBanner` sways by a `BannerCut` per sprite.
+- **`Zone.STAR_CROWN_OBSERVATORY`** (`engine/StarCrownObservatory.kt`, x 0 = `World.OBSERVATORY_X`, last on the map; hook x 1627; Lv 48–50): the Star-Gate (E) opens with Quest XIV handed in. Firmament Porch (`World.onPorch`: haven,
+  `Waystone.STAR_CROWN`), lower terrace, armillary court, Throne (`World.atStarCrown`, kept clear for the dome). The Sanctum's creatures at `GARRISON_BONUS` 7; `ResetArea.OBSERVATORY`; stream `observatoryRandom`; masonry `Marble`.
+- **Celestial Sovereign Aurelion** (`AurelionFight`, `updateAurelion`, `holdTheHeavens`): Touch of the Heavens (`HEAVEN_TOUCH`, 1.5 s, 0.74 × reference HP: at 1.05 it felled heroes from full health), the Star-Lance (`HazardKind.STAR_BEAM`
+  crossing the half-moon shown, from the bright edge), above half health two `ASTRAL_MINION`s every 13 s, each a whole Flask charge. `AurelionPose` IDLE / STAR_LANCE / NOVA / PHASE_TWO.
+- **Astral Tempest** (`Tempest`, `rage`) at 45 % and 20 %, which no blow skips (**so a test needs three killing blows**): he is `storming` (80 % less damage); 1.8 s to gather, 7 s of 45 % of Max HP a second outside a drifting golden dome,
+  and `HEAVEN_FIST`s on the hero inside it (1.3 s told). Off his Throne it all ends and he is whole.
+- **Close blows** (`CloseBlow`): Solarius, Aelira and Malakor never used their `damage` (every blow was a told slam), so +15 % on it alone would have changed nothing. They and Aurelion now strike whoever stands within 3.9 tiles, untold,
+  every 1.6 s at most, for that figure (now 94 / 106 / 108 / 115). Malakor −15 % HP (86 700).
+- **Quest XV**, *Crown of the Fallen Heavens* (`Act4State.crown`, three more fields in `act4=`): an iLvl 50 Rare or a Unique, and always **Aurelion's Astral Crown** (`ChaseUnique.ASTRAL_CROWN`, iLvl 48–50, `SANCTUARY_DOME`: a Flask raises a
+  4 s dome, 26–32 % less damage, 10–14 % healed); also from him and from Rifts. `acceptHeavens` / `turnInHeavens` (`acceptCrown` is Act III's).
+- **Bot**: `PilotSkill.HUMAN`; the report's LATE BOSSES table (Flasks, health lost, untold share, biggest blow). At 0.35 s, 15 campaigns a build: Solarius and Aelira won 100 %,
+  Malakor 99 % (0.1–0.4 Flasks a fight), Aurelion 91 % in 99 s with 2.0 Flasks; the extra 0.1 s hardly matters, as these bosses give long warnings. No blow on his Throne takes over 85 % of Max HP (`WORST_BLOW`).
+- The hook's `act4` adds `observatory`, `crown`, `astralMinions`, `beams`, `fists`, `tempest` (`raging`, `left`, `sheltered`), `aurelion`. Version 0.71.
+
+## Session 72: the Respec button, upright phones and the bot's gear score (`Session72Test`)
+- **Respec**: Confirm did nothing for two reasons: "Confirm?" was narrower than "Respec · 480g", so a second tap on the same spot missed it; and a refusal (no haven, too little gold) was a toast *behind* the drawer.
+  Now `RespecPrompt` (pure, held by the ViewModel, 6 s) drives it, the pill keeps its width (`WebPill(holds =)`), and the pane says why. **Toasts lie under every modal: a modal must show its own refusals.**
+- **Upright phones**: `#rotate` has a "Play upright anyway" button (the hint covered every tap at 360 × 800), and the drawer's tabs take their own line under 520 dp (they pushed ✕ off the screen).
+- **Gear score** (`sim/GearAttributes`): all 24 `StatKind`s have a `StatRole` per class and a size, in `when`s without `else`, so **a new stat must be placed there** (tested: no attribute unmapped). `BuildPreset.score` first cuts the sheet
+  to the game's caps; `cooldownShare` is the measured share of a build's damage that waits on cooldowns (it was 0.4 for all). The report's section 4 ranks every attribute for every build. Mana regen comes from Max Mana; leech is Life on Hit.
+- Version 0.72.
+
+## Session 73: the Atlas and the rolled Rift modifiers taken out again
+- v0.72 also had a Shattered Crown Atlas (account-wide perks) and "Roll Mods" at the Rift Stone. Both were clutter and are gone, saves, hook and `save_tool.py` included: **don't bring them back unasked**. Rifts are v0.71's: pick a
+  tier or set a Crest, then "Open Rift" or Session 13's "Empower ◆10 & Open" (one more plain modifier). Session 15's Rift Ledger, called an atlas in its tests, stays.
+- What v0.72 saved of them is ignored: a Crest's third field (`tier:MODS:ROLLED`), `rift=`'s sixth and the `rift_atlas` key. Version 0.73.

@@ -241,6 +241,9 @@ object Chronicle {
       !h.story.crownReforged ->
         "Vane is fallen and all three Cursed Shards are in your pack, $name. I can feel the Hollow King turning in his sleep. " +
           "Take them to Garrick's forge: only Sun-Seed fire can weld them back into the Crown."
+      hunt == null && !Rifts.unlocked(h) ->
+        "The Sun-Seed Crown shines over Oakhaven, but the Rift Stone by the waystone sleeps on. Whatever holds it shut sits high in the sun. " +
+          "Finish what you have begun below, $name, and above. When Archon Solarius falls, I think the Stone will wake."
       hunt == null ->
         "The Sun-Seed Crown shines over Oakhaven, but where Vane broke it the world cracked too. Shattered Crown Rifts open " +
           "at the Rift Stone by the waystone, each one a new maze. No more plodding hunts through old haunts, $name: step through, " +
@@ -310,7 +313,7 @@ object Chronicle {
       ),
       ChronicleEntry(
         null, "The Crown Remade",
-        "At Garrick's forge the three shards ran together in Sun-Seed fire. The Crown shines again, but the cracks Vane tore in the world still bleed. The Shattered Crown Rifts open.",
+        "At Garrick's forge the three shards ran together in Sun-Seed fire. The Crown shines again, but the cracks Vane tore in the world still bleed. The Rift Stone stirs in its sleep.",
         h.story.crownReforged,
       ),
     )

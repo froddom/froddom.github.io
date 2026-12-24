@@ -54,7 +54,7 @@ class Session20Test {
     highroadQuest = RegionQuestState(highroad, RegionQuest.HIGHROAD.requiredKills, true),
   )
 
-  private fun crowned() = finale(QuestStage.COMPLETE).copy(story = StoryState(crownReforged = true), forgeShards = 200)
+  private fun crowned() = finale(QuestStage.COMPLETE).copy(story = StoryState(crownReforged = true), forgeShards = 200).riftsOpen()
 
   /** Opens [tier], fills it and slays its Guardian; returns the Guardian's drops. */
   private fun GameEngine.guardianDrops(tier: Int, empower: Boolean): List<LootDrop> {
@@ -85,7 +85,7 @@ class Session20Test {
     assertEquals("Reforge the Sun-Seed Crown", Chronicle.CROWN_QUEST_TITLE)
   }
 
-  @Test fun turningInAtGarrickReforgesTheCrownAndOpensTheRifts() {
+  @Test fun turningInAtGarrickReforgesTheCrown() {
     val g = plainEngine(finale(QuestStage.COMPLETE))
     assertFalse(Rifts.unlocked(g.hero))
     val crown = g.reforgeCrown()
@@ -94,7 +94,7 @@ class Session20Test {
     assertEquals(Rarity.RELIC, crown.rarity)
     assertTrue(g.hero.bag.any { it.id == crown.id })
     assertTrue(g.hero.story.crownReforged)
-    assertTrue("Shattered Crown Rifts unlocked", Rifts.unlocked(g.hero))
+    assertFalse("Session 75: the Rift Stone sleeps until Solarius falls", Rifts.unlocked(g.hero))
     assertFalse(Chronicle.canReforge(g.hero))
     assertTrue("the Crown badge is gone", QuestBadges.of(g.hero, QuestGiver.BLACKSMITH) != QuestBadge.TURN_IN)
     assertNull("only once", g.reforgeCrown())

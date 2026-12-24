@@ -104,14 +104,13 @@ class Session53Test {
     assertEquals(30, loot.roll(40).itemLevel)
   }
 
-  @Test fun earlyRiftsStayAtItemLevel22AndTheGateStands() {
+  @Test fun riftsKeepToTheHerosCeilingAndTheGateStands() {
     val h = hero(level = 28).copy(act2 = drained)
     val g = GameEngine(h, seed = 2)
-    for (ceiling in listOf(29, 30)) for (t in 1..4) assertEquals(22, Rifts.itemLevel(t, ceiling))
-    assertEquals(22, g.planRift(4).itemLevel)
-    assertEquals(4, Rifts.maxTier(Rifts.complete(h.copy(rift = h.rift.copy(highestTier = 4)), 4)))
-    assertTrue("no tier passes 29 before her fall", (1..60).all { Rifts.itemLevel(it, h.itemCeiling) <= 29 })
-    assertEquals(listOf(27, 28, 29, 30), (5..8).map { Rifts.itemLevel(it, 30) })
+    // Session 75: their creatures are Lv 38 and up, so an early hero could only be held to their own ceiling (and can't open one).
+    for (ceiling in listOf(29, 30, 37)) for (t in 1..15) assertEquals(ceiling, Rifts.itemLevel(t, ceiling))
+    assertEquals(29, g.planRift(4).itemLevel)
+    assertEquals(0, Rifts.maxTier(Rifts.complete(h.copy(rift = h.rift.copy(highestTier = 4)), 4)))
     assertEquals("Rift Bases still count as iLvl 25 bases", setOf(25), LootGenerator.RIFT_BASES.map { it.minLevel }.toSet())
   }
 

@@ -106,10 +106,10 @@ class Session56Test {
     assertTrue(early.all { it.itemLevel == 14 && ChaseUnique.of(it) == null } && early.any { RelicLegend.of(it) == RelicLegend.MARMALADES_LAST_STAND })
   }
 
-  @Test fun aSlotNoUniqueIsMadeForAtThatLevelGivesARare() {
-    val gen = LootGenerator(Random(3))
-    val amulet = gen.roll(26, Rarity.RELIC, Slot.AMULET)
-    assertEquals(Slot.AMULET to Rarity.RARE, amulet.slot to amulet.rarity)
+  /** (Where a slot had none the drop was a Rare; Session 75 filled the last such gap, amulets of iLvl 22-37.) */
+  @Test fun everySlotHasAUniqueAtEveryLevel() {
+    val gen = LootGenerator(Random(3)).also { it.ceiling = 50 }
+    for (level in 1..50) for (slot in Slot.GEAR) gen.roll(level, Rarity.RELIC, slot).let { assertEquals("iLvl $level", slot to Rarity.RELIC, it.slot to it.rarity) }
   }
 
   @Test fun bossesAndRiftsFavourTheirOwn() {
@@ -148,7 +148,7 @@ class Session56Test {
     )
     for (m in might) { assertTrue(m(30) > m(25)); (22..29).forEach { assertTrue(m(it + 1) >= m(it)) } }
     for (u in ChaseUnique.entries) assertTrue(u.power.describe(u.minItemLevel) != u.power.describe(u.maxItemLevel))
-    assertTrue("a level outside the window is held to it", LootGenerator(Random(1)).unique(RelicLegend.MOONWHISKER, 28).itemLevel == 19)
+    assertTrue("a level outside the window is held to it", LootGenerator(Random(1)).unique(RelicLegend.MOONWHISKER, 28).itemLevel == 21)
   }
 
   // ---- 3. The jackpot's pillar, plate and chime ----
@@ -263,7 +263,7 @@ class Session56Test {
     val ring = unique(ChaseUnique.CROWN_SIGNET)
     val s = ring.implicit
     assertTrue(listOf(s.damagePct, s.spellPowerPct, s.holyDamagePct, s.shadowDamagePct, s.heavyHitPct).all { it > 0 })
-    val g = plainEngine(wearing(HeroClass.PALADIN, ChaseUnique.CROWN_SIGNET).copy(story = StoryState(crownReforged = true)))
+    val g = plainEngine(wearing(HeroClass.PALADIN, ChaseUnique.CROWN_SIGNET).copy(story = StoryState(crownReforged = true)).riftsOpen())
     assertEquals(1f, g.shattererDamage(), 0f)
     g.placeHero(g.world.riftStone + Vec2(0f, 1.2f))
     g.offerRift(1)

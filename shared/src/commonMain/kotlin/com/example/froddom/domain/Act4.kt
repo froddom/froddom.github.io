@@ -84,7 +84,7 @@ data class Act4State(
             "gold dome. Forget him. He'll barely feel you. Stay under it, go where it goes, and step out from under his fists."
         QuestStage.READY_TO_TURN_IN -> "I counted them just now, $name. The stars. They're all there. Not one of them moved. He left you this, whether he meant to or not, and I've added what I had put by."
         QuestStage.COMPLETE ->
-          "Nobody is holding the sky up any more, and it turns out nobody had to. I'll be here, writing it down. The Rift Stone still has Crests of Tiers ${Rifts.SUMMIT_TIER + 1} to ${Rifts.STARFALL_TIER} to answer, $name, " +
+          "Nobody is holding the sky up any more, and it turns out nobody had to. I'll be here, writing it down. The Starlight Astrolabe in Oakhaven is turning at last, $name, and the Rift Stone will answer Crests of Tiers ${Rifts.GATE_TIER + 1} to ${Rifts.STARFALL_TIER} now, " +
             "and the Throne has an echo in it that would like another word with you."
       }
     }

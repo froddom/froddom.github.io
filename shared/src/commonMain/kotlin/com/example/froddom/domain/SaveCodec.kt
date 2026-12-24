@@ -166,7 +166,8 @@ object SaveCodec {
       id = id,
       slot = slot,
       rarity = Rarity.valueOf(p[2]),
-      itemLevel = itemLevel,
+      // Session 75: a map is worth what its tier is worth now, whatever it was when it dropped.
+      itemLevel = crest?.let { RiftCrests.itemLevel(it.tier) } ?: lens?.let { StarLenses.itemLevel(it.vision) } ?: itemLevel,
       name = unesc(p[4]),
       implicit = statsFromString(p[5]),
       affixes = p.getOrNull(6).orEmpty().split(",").filter { it.isNotEmpty() }.map {

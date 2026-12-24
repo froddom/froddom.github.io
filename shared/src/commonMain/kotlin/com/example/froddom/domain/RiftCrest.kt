@@ -108,55 +108,52 @@ object RiftCrests {
 
   fun namedChance(plan: RiftPlan): Float = RIFT_NAMED_CHANCE * (1f + plan.juice.crests / 100f)
 
+  // Session 75: Crests are found only once Aurelion has fallen, on a hero's second visits, so each place carries tiers near the first ones or near its own
+  // level: the first campaigns' bosses start the ladder, Aurelion leads halfway up it, and Tiers 14 and 15 are only climbed to, through Rifts and Visions.
+  private fun from(first: Int, weights: IntArray, random: Random): Int = first + weighted(weights, random)
+  private val KRAG_TIERS = intArrayOf(70, 25, 5)
   private val VESPERA_TIERS = intArrayOf(50, 30, 15, 5)
-  private val KRAG_TIERS = intArrayOf(70, 25, 5, 0)
-  fun vesperaTier(random: Random): Int = TIERS.first + weighted(VESPERA_TIERS, random)
-  fun kragTier(random: Random): Int = TIERS.first + weighted(KRAG_TIERS, random)
+  fun kragTier(random: Random): Int = from(TIERS.first, KRAG_TIERS, random)
+  fun vesperaTier(random: Random): Int = from(TIERS.first, VESPERA_TIERS, random)
 
-  // Session 65: Act III's elites and quarries carry the Crests of Tiers 9–12, higher the further up the Spire.
   const val CORVUS_CHANCE = 0.30f
   const val SOLARIUS_CHANCE = 0.50f
-  private val APPROACH_TIERS = intArrayOf(75, 25, 0, 0)
-  private val BELFRY_TIERS = intArrayOf(50, 35, 15, 0)
+  private val APPROACH_TIERS = intArrayOf(75, 25)
+  private val BELFRY_TIERS = intArrayOf(50, 35, 15)
   private val SUMMIT_TIERS = intArrayOf(20, 35, 30, 15)
   private val SOLARIUS_TIERS = intArrayOf(0, 25, 40, 35)
-  private fun spire(weights: IntArray, random: Random): Int = Rifts.VESPERA_TIER + 1 + weighted(weights, random)
-  /** The tier of a Crest dropped in an Act III region whose creatures begin at [level]. */
+  /** The tier of a Crest dropped in an Act III region whose creatures begin at [level]: 5–8. */
   fun spireTier(level: Int, random: Random): Int =
-    spire(if (level >= ActPacing.ACT_VI_SUMMIT.first) SUMMIT_TIERS else if (level >= ActPacing.ACT_VI_BELFRY.first) BELFRY_TIERS else APPROACH_TIERS, random)
-  fun solariusTier(random: Random): Int = spire(SOLARIUS_TIERS, random)
+    from(TIERS.first, if (level >= ActPacing.ACT_VI_SUMMIT.first) SUMMIT_TIERS else if (level >= ActPacing.ACT_VI_BELFRY.first) BELFRY_TIERS else APPROACH_TIERS, random)
+  fun solariusTier(random: Random): Int = from(TIERS.first, SOLARIUS_TIERS, random)
 
-  // Session 69: Act IV's, Tiers 13–15.
+  // Act IV's: Sanctum 6–8, Aelira 7–9; Causeway 8–10, Malakor 9–11; Observatory 10–12, Aurelion 11–13.
   const val AELIRA_CHANCE = 0.50f
+  const val MALAKOR_CHANCE = 0.50f
+  const val AURELION_CHANCE = 0.60f
   private val SANCTUM_TIERS = intArrayOf(62, 28, 10)
   private val AELIRA_TIERS = intArrayOf(35, 40, 25)
-  fun sanctumTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(SANCTUM_TIERS, random)
-  fun aeliraTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(AELIRA_TIERS, random)
-
-  // Session 70: the Astral Causeway's champions, and Lord Malakor.
-  const val MALAKOR_CHANCE = 0.50f
   private val CAUSEWAY_TIERS = intArrayOf(45, 37, 18)
   private val MALAKOR_TIERS = intArrayOf(20, 40, 40)
-  fun causewayTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(CAUSEWAY_TIERS, random)
-  fun malakorTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(MALAKOR_TIERS, random)
-
-  // Session 71: the Star-Crown Observatory's champions, and Aurelion.
-  const val AURELION_CHANCE = 0.60f
   private val OBSERVATORY_TIERS = intArrayOf(25, 40, 35)
-  private val AURELION_TIERS = intArrayOf(5, 35, 60)
-  fun observatoryTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(OBSERVATORY_TIERS, random)
-  fun aurelionTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(AURELION_TIERS, random)
+  private val AURELION_TIERS = intArrayOf(30, 45, 25)
+  fun sanctumTier(random: Random): Int = from(6, SANCTUM_TIERS, random)
+  fun aeliraTier(random: Random): Int = from(7, AELIRA_TIERS, random)
+  fun causewayTier(random: Random): Int = from(8, CAUSEWAY_TIERS, random)
+  fun malakorTier(random: Random): Int = from(9, MALAKOR_TIERS, random)
+  fun observatoryTier(random: Random): Int = from(10, OBSERVATORY_TIERS, random)
+  fun aurelionTier(random: Random): Int = from(11, AURELION_TIERS, random)
 
   /** The odds that a Guardian's Crest is a tier above its own Rift: 10%, up to 50% with dangerous modifiers and an Empower. */
   fun climbChance(plan: RiftPlan): Float = (0.10f + plan.juice.crests * 0.002f + (if (plan.empowered) 0.08f else 0f)).coerceAtMost(0.5f)
 
-  /** A Crest found in [plan]'s Rift: from an early Rift Tier 5 (or 6 from an Empowered Tier 4), else its own tier, one above or one below. Session 69: past Tier 12 only for a hero whose Act IV is open. */
+  /** A Crest found in [plan]'s Rift: from an early Rift Tier 5 (or 6 from an Empowered Tier 4), else its own tier, one above or one below. */
   fun riftTier(plan: RiftPlan, random: Random): Int {
     val r = random.nextFloat()
     if (plan.crest == null) return if (plan.tier == Rifts.GATE_TIER && plan.empowered && r < 0.2f) TIERS.first + 1 else TIERS.first
     val climb = climbChance(plan)
     val t = if (r < climb) plan.tier + 1 else if (r < climb + (1f - climb) * 0.55f) plan.tier else plan.tier - 1
-    return t.coerceIn(TIERS.first, if (plan.itemCeiling > LootGenerator.SUMMIT_ITEM_LEVEL) TIERS.last else Rifts.SUMMIT_TIER)
+    return t.coerceIn(TIERS)
   }
 
   // ---- orbs ----

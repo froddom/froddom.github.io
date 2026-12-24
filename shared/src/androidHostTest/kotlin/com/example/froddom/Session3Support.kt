@@ -63,7 +63,11 @@ internal fun endgameHero(level: Int = 18, heroClass: HeroClass = HeroClass.PALAD
     abbeyQuest = com.example.froddom.domain.AbbeyQuestState(QuestStage.COMPLETE, com.example.froddom.domain.AbbeyQuestState.REQUIRED_KILLS, true),
   )
 
-/** Session 55: offers a Rift at [tier]: a free one, or (Tiers 5–8) one opened with a Rift Crest carrying [mods]. */
+/** Session 75: this hero past the end of Act III (the Rift Stone wakes, Tiers 1–4), or with [aurelion] of Act IV (Tiers 5–15 and the Star Chart). */
+internal fun HeroState.riftsOpen(aurelion: Boolean = true) =
+  copy(act3 = act3.copy(solariusSlain = true), act4 = act4.copy(entered = act4.entered || aurelion, aurelionSlain = aurelion))
+
+/** Session 55: offers a Rift at [tier]: a free one, or (Tiers 5–15) one opened with a Rift Crest carrying [mods]. */
 internal fun GameEngine.offerRift(tier: Int, mods: List<com.example.froddom.domain.RiftModifier> = emptyList()): com.example.froddom.domain.RiftPlan {
   if (tier <= com.example.froddom.domain.Rifts.GATE_TIER) return selectRiftTier(tier)
   check(insertCrest(giveCrest(tier, mods).id)) { "the altar refused a Tier $tier Crest: ${events.lastOrNull()}" }

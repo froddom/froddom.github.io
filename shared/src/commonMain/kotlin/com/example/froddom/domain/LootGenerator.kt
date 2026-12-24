@@ -122,20 +122,22 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
     return build(base, if (random.nextFloat() < RIFT_BASE_RARE_CHANCE) Rarity.RARE else Rarity.MAGIC, capped(itemLevel))
   }
 
-  /** A green Set piece: a random piece of [set] (or of any set), its fixed affixes rolled for [itemLevel]. */
-  fun rollSetItem(itemLevel: Int, set: ItemSet? = null): Item {
-    // Session 21: the endgame sets (Night-Weasel's Whisper) join the pool only from their item level, so
-    // early seeded set rolls are unchanged.
-    val s = set ?: ItemSet.droppableAt(capped(itemLevel)).random(random)
-    val piece = s.pieces.random(random)
-    return setItem(piece, itemLevel)
+  /**
+   * A green Set piece for [itemLevel]: one of [set], or of any set that drops at that level (likelier [heroClass]'s own), its piece drawn by weight
+   * ([ItemSet.pick]). Session 75: at a level no set drops at it is a Rare, as a Relic is where there is no Unique.
+   */
+  fun rollSetItem(itemLevel: Int, set: ItemSet? = null, heroClass: HeroClass? = null): Item {
+    val level = capped(itemLevel)
+    val s = set ?: ItemSet.pickAt(level, heroClass, random) ?: return build(basesFor(level, null).random(random), Rarity.RARE, level)
+    return setItem(s.pick(random), itemLevel)
   }
 
   fun setItem(piece: SetPiece, itemLevel: Int): Item {
     val level = capped(itemLevel)
     val base = BASES.first { it.name == piece.baseName }
+    val boost = ItemSet.ofPiece(piece.name)?.affixBoost ?: ItemSet.AFFIX_BOOST
     val affixes = piece.affixes.map { t ->
-      val v = (affixMid(t, level) * AFFIX_SCALE * coreAffixScale(t, level) * ItemSet.AFFIX_BOOST * (0.9f + random.nextFloat() * 0.2f)).roundToInt().coerceAtLeast(1)
+      val v = (affixMid(t, level) * AFFIX_SCALE * coreAffixScale(t, level) * boost * (0.9f + random.nextFloat() * 0.2f)).roundToInt().coerceAtLeast(1)
       Affix(t, v)
     }
     return Item(nextId++, piece.name, piece.slot, Rarity.SET, level, base.implicit(level), affixes, base.name)
@@ -460,10 +462,10 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
      * shows it beside each affix, and the Moonstone of Refinement rerolls within it). Magic and Rare: ±25%
      * around the scaled mid; Relic: the same, ×1.5; Set: ±10% around the Set-boosted mid.
      */
-    fun affixRange(type: AffixType, level: Int, rarity: Rarity): IntRange {
+    fun affixRange(type: AffixType, level: Int, rarity: Rarity, set: ItemSet? = null): IntRange {
       val mid = affixMid(type, level) * AFFIX_SCALE * coreAffixScale(type, level)
       val (lo, hi) = when (rarity) {
-        Rarity.SET -> mid * ItemSet.AFFIX_BOOST * 0.9f to mid * ItemSet.AFFIX_BOOST * 1.1f
+        Rarity.SET -> (set?.affixBoost ?: ItemSet.AFFIX_BOOST).let { mid * it * 0.9f to mid * it * 1.1f }
         Rarity.RELIC -> mid * 0.75f * 1.5f to mid * 1.25f * 1.5f
         else -> mid * 0.75f to mid * 1.25f
       }
@@ -473,7 +475,7 @@ class LootGenerator(private val random: Random, nextId: Long = 1L) {
 
     /** The [affixRange] of [item]'s [type] line: a Unique's fixed lines are boosted ([ParodyRelic.BOOST]). */
     fun itemAffixRange(item: Item, type: AffixType): IntRange {
-      val r = affixRange(type, item.itemLevel, item.rarity)
+      val r = affixRange(type, item.itemLevel, item.rarity, item.set)
       if (item.slot == Slot.CROWN_RUNE) return CrownRunes.share(r)
       return if (UniqueItems.of(item)?.lines?.isNotEmpty() == true) ParodyRelic.boosted(r.first)..ParodyRelic.boosted(r.last) else r
     }

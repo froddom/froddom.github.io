@@ -65,8 +65,8 @@ class Session74Test {
     summited = true, crown = QuestStage.COMPLETE, solariusSlain = true,
   )
 
-  private fun reforged(level: Int = 21, chart: ChartState = ChartState()) = hero(level = level).let { it.copy(story = it.story.copy(crownReforged = true), chart = chart) }
-  private fun starwalker(chart: ChartState = ChartState()) = reforged(50, chart).copy(act2 = deepDone, act3 = spireDone, act4 = Act4State(entered = true))
+  private fun reforged(level: Int = 21, chart: ChartState = ChartState()) = hero(level = level).let { it.copy(story = it.story.copy(crownReforged = true), chart = chart).riftsOpen() }
+  private fun starwalker(chart: ChartState = ChartState()) = reforged(50, chart).copy(act2 = deepDone, act3 = spireDone, act4 = Act4State(entered = true, aurelionSlain = true))
   private val allLit = ChartState(StarChart.visions.map { it.id }.toSet(), 68)
   private fun engine(h: HeroState, seed: Long = 11L): GameEngine = GameEngine(h, seed = seed, championOdds = ChampionOdds.NONE, wandererChance = 0f)
   private fun GameEngine.atAstrolabe() = apply { placeHero(world.astrolabe + Vec2(0f, 1f)) }
@@ -177,7 +177,7 @@ class Session74Test {
     }
     println("Vision Guardians: $crests crests in $runs runs")
     assertTrue("$crests", crests in 10..36)
-    // The first Guardian of all always leaves a lens; before the Crown is reforged there are none.
+    // The first Guardian of all always leaves a lens; before Aurelion falls (Session 75) there are none.
     val first = engine(reforged())
     first.placeHero(first.world.riftStone + Vec2(0f, 1f))
     first.selectRiftTier(1)
@@ -198,12 +198,11 @@ class Session74Test {
     println("Corvus $corvus, Aelira $aelira lenses in 30")
     assertTrue("$corvus", corvus in 10..26)
     assertTrue("$aelira", aelira in 10..26)
-    assertEquals("no Astrolabe, no lenses", 0, count(starwalker().let { it.copy(story = it.story.copy(crownReforged = false)) }) { it.corvus })
+    assertEquals("no Astrolabe, no lenses", 0, count(starwalker().riftsOpen(aurelion = false)) { it.corvus })
     // Whatever is found can be opened by the one who found it.
     val r = Random(3)
     val h = reforged(chart = ChartState(setOf("moss_vault"), 1))
     repeat(300) { StarLenses.pick(h, 15, r).let { v -> assertTrue(v.name, StarChart.open(h.chart, v) && v.tier <= 2) } }
-    assertEquals("Act IV's tiers wait for Act IV", 12, StarChart.reach(reforged(chart = allLit)))
     assertEquals(15, StarChart.reach(starwalker(allLit)))
   }
 
@@ -221,13 +220,13 @@ class Session74Test {
     assertTrue("No lit star" in g.visionBlocker(far, g.giveLens(far).id).orEmpty())
     assertFalse(g.openVision(far, g.hero.bag.last().id))
     assertEquals(2, g.hero.bag.count { it.lens != null })
-    val early = engine(reforged(chart = allLit)).atAstrolabe()
+    val early = engine(reforged(chart = allLit).riftsOpen(aurelion = false)).atAstrolabe()
     val late = StarChart.ofTier(13).first()
-    assertTrue("Act IV" in early.visionBlocker(late, early.giveLens(late).id).orEmpty())
+    assertTrue("Aurelion" in early.visionBlocker(late, early.giveLens(late).id).orEmpty())
     assertTrue(g.openVision(vault, lens.id))
     assertEquals("used up", 1, g.hero.bag.count { it.lens != null })
     assertEquals(Zone.STAR_VISION, g.zone)
-    // The Astrolabe is a station like the others, and dark until the Crown is reforged.
+    // The Astrolabe is a station like the others, and dark until Aurelion falls.
     val dark = engine(hero(level = 5)).atAstrolabe()
     assertNotNull(dark.visionBlocker(vault, null))
   }
@@ -241,7 +240,7 @@ class Session74Test {
       assertEquals(t, run.plan.tier)
       val pack = g.enemies.filter { it.vision && it.alive && !it.riftGuardian }
       assertTrue("${v.name}: ${pack.size} foes", pack.size in 35..150)
-      assertTrue(pack.all { it.level == Rifts.monsterLevel(t) && g.world.zoneAt(it.pos) == Zone.STAR_VISION && !g.world.isSolidAt(it.pos) })
+      assertTrue(pack.all { it.level == StarChart.monsterLevel(t) && g.world.zoneAt(it.pos) == Zone.STAR_VISION && !g.world.isSolidAt(it.pos) })
       val boss = g.visionGuardian
       assertEquals(VisionCast.guardian(v.guardian), boss.type)
       assertTrue(boss.alive && boss.pos.dist(run.map.arena) < 3f)

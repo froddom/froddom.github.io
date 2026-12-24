@@ -4,13 +4,16 @@ import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.Act3State
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.ForgeAction
+import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.ItemSet
 import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.RegionQuest
+import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.StarterKit
 import com.example.froddom.engine.AiState
@@ -51,19 +54,32 @@ class BossRecord(
   /** Seconds from the boss waking to the end of the fight, for every attempt that got that far. */
   val fights: List<Float>,
   val shards: Int, val orbs: Int, val runes: Int, val uniques: Int,
+  /** Session 75: Set pieces found since the boss before, and how many of one set were worn into the fight. */
+  val sets: Int = 0, val worn: Int = 0,
 )
 
-class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<BossRecord>, val endLevel: Int, val notes: List<String>, val gameSeconds: Float, val log: CampaignLog)
+/** Session 75: one Rift the bot ran: [won] if its Guardian fell. [sets] is the Set pieces it paid. */
+class RiftRecord(val tier: Int, val heroLevel: Int, val won: Boolean, val deaths: Int, val seconds: Float, val sets: Int)
+
+/** Session 75: Act IV as the same hero plays it after [rifts], the four free tiers at the end of Act III ([CampaignBot.DETOUR]). */
+class DetourResult(val rifts: List<RiftRecord>, val levelAfter: Int, val bosses: List<BossRecord>, val log: CampaignLog)
+
+class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<BossRecord>, val endLevel: Int, val notes: List<String>, val gameSeconds: Float, val log: CampaignLog,
+  /** Session 75: the same hero's Act IV with a detour through the Rifts first, and a run at each of [CampaignBot.LADDER]'s tiers after Aurelion. */
+  val detour: DetourResult? = null, val ladder: List<RiftRecord> = emptyList())
 
 /**
  * Session 62: plays one hero of [preset] from Level 1 through Acts I to IV on the real [GameEngine]: clears most of each region, does the main
  * quests, spends every passive point, wears the best of what drops, tempers it, and fights each boss until it falls.
  *
- * What it leaves out: the walking (it is set down a few steps from each pack, so floor and track traps rarely matter), side quests, Rifts,
+ * Session 75: at the end of Act III a second bot takes the same hero through Rift Tiers 1–4 and then Act IV, to see what the detour is worth, and after
+ * Aurelion the first one tries a Rift at each of a few Crest tiers.
+ *
+ * What it leaves out: the walking (it is set down a few steps from each pack, so floor and track traps rarely matter), side quests, Visions,
  * shopping and orb crafting. A boss that beats it [MAX_ATTEMPTS] times is put to one blow from death so the campaign can go on, and counts as lost.
  */
 class CampaignBot(
-  val preset: BuildPreset, val seed: Int, skill: PilotSkill = PilotSkill(), start: HeroState = StarterKit.newHero(HeroProfile.create("Balance", preset.heroClass)),
+  val preset: BuildPreset, val seed: Int, private val skill: PilotSkill = PilotSkill(), start: HeroState = StarterKit.newHero(HeroProfile.create("Balance", preset.heroClass)),
 ) {
   val g: GameEngine = GameEngine(
     start, World(seed * 101, layoutSeed = seed.toLong()), seed = seed * 7919L + preset.id.hashCode(),
@@ -85,9 +101,10 @@ class CampaignBot(
   private var uniques = 0
   private var knownShards = g.hero.forgeShards
   private var knownOrbs = g.hero.orbs.total
-  private val knownItems = HashSet<Long>()
+  private var sets = 0
+  private val knownItems = start.bag.mapTo(HashSet()) { it.id }
 
-  private var nextPassive = 0
+  private var nextPassive = start.passives.sumOf { start.passiveRanks[it] ?: 1 }
   private var tidyLevel = 0
 
   // ---------------------------------------------------------------- the campaign
@@ -97,8 +114,54 @@ class CampaignBot(
     actOne()
     actTwo()
     actThree()
+    val detour = CampaignBot(preset, seed, skill, g.hero).afterRifts()
     actFour()
-    return CampaignResult(preset, seed, records, g.hero.level, notes, g.time, log)
+    val end = g.hero.level
+    val seconds = g.time
+    val ladder = LADDER.map { rift(it, tries = 1) }
+    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder)
+  }
+
+  /** Session 75: [DETOUR]'s Rifts, then Act IV. */
+  private fun afterRifts(): DetourResult {
+    val rifts = DETOUR.map { rift(it, tries = 3) }
+    val level = g.hero.level
+    actFour()
+    return DetourResult(rifts, level, records, log)
+  }
+
+  /** Runs a Rift of [tier], up to [tries] times if the hero falls in it. Past the free tiers it is handed a plain Crest. */
+  private fun rift(tier: Int, tries: Int): RiftRecord {
+    val level = g.hero.level
+    val before = deaths
+    val had = sets
+    val began = g.time
+    var won = false
+    log.mute = true
+    for (n in 1..tries) {
+      rest()
+      place(g.world.riftStone + Vec2(0f, 1.2f))
+      if (tier <= Rifts.GATE_TIER) g.planRift(tier) else must("a Tier $tier Crest") { g.insertCrest(g.giveCrest(tier).id) }
+      must("a Tier $tier Rift") { g.openRift() }
+      val run = g.riftRun!!
+      val passedBy = HashSet<Int>()
+      while (g.riftRun === run && !run.guardianSpawned) {
+        val next = g.enemies.filter { it.rift && !it.riftGuardian && it.alive && it.id !in passedBy }.minByOrNull { it.pos.dist(g.pos) } ?: break
+        if (!hunt(next)) passedBy += next.id
+      }
+      if (g.riftRun === run && run.guardianSpawned) {
+        won = duel(g.riftGuardian!!).first
+        aftermath()
+      }
+      if (g.riftRun != null) g.leaveRift(won)
+      drain()
+      if (won) break
+    }
+    log.mute = false
+    rest()
+    temper()
+    trace("Rift Tier $tier ${if (won) "closed" else "lost"}, ${deaths - before} deaths, ${sets - had} Set pieces")
+    return RiftRecord(tier, level, won, deaths - before, g.time - began, sets - had)
   }
 
   private fun actOne() {
@@ -284,6 +347,7 @@ class CampaignBot(
   private fun boss(b: SimBoss, who: () -> Enemy, approach: () -> Boolean) {
     val road = deaths - deathsAtLastBoss
     val level = g.hero.level
+    val worn = ItemSet.entries.maxOf { g.hero.equipment.piecesOf(it) }
     val fights = ArrayList<Float>()
     val before = deaths
     var attempts = 0
@@ -318,9 +382,9 @@ class CampaignBot(
     }
     help(false)
     aftermath()
-    records += BossRecord(b, level, minOf(attempts, MAX_ATTEMPTS), won, deaths - before, road, fights, shards, orbs, runes, uniques)
+    records += BossRecord(b, level, minOf(attempts, MAX_ATTEMPTS), won, deaths - before, road, fights, shards, orbs, runes, uniques, sets, worn)
     deathsAtLastBoss = deaths
-    shards = 0; orbs = 0; runes = 0; uniques = 0
+    shards = 0; orbs = 0; runes = 0; uniques = 0; sets = 0
     temper()
   }
 
@@ -409,6 +473,7 @@ class CampaignBot(
   /** Back to the fire on foot when hurt and out of flask: warmth, not a rest, so the region stays cleared. */
   private fun recover() {
     if (g.hp > g.stats.maxHp * 0.65f) return
+    if (g.riftRun != null) { idle(12f) { g.hp >= g.stats.maxHp * 0.9f }; return } // there is no fire in there: catch a breath
     place(g.world.campfire + Vec2(1.2f, 0.6f))
     idle(20f) { g.hp >= g.stats.maxHp }
   }
@@ -452,6 +517,7 @@ class CampaignBot(
     for (i in g.hero.bag) if (knownItems.add(i.id)) {
       if (i.slot == Slot.CROWN_RUNE) runes++
       if (i.unique != null) uniques++
+      if (i.set != null) sets++
     }
   }
 
@@ -464,6 +530,7 @@ class CampaignBot(
       val best = g.hero.bag.filter { it.slot in Slot.GEAR && g.hero.canEquip(it) }.map { it to preset.gain(g.hero, it) }.maxByOrNull { it.second } ?: break
       if (best.second < 0.01f || !g.equip(best.first)) break
     }
+    outfit()
     for (s in PassiveTree.sockets) if (s.open(g.hero.passives)) {
       val worn = g.hero.runes[s.id]
       val rune = g.hero.bag.filter { it.slot == Slot.CROWN_RUNE }.maxByOrNull { it.amplify }
@@ -473,10 +540,32 @@ class CampaignBot(
     for (i in g.hero.bag.toList()) {
       if (i.slot == Slot.CROWN_RUNE && g.hero.bag.count { it.slot == Slot.CROWN_RUNE } <= 6) continue
       if (i.slot in Slot.GEAR && i.requiredLevel > g.hero.level && g.hero.bag.size < 16 && preset.gain(g.hero, i) > 0.02f) continue
+      if (keepForSet(i)) continue
       if (i.isMap || i.rarity <= Rarity.MAGIC && g.hero.gold < 400 * g.hero.level) g.sell(i) else g.salvage(i)
     }
     count()
     if (g.hero.level != tidyLevel) { tidyLevel = g.hero.level; temper() }
+  }
+
+  private fun own(set: ItemSet) = set.forClass == preset.heroClass
+
+  /** Session 75: a piece of the class's own set waits in the bag for its fellows, until a better copy or the end of the set's levels. */
+  private fun keepForSet(i: Item): Boolean {
+    val set = i.set ?: return false
+    if (!own(set) || g.hero.bag.size >= 18 || g.hero.level > set.maxItemLevel) return false
+    return (g.hero.bag + g.hero.equipment.items.values).none { it.name == i.name && it.id != i.id && (it.itemLevel > i.itemLevel || it.itemLevel == i.itemLevel && it.id < i.id) }
+  }
+
+  /** Session 75: [tidy] weighs one piece at a time, which misses what a set gives together: puts on whichever pieces of the class's sets beat what they replace as a group. */
+  private fun outfit() {
+    for (set in ItemSet.entries.filter(::own)) {
+      val spare = g.hero.bag.filter { it.set == set && g.hero.canEquip(it) }.groupBy { it.slot }.map { (_, same) -> same.maxBy { it.itemLevel } }
+      if (spare.isEmpty()) continue
+      val now = preset.total(g.hero)
+      val best = (1 until (1 shl spare.size)).map { mask -> spare.filterIndexed { i, _ -> mask and (1 shl i) != 0 } }
+        .maxBy { group -> preset.total(group.fold(g.hero) { h, i -> h.equip(i) ?: h }) }
+      if (preset.total(best.fold(g.hero) { h, i -> h.equip(i) ?: h }) > now + 0.01f) best.forEach { g.equip(it) }
+    }
   }
 
   /** Garrick's hammer: weapon first, a rank at a time, on what the hero wears. */
@@ -484,7 +573,7 @@ class CampaignBot(
     for (slot in listOf(Slot.MAIN_HAND, Slot.CHEST, Slot.HEAD, Slot.AMULET, Slot.RING, Slot.OFF_HAND, Slot.BOOTS)) while (true) {
       val item = g.hero.equipment[slot] ?: break
       if (Blacksmith.blocker(ForgeAction.TEMPER, item, g.hero) != null) break
-      g.forge(item, ForgeAction.TEMPER)
+      if (g.forge(item, ForgeAction.TEMPER) !is ForgeResult.Success) break
     }
     knownShards = g.hero.forgeShards
   }
@@ -494,6 +583,9 @@ class CampaignBot(
     private val BOSSES = EnemyType.entries.filter { it.isBoss }.toSet() + EnemyType.KRAG
     private val TRACE = java.lang.Boolean.getBoolean("froddom.trace")
     const val MAX_ATTEMPTS = 6
+    /** Session 75: the Rifts run at the end of Act III, and the Crest tiers tried after Aurelion. */
+    val DETOUR = 1..Rifts.GATE_TIER
+    val LADDER = listOf(5, 8, 11, 15)
     const val CLEAR_SHARE = 0.85f
     const val FARM_SHARE = 0.5f
     const val FIGHT_LIMIT = 300f

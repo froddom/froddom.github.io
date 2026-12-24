@@ -151,32 +151,32 @@ class Session69Test {
 
   @Test fun theLadderRunsToTierFifteen() {
     assertEquals(5..15, RiftCrests.TIERS)
-    assertEquals(listOf(40, 44, 47, 50), (12..15).map { RiftCrests.itemLevel(it) })
-    assertEquals(listOf(40, 44, 47, 50), (12..15).map { Rifts.monsterLevel(it) })
-    assertEquals(listOf(31, 41, 41, 41), (12..15).map { Rifts.itemFloor(it, 50) })
+    // Session 75: Lv 50-54, all paying iLvl 50 at best, the higher tiers with the better floor.
+    assertEquals(listOf(50, 50, 50, 50), (12..15).map { RiftCrests.itemLevel(it) })
+    assertEquals(listOf(50, 51, 52, 54), (12..15).map { Rifts.monsterLevel(it) })
+    assertEquals(listOf(45, 46, 47, 49), (12..15).map { Rifts.itemFloor(it, 50) })
     assertEquals("held to the hero's ceiling", 40, Rifts.itemLevel(15, 40))
     assertEquals(3, (13..15).map { SpriteId.crest(it) }.toSet().size)
     assertEquals(SpriteId.CREST_TIER15, SpriteId.crest(15))
   }
 
-  @Test fun theirCrestsWaitForQuestTwelve() {
-    for (tier in 13..15) {
+  /** Session 75: every Crest waits for Aurelion now. */
+  @Test fun theirCrestsWaitForAurelion() {
+    for (tier in 5..15) {
       val crest = RiftCrests.of(tier, emptyList(), tier.toLong())
-      val early = pilgrim(act3 = spireDone.copy(crown = QuestStage.READY_TO_TURN_IN)).copy(rift = pilgrim().rift.copy(highestTier = 12), bag = listOf(crest))
-      assertTrue("$tier", "Act IV" in Rifts.crestBlocker(early, crest, false).orEmpty())
-      assertNull("$tier", Rifts.crestBlocker(pilgrim().copy(rift = early.rift, bag = listOf(crest)), crest, false))
-      assertFalse("$tier", "Act IV" in Rifts.crestBlocker(pilgrim().copy(rift = early.rift, bag = listOf(crest)), crest, false).orEmpty())
+      val early = pilgrim().copy(bag = listOf(crest))
+      assertTrue("$tier", "Aurelion" in Rifts.crestBlocker(early, crest, false).orEmpty())
+      assertNull("$tier", Rifts.crestBlocker(early.riftsOpen(), crest, false))
     }
     val r = Random(4)
     val field = List(900) { RiftCrests.sanctumTier(r) }.groupingBy { it }.eachCount()
     val hers = List(900) { RiftCrests.aeliraTier(r) }.groupingBy { it }.eachCount()
-    assertEquals(setOf(13, 14, 15), field.keys)
-    assertEquals(setOf(13, 14, 15), hers.keys)
-    assertTrue("hers run higher", hers.getValue(15) > field.getValue(15))
+    assertEquals(setOf(6, 7, 8), field.keys)
+    assertEquals(setOf(7, 8, 9), hers.keys)
   }
 
   @Test fun aHeroCanGetToFifty() {
-    val h = pilgrim().copy(rift = pilgrim().rift.copy(highestTier = 12))
+    val h = pilgrim().riftsOpen()
     val g = GameEngine(h, seed = 11L, championOdds = ChampionOdds.NONE, wandererChance = 0f)
     g.placeHero(g.world.npcs.first { it.kind == NpcKind.RIFT_STONE }.pos + Vec2(0f, 1f))
     g.offerRift(13)
@@ -432,7 +432,7 @@ class Session69Test {
     g.tick(0.05f)
     g.fell(g.aelira)
     assertEquals(QuestStage.READY_TO_TURN_IN, g.hero.act4.fragments)
-    assertTrue("her first fall leaves a Crest", g.drops.any { it.item?.crest?.tier in 13..15 })
+    assertTrue("Session 75: no map before Aurelion falls", g.drops.none { it.item?.isMap == true })
     val gold = g.hero.gold
     val reward = g.turnInFragments()!!
     assertTrue(reward.rarity >= Rarity.RARE)

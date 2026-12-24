@@ -257,7 +257,7 @@ class Session39Test {
       foundryQuest = RegionQuestState(QuestStage.COMPLETE, 14, true),
       highroadQuest = RegionQuestState(QuestStage.COMPLETE, 16, true),
       story = StoryState(crownReforged = true),
-    )
+    ).riftsOpen()
     var found = false
     for (seed in 1L..80L) {
       val g = GameEngine(h, seed = seed)
@@ -502,9 +502,7 @@ class Session39Test {
       assertEquals(29, loot.rollBase(60).itemLevel)
     }
     assertTrue(loot.rollSetItem(99).itemLevel <= 29)
-    assertEquals(22, Rifts.itemLevel(1)) // Session 50 (was 20)
-    assertTrue(Rifts.itemLevel(4) < 25)
-    for (t in 5..60) assertEquals("Tier $t", minOf(22 + t, 29), Rifts.itemLevel(t))
+    for (t in 1..60) assertEquals("Tier $t", 29, Rifts.itemLevel(t, LootGenerator.MAX_ITEM_LEVEL))
   }
 
   @Test fun riftBasesNeverDropOutsideTierFiveRifts() {
@@ -535,7 +533,7 @@ class Session39Test {
     // The Loot Filter always shows them.
     assertTrue(com.example.froddom.domain.LootFilter(minRarity = com.example.froddom.domain.MinRarity.RARE, minItemLevel = 30).shows(loot.rollRiftBase().copy(rarity = Rarity.MAGIC), com.example.froddom.domain.HeroClass.PALADIN))
     // Sets never exceed the ceiling either.
-    assertTrue(ItemSet.entries.all { it.minItemLevel <= 25 })
+    assertTrue(ItemSet.entries.all { it.maxItemLevel <= 50 })
   }
 
   @Test fun riftBasesComeFromTierFiveGuardiansOnly() {
@@ -544,7 +542,7 @@ class Session39Test {
       highroadQuest = RegionQuestState(QuestStage.COMPLETE, 16, true),
       story = StoryState(crownReforged = true),
       rift = com.example.froddom.domain.RiftState(highestTier = 6),
-    )
+    ).riftsOpen()
     fun haul(tier: Int, runs: Int): Pair<Int, Int> {
       var rift = 0
       var items = 0

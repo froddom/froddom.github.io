@@ -78,7 +78,8 @@ class BaseAndSetItemTest {
 
   @Test fun setsAreThreeThemedFourPieceSets() {
     // Session 21 added a 4th set, the Weasel's 3-piece Night-Weasel's Whisper (Session21Test covers it).
-    assertEquals(4, ItemSet.entries.size)
+    // Session 75 added an endgame set for each class (Session75Test).
+    assertEquals(4, ItemSet.entries.count { !it.endgame })
     assertEquals(HeroClass.entries.toSet(), ItemSet.entries.map { it.forClass }.toSet())
     assertEquals(
       listOf("Tea-Stained Tabard", "Tin-Lid Buckler", "Butter-Knife of Justice", "Velvet Slippers"),
@@ -102,7 +103,7 @@ class BaseAndSetItemTest {
         assertEquals(p.slot, base!!.slot)
         assertEquals(s, ItemSet.ofPiece(p.name))
       }
-      assertEquals(listOf(2, n), s.bonuses.map { it.pieces })
+      assertEquals(if (s.endgame) listOf(2, 3, 4) else listOf(2, n), s.bonuses.map { it.pieces })
     }
   }
 
@@ -136,7 +137,7 @@ class BaseAndSetItemTest {
     assertEquals(2, none.size)
     assertTrue(none.none { it.second })
     assertTrue(none[0].first.startsWith("2-Piece: "))
-    assertTrue(none[0].first.contains("+20% Spell Power"))
+    assertTrue(none[0].first.contains("+25% Spell Power"))
     assertTrue(none[1].first.startsWith("4-Piece: "))
     assertEquals(listOf(true, false), set.tooltipLines(3).map { it.second })
     assertEquals(listOf(true, true), set.tooltipLines(4).map { it.second })
@@ -144,7 +145,7 @@ class BaseAndSetItemTest {
 
   @Test fun setItemsDropRarelyAndSurviveASave() {
     val dropped = List(60) { gen.rollSetItem(9) }
-    // Session 21: the endgame Weasel set only joins the random pool from iLvl 15.
+    // Session 75: each set has its own levels.
     assertEquals(ItemSet.droppableAt(9).toSet(), dropped.map { it.set }.toSet())
     val h = hero(level = 9).copy(bag = dropped.take(5), nextItemId = gen.nextId)
     assertEquals(h, SaveCodec.decode(SaveCodec.encode(h)))

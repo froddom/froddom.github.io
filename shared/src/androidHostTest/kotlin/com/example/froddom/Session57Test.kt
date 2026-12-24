@@ -39,7 +39,7 @@ class Session57Test {
 
   private fun crowned(level: Int): HeroState = endgameHero(level).copy(
     foundryQuest = done, highroadQuest = done, story = StoryState(crownReforged = true), rift = RiftState(highestTier = 8), act2 = Act2State(vesperaSlain = true),
-  )
+  ).riftsOpen()
 
   private fun inRift(level: Int, tier: Int): GameEngine {
     val g = GameEngine(crowned(level), seed = 7)
@@ -51,22 +51,8 @@ class Session57Test {
 
   // ============================================================== 1. Rift XP
 
-  @Test fun everyTierHasItsLevelCeiling() {
-    assertEquals(listOf(19, 20, 21, 22, 25, 27, 29, 31), (1..8).map { Rifts.levelCeiling(it) })
-  }
-
-  @Test fun riftXpIsFortyPercentLessAnotherFortyForEachLevelAboveTheCeiling() {
-    for (t in 1..8) {
-      val top = Rifts.levelCeiling(t)
-      for (l in 1..top) assertEquals("Tier $t at Lv $l", 0.4f, Rifts.xpScale(l, t), 1e-6f)
-      for ((over, kept) in listOf(1 to 0.6f, 2 to 0.2f, 3 to 0.05f, 4 to 0.05f, 10 to 0.05f)) {
-        assertEquals("Tier $t, $over above", 0.4f * kept, Rifts.xpScale(top + over, t), 1e-6f)
-      }
-    }
-  }
-
   @Test fun creaturesAndGuardiansBothPayTheScaledXp() {
-    for ((level, kept) in listOf(21 to 1f, 22 to 0.6f, 23 to 0.2f, 24 to 0.05f, 28 to 0.05f)) {
+    for ((level, kept) in listOf(41 to 1f, 42 to 1f, 43 to 0.5f, 44 to 0.25f, 45 to 0.1f, 50 to 0.1f)) {
       val g = inRift(level, 3)
       g.addRiftProgress(g.riftRun!!.goal)
       g.idle(1)
@@ -81,9 +67,9 @@ class Session57Test {
     }
   }
 
-  /** Tier 3 after Tier 3, the best XP of the three: creatures until the bar is full, then the Guardian. */
-  @Test fun farmingTheFirstThreeTiersLeavesAHeroNearLevelTwentyTwo() {
-    var h = crowned(20)
+  /** Tier 3 (Lv 41) after Tier 3: creatures until the bar is full, then the Guardian. */
+  @Test fun farmingTheFirstThreeTiersStallsAFewLevelsAboveThem() {
+    var h = crowned(40)
     val levels = mutableListOf<Int>()
     repeat(24) { n ->
       val g = GameEngine(h, seed = 100L + n % 4)
@@ -97,9 +83,10 @@ class Session57Test {
       levels += g.hero.level
       h = h.copy(level = g.hero.level, xp = g.hero.xp)
     }
-    assertTrue("three Rifts: $levels", levels[2] <= 22)
-    assertTrue("nine Rifts: $levels", levels[8] <= 23)
-    assertTrue("a long farm stalls at Lv 24: $levels", levels.last() <= 24)
+    println("Tier 3 on repeat from Lv 40: $levels")
+    assertTrue("three Rifts: $levels", levels[2] <= 43)
+    assertTrue("nine Rifts: $levels", levels[8] <= 44)
+    assertTrue("a long farm stalls at Lv 45: $levels", levels.last() <= 45)
   }
 
   // ============================================================== 2. Crown-Runes

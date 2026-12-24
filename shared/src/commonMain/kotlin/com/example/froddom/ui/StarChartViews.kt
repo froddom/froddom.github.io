@@ -362,7 +362,7 @@ private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?,
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
       Text(v.name, color = if (lit) StarGold else Color.White, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       Text(
-        "Tier ${v.tier} · Monsters Lv ${Rifts.monsterLevel(v.tier)} · " + (if (lit) "star lit" else if (StarChart.open(hero.chart, v)) "star dark" else "no way there yet"),
+        "Tier ${v.tier} · Monsters Lv ${StarChart.monsterLevel(v.tier)} · " + (if (lit) "star lit" else if (StarChart.open(hero.chart, v)) "star dark" else "no way there yet"),
         color = if (lit) StarGold else Moon, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       Text(v.biome.displayName, color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
@@ -422,7 +422,7 @@ fun LensDetail(item: Item, lens: StarLens, modifier: Modifier = Modifier) {
       LensIcon(Modifier.padding(end = 6.dp).size(46.dp))
       Column(Modifier.weight(1f)) {
         Text(item.name, color = Color(item.rarity.color), fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("${item.rarity.displayName} Star-Lens · Monsters Lv ${Rifts.monsterLevel(v.tier)} · Max iLvl ${item.itemLevel}", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp)
+        Text("${item.rarity.displayName} Star-Lens · Monsters Lv ${StarChart.monsterLevel(v.tier)} · Max iLvl ${item.itemLevel}", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp)
       }
     }
     Text("${v.biome.displayName} · Guardian: ${v.guardian.displayName}", color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)

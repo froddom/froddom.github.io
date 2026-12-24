@@ -620,7 +620,7 @@ class Session49Test {
     assertTrue(GameEngine.BLOOM_RING - GameEngine.BLOOM_RADIUS - Enemy.SPORE_NOVA_RADIUS > 2 * GameEngine.HERO_RADIUS)
   }
 
-  @Test fun herFallCompletesTheActRaisesTheCeilingAndChartsTierEight() {
+  @Test fun herFallCompletesTheActRaisesTheCeilingAndLeavesTheRiftsShut() {
     val g = throneRoom()
     assertEquals("Session 53 (was 25)", 29, g.hero.itemCeiling)
     g.tendrils().forEach { g.slayIt(it) }
@@ -630,33 +630,31 @@ class Session49Test {
     assertTrue(g.hero.act2.vesperaSlain)
     assertEquals(QuestStage.READY_TO_TURN_IN, g.hero.act2.throne)
     assertEquals(30, g.hero.itemCeiling)
-    assertEquals(8, Rifts.maxTier(g.hero))
+    assertEquals("Session 75: Solarius and Aurelion open those", 0, Rifts.maxTier(g.hero))
     val gear = g.drops.mapNotNull { it.item }.filter { it.rarity != Rarity.SET }
     assertTrue("Session 50: her spoils roll under iLvl 30: ${gear.map { it.itemLevel }}", gear.size >= 3 && gear.all { it.itemLevel in 26..30 })
-    assertTrue(g.events.any { it is GameEvent.Banner && "Way-Chart Tier 8" in (it.sub ?: "") })
+    assertTrue(g.events.any { it is GameEvent.Banner && "iLvl 30" in (it.sub ?: "") })
     assertEquals(30, g.turnInThrone()!!.itemLevel)
     assertEquals(QuestStage.COMPLETE, g.hero.act2.throne)
     assertTrue(Bestiary.discovered(g.hero, EnemyType.VESPERA))
-    // Tiers 1 to 4 are still there, and 5 to 8 drop up to iLvl 30.
+    // Session 75: the Rifts wait for the end of Act III, and pay up to the hero's own ceiling.
     val crowned = g.hero.copy(story = g.hero.story.copy(crownReforged = true))
-    for (t in 1..4) assertNull(Rifts.blocker(crowned, t, empower = false))
-    val g2 = GameEngine(crowned, seed = 3)
-    assertEquals(listOf(27, 28, 29, 30), (5..8).map { g2.offerRift(it).itemLevel })
-    assertEquals(listOf(22, 22, 22, 22), (1..4).map { g.planRift(it).itemLevel })
+    for (t in 1..4) assertEquals(Rifts.COLD, Rifts.blocker(crowned, t, empower = false))
+    assertTrue(g.drops.none { it.item?.isMap == true })
   }
 
   // ============================================================== 10. Rift gate and the iLvl 30 ceiling
 
-  @Test fun riftTiersFiveToEightWaitForVesperaButOldRecordsStand() {
-    val h = crowned().copy(rift = RiftState(highestTier = 4))
+  /** Session 75: for Aurelion now, not for her. */
+  @Test fun riftTiersFiveUpWaitForTheEndOfTheCampaignButOldRecordsStand() {
+    val h = crowned().copy(act2 = deepDone.copy(vesperaSlain = true), rift = RiftState(highestTier = 4)).riftsOpen(aurelion = false)
     assertEquals("Tier 4 closed: the chart ends there", 4, Rifts.maxTier(Rifts.complete(h, 4)))
-    assertTrue("Vespera" in Rifts.blocker(h, 5, empower = false)!!)
-    val slain = Rifts.openVesperaTiers(h.copy(act2 = deepDone.copy(vesperaSlain = true)))
-    assertEquals(8, Rifts.maxTier(slain))
+    assertTrue("Aurelion" in Rifts.blocker(h, 5, empower = false)!!)
+    val slain = h.riftsOpen()
+    assertEquals(15, Rifts.maxTier(slain))
     assertTrue("Session 55: by Crest", "Rift Crest" in Rifts.blocker(slain, 5, empower = false)!!)
-    assertEquals("Session 65: and Tier 8 leads on to 9", 9, Rifts.maxTier(Rifts.complete(slain, 8)))
     val veteran = h.copy(rift = RiftState(highestTier = 11))
-    assertEquals(11, Rifts.maxTier(Rifts.complete(veteran, 8)))
+    assertEquals(11, Rifts.complete(veteran, 8).rift.highestTier)
   }
 
   @Test fun lootStopsAtTheHerosOwnCeiling() {

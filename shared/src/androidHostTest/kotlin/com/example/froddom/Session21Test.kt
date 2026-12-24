@@ -339,14 +339,11 @@ class Session21Test {
     assertEquals(listOf(true, false), set.tooltipLines(2).map { it.second })
   }
 
-  @Test fun theWeaselSetDropsOnlyInTheEndgamePool() {
-    assertFalse(ItemSet.NIGHT_WEASEL_WHISPER in ItemSet.droppableAt(ItemSet.ENDGAME_LEVEL - 1))
-    assertTrue(ItemSet.NIGHT_WEASEL_WHISPER in ItemSet.droppableAt(ItemSet.ENDGAME_LEVEL))
-    assertEquals(3, ItemSet.droppableAt(1).size)
-    val early = List(600) { gen.rollSetItem(10) }.map { it.set }.toSet()
-    assertFalse(ItemSet.NIGHT_WEASEL_WHISPER in early)
-    val late = List(600) { gen.rollSetItem(22) }.map { it.set }.toSet()
-    assertEquals(ItemSet.entries.toSet(), late)
+  /** Session 75: it is an early set now, like the other three (it came at iLvl 15 and up). */
+  @Test fun theWeaselSetDropsAtItsOwnLevels() {
+    assertEquals(8..24, ItemSet.NIGHT_WEASEL_WHISPER.window)
+    for (level in listOf(7, 25)) assertFalse(ItemSet.NIGHT_WEASEL_WHISPER in ItemSet.droppableAt(level))
+    assertTrue(ItemSet.NIGHT_WEASEL_WHISPER in List(600) { gen.rollSetItem(10) }.map { it.set })
     // Set pieces save and load like the others.
     val piece = gen.setItem(ItemSet.NIGHT_WEASEL_WHISPER.pieces[1], 18)
     val h = hero(weasel, 20).copy(bag = listOf(piece))

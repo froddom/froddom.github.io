@@ -37,7 +37,7 @@ class Session15Test {
     highroadQuest = RegionQuestState(QuestStage.COMPLETE, 16, true),
     story = StoryState(crownReforged = true),
     forgeShards = 200,
-  )
+  ).riftsOpen()
 
   private fun GameEngine.touchRiftStone() {
     placeHero(world.riftStone + Vec2(0f, 1.2f))
@@ -93,9 +93,9 @@ class Session15Test {
 
   // ============================================================== 2. High tiers (Session 55: the ladder ends at Tier 8, older records stand)
 
-  @Test fun theLadderEndsAtTierTwelveAndOlderRecordsStand() {
-    assertEquals("Session 65: Tier 8 leads on to 9", 9, Rifts.maxTier(Rifts.complete(crowned().copy(rift = RiftState(highestTier = 8)), 8)))
-    assertEquals(12, Rifts.maxTier(Rifts.complete(crowned().copy(rift = RiftState(highestTier = 12)), 12)))
+  @Test fun theLadderEndsAtTierFifteenAndOlderRecordsStand() {
+    assertEquals("Session 75: whatever was closed", 15, Rifts.maxTier(crowned()))
+    assertEquals(12, Rifts.complete(crowned().copy(rift = RiftState(highestTier = 8)), 12).rift.highestTier)
     val h = Rifts.complete(crowned().copy(rift = RiftState(highestTier = 25)), 8)
     assertEquals(25, h.rift.highestTier)
     for (t in 1..4) assertNull(Rifts.blocker(h, t, false))
@@ -109,7 +109,7 @@ class Session15Test {
   @Test fun closingATierSevenCrestLeavesTheRecordAndTheOffer() {
     val g = GameEngine(crowned().copy(rift = RiftState(highestTier = 9)), seed = 11)
     g.closeRift(7)
-    assertEquals(9, Rifts.maxTier(g.hero))
+    assertEquals(9, g.hero.rift.highestTier)
     assertTrue(7 in g.hero.rift.standardClears)
     g.touchRiftStone()
     assertEquals("the stone offers the free tier last played", 4, g.riftPlan!!.tier)

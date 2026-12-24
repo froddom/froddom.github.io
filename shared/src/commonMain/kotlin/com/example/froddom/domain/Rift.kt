@@ -4,16 +4,15 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * Session 13 endgame: the Shattered Crown Rifts. Once Garrick reforges the Sun-Seed Crown, the Rift Stone in
- * Oakhaven Watch opens a fresh procedural dungeon at any Rift Tier from 1 up to [RiftState.highestTier]: a
+ * Session 13 endgame: the Shattered Crown Rifts. Session 75: once Archon Solarius has fallen, the Rift Stone in
+ * Oakhaven Watch opens a fresh procedural dungeon at any of Tiers 1-4, and with a Rift Crest, once Aurelion has, at Tiers 5-15: a
  * biome (which region's creatures and boss), 2–3 rolled [RiftModifier]s, and an optional Empower (+1 modifier
  * for [Rifts.EMPOWER_COST] Forge Shards, with better Relic and orb drops). Slaying creatures fills a progress bar;
  * at 100% an empowered Rift Guardian (one of the four bosses, scaled to the tier) appears beside the hero, and
- * felling it drops loot up to the tier's item level, unlocks the next tier and opens a portal home.
+ * felling it drops loot up to the tier's item level and opens a portal home.
  *
  * They replace the flat Blighted Hunt loop: a hunt already running in an old save (`hunt=`) can still be
- * finished and handed in, every hunt completed counts toward the highest Rift Tier unlocked ([Rifts.maxTier]),
- * and no new hunts are offered.
+ * finished and handed in, and no new hunts are offered.
  */
 enum class RiftBiome(val displayName: String, val region: HuntRegion, val flavor: String) {
   THORNWILD("Thornwild Rift", HuntRegion.BRIAR_HOLLOW, "Briars grown through broken crown-light"),
@@ -81,16 +80,16 @@ data class RiftPlan(
   /** What the Crest's modifiers pay; nothing in Tiers 1–4, whose modifiers are only the Rift's own. */
   val juice: RiftJuice get() = crest?.juice ?: lens?.juice ?: RiftJuice()
   fun has(m: RiftModifier): Boolean = m in modifiers
-  /** Creature level: Tier 1 opens at Lv 20, +1 per tier. */
-  val monsterLevel: Int get() = Rifts.monsterLevel(tier)
+  /** Creature level. Session 75: a Vision has its own ladder ([StarChart.monsterLevel]). */
+  val monsterLevel: Int get() = if (lens != null) StarChart.monsterLevel(tier) else Rifts.monsterLevel(tier)
   /** The highest item level this Rift's loot can have (Session 50: a true ceiling; every drop rolls under it, [DropTier]). */
-  val itemLevel: Int get() = Rifts.itemLevel(tier, itemCeiling)
+  val itemLevel: Int get() = Rifts.lootLevel(monsterLevel, itemCeiling)
   /** Session 65: and what its creatures' drops never fall under. */
-  val itemFloor: Int get() = Rifts.itemFloor(tier, itemCeiling)
+  val itemFloor: Int get() = Rifts.lootFloor(monsterLevel, itemCeiling)
 }
 
 /**
- * The stored Rift progress: the highest tier opened to the hero, how many Rifts they have closed, and (Session 15)
+ * The stored Rift progress: the highest tier the hero has closed (before Session 75: opened), how many Rifts they have closed, and (Session 15)
  * the tier they last picked at the Rift Stone ([lastTier], 0 = never) plus the Rift Ledger: the tiers closed
  * normally ([standardClears]) and while Empowered ([empoweredClears]). A tier with both boxes ticked adds
  * [Rifts.MASTERY_BONUS_PER_TIER]% Rift loot & shard quantity.
@@ -156,10 +155,7 @@ data class RiftState(
 }
 
 object Rifts {
-  /**
-   * The highest record a save can hold. Session 15 let every closed tier open the next without end; since Session 55 Tiers past [GATE_TIER]
-   * need a [RiftCrest], and those stop at [STARFALL_TIER] (8 until Session 65, 12 until Session 69). Older, higher records stand (and keep their Ledger boxes).
-   */
+  /** The highest record a save can hold: Session 15 let every closed tier open the next without end. Such records stand (and keep their Ledger boxes). */
   const val MAX_TIER = 999
   const val EMPOWER_COST = 10
   /** Session 15 Rift Ledger: +2% Rift loot & shard quantity per tier with both boxes ticked, up to +100%. */
@@ -170,28 +166,20 @@ object Rifts {
   /** Rift creatures and drops never pass these. Session 39: drops stop at the game's endgame ceiling ([LootGenerator.MAX_ITEM_LEVEL], 29 since Session 53). */
   const val MAX_MONSTER_LEVEL = 99
   const val MAX_ITEM_LEVEL = LootGenerator.MAX_ITEM_LEVEL
-  /**
-   * Session 49: Tiers 1–[GATE_TIER] open one after another; the next ones wait for Matriarch Vespera's fall, which charts the way to
-   * [VESPERA_TIER] at once. A hero whose record was already past the gate before Session 49 keeps climbing as before.
-   */
+  /** Session 75: Tiers 1–[GATE_TIER] open all at once with Archon Solarius's fall, at the end of Act III, and need no Crest. */
   const val GATE_TIER = 4
-  const val VESPERA_TIER = 8
-  /** Session 65: Tiers 9–12 are Act III's: iLvl 33–40, and creatures to match. */
-  const val SUMMIT_TIER = 12
-  /** Session 69: the last tier there is a Crest for. Tiers 13–15 are Act IV's: iLvl 41–50 ([Act4State.open]). */
+  /** And Tiers 5–15, each with a Crest, with Celestial Sovereign Aurelion's, at the end of Act IV ([pastGate]). */
   const val STARFALL_TIER = 15
-  fun pastGate(h: HeroState): Boolean = h.act2.vesperaSlain || maxTier(h) > GATE_TIER
+  fun pastGate(h: HeroState): Boolean = h.act4.aurelionSlain
 
-  /** Vespera has fallen: the Way-Chart reaches Tier [VESPERA_TIER]. */
-  fun openVesperaTiers(h: HeroState): HeroState = h.copy(rift = h.rift.copy(highestTier = maxOf(h.rift.highestTier, VESPERA_TIER)))
+  /** Session 75: Solarius has fallen (it was the Sun-Seed Crown's reforging, at the end of Act I, when Tier 1 was Lv 20). */
+  fun unlocked(h: HeroState): Boolean = Act4State.bridgeOpen(h) || pastGate(h)
 
-  fun unlocked(h: HeroState): Boolean = h.story.crownReforged
+  /** The highest tier the hero may open: none, [GATE_TIER] or [STARFALL_TIER]. What is in [RiftState.highestTier] is only a record since Session 75. */
+  fun maxTier(h: HeroState): Int = if (pastGate(h)) STARFALL_TIER else if (unlocked(h)) GATE_TIER else 0
 
-  /** Highest tier the hero may open: their own record, or one past every Blighted Hunt they finished. */
-  fun maxTier(h: HeroState): Int = maxOf(h.rift.highestTier, (h.story.huntsCompleted + 1).coerceAtMost(MAX_TIER)).coerceIn(1, MAX_TIER)
-
-  /** Session 55: the highest tier the Rift Stone opens freely, without a Crest. */
-  fun freeTier(h: HeroState): Int = min(maxTier(h), GATE_TIER)
+  /** Session 55: the highest tier the Rift Stone opens freely, without a Crest. (Never under 1, so there is always an offer to look at.) */
+  fun freeTier(h: HeroState): Int = min(maxTier(h), GATE_TIER).coerceAtLeast(1)
 
   /** The tier the Rift Stone offers first: the one this hero picked last, else their highest free one. */
   fun defaultTier(h: HeroState): Int {
@@ -211,67 +199,36 @@ object Rifts {
   /** The Rift Mastery Bonus as a quantity multiplier for Rift loot and shards (1.0 with no tier complete). */
   fun masteryQuantity(h: HeroState): Float = 1f + masteryBonusPct(h) / 100f
 
-  /** Tier 1 opens at Lv 20, +1 a tier; Session 65: Tiers 9–12 are as high as their loot ([SPIRE_LEVELS]). */
-  fun monsterLevel(tier: Int): Int = if (tier <= VESPERA_TIER) 19 + tier else spireLevel(tier).coerceAtMost(MAX_MONSTER_LEVEL)
-  /** Session 65: the item level, and the creatures', of Tiers 9–12 (Session 69: and 13–15). (An old record past them climbs on by one a tier.) */
-  private val SPIRE_LEVELS = listOf(33, 36, 38, 40, 44, 47, 50)
-  private fun spireLevel(tier: Int): Int = SPIRE_LEVELS[(tier - VESPERA_TIER - 1).coerceIn(SPIRE_LEVELS.indices)] + (tier - STARFALL_TIER).coerceAtLeast(0)
-  /**
-   * The ceiling of a tier's loot. Session 50: iLvl [EARLY_ITEM_LEVEL] for Tiers 1–[GATE_TIER] (iLvl 23–30 wait in Act 2 and past the gate), then
-   * 27, 28, 29 and 30 for Tiers 5–8 and (Session 65) 33, 36, 38 and 40 for Tiers 9–12, (Session 69) 44, 47 and 50 for Tiers 13–15, held to the hero's own ceiling (29 until Vespera falls, for a record from before the gate).
-   */
-  fun itemLevel(tier: Int, ceiling: Int = MAX_ITEM_LEVEL): Int = when {
-    tier <= GATE_TIER -> EARLY_ITEM_LEVEL.coerceAtMost(ceiling)
-    tier <= VESPERA_TIER -> (VESPERA_BASE_LEVEL + tier).coerceAtMost(ceiling)
-    else -> spireLevel(tier).coerceAtMost(minOf(ceiling, LootGenerator.STARFALL_ITEM_LEVEL))
-  }
-  private const val VESPERA_BASE_LEVEL = 22
-  /** Session 65: what a tier's drops never fall under: iLvl 31 in Tiers 9–12, as in Act III; Session 69: 41 in Tiers 13–15, as in Act IV. */
-  fun itemFloor(tier: Int, ceiling: Int = MAX_ITEM_LEVEL): Int = if (tier <= VESPERA_TIER) 1 else (if (tier > SUMMIT_TIER) STARFALL_FLOOR else SPIRE_FLOOR).coerceAtMost(itemLevel(tier, ceiling))
-  private const val SPIRE_FLOOR = 31
-  private const val STARFALL_FLOOR = 41
-  const val EARLY_ITEM_LEVEL = 22
+  /** Session 75: the creatures of Tiers 1–15: Lv 38–42 for the four at the end of Act III, Lv 43–54 past Aurelion. */
+  private val LEVELS = listOf(38, 39, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 54)
+  fun monsterLevel(tier: Int): Int = (LEVELS[(tier - 1).coerceIn(LEVELS.indices)] + (tier - LEVELS.size).coerceAtLeast(0)).coerceAtMost(MAX_MONSTER_LEVEL)
 
-  /** Session 50: Tiers 1–[GATE_TIER] pay this share of the Forge Shards and orbs, so a run of early Rifts doesn't overgear a hero for Act 2. */
+  /** The ceiling of a tier's loot: its creatures' level, up to iLvl 50 and the hero's own ceiling. */
+  fun itemLevel(tier: Int, ceiling: Int = LootGenerator.STARFALL_ITEM_LEVEL): Int = lootLevel(monsterLevel(tier), ceiling)
+  /** What a tier's drops never fall under. */
+  fun itemFloor(tier: Int, ceiling: Int = LootGenerator.STARFALL_ITEM_LEVEL): Int = lootFloor(monsterLevel(tier), ceiling)
+
+  /** Session 75: the same for a map of any kind, by its creatures' [level]. */
+  fun lootLevel(level: Int, ceiling: Int): Int = minOf(level, ceiling, LootGenerator.STARFALL_ITEM_LEVEL)
+  /** Five under the creatures ([DropTier]'s own worst roll), which past iLvl 50 is what still sets one tier's loot above another's. */
+  fun lootFloor(level: Int, ceiling: Int): Int = (level - LOOT_SPREAD).coerceIn(1, lootLevel(level, ceiling))
+  private const val LOOT_SPREAD = 5
+
+  /** Session 50: Tiers 1–[GATE_TIER] pay this share of the Forge Shards and orbs, so a run of early Rifts doesn't overgear a hero for the Act ahead. */
   const val EARLY_MATERIALS = 0.65f
   fun materialScale(tier: Int): Float = if (tier <= GATE_TIER) EARLY_MATERIALS else 1f
 
-  /** Session 57: Rifts are for loot, not levels: their creatures and Guardians give this share of the XP they would give outside. */
+  /** Session 57: Rifts are for loot, not levels: their creatures and Guardians give this share of the XP they would give outside. Session 75: what a hero has outgrown pays less still, there as anywhere ([Progression.levelGapXp]). */
   const val BASE_XP = 0.4f
-  /** Session 57: each level above a tier's [levelCeiling] takes this much more off its XP, down to [OVERLEVEL_FLOOR] of it. */
-  const val OVERLEVEL_STEP = 0.4f
-  const val OVERLEVEL_FLOOR = 0.05f
-  private val LEVEL_CEILINGS = listOf(19, 20, 21, 22, 25, 27, 29, 31, 34, 36, 38, 40, 44, 47, 50)
-
-  /** The highest hero level [tier] still pays its full XP to: 19–22 for Tiers 1–4, 25, 27, 29 and 31 for Tiers 5–8, 34, 36, 38 and 40 for Tiers 9–12, 44, 47 and 50 for Tiers 13–15 (one more a tier past them). */
-  fun levelCeiling(tier: Int): Int = LEVEL_CEILINGS[(tier - 1).coerceIn(LEVEL_CEILINGS.indices)] + (tier - LEVEL_CEILINGS.size).coerceAtLeast(0)
-
-  /** What a hero of [heroLevel] keeps of [tier]'s XP: all of it up to the ceiling, then 60%, 20% and [OVERLEVEL_FLOOR]. */
-  fun overlevelScale(heroLevel: Int, tier: Int): Float =
-    (1f - OVERLEVEL_STEP * (heroLevel - levelCeiling(tier)).coerceAtLeast(0)).coerceAtLeast(OVERLEVEL_FLOOR)
-
-  /** Everything a Rift does to the XP of its creatures and its Guardian. */
-  fun xpScale(heroLevel: Int, tier: Int): Float = BASE_XP * overlevelScale(heroLevel, tier)
-
-  /** Session 50: the sealed tiers the Rift Stone lists under the open ones, up to [VESPERA_TIER]; past the gate only free ones can be sealed (the rest need Crests). */
-  fun lockedTiers(h: HeroState): IntRange = freeTier(h) + 1..(if (pastGate(h)) GATE_TIER else VESPERA_TIER)
+  /** The sealed tiers the Rift Stone lists under the open ones: 5–15 until Aurelion falls. */
+  fun lockedTiers(h: HeroState): IntRange = if (pastGate(h)) IntRange.EMPTY else freeTier(h) + 1..STARFALL_TIER
 
   /** What opens the sealed [tier], in a few words. */
-  fun lockReason(h: HeroState, tier: Int): String =
-    if (tier > GATE_TIER && !pastGate(h)) "Slay Matriarch Vespera" else "Close Tier ${tier - 1}"
+  fun lockReason(tier: Int): String = if (tier > GATE_TIER) "Slay Aurelion" else "Slay Archon Solarius"
 
   /** Session 50: the Rift Stone's banner: what the hero has to do for higher tiers and better loot. */
-  fun unlockHint(h: HeroState): String {
-    val top = LootGenerator.VESPERA_ITEM_LEVEL
-    val vespera = "Defeat Matriarch Vespera at the end of ${Act2State.ACT_NUMERAL} to"
-    return when {
-      Act4State.open(h) -> "iLvl ${LootGenerator.STARFALL_ITEM_LEVEL} gear unlocked. Tiers ${GATE_TIER + 1}–$STARFALL_TIER open with Rift Crests"
-      h.act3.summited -> "iLvl ${LootGenerator.SUMMIT_ITEM_LEVEL} gear unlocked. Tiers ${GATE_TIER + 1}–$SUMMIT_TIER open with Rift Crests"
-      h.act2.vesperaSlain -> "${Act2State.ACT_NUMERAL} complete: iLvl $top gear unlocked. Tiers ${GATE_TIER + 1}–$SUMMIT_TIER open with Rift Crests"
-      pastGate(h) -> "$vespera unlock iLvl $top gear"
-      else -> "$vespera unlock Rift Tiers ${GATE_TIER + 1}–$VESPERA_TIER & iLvl $top gear"
-    }
-  }
+  fun unlockHint(h: HeroState): String =
+    if (pastGate(h)) "Tiers ${GATE_TIER + 1}–$STARFALL_TIER open with Rift Crests" else "Defeat Aurelion to open Tiers ${GATE_TIER + 1}–$STARFALL_TIER & Star Chart"
 
   /** A fresh Rift at [tier]: random biome and 2–3 distinct modifiers. */
   fun roll(tier: Int, random: Random): RiftPlan {
@@ -291,12 +248,11 @@ object Rifts {
   fun crestBlocker(h: HeroState, item: Item?, empower: Boolean): String? = when {
     !unlocked(h) -> COLD
     item?.crest == null || h.bag.none { it.id == item.id } -> "That Rift Crest is no longer in your bag."
-    !pastGate(h) -> "Defeat Matriarch Vespera in the Hollow Throne before you set a Rift Crest."
-    item.crest.tier > SUMMIT_TIER && !Act4State.open(h) -> "Tiers ${SUMMIT_TIER + 1}–$STARFALL_TIER answer only to a hero of ${Act4State.ACT_NUMERAL}: finish ${Act3State.CROWN_NUMERAL} first."
+    !pastGate(h) -> "Defeat Celestial Sovereign Aurelion, at the end of ${Act4State.ACT_NUMERAL}, before you set a Rift Crest."
     empower && h.forgeShards < EMPOWER_COST -> "Empowering a Rift costs $EMPOWER_COST Forge Shards."
     else -> null
   }
-  private const val COLD = "The Rift Stone is cold. Garrick must reforge the Sun-Seed Crown first."
+  const val COLD = "The Rift Stone is cold and dark. It will not wake while Archon Solarius holds the Sunstone Spire."
 
   /** [plan] with one more plain modifier it doesn't have, marked empowered (no change if already empowered). */
   fun empower(plan: RiftPlan, random: Random): RiftPlan {
@@ -308,25 +264,23 @@ object Rifts {
   /** Why the hero can't open a Rift at [tier] right now (null if they can). */
   fun blocker(h: HeroState, tier: Int, empower: Boolean): String? = when {
     !unlocked(h) -> COLD
-    tier > maxTier(h) && !pastGate(h) && maxTier(h) >= GATE_TIER -> "Rift Tier $tier is beyond your Way-Chart. Defeat Matriarch Vespera in the Hollow Throne to chart Tiers ${GATE_TIER + 1}–$VESPERA_TIER."
+    tier > GATE_TIER && !pastGate(h) -> "Rift Tier $tier is beyond your Way-Chart. Defeat Aurelion, at the end of ${Act4State.ACT_NUMERAL}, to chart Tiers ${GATE_TIER + 1}–$STARFALL_TIER."
     tier > GATE_TIER -> "Rift Tier $tier opens only with a Rift Crest."
-    tier < 1 || tier > maxTier(h) -> "Rift Tier $tier is still sealed: close Tier ${maxTier(h)} first."
+    tier < 1 -> "There is no Rift Tier $tier."
     empower && h.forgeShards < EMPOWER_COST -> "Empowering a Rift costs $EMPOWER_COST Forge Shards."
     else -> null
   }
 
   /**
-   * A closed Rift at [tier]: the next tier opens (Session 49: Tier 4 opens 5 only [pastGate]; Session 55: up to the last with a Crest), the tally
-   * climbs and the tier's Ledger box ticks: Standard, or (Session 20) both Standard and Empowered when the Rift was
-   * Empowered, so an Empowered clear alone earns the tier's full Rift Mastery Bonus.
+   * A closed Rift at [tier]: the record and the tally climb, and the tier's Ledger box ticks: Standard, or (Session 20) both Standard and Empowered
+   * when the Rift was Empowered, so an Empowered clear alone earns the tier's full Rift Mastery Bonus.
    */
   fun complete(h: HeroState, tier: Int, empowered: Boolean = false): HeroState {
     val r = h.rift
     val t = tier.coerceIn(1, MAX_TIER)
-    val opens = if (t == GATE_TIER && !pastGate(h)) GATE_TIER else min(t + 1, if (Act4State.open(h)) STARFALL_TIER else SUMMIT_TIER)
     return h.copy(
       rift = r.copy(
-        highestTier = min(MAX_TIER, maxOf(r.highestTier, opens)),
+        highestTier = maxOf(r.highestTier, t),
         completed = r.completed + 1,
         standardClears = r.standardClears + t,
         empoweredClears = if (empowered) r.empoweredClears + t else r.empoweredClears,

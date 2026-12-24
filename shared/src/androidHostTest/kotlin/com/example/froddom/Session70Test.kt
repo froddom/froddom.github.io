@@ -219,8 +219,8 @@ class Session70Test {
     val r = Random(4)
     val field = List(900) { RiftCrests.causewayTier(r) }.groupingBy { it }.eachCount()
     val his = List(900) { RiftCrests.malakorTier(r) }.groupingBy { it }.eachCount()
-    assertEquals(setOf(13, 14, 15), field.keys)
-    assertTrue(his.getValue(15) > field.getValue(15))
+    assertEquals(setOf(8, 9, 10), field.keys)
+    assertEquals(setOf(9, 10, 11), his.keys)
   }
 
   @Test fun aHeroWhoFallsThereWakesByLyrasFire() {
@@ -410,7 +410,7 @@ class Session70Test {
     g.tick(0.05f)
     g.damageEnemy(g.malakor, Hit(1e7f, false), lifeOnHit = false)
     assertEquals(QuestStage.READY_TO_TURN_IN, g.hero.act4.warden)
-    assertTrue("his first fall leaves a Crest", g.drops.any { it.item?.crest?.tier in 13..15 })
+    assertTrue("Session 75: no map before Aurelion falls", g.drops.none { it.item?.isMap == true })
     fun gateSays(): String {
       g.placeHero(g.world.npcs.single { it.kind == NpcKind.STAR_GATE }.pos + Vec2(0f, 1.1f))
       g.drops.clear()

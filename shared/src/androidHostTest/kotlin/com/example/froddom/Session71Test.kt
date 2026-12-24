@@ -168,7 +168,7 @@ class Session71Test {
     assertTrue("${gear.size}", gear.size > 30)
     assertEquals(emptyList<Int>(), gear.filter { it.rarity != Rarity.RELIC && it.itemLevel !in 48..50 }.map { it.itemLevel })
     val r = Random(4)
-    assertTrue(List(600) { RiftCrests.observatoryTier(r) }.all { it in 13..15 } && List(600) { RiftCrests.aurelionTier(r) }.all { it in 13..15 })
+    assertTrue(List(600) { RiftCrests.observatoryTier(r) }.all { it in 10..12 } && List(600) { RiftCrests.aurelionTier(r) }.all { it in 11..13 })
   }
 
   @Test fun aHeroWhoFallsThereWakesByLyrasFire() {
@@ -455,7 +455,9 @@ class Session71Test {
     }
     assertEquals("both storms, then the last blow", 3, blows)
     assertEquals(QuestStage.READY_TO_TURN_IN, g.hero.act4.crown)
-    assertTrue("his first fall leaves a Crest", g.drops.any { it.item?.crest?.tier in 13..15 })
+    // Session 75: it opens both endgames, and leaves the key to each.
+    assertEquals(listOf(5), g.drops.mapNotNull { it.item?.crest?.tier })
+    assertEquals(listOf(1), g.drops.mapNotNull { it.item?.lens?.vision?.tier })
     val gold = g.hero.gold
     val reward = g.turnInHeavens()!!
     assertEquals(2, reward.size)

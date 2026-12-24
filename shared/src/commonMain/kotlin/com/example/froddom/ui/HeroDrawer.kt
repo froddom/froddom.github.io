@@ -404,8 +404,9 @@ private fun ActOneQuests(hero: HeroState) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-          if (Rifts.unlocked(hero)) "Endgame · ${StoryAct.ENDGAME}: open at the Rift Stone, up to Tier ${Rifts.maxTier(hero)}. The Star Chart at the Astrolabe: ${hero.chart.lit.size} of ${com.example.froddom.domain.StarChart.visions.size} stars lit."
-          else "Then the endgame · ${StoryAct.ENDGAME}: reforge the Sun-Seed Crown to open them.",
+          if (Rifts.unlocked(hero)) "Endgame · ${StoryAct.ENDGAME}: open at the Rift Stone, up to Tier ${Rifts.maxTier(hero)}. The Star Chart at the Astrolabe: " +
+            (if (com.example.froddom.domain.StarChart.awake(hero)) "${hero.chart.lit.size} of ${com.example.froddom.domain.StarChart.visions.size} stars lit." else "dark until Aurelion falls.")
+          else "Then the endgame · ${StoryAct.ENDGAME}: Tiers 1–${Rifts.GATE_TIER} open when Archon Solarius falls, the rest and the Star Chart with Aurelion.",
           color = Color(0xFFC9A0FF), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
         )
       }
@@ -512,7 +513,7 @@ private fun ActTwoQuests(hero: HeroState) {
             "Slay Matriarch Vespera, the Glow-Queen" to a.vesperaSlain,
           ),
           reward(Act2State.THRONE_GOLD, Act2State.THRONE_SHARDS, Act2State.THRONE_XP, Act2State.THRONE_ITEM_LEVEL),
-          "Her fall charts Rift Tiers ${Rifts.GATE_TIER + 1}–${Rifts.VESPERA_TIER} and raises every drop's ceiling to iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}.",
+          "Her fall raises every drop's ceiling to iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}.",
         )
       }
     }
@@ -577,7 +578,7 @@ private fun ActThreeQuests(hero: HeroState) {
         },
         listOf("Defeat Archon Solarius, Warden of the Highreach" to a.solariusSlain),
         "Reward: ${Act3State.CROWN_GOLD} gold, ${Act3State.CROWN_SHARDS} shards, ${Act3State.CROWN_XP} XP and an iLvl ${Act3State.CROWN_ITEM_LEVEL} Rare or a Unique.",
-        "The stair behind the Great Bell opens when Corvus falls. Stand between Solarius's lances; when his Sun-Ring opens, stand close or far, then leave the middle. Gear up there is iLvl ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last}, and Rift Crests of Tiers 9–12 fall.",
+        "The stair behind the Great Bell opens when Corvus falls. Stand between Solarius's lances; when his Sun-Ring opens, stand close or far, then leave the middle. Gear up there is iLvl ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last}. His fall wakes Oakhaven's Rift Stone: Tiers 1–${Rifts.GATE_TIER}.",
       )
     }
   }
@@ -604,7 +605,7 @@ private fun ActFourQuests(hero: HeroState) {
         },
         listOf("Defeat Star-Seer Aelira on her dais" to a.aeliraSlain),
         "Reward: ${Act4State.FRAGMENTS_GOLD} gold, ${Act4State.FRAGMENTS_SHARDS} shards, ${Act4State.FRAGMENTS_XP} XP and an iLvl ${Act4State.FRAGMENTS_ITEM_LEVEL} Rare or a Unique.",
-        "Step off an Astral Well as it brightens. When Aelira looks up, keep moving until three stars have landed; past half her strength, stand close or far when the ring opens. Gear here is iLvl ${ActPacing.ACT_VII_SANCTUM.first}–${ActPacing.ACT_VII_SANCTUM.last}, and Rift Crests of Tiers ${Rifts.SUMMIT_TIER + 1}–${Rifts.STARFALL_TIER} fall.",
+        "Step off an Astral Well as it brightens. When Aelira looks up, keep moving until three stars have landed; past half her strength, stand close or far when the ring opens. Gear here is iLvl ${ActPacing.ACT_VII_SANCTUM.first}–${ActPacing.ACT_VII_SANCTUM.last}.",
       )
       Spacer(Modifier.height(8.dp))
       QuestBlock(
@@ -634,7 +635,7 @@ private fun ActFourQuests(hero: HeroState) {
         },
         listOf("Defeat Celestial Sovereign Aurelion at his Throne" to a.aurelionSlain),
         "Reward: ${Act4State.CROWN_GOLD} gold, ${Act4State.CROWN_SHARDS} shards, ${Act4State.CROWN_XP} XP, an iLvl ${Act4State.CROWN_ITEM_LEVEL} Rare or a Unique, and Aurelion's Astral Crown.",
-        "Pass the Star-Gate behind Malakor's altar. When Aurelion lifts both hands, stop hitting him and move. His Astral Minions each fill a Flask charge. When the Astral Tempest gathers, get under the golden dome, stay under it as it drifts, and step out from under his fists. Gear here is iLvl ${ActPacing.ACT_VII_OBSERVATORY.first}–${ActPacing.ACT_VII_OBSERVATORY.last}.",
+        "Pass the Star-Gate behind Malakor's altar. When Aurelion lifts both hands, stop hitting him and move. His Astral Minions each fill a Flask charge. When the Astral Tempest gathers, get under the golden dome, stay under it as it drifts, and step out from under his fists. Gear here is iLvl ${ActPacing.ACT_VII_OBSERVATORY.first}–${ActPacing.ACT_VII_OBSERVATORY.last}. His fall opens Rift Tiers ${Rifts.GATE_TIER + 1}–${Rifts.STARFALL_TIER} and the Star Chart.",
       )
     }
   }

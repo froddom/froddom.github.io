@@ -89,6 +89,9 @@ class BuildPreset(
       (if (hero.heroClass.usesRage) 0f else MANA_WORTH * ln(s.maxMana.coerceAtLeast(1).toFloat())) + extras(s)
   }
 
+  /** Session 75: what [hero] is worth as they stand, sets and all: for weighing several pieces at once. */
+  fun total(hero: HeroState): Float = score(hero, hero.stats) + liking(hero.equipment)
+
   /** What wearing [item] would add, the other hand emptied for it if it must be. A Unique's power is worth a little on its own. */
   fun gain(hero: HeroState, item: Item): Float =
     score(hero, hero.stats + hero.deltaIfEquipped(item)) - score(hero, hero.stats) + liking(hero.equipment.equip(item).first) - liking(hero.equipment)

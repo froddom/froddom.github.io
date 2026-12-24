@@ -278,6 +278,7 @@ class BalanceTelemetry(private val presets: List<BuildPreset>, private val good:
     "bosses" to SimBoss.entries.map { b -> mapOf("id" to b.name, "name" to b.title, "level" to good.flatMap { it.log.fights }.firstOrNull { it.boss == b }?.bossLevel) },
     "skills" to Skill.entries.map { s -> mapOf("id" to s.name, "name" to s.displayName, "class" to HeroClass.entries.first { s in it.skills }.displayName, "slot" to s.slot.name, "cooldown" to s.cooldown, "mana" to s.manaCost, "rage" to s.rageCost, "description" to s.description) },
     "builds" to presets.filter { it in byPreset }.map { build(it) },
+    "detour" to RiftDetour(good).json(presets),
   )
 
   private fun build(p: BuildPreset): Map<String, Any?> {
@@ -310,7 +311,7 @@ class BalanceTelemetry(private val presets: List<BuildPreset>, private val good:
     val wins = fights(p, b).filter { it.won }
     return linkedMapOf(
       "boss" to b.name, "arrivalLevel" to r.map { it.arrivalLevel.toFloat() }.mean(), "attempts" to attempts, "win" to 100f * r.count { it.won } / attempts, "neverBeaten" to r.count { !it.won },
-      "deaths" to r.map { it.bossDeaths.toFloat() }.mean(), "roadDeaths" to r.map { it.roadDeaths.toFloat() }.mean(), "seconds" to r.flatMap { it.fights }.mean(), "winSeconds" to wins.map { it.seconds }.mean(),
+      "deaths" to r.map { it.bossDeaths.toFloat() }.mean(), "roadDeaths" to r.map { it.roadDeaths.toFloat() }.mean(), "sets" to r.map { it.sets.toFloat() }.mean(), "worn" to r.map { it.worn.toFloat() }.mean(), "seconds" to r.flatMap { it.fights }.mean(), "winSeconds" to wins.map { it.seconds }.mean(),
       "damagePerSecond" to ratio(t.damage, t.seconds),
       "skills" to skills(t, false),
       "diagnosis" to d?.let { mapOf("text" to it.text, "causes" to it.causes.entries.associate { (c, k) -> c.words to k }, "killers" to it.killers, "bottlenecks" to it.bottlenecks, "facts" to it.facts) },

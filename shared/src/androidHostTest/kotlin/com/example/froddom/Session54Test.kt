@@ -138,7 +138,7 @@ class Session54Test {
     for (t in 1..4) assertEquals(if (t < 4) 0.04f else 0.06f, CrownRunes.guardianChance(plan(t)), 0f) // Session 57 (was 12%)
     for (t in 5..8) { assertEquals(0.25f, CrownRunes.guardianChance(plan(t)), 0f); assertEquals(0.30f, CrownRunes.guardianChance(plan(t, true)), 0f) }
     val done = RegionQuestState(QuestStage.COMPLETE, 16, true)
-    val h = endgameHero(30).copy(foundryQuest = done, highroadQuest = done, story = StoryState(crownReforged = true), rift = RiftState(highestTier = 8), act2 = deep)
+    val h = endgameHero(30).copy(foundryQuest = done, highroadQuest = done, story = StoryState(crownReforged = true), rift = RiftState(highestTier = 8), act2 = deep).riftsOpen()
     fun haul(tier: Int, runs: Long) = (1L..runs).flatMap { seed ->
       val g = GameEngine(h, seed = seed)
       g.placeHero(g.world.riftStone + Vec2(0f, 1.2f))
@@ -152,7 +152,7 @@ class Session54Test {
     val early = haul(4, 50)
     val late = haul(8, 50)
     assertTrue("${early.size} and ${late.size} of 50", early.size in 1..14 && late.size in 5..24)
-    assertTrue(early.all { it.itemLevel in 17..22 } && late.all { it.itemLevel in 25..30 })
+    assertTrue(early.all { it.itemLevel in 37..42 } && late.all { it.itemLevel in 41..46 })
   }
 
   // ============================================================== 4. Garrick's bench

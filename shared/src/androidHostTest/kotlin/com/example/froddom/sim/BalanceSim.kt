@@ -135,6 +135,14 @@ object BalanceSim {
         f.count { it.oneShot }, killers.ifEmpty { "nobody fell" }))
     }
     appendLine()
+    append(RiftDetour(good).report(presets)) // Session 75
+    appendLine()
+    appendLine("SETS worn: pieces of one set on the hero at each boss, and Set pieces found on the way there.")
+    appendLine("%-31s %s".fmt("", SimBoss.entries.joinToString(" ") { "%9s".fmt(it.title.substringAfterLast(' ').take(9)) }))
+    for ((p, _) in cells) appendLine("  %-29s %s".fmt(p.name, SimBoss.entries.joinToString(" ") { b ->
+      good.filter { it.preset == p }.flatMap { r -> r.bosses.filter { it.boss == b } }.let { r -> "%4.1f/%4.1f".fmt(r.map { it.worn }.average(), r.map { it.sets }.average()) }
+    }))
+    appendLine()
     // Session 64: the fights between the bosses.
     appendLine("NORMAL PACKS (no boss). Clear = seconds from being set down beside a pack to its last death. Lost = health lost a pack, % of Max HP. Risk = packs that killed the hero.")
     appendLine("1-cast = creatures one cast of Fan, Lance or Siphon felled from full health; wiped = packs of ${PackLog.PACK}+ that one cast wiped out.")

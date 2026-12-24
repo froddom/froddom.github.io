@@ -44,7 +44,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction]` (Session 71: nothing is dodged sooner than 0.35 s after it shows) plays the whole campaign headless with every build preset and prints a boss
   table (5 runs of all 12 take ~30 s; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
 - **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about a minute) and prints `balance_report.pdf` at the repo root (committed).
-  Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
+  Its section 4 (Session 75) is the post-Act III Rift detour. Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
 - **Save tool** (Session 62): `python3 tools/save_tool.py inspect|clone|edit|tui|pull-android|push-android` (`--help`) works on the title screen's exported JSON. Tests:
   `python3 -m unittest discover -s tools`. With several devices attached give `--device emulator-5554` (and `adb -s`).
 - Sprites: source sheets in `raw_sprites/`; `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only, no numpy) keys out the page colour,
@@ -195,42 +195,16 @@ hub; stand-in recolours go in `RECOLOURS`, never a boss.)*
 *(Session 70, the Astral Causeway, the Void Fissures, Lord Malakor, Quest XIV and Astronomer Lyra, is at the end of `CHANGELOG.md`. Still in force: violet or blue light painted as a fade into a white page goes in
 `STARLIT_PAGES` / `STARLIT_HUES`; a warp clears `hazards`, so a test that sets the hero down with `placeHero` puts its hazard back.)*
 
-## Session 71: Act IV's end, the Star-Crown Observatory, Sovereign Aurelion and his Astral Tempest; Lyra's own art; `--humanReaction` (`Session71Test`)
-- **Sheets**: `sheet_act4_finale_boss` (four poses), `sheet_act4_npc_props` (Lyra, now one frame, and the crystal, banner and lift). `PAINTED_WHITE` / `key_painted`: white plumage and marble on a white page stay, gold and blue
-  light fades out. `make_pinnacle_icons.py --crown` makes `act4_astral_crown.png` from his halo and staff. `drawBanner` sways by a `BannerCut` per sprite.
-- **`Zone.STAR_CROWN_OBSERVATORY`** (`engine/StarCrownObservatory.kt`, x 0 = `World.OBSERVATORY_X`, last on the map; hook x 1627; Lv 48–50): the Star-Gate (E) opens with Quest XIV handed in. Firmament Porch (`World.onPorch`: haven,
-  `Waystone.STAR_CROWN`), lower terrace, armillary court, Throne (`World.atStarCrown`, kept clear for the dome). The Sanctum's creatures at `GARRISON_BONUS` 7; `ResetArea.OBSERVATORY`; stream `observatoryRandom`; masonry `Marble`.
-- **Celestial Sovereign Aurelion** (`AurelionFight`, `updateAurelion`, `holdTheHeavens`): Touch of the Heavens (`HEAVEN_TOUCH`, 1.5 s, 0.74 × reference HP: at 1.05 it felled heroes from full health), the Star-Lance (`HazardKind.STAR_BEAM`
-  crossing the half-moon shown, from the bright edge), above half health two `ASTRAL_MINION`s every 13 s, each a whole Flask charge. `AurelionPose` IDLE / STAR_LANCE / NOVA / PHASE_TWO.
-- **Astral Tempest** (`Tempest`, `rage`) at 45 % and 20 %, which no blow skips (**so a test needs three killing blows**): he is `storming` (80 % less damage); 1.8 s to gather, 7 s of 45 % of Max HP a second outside a drifting golden dome,
-  and `HEAVEN_FIST`s on the hero inside it (1.3 s told). Off his Throne it all ends and he is whole.
-- **Close blows** (`CloseBlow`): Solarius, Aelira and Malakor never used their `damage` (every blow was a told slam), so +15 % on it alone would have changed nothing. They and Aurelion now strike whoever stands within 3.9 tiles, untold,
-  every 1.6 s at most, for that figure (now 94 / 106 / 108 / 115). Malakor −15 % HP (86 700).
-- **Quest XV**, *Crown of the Fallen Heavens* (`Act4State.crown`, three more fields in `act4=`): an iLvl 50 Rare or a Unique, and always **Aurelion's Astral Crown** (`ChaseUnique.ASTRAL_CROWN`, iLvl 48–50, `SANCTUARY_DOME`: a Flask raises a
-  4 s dome, 26–32 % less damage, 10–14 % healed); also from him and from Rifts. `acceptHeavens` / `turnInHeavens` (`acceptCrown` is Act III's).
-- **Bot**: `PilotSkill.HUMAN`; the report's LATE BOSSES table (Flasks, health lost, untold share, biggest blow). At 0.35 s, 15 campaigns a build: Solarius and Aelira won 100 %,
-  Malakor 99 % (0.1–0.4 Flasks a fight), Aurelion 91 % in 99 s with 2.0 Flasks; the extra 0.1 s hardly matters, as these bosses give long warnings. No blow on his Throne takes over 85 % of Max HP (`WORST_BLOW`).
-- The hook's `act4` adds `observatory`, `crown`, `astralMinions`, `beams`, `fists`, `tempest` (`raging`, `left`, `sheltered`), `aurelion`. Version 0.71.
-
-## Session 72: the Respec button, upright phones and the bot's gear score (`Session72Test`)
-- **Respec**: Confirm did nothing for two reasons: "Confirm?" was narrower than "Respec · 480g", so a second tap on the same spot missed it; and a refusal (no haven, too little gold) was a toast *behind* the drawer.
-  Now `RespecPrompt` (pure, held by the ViewModel, 6 s) drives it, the pill keeps its width (`WebPill(holds =)`), and the pane says why. **Toasts lie under every modal: a modal must show its own refusals.**
-- **Upright phones**: `#rotate` has a "Play upright anyway" button (the hint covered every tap at 360 × 800), and the drawer's tabs take their own line under 520 dp (they pushed ✕ off the screen).
-- **Gear score** (`sim/GearAttributes`): all 24 `StatKind`s have a `StatRole` per class and a size, in `when`s without `else`, so **a new stat must be placed there** (tested: no attribute unmapped). `BuildPreset.score` first cuts the sheet
-  to the game's caps; `cooldownShare` is the measured share of a build's damage that waits on cooldowns (it was 0.4 for all). The report's section 4 ranks every attribute for every build. Mana regen comes from Max Mana; leech is Life on Hit.
-- Version 0.72.
-
-## Session 73: the Atlas and the rolled Rift modifiers taken out again
-- v0.72 also had a Shattered Crown Atlas (account-wide perks) and "Roll Mods" at the Rift Stone. Both were clutter and are gone, saves, hook and `save_tool.py` included: **don't bring them back unasked**. Rifts are v0.71's: pick a
-  tier or set a Crest, then "Open Rift" or Session 13's "Empower ◆10 & Open" (one more plain modifier). Session 15's Rift Ledger, called an atlas in its tests, stays.
-- What v0.72 saved of them is ignored: a Crest's third field (`tier:MODS:ROLLED`), `rift=`'s sixth and the `rift_atlas` key. Version 0.73.
+*(Sessions 71 to 73, the Star-Crown Observatory, Sovereign Aurelion, the Astral Tempest, close blows, Quest XV, `--humanReaction`, the Respec prompt, upright phones, `GearAttributes` and the Atlas's removal, are at the end of
+`CHANGELOG.md`. Still in force: Aurelion's Tempest can't be skipped, so a test needs three killing blows; **toasts lie under every modal: a modal must show its own refusals**; a new `StatKind` needs a `StatRole` per class;
+**don't bring the Shattered Crown Atlas or "Roll Mods" back unasked**; what v0.72 saved of them is ignored.)*
 
 ## Session 74: the second endgame, the Star Chart and its Visions; organic ground (`Session74Test`)
 **Permanent: Froddom has two separate, mutually feeding endgames.**
-1. **Rifts**: a **Rift Crest** at the **Rift Stone**; quick, random every run; they pay Crown-Runes and **Star-Lenses**. Nothing of the chart's goes on the Rift Stone: no tabs, no added modifiers, no point-spending trees.
+1. **Rifts**: a **Rift Crest** (Tiers 5–15; 1–4 are free) at the **Rift Stone**; quick, random every run; they pay Crown-Runes and **Star-Lenses**. Nothing of the chart's goes on the Rift Stone: no tabs, no added modifiers, no point-spending trees.
 2. **The Star Chart & Visions**: a **Star-Lens** at the **Starlight Astrolabe** (`World.astrolabe`, Oakhaven); fixed, organic places in the campaign's biomes, Tiers 1–15; they pay Rift Crests. **No points, perks or upgrades.**
 - **`domain/StarChart.kt`**: 68 `Vision`s (five in odd tiers, four in even), each with a permanent id (**saved: never rename**; its ground's seed is the id's hash), a `VisionBiome`, a `VisionGuardian` and a `VisionShape`. `links` are derived from
-  the ids, so adding a star can move lines. A star is `open` in Tier 1, lit, or linked to a lit one; Tiers 13–15 also need Act IV. `ChartState` (`chart=count;ids`) holds only what is lit.
+  the ids, so adding a star can move lines. A star is `open` in Tier 1, lit, or linked to a lit one (Session 75: all of it only once Aurelion has fallen). `ChartState` (`chart=count;ids`) holds only what is lit.
 - **Star-Lenses** (`Slot.STAR_LENS`, `Item.lens`, saved in the Crest's field): each named for one Vision, used up on opening. `Item.isMap` = Crest or Lens: same orbs, modifiers and juice (`RiftCrests.restriction`). Sources: Rift Guardians 55 % (the first
   always), Acts III–IV's champions and bosses, Visions; `StarLenses.pick` never gives one the hero can't open. A star's first lighting always leaves a lens for a way it opened. Own stream (`visionRandom`).
 - **A Vision** (`GameEngine.openVision`, `VisionRun`, `Zone.STAR_VISION` at `World.VISION_X`, last on the map): its creatures have `rift` **and** `vision` set, so they take Rift rules (`openMap` is whichever is open). The Guardian waits in its hall, no
@@ -240,3 +214,22 @@ hub; stand-in recolours go in `RECOLOURS`, never a boss.)*
 - **`ui/OrganicArt.kt`**: paints 8 × 8-tile squares once onto bitmaps from the tileable `ground_*` textures (`tools/make_ground_textures.py`), tinted by a biome's `GroundStyle`; five a frame at most. `tools/make_star_art.py` makes the
   lens and the Astrolabe's rings. Neither kind has a `SpriteManifest` entry: they are listed in `SpriteBank.GROUND`.
 - **`ui/StarChartViews.kt`**: `ChartLayout` (pure: slide, pinch, wheel; left to right, or bottom to top on an upright canvas) and the pane, which shows its own refusals. The hook adds `chart`, `lenses`, `vision`. Version 0.74.
+
+## Session 75: Set bands and the endgame Sets, XP by level difference, the Rift ladder's new levels and gates, the Rift detour (`Session75Test`)
+- **Sets** (`ItemSet.window`, `SetPiece.weight`): each drops only at its own iLvls, like a Unique: Marmalade, Burrow-Master and Bearium 5–22, Night-Weasel 8–24 (affixes ×1.5, stronger bonuses), and one endgame set a class at 35–50
+  (Undying Den-King, Moonless Masquerade, Regalia of the Sunless Deep, Vigil of the Dawnguard): four affixes a piece, bonuses at 2 / 3 / 4. Boots, gauntlets (worn as a **ring**: there is no glove or belt slot) and helm weigh `CORE` 1, the
+  weapon or chest `CHASE` 0.25. Where no set drops (iLvl 1–4, 25–34) a Set roll is a Rare. The hero's own class is ×3 (`OWN_CLASS`).
+- **A Set piece takes Tempering and no orb at all**, Moonstone included (`OrbCrafting.SET_PIECE`); a Relic still takes the Moonstone. Items have no sockets: "socketable" means the Passive Web's Jewel Sockets, which add to a Set.
+- **Strength** is held by a test on the bot's gear score: two pieces hold their own against good Rares, a whole set is about level with the best five-affix ones. Change a bonus and rerun it.
+- **Where they fall** (`dropSet`, own stream `setRandom`): Rift and Vision Guardians 35 % (+10 % Empowered, more by the map's quantity), their Named Rares 6 % and Magic champions 1.5 %, Solarius, Aelira, Malakor and Aurelion 25 %.
+- **Uniques**: four `RelicLegend`s (Hearth-Warden's Mantle, Lantern-Keeper's Promise, Starfarer's Coat, Falling Star's Tail) and Moonwhisker to 21: every slot has one at every iLvl 1–50 (tested).
+- **XP** (`Progression.levelGapXp`, in `killXp`, everywhere): full from one level under the hero up, 50 % at two under, 25 % at three, 10 % from four; champions and bosses above the hero +10 %. It replaces the Rifts' level ceilings; their
+  `BASE_XP` 0.4 stays.
+- **Rifts**: Tiers 1–4 are Lv 38 / 39 / 41 / 42, free, all open once **Solarius** falls; Tiers 5–15 (Lv 43–52, 54) need a Crest and **Aurelion**'s fall (`pastGate`), which also wakes the Star Chart (`StarChart.awake`; Visions Lv 45–55, their
+  own `monsterLevel`). Loot is iLvl = creature level to 50, never more than five under it. `RiftState.highestTier` is only a record now. No Crest or lens falls before Aurelion; his first fall leaves a Tier 5 Crest and a Tier 1 lens.
+  Crests by place: Acts II and III 5–8, Sanctum and Aelira 6–9, Causeway and Malakor 8–11, Observatory and Aurelion 10–13. Old saves keep records, maps (a map's iLvl is reread from its tier) and lit stars behind the new gates.
+- Tests: `HeroState.riftsOpen(aurelion)` opens the gates for a hero made by hand.
+- **Bot** (`sim/RiftDetour`): at the end of Act III a second bot takes the same hero through Tiers 1–4, then Act IV, beside the straight one; after Aurelion it tries a Crest at Tiers 5, 8, 11 and 15; it saves and tries on its class's sets
+  (`outfit`). 15 campaigns a build: the detour lifts wins over Aurelion 81 → 95 %, damage 42 %, arrival Lv 45.6 → 46.0 (all gear: it pays next to no levels). The straight 81 % (v0.74: 94 %)
+  is the XP curve's doing: a level lower, further into the level gap. A closed Rift pays 0.6 Set pieces: 2 of one's own set after about 7 Rifts, 3 after 14, all 4 after 36. A plain Tier 15 fell 96 % of the time.
+- Version 0.75.

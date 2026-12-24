@@ -16,7 +16,7 @@ package com.example.froddom.domain
  * - **Quest VIII, The Root-Vault Wardens** (Session 52, Lv 27–29): shatter the three Amber-Resin Chrysalis Seals to open the sealed
  *   archway to the Hollow Throne.
  * - **Quest IX, The Hollow Throne** (Lv 28–30): sever three Void-Root Tendril Totems to break Matriarch Vespera's ward, then slay her.
- *   Her fall raises the item-level ceiling to 30 and opens Rift Tiers 5–8 ([Rifts]).
+ *   Her fall raises the item-level ceiling to 30.
  *
  * Quest V is one unbroken run since Session 49: [ambushes] counts this run's and falls back to 0 when it fails.
  *
@@ -158,7 +158,7 @@ data class Act2State(
       "Then it's time. Three Void-Root Tendrils feed Vespera a ward no blade can pierce. Sever all three about the crystal antechamber: hop the spikes " +
         "from island to island, and mind that every Tendril you cut drives the guards of the rest wilder. Then end her. The Glow-Root will light again. (Lv ${ActPacing.ACT_V_THRONE.first}–${ActPacing.ACT_V_THRONE.last})"
     throne == QuestStage.ACTIVE -> "Sever the three Void-Root Tendrils, then face Matriarch Vespera. The Hold keeps a lantern lit for you, $heroName."
-    else -> "The lamps are lit from here to the Hollow Throne, and every one of them is your doing, $heroName. Your Way-Chart reaches Rift Tier ${Rifts.VESPERA_TIER} now. And do you see that gold light on the north shelf? The Sunstone Lift is unsealed! It climbs to the cliffs of Highreach, whenever you care to ride it."
+    else -> "The lamps are lit from here to the Hollow Throne, and every one of them is your doing, $heroName. And do you see that gold light on the north shelf? The Sunstone Lift is unsealed! It climbs to the cliffs of Highreach, whenever you care to ride it."
   }
 
   companion object {

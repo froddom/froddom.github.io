@@ -51,7 +51,7 @@ class Session50Test {
   private fun crowned(level: Int = 21, tier: Int = 4, vespera: Boolean = false) = endgameHero(level).copy(
     foundryQuest = RegionQuestState(QuestStage.COMPLETE, 14, true), highroadQuest = RegionQuestState(QuestStage.COMPLETE, 16, true),
     story = StoryState(crownReforged = true), rift = RiftState(highestTier = tier), act2 = Act2State(vesperaSlain = vespera), forgeShards = 100,
-  )
+  ).riftsOpen(aurelion = vespera).let { it.copy(act4 = it.act4.copy(entered = true)) }
 
   // ============================================================== 1. The item-level curve
 
@@ -122,9 +122,9 @@ class Session50Test {
   }
 
   @Test fun riftDropsNeverPassTheTiersCeilingAndAverageWellUnderIt() {
-    assertEquals(listOf(22, 22, 22, 22), (1..4).map { Rifts.itemLevel(it, 30) })
-    assertEquals(listOf(27, 28, 29, 30), (5..8).map { Rifts.itemLevel(it, 30) })
-    for ((h, tier, top) in listOf(Triple(crowned(), 1, 22), Triple(crowned(), 4, 22), Triple(crowned(28, 8, vespera = true), 5, 27), Triple(crowned(28, 8, vespera = true), 8, 30))) {
+    assertEquals(listOf(38, 39, 41, 42), (1..4).map { Rifts.itemLevel(it, 50) })
+    assertEquals(listOf(43, 44, 45, 46), (5..8).map { Rifts.itemLevel(it, 50) })
+    for ((h, tier, top) in listOf(Triple(crowned(), 1, 38), Triple(crowned(), 4, 42), Triple(crowned(28, 8, vespera = true), 5, 43), Triple(crowned(28, 8, vespera = true), 8, 46))) {
       val levels = runs(h, tier, 14).flatMap { g -> g.drops.mapNotNull { it.item } }.filter { !it.isMap }.map { it.itemLevel }
       assertTrue("Tier $tier: ${levels.size} drops", levels.size > 80)
       assertTrue("Tier $tier: ${levels.min()}..${levels.max()}", levels.all { it in top - 5..top })
@@ -144,7 +144,7 @@ class Session50Test {
     assertTrue("orbs ×$orbs", orbs in 0.52f..0.78f)
   }
 
-  /** Session 57: by one level past the tier's ceiling now, not by three past its creatures. */
+  /** Session 57: by one level past the tier's ceiling now, not by three past its creatures. Session 75: from two levels past its creatures. */
   @Test fun outgrowingARiftCostsMostOfItsXp() {
     fun xp(level: Int): Int {
       val g = engine(crowned(level))
@@ -153,25 +153,24 @@ class Session50Test {
       assertTrue(g.openRift())
       return g.killXp(g.enemies.first { it.rift && it.alive }.apply { promote(com.example.froddom.engine.MonsterRank.NORMAL) })
     }
-    assertEquals(23, Rifts.monsterLevel(4))
-    assertEquals(xp(22) * 0.6f, xp(23).toFloat(), 1f)
-    // The wilds are untouched.
+    assertEquals(42, Rifts.monsterLevel(4))
+    assertEquals(xp(42), xp(43))
+    assertEquals(xp(43) * 0.5f, xp(44).toFloat(), 1f)
+    assertEquals(xp(43) * 0.1f, xp(46).toFloat(), 1f)
+    // Session 75: and the wilds too, in the same steps.
     val rat = { l: Int -> engine(hero(level = l)).let { g -> g.killXp(g.enemies.first { it.type == EnemyType.BRIAR_RAT }) } }
-    assertEquals(rat(3), rat(20))
+    assertEquals(rat(1) * 0.1f, rat(20).toFloat(), 1f)
   }
 
   @Test fun theRiftStoneSaysWhatUnlocksTheHigherTiers() {
     val h = crowned(tier = 2)
-    assertEquals("Defeat Matriarch Vespera at the end of Act II to unlock Rift Tiers 5–8 & iLvl 30 gear", Rifts.unlockHint(h))
-    assertEquals(3..8, Rifts.lockedTiers(h))
-    assertEquals("Close Tier 2", Rifts.lockReason(h, 3))
-    for (t in 5..8) assertEquals("Slay Matriarch Vespera", Rifts.lockReason(h, t))
-    assertEquals(5..8, Rifts.lockedTiers(crowned(tier = 4)))
+    assertEquals("Defeat Aurelion to open Tiers 5–15 & Star Chart", Rifts.unlockHint(h))
+    assertEquals("Session 75: Tiers 1-4 open all at once", 5..15, Rifts.lockedTiers(h))
+    assertEquals("Slay Archon Solarius", Rifts.lockReason(3))
+    for (t in 5..15) assertEquals("Slay Aurelion", Rifts.lockReason(t))
     val done = crowned(tier = 8, vespera = true)
-    assertTrue("Session 55: past the gate Tiers 5–8 wait for Crests, not locks", Rifts.lockedTiers(done).isEmpty())
-    assertTrue(Rifts.unlockHint(done).let { "Act II complete" in it && "Tiers 5–12 open with Rift Crests" in it })
-    // A record from before the gate still needs her for better gear only.
-    assertEquals("Defeat Matriarch Vespera at the end of Act II to unlock iLvl 30 gear", Rifts.unlockHint(crowned(tier = 11)))
+    assertTrue("Session 55: past the gate Tiers 5 up wait for Crests, not locks", Rifts.lockedTiers(done).isEmpty())
+    assertEquals("Tiers 5–15 open with Rift Crests", Rifts.unlockHint(done))
     val ui = File(root, "shared/src/commonMain/kotlin/com/example/froddom/ui/NpcDialogs.kt").readText()
     assertTrue("RiftUnlockBanner(hero)" in ui && "GlyphIcon(Glyph.LOCK" in ui)
   }

@@ -10,6 +10,7 @@ import com.example.froddom.domain.UniqueSource
 import com.example.froddom.domain.RiftBiome
 import com.example.froddom.domain.RiftModifier
 import com.example.froddom.domain.DropTier
+import com.example.froddom.domain.Progression
 import com.example.froddom.domain.RiftCrests
 import com.example.froddom.domain.RiftPlan
 import com.example.froddom.domain.Rifts
@@ -171,6 +172,8 @@ class GameEngine(
   private val observatoryRandom = Random(seed * 223 + 103)
   /** Session 74: Visions' packs, and Star-Lenses wherever they drop. */
   private val visionRandom = Random(seed * 227 + 107)
+  /** Session 75: the Set pieces of the Rifts, the Visions and the late bosses. */
+  private val setRandom = Random(seed * 229 + 109)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -1858,7 +1861,7 @@ class GameEngine(
           if (riftPlan.let { p -> p == null || (p.crest != null && hero.bag.none { it.id == p.crestId }) }) planRift(Rifts.defaultTier(hero))
           events += GameEvent.OpenNpc(NpcKind.RIFT_STONE)
         } else {
-          events += GameEvent.Toast("The Rift Stone is cold and dark. Reforge the Sun-Seed Crown at Garrick's forge to wake it.")
+          events += GameEvent.Toast(Rifts.COLD)
         }
         NpcKind.RIFT_EXIT -> leaveRift(i.npc.id == 1)
         NpcKind.ASTROLABE -> events += if (StarChart.awake(hero)) GameEvent.OpenNpc(NpcKind.ASTROLABE) else GameEvent.Toast(StarChart.COLD)
@@ -4686,7 +4689,7 @@ class GameEngine(
 
   /**
    * Opens the offered Rift (optionally Empowered for [Rifts.EMPOWER_COST] shards: one more modifier, better Relic
-   * and orb drops) and steps the hero into it. Needs the reforged Crown, an opened tier and the Rift Stone underfoot. Session 55: Tiers 5–8
+   * and orb drops) and steps the hero into it. Needs a woken Rift Stone ([Rifts.unlocked]) underfoot. Session 55: Tiers 5–15
    * use up the Crest in the altar.
    */
   fun openRift(empower: Boolean = false): Boolean {
@@ -4863,7 +4866,7 @@ class GameEngine(
       cue(SoundCue.BOSS_DOWN)
       events += GameEvent.Banner(
         "Rift Tier ${r.plan.tier} closed!",
-        (if (r.plan.tier < Rifts.GATE_TIER) "Rift Tier ${Rifts.freeTier(hero)} is open · " else if (Rifts.pastGate(hero)) "Higher tiers need a Rift Crest · " else "") + "a portal home shimmers",
+        (if (r.plan.tier == Rifts.GATE_TIER && Rifts.pastGate(hero)) "Higher tiers need a Rift Crest · " else "") + "a portal home shimmers",
       )
       return
     }
@@ -4884,7 +4887,8 @@ class GameEngine(
         dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
         if (vision == null && r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < RIFT_BASE_NAMED_CHANCE) dropRiftBase(e, e.pos + Vec2(0f, 1.0f))
         if (vision == null) dropCrest(RiftCrests.namedChance(r.plan), e.pos + Vec2(0f, 1.4f)) { RiftCrests.riftTier(r.plan, crestRandom) }
-        else dropCrest(StarLenses.chance(StarLenses.CREST_NAMED_CHANCE, r.plan), e.pos + Vec2(0f, 1.4f)) { StarLenses.crestTier(hero, r.plan, crestRandom) }
+        else dropCrest(StarLenses.chance(StarLenses.CREST_NAMED_CHANCE, r.plan), e.pos + Vec2(0f, 1.4f)) { StarLenses.crestTier(r.plan, crestRandom) }
+        dropSet(e, setChance(RIFT_RARE_SET_CHANCE, r.plan), e.pos + Vec2(0f, -1.6f))
         dropLens(StarLenses.chance(StarLenses.NAMED_CHANCE, r.plan), r.plan.tier, e.pos + Vec2(0f, 1.9f))
         events += GameEvent.ChampionSlain(e.displayName)
       }
@@ -4892,6 +4896,7 @@ class GameEngine(
         if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock * juice.quantityScale) riftOrb(r, e.pos + Vec2(0.5f, -0.3f), champion = true)
         dropUnmaking(OrbCrafting.UNMAKING_MAGIC * stock, e.pos + Vec2(0f, -0.9f))
         if (random.nextFloat() < MAGIC_BASE_CHANCE * qty) dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.5f, -0.3f))
+        dropSet(e, setChance(RIFT_MAGIC_SET_CHANCE, r.plan), e.pos + Vec2(0f, 0.7f))
       }
       MonsterRank.NORMAL -> {
         if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * RIFT_DROP_BONUS * qty * itemQuantity()) {
@@ -4950,7 +4955,7 @@ class GameEngine(
     if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(spoils(e, minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
     // Session 56: a second try for a Unique (it was a parody Relic of any level), like the first out of what Rifts favour at this item level.
     if (random.nextFloat() < guardianUniqueChance(r.plan)) dropItem(spoils(e, minRarity = Rarity.RELIC), at + Vec2(-1.2f, -0.6f))
-    if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e)), at + Vec2(1.2f, -0.6f))
+    dropSet(e, setChance(GUARDIAN_SET_CHANCE + (if (emp) EMPOWER_SET_BONUS else 0f), r.plan), at + Vec2(1.2f, -0.6f))
     // Session 15 Rift Mastery Bonus: its share of an extra Magic+ item (a full one past +100%), more orbs and shards.
     // Session 55: a Crest's item quantity adds to it, and can be worth several.
     var extra = qty - 1f
@@ -4973,7 +4978,7 @@ class GameEngine(
     // Session 39: from Tier 5, a chance at one of the three Rift Bases (rolled on its own stream, after everything else).
     if (!vision && r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < riftBaseChance(r.plan)) dropRiftBase(e, at + Vec2(1.9f, 1.7f))
     dropRune(e, CrownRunes.guardianChance(r.plan), prime = r.plan.tier > Rifts.GATE_TIER, at + Vec2(-1.9f, 1.7f))
-    if (vision) dropCrest(StarLenses.chance(StarLenses.CREST_CHANCE, r.plan), at + Vec2(1.9f, -0.9f)) { StarLenses.crestTier(hero, r.plan, crestRandom) }
+    if (vision) dropCrest(StarLenses.chance(StarLenses.CREST_CHANCE, r.plan), at + Vec2(1.9f, -0.9f)) { StarLenses.crestTier(r.plan, crestRandom) }
     else dropCrest(RiftCrests.guardianChance(r.plan), at + Vec2(1.9f, -0.9f)) { RiftCrests.riftTier(r.plan, crestRandom) }
   }
 
@@ -4983,6 +4988,16 @@ class GameEngine(
     val item = CrownRunes.rollDrop(minOf(dropLevel(e, runeRandom), hero.itemCeiling), prime, loot.reserveId(), runeRandom)
     dropItem(item, at)
   }
+
+  /** Session 75: a piece of a Set at [chance], on its own stream: the endgame's sets come mostly this way. */
+  private fun dropSet(e: Enemy, chance: Float, at: Vec2) {
+    if (setRandom.nextFloat() >= chance) return
+    val table = LootGenerator(setRandom, loot.reserveId()).also { it.ceiling = hero.itemCeiling }
+    dropItem(table.rollSetItem(dropLevel(e, setRandom), heroClass = hero.heroClass), at)
+  }
+
+  /** [base], raised by the item quantity the open map's modifiers pay. */
+  private fun setChance(base: Float, plan: RiftPlan): Float = (base * plan.juice.quantityScale).coerceAtMost(MAX_SET_CHANCE)
 
   /** Session 55: a Rift Crest at [chance], its tier picked by [tier]; none before the hero can use one ([Rifts.pastGate]). */
   private fun dropCrest(chance: Float, at: Vec2, tier: () -> Int) {
@@ -5894,10 +5909,12 @@ class GameEngine(
   /**
    * XP for slaying [e]: its rank-scaled XP, trimmed for the first region's creatures (Session 10, [CombatEngine.xpScale]) and, since
    * Session 30's extra packs, for every common creature of the four wild regions ([CombatEngine.WILD_PACK_XP]).
-   * Session 57: a Rift's creatures and Guardian are cut by [Rifts.xpScale] instead.
+   * Session 57: a Rift's creatures and Guardian are cut by [Rifts.BASE_XP] instead. Session 75: and all of them by how far the hero has outgrown them
+   * ([Progression.levelGapXp]).
    */
   fun killXp(e: Enemy): Int =
-    (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) Rifts.xpScale(hero.level, mapOf(e)?.plan?.tier ?: 1) else packXp(e.type)) * (if (e.inCellar) CELLAR_XP else 1f)).roundToInt().coerceAtLeast(1)
+    (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) Rifts.BASE_XP else packXp(e.type)) * (if (e.inCellar) CELLAR_XP else 1f) *
+      Progression.levelGapXp(e.level, hero.level, elite = dropTier(e) != DropTier.NORMAL)).roundToInt().coerceAtLeast(1)
 
   /** Magic find: the Swift Scavenger keystone, a Shrine of Fortune, a Rift's modifiers and (Session 35) the Wanderers' trophies. */
   internal fun magicFind(): Int =
@@ -6003,7 +6020,7 @@ class GameEngine(
         repeat(OrbCrafting.scaledCount(loot, 3, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1f + it, 1.4f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.2f, -0.4f))
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -0.9f))
-        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(-1.2f, -0.4f))
+        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e), heroClass = hero.heroClass), e.pos + Vec2(-1.2f, -0.4f))
         openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
         cue(SoundCue.BOSS_DOWN)
@@ -6015,7 +6032,7 @@ class GameEngine(
         repeat(OrbCrafting.scaledCount(loot, 2, atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, 1.3f)) }
         if (OrbCrafting.trophyExalt(loot, boss = true)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.1f, -0.4f))
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -0.9f))
-        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(-1.1f, -0.4f))
+        if (random.nextFloat() < BOSS_SET_CHANCE) dropItem(loot.rollSetItem(dropLevel(e), heroClass = hero.heroClass), e.pos + Vec2(-1.1f, -0.4f))
         openBossTownPortal(e)
         events += GameEvent.BossSlain(e.type)
         cue(SoundCue.BOSS_DOWN)
@@ -6037,7 +6054,7 @@ class GameEngine(
         }
         val orbChance = (if (deep) CRYPT_ORB_CHANCE else ORB_CHANCE) * OrbCrafting.ORB_DROP_SCALE * scale
         if (!e.isChampion && random.nextFloat() < orbChance) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.3f, -0.4f))
-        if (!e.isChampion && random.nextFloat() < SET_CHANCE * scale) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(-0.3f, -0.4f))
+        if (!e.isChampion && random.nextFloat() < SET_CHANCE * scale) dropItem(loot.rollSetItem(dropLevel(e), heroClass = hero.heroClass), e.pos + Vec2(-0.3f, -0.4f))
       }
     }
   }
@@ -6105,10 +6122,11 @@ class GameEngine(
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
         dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
-        dropCrest(if (first) 1f else RiftCrests.SOLARIUS_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.solariusTier(crestRandom) }
+        dropCrest(RiftCrests.SOLARIUS_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.solariusTier(crestRandom) }
         dropBossUnique(e, SOLARIUS_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
         events += GameEvent.BossSlain(e.type)
-        events += if (first) GameEvent.Banner("Archon Solarius falls!", "The sun is anybody's again. Bring word to Juniper at the Hearth Outpost")
+        events += if (first) GameEvent.Banner("Archon Solarius falls!", "Bring word to Juniper · Oakhaven's Rift Stone wakes: Tiers 1–${Rifts.GATE_TIER}")
         else GameEvent.Banner("Archon Solarius falls again!", "The Sunstone Throne stands empty")
         cue(SoundCue.BOSS_DOWN)
         return
@@ -6128,8 +6146,9 @@ class GameEngine(
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
         dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
-        dropCrest(if (first) 1f else RiftCrests.AELIRA_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aeliraTier(crestRandom) }
+        dropCrest(RiftCrests.AELIRA_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aeliraTier(crestRandom) }
         dropBossUnique(e, AELIRA_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("Star-Seer Aelira falls!", "The fragments are yours. Bring them to Astronomer Lyra in the Lee")
         else GameEvent.Banner("Star-Seer Aelira falls again!", "The sky over the Sanctum is quiet")
@@ -6151,8 +6170,9 @@ class GameEngine(
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
         dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
-        dropCrest(if (first) 1f else RiftCrests.MALAKOR_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.malakorTier(crestRandom) }
+        dropCrest(RiftCrests.MALAKOR_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.malakorTier(crestRandom) }
         dropBossUnique(e, MALAKOR_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("Lord Malakor falls!", "The Star-Road has no Warden. Bring word to Astronomer Lyra in the Lee")
         else GameEvent.Banner("Lord Malakor falls again!", "The altar stands empty")
@@ -6174,10 +6194,15 @@ class GameEngine(
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
         dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
-        dropCrest(if (first) 1f else RiftCrests.AURELION_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aurelionTier(crestRandom) }
+        // Session 75: his first fall opens both endgames, and leaves the key to each: the lowest Crest there is, and a lens for a first star.
+        if (first) {
+          dropItem(RiftCrests.of(RiftCrests.TIERS.first, emptyList(), loot.reserveId()), e.pos + Vec2(1.8f, 1.1f))
+          dropLens(1f, 1, e.pos + Vec2(-1.8f, 2.4f))
+        } else dropCrest(RiftCrests.AURELION_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aurelionTier(crestRandom) }
         dropBossUnique(e, AURELION_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
         events += GameEvent.BossSlain(e.type)
-        events += if (first) GameEvent.Banner("Aurelion falls!", "The heavens hold still. Bring word to Astronomer Lyra in the Lee")
+        events += if (first) GameEvent.Banner("Aurelion falls!", "Bring word to Astronomer Lyra · Rift Tiers ${RiftCrests.TIERS.first}–${RiftCrests.TIERS.last} and the Star Chart open")
         else GameEvent.Banner("Aurelion falls again!", "The Star-Crown Throne stands empty")
         cue(SoundCue.BOSS_DOWN)
         return
@@ -6186,7 +6211,7 @@ class GameEngine(
       EnemyType.VESPERA -> {
         // Session 49: her fall raises the item-level ceiling first, so her own spoils can reach iLvl 30.
         val first = !hero.act2.vesperaSlain
-        setHero(Rifts.openVesperaTiers(hero.copy(act2 = hero.act2.vesperaFell(), flask = hero.flask.refill(hero.maxFlask))))
+        setHero(hero.copy(act2 = hero.act2.vesperaFell(), flask = hero.flask.refill(hero.maxFlask)))
         dismissMinions(EnemyType.CAVE_NEWT)
         hazards.forEach { it.timeLeft = 0f }
         val mf = magicFind() + 30
@@ -6199,12 +6224,10 @@ class GameEngine(
         dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
         dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
-        // Session 55: her first fall always leaves the Crest that opens Tier 5.
-        if (first) dropItem(RiftCrests.of(RiftCrests.TIERS.first, emptyList(), loot.reserveId()), e.pos + Vec2(1.8f, 1.1f))
-        else dropCrest(RiftCrests.VESPERA_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.vesperaTier(crestRandom) }
+        dropCrest(RiftCrests.VESPERA_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.vesperaTier(crestRandom) }
         dropBossUnique(e, VESPERA_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
         events += GameEvent.BossSlain(e.type)
-        events += if (first) GameEvent.Banner("The Glow-Queen falls!", "Way-Chart Tier ${Rifts.VESPERA_TIER} by Rift Crest · items now reach iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}")
+        events += if (first) GameEvent.Banner("The Glow-Queen falls!", "Items now reach iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}")
         else GameEvent.Banner("The Glow-Queen falls again!", "The Glow-Root shines on")
         cue(SoundCue.BOSS_DOWN)
         return
@@ -6298,7 +6321,7 @@ class GameEngine(
         if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * more) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.5f, -0.3f))
         dropUnmaking(OrbCrafting.UNMAKING_MAGIC, e.pos + Vec2(0f, -0.9f))
         if (random.nextFloat() < MAGIC_BASE_CHANCE * more) dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.5f, -0.3f))
-        if (random.nextFloat() < MAGIC_SET_CHANCE * more) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(0f, -0.7f))
+        if (random.nextFloat() < MAGIC_SET_CHANCE * more) dropItem(loot.rollSetItem(dropLevel(e), heroClass = hero.heroClass), e.pos + Vec2(0f, -0.7f))
       }
       MonsterRank.RARE -> {
         repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, -0.5f)) }
@@ -6306,7 +6329,7 @@ class GameEngine(
         dropUnmaking(OrbCrafting.UNMAKING_RARE, e.pos + Vec2(0f, -0.9f))
         dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
-        if (random.nextFloat() < RARE_SET_CHANCE * more) dropItem(loot.rollSetItem(dropLevel(e)), e.pos + Vec2(0f, 0.9f))
+        if (random.nextFloat() < RARE_SET_CHANCE * more) dropItem(loot.rollSetItem(dropLevel(e), heroClass = hero.heroClass), e.pos + Vec2(0f, 0.9f))
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.NORMAL -> Unit
@@ -7520,6 +7543,13 @@ class GameEngine(
     const val MAGIC_SET_CHANCE = 0.012f
     const val RARE_SET_CHANCE = 0.04f
     const val BOSS_SET_CHANCE = 0.08f
+    // Session 75: the bosses of iLvl 37 and up; a Rift's or Vision's Guardian, Named Rares and Magic champions (a map's quantity raises these three).
+    const val LATE_BOSS_SET_CHANCE = 0.25f
+    const val GUARDIAN_SET_CHANCE = 0.35f
+    const val EMPOWER_SET_BONUS = 0.10f
+    const val RIFT_RARE_SET_CHANCE = 0.06f
+    const val RIFT_MAGIC_SET_CHANCE = 0.015f
+    const val MAX_SET_CHANCE = 0.95f
     // Session 4
     const val DANGER_RADIUS = 13f
     // ---- Session 29 ----

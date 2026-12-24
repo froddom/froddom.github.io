@@ -25,7 +25,7 @@ enum class CraftOrb(
   EXALT("Starlight Exalt", "✦", 0xFFFFF3A0, "Adds one new affix to a Rare with an open slot.", 0, 0),
   /**
    * Session 13: keeps every affix type and rerolls each value within its [min–max] range at the item's
-   * level. Works on Magic, Rare, Set and Relic items (the only orb a handcrafted piece accepts).
+   * level. Works on Magic, Rare and Relic items (the only orb a Relic accepts; Session 75: a Set piece takes none).
    */
   MOONSTONE("Moonstone of Refinement", "☾", 0xFFBFD8FF, "Rerolls every affix value within its [min–max] range; keeps the affixes.", 30, 3),
   /**
@@ -102,11 +102,12 @@ data class OrbPouch(val counts: Map<CraftOrb, Int> = emptyMap()) {
 object OrbCrafting {
   /** Why [orb] can't be used on [item] (whatever the hero carries), or null if it can. */
   fun restriction(orb: CraftOrb, item: Item): String? = if (item.isMap) RiftCrests.restriction(orb, item)
+  else if (item.rarity == Rarity.SET) SET_PIECE
   else if (item.rarity.handcrafted && orb != CraftOrb.MOONSTONE) HANDCRAFTED
   else if (ForgingPotential.locked(item)) ForgingPotential.LOCKED
   else when (orb) {
     CraftOrb.MOONSTONE -> when {
-      item.rarity == Rarity.NORMAL -> "Moonstone refines Magic, Rare, Set and Relic items."
+      item.rarity == Rarity.NORMAL -> "Moonstone refines Magic, Rare and Relic items."
       item.affixes.isEmpty() -> "Nothing to refine: this item has no affixes."
       else -> null
     }
@@ -129,7 +130,9 @@ object OrbCrafting {
   /** The most affixes a Rare can hold: a Crown-Rune fewer than gear. */
   private fun rareCap(item: Item): Int = if (item.rune != null) CrownRunes.RARE_AFFIXES else Rarity.RARE.affixCap
 
-  const val HANDCRAFTED = "Relic and Set items keep their handcrafted affixes: only a Moonstone or Tempering can improve them."
+  const val HANDCRAFTED = "Relics keep their handcrafted affixes: only a Moonstone or Tempering can improve them."
+  /** Session 75: no orb at all works on a Set piece. */
+  const val SET_PIECE = "Set items can't be worked with orbs: only Garrick's Tempering can improve them."
 
   /** Full check: restriction, then whether the hero has the orb. */
   fun blocker(orb: CraftOrb, item: Item, hero: HeroState): String? =

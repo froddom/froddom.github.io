@@ -182,29 +182,30 @@ object StarChart {
   /** The stars joined to [v] by a line. */
   fun linked(v: Vision): List<Vision> = neighbours.getValue(v.id)
 
-  /** Past this tier the Visions belong to Act IV, as the Rift Crests do. */
-  const val ACT_IV_FROM = Rifts.SUMMIT_TIER + 1
+  /** Session 75: the pinnacle: the Astrolabe wakes when Aurelion falls, with Rift Tiers 5–15 (it was with the Rift Stone). */
+  fun awake(h: HeroState): Boolean = Rifts.pastGate(h)
 
-  /** The Astrolabe wakes with the Rift Stone: once the Sun-Seed Crown is reforged. */
-  fun awake(h: HeroState): Boolean = Rifts.unlocked(h)
+  /** The creatures of a Vision: Lv 45 in Tier 1 to Lv 55 in Tier 15, a little above a Rift's of the same tier. */
+  fun monsterLevel(tier: Int): Int = FIRST_LEVEL + ((tier.coerceIn(1, TIERS) - 1) * (LAST_LEVEL - FIRST_LEVEL) + (TIERS - 1) / 2) / (TIERS - 1)
+  const val FIRST_LEVEL = 45
+  const val LAST_LEVEL = 55
 
   /** Can the hero reach [v]: a first star, or one joined to a star they have lit? */
   fun open(chart: ChartState, v: Vision): Boolean = v.tier == 1 || v.id in chart.lit || linked(v).any { it.id in chart.lit }
 
   /** The highest tier the hero has a way to (and may enter): no Star-Lens is found past it. */
   fun reach(h: HeroState): Int =
-    visions.filter { open(h.chart, it) }.maxOf { it.tier }.coerceAtMost(if (Act4State.open(h)) TIERS else Rifts.SUMMIT_TIER)
+    visions.filter { open(h.chart, it) }.maxOf { it.tier }
 
   /** Why the hero can't open [v] with [item], or null if they can. */
   fun blocker(h: HeroState, v: Vision, item: Item?): String? = when {
     !awake(h) -> COLD
     !open(h.chart, v) -> "No lit star leads to ${v.name} yet. Light one it is joined to."
-    v.tier >= ACT_IV_FROM && !Act4State.open(h) -> "Tiers $ACT_IV_FROM–$TIERS answer only to a hero of ${Act4State.ACT_NUMERAL}."
     item?.lens == null || h.bag.none { it.id == item.id } -> "Needs a ${StarLenses.name(v)}."
     item.lens.visionId != v.id -> "That lens shows ${item.lens.vision.name}, not ${v.name}."
     else -> null
   }
-  const val COLD = "The Astrolabe is dark. Garrick must reforge the Sun-Seed Crown first."
+  const val COLD = "The Astrolabe is dark. It will not turn while Aurelion holds the heavens."
 
   /** The run [item] opens. Its seed is the Vision's own, never rolled. */
   fun plan(item: Item, ceiling: Int): RiftPlan? {
@@ -254,13 +255,15 @@ data class StarLens(val visionId: String, val mods: List<RiftModifier> = emptyLi
  */
 object StarLenses {
   const val NOT_WORN = "Set it in the Starlight Astrolabe"
+  /** The item level written on a lens: the ceiling of the loot it leads to. */
+  fun itemLevel(v: Vision): Int = Rifts.lootLevel(StarChart.monsterLevel(v.tier), LootGenerator.STARFALL_ITEM_LEVEL)
   fun name(v: Vision): String = "Tier ${v.tier} ${v.name} Vision Lens"
 
   fun of(v: Vision, mods: List<RiftModifier>, id: Long): Item {
     require(mods.size <= RiftCrests.MAX_MODS)
     val rarity = if (mods.isEmpty()) Rarity.NORMAL else if (mods.size <= 2) Rarity.MAGIC else Rarity.RARE
     return Item(
-      id, name(v), Slot.STAR_LENS, rarity, Rifts.itemLevel(v.tier, LootGenerator.STARFALL_ITEM_LEVEL), Stats.ZERO, emptyList(), name(v), lens = StarLens(v.id, mods),
+      id, name(v), Slot.STAR_LENS, rarity, itemLevel(v), Stats.ZERO, emptyList(), name(v), lens = StarLens(v.id, mods),
     )
   }
 
@@ -294,11 +297,11 @@ object StarLenses {
     return near.flatMap { v -> List(if (v.id in h.chart.lit) 1 else 3) { v } }.random(random)
   }
 
-  /** The Rift Crest a Vision of [tier] pays: about its own tier, never under the first or past what the hero may play. */
-  fun crestTier(h: HeroState, plan: RiftPlan, random: Random): Int {
+  /** The Rift Crest a Vision of [tier] pays: about its own tier, never past the first or the last there is. */
+  fun crestTier(plan: RiftPlan, random: Random): Int {
     val climb = 0.2f + plan.juice.crests * 0.002f
     val r = random.nextFloat()
     val t = if (r < climb) plan.tier + 1 else if (r < climb + 0.4f) plan.tier else plan.tier - 1
-    return t.coerceIn(RiftCrests.TIERS.first, if (Act4State.open(h)) RiftCrests.TIERS.last else Rifts.SUMMIT_TIER)
+    return t.coerceIn(RiftCrests.TIERS)
   }
 }

@@ -117,7 +117,7 @@ fun CrestShelf(hero: HeroState, inserted: Long?, onPick: (Item) -> Unit) {
     }
     if (crests.isEmpty()) {
       Text(
-        "No Crests. Vespera, Krag and Rift Guardians leave them, seldom.", color = Plain, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        "No Crests. Rift and Vision Guardians leave them, and late bosses.", color = Plain, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
       )
     } else {
       Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

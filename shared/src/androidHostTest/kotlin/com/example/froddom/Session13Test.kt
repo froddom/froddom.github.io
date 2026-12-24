@@ -306,7 +306,7 @@ class Session13Test {
     highroadQuest = RegionQuestState(QuestStage.COMPLETE, 16, true),
     story = StoryState(crownReforged = true),
     forgeShards = 100,
-  )
+  ).riftsOpen(aurelion = false)
 
   @Test fun riftModifiersRollTwoToThreeAndEmpowerAddsOne() {
     val rnd = Random(4)
@@ -323,22 +323,20 @@ class Session13Test {
     assertEquals("Session 55: the brutal ones come from Crests only", RiftModifier.PLAIN.toSet(), seen)
   }
 
-  @Test fun riftTiersUnlockOneAtATimeAndHuntsCountTowardThem() {
+  /** Session 75: Tiers 1-4 open together with Solarius's fall, whatever was closed or hunted before. */
+  @Test fun theFreeTiersOpenTogetherAndTheRecordOnlyClimbs() {
     val h = crowned()
     assertTrue(Rifts.unlocked(h))
     assertFalse(Rifts.unlocked(endgameHero()))
-    assertEquals(1, Rifts.maxTier(h))
-    assertNull(Rifts.blocker(h, 1, false))
-    assertNotNull(Rifts.blocker(h, 2, false))
-    val after = Rifts.complete(h, 1)
-    assertEquals(2, Rifts.maxTier(after))
+    assertEquals(4, Rifts.maxTier(h))
+    for (t in 1..4) assertNull(Rifts.blocker(h, t, false))
+    assertNotNull(Rifts.blocker(h, 5, false))
+    val after = Rifts.complete(h, 3)
+    assertEquals(3, after.rift.highestTier)
     assertEquals(1, after.rift.completed)
-    assertEquals("closing a low tier never lowers the record", 2, Rifts.maxTier(Rifts.complete(after, 1)))
-    // Backward compatibility: an old save's finished Blighted Hunts count toward the tier.
-    assertEquals(4, Rifts.maxTier(h.copy(story = h.story.copy(huntsCompleted = 3))))
+    assertEquals("closing a low tier never lowers the record", 3, Rifts.complete(after, 1).rift.highestTier)
+    assertEquals(4, Rifts.maxTier(h.copy(story = h.story.copy(huntsCompleted = 9))))
     assertNotNull("empowering costs shards", Rifts.blocker(h.copy(forgeShards = 3), 1, true))
-    assertEquals("Session 50: Tiers 1-4 stop at 22", 22, Rifts.itemLevel(1))
-    assertEquals("Session 53: item levels stop at 29", 29, Rifts.itemLevel(10))
   }
 
   @Test fun riftLayoutsAreProceduralAndFullyConnected() {
@@ -393,7 +391,7 @@ class Session13Test {
     assertEquals("the HUD bar tracks it", guardian, g.engagedBoss())
   }
 
-  @Test fun slayingTheGuardianDropsEndgameLootUnlocksTheNextTierAndOpensAPortalHome() {
+  @Test fun slayingTheGuardianDropsEndgameLootAndOpensAPortalHome() {
     val g = GameEngine(crowned(), seed = 8)
     val run = openRift(g)
     g.addRiftProgress(run.goal)
@@ -401,10 +399,10 @@ class Session13Test {
     val before = g.drops.size
     g.slay(g.riftGuardian)
     assertTrue(run.guardianSlain)
-    assertEquals(2, g.hero.rift.highestTier)
+    assertEquals(1, g.hero.rift.highestTier)
     val loot = g.drops.drop(before)
     val items = loot.mapNotNull { it.item }
-    assertTrue("a Rare+ under the Rift's ceiling", items.any { it.rarity >= Rarity.RARE && it.itemLevel in 17..22 })
+    assertTrue("a Rare+ under the Rift's ceiling", items.any { it.rarity >= Rarity.RARE && it.itemLevel in run.plan.itemFloor..run.plan.itemLevel })
     assertTrue("orbs", loot.count { it.orb != null } >= 2)
     val portal = g.world.npcs.single { it.kind == NpcKind.RIFT_EXIT && it.id == 1 }
     assertEquals(Zone.SHATTERED_RIFT, g.world.zoneAt(portal.pos))
@@ -549,10 +547,10 @@ class Session13Test {
     }
     assertTrue("values actually move", changed >= 6)
     assertEquals(20 - 8, h.orbs[CraftOrb.MOONSTONE])
-    // It also refines Relics and Sets (which refuse every other orb), but not Normal items.
+    // It also refines Relics (which refuse every other orb), but not Normal items, nor (Session 75) Sets.
     val relic = gen.roll(itemLevel = 20, minRarity = Rarity.RELIC)
     assertNull(OrbCrafting.restriction(CraftOrb.MOONSTONE, relic))
-    assertNull(OrbCrafting.restriction(CraftOrb.MOONSTONE, gen.rollSetItem(16)))
+    assertEquals(OrbCrafting.SET_PIECE, OrbCrafting.restriction(CraftOrb.MOONSTONE, gen.rollSetItem(16)))
     assertNotNull(OrbCrafting.restriction(CraftOrb.MOONSTONE, gen.rollBase(10)))
     assertNotNull(OrbCrafting.restriction(CraftOrb.CHAOS, relic))
     // The Moonstone is a real, saved orb.

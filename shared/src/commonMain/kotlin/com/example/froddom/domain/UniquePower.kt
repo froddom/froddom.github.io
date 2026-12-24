@@ -237,12 +237,17 @@ enum class RelicLegend(
 ) : UniqueItem {
   MARMALADES_LAST_STAND("Marmalade's Last Stand", 1, 15, UniquePower.EXTRA_FLASK),
   ALDOUSS_OATH("Aldous's Oath", 4, 19, UniquePower.WIND_STRIDE),
-  MOONWHISKER("Moonwhisker", 10, 19, UniquePower.EMBER_STEP, setOf(Slot.BOOTS, Slot.CHEST, Slot.RING, Slot.AMULET)),
+  MOONWHISKER("Moonwhisker", 10, 21, UniquePower.EMBER_STEP, setOf(Slot.BOOTS, Slot.CHEST, Slot.RING, Slot.AMULET)),
   SUNPAW_RELIQUARY("Sunpaw Reliquary", 12, 19, UniquePower.FLASK_RECHARGE, setOf(Slot.OFF_HAND, Slot.RING, Slot.AMULET)),
   OLD_BURROW_KING("The Old Burrow King", 13, 21, UniquePower.FLASK_RECHARGE, setOf(Slot.HEAD, Slot.CHEST)),
   GRIMFANGS_BANE("Grimfang's Bane", 14, 21, UniquePower.TWIN_VOLLEY, setOf(Slot.MAIN_HAND, Slot.RING, Slot.AMULET)),
   THOUSAND_THORNS("The Thousand Thorns", 17, LootGenerator.STARFALL_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE, setOf(Slot.MAIN_HAND, Slot.OFF_HAND)),
   CROWN_OF_THE_HOLLOW_OAK("Crown of the Hollow Oak", 18, LootGenerator.STARFALL_ITEM_LEVEL, UniquePower.ATTACKS_PIERCE, setOf(Slot.HEAD)),
+  // Session 75: the gaps in the table: no chest or amulet of this kind fell between iLvl 22 and 35, and nothing new between 37 and 48.
+  HEARTH_WARDENS_MANTLE("The Hearth-Warden's Mantle", 22, 38, UniquePower.FLASK_RECHARGE, setOf(Slot.CHEST)),
+  LANTERN_KEEPERS_PROMISE("The Lantern-Keeper's Promise", 22, 37, UniquePower.WIND_STRIDE, setOf(Slot.AMULET)),
+  STARFARERS_COAT("The Starfarer's Coat", 39, LootGenerator.STARFALL_ITEM_LEVEL, UniquePower.WIND_STRIDE, setOf(Slot.CHEST)),
+  FALLING_STARS_TAIL("The Falling Star's Tail", 42, LootGenerator.STARFALL_ITEM_LEVEL, UniquePower.TWIN_VOLLEY, setOf(Slot.MAIN_HAND, Slot.RING)),
   ;
 
   override val weight: Int get() = 10

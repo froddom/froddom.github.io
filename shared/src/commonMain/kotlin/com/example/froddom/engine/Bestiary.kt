@@ -133,11 +133,11 @@ object Bestiary {
     creature(EnemyType.AMBER_CHRYSALIS, BestiaryChapter.DEPTHS, "Resin a thousand years old, and something in it that has not finished growing. Three of them hold the archway to the Hollow Throne."),
     creature(EnemyType.VOID_TENDRIL, BestiaryChapter.DEPTHS, "The root of something that was never planted. Three of them pour their light into Vespera, and while one stands she cannot be touched. It throws back whoever comes close; cut one, and the guards of the others go wild."),
     boss(
-      EnemyType.VESPERA, BestiaryChapter.DEPTHS, "Way-Chart Tier 8, and items up to iLvl 30",
+      EnemyType.VESPERA, BestiaryChapter.DEPTHS, "Items up to iLvl 30",
       "She was the Glow-Root's gardener once, and lit the caverns from end to end. Then the blight came down through the roots, and she would not let the garden go.",
     ),
     boss(
-      EnemyType.ARCHON_SOLARIUS, BestiaryChapter.SPIRE, "Items up to iLvl 40, and Rift Crests of Tiers 10–12",
+      EnemyType.ARCHON_SOLARIUS, BestiaryChapter.SPIRE, "Rift Tiers 1–4, and items up to iLvl 40",
       "He swore to keep the sun over all of Froddom, and kept it. Stand between his lances. When he burns a ring about himself, be close or be far, and then be gone from the middle: it always comes home to him.",
     ),
 
@@ -145,15 +145,15 @@ object Bestiary {
     creature(EnemyType.VOID_OWL_KNIGHT, BestiaryChapter.STARFALL, "The Sanctum's own guard. They stood nearest when the star came down, and something in it looked back. You will see one of them. The other is at your side."),
     creature(EnemyType.ASTRAL_GOLEM, BestiaryChapter.STARFALL, "Star-metal, cast to carry the great lenses about. It has nothing left to carry. When both fists go up, be five paces off before they come down."),
     boss(
-      EnemyType.STAR_SEER_AELIRA, BestiaryChapter.STARFALL, "Items up to iLvl 44, and Rift Crests of Tiers 13–15",
+      EnemyType.STAR_SEER_AELIRA, BestiaryChapter.STARFALL, "Items up to iLvl 44",
       "She charted the heavens for forty years, and one night they answered. When she looks up, move, and move again, and once more. When the ring opens round her, be close or be far. She does not hate you. She is only listening to somebody else.",
     ),
     boss(
-      EnemyType.LORD_MALAKOR, BestiaryChapter.STAR_ROAD, "Items up to iLvl 47, and Rift Crests of Tiers 13–15",
+      EnemyType.LORD_MALAKOR, BestiaryChapter.STAR_ROAD, "Items up to iLvl 47",
       "He was told to let nothing past, and the void asked very politely. Get behind the blade. When the ground under you starts to turn, walk out of it and keep walking. Once he breaks, there is less rest between one swing and the next, and the lightning looks for whoever stands still.",
     ),
     boss(
-      EnemyType.SOVEREIGN_AURELION, BestiaryChapter.STAR_CROWN, "Items up to iLvl 50, Rift Crests of Tiers 13–15, and a crown",
+      EnemyType.SOVEREIGN_AURELION, BestiaryChapter.STAR_CROWN, "Items up to iLvl 50, a crown, Rift Tiers 5–15 and the Star Chart",
       "He wove the heavens, and grew tired of being looked at. When both hands go up, let him be and walk. Twice he will pull the whole sky down, and there is one gold dome in it, and it will not wait for you. Do not fight him then. Only be there when it is over.",
     ),
   )
