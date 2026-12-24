@@ -101,6 +101,12 @@ private fun snapshot(vm: GameViewModel): String {
       "\"act4\":" + g.hero.act4.let { a ->
         "{\"bridgeOpen\":${com.example.froddom.domain.Act4State.bridgeOpen(g.hero)},\"entered\":${a.entered},\"fragments\":${quote(a.fragments.name)},\"aeliraSlain\":${a.aeliraSlain},\"roadOpen\":${a.sanctumCleared}," +
           "\"keepers\":${g.starfallKeepers().count { it.alive }},\"wells\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.ASTRAL_WELL }},\"stars\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.STARFALL }},\"aelira\":" + g.aelira.let { c ->
+            "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}"
+          } +
+          // Session 70: the Astral Causeway, Quest XIV and Lord Malakor.
+          ",\"causeway\":${a.causeway},\"warden\":${quote(a.warden.name)},\"malakorSlain\":${a.malakorSlain},\"gateOpen\":${a.roadCleared},\"garrison\":${g.roadGarrison().count { it.alive }}," +
+          "\"fissures\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.VOID_FISSURE }},\"rifts\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.VOID_RIFT }}," +
+          "\"bolts\":${g.hazards.count { it.kind == com.example.froddom.engine.HazardKind.VOID_BOLT }},\"malakor\":" + g.malakor.let { c ->
             "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}}"
           }
       },

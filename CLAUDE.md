@@ -3,7 +3,7 @@
 Top-down Diablo II / Path of Exile-style ARPG in the medieval woodland realm of **Froddom**. Four classes (Ginger Cat Paladin, Mole Warlock,
 Teddy Bear Guardian, Weasel Skirmisher), six save slots, the Oakhaven Watch hub, the campaign **"Act I: The Oakhaven March"** (Quests I–IV:
 Briar Hollow → Abbey Causeway → Sunken Abbey → Coppermill Foundry → King's Highroad, bosses Grimfang / Abbot Hollowbone / Foreman Ironwhisker /
-High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Sessions 60, 61 and 65; Quests X–XII, final boss Archon Solarius) above the caverns, and **Act IV: The Fallen Star** (Session 69; Quest XIII, Star-Seer Aelira) beyond it. One Kotlin
+High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Sessions 60, 61 and 65; Quests X–XII, final boss Archon Solarius) above the caverns, and **Act IV: The Fallen Star** (Sessions 69 and 70; Quests XIII and XIV, Star-Seer Aelira, Lord Malakor) beyond it. One Kotlin
 Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-JS fallback). Package / applicationId: `com.example.froddom`.
 
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
@@ -80,7 +80,7 @@ shared/src/commonMain/kotlin/com/example/froddom/
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
-           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, CorvusFight, SolariusFight, AeliraFight, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
+           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, CorvusFight, SolariusFight, AeliraFight, MalakorFight, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
@@ -181,17 +181,8 @@ and `save_tool.py` mirrors the game's constants, so extend both.)*
 *(Session 64, the flagged skills' damage, `EnemyType.toughness` / `might`, the pack benchmark and Oakhaven's roomier square, is at the end of `CHANGELOG.md`. Still in force: a boss attack sized by
 `referenceHeroHp` multiplies by `Enemy.might`, and town stations stand ≥ 3.8 tiles apart.)*
 
-## Session 65: the Mole's early-versus-late curve, Act III's Sunstone Spire Summit, Archon Solarius, iLvl 40, Rift Tiers 9–12 (`Session65Test`)
-- **Mole**: `HEX_DAMAGE` is back at 0.4 (v0.63); `CombatEngine.voidBoltScale(level)` multiplies Void Bolt by +2 % a level past Lv 14, up to +46 % at Lv 37 (Twin Volley's second bolt too). Siphon keeps v0.64's.
-- **Loot**: `LootGenerator.SUMMIT_ITEM_LEVEL` 40 once `act3.summited` (37 before); `sunstoneScale` runs on at 4 % a level.
-- **Rift Tiers 9–12** (`Rifts.SUMMIT_TIER`; `VESPERA_TIER` stays 8): monsters and loot at 33 / 36 / 38 / 40 (`SPIRE_LEVELS`), nothing under iLvl 31 (`RiftPlan.itemFloor`), XP ceilings 34 / 36 / 38 / 40. Crests fall from
-  Act III's champions, Corvus and Solarius (`RiftCrests.spireTier` / `solariusTier`; his first fall always leaves one) and climb out of Tier 8 Rifts. Vespera and Krag still give 5–8. `CrownRunes.MAX_AMPLIFY` 26.
-- **`Zone.SUNSTONE_SUMMIT`** (`engine/SunstoneSummit.kt`, x 0 = `World.SUMMIT_X`, last on the map; hook x 1357): `SUMMIT_GATE` behind the Belfry's crown opens when Corvus falls. The Approach's garrison at `GARRISON_BONUS` 6, the
-  Belfry's champion odds on `summitRandom`; the Archon's Rest is the third haven (`World.atRest`). `drawAstrolabes` (flush floor inlays) and `sunstoneThroneBody` (the carved arch and beacons, tinted) are in `SpireArt`.
-- **Archon Solarius** (`SolariusFight`, `updateSolarius`, `holdCourt`): Solar Lances (`Telegraph.Rays`, 3 beams; from half health a second volley of 4 down the gaps), a staff sweep up close, and from half health the Sun-Ring (safe
-  close or far) that falls in on him. `CLOCKWORK_SENTINEL`s at 60 % (2) and 30 % (3). He fights only while the hero is in `World.inThroneSanctuary`, and is whole again outside it.
-- **Quest XII** (`Act3State`, three more fields in `act3=`): Juniper, after Quest XI → an iLvl 40 Rare, or a Unique, and Act III is complete.
-- The bot never dies to Krag, Vespera, Corvus or Solarius (it reads telegraphs too well): judge those four by hand. The hook's `act3` adds `summitOpen`, `summited`, `crown`, `solarius`, `sentinels`, `summitGarrison`. Version 0.65.
+*(Session 65, the Mole's late curve, the Sunstone Summit, Archon Solarius, Quest XII, iLvl 40 and Rift Tiers 9–12, is at the end of `CHANGELOG.md`. Still in force: the bot reads telegraphs too well to die to
+Krag, Vespera, Corvus, Solarius, Aelira or Malakor: judge those six by hand.)*
 
 ## Session 66: Archon Solarius's hand-inked poses, the Clockwork Sentinels' own art, icons for Crests 9–12 (`Session66Test`; no balance number changed)
 - **Sheets on white pages** (`WHITE_PAGES`, `key_white` in `slice_sprites.py`): `sheet_solarius`, `sheet_clockwork_sentinel`, `sheet_rift_crests_9_12`. The page (every channel > 238) is flood-filled from the border,
@@ -229,12 +220,24 @@ and `save_tool.py` mirrors the game's constants, so extend both.)*
 - **Tiers 13–15** (`Rifts.STARFALL_TIER`; `SUMMIT_TIER` stays 12): monsters, loot and XP ceilings 44 / 47 / 50, nothing under iLvl 41. Crests from the Sanctum's champions, Aelira (`sanctumTier` / `aeliraTier`; her first
   fall always leaves one) and Tier 12+ Rifts; the altar refuses them until `Act4State.open`.
 - **`Zone.STARFALL_SANCTUM`** (`engine/StarfallSanctum.kt`, x 0 = `World.STARFALL_X`, last on the map; Lv 41–44; `isAstral`, and `isLateAct` = deep, spire or astral). The Starlight Lift in the Archon's Rest runs once Solarius falls; the
-  Astronomer's Lee (`World.inLee`) is haven, waystone and Act IV's hub. Astronomer Vesper is `NpcKind.ASTRONOMER` (Gatekeeper Vesper is Act I's). Own stream `starfallRandom`, reset `ResetArea.SANCTUM`.
+  Astronomer's Lee (`World.inLee`) is haven, waystone and Act IV's hub. Astronomer Lyra is `NpcKind.ASTRONOMER` (Vesper until Session 70: Gatekeeper Vesper is Act I's). Own stream `starfallRandom`, reset `ResetArea.SANCTUM`.
 - **Pulsing Astral Wells** (`WELLS`, `updateWells`): `HazardKind.ASTRAL_WELL` every 5.4 s, 1.5 s of warning; none in the Lee or on the dais. **Creatures**: Stargazer (`blinkAway`, Session 37's rule), Void-Touched
   Owl-Knight (flanks and dashes like the Cave-Newt), Astral Golem (`STAR_QUAKE`).
 - **Star-Seer Aelira** (`AeliraFight`, `updateAelira`, `readTheStars`): Crescent Glaive Sweep, Meteor Call (three `HazardKind.STARFALL`, one after another), from half health the Astral Nova (`Telegraph.Ring`) and ×0.72 fuses and
   breathers. She fights only on her dais (`World.onDais`). `AeliraPose` IDLE / SWEEP / CHANNEL / AWAKENED, from `sheet_aelira.png`.
-- **Quest XIII** (`Act4State`, `act4=`): Vesper → an iLvl 44 Rare or a Unique, and the Star-Road arch lights; what lies past it isn't built. **Act IV's next chapter hangs its gate on `NpcKind.STAR_ROAD` / `sanctumCleared`.**
-- **Stand-in art**: only Aelira had a sheet. The three creatures, Vesper, the star crystal, banner, lift and Crests 13–15 are `RECOLOURS` in `slice_sprites.py` (`--recolour` rewrites them), to be replaced when sheets come; never a boss.
+- **Quest XIII** (`Act4State`, `act4=`): Lyra → an iLvl 44 Rare or a Unique, and the Star-Road arch lights (Session 70).
+- **Stand-in art**: Lyra, the star crystal, banner and lift are `RECOLOURS` in `slice_sprites.py` (`--recolour` rewrites them), to be replaced when sheets come; never a boss.
 - **Look**: `SpireArt`'s `Stonework` holds a region's masonry colours (`Sunlit`, `Starlit`); sky, wells, stars and Aelira's lights are in `StarfallArt`. The hook adds `act4` (`bridgeOpen`, `fragments`, `keepers`, `wells`, `stars`, `aelira`).
   `save_tool.py --act 4`. The bot plays on through Aelira, and beats her as it does Solarius: judge her by hand. Version 0.69.
+
+## Session 70: Act IV's second chapter, the Astral Causeway and Lord Malakor; Astronomer Lyra; Act IV's own creature and Crest art (`Session70Test`)
+- **Sheets**: `sheet_malakor`, `sheet_act4_enemies`, `sheet_rift_crests_13_15`, on white pages like Session 66's. `STARLIT_PAGES` / `STARLIT_HUES` turn violet and blue light painted as a fade into the page translucent.
+  A raw sheet may be `.png`, `.jpg`, `.jpeg` or `.webp` (`raw_path`). The Stargazer now stands (no hover).
+- **`Zone.ASTRAL_CAUSEWAY`** (`engine/AstralCauseway.kt`, x 0 = `World.STAR_ROAD_X`, last on the map; hook x 1521; Lv 45–47): once Quest XIII is handed in, walking into the Star-Road arch (or E) crosses, and its twin leads back
+  (`walkStarRoad`; Aelira, back on her dais, doesn't bar it). The Starlight Sanctuary (`World.inStarSanctuary`) is haven and waystone; a fallen hero still wakes in the Lee, Act IV's hub. The Sanctum's three creatures at `GARRISON_BONUS` 4, champions
+  likelier (`ROAD_ELITES`). `ResetArea.STAR_ROAD`; loot held to iLvl 45–47 (`astralLevel`); Crests 13–15 (`causewayTier` / `malakorTier`; his first fall always leaves one).
+- **Pulsing Void Fissures** (`FISSURES`, `updateFissures`): `HazardKind.VOID_FISSURE` strikes along a segment (`Hazard.radius` is its half-length, `angle` its lie; `AstralCauseway.strikes`), every 4.8 s, 1.4 s of warning; none in the Sanctuary or on the altar.
+- **Lord Malakor** (`MalakorFight`, `updateMalakor`): Void Cleave (a 5-tile crescent), Astral Rift Pull (a marked `VOID_RIFT` that drags within 9 tiles, slower than any hero walks, and bursts 1.9 s on), from half health Void Lightning (five `VOID_BOLT`s)
+  and ×0.72 windups. He fights only on his altar (`World.onAltar`). `MalakorPose` IDLE / CLEAVE / CHANNEL / SHATTERED.
+- **Quest XIV**, *Warden of the Star-Road* (`Act4State.warden`, three more fields in `act4=`): Lyra → an iLvl 47 Rare or a Unique, and the star gate behind the altar opens. The finale (Lv 48–50) isn't built: **it hangs its way in on `NpcKind.STAR_GATE` / `roadCleared`.**
+- A warp clears `hazards`: a test that sets the hero down with `placeHero` puts its hazard back. The hook's `act4` adds `causeway`, `warden`, `gateOpen`, `garrison`, `fissures`, `rifts`, `bolts`, `malakor`. Version 0.70.

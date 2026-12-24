@@ -38,7 +38,8 @@ enum class SimBoss(val title: String, val zone: Zone) {
   VESPERA("Matriarch Vespera", Zone.PETRIFIED_VAULTS),
   CORVUS("Belfry Master Corvus", Zone.CLOCKWORK_BELFRY),
   SOLARIUS("Archon Solarius", Zone.SUNSTONE_SUMMIT), // Session 65
-  AELIRA("Star-Seer Aelira", Zone.STARFALL_SANCTUM); // Session 69
+  AELIRA("Star-Seer Aelira", Zone.STARFALL_SANCTUM), // Session 69
+  MALAKOR("Lord Malakor", Zone.ASTRAL_CAUSEWAY); // Session 70
 }
 
 /** One boss in one campaign. [shards] to [uniques] are what was earned since the boss before (or the start). */
@@ -52,7 +53,7 @@ class BossRecord(
 class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<BossRecord>, val endLevel: Int, val notes: List<String>, val gameSeconds: Float, val log: CampaignLog)
 
 /**
- * Session 62: plays one hero of [preset] from Level 1 through Acts I to III and the first chapter of Act IV on the real [GameEngine]: clears most of each region, does the main
+ * Session 62: plays one hero of [preset] from Level 1 through Acts I to III and the first two chapters of Act IV on the real [GameEngine]: clears most of each region, does the main
  * quests, spends every passive point, wears the best of what drops, tempers it, and fights each boss until it falls.
  *
  * What it leaves out: the walking (it is set down a few steps from each pack, so floor and track traps rarely matter), side quests, Rifts,
@@ -176,13 +177,18 @@ class CampaignBot(
     reward(g.turnInCrown())
   }
 
-  /** Session 69: the Starfall Sanctum. */
+  /** Session 69: the Starfall Sanctum; Session 70: and the Astral Causeway. */
   private fun actFour() {
     must("the Starlight Lift") { g.enterStarfall() }
     must("Quest XIII") { g.acceptFragments() }
     clear(Zone.STARFALL_SANCTUM)
     boss(SimBoss.AELIRA, { g.aelira }) { true }
     reward(g.turnInFragments())
+    must("Quest XIV") { g.acceptWarden() }
+    must("the Star-Road") { g.enterStarRoad() }
+    clear(Zone.ASTRAL_CAUSEWAY)
+    boss(SimBoss.MALAKOR, { g.malakor }) { true }
+    reward(g.turnInWarden())
   }
 
   /** With `-Dfroddom.trace=true`: what the bot is about, for working on it. */

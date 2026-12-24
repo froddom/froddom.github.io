@@ -2,7 +2,7 @@ package com.example.froddom.engine
 
 /**
  * Session 69: Act IV's first region, the Starfall Sanctum (x 0 = [World.STARFALL_X], local tiles): an observatory hung in the night above the Spire, at the end of the Astral Bridge.
- * From the **Astronomer's Lee** in the south-west (safe: the lift back, the waystone, Vesper, a hearth and a stash) east to the **lower terrace**, north to the
+ * From the **Astronomer's Lee** in the south-west (safe: the lift back, the waystone, Lyra, a hearth and a stash) east to the **lower terrace**, north to the
  * **Orrery terrace** with the **fallen observatory** off its west side, and last the **Star-Seer's dais**, where Aelira listens to the fallen star ([AeliraFight]).
  *
  * Fallen star-crystals stand about it, and **Pulsing Astral Wells** ([WELLS]) gather light and burst wherever the star's pieces came through the floor.
@@ -33,9 +33,9 @@ object StarfallSanctum {
   val WAYSTONE = Vec2(18.6f, 92.6f)
   val HEARTH = Vec2(13f, 93f)
   val STASH = Vec2(7.6f, 92.4f)
-  val VESPER = Vec2(20.4f, 98.6f)
+  val LYRA = Vec2(20.4f, 98.6f)
   val AELIRA = Vec2(48f, 21f)
-  /** The arch against the dais's north wall: dark until Quest XIII is done, and then the way deeper into Act IV. */
+  /** The arch against the dais's north wall: dark until Quest XIII is done, and then (Session 70) the way onto the [AstralCauseway]. */
   val STAR_ROAD = Vec2(48f, 13.3f)
 
   /** Where the fallen star came up through the floor. */

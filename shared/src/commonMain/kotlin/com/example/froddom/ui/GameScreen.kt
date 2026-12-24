@@ -328,10 +328,15 @@ private fun act2Line(a: Act2State): String = when {
 
 /** Session 60: the tracker line in Act III: Quest X. */
 private fun act4Line(a: Act4State): String = when (a.fragments) { // Session 69: Quest XIII
-  QuestStage.NOT_STARTED -> "Speak with Astronomer Vesper in the Lee"
+  QuestStage.NOT_STARTED -> "Speak with Astronomer Lyra in the Lee"
   QuestStage.ACTIVE -> "Defeat Star-Seer Aelira ${if (a.aeliraSlain) "✔" else "✘"}"
-  QuestStage.READY_TO_TURN_IN -> "Return to Astronomer Vesper!"
-  QuestStage.COMPLETE -> "The Star-Road is open"
+  QuestStage.READY_TO_TURN_IN -> "Return to Astronomer Lyra!"
+  QuestStage.COMPLETE -> when (a.warden) { // Session 70: Quest XIV
+    QuestStage.NOT_STARTED -> "Astronomer Lyra has a new task"
+    QuestStage.ACTIVE -> "Defeat Lord Malakor ${if (a.malakorSlain) "✔" else "✘"}"
+    QuestStage.READY_TO_TURN_IN -> "Return to Astronomer Lyra!"
+    QuestStage.COMPLETE -> "The Star-Gate is open"
+  }
 }
 
 private fun act3Line(a: Act3State): String = when (a.ascent) {

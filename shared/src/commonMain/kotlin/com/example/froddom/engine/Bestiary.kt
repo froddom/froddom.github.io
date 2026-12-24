@@ -18,6 +18,8 @@ enum class BestiaryChapter(val title: String) {
   SPIRE("The Sunstone Spire"),
   /** Session 69: Act IV's observatory. */
   STARFALL("The Starfall Sanctum"),
+  /** Session 70: and the road beyond it (its garrison's pages are the Sanctum's). */
+  STAR_ROAD("The Astral Causeway"),
 }
 
 /** What an entry is, for its badge. */
@@ -144,6 +146,10 @@ object Bestiary {
       EnemyType.STAR_SEER_AELIRA, BestiaryChapter.STARFALL, "Items up to iLvl 44, and Rift Crests of Tiers 13–15",
       "She charted the heavens for forty years, and one night they answered. When she looks up, move, and move again, and once more. When the ring opens round her, be close or be far. She does not hate you. She is only listening to somebody else.",
     ),
+    boss(
+      EnemyType.LORD_MALAKOR, BestiaryChapter.STAR_ROAD, "Items up to iLvl 47, and Rift Crests of Tiers 13–15",
+      "He was told to let nothing past, and the void asked very politely. Get behind the blade. When the ground under you starts to turn, walk out of it and keep walking. Once he breaks, there is less rest between one swing and the next, and the lightning looks for whoever stands still.",
+    ),
   )
 
   fun of(type: EnemyType): BestiaryEntry? = entries.firstOrNull { it.type == type }
@@ -172,6 +178,7 @@ object Bestiary {
     EnemyType.BELFRY_MASTER -> h.act3.corvusSlain
     EnemyType.ARCHON_SOLARIUS -> h.act3.solariusSlain
     EnemyType.STAR_SEER_AELIRA -> h.act4.aeliraSlain
+    EnemyType.LORD_MALAKOR -> h.act4.malakorSlain
     else -> t.wardenKey?.let { it in h.sealKeys } == true
   }
 

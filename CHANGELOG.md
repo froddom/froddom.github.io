@@ -1645,3 +1645,15 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   (3.5 s and 4 presses a pack, 6 % of Max HP lost, at most 10 % one-cast kills). An instant skill belongs in `PackLog.INSTANT`.
 - **Oakhaven**: every station and the Return Portal stand ≥ 3.8 tiles apart and answer within `TOWN_TALK_RADIUS` 1.9 (`World.promptReach`; 2.4 elsewhere), so no spot offers two and spawn offers none. The well is in the
   western cottage yard, the Rift Stone in the north-east corner. Nothing may stand more than 4.1 tiles south of `heroSpawn` (the skill bar). Version 0.64.
+
+## Session 65: the Mole's early-versus-late curve, Act III's Sunstone Spire Summit, Archon Solarius, iLvl 40, Rift Tiers 9–12 (`Session65Test`)
+- **Mole**: `HEX_DAMAGE` is back at 0.4 (v0.63); `CombatEngine.voidBoltScale(level)` multiplies Void Bolt by +2 % a level past Lv 14, up to +46 % at Lv 37 (Twin Volley's second bolt too). Siphon keeps v0.64's.
+- **Loot**: `LootGenerator.SUMMIT_ITEM_LEVEL` 40 once `act3.summited` (37 before); `sunstoneScale` runs on at 4 % a level.
+- **Rift Tiers 9–12** (`Rifts.SUMMIT_TIER`; `VESPERA_TIER` stays 8): monsters and loot at 33 / 36 / 38 / 40 (`SPIRE_LEVELS`), nothing under iLvl 31 (`RiftPlan.itemFloor`), XP ceilings 34 / 36 / 38 / 40. Crests fall from
+  Act III's champions, Corvus and Solarius (`RiftCrests.spireTier` / `solariusTier`; his first fall always leaves one) and climb out of Tier 8 Rifts. Vespera and Krag still give 5–8. `CrownRunes.MAX_AMPLIFY` 26.
+- **`Zone.SUNSTONE_SUMMIT`** (`engine/SunstoneSummit.kt`, x 0 = `World.SUMMIT_X`, last on the map; hook x 1357): `SUMMIT_GATE` behind the Belfry's crown opens when Corvus falls. The Approach's garrison at `GARRISON_BONUS` 6, the
+  Belfry's champion odds on `summitRandom`; the Archon's Rest is the third haven (`World.atRest`). `drawAstrolabes` (flush floor inlays) and `sunstoneThroneBody` (the carved arch and beacons, tinted) are in `SpireArt`.
+- **Archon Solarius** (`SolariusFight`, `updateSolarius`, `holdCourt`): Solar Lances (`Telegraph.Rays`, 3 beams; from half health a second volley of 4 down the gaps), a staff sweep up close, and from half health the Sun-Ring (safe
+  close or far) that falls in on him. `CLOCKWORK_SENTINEL`s at 60 % (2) and 30 % (3). He fights only while the hero is in `World.inThroneSanctuary`, and is whole again outside it.
+- **Quest XII** (`Act3State`, three more fields in `act3=`): Juniper, after Quest XI → an iLvl 40 Rare, or a Unique, and Act III is complete.
+- The bot never dies to Krag, Vespera, Corvus or Solarius (it reads telegraphs too well): judge those four by hand. The hook's `act3` adds `summitOpen`, `summited`, `crown`, `solarius`, `sentinels`, `summitGarrison`. Version 0.65.

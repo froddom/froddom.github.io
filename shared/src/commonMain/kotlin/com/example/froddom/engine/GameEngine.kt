@@ -161,6 +161,8 @@ class GameEngine(
   private val summitRandom = Random(seed * 197 + 89)
   /** Session 69: and the Starfall Sanctum's. */
   private val starfallRandom = Random(seed * 199 + 97)
+  /** Session 70: and the Astral Causeway's. */
+  private val starRoadRandom = Random(seed * 211 + 101)
   private val loot = LootGenerator(random, initial.nextItemId)
 
   var hero: HeroState = initial
@@ -391,6 +393,8 @@ class GameEngine(
   private val sentinelStart = summitStart + SunstoneSummit.CAMPS.size + 1
   /** Session 69: the Starfall Sanctum's keepers, Aelira last. */
   private val starfallStart = sentinelStart + SolariusFight.SENTINELS
+  /** Session 70: the Astral Causeway's garrison, Malakor last. */
+  private val starRoadStart = starfallStart + StarfallSanctum.CAMPS.size + 1
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -425,7 +429,8 @@ class GameEngine(
     (ClockworkBelfry.CAMPS + (EnemyType.BELFRY_MASTER to ClockworkBelfry.CORVUS)).mapIndexed { i, (t, p) -> Enemy(belfryStart + i, t, world.belfry(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
     (SunstoneSummit.CAMPS + (EnemyType.ARCHON_SOLARIUS to SunstoneSummit.SOLARIUS)).mapIndexed { i, (t, p) -> Enemy(summitStart + i, t, world.summit(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
     List(SolariusFight.SENTINELS) { i -> dormant(Enemy(sentinelStart + i, EnemyType.CLOCKWORK_SENTINEL, world.summit(SunstoneSummit.SOLARIUS))).apply { minion = true } } +
-    (StarfallSanctum.CAMPS + (EnemyType.STAR_SEER_AELIRA to StarfallSanctum.AELIRA)).mapIndexed { i, (t, p) -> Enemy(starfallStart + i, t, world.starfall(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } }
+    (StarfallSanctum.CAMPS + (EnemyType.STAR_SEER_AELIRA to StarfallSanctum.AELIRA)).mapIndexed { i, (t, p) -> Enemy(starfallStart + i, t, world.starfall(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
+    (AstralCauseway.CAMPS + (EnemyType.LORD_MALAKOR to AstralCauseway.MALAKOR)).mapIndexed { i, (t, p) -> Enemy(starRoadStart + i, t, world.starRoad(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -530,6 +535,11 @@ class GameEngine(
     // Session 65: and the Summit's, six.
     summitGarrison().forEach { e ->
       if (e.type != EnemyType.ARCHON_SOLARIUS) e.levelBonus = SunstoneSummit.GARRISON_BONUS
+      e.hp = e.maxHp
+    }
+    // Session 70: the Astral Causeway's is the Starfall Sanctum's, four on.
+    roadGarrison().forEach { e ->
+      if (e.type != EnemyType.LORD_MALAKOR) e.levelBonus = AstralCauseway.GARRISON_BONUS
       e.hp = e.maxHp
     }
     syncAct2()
@@ -689,7 +699,10 @@ class GameEngine(
     Champions.roll(belfry, ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), belfryRandom)
     Champions.roll(spire[Zone.SUNSTONE_SUMMIT].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), summitRandom) // Session 65
     // Session 69: and the Sanctum's.
-    Champions.roll(common.filter { it.type.zone.isAstral && !it.type.isBoss }, ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), starfallRandom)
+    val astral = common.filter { it.type.zone.isAstral && !it.type.isBoss }.groupBy { world.zoneAt(it.home) }
+    Champions.roll(astral[Zone.STARFALL_SANCTUM].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), starfallRandom)
+    // Session 70: the Causeway's elites, thicker still.
+    Champions.roll(astral[Zone.ASTRAL_CAUSEWAY].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * ROAD_ELITES, rare = championOdds.rare * ROAD_ELITES), starRoadRandom)
     if (championOdds.magicPack + championOdds.rare <= 0f) return
     val elites = list.filter { isElite(it) }
     if (elites.size == 1) {
@@ -817,6 +830,9 @@ class GameEngine(
     updateSolarius(dt)
     updateWells(dt)
     updateAelira()
+    updateFissures(dt)
+    updateMalakor()
+    walkStarRoad()
     for (e in enemies) if (e.alive) BossPose.of(e)?.let { e.poses.step(it, dt) } // Session 68: every many-posed boss, in a Rift too
     updateBurn(dt)
     updateSlag(dt)
@@ -979,6 +995,7 @@ class GameEngine(
     if (zone == Zone.CLOCKWORK_BELFRY && !hero.act3.climbed) setHero(hero.copy(act3 = hero.act3.climb()))
     if (zone == Zone.SUNSTONE_SUMMIT && !hero.act3.summited) setHero(hero.copy(act3 = hero.act3.summit()))
     if (zone.isAstral && !hero.act4.entered) setHero(hero.copy(act4 = hero.act4.enter())) // Session 69
+    if (zone == Zone.ASTRAL_CAUSEWAY && !hero.act4.causeway) setHero(hero.copy(act4 = hero.act4.walkRoad())) // Session 70
   }
 
   private fun blockedByEnemies(p: Vec2): Vec2 {
@@ -1749,6 +1766,7 @@ class GameEngine(
       when {
         eventOf(it)?.stage == EventStage.CLEARED -> Interaction.WithNpc(it, "Open")
         it.kind == NpcKind.FIELD_PORTAL && zone.isLateAct -> Interaction.WithNpc(it, "To the Hold") // Session 49
+        it.kind == NpcKind.STAR_ROAD && hero.act4.sanctumCleared -> Interaction.WithNpc(it, "Enter") // Session 70
         else -> Interaction.WithNpc(it)
       }
     }
@@ -1830,7 +1848,10 @@ class GameEngine(
           teleport(world.starfallReturn)
           events += GameEvent.Toast("The lift slides back down the starlight and sets you by the Archon's hearth.")
         }
-        NpcKind.STAR_ROAD -> events += GameEvent.Toast(if (hero.act4.sanctumCleared) Act4State.ROAD_OPEN else Act4State.ROAD_DARK)
+        // Session 70: onto the Astral Causeway and back, and the gate at its far end.
+        NpcKind.STAR_ROAD -> enterStarRoad()
+        NpcKind.STAR_ROAD_RETURN -> leaveStarRoad()
+        NpcKind.STAR_GATE -> events += GameEvent.Toast(if (hero.act4.roadCleared) Act4State.GATE_OPEN else Act4State.GATE_DARK)
         else -> events += GameEvent.OpenNpc(i.npc.kind)
       }
       null -> Unit
@@ -2459,6 +2480,122 @@ class GameEngine(
 
   private fun restAelira(e: Enemy) { e.attackTimer = AeliraFight.BREATHER * (if (e.phaseSeen >= 2) AeliraFight.HASTE else 1f) * e.cooldownMultiplier }
 
+  // ---- Session 70: the Astral Causeway ----
+
+  /** The Causeway's garrison, and Lord Malakor (Quest XIV's quarry). */
+  fun roadGarrison(): List<Enemy> = enemies.subList(starRoadStart, starRoadStart + AstralCauseway.CAMPS.size + 1)
+  val malakor: Enemy get() = enemies[starRoadStart + AstralCauseway.CAMPS.size]
+
+  /** Through the Star-Road arch, once Quest XIII is handed in. The waystone in the Starlight Sanctuary answers at once. */
+  fun enterStarRoad(): Boolean {
+    if (!hero.act4.sanctumCleared) {
+      events += GameEvent.Toast(Act4State.ROAD_DARK)
+      return false
+    }
+    val first = !hero.act4.causeway
+    teleport(world.starRoadArrival, SoundCue.WAYSTONE)
+    if (first) {
+      setHero(hero.copy(act4 = hero.act4.walkRoad()))
+      events += GameEvent.Banner("The Astral Causeway", "A road of star-stone over the abyss, and something keeping it")
+    }
+    if (Waystone.ASTRAL_CAUSEWAY !in hero.waystones) {
+      setHero(hero.attune(Waystone.ASTRAL_CAUSEWAY))
+      events += GameEvent.WaystoneAttuned(Waystone.ASTRAL_CAUSEWAY)
+    }
+    return true
+  }
+
+  /** The arch back: it sets the hero down by Lyra's fire, not under Aelira's glaive. */
+  private fun leaveStarRoad() {
+    teleport(world.starfallArrival, SoundCue.WAYSTONE)
+    events += GameEvent.Toast("The Star-Road folds up behind you, and you step out by Lyra's fire.")
+  }
+
+  /** A lit arch needs no button: a hero who walks into it is through. Aelira, back on her dais before it, doesn't bar it. */
+  private fun walkStarRoad() {
+    if (!zone.isAstral || !walking || heroDead || helpless) return
+    val arch = world.npcs.firstOrNull { (it.kind == NpcKind.STAR_ROAD && hero.act4.sanctumCleared || it.kind == NpcKind.STAR_ROAD_RETURN) && it.pos.dist(pos) < it.kind.radius + HERO_RADIUS + 0.12f } ?: return
+    val way = (arch.pos - pos).normalized()
+    val step = Vec2.fromAngle(facing)
+    if (way.x * step.x + way.y * step.y < 0.7f) return
+    if (arch.kind == NpcKind.STAR_ROAD) enterStarRoad() else leaveStarRoad()
+  }
+
+  fun acceptWarden(): Boolean {
+    val next = hero.act4.acceptWarden()
+    if (next == hero.act4) return false
+    setHero(hero.copy(act4 = next))
+    events += GameEvent.Toast("${Act4State.WARDEN_NUMERAL}: ${Act4State.WARDEN_TITLE}. Walk through the Star-Road arch behind Aelira's dais.")
+    return true
+  }
+
+  fun turnInWarden(): Item? {
+    if (hero.act4.warden != QuestStage.READY_TO_TURN_IN) return null
+    val reward = payQuest(hero.copy(act4 = hero.act4.turnInWarden()), Act4State.WARDEN_GOLD, Act4State.WARDEN_SHARDS, Act4State.WARDEN_XP, Act4State.WARDEN_ITEM_LEVEL)
+    events += GameEvent.Banner("${Act4State.WARDEN_NUMERAL} complete!", "Behind Malakor's altar the Star-Gate opens, towards the end of ${Act4State.ACT_NUMERAL}")
+    return reward
+  }
+
+  /** Seconds to each Pulsing Void Fissure's next opening: they open one after another along the road. */
+  private val fissureTimers = FloatArray(AstralCauseway.FISSURES.size) { it * AstralCauseway.FISSURE_ROLL % AstralCauseway.FISSURE_PERIOD }
+
+  private fun updateFissures(dt: Float) {
+    if (zone != Zone.ASTRAL_CAUSEWAY) return
+    AstralCauseway.FISSURES.forEachIndexed { i, f ->
+      fissureTimers[i] -= dt
+      if (fissureTimers[i] > 0f) return@forEachIndexed
+      fissureTimers[i] += AstralCauseway.FISSURE_PERIOD
+      val at = world.starRoad(f.at)
+      if (heroDead || at.dist(pos) > AstralCauseway.FISSURE_EARSHOT) return@forEachIndexed
+      val level = zone.levels.first
+      hazards += Hazard(
+        HazardKind.VOID_FISSURE, at, f.half, AstralCauseway.FISSURE_FUSE + BLOOM_AFTER, CombatEngine.referenceHeroHp(level) * CombatEngine.VOID_FISSURE_SHARE, level, f.angle,
+      )
+    }
+  }
+
+  /** Malakor's second phase ([MalakorFight]). Off his altar there is no fight, and he is whole again. */
+  private fun updateMalakor() {
+    val m = malakor
+    if (!m.alive) return
+    if (heroDead || zone != Zone.ASTRAL_CAUSEWAY || !world.onAltar(pos)) {
+      if (m.awake || m.state != AiState.IDLE || m.hp < m.maxHp) {
+        m.reset()
+        closeRifts()
+      }
+      return
+    }
+    if (m.awake && m.hp <= m.maxHp * MalakorFight.PHASE_TWO && m.phaseSeen < 2) {
+      m.phaseSeen = 2
+      m.beat = 0
+      events += GameEvent.Toast("Malakor shatters! Void Lightning seeks whoever stands still, and his cleaves come faster.")
+      float("Void-Shattered Awakening!", m.pos + Vec2(0f, -3f), FloatKind.INFO, 1.6f)
+      effects += Fx(FxKind.SHADOW_SLAM, m.pos, 0f, 3.4f, 0.6f)
+    }
+  }
+
+  private fun closeRifts() = hazards.forEach { if (it.kind == HazardKind.VOID_RIFT || it.kind == HazardKind.VOID_BOLT) it.timeLeft = 0f }
+
+  /** Malakor, free to act: his next attack, or he closes in, and sidles round once he is near. */
+  private fun keepTheRoad(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
+    if (!world.onAltar(pos)) return true // updateMalakor sends him home
+    e.awake = true
+    if (e.attackTimer <= 0f) {
+      val kind = MalakorFight.next(e.beat, e.phaseSeen >= 2, dist, hazards.any { it.kind == HazardKind.VOID_RIFT })
+      if (kind != null || e.slamTimer >= MalakorFight.STRIDE) { e.beat++; e.slamTimer = 0f }
+      if (kind != null) { startWindup(e, kind); return true }
+      e.slamTimer += dt
+    }
+    val ahead = toHero.normalized()
+    if (dist > MalakorFight.STAND) { e.pos += ahead * (speed * dt); return true }
+    val side = Vec2(-ahead.y, ahead.x) * e.flankSide
+    if (!world.walkableFor(e, e.pos + side * 0.3f)) e.flankSide = -e.flankSide
+    e.pos += side * (speed * 0.35f * dt)
+    return true
+  }
+
+  private fun restMalakor(e: Enemy) { e.attackTimer = MalakorFight.breather(e.phaseSeen >= 2) * e.cooldownMultiplier; e.slamTimer = 0f }
+
   /**
    * Session 69: a cornered Stargazer is gone, and back a moment later at the far end of a clear, straight line from where it stood: as far from the hero as there
    * is one, in sight of its old spot and walkable from it (Session 37's rule). False, and nothing happens, with no such line.
@@ -2875,6 +3012,7 @@ class GameEngine(
       }
       EnemyType.HIGHREACH_CROSSBOW -> return stalk(e, dt, speed, toHero, dist, AttackKind.ARBALEST_BOLT)
       EnemyType.STAR_SEER_AELIRA -> return readTheStars(e, dt, speed, toHero, dist)
+      EnemyType.LORD_MALAKOR -> return keepTheRoad(e, dt, speed, toHero, dist)
       EnemyType.STARFALL_STARGAZER -> {
         e.diveTimer -= dt
         if (dist < Enemy.CORNERED && e.diveTimer <= 0f && blinkAway(e)) {
@@ -4668,6 +4806,7 @@ class GameEngine(
     ResetArea.BELFRY -> hero.act3.belfryOpen || Waystone.CLOCKWORK_BELFRY in hero.waystones
     ResetArea.SUMMIT -> hero.act3.summitOpen || Waystone.SPIRE_SUMMIT in hero.waystones
     ResetArea.SANCTUM -> Act4State.bridgeOpen(hero) || Waystone.STARFALL_SANCTUM in hero.waystones
+    ResetArea.STAR_ROAD -> hero.act4.sanctumCleared || Waystone.ASTRAL_CAUSEWAY in hero.waystones
     else -> area.huntRegion?.let { regionUnlocked(it) } == true
   }
 
@@ -4881,8 +5020,11 @@ class GameEngine(
   /** Session 50: a fresh item level for one of [e]'s drops: under the open Rift's ceiling, or its zone's. */
   private fun dropLevel(e: Enemy, random: Random = levelRandom): Int {
     val r = riftRun
-    return if (e.rift && r != null) dropTier(e).roll(r.plan.itemLevel, random).coerceAtLeast(r.plan.itemFloor) else lootLevel(e.type, random, dropTier(e), e.levelBonus)
+    return if (e.rift && r != null) dropTier(e).roll(r.plan.itemLevel, random).coerceAtLeast(r.plan.itemFloor) else astralLevel(e, lootLevel(e.type, random, dropTier(e), e.levelBonus))
   }
+
+  /** Session 70: the Astral Causeway spans three levels, not the Sanctum's four, so its garrison's bonus alone would run past its top. */
+  private fun astralLevel(e: Enemy, level: Int): Int = world.zoneAt(e.home).let { if (it == Zone.ASTRAL_CAUSEWAY) level.coerceIn(it.levels) else level }
 
   /**
    * Session 56: one random piece of [e]'s spoils, at its own [dropLevel] (or [atLeast]). If it comes up a Unique, the place's ceiling decides
@@ -4893,7 +5035,7 @@ class GameEngine(
     return loot.roll(itemLevel = level, minRarity = minRarity, magicFind = magicFind, areaLevel = maxOf(lootCeiling(e), atLeast), source = uniqueSource(e))
   }
 
-  private fun lootCeiling(e: Enemy): Int = riftRun?.takeIf { e.rift }?.plan?.itemLevel ?: (e.type.zone.levels.last + e.levelBonus)
+  private fun lootCeiling(e: Enemy): Int = riftRun?.takeIf { e.rift }?.plan?.itemLevel ?: astralLevel(e, e.type.zone.levels.last + e.levelBonus)
 
   private fun uniqueSource(e: Enemy): UniqueSource? = when {
     e.rift -> UniqueSource.RIFT
@@ -5579,8 +5721,31 @@ class GameEngine(
         dropCrest(if (first) 1f else RiftCrests.AELIRA_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aeliraTier(crestRandom) }
         dropBossUnique(e, AELIRA_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
         events += GameEvent.BossSlain(e.type)
-        events += if (first) GameEvent.Banner("Star-Seer Aelira falls!", "The fragments are yours. Bring them to Astronomer Vesper in the Lee")
+        events += if (first) GameEvent.Banner("Star-Seer Aelira falls!", "The fragments are yours. Bring them to Astronomer Lyra in the Lee")
         else GameEvent.Banner("Star-Seer Aelira falls again!", "The sky over the Sanctum is quiet")
+        cue(SoundCue.BOSS_DOWN)
+        return
+      }
+      EnemyType.LORD_MALAKOR -> {
+        // Session 70: Quest XIV's quarry.
+        val first = !hero.act4.malakorSlain
+        setHero(hero.copy(act4 = hero.act4.malakorFell(), flask = hero.flask.refill(hero.maxFlask)))
+        closeRifts()
+        val mf = magicFind() + 45
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(-0.9f, 0.3f))
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = mf), e.pos + Vec2(0.9f, 0.3f))
+        dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = mf), e.pos + Vec2(0f, 1.2f))
+        dropGold(1600 + random.nextInt(700), e.pos + Vec2(0f, 1.9f))
+        dropShards(42 + random.nextInt(16), e.pos + Vec2(0.5f, -0.6f))
+        repeat(4) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-1.5f + it, 1.7f)) }
+        dropUnmaking(OrbCrafting.UNMAKING_BOSS, e.pos + Vec2(0f, -1f))
+        dropRune(e, CrownRunes.VESPERA_CHANCE, prime = true, e.pos + Vec2(-1.8f, 1.1f))
+        if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
+        dropCrest(if (first) 1f else RiftCrests.MALAKOR_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.malakorTier(crestRandom) }
+        dropBossUnique(e, MALAKOR_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        events += GameEvent.BossSlain(e.type)
+        events += if (first) GameEvent.Banner("Lord Malakor falls!", "The Star-Road has no Warden. Bring word to Astronomer Lyra in the Lee")
+        else GameEvent.Banner("Lord Malakor falls again!", "The altar stands empty")
         cue(SoundCue.BOSS_DOWN)
         return
       }
@@ -5637,7 +5802,7 @@ class GameEngine(
     val mf = magicFind()
     dropChampionLoot(e, mf)
     if (e.isChampion) dropCrest(if (e.rank == MonsterRank.RARE) RiftCrests.NAMED_CHANCE else RiftCrests.MAGIC_CHANCE, e.pos + Vec2(0f, 1.4f)) {
-      if (e.type.zone.isAstral) RiftCrests.sanctumTier(crestRandom) else if (e.type.zone.isSpire) RiftCrests.spireTier(e.type.zone.levels.first + e.levelBonus, crestRandom) else RiftCrests.TIERS.first // Session 65
+      if (world.zoneAt(e.home) == Zone.ASTRAL_CAUSEWAY) RiftCrests.causewayTier(crestRandom) else if (e.type.zone.isAstral) RiftCrests.sanctumTier(crestRandom) else if (e.type.zone.isSpire) RiftCrests.spireTier(e.type.zone.levels.first + e.levelBonus, crestRandom) else RiftCrests.TIERS.first // Session 65
     }
     if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * MAIN_PATH_DROP_SCALE * itemQuantity()) {
       dropItem(spoils(e, magicFind = mf), e.pos)
@@ -5997,7 +6162,7 @@ class GameEngine(
         }
         e.attackTimer -= dt
         championPowers(e, dt, dist)
-        if (e.type.isBoss && e.type != EnemyType.VESPERA && e.type != EnemyType.ARCHON_SOLARIUS && e.type != EnemyType.STAR_SEER_AELIRA) {
+        if (e.type.isBoss && e.type != EnemyType.VESPERA && e.type != EnemyType.ARCHON_SOLARIUS && e.type != EnemyType.STAR_SEER_AELIRA && e.type != EnemyType.LORD_MALAKOR) {
           e.specialTimer -= dt
           val inReach = when (e.type) {
             EnemyType.ABBOT_HOLLOWBONE -> dist < Enemy.BONE_NOVA_RADIUS - 0.6f
@@ -6155,9 +6320,22 @@ class GameEngine(
           effects += Fx(FxKind.JUDGEMENT, h.pos, 0f, h.radius, 0.5f)
           if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
         }
-        HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.STARFALL, HazardKind.ASTRAL_WELL -> if (h.tick == 0f && h.age >= h.fuse) {
+        HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.STARFALL, HazardKind.ASTRAL_WELL, HazardKind.VOID_BOLT -> if (h.tick == 0f && h.age >= h.fuse) {
           h.tick = 1f
           effects += Fx(if (h.kind == HazardKind.ROCKFALL) FxKind.BOSS_SLAM else FxKind.SHADOW_SLAM, h.pos, 0f, h.radius, 0.45f)
+          if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
+        }
+        // Session 70: a crack strikes along its whole length; a rift drags at the hero until it bursts.
+        HazardKind.VOID_FISSURE -> if (h.tick == 0f && h.age >= h.fuse) {
+          h.tick = 1f
+          if (!heroDead && AstralCauseway.strikes(h.pos, h.angle, h.radius, pos, HERO_RADIUS)) hurtHero(h.damage, null, h.level)
+        }
+        HazardKind.VOID_RIFT -> if (h.age < h.fuse) {
+          if (!heroDead && !helpless && dashTimer <= 0f) pos = world.resolve(pos + MalakorFight.pull(h.pos, pos, dt), HERO_RADIUS)
+        } else if (h.tick == 0f) {
+          h.tick = 1f
+          effects += Fx(FxKind.SHADOW_SLAM, h.pos, 0f, h.radius, 0.5f)
+          cue(SoundCue.SPLINTER)
           if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
         }
         // Session 52: a Tendril's pulse throws back and slows whoever is still in its light when it bursts (not through a wall).
@@ -6213,7 +6391,7 @@ class GameEngine(
     EnemyType.HIGHREACH_CROSSBOW -> AttackKind.ARBALEST_BOLT
     EnemyType.SPORE_STALKER -> AttackKind.VENOM_DART
     EnemyType.STARFALL_STARGAZER -> AttackKind.ASTRAL_BOLT
-    EnemyType.VOID_OWL_KNIGHT, EnemyType.STAR_SEER_AELIRA -> AttackKind.SLASH
+    EnemyType.VOID_OWL_KNIGHT, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR -> AttackKind.SLASH
     EnemyType.ASTRAL_GOLEM -> AttackKind.STONE_SWIPE
     else -> AttackKind.BITE
   }
@@ -6384,6 +6562,26 @@ class GameEngine(
         cue(SoundCue.SPELL)
         if (AeliraFight.ringStrikes(e.pos.dist(pos))) hurtHero(slam(e, kind), e)
         restAelira(e)
+      }
+      AttackKind.VOID_CLEAVE -> {
+        effects += Fx(FxKind.CLEAVE, e.pos, e.facing, MalakorFight.CLEAVE_RADIUS, 0.35f)
+        cue(SoundCue.SWING)
+        if (CombatEngine.inArc(e.pos, e.facing, pos, MalakorFight.CLEAVE_RADIUS, MalakorFight.CLEAVE_ARC, HERO_RADIUS)) hurtHero(slam(e, kind), e)
+        restMalakor(e)
+      }
+      AttackKind.ASTRAL_RIFT -> {
+        cue(SoundCue.SPELL)
+        hazards += Hazard(HazardKind.VOID_RIFT, e.pendingTarget, MalakorFight.RIFT_RADIUS, MalakorFight.RIFT_FUSE + BLOOM_AFTER, slam(e, kind), e.level)
+        restMalakor(e)
+      }
+      AttackKind.VOID_LIGHTNING -> {
+        cue(SoundCue.SPELL)
+        MalakorFight.bolts(pos, if (walking) Vec2.fromAngle(facing) else Vec2.ZERO, e.pos).forEachIndexed { i, aim ->
+          val way = aim - pos
+          val at = if (i == 0) aim else world.travel(pos, way.normalized(), way.length, 0.1f)
+          hazards += Hazard(HazardKind.VOID_BOLT, at, MalakorFight.BOLT_RADIUS, MalakorFight.boltFuse(i) + BLOOM_AFTER, slam(e, kind), e.level)
+        }
+        restMalakor(e)
       }
       AttackKind.STAR_QUAKE -> {
         effects += Fx(FxKind.BOSS_SLAM, e.pos, 0f, Enemy.QUAKE_RADIUS, 0.5f)
@@ -7001,6 +7199,9 @@ class GameEngine(
     const val SOLARIUS_UNIQUE_CHANCE = 0.1f
     /** Session 69: Aelira's, of any deep Unique; the Stargazer's bolt, and how long its blink takes. */
     const val AELIRA_UNIQUE_CHANCE = 0.1f
+    /** Session 70: Malakor's, likewise; and how often the Causeway's packs are champions. */
+    const val MALAKOR_UNIQUE_CHANCE = 0.1f
+    const val ROAD_ELITES = 3.5f
     const val ASTRAL_BOLT_SPEED = 12.5f
     const val ASTRAL_BOLT_RANGE = 14f
     const val BLINK_VEIL = 0.4f
@@ -7130,7 +7331,7 @@ class GameEngine(
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
       Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES,
-      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.SUNSTONE_SUMMIT, Zone.STARFALL_SANCTUM -> null
+      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.SUNSTONE_SUMMIT, Zone.STARFALL_SANCTUM, Zone.ASTRAL_CAUSEWAY -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
@@ -7146,6 +7347,7 @@ class GameEngine(
       Zone.CLOCKWORK_BELFRY -> ResetArea.BELFRY
       Zone.SUNSTONE_SUMMIT -> ResetArea.SUMMIT
       Zone.STARFALL_SANCTUM -> ResetArea.SANCTUM
+      Zone.ASTRAL_CAUSEWAY -> ResetArea.STAR_ROAD
       else -> huntRegionOf(z)?.let { ResetArea.of(it) }
     }
 

@@ -29,7 +29,7 @@ STATS = [  # key, label, digits, unit
     ("damageReductionPct", "Damage Reduction", 0, "%"), ("blockChance", "Block Chance", 0, "%"), ("evasion", "Evasion", 0, "%"), ("lifeOnHit", "Life on Hit", 0, ""), ("lifeRegen", "Life Regen / s", 1, ""),
     ("moveSpeedPct", "Move Speed bonus", 0, "%"), ("tilesPerSecond", "Move Speed, tiles / s", 1, ""), ("cooldownReductionPct", "Cooldown Reduction", 0, "%"),
 ]
-SHORT = {"GRIMFANG": "Grimfang", "ABBOT": "Abbot", "FOREMAN": "Foreman", "VANE": "Vane", "KRAG": "Krag", "VESPERA": "Vespera", "CORVUS": "Corvus", "SOLARIUS": "Solarius", "AELIRA": "Aelira"}
+SHORT = {"GRIMFANG": "Grimfang", "ABBOT": "Abbot", "FOREMAN": "Foreman", "VANE": "Vane", "KRAG": "Krag", "VESPERA": "Vespera", "CORVUS": "Corvus", "SOLARIUS": "Solarius", "AELIRA": "Aelira", "MALAKOR": "Malakor"}
 FLAGS = {
     "BROKEN": ("Broken", "never went off, or 20+ casts that did nothing measurable"),
     "MANA_NEGATIVE": ("Mana-negative", "costs more mana than comes back over its cooldown, and is ready but unaffordable for 20 %+ of the fight"),

@@ -39,6 +39,8 @@ object ActPacing {
   val ACT_VI_SUMMIT: IntRange = 37..40
   /** Session 69: Act IV, Chapter 1: Quest XIII's Starfall Sanctum (Star-Seer Aelira is its top level). */
   val ACT_VII_SANCTUM: IntRange = 41..44
+  /** Session 70: Chapter 2: Quest XIV's Astral Causeway (Lord Malakor is its top level). */
+  val ACT_VII_CAUSEWAY: IntRange = 45..47
 
   /** The creature-level band of [act]'s region. */
   fun band(act: StoryAct): IntRange = when (act) {

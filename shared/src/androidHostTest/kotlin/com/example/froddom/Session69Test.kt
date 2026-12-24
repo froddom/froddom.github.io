@@ -221,7 +221,7 @@ class Session69Test {
 
   @Test fun everythingInTheSanctumCanBeReachedOnFoot() {
     val w = World()
-    val all = StarfallSanctum.CAMPS.map { it.second } + StarfallSanctum.WELLS + StarfallSanctum.AELIRA + StarfallSanctum.EXIT + StarfallSanctum.VESPER + StarfallSanctum.WAYSTONE + (StarfallSanctum.STAR_ROAD + Vec2(0f, 1.4f))
+    val all = StarfallSanctum.CAMPS.map { it.second } + StarfallSanctum.WELLS + StarfallSanctum.AELIRA + StarfallSanctum.EXIT + StarfallSanctum.LYRA + StarfallSanctum.WAYSTONE + (StarfallSanctum.STAR_ROAD + Vec2(0f, 1.4f))
     for (p in all) assertTrue("$p", !w.isSolidAt(w.starfall(p)) && w.walkable(w.starfallArrival, w.resolve(w.starfall(p) + Vec2(0f, 0.9f), 0.35f)))
     for ((t, p) in StarfallSanctum.CAMPS) assertTrue("$t at $p", p.dist(StarfallSanctum.ARRIVAL) > t.aggroRange && !w.inLee(w.starfall(p)) && !w.onDais(w.starfall(p)))
     for (p in StarfallSanctum.WELLS) assertTrue("no well by the fire, nor in her fight", !w.inLee(w.starfall(p)) && !w.onDais(w.starfall(p)))
@@ -238,7 +238,7 @@ class Session69Test {
     assertEquals(ResetArea.SANCTUM, GameEngine.resetAreaOf(Zone.STARFALL_SANCTUM))
   }
 
-  @Test fun aHeroWakesByVespersFire() {
+  @Test fun aHeroWakesByLyrasFire() {
     val g = engine(pilgrim(Act4State(entered = true)))
     g.placeHero(g.world.starfall(Vec2(48f, 61f)))
     g.clear()
@@ -425,7 +425,7 @@ class Session69Test {
     val g = engine(pilgrim())
     g.placeHero(g.world.starfallReturn)
     assertTrue(g.enterStarfall())
-    assertTrue("Aelira" in g.hero.act4.vesperDialogue("Wren"))
+    assertTrue("Aelira" in g.hero.act4.lyraDialogue("Wren"))
     assertTrue(g.acceptFragments())
     assertNull(g.turnInFragments())
     g.placeHero(g.world.starfall(StarfallSanctum.AELIRA) + Vec2(0f, 5f))

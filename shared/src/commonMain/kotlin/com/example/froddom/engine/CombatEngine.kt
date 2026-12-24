@@ -86,6 +86,10 @@ object CombatEngine {
     AttackKind.METEOR_CALL -> 0.50f
     AttackKind.ASTRAL_NOVA -> 0.84f
     AttackKind.STAR_QUAKE -> 0.36f
+    // Session 70: Lord Malakor's (each of his bolts; no two strike one spot).
+    AttackKind.VOID_CLEAVE -> 0.70f
+    AttackKind.ASTRAL_RIFT -> 0.82f
+    AttackKind.VOID_LIGHTNING -> 0.44f
     else -> null
   }
 
@@ -105,6 +109,8 @@ object CombatEngine {
   const val VOID_PULSE_SHARE = 0.14f
   /** Session 69: a Pulsing Astral Well's burst, likewise. */
   const val ASTRAL_WELL_SHARE = 0.24f
+  /** Session 70: a Pulsing Void Fissure's, likewise. */
+  const val VOID_FISSURE_SHARE = 0.26f
 
   /** Session 51: standing in a Seismic Fissure, per second, as a share of an on-level hero's Max HP. */
   const val FISSURE_SHARE = 0.06f

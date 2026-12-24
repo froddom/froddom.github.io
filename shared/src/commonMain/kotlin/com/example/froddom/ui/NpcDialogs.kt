@@ -306,16 +306,21 @@ fun JuniperDialog(vm: GameViewModel) {
   }
 }
 
-/** Session 69: Astronomer Vesper, Act IV's quest giver, in the Starfall Sanctum's lee. */
+/** Session 69: Astronomer Lyra, Act IV's quest giver, in the Starfall Sanctum's lee. */
 @Composable
 fun AstronomerDialog(vm: GameViewModel) {
   @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
   val hero = (vm.engine ?: return).hero
-  TalkFrame(vm, NpcKind.ASTRONOMER, "Astronomer Vesper", Act4State.ACT_TITLE, hero.act4.vesperDialogue(hero.profile.name)) {
+  TalkFrame(vm, NpcKind.ASTRONOMER, "Astronomer Lyra", Act4State.ACT_TITLE, hero.act4.lyraDialogue(hero.profile.name)) {
     when (hero.act4.fragments) {
       QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act4State.FRAGMENTS_TITLE}", vm::acceptFragments, primary = true)
       QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act4State.FRAGMENTS_TITLE}", vm::turnInFragments, primary = true)
-      else -> Unit
+      QuestStage.ACTIVE -> Unit
+      QuestStage.COMPLETE -> when (hero.act4.warden) { // Session 70: Quest XIV
+        QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act4State.WARDEN_TITLE}", vm::acceptWarden, primary = true)
+        QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act4State.WARDEN_TITLE}", vm::turnInWarden, primary = true)
+        else -> Unit
+      }
     }
     ParchmentButton("Farewell", vm::closeModal)
   }

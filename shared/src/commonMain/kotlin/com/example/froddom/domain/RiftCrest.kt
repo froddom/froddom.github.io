@@ -130,6 +130,13 @@ object RiftCrests {
   fun sanctumTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(SANCTUM_TIERS, random)
   fun aeliraTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(AELIRA_TIERS, random)
 
+  // Session 70: the Astral Causeway's champions, and Lord Malakor.
+  const val MALAKOR_CHANCE = 0.50f
+  private val CAUSEWAY_TIERS = intArrayOf(45, 37, 18)
+  private val MALAKOR_TIERS = intArrayOf(20, 40, 40)
+  fun causewayTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(CAUSEWAY_TIERS, random)
+  fun malakorTier(random: Random): Int = Rifts.SUMMIT_TIER + 1 + weighted(MALAKOR_TIERS, random)
+
   /** The odds that a Guardian's Crest is a tier above its own Rift: 10%, up to 50% with dangerous modifiers and an Empower. */
   fun climbChance(plan: RiftPlan): Float = (0.10f + plan.juice.crests * 0.002f + (if (plan.empowered) 0.08f else 0f)).coerceAtMost(0.5f)
 

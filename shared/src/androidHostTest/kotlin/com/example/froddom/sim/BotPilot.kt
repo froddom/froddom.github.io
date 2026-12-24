@@ -4,6 +4,7 @@ import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.Area
+import com.example.froddom.engine.AstralCauseway
 import com.example.froddom.engine.CavePaths
 import com.example.froddom.engine.CombatEngine
 import com.example.froddom.engine.Enemy
@@ -112,7 +113,14 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
       HazardKind.MOLTEN_NOVA -> blast(h.total)
       HazardKind.BONE_RING -> blast(GameEngine.RING_FUSE)
       HazardKind.JUDGMENT_CIRCLE -> blast(GameEngine.CIRCLE_FUSE)
-      HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.VOID_PULSE, HazardKind.STARFALL, HazardKind.ASTRAL_WELL -> blast(h.fuse)
+      HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.VOID_PULSE, HazardKind.STARFALL, HazardKind.ASTRAL_WELL, HazardKind.VOID_BOLT -> blast(h.fuse)
+      // Session 70: a crack strikes along its length; a rift drags, so a player keeps well clear of it.
+      HazardKind.VOID_FISSURE -> if (h.tick != 0f || h.age >= h.fuse) null else (h.fuse - h.age).let { left ->
+        Threat { p, tau -> if (AstralCauseway.strikes(h.pos, h.angle, h.radius, p, 0.55f)) (if (tau >= left - 0.12f) 7f else 1.75f) else 0f }
+      }
+      HazardKind.VOID_RIFT -> if (h.tick != 0f || h.age >= h.fuse) null else (h.fuse - h.age).let { left ->
+        Threat { p, tau -> (h.radius + 1.6f - p.dist(h.pos)).let { if (it <= 0f) 0f else (6f + 3f * it) * (if (tau >= left - 0.12f) 1f else 0.4f) } }
+      }
       HazardKind.SCRAP_RING -> if (h.tick != 0f) null else Threat { p, tau ->
         if (ScrapVortex.sweeps(h.pos, h.angle, h.age + tau - 0.15f, h.age + tau + 0.15f, p, 0.45f)) 9f
         // Get in line with a gap before it closes in.

@@ -475,7 +475,7 @@ class GameViewModel(
           when (engine?.wakeHub) { // Session 61: each Act's own fire
             Waystone.DEEPDELVE -> "You have fallen... The Lantern-Hold's fire calls you back."
             Waystone.SUNSTONE_APPROACH -> "You have fallen... The Hearth Outpost's fire calls you back."
-            Waystone.STARFALL_SANCTUM -> "You have fallen... Astronomer Vesper's fire calls you back."
+            Waystone.STARFALL_SANCTUM -> "You have fallen... Astronomer Lyra's fire calls you back."
             else -> "You have fallen... Oakhaven's fire calls you back."
           }, 0xFFE0453A,
         )
@@ -855,6 +855,17 @@ class GameViewModel(
   fun turnInFragments() {
     val reward = engine?.turnInFragments() ?: return
     toast("Quest complete! +${Act4State.FRAGMENTS_GOLD} gold, +${Act4State.FRAGMENTS_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  // ---- Session 70: Quest XIV ----
+  fun acceptWarden() {
+    if (engine?.acceptWarden() == true) toast("Quest accepted: ${Act4State.WARDEN_TITLE}", 0xFFBFD6FF)
+  }
+
+  fun turnInWarden() {
+    val reward = engine?.turnInWarden() ?: return
+    toast("Quest complete! +${Act4State.WARDEN_GOLD} gold, +${Act4State.WARDEN_XP} XP", 0xFFFFC53D)
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 

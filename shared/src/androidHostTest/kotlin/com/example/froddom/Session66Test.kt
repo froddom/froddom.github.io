@@ -57,9 +57,9 @@ class Session66Test {
       assertTrue(File(root, "raw_sprites/$sheet.png").exists())
       assertTrue(sheet, "\"$sheet\": (" in slicer)
     }
-    // Session 69: only the Starfall Sanctum's furnishings and common creatures are recoloured (stand-ins until they have a sheet), never a boss, nor anything of Act III's.
+    // Session 69: only the Starfall Sanctum's astronomer and furnishings are recoloured (Session 70: its creatures have their sheet) (stand-ins until they have a sheet), never a boss, nor anything of Act III's.
     val recoloured = Regex("\"(sprite_\\w+)\": \\(").findAll(slicer.substringAfter("\nRECOLOURS = {").substringBefore("\n}")).map { it.groupValues[1] }.toList()
-    assertTrue("$recoloured", recoloured.size == 10 && recoloured.none { "boss" in it || it in names })
+    assertTrue("$recoloured", recoloured.size == 4 && recoloured.none { "boss" in it || it in names })
   }
 
   @Test fun nobodyGrowsOrShrinksAsThePoseChanges() {

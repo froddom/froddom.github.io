@@ -211,6 +211,8 @@ enum class EnemyType(
   ASTRAL_GOLEM("Astral Golem", 3900, 110, 1.7f, 0.8f, 8f, 1.8f, 2.3f, 0.65f, 2700, 0.6f, 43, Zone.STARFALL_SANCTUM, armour = 480),
   /** Quest XIII's quarry ([AeliraFight]). */
   STAR_SEER_AELIRA("Star-Seer Aelira", 88000, 92, 3.1f, 0.85f, 18f, 2.3f, 1.3f, 0.45f, 34000, 1f, 44, Zone.STARFALL_SANCTUM, isBoss = true, armour = 360),
+  /** Session 70: Quest XIV's quarry ([MalakorFight]), Lv 47. The rest of the Astral Causeway's garrison is the Sanctum's, some levels higher. */
+  LORD_MALAKOR("Lord Malakor, the Void-Shattered Warden", 102000, 94, 3.2f, 0.95f, 18f, 2.4f, 1.3f, 0.5f, 40000, 1f, 47, Zone.ASTRAL_CAUSEWAY, isBoss = true, armour = 390),
   ;
 
   /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
@@ -261,6 +263,8 @@ enum class AttackKind {
   SOLAR_LANCE, SUN_SWEEP, SUN_RING, SUN_COLLAPSE,
   /** Session 69: the Stargazer's bolt, the Astral Golem's ring; Star-Seer Aelira's glaive, her call for falling stars, and her ring with a safe middle. */
   ASTRAL_BOLT, STAR_QUAKE, CRESCENT_SWEEP, METEOR_CALL, ASTRAL_NOVA,
+  /** Session 70: Lord Malakor's crescent, the rift he opens under the hero, and from half health his lightning. */
+  VOID_CLEAVE, ASTRAL_RIFT, VOID_LIGHTNING,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -554,6 +558,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.SUN_COLLAPSE -> Telegraph.Circle(pos, SolariusFight.CORE_RADIUS, p)
       AttackKind.CRESCENT_SWEEP -> Telegraph.Arc(pos, facing, AeliraFight.SWEEP_RADIUS, AeliraFight.SWEEP_ARC, p)
       AttackKind.ASTRAL_NOVA -> Telegraph.Ring(pos, AeliraFight.RING_INNER, AeliraFight.RING_OUTER, p)
+      AttackKind.VOID_CLEAVE -> Telegraph.Arc(pos, facing, MalakorFight.CLEAVE_RADIUS, MalakorFight.CLEAVE_ARC, p)
+      AttackKind.ASTRAL_RIFT -> Telegraph.Circle(pendingTarget, MalakorFight.RIFT_RADIUS, p)
       AttackKind.STAR_QUAKE -> Telegraph.Circle(pos, QUAKE_RADIUS, p)
       AttackKind.SUN_DIVE -> Telegraph.Circle(pendingTarget, SUN_DIVE_RADIUS, p)
       AttackKind.BELL_SHOCKWAVE -> Telegraph.Circle(pos, BELL_RADIUS, p)
@@ -604,6 +610,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.CRESCENT_SWEEP -> return AeliraFight.SWEEP_WINDUP
       AttackKind.METEOR_CALL -> return AeliraFight.CALL_WINDUP * (if (phaseSeen >= 2) AeliraFight.HASTE else 1f)
       AttackKind.ASTRAL_NOVA -> return AeliraFight.RING_WINDUP
+      // Session 70: Malakor's; only the cleave quickens, from half health.
+      AttackKind.VOID_CLEAVE -> return MalakorFight.cleaveWindup(phaseSeen >= 2)
+      AttackKind.ASTRAL_RIFT -> return MalakorFight.RIFT_WINDUP
+      AttackKind.VOID_LIGHTNING -> return MalakorFight.BOLT_WINDUP
       AttackKind.STAR_QUAKE -> return QUAKE_WINDUP
       AttackKind.SHIELD_SLAM -> return SHIELD_SLAM_WINDUP // always readable, surging or not
       else -> type.windup
@@ -781,6 +791,7 @@ sealed interface BossPose {
       EnemyType.BELFRY_MASTER -> CorvusPose.IDLE
       EnemyType.ARCHON_SOLARIUS -> SolariusPose.IDLE
       EnemyType.STAR_SEER_AELIRA -> AeliraPose.IDLE
+      EnemyType.LORD_MALAKOR -> MalakorPose.IDLE
       else -> null
     }
 
@@ -789,6 +800,7 @@ sealed interface BossPose {
       EnemyType.BELFRY_MASTER -> CorvusPose.of(e)
       EnemyType.ARCHON_SOLARIUS -> SolariusPose.of(e)
       EnemyType.STAR_SEER_AELIRA -> AeliraPose.of(e)
+      EnemyType.LORD_MALAKOR -> MalakorPose.of(e)
       else -> null
     }
   }
@@ -846,6 +858,19 @@ enum class AeliraPose : BossPose {
       AttackKind.CRESCENT_SWEEP -> SWEEP
       AttackKind.METEOR_CALL, AttackKind.ASTRAL_NOVA -> CHANNEL
       else -> if (e.phaseSeen >= 2) AWAKENED else IDLE
+    }
+  }
+}
+
+/** Session 70: Lord Malakor with his blade lowered, behind its crescent, a rift turning over his open hand (his lightning too), or from half health shattered: wings spread, the void burning through. */
+enum class MalakorPose : BossPose {
+  IDLE, CLEAVE, CHANNEL, SHATTERED;
+
+  companion object {
+    fun of(e: Enemy): MalakorPose = when (BossPose.attackOf(e)) {
+      AttackKind.VOID_CLEAVE -> CLEAVE
+      AttackKind.ASTRAL_RIFT, AttackKind.VOID_LIGHTNING -> CHANNEL
+      else -> if (e.phaseSeen >= 2) SHATTERED else IDLE
     }
   }
 }
@@ -1040,6 +1065,8 @@ enum class HazardKind {
   VOID_PULSE,
   /** Session 69: one of Aelira's stars about to land, and a Pulsing Astral Well gathering its light: both burst after [Hazard.fuse] seconds. */
   STARFALL, ASTRAL_WELL,
+  /** Session 70: a crack across the Astral Causeway ([Hazard.angle] its way, [Hazard.radius] half its length), Malakor's rift (it drags the hero in, then bursts) and one of his bolts. */
+  VOID_FISSURE, VOID_RIFT, VOID_BOLT,
 }
 
 /**

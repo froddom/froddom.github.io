@@ -279,7 +279,7 @@ class Session35Test {
     assertEquals(Bestiary.entries.size, Bestiary.entries.map { it.type }.toSet().size)
     assertEquals(4, Bestiary.entries.count { it.kind == BestiaryKind.WANDERER })
     assertEquals(4, Bestiary.entries.count { it.kind == BestiaryKind.WARDEN })
-    assertEquals("Session 49: Vespera is the fifth, Session 65: Solarius the sixth, Session 69: Aelira the seventh", 7, Bestiary.entries.count { it.kind == BestiaryKind.BOSS })
+    assertEquals("Session 49: Vespera is the fifth, Session 65: Solarius the sixth, Session 69: Aelira the seventh, Session 70: Malakor the eighth", 8, Bestiary.entries.count { it.kind == BestiaryKind.BOSS })
     for (e in Bestiary.entries) {
       assertTrue("${e.type}", e.lore.length > 40 && e.drop.isNotEmpty() && e.region.isNotEmpty())
       assertNotNull("${e.type}", SpriteManifest.frames[CreatureArt.of(e.type).sprite.frameName(SpritePose.IDLE)])

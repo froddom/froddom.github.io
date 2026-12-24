@@ -189,7 +189,7 @@ class Session68Test {
     for (sheet in listOf("sheet_krag", "sheet_corvus")) assertTrue(sheet, File(root, "raw_sprites/$sheet.png").exists() && "\"$sheet\": (2, 2" in slicer)
     assertEquals(SpriteId.KRAG, CreatureArt.of(EnemyType.KRAG).sprite)
     assertEquals(SpriteId.CORVUS, CreatureArt.of(EnemyType.BELFRY_MASTER).sprite)
-    assertEquals(setOf(EnemyType.KRAG, EnemyType.BELFRY_MASTER, EnemyType.ARCHON_SOLARIUS, EnemyType.STAR_SEER_AELIRA), EnemyType.entries.filter { BossPose.resting(it) != null }.toSet())
+    assertEquals(setOf(EnemyType.KRAG, EnemyType.BELFRY_MASTER, EnemyType.ARCHON_SOLARIUS, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR), EnemyType.entries.filter { BossPose.resting(it) != null }.toSet())
   }
 
   private val act2 = Act2State(descentOpen = true, introSeen = true, lantern = QuestStage.COMPLETE, ambushes = 3, galleries = QuestStage.ACTIVE, geodes = 3)

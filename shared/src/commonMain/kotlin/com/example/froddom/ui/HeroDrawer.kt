@@ -574,7 +574,7 @@ private fun ActThreeQuests(hero: HeroState) {
   }
 }
 
-/** Session 69: Act IV's page: Quest XIII. */
+/** Session 69: Act IV's page: Quest XIII (Session 70: and XIV). */
 @Composable
 private fun ActFourQuests(hero: HeroState) {
   val a = hero.act4
@@ -588,14 +588,29 @@ private fun ActFourQuests(hero: HeroState) {
         when {
           !Act4State.bridgeOpen(hero) -> "Locked: slay Archon Solarius to wake the Starlight Lift."
           !a.entered -> "Ride the Starlight Lift, in the Archon's Rest at the Spire's Summit."
-          a.fragments == QuestStage.NOT_STARTED -> "Available: speak with Astronomer Vesper in the Lee."
+          a.fragments == QuestStage.NOT_STARTED -> "Available: speak with Astronomer Lyra in the Lee."
           a.fragments == QuestStage.ACTIVE -> "In progress"
-          a.fragments == QuestStage.READY_TO_TURN_IN -> "Objective complete: return to Astronomer Vesper!"
+          a.fragments == QuestStage.READY_TO_TURN_IN -> "Objective complete: return to Astronomer Lyra!"
           else -> "Complete. The Star-Road is open."
         },
         listOf("Defeat Star-Seer Aelira on her dais" to a.aeliraSlain),
         "Reward: ${Act4State.FRAGMENTS_GOLD} gold, ${Act4State.FRAGMENTS_SHARDS} shards, ${Act4State.FRAGMENTS_XP} XP and an iLvl ${Act4State.FRAGMENTS_ITEM_LEVEL} Rare or a Unique.",
         "Step off an Astral Well as it brightens. When Aelira looks up, keep moving until three stars have landed; past half her strength, stand close or far when the ring opens. Gear here is iLvl ${ActPacing.ACT_VII_SANCTUM.first}–${ActPacing.ACT_VII_SANCTUM.last}, and Rift Crests of Tiers ${Rifts.SUMMIT_TIER + 1}–${Rifts.STARFALL_TIER} fall.",
+      )
+      Spacer(Modifier.height(8.dp))
+      QuestBlock(
+        "${Act4State.WARDEN_NUMERAL} · ${Act4State.WARDEN_TITLE}",
+        "Area level ${ActPacing.ACT_VII_CAUSEWAY.first}–${ActPacing.ACT_VII_CAUSEWAY.last} · The Astral Causeway",
+        when {
+          !a.sanctumCleared -> "Locked: finish ${Act4State.FRAGMENTS_NUMERAL} for Astronomer Lyra."
+          a.warden == QuestStage.NOT_STARTED -> "Available: speak with Astronomer Lyra in the Lee."
+          a.warden == QuestStage.ACTIVE -> "In progress"
+          a.warden == QuestStage.READY_TO_TURN_IN -> "Objective complete: return to Astronomer Lyra!"
+          else -> "Complete. The Star-Gate is open."
+        },
+        listOf("Defeat Lord Malakor at his altar" to a.malakorSlain),
+        "Reward: ${Act4State.WARDEN_GOLD} gold, ${Act4State.WARDEN_SHARDS} shards, ${Act4State.WARDEN_XP} XP and an iLvl ${Act4State.WARDEN_ITEM_LEVEL} Rare or a Unique.",
+        "Walk through the arch behind Aelira's dais. Cross a Void Fissure just after it bursts. When Malakor's rift opens, walk out of it at once; past half his strength, never stand still. Gear here is iLvl ${ActPacing.ACT_VII_CAUSEWAY.first}–${ActPacing.ACT_VII_CAUSEWAY.last}.",
       )
     }
   }

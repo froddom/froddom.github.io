@@ -16,10 +16,12 @@ import androidx.compose.ui.unit.IntSize
 import com.example.froddom.engine.ClockworkBelfry
 import com.example.froddom.engine.SunstoneSummit
 import com.example.froddom.engine.StarfallSanctum
+import com.example.froddom.engine.AstralCauseway
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.AeliraPose
+import com.example.froddom.engine.MalakorPose
 import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.SpireGround
 import com.example.froddom.engine.SpriteFrame
@@ -76,11 +78,12 @@ private val StarViolet = Color(0xFFA98BFF)
 /** One tile of the citadel: flags, a wall's courses under its battlements, the cliff under a floor's edge, or the bright haze below. */
 internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Float) {
   val starfall = ix >= World.STARFALL_X.toInt() - 1 // Session 69
+  val road = ix >= World.STAR_ROAD_X.toInt() - 1 // Session 70
   val pal = if (starfall) Starlit else Sunlit
   val summit = !starfall && ix >= World.SUMMIT_X.toInt() - 1
   val belfry = !starfall && !summit && ix >= World.BELFRY_X.toInt() - 1
-  val lx = ix - (if (starfall) World.STARFALL_X else if (summit) World.SUMMIT_X else if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
-  val ground = if (starfall) StarfallSanctum.ground else if (summit) SunstoneSummit.ground else if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
+  val lx = ix - (if (road) World.STAR_ROAD_X else if (starfall) World.STARFALL_X else if (summit) World.SUMMIT_X else if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
+  val ground = if (road) AstralCauseway.ground else if (starfall) StarfallSanctum.ground else if (summit) SunstoneSummit.ground else if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
   val sz = Size(u + 1f, u + 1f)
   when (ground.at(lx, iy)) {
     SpireGround.Kind.FLOOR -> {
@@ -271,6 +274,7 @@ internal fun bannerBodies(cam: Camera, time: Float, bodies: ArrayList<Pair<Float
   stand(World.BELFRY_X, ClockworkBelfry.BANNERS)
   stand(World.SUMMIT_X, SunstoneSummit.BANNERS)
   stand(World.STARFALL_X, StarfallSanctum.BANNERS, SpriteId.STAR_BANNER) // Session 69
+  stand(World.STAR_ROAD_X, AstralCauseway.BANNERS, SpriteId.STAR_BANNER) // Session 70
 }
 
 /** Where the painted banner's parts lie (sprite px): the cloth's top, the row its pole comes out from behind it, the pole's right edge, and the plinth's top and right edge. */
@@ -618,6 +622,7 @@ internal fun DrawScope.drawPosedBoss(e: Enemy, f: SpriteFrame, feet: Offset, u: 
   if (k < 1f) drawn = drawSprite(SpriteId.boss(track.before), f, feet, u, sizeMul, flash, alpha = (2f - 2f * k).coerceIn(0f, 1f))
   drawn = drawSprite(SpriteId.boss(track.now), f, feet, u, sizeMul, flash, alpha = if (drawn) (2f * k).coerceIn(0f, 1f) else 1f) || drawn
   if (drawn) (track.now as? AeliraPose)?.let { drawAeliraLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) } // Session 69
+  if (drawn) (track.now as? MalakorPose)?.let { drawMalakorLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) } // Session 70
   if (drawn) (track.now as? SolariusPose)?.let { drawSolariusLights(e, it, k, if (f.facingRight) 1f else -1f, feet, u) }
   return drawn
 }

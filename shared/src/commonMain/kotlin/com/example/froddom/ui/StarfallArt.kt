@@ -4,12 +4,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.example.froddom.engine.AeliraPose
+import com.example.froddom.engine.AstralCauseway
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Hazard
+import com.example.froddom.engine.MalakorFight
+import com.example.froddom.engine.MalakorPose
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.StarfallSanctum
@@ -22,7 +26,7 @@ import kotlin.math.sin
 
 /*
  * Session 69: Act IV's look. The Starfall Sanctum is built of the Spire's masonry in indigo (SpireArt's Starlit colours); here are its night, its Astral
- * Wells and Aelira's falling stars: all of it light, over sprites.
+ * Wells and Aelira's falling stars: all of it light, over sprites. Session 70: the Astral Causeway's Void Fissures, and Lord Malakor's rift and lightning.
  */
 
 private val Upright = SpriteFrame(SpritePose.IDLE, facingRight = true)
@@ -70,11 +74,12 @@ internal fun DrawScope.drawStarfallAir(cam: Camera, time: Float) {
 private val Silver = Color(0xFF8593CE)
 private val SilverLight = Color(0xFFD8E2FF)
 
+private val Orreries = StarfallSanctum.ORRERIES.map { (at, r) -> Vec2(World.STARFALL_X + at.x, at.y) to r } + AstralCauseway.ORRERIES.map { (at, r) -> Vec2(World.STAR_ROAD_X + at.x, at.y) to r }
+
 /** The orreries let into the terraces, flush with the flags: rings of star-silver and the spheres that travel them. Ground: it lies under everything. */
 internal fun DrawScope.drawOrreries(cam: Camera, time: Float) {
   val u = cam.unit
-  for ((at, reach) in StarfallSanctum.ORRERIES) {
-    val world = Vec2(World.STARFALL_X + at.x, at.y)
+  for ((world, reach) in Orreries) {
     if (!cam.visible(world, reach + 1f)) continue
     val c = cam.s(world)
     val r = reach * u
@@ -190,4 +195,132 @@ private val AeliraLights = AeliraPose.entries.map(::lights)
 internal fun DrawScope.drawAeliraLights(e: Enemy, pose: AeliraPose, k: Float, side: Float, feet: Offset, u: Float) {
   val power = (if (pose == AeliraPose.IDLE) 0.18f else 0.34f) + 0.05f * sin(e.animTime * 4f)
   for (at in AeliraLights[pose.ordinal]) drawGlowOval(feet + Offset(at.x * side, at.y) * u, u * 0.75f, u * 0.75f, StarBlue, power * k, BlendMode.Plus)
+}
+
+// ---- Session 70: the Astral Causeway ----
+
+private val VoidDeep = Color(0xFF12061F)
+private val VoidViolet = Color(0xFF9A4DFF)
+private val VoidPale = Color(0xFFE9CCFF)
+
+/** A crack through the road at rest: the dark showing along it, a thread of violet in its depth. Soft all along, so that it is a rent in the stone and no line on it. */
+internal fun DrawScope.drawFissures(g: GameEngine, cam: Camera) {
+  val u = cam.unit
+  for ((i, f) in AstralCauseway.FISSURES.withIndex()) {
+    val at = g.world.starRoad(f.at)
+    if (!cam.visible(at, f.half + 2f)) continue
+    val way = Offset(cos(f.angle), sin(f.angle))
+    val side = Offset(-way.y, way.x)
+    val c = cam.s(at)
+    val steps = (f.half * 5f).toInt()
+    val breath = 0.5f + 0.5f * sin(g.time * 1.3f + i)
+    // It wanders a little, and thins to nothing at its ends.
+    fun spot(k: Int) = c + (way * (k / steps.toFloat() * f.half) + side * (0.2f * sin(k * 0.9f + i * 2f) + 0.11f * sin(k * 2.3f + i))) * u
+    fun girth(k: Int) = (1f - (k * k) / (steps * steps).toFloat()).coerceAtLeast(0.12f)
+    for (k in -steps..steps) girth(k).let { w -> drawGlowOval(spot(k), u * (0.24f + 0.44f * w), u * (0.2f + 0.38f * w), VoidDeep, 0.85f) }
+    for (k in -steps..steps) girth(k).let { w -> drawGlowOval(spot(k), u * (0.1f + 0.2f * w), u * (0.09f + 0.17f * w), VoidViolet, (0.34f + 0.16f * breath) * w) }
+    for (k in 0 until 6) {
+      val p = (g.time * 0.22f + k * 0.17f).let { it - floor(it) }
+      drawGlow(spot(((k * 2 + 1) / 6f * steps).toInt() - steps) - Offset(0f, u * 0.9f * p), u * 0.1f, VoidPale, 0.6f * (1f - p))
+    }
+  }
+}
+
+/** The same crack about to open: its whole reach lit on the ground and filling, then the void leaping out along it. */
+internal fun DrawScope.drawFissureBurst(h: Hazard, cam: Camera) {
+  val u = cam.unit
+  val (from, to) = AstralCauseway.ends(h.pos, h.angle, h.radius)
+  val a = cam.s(from)
+  val b = cam.s(to)
+  val p = (h.age / h.fuse).coerceIn(0f, 1f)
+  val fade = fade(h)
+  val wide = AstralCauseway.FISSURE_WIDTH * 2f * u
+  drawLine(VoidPale, a, b, wide + u * 0.1f, StrokeCap.Round, alpha = 0.3f * fade)
+  drawLine(VoidViolet, a, b, wide, StrokeCap.Round, alpha = (0.2f + 0.16f * p) * fade)
+  drawLine(VoidViolet, a, b, (wide * p).coerceAtLeast(1f), StrokeCap.Round, alpha = 0.32f * fade)
+  val n = (h.radius * 2.4f).toInt()
+  val burst = h.age >= h.fuse
+  for (k in 0..n) {
+    val c = a + (b - a) * (k / n.toFloat())
+    if (burst) {
+      val out = 1f - fade
+      for (j in 0 until 4) drawGlow(c - Offset(u * 0.12f * sin(k * 2.1f + j), u * (0.2f + 0.45f * j) * (0.5f + out)), u * (0.62f - 0.1f * j), if (j == 0) VoidPale else VoidViolet, (0.8f - 0.15f * j) * fade)
+    } else drawGlow(c - Offset(0f, u * 0.35f * p * (0.5f + 0.5f * sin(h.age * 9f + k * 1.7f))), u * (0.2f + 0.3f * p), VoidViolet, 0.25f + 0.45f * p)
+  }
+}
+
+/** Malakor's rift: the ground it will burst over reddens, as under any blow to come; round it motes stream inward from as far as it drags, and it turns, dark at the heart. */
+internal fun DrawScope.drawVoidRift(h: Hazard, cam: Camera) {
+  val u = cam.unit
+  val c = cam.s(h.pos)
+  val r = h.radius * u
+  val p = (h.age / h.fuse).coerceIn(0f, 1f)
+  val fade = fade(h)
+  drawCircle(Color(0xFFE0302A), r, c, alpha = (0.18f + 0.26f * p) * fade)
+  drawCircle(Color(0xFFFF6A4A), r, c, alpha = fade, style = Stroke(u * 0.06f))
+  if (h.age >= h.fuse) {
+    val out = 1f - fade
+    drawGlow(c, r * (1.1f + 0.5f * out), VoidViolet, 0.9f * fade)
+    drawGlow(c, r * 0.7f, VoidPale, fade)
+    for (i in 0 until 16) {
+      val a = i * PI.toFloat() / 8f
+      drawGlow(c + Offset(cos(a), sin(a) * 0.85f) * (r * (0.4f + 0.9f * out)), u * 0.22f, if (i % 2 == 0) VoidPale else VoidViolet, 0.9f * fade)
+    }
+    return
+  }
+  for (i in 0 until 40) {
+    // From the edge of its reach to the heart, winding in.
+    val q = (h.age * 0.55f + i * 0.0617f).let { it - floor(it) }
+    val a = i * 2.4f + q * 3.2f
+    drawGlow(c + Offset(cos(a), sin(a) * 0.9f) * (MalakorFight.RIFT_REACH * u * (1f - q)), u * (0.09f + 0.12f * q), if (i % 3 == 0) VoidPale else VoidViolet, 0.75f * sin(q * PI.toFloat()))
+  }
+  val open = (h.age * 4f).coerceAtMost(1f)
+  drawGlowOval(c, r * 0.85f * open, r * 0.72f * open, VoidViolet, 0.6f)
+  for (arm in 0 until 3) for (k in 0 until 14) {
+    val q = k / 14f
+    val a = arm * 2.094f + q * 3f - h.age * 5f
+    drawGlow(c + Offset(cos(a), sin(a) * 0.85f) * (r * (0.2f + 0.6f * q) * open), u * (0.3f - 0.13f * q), if (k % 3 == 0) VoidPale else VoidViolet, 0.6f * (1f - 0.6f * q))
+  }
+  drawGlowOval(c, r * 0.42f * open, r * 0.36f * open, VoidDeep, 1f)
+  drawGlowOval(c, r * 0.3f * open, r * 0.26f * open, VoidDeep, 1f)
+}
+
+/** One of his bolts: its ground reddens while the charge gathers overhead; then a shaft of violet light, soft from sky to stone. */
+internal fun DrawScope.drawVoidBolt(h: Hazard, cam: Camera) {
+  val u = cam.unit
+  val c = cam.s(h.pos)
+  val r = h.radius * u
+  val p = (h.age / h.fuse).coerceIn(0f, 1f)
+  val fade = fade(h)
+  drawCircle(Color(0xFFE0302A), r, c, alpha = (0.2f + 0.26f * p) * fade)
+  drawCircle(Color(0xFFFF6A4A), r, c, alpha = fade, style = Stroke(u * 0.055f))
+  if (h.age >= h.fuse) {
+    for (k in 0 until 16) {
+      val up = Offset(u * 0.1f * sin(k * 1.9f + h.pos.x * 3f), -u * 0.45f * k)
+      drawGlowOval(c + up, u * (0.62f - 0.018f * k), u * 0.62f, VoidViolet, 0.62f * fade)
+      drawGlowOval(c + up, u * 0.24f, u * 0.5f, VoidPale, 0.9f * fade)
+    }
+    drawGlow(c, r * 1.15f, VoidViolet, 0.85f * fade)
+    drawGlow(c, r * 0.6f, VoidPale, fade)
+    return
+  }
+  drawGlowOval(c, r * (0.2f + 0.5f * p), r * (0.17f + 0.42f * p), VoidViolet, 0.2f + 0.4f * p)
+  for (i in 0 until 8) {
+    val a = i * 0.785f + h.age * 3f
+    drawGlow(c + Offset(cos(a) * r * (1f - 0.7f * p), sin(a) * r * 0.8f * (1f - 0.7f * p) - u * 1.6f * p), u * 0.14f, if (i % 2 == 0) VoidPale else VoidViolet, 0.75f * p)
+  }
+}
+
+/** Where the void shows in each of Malakor's poses, as [lights]: the crack in his cuirass, then his blade, the crescent behind it, or the rift over his hand. */
+private fun voidLights(pose: MalakorPose): List<Offset> = when (pose) {
+  MalakorPose.IDLE -> listOf(Offset(0.2f, -2.49f))
+  MalakorPose.CLEAVE -> listOf(Offset(1.74f, -1.67f), Offset(0.49f, -0.54f))
+  MalakorPose.CHANNEL -> listOf(Offset(0.99f, -3.08f), Offset(-0.25f, -2.27f))
+  MalakorPose.SHATTERED -> listOf(Offset(0f, -2.22f), Offset(-1.72f, -3.23f))
+}
+private val MalakorLights = MalakorPose.entries.map(::voidLights)
+
+internal fun DrawScope.drawMalakorLights(e: Enemy, pose: MalakorPose, k: Float, side: Float, feet: Offset, u: Float) {
+  val power = (if (pose == MalakorPose.IDLE) 0.18f else 0.34f) + 0.05f * sin(e.animTime * 4f)
+  for (at in MalakorLights[pose.ordinal]) drawGlowOval(feet + Offset(at.x * side, at.y) * u, u * 0.8f, u * 0.8f, VoidViolet, power * k, BlendMode.Plus)
 }
