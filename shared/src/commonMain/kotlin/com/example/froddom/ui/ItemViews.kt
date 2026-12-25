@@ -483,14 +483,21 @@ fun AdaptiveItemGrid(
   slotAt: (Int) -> Slot? = { null },
   /** Session 25: tiles drawn faded (the Pack's items the Loot Filter would hide on the ground). */
   isDimmed: (Int) -> Boolean = { false },
+  /** Session 76: up to two more [columns] where that makes the tiles bigger (a wide, low panel on an upright phone). */
+  flexible: Boolean = false,
 ) {
-  val rows = (slots + columns - 1) / columns
   val gap = 5.dp
   BoxWithConstraints(modifier) {
-    val byWidth = (maxWidth - gap * (columns - 1)) / columns
-    val byHeight = (maxHeight - gap * (rows - 1)) / rows
+    fun rows(columns: Int) = (slots + columns - 1) / columns
     // Session 9: a low floor, so a narrow panel shrinks the tiles instead of pushing the last columns off-screen.
-    val tile = minOf(byWidth, byHeight, maxTile).coerceAtLeast(16.dp)
+    fun tile(columns: Int): Dp {
+      val byWidth = (maxWidth - gap * (columns - 1)) / columns
+      val byHeight = (maxHeight - gap * (rows(columns) - 1)) / rows(columns)
+      return minOf(byWidth, byHeight, maxTile).coerceAtLeast(16.dp)
+    }
+    val columns = if (flexible) (columns..columns + 2).maxBy { tile(it).value } else columns
+    val rows = rows(columns)
+    val tile = tile(columns)
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
       for (r in 0 until rows) {
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -516,12 +523,13 @@ fun AdaptiveItemGrid(
 @Composable
 fun BagGrid(
   bag: List<Item>, selectedId: Long?, onPick: (Item) -> Unit, modifier: Modifier = Modifier,
-  filter: LootFilter? = null, heroClass: HeroClass? = null,
+  filter: LootFilter? = null, heroClass: HeroClass? = null, flexible: Boolean = false,
 ) {
   AdaptiveItemGrid(
     slots = HeroState.BAG_CAPACITY, columns = BAG_COLUMNS, itemAt = { bag.getOrNull(it) },
     isSelected = { bag.getOrNull(it)?.id == selectedId }, onPick = { onPick(bag[it]) }, modifier = modifier,
     isDimmed = { i -> val item = bag.getOrNull(i); item != null && filter != null && heroClass != null && !filter.shows(item, heroClass) },
+    flexible = flexible,
   )
 }
 

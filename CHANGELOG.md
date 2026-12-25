@@ -1745,3 +1745,19 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - v0.72 also had a Shattered Crown Atlas (account-wide perks) and "Roll Mods" at the Rift Stone. Both were clutter and are gone, saves, hook and `save_tool.py` included: **don't bring them back unasked**. Rifts are v0.71's: pick a
   tier or set a Crest, then "Open Rift" or Session 13's "Empower ◆10 & Open" (one more plain modifier). Session 15's Rift Ledger, called an atlas in its tests, stays.
 - What v0.72 saved of them is ignored: a Crest's third field (`tier:MODS:ROLLED`), `rift=`'s sixth and the `rift_atlas` key. Version 0.73.
+
+## Session 74: the second endgame, the Star Chart and its Visions; organic ground (`Session74Test`)
+**Permanent: Froddom has two separate, mutually feeding endgames.**
+1. **Rifts**: a **Rift Crest** (Tiers 5–15; 1–4 are free) at the **Rift Stone**; quick, random every run; they pay Crown-Runes and **Star-Lenses**. Nothing of the chart's goes on the Rift Stone: no tabs, no added modifiers, no point-spending trees.
+2. **The Star Chart & Visions**: a **Star-Lens** at the **Starlight Astrolabe** (`World.astrolabe`, Oakhaven); fixed, organic places in the campaign's biomes, Tiers 1–15; they pay Rift Crests. **No points, perks or upgrades.**
+- **`domain/StarChart.kt`**: 68 `Vision`s (five in odd tiers, four in even), each with a permanent id (**saved: never rename**; its ground's seed is the id's hash), a `VisionBiome`, a `VisionGuardian` and a `VisionShape`. `links` are derived from
+  the ids, so adding a star can move lines. A star is `open` in Tier 1, lit, or linked to a lit one (Session 75: all of it only once Aurelion has fallen). `ChartState` (`chart=count;ids`) holds only what is lit.
+- **Star-Lenses** (`Slot.STAR_LENS`, `Item.lens`, saved in the Crest's field): each named for one Vision, used up on opening. `Item.isMap` = Crest or Lens: same orbs, modifiers and juice (`RiftCrests.restriction`). Sources: Rift Guardians 55 % (the first
+  always), Acts III–IV's champions and bosses, Visions; `StarLenses.pick` never gives one the hero can't open. A star's first lighting always leaves a lens for a way it opened. Own stream (`visionRandom`).
+- **A Vision** (`GameEngine.openVision`, `VisionRun`, `Zone.STAR_VISION` at `World.VISION_X`, last on the map): its creatures have `rift` **and** `vision` set, so they take Rift rules (`openMap` is whichever is open). The Guardian waits in its hall, no
+  progress bar. The late bosses' own-arena checks are skipped with `!e.vision`, their second phase comes from `updateVision`, and Aurelion has no Tempest there. Leaving or falling spends the lens.
+- **`engine/OrganicGen.kt`**: hollows joined by meandering 3–6-tile ways, noise, a cellular automaton round a protected core, stone islands kept only where one can walk round them, then 45° `Bevel`s (solid in `World.isSolidAt`, a slope in `resolve`).
+  `vision(seed, shape, x)` and `rift(layout, seed, …)`: a Rift keeps `RiftGen`'s random chambers, worn organic. The campaign's own maps are as they were. **Changing the generator changes every named Vision.**
+- **`ui/OrganicArt.kt`**: paints 8 × 8-tile squares once onto bitmaps from the tileable `ground_*` textures (`tools/make_ground_textures.py`), tinted by a biome's `GroundStyle`; five a frame at most. `tools/make_star_art.py` makes the
+  lens and the Astrolabe's rings. Neither kind has a `SpriteManifest` entry: they are listed in `SpriteBank.GROUND`.
+- **`ui/StarChartViews.kt`**: `ChartLayout` (pure: slide, pinch, wheel; left to right, or bottom to top on an upright canvas) and the pane, which shows its own refusals. The hook adds `chart`, `lenses`, `vision`. Version 0.74.

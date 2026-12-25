@@ -5,7 +5,7 @@ It works on the game's portable backup, the file "Export Saves" writes on the we
 
   {"format":"froddom-saves","version":1,"exported":"<ISO time>","store":{"hero_slot_1":"<save text>",...,"shared_stash":"..."}}
 
-A save text is SaveCodec's `v1` lines (`key=value`). The tool only touches the lines it has to and keeps everything else, known to it or not.
+A save text is SaveCodec's `v1` lines (`key=value`); a hero's own stash tabs are its `item=stash:<1-4>;` lines, and `shared_stash` is the Shared tab. The tool only touches the lines it has to and keeps everything else, known to it or not.
 Slots are numbered 1 to 6, as on the title screen. A file changed in place leaves the version before it beside it as `<file>.bak`.
 
   python3 tools/save_tool.py inspect saves.json
@@ -51,6 +51,8 @@ KEYSTONES = {
 }
 SOCKETS = {"jl": "Lantern Socket", "jm": "Martial Socket", "jp": "Precision Socket"}
 SEAL_KEYS = ["ROOT_DEN", "OSSUARY", "WORKS", "COURT"]
+STASH_TABS = 4  # a hero's own: one from the start and one for each of the first three Acts finished
+STASH_SLOTS = 20  # in each of them, and in the Shared tab
 GEAR_SLOTS = ["MAIN_HAND", "OFF_HAND", "HEAD", "CHEST", "BOOTS", "RING", "AMULET"]
 HUBS = {1: "OAKHAVEN", 2: "DEEPDELVE", 3: "SUNSTONE_APPROACH", 4: "STARFALL_SANCTUM"}
 HUB_NAMES = {"OAKHAVEN": "Oakhaven Watch", "DEEPDELVE": "Deepdelve Lantern-Hold", "SUNSTONE_APPROACH": "The Hearth Outpost", "STARFALL_SANCTUM": "The Astronomer's Lee"}
@@ -180,6 +182,27 @@ class Hero:
                 except ValueError:
                     pass
         return out
+
+    @property
+    def stash(self):
+        """The hero's own stash tabs: {1: [items], ...}, only those holding something."""
+        out = {}
+        for i in self.items:
+            tab = number(i.where[len("stash:"):]) if i.where.startswith("stash:") else 0
+            if 1 <= tab <= STASH_TABS:
+                out.setdefault(tab, []).append(i)
+        return dict(sorted(out.items()))
+
+    @property
+    def stash_tabs(self):
+        """How many of them are open, by the game's rule (StashTab.completedActs): an Act counts once its last boss has fallen."""
+        two, three, four = self.fields("act2", ACT2_DEFAULT), self.fields("act3", ACT3_DEFAULT), self.fields("act4", ACT4_DEFAULT)
+        vane = self.get("quest4", "").split(",")
+        if three[10] == "true" or three[9] == "COMPLETE" or four[8] == "true" or four[7] == "COMPLETE":
+            return 4
+        if two[11] == "true":
+            return 3
+        return 2 if vane[0] == "COMPLETE" or vane[2:3] == ["true"] else 1
 
     def ids(self, key):
         return [x for x in self.get(key, "").split(",") if x]
@@ -455,6 +478,10 @@ def describe(slot, hero):
     out += ["    %-16s %s" % (SOCKETS.get(k, k), v) for k, v in socketed.items()]
     out += ["    %-16s %s" % ("In the bag", r) for r in runes]
     out.append("  Bag          %s%s" % (count(len(bag), "item"), "".join(", " + m for m in maps)))
+    stash = hero.stash
+    out.append("  Stash        %d of %d personal tabs open, %s" % (hero.stash_tabs, STASH_TABS, count(sum(map(len, stash.values())), "item")))
+    for tab, held in stash.items():
+        out += ["    %-16s %s" % ("Tab %d" % tab, i) for i in held]
     lit = [s for s in hero.get("chart", "").partition(";")[2].split(",") if s]
     out.append("  Star Chart   %s" % (count(len(lit), "star") + " lit" if lit else "none lit"))
     return out
@@ -813,7 +840,7 @@ def tui(path):
 def schema():
     return {
         "maxLevel": MAX_LEVEL, "maxName": MAX_NAME, "slots": SLOTS, "saveKeys": ",".join(SAVE_KEYS), "classes": CLASSES, "orbs": ",".join(ORBS),
-        "keystones": KEYSTONES, "sockets": SOCKETS, "sealKeys": ",".join(SEAL_KEYS), "gear": ",".join(sorted(GEAR_SLOTS)),
+        "keystones": KEYSTONES, "sockets": SOCKETS, "stashTabs": STASH_TABS, "stashSlots": STASH_SLOTS, "sealKeys": ",".join(SEAL_KEYS), "gear": ",".join(sorted(GEAR_SLOTS)),
         "hubs": {str(k): v for k, v in HUBS.items()}, "waystones": {str(k): ",".join(v) for k, v in WAYSTONES.items()},
     }
 

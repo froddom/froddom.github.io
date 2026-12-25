@@ -77,6 +77,30 @@ class CommandLine(Files):
         self.assertIn("Star Chart   2 stars lit", out)
         self.assertIn("1 of them Star-Lenses", out)
 
+    def test_a_hero_keeps_its_own_stash_tabs(self):
+        out = self.tool("inspect", self.path)
+        self.assertIn("Stash        1 of 4 personal tabs open, 0 items", out)
+        kept = "item=stash:%d;%d;RING;MAGIC;4;Ring %d;" + ZERO + ";;Gold Signet;0;10\n"
+        bear = BEAR + kept % (1, 41, 1) + kept % (3, 42, 3) + kept % (3, 43, 4)
+        self.write({"hero_slot_1": bear, "shared_stash": STASH})
+        out = self.tool("inspect", self.path)
+        for want in ("personal tabs open, 3 items", "Tab 1            iLvl 4  Magic  Ring 1", "Tab 3            iLvl 4  Magic  Ring 4", "Shared Stash: 1 item", "Bag          1 item"):
+            self.assertIn(want, out)
+        self.tool("clone", self.path, "--slot", "1", "--new-name", "Two")
+        self.tool("edit", self.path, "--slot", "1", "--act", "3")
+        s = self.store()
+        for slot in ("hero_slot_1", "hero_slot_2"):
+            self.assertEqual({1: 1, 3: 2}, {t: len(i) for t, i in save_tool.Hero(s[slot]).stash.items()})
+        self.assertEqual(STASH, s["shared_stash"], "the Shared tab is untouched, byte for byte")
+
+    def test_each_act_finished_opens_a_tab(self):
+        for act, tabs in ((1, 1), (2, 2), (3, 3), (4, 4)):
+            h = save_tool.Hero(CAT)
+            h.set_act(act)
+            self.assertEqual(tabs, h.stash_tabs, act)
+        for line, tabs in (("quest4=READY_TO_TURN_IN,16,true", 2), ("quest4=ACTIVE,3,false", 1), ("act4=true,COMPLETE,true,true,COMPLETE,true,true,ACTIVE,true", 4)):
+            self.assertEqual(tabs, save_tool.Hero(CAT + line + "\n").stash_tabs, line)
+
     def test_clone_takes_the_first_free_slot(self):
         self.tool("clone", self.path, "--slot", "1", "--new-name", "Act Two Bear")
         s = self.store()

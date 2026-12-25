@@ -79,7 +79,6 @@ import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.SideQuest
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.RegionQuest
-import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Waystone
 import com.example.froddom.domain.ResetArea
@@ -469,7 +468,7 @@ private fun StockRow(item: Item, selected: Boolean, affordable: Boolean, onClick
 
 /** Header row shared by the trade-style dialogs: portrait, name and a quote, the purse, and close. */
 @Composable
-private fun DialogHeader(kind: NpcKind, title: String, quote: String, hero: HeroState, onClose: () -> Unit) {
+internal fun DialogHeader(kind: NpcKind, title: String, quote: String, hero: HeroState, onClose: () -> Unit, purse: Boolean = true) {
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     NpcPortrait(kind, Modifier.size(40.dp))
     Spacer(Modifier.width(8.dp))
@@ -483,74 +482,9 @@ private fun DialogHeader(kind: NpcKind, title: String, quote: String, hero: Hero
         overflow = TextOverflow.Ellipsis,
       )
     }
-    PurseText(hero.gold, hero.forgeShards, 16)
+    if (purse) PurseText(hero.gold, hero.forgeShards, 16)
     Spacer(Modifier.width(10.dp))
     CloseButton(onClose)
-  }
-}
-
-private sealed interface StashPick {
-  data class Chest(val index: Int) : StashPick
-  data class Bag(val id: Long) : StashPick
-}
-
-/** The Shared Stash Chest: a 20-slot chest every save slot can reach, beside the hero's bag. */
-@Composable
-fun StashDialog(vm: GameViewModel) {
-  @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
-  val g = vm.engine ?: return
-  val hero = g.hero
-  val stash = g.stash
-  var pick by remember { mutableStateOf<StashPick?>(null) }
-  ModalFrame {
-    DialogHeader(
-      NpcKind.STASH, "Shared Stash Chest", "\"Whatever goes in here, any of your heroes can take out.\"", hero, vm::closeModal,
-    )
-    Spacer(Modifier.height(6.dp))
-    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      SectionBox(Modifier.weight(1f).fillMaxHeight()) {
-        SectionTitle("Chest ${stash.items.size}/${SharedStash.CAPACITY}")
-        Spacer(Modifier.height(4.dp))
-        AdaptiveItemGrid(
-          slots = SharedStash.CAPACITY, columns = 5, itemAt = { stash.items.getOrNull(it) },
-          isSelected = { pick == StashPick.Chest(it) }, onPick = { pick = StashPick.Chest(it) }, modifier = Modifier.fillMaxSize(),
-        )
-      }
-      SectionBox(Modifier.weight(1.15f).fillMaxHeight()) {
-        SectionTitle("Your Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
-        Spacer(Modifier.height(4.dp))
-        BagGrid(hero.bag, (pick as? StashPick.Bag)?.id, { pick = StashPick.Bag(it.id) }, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass)
-      }
-      SectionBox(Modifier.width(220.dp).fillMaxHeight()) {
-        val selected: Item? = when (val p = pick) {
-          is StashPick.Chest -> stash.items.getOrNull(p.index)
-          is StashPick.Bag -> hero.bag.firstOrNull { it.id == p.id }
-          null -> null
-        }
-        DetailColumn(selected?.id, Modifier.weight(1f)) {
-          if (selected == null) {
-            Text(
-              "Tap an item in your bag to store it, or one in the chest to take it. The chest is shared by all three save slots.",
-              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
-            )
-          } else {
-            ItemDetail(selected, hero, equipped = false)
-          }
-        }
-        if (selected != null) {
-          Spacer(Modifier.height(6.dp))
-          when (val p = pick) {
-            is StashPick.Chest -> ParchmentButton(
-              "Take ›", { if (vm.withdraw(p.index) != null) pick = null }, Modifier.fillMaxWidth(), primary = true, enabled = !hero.bagFull,
-            )
-            is StashPick.Bag -> ParchmentButton(
-              "‹ Store", { vm.deposit(selected); pick = null }, Modifier.fillMaxWidth(), primary = true, enabled = !stash.isFull,
-            )
-            null -> Unit
-          }
-        }
-      }
-    }
   }
 }
 

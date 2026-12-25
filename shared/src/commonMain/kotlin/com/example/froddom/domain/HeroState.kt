@@ -52,6 +52,8 @@ data class HeroState(
   val runes: Map<String, Item> = emptyMap(),
   /** Session 62: tells one saved hero from another, whatever they are called ([SaveSlots.newId]); a copy made by `tools/save_tool.py` gets its own. Empty on older saves. */
   val saveId: String = "",
+  /** Session 76: what lies in this hero's own tabs of the stash chest. */
+  val stash: Map<StashTab, List<Item>> = emptyMap(),
 ) {
   /** Session 29: picks this hero's own maps of the wild regions: the same every time they are played, so the automap stays true. */
   val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF

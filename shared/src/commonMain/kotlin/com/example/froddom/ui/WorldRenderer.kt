@@ -474,7 +474,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.ELDER -> "Elder Aldous"
       NpcKind.QUARTERMASTER -> if (n.id == 1) "Trader Wick" else "Quartermaster"
       NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else if (n.id == 3) "Belfry Hearth" else if (n.id == 4) "Archon's Rest" else if (n.id == 5) "Astronomer's Hearth" else if (n.id == 6) "Starlight Hearth" else if (n.id == 7) "Firmament Hearth" else "Healing Campfire"
-      NpcKind.STASH -> "Shared Stash"
+      NpcKind.STASH -> "Stash Chest"
       NpcKind.BLACKSMITH -> if (n.id == 1) "Forge-Badger Hollis" else "Blacksmith Garrick"
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
       NpcKind.CRYPT_EXIT -> "To Briar Hollow"

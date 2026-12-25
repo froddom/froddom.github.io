@@ -32,6 +32,7 @@ import com.example.froddom.domain.RegionQuestState
 import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.RespecPrompt
 import com.example.froddom.domain.SharedStash
+import com.example.froddom.domain.StashTab
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Waystone
@@ -319,6 +320,7 @@ class GameViewModel(
       hero, com.example.froddom.engine.World(hero.mapSeed), seed = kotlin.random.Random.nextLong(), initialStash = _state.value.stash,
     )
     automapOpen = false
+    stashTab = StashTab.PERSONAL_1
     lastFrameNanos = 0L
     stick = Vec2.ZERO
     attackHeld = false
@@ -1028,11 +1030,12 @@ class GameViewModel(
     drainEvents(g)
   }
 
-  fun deposit(item: Item) {
-    if (engine?.deposit(item) != true) toast("The stash chest is full.")
-  }
+  /** Session 76: the stash tab last looked at. The dialog says why a move was refused itself (a toast would lie under it). */
+  var stashTab by mutableStateOf(StashTab.PERSONAL_1)
 
-  fun withdraw(index: Int): Item? = engine?.withdraw(index).also { if (it == null) toast("Your bag is full.") }
+  fun deposit(item: Item, tab: StashTab): Boolean = engine?.deposit(item, tab) == true
+
+  fun withdraw(index: Int, tab: StashTab): Item? = engine?.withdraw(index, tab)
 
   fun turnInQuest() {
     val g = engine ?: return

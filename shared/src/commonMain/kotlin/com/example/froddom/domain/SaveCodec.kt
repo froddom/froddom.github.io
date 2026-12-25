@@ -25,6 +25,8 @@ package com.example.froddom.domain
 object SaveCodec {
   private const val VERSION = "v1"
   private const val SOCKET = "socket:"
+  /** Session 76: `item=stash:<1..4>;`, an item in one of the hero's own stash tabs. */
+  private const val STASH = "stash:"
 
   fun encode(s: HeroState): String = buildString {
     appendLine(VERSION)
@@ -62,6 +64,7 @@ object SaveCodec {
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.runes.forEach { (socket, rune) -> appendLine("item=$SOCKET$socket;" + item(rune)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
+    StashTab.PERSONAL.forEach { tab -> tab.items(s).forEach { appendLine("item=$STASH${tab.number};" + item(it)) } }
   }
 
   fun decode(text: String?): HeroState? = runCatching {
@@ -72,6 +75,7 @@ object SaveCodec {
     val worn = mutableListOf<Item>()
     val runes = mutableMapOf<String, Item>()
     val bag = mutableListOf<Item>()
+    val stash = mutableMapOf<StashTab, List<Item>>()
     for (line in lines.drop(1)) {
       val eq = line.indexOf('=')
       if (eq < 0) continue
@@ -81,7 +85,9 @@ object SaveCodec {
         val where = value.substringBefore(';')
         val item = parseItem(value.substringAfter(';')) ?: continue
         val socket = where.removePrefix(SOCKET).takeIf { where.startsWith(SOCKET) && PassiveTree.socket(it) != null && it !in runes && item.rune != null }
-        if (socket != null) runes[socket] = item else if (where == "worn" && item.slot in Slot.GEAR) worn += item else bag += item
+        val tab = if (where.startsWith(STASH)) StashTab.personal(where.removePrefix(STASH).toIntOrNull()) else null
+        if (tab != null) stash[tab] = (stash[tab].orEmpty() + item).take(StashTab.SLOTS)
+        else if (socket != null) runes[socket] = item else if (where == "worn" && item.slot in Slot.GEAR) worn += item else bag += item
       } else kv[key] = value
     }
     val heroClass = HeroClass.fromId(kv["class"]) ?: return null
@@ -105,7 +111,7 @@ object SaveCodec {
       passiveRanks = if (affordable) ranks else emptyMap(),
       flask = flask,
       quest = quest,
-      nextItemId = kv["nextItemId"]?.toLong() ?: ((worn + runes.values + bag).maxOfOrNull { it.id } ?: 0L) + 1,
+      nextItemId = kv["nextItemId"]?.toLong() ?: ((worn + runes.values + bag + stash.values.flatten()).maxOfOrNull { it.id } ?: 0L) + 1,
       forgeShards = (kv["shards"]?.toInt() ?: 0).coerceAtLeast(0),
       abbeyQuest = quest2,
       orbs = OrbPouch.decode(kv["orbs"]),
@@ -127,6 +133,7 @@ object SaveCodec {
       resumeAt = ActTab.QUESTS.map { Waystone.hub(it) }.firstOrNull { it.name == kv["resume"] } ?: Waystone.OAKHAVEN,
       runes = runes,
       saveId = kv["uid"].orEmpty().filter { it.isLetterOrDigit() }.take(32),
+      stash = stash,
     )
     hero.copy(flask = flask.copy(charges = minOf(flask.charges, hero.maxFlask)))
   }.getOrNull()

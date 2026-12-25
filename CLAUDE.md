@@ -68,7 +68,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - **TESTING43** (no seeding needed): at 1280 × 720 slot 1 Create (190, 358), wait for `#froddom-name` (`style.display === 'block'`), click it
   (1117, 167), Ctrl+A, type `TESTING43`, Enter Froddom (1117, 669). Esc → "Trap Proving Ground" (510, 478) on the pause menu. E at spawn opens
   the waystone menu (Deepdelve Travel at (958, 599)). Clicking a `state().npcs` entry's screen coords walks to it and uses it.
-- **Mobile check** (Session 72): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec → Confirm in both editions at 360 × 800 and 1280 × 720 (about a minute).
+- **Mobile check** (Sessions 72, 76): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec, the Pack and the stash in both editions at 360 × 800 and 1280 × 720 (two minutes; `EDITION=js` and `EDITION=wasm` side by side take one).
 - Compose draws into a canvas inside a shadow root under `#froddom` (`document.querySelector('#froddom canvas')` is null); copy it to a 2D canvas
   inside rAF for exact frames. Mobile: `newContext({viewport 844x390, deviceScaleFactor 3, isMobile, hasTouch})`. Keyboard input switches the HUD
   to desktop controls, so screenshot the touch HUD first. Headless SwiftShader runs ~40–60 fps.
@@ -77,7 +77,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 ```
 shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
-           CrownRune/CrownRunes, RiftCrest/RiftCrests, RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
+           CrownRune/CrownRunes, RiftCrest/RiftCrests, StashTab, RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
@@ -86,7 +86,7 @@ shared/src/commonMain/kotlin/com/example/froddom/
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
   ui/      Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer, ZoneArt, PropArt,
-           VillageArt, TrapArt, SpireArt, StarfallArt, HazardArt, Polish, Glyphs, HeroDrawer, NpcDialogs, ItemViews, LootFilterViews, Automap, SpriteArt,
+           VillageArt, TrapArt, SpireArt, StarfallArt, HazardArt, Polish, Glyphs, HeroDrawer, NpcDialogs, StashViews, ItemViews, LootFilterViews, Automap, SpriteArt,
            SpriteManifest (GENERATED), Platform (PlatformHost seams), theme/
 shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, WebTextInput, DebugHook (the state() hook)
 ```
@@ -199,21 +199,9 @@ hub; stand-in recolours go in `RECOLOURS`, never a boss.)*
 `CHANGELOG.md`. Still in force: Aurelion's Tempest can't be skipped, so a test needs three killing blows; **toasts lie under every modal: a modal must show its own refusals**; a new `StatKind` needs a `StatRole` per class;
 **don't bring the Shattered Crown Atlas or "Roll Mods" back unasked**; what v0.72 saved of them is ignored.)*
 
-## Session 74: the second endgame, the Star Chart and its Visions; organic ground (`Session74Test`)
-**Permanent: Froddom has two separate, mutually feeding endgames.**
-1. **Rifts**: a **Rift Crest** (Tiers 5–15; 1–4 are free) at the **Rift Stone**; quick, random every run; they pay Crown-Runes and **Star-Lenses**. Nothing of the chart's goes on the Rift Stone: no tabs, no added modifiers, no point-spending trees.
-2. **The Star Chart & Visions**: a **Star-Lens** at the **Starlight Astrolabe** (`World.astrolabe`, Oakhaven); fixed, organic places in the campaign's biomes, Tiers 1–15; they pay Rift Crests. **No points, perks or upgrades.**
-- **`domain/StarChart.kt`**: 68 `Vision`s (five in odd tiers, four in even), each with a permanent id (**saved: never rename**; its ground's seed is the id's hash), a `VisionBiome`, a `VisionGuardian` and a `VisionShape`. `links` are derived from
-  the ids, so adding a star can move lines. A star is `open` in Tier 1, lit, or linked to a lit one (Session 75: all of it only once Aurelion has fallen). `ChartState` (`chart=count;ids`) holds only what is lit.
-- **Star-Lenses** (`Slot.STAR_LENS`, `Item.lens`, saved in the Crest's field): each named for one Vision, used up on opening. `Item.isMap` = Crest or Lens: same orbs, modifiers and juice (`RiftCrests.restriction`). Sources: Rift Guardians 55 % (the first
-  always), Acts III–IV's champions and bosses, Visions; `StarLenses.pick` never gives one the hero can't open. A star's first lighting always leaves a lens for a way it opened. Own stream (`visionRandom`).
-- **A Vision** (`GameEngine.openVision`, `VisionRun`, `Zone.STAR_VISION` at `World.VISION_X`, last on the map): its creatures have `rift` **and** `vision` set, so they take Rift rules (`openMap` is whichever is open). The Guardian waits in its hall, no
-  progress bar. The late bosses' own-arena checks are skipped with `!e.vision`, their second phase comes from `updateVision`, and Aurelion has no Tempest there. Leaving or falling spends the lens.
-- **`engine/OrganicGen.kt`**: hollows joined by meandering 3–6-tile ways, noise, a cellular automaton round a protected core, stone islands kept only where one can walk round them, then 45° `Bevel`s (solid in `World.isSolidAt`, a slope in `resolve`).
-  `vision(seed, shape, x)` and `rift(layout, seed, …)`: a Rift keeps `RiftGen`'s random chambers, worn organic. The campaign's own maps are as they were. **Changing the generator changes every named Vision.**
-- **`ui/OrganicArt.kt`**: paints 8 × 8-tile squares once onto bitmaps from the tileable `ground_*` textures (`tools/make_ground_textures.py`), tinted by a biome's `GroundStyle`; five a frame at most. `tools/make_star_art.py` makes the
-  lens and the Astrolabe's rings. Neither kind has a `SpriteManifest` entry: they are listed in `SpriteBank.GROUND`.
-- **`ui/StarChartViews.kt`**: `ChartLayout` (pure: slide, pinch, wheel; left to right, or bottom to top on an upright canvas) and the pane, which shows its own refusals. The hook adds `chart`, `lenses`, `vision`. Version 0.74.
+*(Session 74, the Star Chart, its 68 Visions, Star-Lenses and `OrganicGen`, is at the end of `CHANGELOG.md`. Still in force: **Froddom has two separate, mutually feeding endgames**, Crest-opened Rifts at the Rift Stone
+and Star-Lens-opened Visions at the Starlight Astrolabe: nothing of the chart's on the Rift Stone, **no points, perks or upgrades** on either; Vision ids are saved, never rename; changing `OrganicGen` changes every Vision; a Vision's creatures have
+`rift` **and** `vision` set; ground textures are listed in `SpriteBank.GROUND`, not the `SpriteManifest`.)*
 
 ## Session 75: Set bands and the endgame Sets, XP by level difference, the Rift ladder's new levels and gates, the Rift detour (`Session75Test`)
 - **Sets** (`ItemSet.window`, `SetPiece.weight`): each drops only at its own iLvls, like a Unique: Marmalade, Burrow-Master and Bearium 5–22, Night-Weasel 8–24 (affixes ×1.5, stronger bonuses), and one endgame set a class at 35–50
@@ -233,3 +221,12 @@ hub; stand-in recolours go in `RECOLOURS`, never a boss.)*
   (`outfit`). 15 campaigns a build: the detour lifts wins over Aurelion 81 → 95 %, damage 42 %, arrival Lv 45.6 → 46.0 (all gear: it pays next to no levels). The straight 81 % (v0.74: 94 %)
   is the XP curve's doing: a level lower, further into the level gap. A closed Rift pays 0.6 Set pieces: 2 of one's own set after about 7 Rifts, 3 after 14, all 4 after 36. A plain Tier 15 fell 96 % of the time.
 - Version 0.75.
+
+## Session 76: personal stash tabs beside the Shared one, and the Pack on an upright phone (`Session76Test`)
+- **`domain/StashTab.kt`**: four personal tabs × 20 slots a hero, and `SHARED` (the old `SharedStash`, key `shared_stash`, format untouched). Tab 1 from the start, Tabs 2 / 3 / 4 once **Vane**, **Vespera** and **Solarius** (or Aurelion) have
+  fallen: the *last* boss of each Act (Hollowbone and Corvus fall mid-Act), quest turned in or not. `completedActs` is derived, never saved, and a later Act vouches for the earlier ones.
+- `HeroState.stash` saves as `item=stash:<1-4>;` lines, so a personal tab goes with its hero when they are cloned, exported or deleted (the title screen warns). A locked tab that holds something (a hand-edited save) can still be emptied.
+- **`ui/StashViews.kt`**: every hub's chest opens it. "Stash" / "Take" pick the next item; Shift + click moves at once (read from the press itself, `keyboardModifiers`). A locked tab says on hover or tap which Act opens it; refusals show in that line.
+- **Upright phones**: under `NARROW_MODAL` (520 dp) the Pack and the stash stack worn gear / chest, bag and details. `AdaptiveItemGrid(flexible = true)` may use up to two more columns for bigger tiles. The merchant and the forge still have the
+  side-by-side layout there.
+- `save_tool.py inspect` lists the personal tabs and mirrors the unlock rule (`stash_tabs`). The hook adds `stash` (tab on show; each tab's `open` and `items`). `tools/test_mobile_web.mjs` plays both screens. Version 0.76.

@@ -177,7 +177,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val compact = maxWidth < 760.dp
     // Session 72: on an upright phone the tabs take a line of their own (they pushed the close button off the screen).
-    val narrow = maxWidth < 520.dp
+    val narrow = maxWidth < NARROW_MODAL
     val tabs: @Composable () -> Unit = {
       DrawerTab.entries.forEach { t ->
         val label = if (t == DrawerTab.PASSIVES && hero.unspentPoints > 0) "${t.label} (${hero.unspentPoints})" else t.label
@@ -237,84 +237,100 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
   // every column on screen (fixed 196 + 250 dp panels left it ~136 dp, below six 24 dp tiles).
   BoxWithConstraints(Modifier.fillMaxSize()) {
   val compact = maxWidth < 700.dp
+  // Session 76: on an upright phone the worn gear, the bag and the details go one above another (the side panels alone were wider than the screen).
+  val narrow = maxWidth < NARROW_MODAL
   // Session 56: a phone's browser leaves the drawer ~260 dp: smaller tiles there, and the panel scrolls, so no material is ever out of reach.
-  val tile = if (compact || maxHeight < 300.dp) 42.dp else 52.dp
-  Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+  val tile = if (narrow) ((maxWidth - 16.dp - 3.dp * (Slot.GEAR.size - 1)) / Slot.GEAR.size).coerceAtMost(52.dp) else if (compact || maxHeight < 300.dp) 42.dp else 52.dp
+  val gearSlot: @Composable (Slot, Dp) -> Unit = { slot, width ->
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(width)) {
+      ItemTile(hero.equipment[slot], slot, pick == Pick.Worn(slot), tile, { pick = Pick.Worn(slot) })
+      Text(
+        slot.displayName, color = Palette.ParchmentDark, fontSize = if (narrow) 8.sp else 9.sp, letterSpacing = if (narrow) 0.sp else TextUnit.Unspecified, lineHeight = 11.sp, maxLines = 1, softWrap = false,
+        overflow = TextOverflow.Clip,
+      )
+    }
+  }
+  val materials: @Composable () -> Unit = { MaterialGrid(hero, (pick as? Pick.Pouch)?.material, { pick = Pick.Pouch(it) }, compact = true) }
+  val bag: @Composable ColumnScope.() -> Unit = {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.weight(1f)) { SectionTitle(if (narrow) "Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}" else "Bag") }
+      // Session 14: the Loot Filter pane (replaces Session 8's "Hide Normal Gear" toggle).
+      FilterChip(if (compact) "Filter" else "🔍 Loot Filter", hero.lootFilter.active) { vm.openLootFilter(fromDrawer = true) }
+    }
+    Spacer(Modifier.height(4.dp))
+    BagGrid(hero.bag, (pick as? Pick.Bagged)?.id, { pick = Pick.Bagged(it.id) }, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass, flexible = narrow)
+  }
+  val detail: @Composable ColumnScope.() -> Unit = {
+    val selected: Item? = when (val p = pick) {
+      is Pick.Worn -> hero.equipment[p.slot]
+      is Pick.Bagged -> hero.bag.firstOrNull { it.id == p.id }
+      is Pick.Pouch, null -> null
+    }
+    val material = (pick as? Pick.Pouch)?.material
+    // Session 11: a fresh scroll state per pick, so the Hero Sheet always opens at its top (its "Hero Sheet"
+    // heading never starts clipped after an item's longer detail had been scrolled).
+    DetailColumn(material ?: selected?.id, Modifier.weight(1f)) {
+      if (narrow && selected == null) { materials(); Spacer(Modifier.height(6.dp)) }
+      if (material != null) MaterialDetail(material, hero) else if (selected == null) HeroSheet(hero) else ItemDetail(selected, hero, equipped = pick is Pick.Worn)
+      if (narrow && selected != null) { Spacer(Modifier.height(8.dp)); materials() }
+    }
+    if (selected != null) {
+      Spacer(Modifier.height(6.dp))
+      if (pick is Pick.Worn) {
+        ParchmentButton("Unequip", { vm.unequip(selected.slot); pick = Pick.Bagged(selected.id) }, Modifier.fillMaxWidth())
+      } else {
+        // Equip (or the greyed "Requires Lv X") gets a full row so the requirement is never clipped.
+        if (selected.rune != null) ParchmentButton("Open Passive Web", { vm.setDrawerTab(DrawerTab.PASSIVES) }, Modifier.fillMaxWidth(), primary = true)
+        // Session 55: a Rift Crest is worked right here in the bag.
+        else if (selected.isMap) CrestOrbs(selected, hero) { vm.craftOrb(selected, it) }
+        else EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = Pick.Worn(selected.slot) }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          ParchmentButton(
+            "Salvage ◆${Blacksmith.salvageValue(selected)}",
+            { val next = BagSelection.afterRemovingId(hero.bag, selected.id); vm.salvage(selected); pick = next?.let { Pick.Bagged(it) } },
+            Modifier.weight(1f),
+          )
+          ParchmentButton(
+            if (canSell) "Sell ●${selected.sellPrice}" else "Sell: town",
+            { val next = BagSelection.afterRemovingId(hero.bag, selected.id); vm.sell(selected); pick = next?.let { Pick.Bagged(it) } },
+            Modifier.weight(1f), enabled = canSell,
+          )
+        }
+      }
+    }
+  }
+  if (narrow) {
+    // As tall as four rows of full-width tiles, but never more than the details below it can spare.
+    val bagHeight = minOf((maxWidth - 16.dp + 5.dp) / BAG_COLUMNS * 4 + 42.dp, maxHeight * 0.46f)
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      SectionBox(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Slot.GEAR.forEach { gearSlot(it, tile + 2.dp) } }
+      }
+      SectionBox(Modifier.fillMaxWidth().height(bagHeight)) { bag() }
+      SectionBox(Modifier.fillMaxWidth().weight(1f)) { detail() }
+    }
+  } else Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     SectionBox(Modifier.width(if (compact) 178.dp else 196.dp).fillMaxHeight()) {
       DetailColumn(null, Modifier.weight(1f)) {
         SectionTitle("Equipped")
         Spacer(Modifier.height(4.dp))
         Slot.GEAR.chunked(3).forEach { row ->
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            row.forEach { slot ->
-              Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (tile < 50.dp) tile + 8.dp else tile + 4.dp)) {
-                ItemTile(hero.equipment[slot], slot, pick == Pick.Worn(slot), tile, { pick = Pick.Worn(slot) })
-                Text(
-                  slot.displayName, color = Palette.ParchmentDark, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, softWrap = false,
-                  overflow = TextOverflow.Clip,
-                )
-              }
-            }
-          }
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { gearSlot(it, if (tile < 50.dp) tile + 8.dp else tile + 4.dp) } }
           Spacer(Modifier.height(4.dp))
         }
         Spacer(Modifier.height(2.dp))
         SectionTitle("Materials")
         Spacer(Modifier.height(4.dp))
-        MaterialGrid(hero, (pick as? Pick.Pouch)?.material, { pick = Pick.Pouch(it) }, compact = true)
+        materials()
         Spacer(Modifier.height(4.dp))
         Text(
           "Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}", color = Palette.ParchmentDark, fontSize = 11.sp, maxLines = 1, softWrap = false,
         )
       }
     }
-    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { SectionTitle("Bag") }
-        // Session 14: the Loot Filter pane (replaces Session 8's "Hide Normal Gear" toggle).
-        FilterChip(if (compact) "Filter" else "🔍 Loot Filter", hero.lootFilter.active) { vm.openLootFilter(fromDrawer = true) }
-      }
-      Spacer(Modifier.height(4.dp))
-      BagGrid(hero.bag, (pick as? Pick.Bagged)?.id, { pick = Pick.Bagged(it.id) }, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass)
-    }
-    SectionBox(Modifier.width(if (compact) 214.dp else 250.dp).fillMaxHeight()) {
-      val selected: Item? = when (val p = pick) {
-        is Pick.Worn -> hero.equipment[p.slot]
-        is Pick.Bagged -> hero.bag.firstOrNull { it.id == p.id }
-        is Pick.Pouch, null -> null
-      }
-      val material = (pick as? Pick.Pouch)?.material
-      // Session 11: a fresh scroll state per pick, so the Hero Sheet always opens at its top (its "Hero Sheet"
-      // heading never starts clipped after an item's longer detail had been scrolled).
-      DetailColumn(material ?: selected?.id, Modifier.weight(1f)) {
-        if (material != null) MaterialDetail(material, hero) else if (selected == null) HeroSheet(hero) else ItemDetail(selected, hero, equipped = pick is Pick.Worn)
-      }
-      if (selected != null) {
-        Spacer(Modifier.height(6.dp))
-        if (pick is Pick.Worn) {
-          ParchmentButton("Unequip", { vm.unequip(selected.slot); pick = Pick.Bagged(selected.id) }, Modifier.fillMaxWidth())
-        } else {
-          // Equip (or the greyed "Requires Lv X") gets a full row so the requirement is never clipped.
-          if (selected.rune != null) ParchmentButton("Open Passive Web", { vm.setDrawerTab(DrawerTab.PASSIVES) }, Modifier.fillMaxWidth(), primary = true)
-          // Session 55: a Rift Crest is worked right here in the bag.
-          else if (selected.isMap) CrestOrbs(selected, hero) { vm.craftOrb(selected, it) }
-          else EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = Pick.Worn(selected.slot) }, Modifier.fillMaxWidth())
-          Spacer(Modifier.height(6.dp))
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ParchmentButton(
-              "Salvage ◆${Blacksmith.salvageValue(selected)}",
-              { val next = BagSelection.afterRemovingId(hero.bag, selected.id); vm.salvage(selected); pick = next?.let { Pick.Bagged(it) } },
-              Modifier.weight(1f),
-            )
-            ParchmentButton(
-              if (canSell) "Sell ●${selected.sellPrice}" else "Sell: town",
-              { val next = BagSelection.afterRemovingId(hero.bag, selected.id); vm.sell(selected); pick = next?.let { Pick.Bagged(it) } },
-              Modifier.weight(1f), enabled = canSell,
-            )
-          }
-        }
-      }
-    }
+    SectionBox(Modifier.weight(1f).fillMaxHeight()) { bag() }
+    SectionBox(Modifier.width(if (compact) 214.dp else 250.dp).fillMaxHeight()) { detail() }
   }
   }
 }

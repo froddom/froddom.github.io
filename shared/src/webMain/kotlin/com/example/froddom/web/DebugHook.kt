@@ -138,6 +138,10 @@ private fun snapshot(vm: GameViewModel): String {
           "\"foes\":${g.enemies.count { it.rift && !it.vision && it.alive }}}"
       },
       "\"crests\":[${g.hero.bag.mapNotNull { i -> i.crest?.let { c -> "{\"tier\":${c.tier},\"rarity\":${quote(i.rarity.name)},\"mods\":[${c.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
+      // Session 76: the stash tabs, the one on show and what lies in each.
+      "\"stash\":{\"tab\":${quote(vm.stashTab.name)},\"tabs\":[${com.example.froddom.domain.StashTab.entries.joinToString(",") { t ->
+        "{\"name\":${quote(t.name)},\"open\":${t.open(g.hero)},\"items\":[${(if (t.personal) t.items(g.hero) else g.stash.items).joinToString(",") { quote(it.name) }}]}"
+      }}]}",
       // Session 74: the Star Chart, the bagged Star-Lenses, and the Vision being walked.
       "\"chart\":{\"stars\":${com.example.froddom.domain.StarChart.visions.size},\"cleared\":${g.hero.chart.cleared},\"lit\":[${g.hero.chart.lit.sorted().joinToString(",") { quote(it) }}]," +
         "\"open\":[${com.example.froddom.domain.StarChart.visions.filter { com.example.froddom.domain.StarChart.open(g.hero.chart, it) }.joinToString(",") { quote(it.id) }}]}",

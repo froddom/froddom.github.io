@@ -172,6 +172,7 @@ class Session62Test {
     assertEquals(Slot.GEAR.map { it.name }.sorted().joinToString(","), s.strings["gear"])
     assertEquals(Waystone.entries.map { it.name }.toSet(), s.objects["waystones"]!!.values.flatMap { it.split(",") }.toSet())
     val text = tool("schema")
+    assertTrue(text.contains("\"stashTabs\": ${com.example.froddom.domain.StashTab.PERSONAL.size},") && text.contains("\"stashSlots\": ${com.example.froddom.domain.StashTab.SLOTS},"))
     assertTrue(text.contains("\"maxLevel\": ${Progression.MAX_LEVEL},") && text.contains("\"maxName\": ${HeroProfile.MAX_NAME_LENGTH},"))
   }
 

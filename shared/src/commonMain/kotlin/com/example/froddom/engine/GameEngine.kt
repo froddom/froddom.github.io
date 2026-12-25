@@ -49,6 +49,7 @@ import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.SideObjective
 import com.example.froddom.domain.SideQuest
 import com.example.froddom.domain.SharedStash
+import com.example.froddom.domain.StashTab
 import com.example.froddom.domain.Skill
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
@@ -5544,7 +5545,9 @@ class GameEngine(
   /** Session 20: Garrick's Orb Exchange (5 Transmutation → 1 Alteration, 5 Alteration + ◆5 → 1 Regal). */
   fun exchangeOrbs(trade: OrbExchange): Boolean = trade.apply(hero)?.let { setHero(it); true } ?: false
 
-  fun deposit(item: Item): Boolean {
+  /** Puts a bagged item into [tab] of the stash chest. False if it is locked or full. */
+  fun deposit(item: Item, tab: StashTab = StashTab.SHARED): Boolean {
+    if (tab.personal) return tab.deposit(hero, item.id)?.let { setHero(it); true } ?: false
     val (h, s) = stash.deposit(hero, item.id) ?: return false
     stash = s
     stashDirty = true
@@ -5552,8 +5555,13 @@ class GameEngine(
     return true
   }
 
-  fun withdraw(index: Int): Item? {
+  fun withdraw(index: Int, tab: StashTab = StashTab.SHARED): Item? {
     if (hero.bagFull) return null
+    if (tab.personal) {
+      if (index !in tab.items(hero).indices) return null
+      setHero(tab.withdraw(hero, index, loot.reserveId()) ?: return null)
+      return hero.bag.last()
+    }
     val (h, s) = stash.withdraw(hero, index, loot.reserveId()) ?: return null
     stash = s
     stashDirty = true
@@ -5571,6 +5579,10 @@ class GameEngine(
   // =====================================================================================
 
   private fun setHero(next: HeroState) {
+    // Session 76: a finished Act opens another of the hero's own stash tabs.
+    if (StashTab.completedActs(next) > StashTab.completedActs(hero)) {
+      StashTab.PERSONAL.lastOrNull { it.unlocked(next) }?.let { events += GameEvent.Toast("Your stash has a new personal tab: ${it.label}.") }
+    }
     val oldMaxHp = stats.maxHp
     // Session 38: a charge the flask no longer holds (the +1 Max Flask Charge taken off) is spilt; putting it on only makes room.
     val room = next.maxFlask

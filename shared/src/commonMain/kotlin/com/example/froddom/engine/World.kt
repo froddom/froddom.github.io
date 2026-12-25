@@ -201,7 +201,7 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   ELDER("Elder Badger Aldous", "Talk"),
   QUARTERMASTER("Quartermaster Bramwell", "Trade"),
   CAMPFIRE("Healing Campfire", "Rest", 0.7f),
-  STASH("Shared Stash Chest", "Open", 0.55f),
+  STASH("Stash Chest", "Open", 0.55f),
   BLACKSMITH("Master Forge-Badger Garrick", "Forge"),
   CRYPT_ENTRANCE("Sunken Abbey", "Enter", 0.5f),
   CRYPT_EXIT("Stairs to Briar Hollow", "Ascend", 0.5f),

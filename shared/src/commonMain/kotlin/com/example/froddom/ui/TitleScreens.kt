@@ -157,7 +157,7 @@ fun TitleScreen(
       }
       Spacer(Modifier.height(6.dp))
       Text(
-        "🧰 Shared Stash Chest: $stashCount/${SharedStash.CAPACITY} items, shared by every hero in Oakhaven Watch",
+        "🧰 Shared Stash: $stashCount/${SharedStash.CAPACITY} items, shared by every hero in Oakhaven Watch",
         color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
@@ -257,6 +257,7 @@ private fun SlotCard(
       ParchmentButton("Create Hero", onCreate, Modifier.fillMaxWidth(), primary = true)
       return@Column
     }
+    val stashed = hero.stash.values.sumOf { it.size } // Session 76: the hero's own stash tabs go with them
     Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
       Portrait(hero.heroClass, Modifier.size(50.dp), flourishEvery = 5f, phase = slot * 1.3f)
       Spacer(Modifier.width(6.dp))
@@ -274,7 +275,8 @@ private fun SlotCard(
           maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
         Text(
-          slotQuestLine(hero), color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+          if (confirming && stashed > 0) "Also deletes $stashed stashed item${if (stashed == 1) "" else "s"}!" else slotQuestLine(hero),
+          color = if (confirming && stashed > 0) Palette.Bad else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
           overflow = TextOverflow.Ellipsis,
         )
       }

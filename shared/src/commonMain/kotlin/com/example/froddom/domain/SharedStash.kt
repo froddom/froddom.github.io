@@ -1,7 +1,7 @@
 package com.example.froddom.domain
 
 /**
- * The 20-slot Shared Stash Chest in Oakhaven Watch. Every save slot sees the same chest, so heroes
+ * The 20-slot Shared tab of the stash chest (Session 76: beside each hero's own [StashTab]s). Every save slot sees the same chest, so heroes
  * can hand gear to each other. Immutable; transfers return new copies of both hero and stash.
  *
  * Item ids are per-hero counters, so an item coming out of the chest is given a fresh id from the
