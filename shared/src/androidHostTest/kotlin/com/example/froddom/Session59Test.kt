@@ -27,7 +27,7 @@ class Session59Test {
     .any { r -> x - World.MYCELIUM_X.toInt() in r[0] until r[2] && y in r[1] until r[3] }
 
   @Test fun everyNorthWallIsStoneUpToTheTopOfTheMapOrTheFloorAbove() {
-    assertEquals(6, caverns.size)
+    assertEquals(7, caverns.size)
     for ((zone, box) in caverns) {
       var stretches = 0
       for ((x, y) in tiles(box)) {
@@ -119,7 +119,7 @@ class Session59Test {
     }
   }
 
-  /** The fingerprint of Act II's floors, props, doors, braziers, chests and spawns, taken from v0.58 (the arenas' sizes are in the floors). Session 60 added one thing, the Sunstone Lift. */
+  /** The fingerprint of Act II's floors, props, doors, braziers, chests and spawns, taken from v0.58 (the arenas' sizes are in the floors). Session 60 added one thing, the Sunstone Lift; Session 79's Halls lie elsewhere. */
   @Test fun nothingUnderfootMovedSinceV058() {
     assertEquals(FLOORS_V058 to THINGS_V058, fingerprint())
   }
@@ -131,7 +131,7 @@ class Session59Test {
     val things = world.fixedObstacles.filter { it.pos.x >= World.DEEP_X && it.pos.x < World.SPIRE_X }.map { "${it.kind} ${it.pos.x} ${it.pos.y} ${it.radius}" } +
       world.fixedNpcs.filter { it.pos.x >= World.DEEP_X && it.kind != NpcKind.SUNSTONE_LIFT && it.pos.x < World.SPIRE_X }.map { "${it.kind} ${it.pos.x} ${it.pos.y}" } +
       world.spawns.filter { it.pos.x >= World.DEEP_X }.map { "${it.type} ${it.pos.x} ${it.pos.y}" } +
-      (world.torches + world.chests).filter { it.x >= World.DEEP_X }.map { "${it.x} ${it.y}" }
+      (world.torches + world.chests).filter { it.x >= World.DEEP_X && it.x < World.HALLS_X }.map { "${it.x} ${it.y}" }
     return floors to things.joinToString(";").hashCode()
   }
 

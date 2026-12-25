@@ -63,16 +63,19 @@ enum class Zone(val displayName: String, val safe: Boolean, val underground: Boo
   STAR_CROWN_OBSERVATORY("The Star-Crown Observatory", false, levels = ActPacing.ACT_VII_OBSERVATORY),
   /** Session 74: the Vision a Star-Lens has opened (its real level comes from the star's tier). */
   STAR_VISION("Vision", false, levels = 20..20),
+  /** Session 79: Act II's mid-Act chapter, between Krag's gate and the Mycelium ([RunesawHalls]), and Act III's, between the Belfry and the Summit ([GildedMews]). */
+  RUNESAW_HALLS("The Runesaw Halls", false, underground = true, levels = ActPacing.ACT_V_HALLS),
+  GILDED_MEWS("The Gilded Mews", false, levels = ActPacing.ACT_VI_MEWS),
   ;
 
   /** Session 45: one of Act II's cavern areas (the Hold or its regions). */
   val isDeep: Boolean get() = this == DEEPDELVE_HOLD || this == FUNGAL_WILDS || this == CRYSTAL_GALLERIES || this == SUNKEN_MYCELIUM ||
-    this == HOLLOW_THRONE || this == PETRIFIED_VAULTS
+    this == HOLLOW_THRONE || this == PETRIFIED_VAULTS || this == RUNESAW_HALLS
 
   /** Session 49: the Act whose tab the Quests view and the Waystone menu open on for a hero standing here. */
   val actTab: ActTab get() = if (isDeep) ActTab.ACT_II else if (isSpire) ActTab.ACT_III else if (isAstral) ActTab.ACT_IV else ActTab.ACT_I
   /** Session 60: one of Act III's areas. */
-  val isSpire: Boolean get() = this == SUNSTONE_APPROACH || this == CLOCKWORK_BELFRY || this == SUNSTONE_SUMMIT
+  val isSpire: Boolean get() = this == SUNSTONE_APPROACH || this == CLOCKWORK_BELFRY || this == SUNSTONE_SUMMIT || this == GILDED_MEWS
   /** Session 69: one of Act IV's areas. */
   val isAstral: Boolean get() = this == STARFALL_SANCTUM || this == ASTRAL_CAUSEWAY || this == STAR_CROWN_OBSERVATORY
   /** Session 69: past Act I: its creatures die by [GameEngine]'s own later-Act rules (no hunts, no token quests). */
@@ -267,7 +270,7 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   // ---- Session 49: Act II's finale ----
   /** Quest VII's three Sluice-Valves ([Npc.id] 0–2). */
   SLUICE_VALVE("Ancient Sluice-Valve", "Turn", 0.8f),
-  MYCELIUM_EXIT("Gate to the Crystal Galleries", "Return", 0.5f),
+  MYCELIUM_EXIT("Gate to the Runesaw Halls", "Return", 0.5f),
   /** Across the sunken bridge. */
   THRONE_GATE("The Hollow Throne", "Enter", 0.6f),
   THRONE_EXIT("Archway to the Root-Vaults", "Return", 0.5f),
@@ -288,7 +291,7 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   CHIME_BELL("Chime-Bell", "Still", 0.3f),
   // ---- Session 65: the Sunstone Spire Summit: the locked stair behind the Belfry's crown, and the way back down ----
   SUMMIT_GATE("Summit Stair", "Climb", 0.6f),
-  SUMMIT_EXIT("Stair to the Belfry", "Descend", 0.5f),
+  SUMMIT_EXIT("Stair to the Gilded Mews", "Descend", 0.5f),
   // ---- Session 69: Act IV ----
   /** The lift from the Archon's Rest over the Astral Bridge (dark until Solarius falls), and the one back. */
   STARLIGHT_LIFT("Starlight Lift", "Cross", 0.7f),
@@ -301,6 +304,15 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   STAR_GATE("The Star-Gate", "Look", 0.6f),
   /** Session 71: and the gate back from the Star-Crown Observatory. */
   STAR_GATE_RETURN("Star-Gate to the Causeway", "Return", 0.6f),
+  // ---- Session 79: the two mid-Act chapters ----
+  /** The Runesaw Halls: back to Krag's hall, Quest VII's three Rune-Brakes ([Npc.id] 0-2), and the lower gate on to the Mycelium. */
+  HALLS_EXIT("Gate to the Crystal Galleries", "Return", 0.5f),
+  RUNE_BRAKE("Rune-Brake", "Set", 0.8f),
+  LOWER_GATE("Lower Mill Gate", "Enter", 0.6f),
+  /** The Gilded Mews: the stair behind the Belfry's crown and back, and Quest XIII's three Sun-Standards ([Npc.id] 0-2). */
+  MEWS_GATE("Falconers' Stair", "Climb", 0.6f),
+  MEWS_EXIT("Stair to the Belfry", "Descend", 0.5f),
+  SUN_STANDARD("Sun-Standard", "Strike", 0.55f),
 }
 
 /**
@@ -472,7 +484,20 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val summitBox = Area(SUMMIT_X, 0f, SUMMIT_X + SunstoneSummit.W, SunstoneSummit.H)
   fun summit(v: Vec2) = Vec2(SUMMIT_X + v.x, v.y)
   val summitArrival get() = summit(SunstoneSummit.ARRIVAL)
-  val summitReturn get() = belfry(ClockworkBelfry.SUMMIT_RETURN)
+  val summitReturn get() = mews(GildedMews.SUMMIT_RETURN)
+  // ---- Session 79: the two mid-Act chapters ----
+  val hallsBox = Area(HALLS_X, 0f, HALLS_X + RunesawHalls.W, RunesawHalls.H)
+  fun halls(v: Vec2) = Vec2(HALLS_X + v.x, v.y)
+  val hallsArrival get() = halls(RunesawHalls.ARRIVAL)
+  /** Back out of the Runesaw Halls, by Krag's deep gate; and back out of the Mycelium, by the Halls' lower one. */
+  val hallsReturn get() = gallery(Deepdelve.DEEP_GATE + Vec2(-3f, 0.6f))
+  val mewsBox = Area(MEWS_X, 0f, MEWS_X + GildedMews.W, GildedMews.H)
+  fun mews(v: Vec2) = Vec2(MEWS_X + v.x, v.y)
+  val mewsArrival get() = mews(GildedMews.ARRIVAL)
+  val mewsReturn get() = belfry(ClockworkBelfry.SUMMIT_RETURN)
+  /** Which Rune-Brakes are set (a bit each; the engine keeps it with the hero's Act II state), and is [t] one of the blades they stopped? */
+  var brakeMask = 0
+  fun stilled(t: TrackTrap): Boolean = t.bank >= 0 && brakeMask and (1 shl t.bank) != 0
   private fun onSummit(p: Vec2, o: Area): Boolean = p.x >= SUMMIT_X && p.x < STARFALL_X && p.x - SUMMIT_X > o.left && p.x - SUMMIT_X < o.right && p.y > o.top && p.y < o.bottom
   /** Is [p] in the Archon's Rest? */
   fun atRest(p: Vec2): Boolean = onSummit(p, SunstoneSummit.REST)
@@ -501,7 +526,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val observatoryBox = Area(OBSERVATORY_X, 0f, OBSERVATORY_X + StarCrownObservatory.W, StarCrownObservatory.H)
   fun observatory(v: Vec2) = Vec2(OBSERVATORY_X + v.x, v.y)
   val observatoryArrival get() = observatory(StarCrownObservatory.ARRIVAL)
-  private fun inObservatory(p: Vec2, o: Area): Boolean = p.x >= OBSERVATORY_X && p.x < VISION_X && p.x - OBSERVATORY_X > o.left && p.x - OBSERVATORY_X < o.right && p.y > o.top && p.y < o.bottom
+  private fun inObservatory(p: Vec2, o: Area): Boolean = p.x >= OBSERVATORY_X && p.x < HALLS_X && p.x - OBSERVATORY_X > o.left && p.x - OBSERVATORY_X < o.right && p.y > o.top && p.y < o.bottom
   /** Is [p] on the Firmament Porch? */
   fun onPorch(p: Vec2): Boolean = inObservatory(p, StarCrownObservatory.PORCH)
   /** Is [p] before the Star-Crown Throne? */
@@ -520,8 +545,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     atRest(p) -> SunstoneSummit.REST.let { o -> Vec2(p.x, if (p.y > (o.top + o.bottom) / 2f) o.bottom + r else o.top - r) }
     else -> p
   }
-  /** Session 60: every Smooth-Patrolling Track Trap: Act II's Geode-Wheels and Act III's Sunstone Pendulums. They never move or stop. */
-  val tracks: List<TrackTrap> = Deepdelve.tracks(GALLERY_X, VAULTS_X) + SunstoneApproach.tracks(SPIRE_X) + ClockworkBelfry.tracks(BELFRY_X) + SunstoneSummit.tracks(SUMMIT_X)
+  /** Session 60: every Smooth-Patrolling Track Trap: Act II's Geode-Wheels and Act III's Sunstone Pendulums. They never stop (but for the Runesaw Halls' blades, [stilled]). */
+  val tracks: List<TrackTrap> = Deepdelve.tracks(GALLERY_X, VAULTS_X) + SunstoneApproach.tracks(SPIRE_X) + ClockworkBelfry.tracks(BELFRY_X) + SunstoneSummit.tracks(SUMMIT_X) +
+    RunesawHalls.tracks(HALLS_X) + GildedMews.tracks(MEWS_X)
   /** Where a saved game wakes a hero whose Act has this hub ([Waystone.hub]). */
   fun resumeSpot(hub: Waystone): Vec2 = if (hub == Waystone.OAKHAVEN) heroSpawn else waystoneArrival(hub)
   val vaultsArrival get() = vaults(Deepdelve.VAULTS_ARRIVAL)
@@ -529,8 +555,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   val vaultsReturn get() = mycelium(Deepdelve.VAULTS_RETURN)
   /** The Hollow Throne's four stone islands, among the spikes. */
   val throneIslands: List<Area> = Deepdelve.ISLANDS.map { Area(THRONE_X + it.left, it.top, THRONE_X + it.right, it.bottom) }
-  /** Session 49: back out of the Sunken Mycelium (by the deep gate) and of the Hollow Throne (by its archway). */
-  val galleryReturn get() = gallery(Deepdelve.DEEP_GATE + Vec2(-3f, 0.6f))
+  /** Session 49: back out of the Sunken Mycelium (Session 79: by the Runesaw Halls' lower gate) and of the Hollow Throne (by its archway). */
+  val myceliumReturn get() = halls(RunesawHalls.GATE_RETURN)
   val throneReturn get() = vaults(Deepdelve.VAULT_THRONE_RETURN)
   val myceliumArrival get() = mycelium(Deepdelve.MYCELIUM_ARRIVAL)
   val throneArrival get() = throne(Deepdelve.THRONE_ARRIVAL)
@@ -811,6 +837,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Waystone.STARFALL_SANCTUM to Vec2(STARFALL_X, 0f) + StarfallSanctum.WAYSTONE,
     Waystone.ASTRAL_CAUSEWAY to Vec2(STAR_ROAD_X, 0f) + AstralCauseway.WAYSTONE,
     Waystone.STAR_CROWN to Vec2(OBSERVATORY_X, 0f) + StarCrownObservatory.WAYSTONE,
+    Waystone.RUNESAW_HALLS to Vec2(HALLS_X, 0f) + RunesawHalls.WAYSTONE,
+    Waystone.GILDED_MEWS to Vec2(MEWS_X, 0f) + GildedMews.WAYSTONE,
   )
   fun waystonePos(w: Waystone): Vec2 = waystonePositions.getValue(w)
   /** Where a warp to [w] sets the hero down: just south of the stone, within reach of it. */
@@ -867,7 +895,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.CAMPFIRE, belfry(ClockworkBelfry.HEARTH), 3),
     Npc(NpcKind.STASH, belfry(ClockworkBelfry.STASH), 3),
     // Session 65: the last stair, the way back down, and the Archon's Rest's hearth and stash (the fifth).
-    Npc(NpcKind.SUMMIT_GATE, belfry(ClockworkBelfry.SUMMIT_GATE)),
+    Npc(NpcKind.SUMMIT_GATE, mews(GildedMews.SUMMIT_GATE)),
     Npc(NpcKind.SUMMIT_EXIT, summit(SunstoneSummit.EXIT)),
     Npc(NpcKind.CAMPFIRE, summit(SunstoneSummit.HEARTH), 4),
     Npc(NpcKind.STASH, summit(SunstoneSummit.STASH), 4),
@@ -887,7 +915,13 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.STAR_GATE_RETURN, observatory(StarCrownObservatory.EXIT)),
     Npc(NpcKind.CAMPFIRE, observatory(StarCrownObservatory.HEARTH), 7),
     Npc(NpcKind.STASH, observatory(StarCrownObservatory.STASH), 7),
-  ) + ClockworkBelfry.BELLS.mapIndexed { i, b -> Npc(NpcKind.CHIME_BELL, belfry(b), i) } + SunstoneApproach.BEACONS.mapIndexed { i, b -> Npc(NpcKind.SUNSTONE_BEACON, spire(b), i) } + Deepdelve.VALVES.mapIndexed { i, v -> Npc(NpcKind.SLUICE_VALVE, mycelium(v), i) } + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
+    // Session 79: the ways through the two mid-Act chapters.
+    Npc(NpcKind.HALLS_EXIT, halls(RunesawHalls.EXIT)),
+    Npc(NpcKind.LOWER_GATE, halls(RunesawHalls.GATE)),
+    Npc(NpcKind.MEWS_GATE, belfry(ClockworkBelfry.SUMMIT_GATE)),
+    Npc(NpcKind.MEWS_EXIT, mews(GildedMews.EXIT)),
+  ) + RunesawHalls.BRAKES.mapIndexed { i, b -> Npc(NpcKind.RUNE_BRAKE, halls(b), i) } + GildedMews.STANDARDS.mapIndexed { i, b -> Npc(NpcKind.SUN_STANDARD, mews(b), i) } +
+    ClockworkBelfry.BELLS.mapIndexed { i, b -> Npc(NpcKind.CHIME_BELL, belfry(b), i) } + SunstoneApproach.BEACONS.mapIndexed { i, b -> Npc(NpcKind.SUNSTONE_BEACON, spire(b), i) } + Deepdelve.VALVES.mapIndexed { i, v -> Npc(NpcKind.SLUICE_VALVE, mycelium(v), i) } + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +
     cellars.map { Npc(NpcKind.CELLAR_DOOR, cellarDoor(it), it.index) } + cellars.map { Npc(NpcKind.CELLAR_EXIT, it.exit, it.index) } + events
@@ -1023,7 +1057,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       causewayFloor + cellars.flatMap { it.rooms } + offset(ProvingGround.ROOMS, PROVING_X) +
       offset(Deepdelve.HOLD_ROOMS, DEEP_X) + offset(Deepdelve.WILDS_ROOMS, WILDS_X) + offset(Deepdelve.GALLERY_ROOMS, GALLERY_X) +
       offset(Deepdelve.MYCELIUM_ROOMS, MYCELIUM_X) + offset(Deepdelve.THRONE_ROOMS, THRONE_X) +
-      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X) + offset(ClockworkBelfry.ROOMS, BELFRY_X) + offset(SunstoneSummit.ROOMS, SUMMIT_X) + offset(StarfallSanctum.ROOMS, STARFALL_X) + offset(AstralCauseway.ROOMS, STAR_ROAD_X) + offset(StarCrownObservatory.ROOMS, OBSERVATORY_X)
+      offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X) + offset(ClockworkBelfry.ROOMS, BELFRY_X) + offset(SunstoneSummit.ROOMS, SUMMIT_X) + offset(StarfallSanctum.ROOMS, STARFALL_X) + offset(AstralCauseway.ROOMS, STAR_ROAD_X) + offset(StarCrownObservatory.ROOMS, OBSERVATORY_X) +
+      offset(RunesawHalls.ROOMS, HALLS_X) + offset(GildedMews.ROOMS, MEWS_X)
     for (r in rooms) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = true
   }
 
@@ -1155,7 +1190,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       StarfallSanctum.PROPS.mapIndexed { i, (p, k) -> Obstacle(starfall(p), k.radius, kind(k), i) } + StarfallSanctum.PILLARS.mapIndexed { i, p -> Obstacle(starfall(p), 0.5f, ObstacleKind.PILLAR, i) } +
       AstralCauseway.PROPS.mapIndexed { i, (p, k) -> Obstacle(starRoad(p), k.radius, kind(k), i) } + AstralCauseway.PILLARS.mapIndexed { i, p -> Obstacle(starRoad(p), 0.5f, ObstacleKind.PILLAR, i) } +
       StarCrownObservatory.PROPS.mapIndexed { i, (p, k) -> Obstacle(observatory(p), k.radius, kind(k), i) } + StarCrownObservatory.PILLARS.mapIndexed { i, p -> Obstacle(observatory(p), 0.5f, ObstacleKind.PILLAR, i) } +
-      Obstacle(observatory(StarCrownObservatory.SEAT), 1.5f, ObstacleKind.STAR_THRONE)
+      Obstacle(observatory(StarCrownObservatory.SEAT), 1.5f, ObstacleKind.STAR_THRONE) +
+      RunesawHalls.PROPS.mapIndexed { i, (p, k) -> Obstacle(halls(p), k.radius, kind(k), i) } +
+      GildedMews.PROPS.mapIndexed { i, (p, k) -> Obstacle(mews(p), k.radius, kind(k), i) } + GildedMews.PILLARS.mapIndexed { i, p -> Obstacle(mews(p), 0.5f, ObstacleKind.PILLAR, i) }
   }
 
   /**
@@ -1470,6 +1507,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   fun zoneAt(p: Vec2): Zone = when {
     p.x >= VISION_X -> Zone.STAR_VISION
+    p.x >= MEWS_X -> Zone.GILDED_MEWS
+    p.x >= HALLS_X -> Zone.RUNESAW_HALLS
     p.x >= OBSERVATORY_X -> Zone.STAR_CROWN_OBSERVATORY
     p.x >= STAR_ROAD_X -> Zone.ASTRAL_CAUSEWAY
     p.x >= STARFALL_X -> Zone.STARFALL_SANCTUM
@@ -1509,6 +1548,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   fun areaAt(p: Vec2): Area = when {
     p.x >= VISION_X -> visionBox
+    p.x >= MEWS_X -> mewsBox
+    p.x >= HALLS_X -> hallsBox
     p.x >= OBSERVATORY_X -> observatoryBox
     p.x >= STAR_ROAD_X -> starRoadBox
     p.x >= STARFALL_X -> starfallBox
@@ -2214,7 +2255,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val STAR_ROAD_X = STARFALL_X + StarfallSanctum.W + 4f
     /** Session 71: and its Star-Crown Observatory, last on the map. */
     const val OBSERVATORY_X = STAR_ROAD_X + AstralCauseway.W + 4f
-    const val VISION_X = OBSERVATORY_X + StarCrownObservatory.W + 4f
+    /** Session 79: the two mid-Act chapters, built last. */
+    const val HALLS_X = OBSERVATORY_X + StarCrownObservatory.W + 4f
+    const val MEWS_X = HALLS_X + RunesawHalls.W + 4f
+    const val VISION_X = MEWS_X + GildedMews.W + 4f
     /** Session 29: world height (was 80). The lairs, the Causeway and the Rifts keep to the top [CLASSIC_H] rows. */
     const val WORLD_H = 144f
     const val CLASSIC_H = 80f

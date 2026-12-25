@@ -69,6 +69,8 @@ private fun snapshot(vm: GameViewModel): String {
           "\"mycelium\":${quote(a.mycelium.name)},\"valves\":${a.valves},\"canalDrained\":${g.world.canalDrained},\"throne\":${quote(a.throne.name)},\"tendrils\":${g.tendrils().count { it.alive }}," +
           "\"vespera\":{\"alive\":${g.vespera.alive},\"awake\":${g.vespera.awake},\"warded\":${g.vesperaWarded()},\"phase\":${g.vesperaPhase()},\"hp\":${g.vespera.hp.roundToInt()}}," +
           // Session 52: Quest VIII's seals, the way to the Throne, the Void-Surge, and what Vespera wears.
+          // Session 79: the Runesaw Halls.
+          "\"halls\":${quote(a.halls.name)},\"brakes\":${a.brakes},\"hrungarSlain\":${a.hrungarSlain},\"lowerGateOpen\":${a.lowerGateOpen},\"hallsGarrison\":${g.hallsGarrison().count { it.alive }}," +
           "\"vaults\":${quote(a.vaults.name)},\"seals\":[${g.seals().joinToString(",") { "{\"alive\":${it.alive},\"warded\":${g.sealWarded(it)}}" }}],\"throneOpen\":${a.throneOpen},\"surge\":${g.voidSurge()}," +
           "\"vesperaSprite\":${quote(com.example.froddom.ui.CreatureArt.of(g.vespera).sprite.base)},\"vesperaState\":${quote(g.vespera.state.name)},\"vesperaFacing\":${g.vespera.facing}," +
           "\"slowed\":{\"toxin\":${g.toxinTimer},\"pulse\":${g.pulseSlowTimer}}," +
@@ -92,6 +94,7 @@ private fun snapshot(vm: GameViewModel): String {
             "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"state\":${quote(c.state.name)},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}"
           } +
           // Session 65: the Summit, Quest XII and Archon Solarius.
+          ",\"mews\":${quote(a.mews.name)},\"standards\":${a.standards},\"ysoldeSlain\":${a.ysoldeSlain},\"mewsOpen\":${a.mewsOpen},\"mewsGarrison\":${g.mewsGarrison().count { it.alive }}" + // Session 79
           ",\"summitOpen\":${a.summitOpen},\"summited\":${a.summited},\"crown\":${quote(a.crown.name)},\"solariusSlain\":${a.solariusSlain},\"summitGarrison\":${g.summitGarrison().count { it.alive }}," +
           "\"sentinels\":${g.liveSentinels().size},\"solarius\":" + g.solarius.let { c ->
             "{\"alive\":${c.alive},\"x\":${c.pos.x},\"y\":${c.pos.y},\"hp\":${c.hp.roundToInt()},\"maxHp\":${c.maxHp.roundToInt()},\"phase\":${if (c.phaseSeen >= 2) 2 else 1},\"awake\":${c.awake},\"attack\":${quote(c.pendingAttack?.name ?: "")},\"sprite\":${quote(com.example.froddom.ui.CreatureArt.of(c).sprite.base)},\"screen\":${scr(c.pos.x, c.pos.y)}}}"

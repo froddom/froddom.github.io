@@ -231,7 +231,9 @@ fun PipDialog(vm: GameViewModel) {
             a.lantern == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.LANTERN_TITLE}" to vm::turnInLantern
             a.lantern == QuestStage.COMPLETE && a.galleries == QuestStage.NOT_STARTED -> "Accept: ${Act2State.GALLERIES_TITLE}" to vm::acceptGalleries
             a.galleries == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.GALLERIES_TITLE}" to vm::turnInGalleries
-            a.galleries == QuestStage.COMPLETE && a.mycelium == QuestStage.NOT_STARTED -> "Accept: ${Act2State.MYCELIUM_TITLE}" to vm::acceptMycelium
+            a.galleries == QuestStage.COMPLETE && a.halls == QuestStage.NOT_STARTED -> "Accept: ${Act2State.HALLS_TITLE}" to vm::acceptHalls
+            a.halls == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.HALLS_TITLE}" to vm::turnInHalls
+            a.halls == QuestStage.COMPLETE && a.mycelium == QuestStage.NOT_STARTED -> "Accept: ${Act2State.MYCELIUM_TITLE}" to vm::acceptMycelium
             a.mycelium == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.MYCELIUM_TITLE}" to vm::turnInMycelium
             a.throne == QuestStage.READY_TO_TURN_IN -> "Turn in: ${Act2State.THRONE_TITLE}" to vm::turnInThrone
             a.mycelium == QuestStage.COMPLETE && a.vaults == QuestStage.NOT_STARTED -> "Accept: ${Act2State.VAULTS_TITLE}" to vm::acceptVaults
@@ -295,7 +297,12 @@ fun JuniperDialog(vm: GameViewModel) {
         QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act3State.CHIME_TITLE}", vm::acceptChime, primary = true)
         QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act3State.CHIME_TITLE}", vm::turnInChime, primary = true)
         QuestStage.ACTIVE -> Unit
-        QuestStage.COMPLETE -> when (hero.act3.crown) { // Session 65: Quest XII
+        // Session 79: Quest XIII comes between, unless the Crown's quest was taken before the Mews were built.
+        QuestStage.COMPLETE -> if (hero.act3.mews == QuestStage.NOT_STARTED && hero.act3.crown != QuestStage.ACTIVE && hero.act3.crown != QuestStage.READY_TO_TURN_IN) {
+          ParchmentButton("Accept: ${Act3State.MEWS_TITLE}", vm::acceptMews, primary = true)
+        } else if (hero.act3.mews == QuestStage.READY_TO_TURN_IN) {
+          ParchmentButton("Turn in: ${Act3State.MEWS_TITLE}", vm::turnInMews, primary = true)
+        } else if (hero.act3.mews == QuestStage.COMPLETE || hero.act3.crown != QuestStage.NOT_STARTED) when (hero.act3.crown) { // Session 65: Quest XIV
           QuestStage.NOT_STARTED -> ParchmentButton("Accept: ${Act3State.CROWN_TITLE}", vm::acceptCrown, primary = true)
           QuestStage.READY_TO_TURN_IN -> ParchmentButton("Turn in: ${Act3State.CROWN_TITLE}", vm::turnInCrown, primary = true)
           else -> Unit
@@ -1307,16 +1314,23 @@ private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.Ga
   Spacer(Modifier.height(4.dp))
   // Session 17: five areas (the Causeway apart from Briar Hollow); tighter gaps and a 12 sp label keep all
   // five on one row down to the 640 dp compact phone.
-  Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-    ResetArea.inTab(tab).forEach { r ->
-      val label = if (armed == r) "Confirm?" else "↻ " + r.shortName
-      ParchmentButton(
-        label,
-        {
-          if (armed == r) { armed = null; vm.resetArea(r) } else armed = r
-        },
-        Modifier.weight(1f), primary = armed == r, enabled = g.areaUnlocked(r), fontSize = 12.sp,
-      )
+  // Session 79: Act II has six, so an upright phone has them three to a row.
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val areas = ResetArea.inTab(tab)
+    val perRow = if (maxWidth < NARROW_MODAL) 3 else areas.size
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      for (row in areas.chunked(perRow)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+        row.forEach { r ->
+          val label = if (armed == r) "Confirm?" else "↻ " + r.shortName
+          ParchmentButton(
+            label,
+            {
+              if (armed == r) { armed = null; vm.resetArea(r) } else armed = r
+            },
+            Modifier.weight(1f), primary = armed == r, enabled = g.areaUnlocked(r), fontSize = 12.sp,
+          )
+        }
+      }
     }
   }
 }

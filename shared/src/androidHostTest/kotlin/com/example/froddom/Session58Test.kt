@@ -114,7 +114,7 @@ class Session58Test {
     val b = g.kragBrood()
     assertEquals(2, b.size)
     assertTrue(b.all { it.level == g.krag.level && it.minion && it.type == EnemyType.CRYSTAL_BEETLE && it.state == AiState.CHASE })
-    assertEquals(EnemyType.CRYSTAL_BEETLE.baseHp * CombatEngine.levelHpScale(25) * KragFight.BROOD_HP, b[0].maxHp, 1f)
+    assertEquals(EnemyType.CRYSTAL_BEETLE.baseHp * EnemyType.CRYSTAL_BEETLE.toughness * CombatEngine.levelHpScale(25) * KragFight.BROOD_HP, b[0].maxHp, 1f)
     g.drops.clear()
     b.forEach { g.damageEnemy(it, Hit(1e9f, false), lifeOnHit = false) }
     assertTrue(g.drops.isEmpty())

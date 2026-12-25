@@ -191,7 +191,8 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   // Session 50: the mine workings in the caverns' north walls (raw_sprites/cavern_wall_props.png; heights: WallPropKind).
   BOARDED_SHAFT("sprite_prop_boarded_shaft", 2.3f, single = true),
   WALL_BRACE("sprite_prop_wall_brace", 2.35f, single = true),
-  WALL_ALCOVE("sprite_prop_wall_alcove", 1.9f, single = true),
+  /** Session 79: the lantern niche of every dungeon wall, seen straight on (it was an angled one). */
+  WALL_LANTERN("sprite_prop_wall_lantern_front", 1.9f, single = true),
   PICKAXE_RUBBLE("sprite_prop_pickaxe_rubble", 1.02f, single = true),
   // Session 52: the Petrified Root-Vaults (raw_sprites/petrified_root_vaults.png).
   AMBER_CHRYSALIS("sprite_prop_amber_chrysalis", 2.2f, single = true),
@@ -233,6 +234,8 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   BELL_WARDEN("sprite_enemy_bell_warden", 2.1f, single = true),
   HIGHREACH_CROSSBOW("sprite_enemy_highreach_crossbow", 1.6f, single = true),
   SUNSTONE_BEACON("sprite_prop_sunstone_beacon", 2.9f, single = true),
+  /** Session 79: Krag's runed blades. */
+  DWARVEN_SAWBLADE("sprite_trap_dwarven_sawblade", 1f, single = true),
   GEODE_WHEEL("sprite_trap_geode_wheel", 1f, single = true),
   SUN_PENDULUM("sprite_trap_sun_pendulum", 1f, single = true),
   SUN_BANNER("sprite_prop_sun_banner", 1f, single = true),
@@ -466,6 +469,8 @@ object CreatureArt {
     EnemyType.HIGHREACH_CROSSBOW to CreatureLook(SpriteId.HIGHREACH_CROSSBOW),
     EnemyType.BELL_WARDEN to CreatureLook(SpriteId.BELL_WARDEN),
     EnemyType.GATE_CAPTAIN to CreatureLook(SpriteId.BELL_WARDEN),
+    EnemyType.LAST_SMELTER to CreatureLook(SpriteId.SMELTER_GOLEM), // Session 79
+    EnemyType.FALCON_MARSHAL to CreatureLook(SpriteId.SUN_FALCONER),
     EnemyType.BELFRY_MASTER to CreatureLook(SpriteId.CORVUS), // Session 68: in his own art
     // Session 65: the Archon, hovering on his wings, and his Sentinels (Session 66: in their own art).
     EnemyType.ARCHON_SOLARIUS to CreatureLook(SpriteId.ARCHON_SOLARIUS, hover = SOLARIUS_HOVER),
@@ -548,7 +553,7 @@ object SpriteBank {
     runCatching { Res.readBytes("drawable/$name.webp").decodeToImageBitmap() }.getOrNull()
 
   /** Session 74: the tileable ground textures (tools/make_ground_textures.py), which have no feet to stand on and so no manifest entry. */
-  internal val GROUND = listOf("flags", "cobbles", "earth", "marble", "rock", "face_rough", "face_brick", "scatter").map { "ground_$it" } + listOf("star_lens", "astrolabe_rings")
+  internal val GROUND = listOf("flags", "cobbles", "earth", "marble", "rock", "face_rough", "face_brick", "scatter", "wall_bricks").map { "ground_$it" } + listOf("star_lens", "astrolabe_rings")
 
   private const val LOAD_ATTEMPTS = 7
   private const val LOAD_BATCH = 12

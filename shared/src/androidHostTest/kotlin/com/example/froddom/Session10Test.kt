@@ -76,9 +76,9 @@ class Session10Test {
   }
 
   @Test fun questXpIsAboutAThirdLower() {
-    val old = listOf(400, 1200, 4000, 9000, 260, 180, 400, 1000, 900, 1400, 1800, 1600, 3200)
-    val now = listOf(QuestState.REWARD_XP, AbbeyQuestState.REWARD_XP) + RegionQuest.entries.map { it.rewardXp } +
-      SideQuest.entries.filter { it != SideQuest.FIRST_STRIKE }.map { it.rewardXp } // Session 11's tutorial has no old value
+    // Session 79: the main quests go by Progression.turnInXp now (Session79Test).
+    val old = listOf(260, 180, 400, 1000, 900, 1400, 1800, 1600, 3200)
+    val now = SideQuest.entries.filter { it != SideQuest.FIRST_STRIKE }.map { it.rewardXp } // Session 11's tutorial has no old value
     old.zip(now).forEach { (o, n) -> assertTrue("$o → $n", n.toFloat() / o in 0.63f..0.67f) }
   }
 

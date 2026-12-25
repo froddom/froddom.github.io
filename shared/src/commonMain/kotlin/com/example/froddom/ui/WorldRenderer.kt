@@ -297,6 +297,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   // Session 45: warm lantern pools and mushroom glow on the cavern floor.
   if (g.zone.isDeep) drawCaveLight(g, cam, above = false)
   if (g.zone.isDeep && g.zone != Zone.DEEPDELVE_HOLD) drawCavernWallLight(g, cam, above = false)
+  drawDungeonAlcoves(g.world, g.zone, cam, g.time) // Session 79
   // Session 39: the timed floor traps.
   if (g.zone == Zone.HOLLOW_THRONE) drawThroneIslands(g, cam)
   if (g.zone == Zone.SUNSTONE_SUMMIT) drawAstrolabes(cam, g.time) // Session 65
@@ -514,9 +515,16 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.GALLERY_TUNNEL -> if (g.hero.act2.galleriesOpen) "The Crystal Galleries · Lv 23–25" else "Crystal Galleries (rockfall)"
       NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT -> "To the Lantern-Hold"
       NpcKind.WATCHPOST -> "Lamplighter Watchpost"
-      NpcKind.DEEP_GATE -> if (g.hero.act2.deepGateOpen) "The Sunken Mycelium · Lv 26–28" else "Deep Cavern Gate (sealed)"
+      NpcKind.DEEP_GATE -> if (g.hero.act2.deepGateOpen) "The Runesaw Halls · Lv 25–27" else "Deep Cavern Gate (sealed)"
+      // Session 79: the two mid-Act chapters.
+      NpcKind.HALLS_EXIT -> "To the Crystal Galleries"
+      NpcKind.RUNE_BRAKE -> if (npcActive(g, n)) "Rune-Brake" else "Rune-Brake (set)"
+      NpcKind.LOWER_GATE -> if (npcActive(g, n)) "The Sunken Mycelium · Lv 26–28" else "Lower Mill Gate (locked)"
+      NpcKind.MEWS_GATE -> if (npcActive(g, n)) "The Gilded Mews · Lv 36–38" else "Falconers' Stair (locked)"
+      NpcKind.MEWS_EXIT -> "To the Belfry"
+      NpcKind.SUN_STANDARD -> if (npcActive(g, n)) "Sun-Standard" else "Sun-Standard (struck)"
       NpcKind.SLUICE_VALVE -> if (npcActive(g, n)) "Ancient Sluice-Valve" else "Sluice-Valve (open)"
-      NpcKind.MYCELIUM_EXIT -> "To the Crystal Galleries"
+      NpcKind.MYCELIUM_EXIT -> "To the Runesaw Halls"
       NpcKind.THRONE_GATE -> if (g.hero.act2.throneOpen) "The Hollow Throne · Lv 28–30" else "Hollow Throne (${g.hero.act2.seals}/3 seals broken)"
       NpcKind.THRONE_EXIT -> "To the Root-Vaults"
       NpcKind.VAULTS_GATE -> "The Petrified Root-Vaults · Lv 27–29"
@@ -531,7 +539,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.BELFRY_EXIT -> "To the Watchtower"
       // Session 65: the Sunstone Spire Summit.
       NpcKind.SUMMIT_GATE -> if (npcActive(g, n)) "The Sunstone Spire Summit · Lv 37–40" else "Summit Stair (locked)"
-      NpcKind.SUMMIT_EXIT -> "To the Belfry"
+      NpcKind.SUMMIT_EXIT -> "To the Gilded Mews"
       // Session 69: Act IV.
       NpcKind.STARLIGHT_LIFT -> if (npcActive(g, n)) "Starlight Lift · ${com.example.froddom.domain.Act4State.ACT_NUMERAL} · Lv 41–44" else "Starlight Lift (dark)"
       NpcKind.STARLIGHT_RETURN -> "Lift to the Spire Summit"
@@ -574,11 +582,12 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT, NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN -> 2.1f
       NpcKind.ASTRONOMER -> 2.3f
       NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN -> 3.4f
-      NpcKind.BELFRY_GATE, NpcKind.SUMMIT_GATE, NpcKind.CHIME_BELL -> 3.3f
+      NpcKind.BELFRY_GATE, NpcKind.SUMMIT_GATE, NpcKind.MEWS_GATE, NpcKind.CHIME_BELL -> 3.3f
+      NpcKind.SUN_STANDARD -> if (npcActive(g, n)) 3.2f else 1.2f
       NpcKind.SUNSTONE_BEACON -> 3.15f
-      NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.THRONE_GATE, NpcKind.VAULTS_GATE -> 3.2f
-      NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_EXIT -> 2.55f
-      NpcKind.SLUICE_VALVE -> 1.9f
+      NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.LOWER_GATE, NpcKind.THRONE_GATE, NpcKind.VAULTS_GATE -> 3.2f
+      NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_EXIT, NpcKind.HALLS_EXIT, NpcKind.MEWS_EXIT -> 2.55f
+      NpcKind.SLUICE_VALVE, NpcKind.RUNE_BRAKE -> 1.9f
       NpcKind.WATCHPOST -> 2.2f
       else -> 1.75f
     }
@@ -737,7 +746,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       if (!cam.visible(t)) continue
       drawBrazierHalo(cam.s(g.world.brazierFeet(t)), u, g.time, t.x, 2.6f)
     }
+    drawAlcoveHalos(g.world, g.zone, cam, g.time) // Session 79
     if (g.zone == Zone.DEEPDELVE_HOLD) drawHoldWallLight(g, cam) else if (g.zone.isDeep) drawCavernWallLight(g, cam, above = true)
+    for (w in g.world.wallProps) if (w.kind == WallPropKind.WALL_ALCOVE && w.zone == g.zone && cam.visible(w.pos, 3f)) drawLanternFlame(cam.s(w.pos) - Offset(0f, u * ALCOVE_LIFT), u, 1f, g.time, w.pos.x)
   }
 
   // Floating damage numbers & labels
@@ -1193,6 +1204,10 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
   NpcKind.GALLERY_TUNNEL -> g.hero.act2.galleriesOpen
   NpcKind.DEEP_GATE -> g.hero.act2.deepGateOpen
   NpcKind.THRONE_GATE -> g.hero.act2.throneOpen
+  NpcKind.RUNE_BRAKE -> !g.hero.act2.brakeSet(n.id) // Session 79
+  NpcKind.LOWER_GATE -> g.hero.act2.lowerGateOpen
+  NpcKind.MEWS_GATE -> g.hero.act3.mewsOpen
+  NpcKind.SUN_STANDARD -> !g.hero.act3.standardStruck(n.id)
   NpcKind.SLUICE_VALVE -> !g.hero.act2.valveTurned(n.id)
   NpcKind.WATCHPOST -> g.hero.act2.galleriesOpen
   NpcKind.SUNSTONE_LIFT -> com.example.froddom.domain.Act3State.liftOpen(g.hero)
@@ -1250,14 +1265,20 @@ fun DrawScope.drawNpc(
     NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST -> Unit
     NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> drawExitStairs(c, u, time, mirror)
     // Session 45: Act II's stairs, tunnels, Pip's stand-in, the Watchpost beacon and the deep gate.
-    NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_EXIT -> {
+    NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_EXIT, NpcKind.HALLS_EXIT, NpcKind.MEWS_EXIT -> {
       // Session 59: the caverns' stairs stand so near the west edge that their stones overhung it.
       val inset = if (kind == NpcKind.DESCENT_STAIR || kind == NpcKind.HOLD_STAIR) 0f else u * 0.22f
       drawExitStairs(c + Offset(inset, 0f), u, time, mirror)
       if (kind == NpcKind.DESCENT_STAIR && active) drawGlow(c, u * 1.2f, Color(0xFFFFB347), 0.35f)
     }
     NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL -> drawCryptEntrance(c, u, time, active)
-    NpcKind.DEEP_GATE -> drawCryptEntrance(c, u, time, active)
+    NpcKind.DEEP_GATE, NpcKind.LOWER_GATE -> drawCryptEntrance(c, u, time, active)
+    // Session 79: the mill's brake is a valve wheel whose runes burn until it is set; the Mews' colours fly until they are struck.
+    NpcKind.RUNE_BRAKE -> {
+      drawProp(SpriteId.valve(turned = false), c, u, u * 0.9f, colorFilter = if (active) null else LootedTint)
+      if (active) drawGlow(c + Offset(0f, -u * 0.9f), u * 1.1f, RuneFire, 0.32f + 0.12f * sin(time * 3.1f + variant))
+    }
+    NpcKind.SUN_STANDARD -> drawStandard(c, u, time, flying = active)
     NpcKind.VAULTS_GATE, NpcKind.THRONE_GATE -> drawPetrifiedGate(c, u, time, active) // Session 52
     // Session 49: a Sluice-Valve glints until it is turned; then (Session 51) it stands open, spray and cool light rising from its outfall.
     NpcKind.SLUICE_VALVE -> {
@@ -1275,7 +1296,7 @@ fun DrawScope.drawNpc(
     NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN -> drawSunLift(c, u, time, active, starlit = true)
     NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN -> drawStarRoad(c, u, time, active)
     NpcKind.ASTRONOMER -> drawPipFallback(c, u, time)
-    NpcKind.BELFRY_GATE, NpcKind.SUMMIT_GATE -> drawSluiceGate(c, u, time, active) // Session 61
+    NpcKind.BELFRY_GATE, NpcKind.SUMMIT_GATE, NpcKind.MEWS_GATE -> drawSluiceGate(c, u, time, active) // Session 61
     NpcKind.CHIME_BELL -> drawWallBell(c, u, time + variant * 0.9f, rings = active, tall = 1.45f, hang = 2.75f)
     NpcKind.SUNSTONE_BEACON -> drawBeacon(c, u, time, active, LootedTint)
     NpcKind.WATCHPOST -> {
@@ -1385,13 +1406,15 @@ fun townBadges(hero: HeroState): Map<NpcKind, QuestBadge> = buildMap {
     com.example.froddom.domain.QuestStage.NOT_STARTED -> put(NpcKind.JUNIPER, QuestBadge.AVAILABLE)
     com.example.froddom.domain.QuestStage.READY_TO_TURN_IN -> put(NpcKind.JUNIPER, QuestBadge.TURN_IN)
     com.example.froddom.domain.QuestStage.ACTIVE -> Unit
-    // Session 61: and her Quest XI.
+    // Session 61: and her Quest XII.
     com.example.froddom.domain.QuestStage.COMPLETE -> when (hero.act3.chime) {
       com.example.froddom.domain.QuestStage.NOT_STARTED -> put(NpcKind.JUNIPER, QuestBadge.AVAILABLE)
       com.example.froddom.domain.QuestStage.READY_TO_TURN_IN -> put(NpcKind.JUNIPER, QuestBadge.TURN_IN)
       com.example.froddom.domain.QuestStage.ACTIVE -> Unit
-      // Session 65: and Quest XII.
-      com.example.froddom.domain.QuestStage.COMPLETE -> when (hero.act3.crown) {
+      // Session 65: and Quest XIV; Session 79: XIII comes before it (after it, for a hero who took it before the Mews were built).
+      com.example.froddom.domain.QuestStage.COMPLETE -> if (hero.act3.mews == com.example.froddom.domain.QuestStage.READY_TO_TURN_IN) put(NpcKind.JUNIPER, QuestBadge.TURN_IN)
+      else if (hero.act3.mews == com.example.froddom.domain.QuestStage.ACTIVE && hero.act3.crown == com.example.froddom.domain.QuestStage.NOT_STARTED) Unit
+      else when (if (hero.act3.crown == com.example.froddom.domain.QuestStage.COMPLETE) hero.act3.mews else hero.act3.crown) {
         com.example.froddom.domain.QuestStage.NOT_STARTED -> put(NpcKind.JUNIPER, QuestBadge.AVAILABLE)
         com.example.froddom.domain.QuestStage.READY_TO_TURN_IN -> put(NpcKind.JUNIPER, QuestBadge.TURN_IN)
         else -> Unit
@@ -2162,7 +2185,7 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
     Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS -> CavePalette
     Zone.CRYSTAL_GALLERIES, Zone.HOLLOW_THRONE -> GalleryPalette
     Zone.SUNKEN_MYCELIUM -> AqueductPalette
-    Zone.PETRIFIED_VAULTS -> VaultPalette
+    Zone.PETRIFIED_VAULTS, Zone.RUNESAW_HALLS -> VaultPalette
     else -> CryptPalette
   }
   if (zone.isDeep) {
@@ -2221,6 +2244,10 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
     if (world.isSolidTile(ix, iy - 1)) drawRect(Color(0x55000000), tl, Size(u + 1f, u * 0.3f))
     return
   }
+  // Session 79: hand-inked brick, two tiles tall, wherever the rock behind leaves it room.
+  val tint = brickTint(zone)
+  val face = if (tint == null) 0 else faceRow(world, ix, iy)
+  if (tint != null && face > 0 && drawBrickFace(ix, iy, face, face == FACE_ROWS || faceRow(world, ix, iy - 1) != face + 1, tl, u, tint, pal.cap)) return
   if (!world.isSolidTile(ix, iy + 1)) {
     // Wall face looking south onto the floor: courses of bricks with a lit capstone.
     drawRect(pal.face, tl, sz)
@@ -3132,10 +3159,11 @@ object Act2Badge {
     val a = hero.act2
     if (!a.descentOpen) return null
     return when {
-      listOf(a.lantern, a.galleries, a.mycelium, a.vaults, a.throne).any { it == com.example.froddom.domain.QuestStage.READY_TO_TURN_IN } -> QuestBadge.TURN_IN
+      listOf(a.lantern, a.galleries, a.halls, a.mycelium, a.vaults, a.throne).any { it == com.example.froddom.domain.QuestStage.READY_TO_TURN_IN } -> QuestBadge.TURN_IN
       a.lantern == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
       a.lantern == com.example.froddom.domain.QuestStage.COMPLETE && a.galleries == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
-      a.galleries == com.example.froddom.domain.QuestStage.COMPLETE && a.mycelium == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
+      a.galleries == com.example.froddom.domain.QuestStage.COMPLETE && a.halls == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
+      a.halls == com.example.froddom.domain.QuestStage.COMPLETE && a.mycelium == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
       a.mycelium == com.example.froddom.domain.QuestStage.COMPLETE && a.vaults == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
       a.vaults == com.example.froddom.domain.QuestStage.COMPLETE && a.throne == com.example.froddom.domain.QuestStage.NOT_STARTED -> QuestBadge.AVAILABLE
       else -> null
@@ -3226,56 +3254,39 @@ private fun DrawScope.drawWallCap(h: Int, tl: Offset, u: Float, pal: DungeonPale
   for (k in 0 until 3) drawOval(pal.cap, tl + Offset(u * (0.32f * k + (h ushr (3 * k + 5)) % 8 / 100f), u * 0.05f), Size(u * 0.34f, u * (0.14f + (h ushr (k + 9)) % 8 / 100f)))
 }
 
-/** The stone of one cavern's walls: the mortar, and its darkest and palest blocks. */
-private class Masonry(val mortar: Color, val dark: Color, val pale: Color)
-private val HoldMasonry = Masonry(Color(0xFF3B3226), Color(0xFF85775F), Color(0xFFA19276))
-private val WildsMasonry = Masonry(Color(0xFF363322), Color(0xFF7B7759), Color(0xFF98936F))
-private val GalleryMasonry = Masonry(Color(0xFF393142), Color(0xFF7A6F88), Color(0xFF988CA8))
-private val AqueductMasonry = Masonry(Color(0xFF31352A), Color(0xFF71765E), Color(0xFF8D9277))
-private val VaultMasonry = Masonry(Color(0xFF3C2E20), Color(0xFF86704F), Color(0xFFA58C64))
-private val ThroneMasonry = Masonry(Color(0xFF33293C), Color(0xFF736382), Color(0xFF9282A0))
-private val MasonryLit = Color(0x30FFF0D0)
+/** Session 79: each cavern's walls in the hand-inked brick, tinted to its own stone (Session 59's colours). */
+private val HoldBrick = WallBricks.tint(Color(0xFFD2BC98))
+private val WildsBrick = WallBricks.tint(Color(0xFFC2BC94))
+private val GalleryBrick = WallBricks.tint(Color(0xFFBFB0D2))
+private val AqueductBrick = WallBricks.tint(Color(0xFFB2BA9C))
+private val VaultBrick = WallBricks.tint(Color(0xFFD0AE80))
+private val ThroneBrick = WallBricks.tint(Color(0xFFB8A4CC))
 
-private fun masonryOf(zone: Zone): Masonry = when (zone) {
-  Zone.FUNGAL_WILDS -> WildsMasonry
-  Zone.CRYSTAL_GALLERIES -> GalleryMasonry
-  Zone.SUNKEN_MYCELIUM -> AqueductMasonry
-  Zone.PETRIFIED_VAULTS -> VaultMasonry
-  Zone.HOLLOW_THRONE -> ThroneMasonry
-  else -> HoldMasonry
+private fun cavernBrick(zone: Zone): ColorFilter = when (zone) {
+  Zone.FUNGAL_WILDS -> WildsBrick
+  Zone.CRYSTAL_GALLERIES -> GalleryBrick
+  Zone.SUNKEN_MYCELIUM -> AqueductBrick
+  Zone.PETRIFIED_VAULTS, Zone.RUNESAW_HALLS -> VaultBrick
+  Zone.HOLLOW_THRONE -> ThroneBrick
+  else -> HoldBrick
 }
 
 /**
- * Session 57: one tile of a cavern's stone wall: three courses of dressed blocks, each a tile long and laid half over the ones below, so
- * they run on unbroken from tile to tile. Paler than the floor's flags; the [foot] of the wall has a deep line where it meets them.
+ * One tile of a cavern's stone wall (Session 57's courses, Session 79's hand-inked bricks); the [foot] of the wall has a deep line where it meets the floor.
  * Session 59: each cavern in its own stone, with moss or a glint of crystal in a joint here and there.
  */
 private fun DrawScope.drawCavernMasonry(zone: Zone, ix: Int, iy: Int, h: Int, at: Offset, sz: Size, u: Float, foot: Boolean) {
-  val tl = Offset(round(at.x), round(at.y)) // on whole pixels: no hairline between two tiles
-  val stone = masonryOf(zone)
-  drawRect(stone.mortar, tl, sz)
-  for (row in 0 until 3) {
-    val course = iy * 3 + row
-    val y = tl.y + u * (row / 3f + 0.02f)
-    val joint = if (course % 2 == 0) 0.3f else 0.8f
-    for (k in 0..1) {
-      // The block on the left began in the tile before.
-      val left = tl.x + if (k == 0) 0f else u * (joint + 0.02f)
-      val right = tl.x + if (k == 0) u * (joint - 0.02f) else u + 1f
-      val tone = (((ix - 1 + k) * 73 + course * 151) xor (course * 37)).mod(9) / 8f
-      val size = Size(right - left, u * 0.295f)
-      drawRect(lerp(stone.dark, stone.pale, tone), Offset(left, y), size)
-      drawRect(MasonryLit, Offset(left, y), Size(size.width, u * 0.05f))
-      drawRect(WallShade, Offset(left, y + u * 0.235f), Size(size.width, u * 0.06f))
-    }
-  }
+  val tl = Offset(round(at.x), round(at.y))
+  if (!WallBricks.draw(this, ix, iy, at, u, cavernBrick(zone))) drawRect(WallBare, tl, sz)
   if (zone != Zone.DEEPDELVE_HOLD && (h ushr 10) % 6 == 0) {
     val seam = tl + Offset(u * 0.5f, u * (0.4f + (h ushr 15) % 20 / 100f))
     if (zone == Zone.CRYSTAL_GALLERIES || zone == Zone.HOLLOW_THRONE) drawGlow(seam, u * 0.4f, CrystalGlow, 0.3f)
-    else drawGlowOval(seam, u * 0.46f, u * 0.3f, if (zone == Zone.PETRIFIED_VAULTS) Resin else CaveMoss, 0.6f)
+    else if (zone == Zone.PETRIFIED_VAULTS) drawGlowOval(seam, u * 0.46f, u * 0.3f, Resin, 0.6f)
   }
   if (foot) for (k in 1..3) drawRect(WallFootLine, tl + Offset(0f, u * (1f - 0.07f * k)), Size(u + 1f, u * 0.07f * k + 1f))
 }
+/** The wall before its bricks have loaded. */
+private val WallBare = Color(0xFF6E6353)
 private val WallEnd = Color(0x40080604)
 private val Resin = Color(0xFFA8742C)
 
@@ -3365,17 +3376,24 @@ private fun DrawScope.drawCaveLight(g: GameEngine, cam: Camera, above: Boolean) 
   }
   // Session 50: the lanterns burning in the wall alcoves.
   for (w in g.world.wallProps) if (w.kind == WallPropKind.WALL_ALCOVE && w.zone == g.zone && cam.visible(w.pos, 4f)) {
-    drawGlow(cam.s(w.pos) + Offset(0f, -u * (if (above) 0.75f else 0.1f)), u * (if (above) 1.3f else 2.4f), LanternAmber, k * 1.1f + flick * sin(w.pos.x * 1.7f))
+    val warm = k * 1.1f + flick * sin(w.pos.x * 1.7f)
+    if (!above) drawGlow(cam.s(w.pos) + Offset(0f, -u * 0.1f), u * 2.4f, LanternAmber, warm)
+    // Session 79: it falls off softly over the bricks round the niche.
+    drawGlowOval(cam.s(w.pos) + Offset(0f, -u * 1.25f), u * (if (above) 1.6f else 2.7f), u * (if (above) 1.4f else 2.2f), AlcoveLight, warm * 1.15f)
   }
   g.escort?.let { e -> if (g.zone == Zone.FUNGAL_WILDS) drawGlow(cam.s(e.pos), u * Deepdelve.LANTERN_RADIUS, LanternAmber, k + flick) }
 }
+
+/** How far over the wall's foot the caverns' alcoves are set: their walls are three tiles and more. */
+private const val ALCOVE_LIFT = 0.42f
 
 /** Session 50: a mine working in the cavern wall, its foot on the floor line. */
 private fun DrawScope.drawWallProp(w: WallProp, c: Offset, u: Float) {
   val id = when (w.kind) {
     WallPropKind.BOARDED_SHAFT -> SpriteId.BOARDED_SHAFT
     WallPropKind.WALL_BRACE -> SpriteId.WALL_BRACE
-    WallPropKind.WALL_ALCOVE -> SpriteId.WALL_ALCOVE
+    // Session 79: the straight-on lantern niche, let into the wall a little over its foot: no shadow on the floor, and never mirrored.
+    WallPropKind.WALL_ALCOVE -> return drawAlcove(c - Offset(0f, u * ALCOVE_LIFT), u)
     WallPropKind.PICKAXE_RUBBLE -> SpriteId.PICKAXE_RUBBLE
   }
   drawGlowOval(c, u * w.kind.width * 0.52f, u * 0.26f, Color.Black, 0.5f)

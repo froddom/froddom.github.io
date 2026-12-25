@@ -82,14 +82,25 @@ object Deepdelve {
   val SUN_LIFT = Vec2(22.7f, 6.3f)
 
   // ---- Session 60: the Rolling Geode-Wheels, each across the way in to something ----
-  /** Gallery-local: the mouths of the north and south galleries (a Blight-Geode in each). */
-  val GALLERY_WHEELS: List<Pair<Vec2, Vec2>> = listOf(Vec2(25f, 10.9f) to Vec2(31f, 10.9f), Vec2(25f, 35.4f) to Vec2(31f, 35.4f))
+  /**
+   * Gallery-local: the mouths of the north and south galleries (a Blight-Geode in each). Session 79: a pair of floor-sunk Dwarven Sawblades each, on parallel slots a little
+   * out of line, the outer one slower ([SAW_PACES]): a hero steps through behind the first, stands in the [SAW_GAP] and waits for the second.
+   */
+  val GALLERY_SAWS: List<List<Pair<Vec2, Vec2>>> = listOf(
+    listOf(Vec2(25f, 10.9f) to Vec2(31f, 10.9f), Vec2(25.8f, 14.1f) to Vec2(31.8f, 14.1f)),
+    listOf(Vec2(25f, 35.2f) to Vec2(31f, 35.2f), Vec2(25.8f, 32f) to Vec2(31.8f, 32f)),
+  )
+  val SAW_PACES: List<Float> = listOf(3.4f, 2.3f)
+  const val SAW_GAP = 3.2f
   /** Vaults-local: the nave before the passages to the north and south vaults. */
   val VAULT_WHEELS: List<Pair<Vec2, Vec2>> = listOf(Vec2(22.4f, 17.2f) to Vec2(29.6f, 17.2f), Vec2(20.4f, 33f) to Vec2(31.8f, 33f))
   fun tracks(galleryX: Float, vaultsX: Float): List<TrackTrap> {
     fun wheels(at: List<Pair<Vec2, Vec2>>, x0: Float, level: Int) =
       at.mapIndexed { i, (a, b) -> TrackTrap(TrackKind.GEODE_WHEEL, a + Vec2(x0, 0f), b + Vec2(x0, 0f), level, i * 1.1f) }
-    return wheels(GALLERY_WHEELS, galleryX, ActPacing.ACT_V_GALLERIES.first) + wheels(VAULT_WHEELS, vaultsX, ActPacing.ACT_V_VAULTS.first)
+    val saws = GALLERY_SAWS.flatMapIndexed { i, pair ->
+      pair.mapIndexed { k, (a, b) -> TrackTrap(TrackKind.DWARVEN_SAWBLADE, a + Vec2(galleryX, 0f), b + Vec2(galleryX, 0f), ActPacing.ACT_V_GALLERIES.first, i * 1.1f + k * 0.7f, SAW_PACES[k]) }
+    }
+    return saws + wheels(VAULT_WHEELS, vaultsX, ActPacing.ACT_V_VAULTS.first)
   }
 
   // ---- The Fungal Wilds (wilds-local) ----

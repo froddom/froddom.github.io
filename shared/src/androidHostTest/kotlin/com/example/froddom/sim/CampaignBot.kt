@@ -24,7 +24,9 @@ import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.GameEvent
+import com.example.froddom.engine.GildedMews
 import com.example.froddom.engine.Lair
+import com.example.froddom.engine.RunesawHalls
 import com.example.froddom.engine.SunstoneApproach
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
@@ -39,8 +41,10 @@ enum class SimBoss(val title: String, val zone: Zone) {
   FOREMAN("Foreman Ironwhisker", Zone.COPPERMILL_FOUNDRY),
   VANE("Inquisitor Vane", Zone.KINGS_HIGHROAD),
   KRAG("Krag", Zone.CRYSTAL_GALLERIES),
+  HRUNGAR("Hrungar", Zone.RUNESAW_HALLS), // Session 79
   VESPERA("Matriarch Vespera", Zone.PETRIFIED_VAULTS),
   CORVUS("Belfry Master Corvus", Zone.CLOCKWORK_BELFRY),
+  YSOLDE("Marshal Ysolde", Zone.GILDED_MEWS), // Session 79
   SOLARIUS("Archon Solarius", Zone.SUNSTONE_SUMMIT), // Session 65
   AELIRA("Star-Seer Aelira", Zone.STARFALL_SANCTUM), // Session 69
   MALAKOR("Lord Malakor", Zone.ASTRAL_CAUSEWAY), // Session 70
@@ -225,18 +229,27 @@ class CampaignBot(
     clear(Zone.CRYSTAL_GALLERIES)
     boss(SimBoss.KRAG, { g.krag }) { g.geodes().all { !it.alive || hunt(it) } }
     reward(g.turnInGalleries())
-    must("Quest VII") { g.acceptMycelium() }
+    // Session 79: the Runesaw Halls.
+    must("Quest VII") { g.acceptHalls() }
+    must("the Runesaw Halls") { g.enterHalls() }
+    clear(Zone.RUNESAW_HALLS)
+    for (i in 0 until Act2State.BRAKES) objective("Rune-Brake $i", { g.hero.act2.brakeSet(i) }) {
+      if (guards(g.hallsGarrison().filter { it.type != EnemyType.LAST_SMELTER }, g.world.halls(RunesawHalls.BRAKES[i]), RunesawHalls.BRAKE_GUARD)) g.setBrake(i)
+    }
+    boss(SimBoss.HRUNGAR, { g.hrungar }) { true }
+    reward(g.turnInHalls())
+    must("Quest VIII") { g.acceptMycelium() }
     clear(Zone.SUNKEN_MYCELIUM)
     for (i in 0 until Act2State.VALVES) objective("Sluice-Valve $i", { g.hero.act2.valveTurned(i) }) {
       val at = g.world.mycelium(Deepdelve.VALVES[i])
       if (guards(g.deepResidents().filter { it.type == EnemyType.CRYSTAL_SALAMANDER }, at, Deepdelve.VALVE_GUARD)) g.turnValve(i)
     }
     reward(g.turnInMycelium())
-    must("Quest VIII") { g.acceptVaults() }
+    must("Quest IX") { g.acceptVaults() }
     clear(Zone.PETRIFIED_VAULTS)
     objective("the Chrysalis Seals", { g.hero.act2.throneOpen }) { if (!g.rootWarden.alive || hunt(g.rootWarden)) g.seals().filter { it.alive }.all { hunt(it) } }
     reward(g.turnInVaults())
-    must("Quest IX") { g.acceptThrone() }
+    must("Quest X") { g.acceptThrone() }
     boss(SimBoss.VESPERA, { g.vespera }) {
       g.enterThrone() && g.tendrils().all { t -> !t.alive || (guards(g.tendrilGuards(), t.pos, 7f) && hunt(t)) }
     }
@@ -246,14 +259,14 @@ class CampaignBot(
   private fun actThree() {
     place(g.world.hold(Deepdelve.SUN_LIFT))
     must("the Sunstone Lift") { g.ascendLift() }
-    must("Quest X") { g.acceptAscent() }
+    must("Quest XI") { g.acceptAscent() }
     clear(Zone.SUNSTONE_APPROACH)
     for (i in 0 until Act3State.BEACONS) objective("Beacon $i", { g.hero.act3.beaconLit(i) }) {
       if (guards(g.garrison(), g.world.spire(SunstoneApproach.BEACONS[i]), SunstoneApproach.BEACON_GUARD)) g.lightBeacon(i)
     }
     objective("the Gate Captain", { g.hero.act3.captainSlain }) { hunt(g.gateCaptain) }
     reward(g.turnInAscent())
-    must("Quest XI") { g.acceptChime() }
+    must("Quest XII") { g.acceptChime() }
     must("the Belfry") { g.enterBelfry() }
     clear(Zone.CLOCKWORK_BELFRY)
     for (i in 0 until Act3State.BELLS) objective("Chime-Bell $i", { g.hero.act3.bellStilled(i) }) {
@@ -262,7 +275,16 @@ class CampaignBot(
     boss(SimBoss.CORVUS, { g.corvus }) { true }
     reward(g.turnInChime())
     // Session 65: the finale.
-    must("Quest XII") { g.acceptCrown() }
+    // Session 79: the Gilded Mews.
+    must("Quest XIII") { g.acceptMews() }
+    must("the Gilded Mews") { g.enterMews() }
+    clear(Zone.GILDED_MEWS)
+    for (i in 0 until Act3State.STANDARDS) objective("Sun-Standard $i", { g.hero.act3.standardStruck(i) }) {
+      if (guards(g.mewsGarrison().filter { it.type != EnemyType.FALCON_MARSHAL }, g.world.mews(GildedMews.STANDARDS[i]), GildedMews.STANDARD_GUARD)) g.strikeStandard(i)
+    }
+    boss(SimBoss.YSOLDE, { g.ysolde }) { true }
+    reward(g.turnInMews())
+    must("Quest XIV") { g.acceptCrown() }
     must("the Summit") { g.enterSummit() }
     clear(Zone.SUNSTONE_SUMMIT)
     boss(SimBoss.SOLARIUS, { g.solarius }) { true }
@@ -272,16 +294,16 @@ class CampaignBot(
   /** Session 69: the Starfall Sanctum; Session 70: the Astral Causeway; Session 71: and the Star-Crown Observatory. */
   private fun actFour() {
     must("the Starlight Lift") { g.enterStarfall() }
-    must("Quest XIII") { g.acceptFragments() }
+    must("Quest XV") { g.acceptFragments() }
     clear(Zone.STARFALL_SANCTUM)
     boss(SimBoss.AELIRA, { g.aelira }) { true }
     reward(g.turnInFragments())
-    must("Quest XIV") { g.acceptWarden() }
+    must("Quest XVI") { g.acceptWarden() }
     must("the Star-Road") { g.enterStarRoad() }
     clear(Zone.ASTRAL_CAUSEWAY)
     boss(SimBoss.MALAKOR, { g.malakor }) { true }
     reward(g.turnInWarden())
-    must("Quest XV") { g.acceptHeavens() }
+    must("Quest XVII") { g.acceptHeavens() }
     must("the Star-Gate") { g.enterObservatory() }
     clear(Zone.STAR_CROWN_OBSERVATORY)
     boss(SimBoss.AURELION, { g.aurelion }) { true }
@@ -607,7 +629,7 @@ class CampaignBot(
 
   companion object {
     /** Fought only in their own timed fight. (Krag counts as a mini-boss to the engine.) */
-    private val BOSSES = EnemyType.entries.filter { it.isBoss }.toSet() + EnemyType.KRAG
+    private val BOSSES = EnemyType.entries.filter { it.isBoss }.toSet() + EnemyType.KRAG + EnemyType.LAST_SMELTER + EnemyType.FALCON_MARSHAL
     private val TRACE = java.lang.Boolean.getBoolean("froddom.trace")
     const val MAX_ATTEMPTS = 6
     /** Session 75: the Rifts run at the end of Act III, and the Crest tiers tried after Aurelion. */

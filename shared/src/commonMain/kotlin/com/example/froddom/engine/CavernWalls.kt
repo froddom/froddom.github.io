@@ -187,7 +187,7 @@ class CavernRock(private val world: World) {
 
     fun boxes(w: World): List<Pair<Zone, Area>> = listOf(
       Zone.DEEPDELVE_HOLD to w.holdBox, Zone.FUNGAL_WILDS to w.wildsBox, Zone.CRYSTAL_GALLERIES to w.galleryBox,
-      Zone.SUNKEN_MYCELIUM to w.myceliumBox, Zone.HOLLOW_THRONE to w.throneBox, Zone.PETRIFIED_VAULTS to w.vaultsBox,
+      Zone.SUNKEN_MYCELIUM to w.myceliumBox, Zone.HOLLOW_THRONE to w.throneBox, Zone.PETRIFIED_VAULTS to w.vaultsBox, Zone.RUNESAW_HALLS to w.hallsBox,
     )
   }
 }

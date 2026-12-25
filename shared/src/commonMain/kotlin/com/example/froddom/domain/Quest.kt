@@ -47,7 +47,7 @@ data class QuestState(
     const val REQUIRED_KILLS = 10
     const val TITLE = "Clear the Briar Hollow"
     const val REWARD_GOLD = 150
-    const val REWARD_XP = 260
+    val REWARD_XP = Progression.turnInXp(5)
   }
 }
 
@@ -97,7 +97,7 @@ data class AbbeyQuestState(
     const val TITLE = "Cleanse the Sunken Abbey"
     const val REWARD_GOLD = 300
     const val REWARD_SHARDS = 30
-    const val REWARD_XP = 780
+    val REWARD_XP = Progression.turnInXp(10)
     /** Session 12: was 15; iLvl 10 is Req Lv 9, wearable right after the Abbot (Lv 13) falls. */
     const val REWARD_ITEM_LEVEL = 10
   }
@@ -150,7 +150,7 @@ data class CausewayQuestState(
     const val REQUIRED_KILLS = 10
     const val TITLE = "Breach the Causeway"
     const val REWARD_GOLD = 120
-    const val REWARD_XP = 420
+    val REWARD_XP = Progression.turnInXp(6)
     /** A Rare at iLvl 7: the gear step between Act I and the Abbey. */
     const val REWARD_ITEM_LEVEL = 7
     /** The Causeway's creatures (by `EnemyType` name), for retroactive credit from the [QuestLedger]. */
@@ -183,11 +183,11 @@ enum class RegionQuest(
 ) {
   FOUNDRY(
     "Stoke Out the Coppermill", "The Coppermill Foundry", ActPacing.ACT_III, 14, "foundry constructs", "Foreman Ironwhisker",
-    rewardGold = 550, rewardShards = 45, rewardXp = 2600, rewardItemLevel = 14,
+    rewardGold = 550, rewardShards = 45, rewardXp = Progression.turnInXp(14), rewardItemLevel = 14,
   ),
   HIGHROAD(
     "Reclaim the King's Highroad", "King's Blighted Highroad", ActPacing.ACT_IV, 16, "highroad horrors", "High Inquisitor Vane",
-    rewardGold = 900, rewardShards = 70, rewardXp = 5850, rewardItemLevel = 18,
+    rewardGold = 900, rewardShards = 70, rewardXp = Progression.turnInXp(19), rewardItemLevel = 18,
   ),
   ;
 

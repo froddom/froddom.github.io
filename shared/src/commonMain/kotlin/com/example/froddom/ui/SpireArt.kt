@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.froddom.engine.ClockworkBelfry
+import com.example.froddom.engine.GildedMews
 import com.example.froddom.engine.SunstoneSummit
 import com.example.froddom.engine.StarfallSanctum
 import com.example.froddom.engine.AstralCauseway
@@ -39,6 +40,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /*
  * Session 60: Act III's look, and the Smooth-Patrolling Track Traps of both Acts. The ground is masonry and light; everything that stands on it or moves is a
@@ -87,18 +89,19 @@ private val StarViolet = Color(0xFFA98BFF)
 
 /** One tile of the citadel: flags, a wall's courses under its battlements, the cliff under a floor's edge, or the bright haze below. */
 internal fun DrawScope.drawSpireTile(ix: Int, iy: Int, h: Int, tl: Offset, u: Float) {
-  val starfall = ix >= World.STARFALL_X.toInt() - 1 // Session 69
-  val road = ix >= World.STAR_ROAD_X.toInt() - 1 // Session 70
-  val crown = ix >= World.OBSERVATORY_X.toInt() - 1 // Session 71
+  val mews = ix >= World.MEWS_X.toInt() - 1 // Session 79: Act III's, but built after Act IV
+  val starfall = !mews && ix >= World.STARFALL_X.toInt() - 1 // Session 69
+  val road = starfall && ix >= World.STAR_ROAD_X.toInt() - 1 // Session 70
+  val crown = starfall && ix >= World.OBSERVATORY_X.toInt() - 1 // Session 71
   val pal = if (crown) Marble else if (starfall) Starlit else Sunlit
-  val summit = !starfall && ix >= World.SUMMIT_X.toInt() - 1
-  val belfry = !starfall && !summit && ix >= World.BELFRY_X.toInt() - 1
-  val lx = ix - (if (crown) World.OBSERVATORY_X else if (road) World.STAR_ROAD_X else if (starfall) World.STARFALL_X else if (summit) World.SUMMIT_X else if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
-  val ground = if (crown) StarCrownObservatory.ground else if (road) AstralCauseway.ground else if (starfall) StarfallSanctum.ground else if (summit) SunstoneSummit.ground else if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
+  val summit = !mews && !starfall && ix >= World.SUMMIT_X.toInt() - 1
+  val belfry = !mews && !starfall && !summit && ix >= World.BELFRY_X.toInt() - 1
+  val lx = ix - (if (mews) World.MEWS_X else if (crown) World.OBSERVATORY_X else if (road) World.STAR_ROAD_X else if (starfall) World.STARFALL_X else if (summit) World.SUMMIT_X else if (belfry) World.BELFRY_X else World.SPIRE_X).toInt()
+  val ground = if (mews) GildedMews.ground else if (crown) StarCrownObservatory.ground else if (road) AstralCauseway.ground else if (starfall) StarfallSanctum.ground else if (summit) SunstoneSummit.ground else if (belfry) ClockworkBelfry.ground else SunstoneApproach.ground
   val sz = Size(u + 1f, u + 1f)
   when (ground.at(lx, iy)) {
     SpireGround.Kind.FLOOR -> {
-      if ((belfry || summit || starfall) && ground.onSpan(lx, iy)) {
+      if ((belfry || summit || starfall || mews) && ground.onSpan(lx, iy)) {
         drawGearPlate(ground, pal, lx, iy, tl, u)
         return
       }
@@ -284,6 +287,7 @@ internal fun bannerBodies(cam: Camera, time: Float, bodies: ArrayList<Pair<Float
   stand(World.SPIRE_X, SunstoneApproach.BANNERS)
   stand(World.BELFRY_X, ClockworkBelfry.BANNERS)
   stand(World.SUMMIT_X, SunstoneSummit.BANNERS)
+  stand(World.MEWS_X, GildedMews.BANNERS) // Session 79
   stand(World.STARFALL_X, StarfallSanctum.BANNERS, SpriteId.STAR_BANNER) // Session 69
   stand(World.STAR_ROAD_X, AstralCauseway.BANNERS, SpriteId.STAR_BANNER) // Session 70
   stand(World.OBSERVATORY_X, StarCrownObservatory.BANNERS, SpriteId.STAR_BANNER) // Session 71
@@ -525,6 +529,7 @@ internal fun DrawScope.drawTrackGrooves(g: GameEngine, cam: Camera) {
     if (!cam.visible(t.center, t.length / 2f + 2f)) continue
     val a = cam.s(t.from)
     val b = cam.s(t.to)
+    if (t.kind == TrackKind.DWARVEN_SAWBLADE) { drawSawSlot(t, cam, g.time, running = !g.world.stilled(t)); continue } // Session 79
     val sun = t.kind == TrackKind.SUN_PENDULUM
     val kerb = if (sun) Color(0xFFF0DCAA) else Color(0xFF8C7F98)
     val lip = if (sun) Color(0xFF94743E) else Color(0xFF3A3245)
@@ -548,7 +553,14 @@ internal fun DrawScope.drawTrackGrooves(g: GameEngine, cam: Camera) {
 internal fun trackBodies(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
   for (t in g.world.tracks) {
     val p = t.posAt(g.time)
-    if (cam.visible(p, 3f)) bodies += p.y to { if (t.kind == TrackKind.GEODE_WHEEL) drawWheel(t, cam.s(p), cam.unit, g.time) else drawPendulum(t, cam.s(p), cam.unit, g.time) }
+    if (!cam.visible(p, 3f) || g.world.stilled(t)) continue
+    bodies += p.y to {
+      when (t.kind) {
+        TrackKind.GEODE_WHEEL -> drawWheel(t, cam.s(p), cam.unit, g.time)
+        TrackKind.DWARVEN_SAWBLADE -> drawSawblade(t, cam.s(p), cam.unit, g.time)
+        TrackKind.SUN_PENDULUM -> drawPendulum(t, cam.s(p), cam.unit, g.time)
+      }
+    }
   }
   // Session 60: whoever a sun-blade has caught smoulders until it burns out.
   if (g.burning && !g.heroDead) bodies += g.pos.y + 0.01f to {
@@ -585,6 +597,90 @@ private fun DrawScope.drawWheel(t: TrackTrap, c: Offset, u: Float, time: Float) 
     )
   }
   drawGlowOval(c - Offset(0f, r * 0.92f), r * 1.3f, r * 1.3f, Color(0xFFB48CFF), 0.2f + 0.05f * sin(time * 3f), BlendMode.Plus)
+}
+
+// ---- Session 79: the Dwarven Sawblades ----
+
+internal val RuneFire = Color(0xFFFF8A3C)
+/** How much of the blade is down in the floor, and how much wider than the body that strikes it is painted. */
+private const val SAW_SUNK = 0.42f
+private const val SAW_SIZE = 1.2f
+
+/** The recessed iron slot a sawblade runs in: a riveted plate let into the flags and the black gap down its middle, lit from below where the blade is. */
+private fun DrawScope.drawSawSlot(t: TrackTrap, cam: Camera, time: Float, running: Boolean) {
+  val u = cam.unit
+  val reach = t.kind.radius * SAW_SIZE + 0.12f
+  val a = cam.s(t.from - t.dir * reach)
+  val b = cam.s(t.to + t.dir * reach)
+  drawLine(Color(0xFF17131A), a, b, u * 0.52f, StrokeCap.Round)
+  drawLine(Color(0xFF4A434C), a, b, u * 0.44f, StrokeCap.Round)
+  drawLine(Color(0xFF6E6468), a - Offset(0f, u * 0.16f), b - Offset(0f, u * 0.16f), u * 0.035f, StrokeCap.Round)
+  drawLine(Color(0xFF2A252C), a, b, u * 0.26f, StrokeCap.Round)
+  drawLine(Color(0xFF070509), a, b, u * 0.17f, StrokeCap.Round)
+  val bolts = (t.length / 1.1f).toInt().coerceAtLeast(2)
+  for (i in 0..bolts) {
+    val at = a + (b - a) * (i / bolts.toFloat())
+    for (side in -1..1 step 2) {
+      drawCircle(Color(0xFF211C23), u * 0.045f, at + Offset(0f, side * u * 0.17f))
+      drawCircle(Color(0xFF85797A), u * 0.022f, at + Offset(-u * 0.008f, side * u * 0.17f - u * 0.01f))
+    }
+  }
+  if (!running) return
+  val p = cam.s(t.posAt(time))
+  drawGlowOval(p, u * 1.5f, u * 0.7f, RuneFire, 0.42f)
+}
+
+/**
+ * A sawblade standing up out of its slot: the painted disc turns about its hub, and everything under the slot's centre line is cut away, so the lower [SAW_SUNK] of it is
+ * always down in the floor; then the slot's dark mouth and near lip over the cut.
+ */
+private fun DrawScope.drawSawblade(t: TrackTrap, c: Offset, u: Float, time: Float) {
+  val name = SpriteId.DWARVEN_SAWBLADE.frameName(SpritePose.IDLE)
+  val img = SpriteBank.images[name] ?: return
+  val meta = SpriteManifest.frames[name] ?: return
+  val r = t.kind.radius * SAW_SIZE * u
+  val way = t.headingAt(time)
+  val hub = c - Offset(0f, r * (1f - 2f * SAW_SUNK))
+  // What it throws on the floor behind it.
+  drawGlowOval(c + Offset(0f, u * 0.2f), r * 1.15f, u * 0.3f, Color.Black, 0.5f)
+  val s = 2f * r / meta.width
+  clipRect(c.x - r * 1.2f, c.y - r * 2.4f, c.x + r * 1.2f, c.y) {
+    withTransform({
+      translate(hub.x, hub.y)
+      rotate(way * time * SAW_SPIN % 360f, pivot = Offset.Zero)
+    }) {
+      drawImage(
+        img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset((-meta.anchorX * s).roundToInt(), (-meta.anchorY * s).roundToInt()),
+        IntSize((meta.width * s).roundToInt(), (meta.height * s).roundToInt()), filterQuality = FilterQuality.Medium,
+      )
+    }
+    // Darker towards the slot, as it goes down out of the light.
+    for (k in 1..5) drawRect(Color(0x26060408), Offset(c.x - r * 1.1f, c.y - u * 0.075f * k), Size(r * 2.2f, u * 0.075f * k))
+  }
+  // How wide the disc is where the floor cuts it.
+  val half = r * sqrt(1f - (1f - 2f * SAW_SUNK) * (1f - 2f * SAW_SUNK))
+  drawLine(Color(0xFF050307), c - Offset(half, 0f), c + Offset(half, 0f), u * 0.09f, StrokeCap.Round)
+  drawLine(Color(0xFF6E6468), c + Offset(-half, u * 0.075f), c + Offset(half, u * 0.075f), u * 0.03f, StrokeCap.Round)
+  drawGlowOval(hub, r * 1.25f, r * 1.1f, RuneFire, 0.16f + 0.05f * sin(time * 7f), BlendMode.Plus)
+  // Sparks where the teeth meet the iron, thrown back from the way it goes.
+  for (i in 0 until 9) {
+    val p = (time * (1.7f + 0.13f * (i % 4)) + i * 0.111f).let { it - floor(it) }
+    val out = u * (0.25f + 0.95f * p) * (0.7f + 0.5f * (i % 3) / 2f)
+    drawGlow(c + Offset(-way * (half * 0.9f + out), -u * (1.1f * p * (1f - p) * 2f * (0.4f + 0.3f * (i % 3)))), u * 0.07f, Color(0xFFFFC46A), 0.9f * (1f - p))
+  }
+}
+/** Degrees a second. */
+private const val SAW_SPIN = 420f
+
+/** A Sun-Standard of the Gilded Mews: the garrison's banner on its plinth, or, once struck, its cloth and pole down on the flags. */
+internal fun DrawScope.drawStandard(c: Offset, u: Float, time: Float, flying: Boolean) {
+  shadow(c, u * 0.5f)
+  if (flying) {
+    drawGlowOval(c, u * 1.7f, u * 1f, SunGold, 0.3f + 0.05f * sin(time * 2.3f))
+    drawBanner(c, u, time, SpriteId.SUN_BANNER)
+    return
+  }
+  withTransform({ rotate(82f, pivot = c) }) { drawSprite(SpriteId.SUN_BANNER, Upright, c + Offset(-u * 0.1f, u * 1.1f), u, sizeMul = 2.4f, colorFilter = LootedTint) }
 }
 
 /** The Sunstone Pendulum: its blade skims the track, leaning into the way it goes; the bracket it hangs from rides upright above it (Session 61). */

@@ -140,7 +140,7 @@ class Session71Test {
     assertEquals(Zone.STAR_CROWN_OBSERVATORY, g.zone)
     assertTrue(g.inHaven)
     assertEquals(48..50, Waystone.levels(stone))
-    assertEquals("Quest XV", Waystone.quest(stone))
+    assertEquals("Quest XVII", Waystone.quest(stone))
   }
 
   @Test fun everythingInTheObservatoryCanBeReachedOnFoot() {

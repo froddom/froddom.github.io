@@ -3,7 +3,7 @@
   "version": 1,
   "blueprintFormat": "froddom-vision-blueprint",
   "blueprintVersion": 1,
-  "originX": 1745,
+  "originX": 1927,
   "limits": {"width": 104, "height": 92, "packs": 20, "packSize": 7, "shrines": 6, "chests": 12, "body": 0.38},
   "tiles": [
     {"char": "#", "label": "Rock / wall"},

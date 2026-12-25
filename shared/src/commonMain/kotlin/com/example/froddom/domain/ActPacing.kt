@@ -26,22 +26,26 @@ object ActPacing {
   /** Session 45: Act II, the Glow-Root Depths (Part 1): Quest V's Fungal Wilds (Lv 21–23) and Quest VI's Crystal Galleries (23–25, Krag). */
   val ACT_V_LANTERN: IntRange = 21..23
   val ACT_V_GALLERIES: IntRange = 23..25
-  /** Session 49: Act II's finale: Quest VII's Sunken Mycelium and Quest IX's Hollow Throne (Matriarch Vespera is its top level). */
+  /** Session 79: Quest VII's Runesaw Halls, between Krag's gate and the Mycelium (Hrungar is their top level). */
+  val ACT_V_HALLS: IntRange = 25..27
+  /** Session 49: Act II's finale: Quest VIII's Sunken Mycelium and Quest X's Hollow Throne (Matriarch Vespera is its top level). */
   val ACT_V_MYCELIUM: IntRange = 26..28
-  /** Session 52: Quest VIII's Petrified Root-Vaults, between the two. */
+  /** Session 52: Quest IX's Petrified Root-Vaults, between the two. */
   val ACT_V_VAULTS: IntRange = 27..29
   val ACT_V_THRONE: IntRange = 28..30
-  /** Session 60: Act III, Chapter 1: Quest X's Sunstone Approach (the Gate Captain is its top level). */
+  /** Session 60: Act III, Chapter 1: Quest XI's Sunstone Approach (the Gate Captain is its top level). */
   val ACT_VI_APPROACH: IntRange = 31..34
-  /** Session 61: Chapter 2: Quest XI's Clockwork Belfry (Belfry Master Corvus is its top level). */
+  /** Session 61: Chapter 2: Quest XII's Clockwork Belfry (Belfry Master Corvus is its top level). */
   val ACT_VI_BELFRY: IntRange = 34..37
-  /** Session 65: Chapter 3, the finale: Quest XII's Sunstone Spire Summit (Archon Solarius is its top level). */
+  /** Session 79: between those two: Quest XIII's Gilded Mews (Ysolde is their top level). */
+  val ACT_VI_MEWS: IntRange = 36..38
+  /** Session 65: Chapter 3, the finale: Quest XIV's Sunstone Spire Summit (Archon Solarius is its top level). */
   val ACT_VI_SUMMIT: IntRange = 37..40
-  /** Session 69: Act IV, Chapter 1: Quest XIII's Starfall Sanctum (Star-Seer Aelira is its top level). */
+  /** Session 69: Act IV, Chapter 1: Quest XV's Starfall Sanctum (Star-Seer Aelira is its top level). */
   val ACT_VII_SANCTUM: IntRange = 41..44
-  /** Session 70: Chapter 2: Quest XIV's Astral Causeway (Lord Malakor is its top level). */
+  /** Session 70: Chapter 2: Quest XVI's Astral Causeway (Lord Malakor is its top level). */
   val ACT_VII_CAUSEWAY: IntRange = 45..47
-  /** Session 71: Chapter 3, the Act's finale: Quest XV's Star-Crown Observatory (Aurelion is its top level). */
+  /** Session 71: Chapter 3, the Act's finale: Quest XVII's Star-Crown Observatory (Aurelion is its top level). */
   val ACT_VII_OBSERVATORY: IntRange = 48..50
 
   /** The creature-level band of [act]'s region. */

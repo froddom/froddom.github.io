@@ -327,6 +327,7 @@ class Session51Test {
 
   private val deep = mapOf(
     ResetArea.WILDS to Zone.FUNGAL_WILDS, ResetArea.GALLERIES to Zone.CRYSTAL_GALLERIES,
+    ResetArea.HALLS to Zone.RUNESAW_HALLS, // Session 79
     ResetArea.MYCELIUM to Zone.SUNKEN_MYCELIUM, ResetArea.VAULTS to Zone.PETRIFIED_VAULTS, ResetArea.THRONE to Zone.HOLLOW_THRONE,
   )
   private fun atHoldStone(h: HeroState, odds: ChampionOdds = ChampionOdds.NONE) = engine(h, odds).also { it.placeHero(it.world.waystoneArrival(Waystone.DEEPDELVE)) }
@@ -365,7 +366,7 @@ class Session51Test {
   @Test fun elitesAreRolledAfreshOnReset() {
     val g = atHoldStone(hero(level = 29).copy(act2 = actDone), ChampionOdds(magicPack = 1f, rare = 0f))
     for ((area, z) in deep) {
-      val pack = g.deepResidents().filter { g.world.zoneAt(it.home) == z && !it.type.isTotem && !it.type.isBoss && !it.type.alwaysNamed && it.type != EnemyType.KRAG }
+      val pack = (g.deepResidents() + g.hallsGarrison()).filter { g.world.zoneAt(it.home) == z && !it.type.isTotem && !it.type.isBoss && !it.type.alwaysNamed && it.type != EnemyType.KRAG }
       pack.forEach { it.promote(MonsterRank.NORMAL); g.slayIt(it) }
       assertTrue(g.resetArea(area))
       assertTrue("$area has Elites again", pack.any { it.alive && it.isChampion })

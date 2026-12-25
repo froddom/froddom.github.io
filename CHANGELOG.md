@@ -1780,3 +1780,11 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   (`outfit`). 15 campaigns a build: the detour lifts wins over Aurelion 81 → 95 %, damage 42 %, arrival Lv 45.6 → 46.0 (all gear: it pays next to no levels). The straight 81 % (v0.74: 94 %)
   is the XP curve's doing: a level lower, further into the level gap. A closed Rift pays 0.6 Set pieces: 2 of one's own set after about 7 Rifts, 3 after 14, all 4 after 36. A plain Tier 15 fell 96 % of the time.
 - Version 0.75.
+
+## Session 76: personal stash tabs beside the Shared one, and the Pack on an upright phone (`Session76Test`)
+- **`domain/StashTab.kt`**: four personal tabs × 20 slots a hero, and `SHARED` (the old `SharedStash`, key `shared_stash`, format untouched). Tab 1 from the start, Tabs 2 / 3 / 4 once **Vane**, **Vespera** and **Solarius** (or Aurelion) have
+  fallen: the *last* boss of each Act (Hollowbone and Corvus fall mid-Act), quest turned in or not. `completedActs` is derived, never saved, and a later Act vouches for the earlier ones.
+- `HeroState.stash` saves as `item=stash:<1-4>;` lines, so a personal tab goes with its hero when they are cloned, exported or deleted (the title screen warns). A locked tab that holds something (a hand-edited save) can still be emptied.
+- **`ui/StashViews.kt`**: every hub's chest opens it. "Stash" / "Take" pick the next item; Shift + click moves at once (read from the press itself, `keyboardModifiers`). A locked tab says on hover or tap which Act opens it; refusals show in that line.
+- **Upright phones**: under `NARROW_MODAL` (520 dp) the Pack and the stash stack worn gear / chest, bag and details. `AdaptiveItemGrid(flexible = true)` may use up to two more columns for bigger tiles.
+- `save_tool.py inspect` lists the personal tabs and mirrors the unlock rule (`stash_tabs`). The hook adds `stash` (tab on show; each tab's `open` and `items`). `tools/test_mobile_web.mjs` plays both screens. Version 0.76.

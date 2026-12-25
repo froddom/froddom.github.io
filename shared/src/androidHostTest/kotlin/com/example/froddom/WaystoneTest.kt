@@ -20,7 +20,7 @@ class WaystoneTest {
   @Test fun waystonesStandInTownAndMidwayThroughEachRegion() {
     val g = plainEngine()
     val stones = g.world.npcs.filter { it.kind == NpcKind.WAYSTONE }
-    assertEquals(18, stones.size)
+    assertEquals(20, stones.size)
     assertEquals(
       mapOf(
         Waystone.OAKHAVEN to Zone.OAKHAVEN_WATCH, Waystone.SUNKEN_ABBEY to Zone.SUNKEN_CRYPTS,
@@ -34,6 +34,7 @@ class WaystoneTest {
         Waystone.SUNSTONE_APPROACH to Zone.SUNSTONE_APPROACH, // Session 60
         Waystone.CLOCKWORK_BELFRY to Zone.CLOCKWORK_BELFRY, // Session 61
         Waystone.SPIRE_SUMMIT to Zone.SUNSTONE_SUMMIT, // Session 65
+        Waystone.RUNESAW_HALLS to Zone.RUNESAW_HALLS, Waystone.GILDED_MEWS to Zone.GILDED_MEWS, // Session 79
         Waystone.STARFALL_SANCTUM to Zone.STARFALL_SANCTUM, // Session 69
         Waystone.ASTRAL_CAUSEWAY to Zone.ASTRAL_CAUSEWAY, // Session 70
         Waystone.STAR_CROWN to Zone.STAR_CROWN_OBSERVATORY, // Session 71

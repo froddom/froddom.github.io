@@ -49,7 +49,18 @@ data class Act2State(
   /** Session 52, Quest VIII: which Amber-Resin Chrysalis Seals have been shattered (a bit each). */
   val vaults: QuestStage = QuestStage.NOT_STARTED,
   val sealMask: Int = 0,
+  /** Session 79, Quest VII: which Rune-Brakes of the Runesaw Halls are set (a bit each), and Hrungar slain. */
+  val halls: QuestStage = QuestStage.NOT_STARTED,
+  val brakeMask: Int = 0,
+  val hrungarSlain: Boolean = false,
 ) {
+  val brakes: Int get() = (0 until BRAKES).count { brakeSet(it) }
+  fun brakeSet(i: Int): Boolean = brakeMask and (1 shl i) != 0
+  /**
+   * Session 79: the Runesaw Halls' lower gate, on to the Sunken Mycelium: open once the blades are still and Hrungar is down. A hero who was past the Mycelium's
+   * threshold before the Halls were dug keeps their way in, and can do Pip's quest there whenever they like.
+   */
+  val lowerGateOpen: Boolean get() = brakes >= BRAKES && hrungarSlain || mycelium != QuestStage.NOT_STARTED || valveMask != 0 || throneOpen
   val valves: Int get() = (0 until VALVES).count { valveTurned(it) }
   fun valveTurned(i: Int): Boolean = valveMask and (1 shl i) != 0
   /** All three valves turned: the canal is drained and the sunken bridge to the Petrified Root-Vaults is up. */
@@ -88,9 +99,16 @@ data class Act2State(
   fun geodeShattered(): Act2State = if (galleries == QuestStage.ACTIVE) copy(geodes = (geodes + 1).coerceAtMost(GEODES)).settle() else this
   /** Krag falls (always recorded, so the deeper gate opens even if he is slain before the quest is taken). */
   fun kragFell(): Act2State = copy(kragSlain = true).settle()
+  // ---- Quest VII (Session 79) ----
+  fun acceptHalls(): Act2State = if (galleries == QuestStage.COMPLETE && halls == QuestStage.NOT_STARTED) copy(halls = QuestStage.ACTIVE).settle() else this
+  /** Rune-Brake [i] set, and Hrungar's fall: both kept even before the quest is taken. */
+  fun setBrake(i: Int): Act2State = if (i !in 0 until BRAKES) this else copy(brakeMask = brakeMask or (1 shl i)).settle()
+  fun hrungarFell(): Act2State = copy(hrungarSlain = true).settle()
+  fun turnInHalls(): Act2State = if (halls == QuestStage.READY_TO_TURN_IN) copy(halls = QuestStage.COMPLETE) else this
   fun turnInGalleries(): Act2State = if (galleries == QuestStage.READY_TO_TURN_IN) copy(galleries = QuestStage.COMPLETE) else this
   private fun settle(): Act2State = copy(
     galleries = if (galleries == QuestStage.ACTIVE && kragSlain && geodes >= GEODES) QuestStage.READY_TO_TURN_IN else galleries,
+    halls = if (halls == QuestStage.ACTIVE && brakes >= BRAKES && hrungarSlain) QuestStage.READY_TO_TURN_IN else halls,
     mycelium = if (mycelium == QuestStage.ACTIVE && canalDrained) QuestStage.READY_TO_TURN_IN else mycelium,
     vaults = if (vaults == QuestStage.ACTIVE && seals >= SEALS) QuestStage.READY_TO_TURN_IN else vaults,
     throne = if (throne == QuestStage.ACTIVE && vesperaSlain) QuestStage.READY_TO_TURN_IN else throne,
@@ -98,21 +116,21 @@ data class Act2State(
   /** Session 49: Quest V failed (Pip fell, or the hero left him): the next run starts over with every ambush ahead. */
   fun escortFailed(): Act2State = if (lantern == QuestStage.ACTIVE) copy(ambushes = 0) else this
 
-  // ---- Quest VII ----
+  // ---- Quest VIII ----
   fun acceptMycelium(): Act2State =
-    if (galleries == QuestStage.COMPLETE && mycelium == QuestStage.NOT_STARTED) copy(mycelium = QuestStage.ACTIVE).settle() else this
+    if (halls == QuestStage.COMPLETE && mycelium == QuestStage.NOT_STARTED) copy(mycelium = QuestStage.ACTIVE).settle() else this
   /** Valve [i] turned (kept even before the quest is taken, like Krag's fall). */
   fun turnValve(i: Int): Act2State = if (i !in 0 until VALVES) this else copy(valveMask = valveMask or (1 shl i)).settle()
   fun turnInMycelium(): Act2State = if (mycelium == QuestStage.READY_TO_TURN_IN) copy(mycelium = QuestStage.COMPLETE) else this
 
-  // ---- Quest VIII (Session 52) ----
+  // ---- Quest IX (Session 52) ----
   fun acceptVaults(): Act2State =
     if (mycelium == QuestStage.COMPLETE && vaults == QuestStage.NOT_STARTED) copy(vaults = QuestStage.ACTIVE).settle() else this
   /** Seal [i] shattered (kept even before the quest is taken, like a turned valve). */
   fun shatterSeal(i: Int): Act2State = if (i !in 0 until SEALS) this else copy(sealMask = sealMask or (1 shl i)).settle()
   fun turnInVaults(): Act2State = if (vaults == QuestStage.READY_TO_TURN_IN) copy(vaults = QuestStage.COMPLETE) else this
 
-  // ---- Quest IX ----
+  // ---- Quest X ----
   fun acceptThrone(): Act2State =
     if (vaults == QuestStage.COMPLETE && throne == QuestStage.NOT_STARTED) copy(throne = QuestStage.ACTIVE).settle() else this
   /** [n] totems are down in this visit. */
@@ -121,7 +139,7 @@ data class Act2State(
   fun turnInThrone(): Act2State = if (throne == QuestStage.READY_TO_TURN_IN) copy(throne = QuestStage.COMPLETE) else this
 
   fun encode(): String = "$descentOpen,$introSeen,${lantern.name},$ambushes,${galleries.name},$geodes,$kragSlain," +
-    "${mycelium.name},$valveMask,${throne.name},$tendrils,$vesperaSlain,$riftTalkHeard,$actChoiceMade,${vaults.name},$sealMask"
+    "${mycelium.name},$valveMask,${throne.name},$tendrils,$vesperaSlain,$riftTalkHeard,$actChoiceMade,${vaults.name},$sealMask,${halls.name},$brakeMask,$hrungarSlain"
 
   /** What Pip says, by where the two quests stand. */
   fun pipDialogue(heroName: String): String = when {
@@ -141,13 +159,21 @@ data class Act2State(
       "$geodes of $GEODES Blight-Geodes shattered" + (if (geodes >= GEODES) ". Krag's ward is down: finish him!" else ". Krag's crystal ward holds while any of them stands.") +
         (if (kragSlain) " (Krag has fallen.)" else "")
     galleries == QuestStage.READY_TO_TURN_IN -> "Krag is rubble and the deep gate stands open! The Glow-Root's heart lies below, $heroName. Take this, with the Hold's thanks."
+    throne == QuestStage.READY_TO_TURN_IN -> "Vespera is fallen! Look up, $heroName: the Glow-Root is shining. The Hold will sing of you as long as there are lamps to light. And something else woke: the old Sunstone Lift, up on the north shelf, has come unsealed!"
+    halls == QuestStage.READY_TO_TURN_IN -> "Listen to that! Nothing! Two hundred years those saws have been singing, $heroName. The Hold will sleep tonight. Hrungar's own strongbox: it's yours."
+    halls == QuestStage.NOT_STARTED ->
+      "Behind Krag's gate are the Runesaw Halls, the old dwarven mill. The dwarves went home. The saws didn't. Hrungar, the Last Smelter, still feeds the runes that drive them, " +
+        "and the road down to the Mycelium runs right through. Set the three Rune-Brakes, north, south and up in the loft: each one stills a bank of blades. Then put Hrungar's fire out. " +
+        "(Lv ${ActPacing.ACT_V_HALLS.first}–${ActPacing.ACT_V_HALLS.last})" +
+        (if (vesperaSlain) " The Sunstone Lift on the north shelf will wait for you." else "")
+    halls == QuestStage.ACTIVE && mycelium == QuestStage.NOT_STARTED ->
+      "$brakes of $BRAKES Rune-Brakes set. The blades run in pairs and never in step: watch both, and step through behind them." + (if (hrungarSlain) " And Hrungar's fire is out!" else " Hrungar keeps the hall at the east end.")
     mycelium == QuestStage.NOT_STARTED ->
-      "Past the deep gate lies the Sunken Mycelium, our old aqueduct, drowned in black water. Matriarch Vespera, the Glow-Queen, sits beyond " +
+      "Past the Runesaw Halls lies the Sunken Mycelium, our old aqueduct, drowned in black water. Matriarch Vespera, the Glow-Queen, sits beyond " +
         "it on the Hollow Throne, behind the old Root-Vaults. Turn the three Sluice-Valves and the canal will drain and the sunken bridge come down. Crystal Salamanders " +
         "guard them behind their shields, and the catwalks roll with spikes. (Lv ${ActPacing.ACT_V_MYCELIUM.first}–${ActPacing.ACT_V_MYCELIUM.last})"
     mycelium == QuestStage.ACTIVE -> "$valves of $VALVES Sluice-Valves turned. Strike the Salamanders from the side: nothing gets through those shields head-on."
     mycelium == QuestStage.READY_TO_TURN_IN -> "I heard it from here: the whole canal gurgling away! The bridge to the Petrified Root-Vaults is up. Well done, $heroName."
-    throne == QuestStage.READY_TO_TURN_IN -> "Vespera is fallen! Look up, $heroName: the Glow-Root is shining. The Hold will sing of you as long as there are lamps to light. And something else woke: the old Sunstone Lift, up on the north shelf, has come unsealed!"
     vaults == QuestStage.NOT_STARTED ->
       "Beyond the bridge are the Petrified Root-Vaults, where the Glow-Root's oldest limbs turned to stone. The Glow-Queen has sealed the archway " +
         "to her throne with three Amber-Resin Chrysalis Seals. Her Broodguards will throw you off your feet with those shields, and the " +
@@ -168,22 +194,30 @@ data class Act2State(
     const val TENDRILS = 3
     const val MYCELIUM_TITLE = "The Sunken Mycelium"
     const val THRONE_TITLE = "The Hollow Throne"
-    const val MYCELIUM_NUMERAL = "Quest VII"
+    const val MYCELIUM_NUMERAL = "Quest VIII"
+    const val BRAKES = 3
+    const val HALLS_TITLE = "The Runesaw Halls"
+    const val HALLS_NUMERAL = "Quest VII"
+    const val HALLS_GOLD = 2600
+    const val HALLS_SHARDS = 80
+    val HALLS_XP = Progression.turnInXp(26)
+    const val HALLS_ITEM_LEVEL = 26
+    const val LOWER_GATE_SEALED = "The lower gate is locked to the saws: it opens when all three Rune-Brakes are set and Hrungar's fire is out."
     const val SEALS = 3
     const val VAULTS_TITLE = "The Root-Vault Wardens"
-    const val VAULTS_NUMERAL = "Quest VIII"
-    const val THRONE_NUMERAL = "Quest IX"
+    const val VAULTS_NUMERAL = "Quest IX"
+    const val THRONE_NUMERAL = "Quest X"
     const val VAULTS_GOLD = 4000
     const val VAULTS_SHARDS = 120
-    const val VAULTS_XP = 38000
+    val VAULTS_XP = Progression.turnInXp(31)
     const val VAULTS_ITEM_LEVEL = 29
     const val MYCELIUM_GOLD = 3000
     const val MYCELIUM_SHARDS = 90
-    const val MYCELIUM_XP = 30000
+    val MYCELIUM_XP = Progression.turnInXp(28)
     const val MYCELIUM_ITEM_LEVEL = 27
     const val THRONE_GOLD = 5000
     const val THRONE_SHARDS = 150
-    const val THRONE_XP = 45000
+    val THRONE_XP = Progression.turnInXp(34)
     const val THRONE_ITEM_LEVEL = 30
     const val LANTERN_TITLE = "The Lost Lamplighter"
     const val GALLERIES_TITLE = "The Crystal Galleries"
@@ -195,11 +229,11 @@ data class Act2State(
     /** Rewards: gold, Forge Shards, XP and an item of this level. */
     const val LANTERN_GOLD = 1400
     const val LANTERN_SHARDS = 40
-    const val LANTERN_XP = 14000
+    val LANTERN_XP = Progression.turnInXp(21)
     const val LANTERN_ITEM_LEVEL = 23
     const val GALLERIES_GOLD = 2200
     const val GALLERIES_SHARDS = 70
-    const val GALLERIES_XP = 22000
+    val GALLERIES_XP = Progression.turnInXp(24)
     const val GALLERIES_ITEM_LEVEL = 25
     /** The level that opens the Descent Stair on entering Vane's Court (with Vane still standing). */
     const val DESCENT_LEVEL = 21
@@ -225,6 +259,9 @@ data class Act2State(
         actChoiceMade = p.getOrNull(13) == "true",
         vaults = p.getOrNull(14)?.let(::stage) ?: QuestStage.NOT_STARTED,
         sealMask = (p.getOrNull(15)?.toIntOrNull() ?: 0) and ((1 shl SEALS) - 1),
+        halls = p.getOrNull(16)?.let(::stage) ?: QuestStage.NOT_STARTED,
+        brakeMask = (p.getOrNull(17)?.toIntOrNull() ?: 0) and ((1 shl BRAKES) - 1),
+        hrungarSlain = p.getOrNull(18) == "true",
       )
     }
   }

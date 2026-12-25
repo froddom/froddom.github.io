@@ -1,5 +1,6 @@
 package com.example.froddom
 
+import com.example.froddom.domain.Progression
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.RegionQuest
@@ -142,7 +143,8 @@ class NewRegionsTest {
     assertEquals(RegionQuest.FOUNDRY.rewardItemLevel, reward.itemLevel)
     assertEquals(gold + RegionQuest.FOUNDRY.rewardGold, g.hero.gold)
     assertEquals(shards + RegionQuest.FOUNDRY.rewardShards, g.hero.forgeShards)
-    assertTrue("4000 XP levels a Lv 16 hero", g.hero.level > level)
+    assertEquals("Session 79: under half a level", level, g.hero.level)
+    assertEquals(RegionQuest.FOUNDRY.rewardXp, Progression.turnInXp(14))
     assertEquals(QuestStage.COMPLETE, g.hero.foundryQuest.stage)
     assertTrue(g.hero.bag.any { it.id == reward.id })
 

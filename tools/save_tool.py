@@ -58,8 +58,8 @@ HUBS = {1: "OAKHAVEN", 2: "DEEPDELVE", 3: "SUNSTONE_APPROACH", 4: "STARFALL_SANC
 HUB_NAMES = {"OAKHAVEN": "Oakhaven Watch", "DEEPDELVE": "Deepdelve Lantern-Hold", "SUNSTONE_APPROACH": "The Hearth Outpost", "STARFALL_SANCTUM": "The Astronomer's Lee"}
 WAYSTONES = {
     1: ["OAKHAVEN", "BRIAR_CROSSING", "ABBEY_CAUSEWAY", "SUNKEN_ABBEY", "COPPERMILL_FOUNDRY", "KINGS_HIGHROAD"],
-    2: ["DEEPDELVE", "FUNGAL_WILDS", "CRYSTAL_GALLERIES", "SUNKEN_MYCELIUM", "PETRIFIED_VAULTS", "HOLLOW_THRONE"],
-    3: ["SUNSTONE_APPROACH", "CLOCKWORK_BELFRY", "SPIRE_SUMMIT"],
+    2: ["DEEPDELVE", "FUNGAL_WILDS", "CRYSTAL_GALLERIES", "RUNESAW_HALLS", "SUNKEN_MYCELIUM", "PETRIFIED_VAULTS", "HOLLOW_THRONE"],
+    3: ["SUNSTONE_APPROACH", "CLOCKWORK_BELFRY", "GILDED_MEWS", "SPIRE_SUMMIT"],
     4: ["STARFALL_SANCTUM", "ASTRAL_CAUSEWAY", "STAR_CROWN"],
 }
 ACT_NAMES = {1: "Act I: The Oakhaven March", 2: "Act II: The Glow-Root Depths", 3: "Act III: The Sunstone Spire", 4: "Act IV: The Fallen Star"}
@@ -75,15 +75,15 @@ ACT1_QUESTS = [
 # Index into `act2=` / `act3=` / `act4=`, region, title.
 ACT2_QUESTS = [
     (2, "The Fungal Wilds", "The Lost Lamplighter"), (4, "The Crystal Galleries", "The Crystal Galleries"),
-    (7, "The Sunken Mycelium", "The Sunken Mycelium"), (14, "The Petrified Root-Vaults", "The Root-Vault Wardens"),
+    (16, "The Runesaw Halls", "The Runesaw Halls"), (7, "The Sunken Mycelium", "The Sunken Mycelium"), (14, "The Petrified Root-Vaults", "The Root-Vault Wardens"),
     (9, "The Hollow Throne", "The Hollow Throne"),
 ]
-ACT3_QUESTS = [(1, "The Sunstone Approach", "The Ascent to Highreach"), (5, "The Clockwork Belfry", "The Resonant Chime"), (9, "The Sunstone Spire Summit", "Crown of the Sunstone Spire")]
+ACT3_QUESTS = [(1, "The Sunstone Approach", "The Ascent to Highreach"), (5, "The Clockwork Belfry", "The Resonant Chime"), (11, "The Gilded Mews", "Strike the Colours"), (9, "The Sunstone Spire Summit", "Crown of the Sunstone Spire")]
 ACT4_QUESTS = [(1, "The Starfall Sanctum", "Fragments of the Fallen Star"), (4, "The Astral Causeway", "Warden of the Star-Road"), (7, "The Star-Crown Observatory", "Crown of the Fallen Heavens")]
-ACT2_DEFAULT = "false,false,NOT_STARTED,0,NOT_STARTED,0,false,NOT_STARTED,0,NOT_STARTED,0,false,false,false,NOT_STARTED,0".split(",")
-ACT2_DONE = "true,true,COMPLETE,3,COMPLETE,3,true,COMPLETE,7,COMPLETE,3,true,true,true,COMPLETE,7".split(",")
-ACT3_DEFAULT = "false,NOT_STARTED,0,false,false,NOT_STARTED,0,false,false,NOT_STARTED,false".split(",")
-ACT3_DONE = "true,COMPLETE,7,true,true,COMPLETE,7,true,true,COMPLETE,true".split(",")
+ACT2_DEFAULT = "false,false,NOT_STARTED,0,NOT_STARTED,0,false,NOT_STARTED,0,NOT_STARTED,0,false,false,false,NOT_STARTED,0,NOT_STARTED,0,false".split(",")
+ACT2_DONE = "true,true,COMPLETE,3,COMPLETE,3,true,COMPLETE,7,COMPLETE,3,true,true,true,COMPLETE,7,COMPLETE,7,true".split(",")
+ACT3_DEFAULT = "false,NOT_STARTED,0,false,false,NOT_STARTED,0,false,false,NOT_STARTED,false,NOT_STARTED,0,false".split(",")
+ACT3_DONE = "true,COMPLETE,7,true,true,COMPLETE,7,true,true,COMPLETE,true,COMPLETE,7,true".split(",")
 ACT4_DEFAULT = "false,NOT_STARTED,false,false,NOT_STARTED,false,false,NOT_STARTED,false".split(",")
 
 

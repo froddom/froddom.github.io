@@ -64,13 +64,13 @@ class Session27Test {
     // Session 45: the Act II cavern props were asked for at 160 px (sprite_prop_glow_mushrooms etc.); the older props stay at 128.
     val cavern = setOf("sprite_prop_glow_mushrooms", "sprite_prop_crystal_spire", "sprite_prop_mine_cart", "sprite_prop_blight_geode",
       "sprite_prop_sealed_gate", "sprite_prop_void_tendril", "sprite_prop_sluice_valve", // these three: Session 49
-      "sprite_prop_boarded_shaft", "sprite_prop_wall_brace", "sprite_prop_wall_alcove", "sprite_prop_pickaxe_rubble", // Session 50
+      "sprite_prop_boarded_shaft", "sprite_prop_wall_brace", "sprite_prop_wall_lantern_front", "sprite_prop_pickaxe_rubble", // Session 50
       "sprite_prop_sluice_valve_open", // Session 51
       "sprite_prop_amber_chrysalis", "sprite_prop_petrified_arch", // Session 52
     )
     // Session 61: the hand-inked lift and banner stand almost three tiles tall, and the Great Bell too.
     val tall = mapOf("sprite_prop_sunstone_lift" to 208, "sprite_prop_sun_banner" to 192, "sprite_prop_chime_bell" to 176,
-      "sprite_prop_starlight_lift" to 240, "sprite_prop_star_banner" to 256, "sprite_prop_star_crystal" to 208) // Session 71: in their own art
+      "sprite_prop_starlight_lift" to 240, "sprite_prop_star_banner" to 256, "sprite_prop_star_crystal" to 208, "sprite_prop_wall_lantern_front" to 256) // Session 71: in their own art
     for ((n, m) in SpriteManifest.frames) if ("_prop_" in n || "_shrine_" in n) assertTrue(n, maxOf(m.width, m.height) <= tall[n] ?: if (n in cavern) 160 else 128)
   }
 

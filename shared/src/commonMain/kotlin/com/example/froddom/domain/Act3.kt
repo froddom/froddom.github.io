@@ -5,14 +5,15 @@ package com.example.froddom.domain
  * riding it is always the hero's own choice (a prompt, [LIFT_PROMPT]), and a second lift leads back down. Both quests are Juniper the Beacon-Keeper's, at
  * the Hearth Outpost.
  *
- * - Chapter 1, **Quest X, The Ascent to Highreach** (Lv 31–34): light the three Sunstone Beacons along **The Sunstone Approach**, each once its garrison is
+ * - Chapter 1, **Quest XI, The Ascent to Highreach** (Lv 31–34): light the three Sunstone Beacons along **The Sunstone Approach**, each once its garrison is
  *   down, and defeat the Watchtower's Gate Captain, whose fall opens the belfry gate behind him.
- * - Chapter 2 (Session 61), **Quest XI, The Resonant Chime** (Lv 34–37): still the three Chime-Bells that drive the corrupted Great Bell of **The Clockwork
+ * - Chapter 2 (Session 61), **Quest XII, The Resonant Chime** (Lv 34–37): still the three Chime-Bells that drive the corrupted Great Bell of **The Clockwork
  *   Belfry**, and defeat Belfry Master Corvus at its crown.
- * - Chapter 3 (Session 65), the finale, **Quest XII, Crown of the Sunstone Spire** (Lv 37–40): Corvus's fall opens the last stair to **The Sunstone Spire
+ * - Between them (Session 79), **Quest XIII, Strike the Colours** (Lv 36–38): strike the three Sun-Standards of **The Gilded Mews** and defeat Ysolde, the Falcon-Marshal.
+ * - Chapter 3 (Session 65), the finale, **Quest XIV, Crown of the Sunstone Spire** (Lv 37–40): The last stair leads to **The Sunstone Spire
  *   Summit**, where Archon Solarius, Warden of the Highreach, holds the Sunstone Throne.
  *
- * Saved as `act3=<ascended>,<ascent stage>,<beacon mask>,<captainSlain>[,<climbed>,<chime stage>,<bell mask>,<corvusSlain>[,<summited>,<crown stage>,<solariusSlain>]]` (additive: missing or corrupt
+ * Saved as `act3=<ascended>,<ascent stage>,<beacon mask>,<captainSlain>[,<climbed>,<chime stage>,<bell mask>,<corvusSlain>[,<summited>,<crown stage>,<solariusSlain>[,<mews stage>,<standard mask>,<ysoldeSlain>]]]` (additive: missing or corrupt
  * reads the defaults).
  */
 data class Act3State(
@@ -32,7 +33,13 @@ data class Act3State(
   val summited: Boolean = false,
   val crown: QuestStage = QuestStage.NOT_STARTED,
   val solariusSlain: Boolean = false,
+  /** Session 79, Quest XIII: which Sun-Standards of the Gilded Mews are struck (a bit each), and Ysolde beaten. */
+  val mews: QuestStage = QuestStage.NOT_STARTED,
+  val standardMask: Int = 0,
+  val ysoldeSlain: Boolean = false,
 ) {
+  val standards: Int get() = (0 until STANDARDS).count { standardStruck(it) }
+  fun standardStruck(i: Int): Boolean = standardMask and (1 shl i) != 0
   val beacons: Int get() = (0 until BEACONS).count { beaconLit(it) }
   fun beaconLit(i: Int): Boolean = beaconMask and (1 shl i) != 0
   val bells: Int get() = (0 until BELLS).count { bellStilled(it) }
@@ -41,8 +48,10 @@ data class Act3State(
   val greatBellSilent: Boolean get() = bells >= BELLS
   /** The gate at the back of the Watchtower yard: its keeper is down. */
   val belfryOpen: Boolean get() = captainSlain || climbed
-  /** The last stair, behind the Belfry's crown: Corvus kept its key. */
-  val summitOpen: Boolean get() = corvusSlain || summited
+  /** Session 79: the stair behind the Belfry's crown, up to the Gilded Mews: Corvus kept its key. */
+  val mewsOpen: Boolean get() = corvusSlain || summited
+  /** The last stair, at the Mews' far end: open once her colours are struck and Ysolde is beaten (or for a hero who had climbed it before the Mews were built). */
+  val summitOpen: Boolean get() = standards >= STANDARDS && ysoldeSlain || summited || crown != QuestStage.NOT_STARTED
   /** Session 65: the whole Act is told. */
   val complete: Boolean get() = crown == QuestStage.COMPLETE
 
@@ -54,22 +63,28 @@ data class Act3State(
   fun lightBeacon(i: Int): Act3State = if (i !in 0 until BEACONS) this else copy(beaconMask = beaconMask or (1 shl i)).settle()
   fun captainFell(): Act3State = copy(captainSlain = true).settle()
   fun turnInAscent(): Act3State = if (ascent == QuestStage.READY_TO_TURN_IN) copy(ascent = QuestStage.COMPLETE) else this
-  /** Quest XI follows Quest X; what is done in the Belfry before it is taken counts too. */
+  /** Quest XII follows Quest XI; what is done in the Belfry before it is taken counts too. */
   fun acceptChime(): Act3State = if (ascent == QuestStage.COMPLETE && chime == QuestStage.NOT_STARTED) copy(chime = QuestStage.ACTIVE).settle() else this
   fun stillBell(i: Int): Act3State = if (i !in 0 until BELLS) this else copy(bellMask = bellMask or (1 shl i)).settle()
   fun corvusFell(): Act3State = copy(corvusSlain = true).settle()
   fun turnInChime(): Act3State = if (chime == QuestStage.READY_TO_TURN_IN) copy(chime = QuestStage.COMPLETE) else this
-  /** Quest XII follows Quest XI; an Archon who fell before it was taken stays fallen. */
-  fun acceptCrown(): Act3State = if (chime == QuestStage.COMPLETE && crown == QuestStage.NOT_STARTED) copy(crown = QuestStage.ACTIVE).settle() else this
+  /** Session 79: Quest XIII follows Quest XII; what is struck in the Mews before it is taken counts too. */
+  fun acceptMews(): Act3State = if (chime == QuestStage.COMPLETE && mews == QuestStage.NOT_STARTED) copy(mews = QuestStage.ACTIVE).settle() else this
+  fun strikeStandard(i: Int): Act3State = if (i !in 0 until STANDARDS) this else copy(standardMask = standardMask or (1 shl i)).settle()
+  fun ysoldeFell(): Act3State = copy(ysoldeSlain = true).settle()
+  fun turnInMews(): Act3State = if (mews == QuestStage.READY_TO_TURN_IN) copy(mews = QuestStage.COMPLETE) else this
+  /** Quest XIV follows Quest XIII; an Archon who fell before it was taken stays fallen. */
+  fun acceptCrown(): Act3State = if (mews == QuestStage.COMPLETE && crown == QuestStage.NOT_STARTED) copy(crown = QuestStage.ACTIVE).settle() else this
   fun solariusFell(): Act3State = copy(solariusSlain = true).settle()
   fun turnInCrown(): Act3State = if (crown == QuestStage.READY_TO_TURN_IN) copy(crown = QuestStage.COMPLETE) else this
   private fun settle(): Act3State {
     val a = if (ascent == QuestStage.ACTIVE && beacons >= BEACONS && captainSlain) copy(ascent = QuestStage.READY_TO_TURN_IN) else this
     val b = if (a.chime == QuestStage.ACTIVE && a.greatBellSilent && a.corvusSlain) a.copy(chime = QuestStage.READY_TO_TURN_IN) else a
-    return if (b.crown == QuestStage.ACTIVE && b.solariusSlain) b.copy(crown = QuestStage.READY_TO_TURN_IN) else b
+    val c = if (b.mews == QuestStage.ACTIVE && b.standards >= STANDARDS && b.ysoldeSlain) b.copy(mews = QuestStage.READY_TO_TURN_IN) else b
+    return if (c.crown == QuestStage.ACTIVE && c.solariusSlain) c.copy(crown = QuestStage.READY_TO_TURN_IN) else c
   }
 
-  fun encode(): String = "$ascended,${ascent.name},$beaconMask,$captainSlain,$climbed,${chime.name},$bellMask,$corvusSlain,$summited,${crown.name},$solariusSlain"
+  fun encode(): String = "$ascended,${ascent.name},$beaconMask,$captainSlain,$climbed,${chime.name},$bellMask,$corvusSlain,$summited,${crown.name},$solariusSlain,${mews.name},$standardMask,$ysoldeSlain"
 
   /** What Juniper says at the Hearth Outpost. */
   fun juniperDialogue(name: String): String = when (ascent) {
@@ -94,20 +109,33 @@ data class Act3State(
         (if (!greatBellSilent) "One hangs in each chime-house off the lower terrace, and one on the upper. While any still rings, the Great Bell answers every stroke Corvus makes." else "Listen! Not a sound. He has only his own bell now.") +
         (if (corvusSlain) " And Corvus has fallen!" else " Corvus holds the crown of the tower.")
     QuestStage.READY_TO_TURN_IN -> "It's quiet. $name, it's quiet! I'd forgotten you could hear the wind up here. The bell-founders left this in my keeping for whoever stopped it."
+    // A hero who took the Crown's quest before the Mews were built hears of them once that is told.
+    QuestStage.COMPLETE -> if (crown == QuestStage.ACTIVE || crown == QuestStage.READY_TO_TURN_IN) crownDialogue(name) else mewsDialogue(name)
+  }
+
+  private fun mewsDialogue(name: String): String = when (mews) {
+    QuestStage.NOT_STARTED ->
+      "Corvus had the key to one more stair, $name, and it doesn't go where I thought. It goes to the Gilded Mews. Every falcon over Highreach flies from there, and every garrison marches under its " +
+        "colours. Strike the three Sun-Standards: the mews-house, the lawn and the flying court. And beat Ysolde, the Falcon-Marshal. She'll be on you before the bird is. " +
+        "(Lv ${ActPacing.ACT_VI_MEWS.first}–${ActPacing.ACT_VI_MEWS.last})"
+    QuestStage.ACTIVE ->
+      "$standards of $STANDARDS standards struck. " + (if (standards < STANDARDS) "Nobody lets you touch a flag they're standing under: clear each one's guard first." else "Not a scrap of gold left flying!") +
+        (if (ysoldeSlain) " And the Marshal has yielded!" else " Ysolde drills in the flying court, at the east end.")
+    QuestStage.READY_TO_TURN_IN -> "They've come down, all three, and the birds are just birds again. One landed here! This was the Marshal's own, $name. She'd want it carried by whoever beat her."
     QuestStage.COMPLETE -> crownDialogue(name)
   }
 
   private fun crownDialogue(name: String): String = when (crown) {
     QuestStage.NOT_STARTED ->
       "The hours are our own again, $name, and now I can see who was stealing them. Look up! Archon Solarius, Warden of the Highreach. He swore to keep the sun over " +
-        "all of Froddom, and then he decided it was his. Corvus's stair stands open at the crown of the Belfry. Climb to the Summit, and take the Sunstone Throne from him. " +
+        "all of Froddom, and then he decided it was his. The last stair stands open at the far end of the Mews. Climb to the Summit, and take the Sunstone Throne from him. " +
         "When he burns a ring round himself, stand close or stand far, and then run: it falls in on him. (Lv ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last})"
     QuestStage.ACTIVE ->
-      "The stair is behind the Great Bell, at the top of the Belfry. " + (if (summited) "You've stood up there already! " else "") +
+      "The stair is at the far end of the Gilded Mews. " + (if (summited) "You've stood up there already! " else "") +
         "Solarius waits in the Throne Sanctuary, past the last bridge. There's a hearth just before it: use it."
     QuestStage.READY_TO_TURN_IN -> "The light changed. Did you see it? It's just morning now, $name, anybody's morning! This is the Crown of the Sunstone Spire's own hoard, and nobody has earned it more."
     QuestStage.COMPLETE ->
-      "Three beacons, one quiet bell and an empty throne. They'll tell it for a hundred years, and I'll say I knew you, $name. The Rift Stone at Oakhaven woke the moment he " +
+      "Three beacons, one quiet bell, three flags and an empty throne. They'll tell it for a hundred years, and I'll say I knew you, $name. The Rift Stone at Oakhaven woke the moment he " +
         "fell: Rift Tiers 1 to ${Rifts.GATE_TIER} stand open, if you still want a climb. And that lift by the throne, the silver one? It lights up at night now. I don't think it goes down."
   }
 
@@ -116,28 +144,36 @@ data class Act3State(
     const val ACT_TITLE = "$ACT_NUMERAL: The Sunstone Spire"
     const val BEACONS = 3
     const val ASCENT_TITLE = "The Ascent to Highreach"
-    const val ASCENT_NUMERAL = "Quest X"
+    const val ASCENT_NUMERAL = "Quest XI"
     const val ASCENT_GOLD = 6500
     const val ASCENT_SHARDS = 180
-    const val ASCENT_XP = 52000
+    val ASCENT_XP = Progression.turnInXp(35)
     const val ASCENT_ITEM_LEVEL = 33
     const val BELLS = 3
     const val CHIME_TITLE = "The Resonant Chime"
-    const val CHIME_NUMERAL = "Quest XI"
+    const val CHIME_NUMERAL = "Quest XII"
     const val CHIME_GOLD = 8000
     const val CHIME_SHARDS = 220
-    const val CHIME_XP = 64000
+    val CHIME_XP = Progression.turnInXp(37)
     const val CHIME_ITEM_LEVEL = 36
     const val CROWN_TITLE = "Crown of the Sunstone Spire"
-    const val CROWN_NUMERAL = "Quest XII"
+    const val CROWN_NUMERAL = "Quest XIV"
+    const val STANDARDS = 3
+    const val MEWS_TITLE = "Strike the Colours"
+    const val MEWS_NUMERAL = "Quest XIII"
+    const val MEWS_GOLD = 9500
+    const val MEWS_SHARDS = 260
+    val MEWS_XP = Progression.turnInXp(39)
+    const val MEWS_ITEM_LEVEL = 37
     const val CROWN_GOLD = 12000
     const val CROWN_SHARDS = 320
-    const val CROWN_XP = 80000
+    val CROWN_XP = Progression.turnInXp(41)
     const val CROWN_ITEM_LEVEL = 40
     val LIFT_PROMPT = "Ascend to The Sunstone Approach? ($ACT_NUMERAL · Recommended Lv ${ActPacing.ACT_VI_APPROACH.first}+)"
     const val LIFT_SEALED = "The Sunstone Lift is sealed, its amber dark. Something in the deep holds it shut: Matriarch Vespera."
     const val BELFRY_SEALED = "The belfry gate is barred from within. Aurek, the Gate Captain, holds this yard: bring him down first."
-    const val SUMMIT_SEALED = "The Summit stair is locked, and Belfry Master Corvus wears the key. Bring him down first."
+    const val MEWS_SEALED = "The stair is locked, and Belfry Master Corvus wears the key. Bring him down first."
+    const val SUMMIT_SEALED = "The Summit stair is barred under the Marshal's colours. Strike all three Sun-Standards, and defeat Ysolde."
 
     /** The lift runs once Vespera has fallen. */
     fun liftOpen(h: HeroState): Boolean = h.act2.vesperaSlain || h.act3.ascended
@@ -157,6 +193,9 @@ data class Act3State(
         summited = p.getOrNull(8) == "true",
         crown = QuestStage.entries.firstOrNull { it.name == p.getOrNull(9) } ?: QuestStage.NOT_STARTED,
         solariusSlain = p.getOrNull(10) == "true",
+        mews = QuestStage.entries.firstOrNull { it.name == p.getOrNull(11) } ?: QuestStage.NOT_STARTED,
+        standardMask = (p.getOrNull(12)?.toIntOrNull() ?: 0) and ((1 shl STANDARDS) - 1),
+        ysoldeSlain = p.getOrNull(13) == "true",
       )
     }
   }

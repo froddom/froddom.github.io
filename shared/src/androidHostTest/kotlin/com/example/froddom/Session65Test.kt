@@ -58,8 +58,10 @@ class Session65Test {
     ascended = true, ascent = QuestStage.COMPLETE, beaconMask = 7, captainSlain = true, climbed = true, chime = QuestStage.COMPLETE, bellMask = 7, corvusSlain = true,
   )
 
+  private val mewsDone = chimeDone.copy(mews = QuestStage.COMPLETE, standardMask = 7, ysoldeSlain = true) // Session 79
+
   private fun engine(h: HeroState): GameEngine = GameEngine(h, seed = 11L, championOdds = ChampionOdds.NONE, wandererChance = 0f)
-  private fun climber(act3: Act3State = chimeDone, level: Int = 40) = hero(level = level).copy(act2 = deepDone, act3 = act3).attune(Waystone.SUNSTONE_APPROACH)
+  private fun climber(act3: Act3State = mewsDone, level: Int = 40) = hero(level = level).copy(act2 = deepDone, act3 = act3).attune(Waystone.SUNSTONE_APPROACH)
   private fun GameEngine.tick(seconds: Float) = repeat((seconds / dt).toInt()) { update(dt, Vec2.ZERO, false) }
   private fun GameEngine.fell(e: Enemy) = damageEnemy(e, Hit(1e7f, false), lifeOnHit = false)
   private fun GameEngine.clear(keep: Enemy? = null) = enemies.forEach { if (it !== keep) { it.hp = 0f; it.state = AiState.DEAD; it.respawnTimer = Float.POSITIVE_INFINITY } }
@@ -178,7 +180,7 @@ class Session65Test {
 
   @Test fun everyNewCrestLaunchesItsRift() {
     for (tier in 9..12) {
-      val g = engine(climber(chimeDone.summit()).let { it.copy(story = it.story.copy(crownReforged = true)).riftsOpen() })
+      val g = engine(climber(mewsDone.summit()).let { it.copy(story = it.story.copy(crownReforged = true)).riftsOpen() })
       g.placeHero(g.world.riftStone + Vec2(0f, 1f))
       val crest = g.giveCrest(tier)
       assertTrue(g.insertCrest(crest.id))
@@ -195,18 +197,18 @@ class Session65Test {
 
   // ============================================================== 4. The Summit
 
-  @Test fun theLastStairOpensWhenCorvusFalls() {
-    val g = engine(climber(chimeDone.copy(chime = QuestStage.ACTIVE, corvusSlain = false)))
+  @Test fun theLastStairOpensWhenYsoldeAndHerStandardsFall() {
+    val g = engine(climber(mewsDone.copy(mews = QuestStage.ACTIVE, ysoldeSlain = false)))
     g.placeHero(g.world.summitReturn)
     assertFalse(g.enterSummit())
     assertTrue(g.events.filterIsInstance<GameEvent.Toast>().any { it.text == Act3State.SUMMIT_SEALED })
     assertFalse(g.areaUnlocked(ResetArea.SUMMIT))
     assertNotNull(Waystone.travelBlocker(g.hero, Waystone.SPIRE_SUMMIT))
-    g.fell(g.corvus)
+    g.fell(g.ysolde)
     assertTrue(g.enterSummit())
     assertEquals(Zone.SUNSTONE_SUMMIT, g.zone)
     assertTrue(g.areaUnlocked(ResetArea.SUMMIT))
-    assertEquals(listOf(Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY, Waystone.SPIRE_SUMMIT), Waystone.inTab(ActTab.ACT_III))
+    assertEquals(listOf(Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY, Waystone.GILDED_MEWS, Waystone.SPIRE_SUMMIT), Waystone.inTab(ActTab.ACT_III))
     assertEquals(37..40, Waystone.levels(Waystone.SPIRE_SUMMIT))
     g.clear()
     g.placeHero(g.world.waystoneArrival(Waystone.SPIRE_SUMMIT))
@@ -227,7 +229,7 @@ class Session65Test {
     }
     for ((t, p) in SunstoneSummit.CAMPS) assertTrue("$t at $p", p.dist(SunstoneSummit.ARRIVAL) > t.aggroRange && !w.atRest(w.summit(p)) && !w.inThroneSanctuary(w.summit(p)))
     for (t in w.tracks) assertFalse(w.atRest(t.from) || w.atRest(t.to) || w.inThroneSanctuary(t.from))
-    assertTrue(w.walkable(w.belfryArrival, w.summitReturn))
+    assertTrue(w.walkable(w.mewsArrival, w.summitReturn))
     // The three regions of the Spire never answer for one another.
     assertTrue(w.atRest(w.summit(SunstoneSummit.HEARTH)) && !w.onLanding(w.summit(SunstoneSummit.HEARTH)) && !w.inOutpost(w.summit(SunstoneSummit.HEARTH)))
   }
@@ -251,7 +253,7 @@ class Session65Test {
 
   /** Alone with him, the hero unkillable, he held at [health]: every attack he winds up in [seconds]. */
   private fun duel(health: Float, seconds: Float, at: (GameEngine) -> Unit = {}): List<AttackKind> {
-    val g = engine(climber(chimeDone.summit()))
+    val g = engine(climber(mewsDone.summit()))
     val s = g.solarius
     g.clear(keep = s)
     g.placeHero(g.world.summit(SunstoneSummit.SOLARIUS) + Vec2(0f, 6.5f))
@@ -307,7 +309,7 @@ class Session65Test {
   }
 
   @Test fun sentinelsAnswerAtSixtyAndThirtyPercent() {
-    val g = engine(climber(chimeDone.summit()))
+    val g = engine(climber(mewsDone.summit()))
     val s = g.solarius
     g.clear(keep = s)
     g.placeHero(g.world.summit(SunstoneSummit.SOLARIUS) + Vec2(0f, 5f))
@@ -327,7 +329,7 @@ class Session65Test {
   }
 
   @Test fun outsideHisSanctuaryThereIsNoFightAndHeIsWholeAgain() {
-    val g = engine(climber(chimeDone.summit()))
+    val g = engine(climber(mewsDone.summit()))
     val s = g.solarius
     g.clear(keep = s)
     g.placeHero(g.world.summit(SunstoneSummit.SOLARIUS) + Vec2(0f, 5f))
@@ -355,9 +357,9 @@ class Session65Test {
   // ============================================================== 6. Quest XII
 
   @Test fun theCrownOfTheSunstoneSpireFromFirstWordToReward() {
-    assertFalse("only after Quest XI", engine(climber(chimeDone.copy(chime = QuestStage.READY_TO_TURN_IN))).acceptCrown())
+    assertFalse("only after Quest XIII", engine(climber(mewsDone.copy(mews = QuestStage.READY_TO_TURN_IN))).acceptCrown())
     val g = engine(climber())
-    assertTrue(Act3State.CROWN_NUMERAL == "Quest XII" && "Solarius" in g.hero.act3.juniperDialogue("Wren"))
+    assertTrue(Act3State.CROWN_NUMERAL == "Quest XIV" && "Solarius" in g.hero.act3.juniperDialogue("Wren"))
     assertTrue(g.acceptCrown())
     assertNull(g.turnInCrown())
     g.placeHero(g.world.summitReturn)
@@ -376,9 +378,9 @@ class Session65Test {
   }
 
   @Test fun anArchonWhoFellEarlyCountsAndOlderSavesLoad() {
-    assertEquals(QuestStage.READY_TO_TURN_IN, chimeDone.solariusFell().acceptCrown().crown)
+    assertEquals(QuestStage.READY_TO_TURN_IN, mewsDone.solariusFell().acceptCrown().crown)
     val old = Act3State.decode("true,COMPLETE,7,true,true,COMPLETE,7,true")
     assertEquals(chimeDone, old)
-    assertTrue(old.summitOpen && !old.summited && old.crown == QuestStage.NOT_STARTED)
+    assertTrue(old.mewsOpen && !old.summitOpen && !old.summited && old.crown == QuestStage.NOT_STARTED)
   }
 }

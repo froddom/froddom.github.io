@@ -4,10 +4,10 @@ package com.example.froddom.domain
  * Session 69: **Act IV: The Fallen Star**. Archon Solarius's fall wakes the **Starlight Lift** in his Throne Sanctuary, which crosses the Astral Bridge to an
  * observatory hung in the night above the Spire. Its quests are Astronomer Lyra's, beside the stone.
  *
- * - Chapter 1, **Quest XIII, Fragments of the Fallen Star** (Lv 41–44): defeat Star-Seer Aelira at the far end of **The Starfall Sanctum**.
+ * - Chapter 1, **Quest XV, Fragments of the Fallen Star** (Lv 41–44): defeat Star-Seer Aelira at the far end of **The Starfall Sanctum**.
  *
- * - Chapter 2 (Session 70), **Quest XIV, Warden of the Star-Road** (Lv 45–47): through the arch behind her dais, defeat Lord Malakor on **The Astral Causeway**.
- * - Chapter 3 and the finale (Session 71), **Quest XV, Crown of the Fallen Heavens** (Lv 48–50): through the Star-Gate behind his altar, defeat Celestial Sovereign Aurelion in
+ * - Chapter 2 (Session 70), **Quest XVI, Warden of the Star-Road** (Lv 45–47): through the arch behind her dais, defeat Lord Malakor on **The Astral Causeway**.
+ * - Chapter 3 and the finale (Session 71), **Quest XVII, Crown of the Fallen Heavens** (Lv 48–50): through the Star-Gate behind his altar, defeat Celestial Sovereign Aurelion in
  *   **The Star-Crown Observatory**.
  *
  * Saved as `act4=<entered>,<fragments stage>,<aeliraSlain>,<causeway>,<warden stage>,<malakorSlain>,<observatory>,<crown stage>,<aurelionSlain>` (additive: missing or corrupt reads the defaults).
@@ -94,10 +94,10 @@ data class Act4State(
     const val ACT_NUMERAL = "Act IV"
     const val ACT_TITLE = "$ACT_NUMERAL: The Fallen Star"
     const val FRAGMENTS_TITLE = "Fragments of the Fallen Star"
-    const val FRAGMENTS_NUMERAL = "Quest XIII"
+    const val FRAGMENTS_NUMERAL = "Quest XV"
     const val FRAGMENTS_GOLD = 15000
     const val FRAGMENTS_SHARDS = 380
-    const val FRAGMENTS_XP = 100000
+    val FRAGMENTS_XP = Progression.turnInXp(44)
     const val FRAGMENTS_ITEM_LEVEL = 44
     const val BRIDGE_SEALED = "The Starlight Lift hangs dark. While Archon Solarius holds the sun up here, no star will answer it."
 
@@ -105,25 +105,25 @@ data class Act4State(
 
     // Session 70: Chapter 2.
     const val WARDEN_TITLE = "Warden of the Star-Road"
-    const val WARDEN_NUMERAL = "Quest XIV"
+    const val WARDEN_NUMERAL = "Quest XVI"
     const val WARDEN_GOLD = 17000
     const val WARDEN_SHARDS = 420
-    const val WARDEN_XP = 150000
+    val WARDEN_XP = Progression.turnInXp(46)
     const val WARDEN_ITEM_LEVEL = 47
     const val GATE_DARK = "A greater arch, cold and shut. It was made to be opened from this side, and only once its Warden is relieved."
 
     // Session 71: Chapter 3, the Act's finale.
     const val CROWN_TITLE = "Crown of the Fallen Heavens"
-    const val CROWN_NUMERAL = "Quest XV"
+    const val CROWN_NUMERAL = "Quest XVII"
     const val CROWN_GOLD = 24000
     const val CROWN_SHARDS = 520
-    const val CROWN_XP = 220000
+    val CROWN_XP = Progression.turnInXp(48)
     const val CROWN_ITEM_LEVEL = LootGenerator.STARFALL_ITEM_LEVEL
 
     /** The Starlight Lift runs once Solarius has fallen. */
     fun bridgeOpen(h: HeroState): Boolean = h.act3.solariusSlain || h.act4.entered
 
-    /** Quest XII handed in, or the bridge crossed: gear reaches iLvl [LootGenerator.STARFALL_ITEM_LEVEL] and the Crests of Tiers 13–15 are about. */
+    /** Quest XIV handed in, or the bridge crossed: gear reaches iLvl [LootGenerator.STARFALL_ITEM_LEVEL] and the Crests of Tiers 13–15 are about. */
     fun open(h: HeroState): Boolean = h.act3.complete || h.act4.entered
 
     fun decode(s: String?): Act4State {

@@ -173,6 +173,9 @@ class GameEngine(
   private val starRoadRandom = Random(seed * 211 + 101)
   /** Session 71: and the Star-Crown Observatory's. */
   private val observatoryRandom = Random(seed * 223 + 103)
+  /** Session 79: and the Runesaw Halls' and the Gilded Mews'. */
+  private val hallsRandom = Random(seed * 227 + 107)
+  private val mewsRandom = Random(seed * 229 + 109)
   /** Session 74: Visions' packs, and Star-Lenses wherever they drop. */
   private val visionRandom = Random(seed * 227 + 107)
   /** Session 75: the Set pieces of the Rifts, the Visions and the late bosses. */
@@ -417,7 +420,10 @@ class GameEngine(
   /** Session 71: the Star-Crown Observatory's garrison, Aurelion last, and then his Astral Minions. */
   private val observatoryStart = starRoadStart + AstralCauseway.CAMPS.size + 1
   private val astralMinionStart = observatoryStart + StarCrownObservatory.CAMPS.size + 1
-  private val visionStart = astralMinionStart + AurelionFight.MINIONS
+  /** Session 79: the Runesaw Halls' garrison, Hrungar last, and the Gilded Mews', Ysolde last. */
+  private val hallsStart = astralMinionStart + AurelionFight.MINIONS
+  private val mewsStart = hallsStart + RunesawHalls.CAMPS.size + 1
+  private val visionStart = mewsStart + GildedMews.CAMPS.size + 1
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -456,6 +462,8 @@ class GameEngine(
     (AstralCauseway.CAMPS + (EnemyType.LORD_MALAKOR to AstralCauseway.MALAKOR)).mapIndexed { i, (t, p) -> Enemy(starRoadStart + i, t, world.starRoad(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
     (StarCrownObservatory.CAMPS + (EnemyType.SOVEREIGN_AURELION to StarCrownObservatory.AURELION)).mapIndexed { i, (t, p) -> Enemy(observatoryStart + i, t, world.observatory(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
     List(AurelionFight.MINIONS) { i -> dormant(Enemy(astralMinionStart + i, EnemyType.ASTRAL_MINION, world.observatory(StarCrownObservatory.AURELION))).apply { minion = true } } +
+    (RunesawHalls.CAMPS + (EnemyType.LAST_SMELTER to RunesawHalls.HRUNGAR)).mapIndexed { i, (t, p) -> Enemy(hallsStart + i, t, world.halls(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
+    (GildedMews.CAMPS + (EnemyType.FALCON_MARSHAL to GildedMews.YSOLDE)).mapIndexed { i, (t, p) -> Enemy(mewsStart + i, t, world.mews(p)).apply { flankSide = if (i % 2 == 0) 1f else -1f } } +
     List(VISION_POOL + 1) { i ->
       dormant(Enemy(visionStart + i, EnemyType.RIFT_SHADE, world.visionBox.let { Vec2(it.left + 4f, 40f) })).apply {
         rift = true
@@ -580,6 +588,15 @@ class GameEngine(
     // Session 71: and the Observatory's, seven.
     observatoryGarrison().forEach { e ->
       if (e.type != EnemyType.SOVEREIGN_AURELION) e.levelBonus = StarCrownObservatory.GARRISON_BONUS
+      e.hp = e.maxHp
+    }
+    // Session 79: the cave folk who moved into the Runesaw Halls, and the Mews' garrison.
+    hallsGarrison().forEach { e ->
+      if (e.type.zone != Zone.RUNESAW_HALLS) e.levelBonus = RunesawHalls.CAVE_BONUS
+      e.hp = e.maxHp
+    }
+    mewsGarrison().forEach { e ->
+      if (e.type != EnemyType.FALCON_MARSHAL) e.levelBonus = GildedMews.GARRISON_BONUS
       e.hp = e.maxHp
     }
     syncAct2()
@@ -730,7 +747,9 @@ class GameEngine(
     // Session 8: the Wing Wardens are always Named Rares, under their own names (Session 13: and Gatekeeper Vesper).
     list.filter { it.type.alwaysNamed && !it.pooled }.forEach { it.promote(MonsterRank.RARE, emptyList(), it.type.displayName) }
     val common = list.filter { !it.pooled && !it.type.alwaysNamed && !it.type.isTotem }
-    Champions.roll(common.filter { !it.type.zone.isSpire && !it.type.zone.isAstral }, championOdds, championRandom)
+    val halls = common.filter { it.id in hallsStart until mewsStart } // Session 79: on a stream of their own, like every later region's
+    Champions.roll(common.filter { !it.type.zone.isSpire && !it.type.zone.isAstral && it.id !in hallsStart until mewsStart }, championOdds, championRandom)
+    Champions.roll(halls, ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), hallsRandom)
     val spire = common.filter { it.type.zone.isSpire && !it.type.isBoss }.groupBy { world.zoneAt(it.home) }
     val approach = spire[Zone.SUNSTONE_APPROACH].orEmpty()
     val belfry = spire[Zone.CLOCKWORK_BELFRY].orEmpty()
@@ -738,6 +757,7 @@ class GameEngine(
     // Session 61: the Belfry's packs are picked troops, twice as often champions.
     Champions.roll(belfry, ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), belfryRandom)
     Champions.roll(spire[Zone.SUNSTONE_SUMMIT].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), summitRandom) // Session 65
+    Champions.roll(spire[Zone.GILDED_MEWS].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), mewsRandom) // Session 79
     // Session 69: and the Sanctum's.
     val astral = common.filter { it.type.zone.isAstral && !it.type.isBoss }.groupBy { world.zoneAt(it.home) }
     Champions.roll(astral[Zone.STARFALL_SANCTUM].orEmpty(), ChampionOdds(magicPack = championOdds.magicPack * BELFRY_ELITES, rare = championOdds.rare * BELFRY_ELITES), starfallRandom)
@@ -1880,9 +1900,16 @@ class GameEngine(
           if (hero.act2.lantern == QuestStage.READY_TO_TURN_IN || hero.act2.lantern == QuestStage.COMPLETE) "The Lamplighter Watchpost's beacon burns bright and steady."
           else "The Watchpost's beacon is cold. Only Pip knows how to relight it.",
         )
-        NpcKind.DEEP_GATE -> enterMycelium()
+        NpcKind.DEEP_GATE -> enterHalls()
+        // Session 79: the Runesaw Halls, between Krag's gate and the Mycelium, and the Gilded Mews, between the Belfry and the Summit.
+        NpcKind.HALLS_EXIT -> teleport(world.hallsReturn)
+        NpcKind.RUNE_BRAKE -> setBrake(i.npc.id)
+        NpcKind.LOWER_GATE -> enterMycelium()
+        NpcKind.MEWS_GATE -> enterMews()
+        NpcKind.MEWS_EXIT -> teleport(world.mewsReturn)
+        NpcKind.SUN_STANDARD -> strikeStandard(i.npc.id)
         // Session 49: Act II's finale.
-        NpcKind.MYCELIUM_EXIT -> teleport(world.galleryReturn)
+        NpcKind.MYCELIUM_EXIT -> teleport(world.myceliumReturn)
         NpcKind.SLUICE_VALVE -> turnValve(i.npc.id)
         // Session 52: the Root-Vaults lie between the Mycelium's bridge and the Throne.
         NpcKind.VAULTS_GATE -> teleport(world.vaultsArrival)
@@ -2125,17 +2152,67 @@ class GameEngine(
     return true
   }
 
-  /** Through the deep gate past Krag's hall into the Sunken Mycelium. */
-  fun enterMycelium(): Boolean {
+  // ---- Session 79: the Runesaw Halls ----
+
+  /** The Runesaw Halls' garrison, and Hrungar (Quest VII's quarry). */
+  fun hallsGarrison(): List<Enemy> = enemies.subList(hallsStart, mewsStart)
+  val hrungar: Enemy get() = enemies[mewsStart - 1]
+
+  /** Through the deep gate past Krag's hall into the Runesaw Halls. The waystone on their landing answers at once. */
+  fun enterHalls(): Boolean {
     if (!hero.act2.deepGateOpen) {
       events += GameEvent.Toast("A gate of fused crystal. Krag's bulk is wedged against it.")
+      return false
+    }
+    teleport(world.hallsArrival)
+    attuneOnArrival(Waystone.RUNESAW_HALLS)
+    return true
+  }
+
+  private fun attuneOnArrival(w: Waystone) {
+    if (w in hero.waystones) return
+    setHero(hero.attune(w))
+    events += GameEvent.WaystoneAttuned(w)
+  }
+
+  /** Quest VII: sets Rune-Brake [i] once the watch posted round it is down. Its bank of blades sinks into the floor for good. */
+  fun setBrake(i: Int): Boolean {
+    if (i !in 0 until Act2State.BRAKES || heroDead) return false
+    if (hero.act2.brakeSet(i)) {
+      events += GameEvent.Toast("The brake is set, and its runes are cold.")
+      return false
+    }
+    val at = world.halls(RunesawHalls.BRAKES[i])
+    if (hallsGarrison().any { it.alive && it.home.dist(at) < RunesawHalls.BRAKE_GUARD }) {
+      events += GameEvent.Toast("The mill's watch still guards this brake. Put them down first.")
+      return false
+    }
+    setHero(hero.copy(act2 = hero.act2.setBrake(i)))
+    cue(SoundCue.TRAP_CLANK)
+    effects += Fx(FxKind.HEAL, at, 0f, 1.8f, 0.8f)
+    if (hero.act2.brakes < Act2State.BRAKES) events += GameEvent.Toast("The brake bites, and a pair of blades grinds to a halt. ${hero.act2.brakes} of ${Act2State.BRAKES} set.")
+    else events += GameEvent.Banner("The runesaws fall silent!", if (hero.act2.hrungarSlain) "The lower gate to the Sunken Mycelium stands open" else "Hrungar's fire still holds the lower gate shut")
+    return true
+  }
+
+  fun acceptHalls(): Boolean = takeAct2(hero.act2.acceptHalls(), "${Act2State.HALLS_NUMERAL}: ${Act2State.HALLS_TITLE}. Set the three Rune-Brakes past the deep gate, and slay Hrungar.")
+
+  fun turnInHalls(): Item? {
+    if (hero.act2.halls != QuestStage.READY_TO_TURN_IN) return null
+    return payAct2(hero.act2.turnInHalls(), Act2State.HALLS_GOLD, Act2State.HALLS_SHARDS, Act2State.HALLS_XP, Act2State.HALLS_ITEM_LEVEL)
+  }
+
+  /** Through the Halls' lower gate into the Sunken Mycelium. */
+  fun enterMycelium(): Boolean {
+    if (!hero.act2.lowerGateOpen) {
+      events += GameEvent.Toast(Act2State.LOWER_GATE_SEALED)
       return false
     }
     teleport(world.myceliumArrival)
     return true
   }
 
-  fun acceptMycelium(): Boolean = takeAct2(hero.act2.acceptMycelium(), "${Act2State.MYCELIUM_NUMERAL}: ${Act2State.MYCELIUM_TITLE}. Turn the three Sluice-Valves past the deep gate.")
+  fun acceptMycelium(): Boolean = takeAct2(hero.act2.acceptMycelium(), "${Act2State.MYCELIUM_NUMERAL}: ${Act2State.MYCELIUM_TITLE}. Turn the three Sluice-Valves past the mill's lower gate.")
   fun acceptVaults(): Boolean = takeAct2(hero.act2.acceptVaults(), "${Act2State.VAULTS_NUMERAL}: ${Act2State.VAULTS_TITLE}. Shatter the three Chrysalis Seals across the bridge.")
   fun acceptThrone(): Boolean = takeAct2(hero.act2.acceptThrone(), "${Act2State.THRONE_NUMERAL}: ${Act2State.THRONE_TITLE}. Sever the three Tendrils, then slay Matriarch Vespera.")
 
@@ -2349,6 +2426,52 @@ class GameEngine(
     startWindup(e, if (e.chain > 0) AttackKind.TALON_DASH else AttackKind.BELL_CHIME)
   }
 
+  // ---- Session 79: the Gilded Mews ----
+
+  /** The Mews' garrison, and Ysolde (Quest XIII's quarry). */
+  fun mewsGarrison(): List<Enemy> = enemies.subList(mewsStart, visionStart)
+  val ysolde: Enemy get() = enemies[visionStart - 1]
+
+  /** Up the stair behind the Belfry's crown, once Corvus has fallen. The waystone at its head answers at once. */
+  fun enterMews(): Boolean {
+    if (!hero.act3.mewsOpen) {
+      events += GameEvent.Toast(Act3State.MEWS_SEALED)
+      return false
+    }
+    teleport(world.mewsArrival)
+    attuneOnArrival(Waystone.GILDED_MEWS)
+    return true
+  }
+
+  fun acceptMews(): Boolean {
+    val next = hero.act3.acceptMews()
+    if (next == hero.act3) return false
+    setHero(hero.copy(act3 = next))
+    events += GameEvent.Toast("${Act3State.MEWS_NUMERAL}: ${Act3State.MEWS_TITLE}. Strike the three Sun-Standards of the Gilded Mews and defeat Ysolde.")
+    return true
+  }
+
+  fun turnInMews(): Item? {
+    if (hero.act3.mews != QuestStage.READY_TO_TURN_IN) return null
+    return payQuest(hero.copy(act3 = hero.act3.turnInMews()), Act3State.MEWS_GOLD, Act3State.MEWS_SHARDS, Act3State.MEWS_XP, Act3State.MEWS_ITEM_LEVEL)
+  }
+
+  /** Quest XIII: strikes Sun-Standard [i] once the guard posted round it is down. */
+  fun strikeStandard(i: Int): Boolean {
+    if (i !in 0 until Act3State.STANDARDS || heroDead || hero.act3.standardStruck(i)) return false
+    val at = world.mews(GildedMews.STANDARDS[i])
+    if (mewsGarrison().any { it.alive && it.type != EnemyType.FALCON_MARSHAL && it.home.dist(at) < GildedMews.STANDARD_GUARD }) {
+      events += GameEvent.Toast("The garrison still stands under this standard. Put them down first.")
+      return false
+    }
+    setHero(hero.copy(act3 = hero.act3.strikeStandard(i)))
+    cue(SoundCue.SPLINTER)
+    effects += Fx(FxKind.SMASH, at, 0f, 1.4f, 0.5f)
+    if (hero.act3.standards < Act3State.STANDARDS) events += GameEvent.Toast("The Sun-Standard comes down. ${hero.act3.standards} of ${Act3State.STANDARDS} struck.")
+    else events += GameEvent.Banner("The colours are struck!", if (hero.act3.ysoldeSlain) "The stair to the Summit stands open" else "Ysolde still holds the flying court")
+    return true
+  }
+
   // ---- Session 65: the Sunstone Spire Summit ----
 
   /** The Summit's garrison, and Archon Solarius (Quest XII's quarry). */
@@ -2358,7 +2481,7 @@ class GameEngine(
   /** The Clockwork Sentinels that stand right now. */
   fun liveSentinels(): List<Enemy> = sentinelPool.filter { it.alive }
 
-  /** Up the last stair, once Corvus has fallen. The waystone at its head answers at once. */
+  /** Up the last stair, once the Mews' colours are struck and Ysolde is beaten. The waystone at its head answers at once. */
   fun enterSummit(): Boolean {
     if (!hero.act3.summitOpen) {
       events += GameEvent.Toast(Act3State.SUMMIT_SEALED)
@@ -3248,10 +3371,10 @@ class GameEngine(
   /** Session 45: a Spore-Wing Bat's swoop, a Cave-Newt's flank and (Session 51) Krag's hunt. Returns true when it moved the creature itself. */
   private fun deepChase(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
     when (e.type) {
-      EnemyType.SUN_FALCONER -> return duel(e, dt, speed, toHero, dist)
+      EnemyType.SUN_FALCONER, EnemyType.FALCON_MARSHAL -> return duel(e, dt, speed, toHero, dist)
       EnemyType.BELFRY_MASTER -> return weave(e, dt, speed, toHero, dist)
       EnemyType.ARCHON_SOLARIUS -> return holdCourt(e, dt, speed, toHero, dist)
-      EnemyType.BELL_WARDEN, EnemyType.GATE_CAPTAIN -> {
+      EnemyType.BELL_WARDEN, EnemyType.GATE_CAPTAIN, EnemyType.LAST_SMELTER -> {
         // Session 60: whenever the hammer is wound and the hero inside its ring, the bell comes first.
         e.slamTimer -= dt
         if (e.slamTimer <= 0f && dist < Enemy.BELL_RADIUS - 0.5f && world.lineOfSight(e.pos, pos)) {
@@ -4030,7 +4153,7 @@ class GameEngine(
     if (heroDead) return
     val a = if (from.dist(pos) <= TRAP_SWEEP_MAX) from else pos
     world.tracks.forEachIndexed { i, t ->
-      if (heroDead || abs(t.center.x - pos.x) > SLEEP_RANGE) return@forEachIndexed
+      if (heroDead || abs(t.center.x - pos.x) > SLEEP_RANGE || world.stilled(t)) return@forEachIndexed
       val rest = ((trackRest[i] ?: 0f) - dt).coerceAtLeast(0f)
       trackRest[i] = rest
       if (rest <= 0f && t.strikes(a, pos, HERO_RADIUS, time, dt)) {
@@ -4039,13 +4162,13 @@ class GameEngine(
         cue(SoundCue.SPLINTER)
         threatened(t.kind.name) { hurtHero(t.hit, null, t.level, pierce = true) }
         if (!heroDead) {
-          knockBack(t.throwFrom(pos), t.level, t.kind.knock, slams = false)
+          knockBack(t.throwFrom(pos), t.level, t.knock(pos), slams = false)
           if (t.kind.burnShare > 0f) {
             burnPerSecond = t.burnPerSecond * CombatEngine.gapDamageTaken(t.level, hero.level)
             burnTimer = TrackTrap.BURN_SECONDS
             burnTick = TrackTrap.BURN_TICK
           }
-          float(if (t.kind == TrackKind.GEODE_WHEEL) "Crushed!" else "Scorched!", pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
+          float(when (t.kind) { TrackKind.GEODE_WHEEL -> "Crushed!"; TrackKind.DWARVEN_SAWBLADE -> "Sliced!"; TrackKind.SUN_PENDULUM -> "Scorched!" }, pos + Vec2(0f, -1.2f), FloatKind.CALLOUT, 0.8f)
         }
       }
       // It is heard as it turns at either end of its track.
@@ -5264,7 +5387,9 @@ class GameEngine(
     // Session 51: Act II's, once their way in is open or their own waystone answers.
     ResetArea.WILDS -> hero.act2.descentOpen || Waystone.FUNGAL_WILDS in hero.waystones
     ResetArea.GALLERIES -> hero.act2.galleriesOpen || Waystone.CRYSTAL_GALLERIES in hero.waystones
-    ResetArea.MYCELIUM -> hero.act2.deepGateOpen || Waystone.SUNKEN_MYCELIUM in hero.waystones
+    ResetArea.HALLS -> hero.act2.deepGateOpen || Waystone.RUNESAW_HALLS in hero.waystones
+    ResetArea.MEWS -> hero.act3.mewsOpen || Waystone.GILDED_MEWS in hero.waystones
+    ResetArea.MYCELIUM -> hero.act2.lowerGateOpen || Waystone.SUNKEN_MYCELIUM in hero.waystones
     ResetArea.VAULTS -> hero.act2.canalDrained || Waystone.PETRIFIED_VAULTS in hero.waystones
     ResetArea.THRONE -> hero.act2.throneOpen || Waystone.HOLLOW_THRONE in hero.waystones
     ResetArea.APPROACH -> hero.act3.ascended || Waystone.SUNSTONE_APPROACH in hero.waystones
@@ -5657,6 +5782,7 @@ class GameEngine(
   /** Session 49: keeps the loot's item-level ceiling and the Mycelium's valves (its catwalks and bridge) in step with the hero. */
   private fun syncAct2() {
     loot.ceiling = hero.itemCeiling
+    world.brakeMask = hero.act2.brakeMask // Session 79
     if (world.valveMask == hero.act2.valveMask) return
     world.setValves(hero.act2.valveMask)
     // The traps are told apart by their place in the list, which has just changed.
@@ -5982,8 +6108,8 @@ class GameEngine(
    * ([Progression.levelGapXp]).
    */
   fun killXp(e: Enemy): Int =
-    (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) Rifts.BASE_XP else packXp(e.type)) * (if (e.inCellar) CELLAR_XP else 1f) *
-      Progression.levelGapXp(e.level, hero.level, elite = dropTier(e) != DropTier.NORMAL)).roundToInt().coerceAtLeast(1)
+    (e.xp * CombatEngine.xpScale(e.level) * (if (e.rift) Rifts.BASE_XP else packXp(e.type) * ActPressure.of(e.type.zone).xp) * (if (e.inCellar) CELLAR_XP else 1f) *
+      Progression.levelGapXp(if (e.rift) e.level else maxOf(e.level, minOf(e.level + ActPressure.of(e.type.zone).slack, hero.level)), hero.level, elite = dropTier(e) != DropTier.NORMAL)).roundToInt().coerceAtLeast(1)
 
   /** Magic find: the Swift Scavenger keystone, a Shrine of Fortune, a Rift's modifiers and (Session 35) the Wanderers' trophies. */
   internal fun magicFind(): Int =
@@ -6163,6 +6289,24 @@ class GameEngine(
         events += GameEvent.Banner("The Gate Captain falls!", "The Watchtower stands silent over the Sunstone Approach")
         cue(SoundCue.BOSS_DOWN)
       }
+      EnemyType.LAST_SMELTER -> {
+        // Session 79: Quest VII's quarry, paid as Aurek is.
+        setHero(hero.copy(act2 = hero.act2.hrungarFell()))
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = magicFind() + 15), e.pos + Vec2(0f, 1f))
+        dropGold(320 + random.nextInt(180), e.pos + Vec2(-0.4f, 1.3f))
+        dropShards(9 + random.nextInt(6), e.pos + Vec2(0.5f, -0.6f))
+        events += GameEvent.Banner("Hrungar's fire goes out!", if (hero.act2.lowerGateOpen) "The lower gate to the Sunken Mycelium stands open" else "The Rune-Brakes still wait: ${hero.act2.brakes} of ${Act2State.BRAKES} set")
+        cue(SoundCue.BOSS_DOWN)
+      }
+      EnemyType.FALCON_MARSHAL -> {
+        // Session 79: Quest XIII's.
+        setHero(hero.copy(act3 = hero.act3.ysoldeFell()))
+        dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = magicFind() + 25), e.pos + Vec2(0f, 1f))
+        dropGold(600 + random.nextInt(300), e.pos + Vec2(-0.4f, 1.3f))
+        dropShards(16 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
+        events += GameEvent.Banner("The Falcon-Marshal yields!", if (hero.act3.summitOpen) "The stair to the Summit stands open" else "Her standards still fly: ${hero.act3.standards} of ${Act3State.STANDARDS} struck")
+        cue(SoundCue.BOSS_DOWN)
+      }
       EnemyType.BELFRY_MASTER -> {
         // Session 61: Quest XI's quarry: a Named Rare's spoils, below, and more than Aurek's on top.
         setHero(hero.copy(act3 = hero.act3.corvusFell(), flask = hero.flask.refill(hero.maxFlask)))
@@ -6173,7 +6317,7 @@ class GameEngine(
         dropBossUnique(e, CORVUS_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.3f)) // Session 67
         dropGold(600 + random.nextInt(300), e.pos + Vec2(-0.4f, 1.6f))
         dropShards(16 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
-        events += GameEvent.Banner("Belfry Master Corvus falls!", if (hero.act3.greatBellSilent) "The stair to the Summit stands open" else "But the Great Bell rings on: its Chime-Bells drive it yet")
+        events += GameEvent.Banner("Belfry Master Corvus falls!", if (hero.act3.greatBellSilent) "The stair to the Gilded Mews stands open" else "But the Great Bell rings on: its Chime-Bells drive it yet")
         cue(SoundCue.BOSS_DOWN)
       }
       EnemyType.ARCHON_SOLARIUS -> {
@@ -7894,7 +8038,8 @@ class GameEngine(
       Zone.COPPERMILL_FOUNDRY, Zone.FOREMANS_WORKS, Zone.FOUNDRY_CELLAR -> StoryAct.III
       Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.HIGHROAD_CELLAR -> StoryAct.IV
       Zone.OAKHAVEN_WATCH, Zone.SHATTERED_RIFT, Zone.STAR_VISION, Zone.PROVING_GROUND, Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES,
-      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.SUNSTONE_SUMMIT, Zone.STARFALL_SANCTUM, Zone.ASTRAL_CAUSEWAY, Zone.STAR_CROWN_OBSERVATORY -> null
+      Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.SUNSTONE_SUMMIT, Zone.STARFALL_SANCTUM, Zone.ASTRAL_CAUSEWAY, Zone.STAR_CROWN_OBSERVATORY,
+      Zone.RUNESAW_HALLS, Zone.GILDED_MEWS -> null
     }
 
     /** The Blighted Hunt region a creature's home zone belongs to (bosses carry their region's zone). */
@@ -7903,6 +8048,8 @@ class GameEngine(
       Zone.ABBEY_CAUSEWAY -> ResetArea.CAUSEWAY
       Zone.FUNGAL_WILDS -> ResetArea.WILDS
       Zone.CRYSTAL_GALLERIES -> ResetArea.GALLERIES
+      Zone.RUNESAW_HALLS -> ResetArea.HALLS
+      Zone.GILDED_MEWS -> ResetArea.MEWS
       Zone.SUNKEN_MYCELIUM -> ResetArea.MYCELIUM
       Zone.PETRIFIED_VAULTS -> ResetArea.VAULTS
       Zone.HOLLOW_THRONE -> ResetArea.THRONE

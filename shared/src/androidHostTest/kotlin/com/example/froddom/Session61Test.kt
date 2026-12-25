@@ -165,7 +165,7 @@ class Session61Test {
   }
 
   @Test fun theBelfryWaystoneTravelsBothWays() {
-    assertEquals(listOf(Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY, Waystone.SPIRE_SUMMIT), Waystone.inTab(ActTab.ACT_III))
+    assertEquals(listOf(Waystone.SUNSTONE_APPROACH, Waystone.CLOCKWORK_BELFRY, Waystone.GILDED_MEWS, Waystone.SPIRE_SUMMIT), Waystone.inTab(ActTab.ACT_III))
     assertEquals(34..37, Waystone.levels(Waystone.CLOCKWORK_BELFRY))
     val g = engine(climber())
     g.placeHero(g.world.spire(com.example.froddom.engine.SunstoneApproach.BELFRY_RETURN))
@@ -223,7 +223,7 @@ class Session61Test {
 
   /** Alone with Corvus on the crown, the hero unkillable; [n] seconds of his fight as (attack, seconds it wound up). */
   private fun duel(act3: Act3State, health: Float, seconds: Float, at: (GameEngine) -> Unit = {}): List<AttackKind> {
-    val g = engine(climber(act3.climb()))
+    val g = engine(climber(act3.climb(), level = 38)) // Session 79: on his level, or his first dash ends an unarmoured hero
     val c = g.corvus
     g.placeHero(g.world.belfry(ClockworkBelfry.CORVUS) + Vec2(0f, 4f))
     g.clear(keep = c)

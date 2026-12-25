@@ -39,6 +39,18 @@ object Progression {
   }
   const val ELITE_BONUS = 0.10f
 
+  /** Session 79: what handing in a main quest is worth: this share of the level a hero usually stands at by then (the rule is 35–50 %, [TURN_IN_RANGE]). */
+  const val TURN_IN_SHARE = 0.42f
+  val TURN_IN_RANGE = 0.35f..0.5f
+
+  /** Session 79: the XP of a main quest that is usually handed in at [level], to two figures. A hero ahead of it gets less of a level, one behind it more. */
+  fun turnInXp(level: Int): Int {
+    val xp = xpToNext(level) * TURN_IN_SHARE
+    var unit = 10
+    while (xp / unit >= 100f) unit *= 10
+    return (xp / unit).roundToInt() * unit
+  }
+
   /** The hero's full stat sheet: class base + per-level growth + gear + passives + (Session 54) the socketed Crown-Runes. */
   fun stats(heroClass: HeroClass, level: Int, equipment: Equipment, passives: Set<String>, ranks: Map<String, Int> = emptyMap(), runes: Map<String, Item> = emptyMap()): Stats {
     val growth = Stats(

@@ -46,8 +46,8 @@ enum class EnemyType(
    * Session 64: how much tougher and harder-hitting than its table line this one is. [might] covers everything it does, the attacks sized on the hero's
    * Max HP too ([Enemy.might]). The table values stay as they were, so a Rift that borrows the creature sizes it as before.
    */
-  val toughness: Float = 1f,
-  val might: Float = 1f,
+  private val ownToughness: Float = 1f,
+  private val ownMight: Float = 1f,
 ) {
   BRIAR_RAT("Briar Thornrat", 34, 5, 3.4f, 0.36f, 6.5f, 0.95f, 1.1f, 0.3f, 12, 0.2f, 2, Zone.BRIAR_HOLLOW),
   BRIAR_TOAD("Briar Spittoad", 26, 7, 2.2f, 0.42f, 8.5f, 6.0f, 2.1f, 0.5f, 15, 0.25f, 3, Zone.BRIAR_HOLLOW, ranged = true),
@@ -150,7 +150,7 @@ enum class EnemyType(
   /** Krag, the Geode Colossus: an oversized Crystal-Shell Beetle, invulnerable while any Blight-Geode stands; his fall opens the deep gate. */
   KRAG(
     "Krag, the Geode Colossus", 2600, 70, 2.0f, 1.15f, 9f, 2.0f, 2.2f, 0.7f, 6800, 1f, 25, Zone.CRYSTAL_GALLERIES, armour = 300,
-    artOf = CRYSTAL_BEETLE, miniBoss = true, toughness = 1.6f, might = 1.15f,
+    artOf = CRYSTAL_BEETLE, miniBoss = true, ownToughness = 1.6f, ownMight = 1f,
   ),
 
   // ---- Session 49: Act II's finale (Lv 26–30) ----
@@ -162,7 +162,7 @@ enum class EnemyType(
   /** One of the three Void-Root Tendril Totems that ward Vespera: rooted and harmless, it can only be severed. */
   VOID_TENDRIL("Void-Root Tendril Totem", 1700, 0, 0f, 0.8f, 0f, 0f, 99f, 0f, 700, 0f, 28, Zone.HOLLOW_THRONE, armour = 100),
   /** Act II's boss, in three phases ([GameEngine.vesperaPhase]); untouchable while any Tendril stands. */
-  VESPERA("Matriarch Vespera, the Glow-Queen", 10400, 60, 2.7f, 1.1f, 18f, 2.3f, 1.7f, 0.5f, 14000, 1f, 30, Zone.HOLLOW_THRONE, isBoss = true, armour = 240, toughness = 2f, might = 1.2f),
+  VESPERA("Matriarch Vespera, the Glow-Queen", 10400, 60, 2.7f, 1.1f, 18f, 2.3f, 1.7f, 0.5f, 14000, 1f, 30, Zone.HOLLOW_THRONE, isBoss = true, armour = 240, ownToughness = 2f, ownMight = 1.2f),
 
   // ---- Session 52: the Petrified Root-Vaults (Lv 27–29) and the Hollow Throne's guards ----
   /** A stag-beetle in plate behind a spiked tower shield: it cuts with its axe, and slams the shield to throw the hero back. */
@@ -193,7 +193,7 @@ enum class EnemyType(
   /** Quest XI's quarry: an armoured peregrine who weaves runs of talon-dashes with timed bell-chimes ([CorvusFight]), always a Named Rare. */
   BELFRY_MASTER(
     "Belfry Master Corvus", 4300, 84, 3.4f, 0.72f, 13f, 1.7f, 1.7f, 0.4f, 9000, 1f, 37, Zone.CLOCKWORK_BELFRY, armour = 320,
-    artOf = SUN_FALCONER, miniBoss = true, toughness = 2f, might = 1.25f,
+    artOf = SUN_FALCONER, miniBoss = true, ownToughness = 2f, ownMight = 1.25f,
   ),
   // ---- Session 65: the Sunstone Spire Summit (Lv 37–40): the same garrison, six levels higher, and Act III's last boss ----
   /** Quest XII's quarry ([SolariusFight]). */
@@ -220,15 +220,32 @@ enum class EnemyType(
   ),
   /** The starlight he calls up to serve him: summons (no loot, no quest credit), each of which gives back a Flask charge as it goes out. */
   ASTRAL_MINION("Astral Minion", 1300, 62, 3.3f, 0.4f, 24f, 1.4f, 1.8f, 0.5f, 700, 0f, 48, Zone.STAR_CROWN_OBSERVATORY, armour = 150, artOf = VOID_OWL_KNIGHT),
+  // ---- Session 79: the two mid-Act chapters ----
+  /** What the dwarves left to mind the Runesaw Halls: a brass guard in the Foundry's pattern, its runes still hot. It strikes as they do. */
+  RUNEBOUND_AUTOMATON("Runebound Automaton", 1450, 70, 2.3f, 0.66f, 8f, 1.6f, 1.9f, 0.6f, 820, 0.45f, 26, Zone.RUNESAW_HALLS, armour = 280, artOf = BRASS_AUTOMATON),
+  /** Quest VII's quarry: the great smelter-golem who keeps the mill's fires, always a Named Rare. His maul rings the floor like a Bell-Warden's hammer. */
+  LAST_SMELTER(
+    "Hrungar, the Last Smelter", 3400, 78, 2.1f, 1.0f, 11f, 1.9f, 1.8f, 0.6f, 6000, 1f, 27, Zone.RUNESAW_HALLS, armour = 340,
+    artOf = BRASS_AUTOMATON, miniBoss = true, ownToughness = 1.8f, ownMight = 1.15f,
+  ),
+  /** Quest XIII's quarry: she fights as her Falconers do, faster, harder and with a bird that seldom misses; always a Named Rare. */
+  FALCON_MARSHAL(
+    "Ysolde, the Falcon-Marshal", 4200, 80, 3.9f, 0.6f, 12f, 1.6f, 1.3f, 0.35f, 9000, 1f, 38, Zone.GILDED_MEWS, armour = 300,
+    artOf = SUN_FALCONER, miniBoss = true, ownToughness = 2f, ownMight = 1.2f,
+  ),
   ;
 
   /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
   val isTotem: Boolean get() = this == BLIGHT_GEODE || this == VOID_TENDRIL || this == AMBER_CHRYSALIS
 
   /** Session 60: too heavy for any blow, pull or flare of the hero's to move. */
-  val immovable: Boolean get() = art == BELL_WARDEN || this == ASTRAL_GOLEM
+  val immovable: Boolean get() = art == BELL_WARDEN || this == ASTRAL_GOLEM || this == LAST_SMELTER
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
+  /** [ownToughness] and [ownMight] under its Act's [ActPressure] (Session 79). */
+  val toughness: Float get() = ownToughness * ActPressure.of(zone).toughness
+  val might: Float get() = ownMight * ActPressure.of(zone).let { if (isBoss) it.bosses else it.might }
+  val slamMight: Float get() = ownMight * ActPressure.of(zone).slams
   val maxHp: Int get() = (baseHp * toughness * CombatEngine.levelHpScale(level)).roundToInt()
   /** Effective damage per blow: the table value on the Session 8 level curve. */
   val damage: Int get() = (baseDamage * might * CombatEngine.levelDamageScale(level)).roundToInt()
@@ -507,7 +524,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       }
       ) * rank.damageMultiplier * VoidSurge.damage(surge)
   /** Session 64: the same extra force on what is sized by the hero's Max HP instead of [damage]: slams, novas, rockfalls, fissures, wall slams. */
-  val might: Float get() = if (riftLevel > 0) 1f else type.might
+  val might: Float get() = if (riftLevel > 0) 1f else type.slamMight
   /** Rift creatures give [RIFT_XP_PER_LEVEL] × their Rift level (a Guardian ×[RIFT_GUARDIAN_XP]) instead of their table XP. */
   val xp: Int
     get() = ((if (riftLevel > 0) RIFT_XP_PER_LEVEL * riftLevel * (if (riftGuardian) RIFT_GUARDIAN_XP else 1f) else type.xp.toFloat()) *

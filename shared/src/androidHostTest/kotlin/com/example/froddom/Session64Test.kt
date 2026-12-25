@@ -1,5 +1,6 @@
 package com.example.froddom
 
+import com.example.froddom.engine.ActPressure
 import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.Item
@@ -202,10 +203,12 @@ class Session64Test {
     assertEquals(308f * 0.78f, CombatEngine.bossSlamHit(AttackKind.SHADOW_SLAM, 13), 0.01f)
   }
 
-  @Test fun onlyKragVesperaAndCorvusGrew() {
-    val grown = mapOf(EnemyType.KRAG to (1.6f to 1.15f), EnemyType.VESPERA to (2f to 1.2f), EnemyType.BELFRY_MASTER to (2f to 1.25f))
+  @Test fun onlyKragVesperaAndCorvusGrewAndTheirActsWithThem() {
+    val grown = mapOf(EnemyType.KRAG to (1.6f to 1f), EnemyType.VESPERA to (2f to 1.2f), EnemyType.BELFRY_MASTER to (2f to 1.25f))
     for (t in EnemyType.entries) {
-      val (hp, dmg) = grown[t] ?: (1f to 1f)
+      if (t in setOf(EnemyType.LAST_SMELTER, EnemyType.FALCON_MARSHAL)) continue // Session 79's own
+      val act = ActPressure.of(t.zone) // Session 79
+      val (hp, dmg) = (grown[t] ?: (1f to 1f)).let { (h, d) -> h * act.toughness to d * (if (t.isBoss) act.bosses else act.might) }
       assertEquals("$t", (t.baseHp * hp * CombatEngine.levelHpScale(t.level)).roundToInt(), t.maxHp)
       assertEquals("$t", (t.baseDamage * dmg * CombatEngine.levelDamageScale(t.level)).roundToInt(), t.damage)
     }
@@ -215,9 +218,9 @@ class Session64Test {
   @Test fun theirBigTelegraphedBlowsGrewToo() {
     val g = plainEngine(hero(HeroClass.PALADIN, 40))
     val rocks = g.shakeCeiling(g.vespera)
-    assertEquals(CombatEngine.referenceHeroHp(30) * GameEngine.ROCK_SHARE * 1.2f, rocks[0].damage, 0.01f)
-    assertEquals(1.15f, g.krag.might, 0f)
-    assertEquals(1.25f, g.corvus.might, 0f)
+    assertEquals(CombatEngine.referenceHeroHp(30) * GameEngine.ROCK_SHARE * 1.2f * ActPressure.ACT_II.slams, rocks[0].damage, 0.01f)
+    assertEquals(ActPressure.ACT_II.slams, g.krag.might, 1e-5f)
+    assertEquals(1.25f * ActPressure.ACT_III.slams, g.corvus.might, 1e-5f)
     // Borrowed by a Rift, a creature is sized by the Rift alone.
     val k = g.krag
     k.riftLevel = 25

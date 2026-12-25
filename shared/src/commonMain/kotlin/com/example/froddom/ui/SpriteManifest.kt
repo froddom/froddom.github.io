@@ -129,7 +129,6 @@ internal object SpriteManifest {
     "sprite_prop_sunstone_beacon" to SpriteFrameMeta(62, 128, 30.8f, 117.3f, 115),
     "sprite_prop_sunstone_lift" to SpriteFrameMeta(183, 208, 91.3f, 126.4f, 124),
     "sprite_prop_void_tendril" to SpriteFrameMeta(146, 160, 73.1f, 145.5f, 143),
-    "sprite_prop_wall_alcove" to SpriteFrameMeta(153, 160, 76.4f, 151.8f, 149),
     "sprite_prop_wall_brace" to SpriteFrameMeta(153, 160, 76.3f, 151.8f, 149),
     "sprite_quartermaster_bramwell_idle" to SpriteFrameMeta(156, 191, 69.0f, 187.0f, 183),
     "sprite_quartermaster_bramwell_action" to SpriteFrameMeta(142, 192, 65.8f, 187.6f, 184),
@@ -217,5 +216,7 @@ internal object SpriteManifest {
     "sprite_boss_aurelion_phase2" to SpriteFrameMeta(336, 326, 168.0f, 315.6f, 312),
     "sprite_npc_astronomer" to SpriteFrameMeta(147, 208, 66.1f, 193.5f, 191),
     "sprite_unique_astral_crown" to SpriteFrameMeta(128, 80, 64.0f, 39.8f, 37),
+    "sprite_prop_wall_lantern_front" to SpriteFrameMeta(209, 256, 104.5f, 250.2f, 248),
+    "sprite_trap_dwarven_sawblade" to SpriteFrameMeta(256, 256, 127.7f, 127.4f, 125),
   )
 }

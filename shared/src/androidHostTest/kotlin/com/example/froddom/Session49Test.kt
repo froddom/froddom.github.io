@@ -1,5 +1,6 @@
 package com.example.froddom
 
+import com.example.froddom.engine.RunesawHalls
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.ActPacing
 import com.example.froddom.domain.ActTab
@@ -285,7 +286,7 @@ class Session49Test {
     assertEquals(listOf("Act I", "Act II", "Act III", "Act IV"), ActTab.QUESTS.map { it.label })
     assertEquals(listOf(Waystone.OAKHAVEN, Waystone.BRIAR_CROSSING, Waystone.ABBEY_CAUSEWAY, Waystone.SUNKEN_ABBEY, Waystone.COPPERMILL_FOUNDRY, Waystone.KINGS_HIGHROAD), Waystone.inTab(ActTab.ACT_I))
     assertEquals(
-      listOf(Waystone.DEEPDELVE, Waystone.FUNGAL_WILDS, Waystone.CRYSTAL_GALLERIES, Waystone.SUNKEN_MYCELIUM, Waystone.PETRIFIED_VAULTS, Waystone.HOLLOW_THRONE), Waystone.inTab(ActTab.ACT_II),
+      listOf(Waystone.DEEPDELVE, Waystone.FUNGAL_WILDS, Waystone.CRYSTAL_GALLERIES, Waystone.RUNESAW_HALLS, Waystone.SUNKEN_MYCELIUM, Waystone.PETRIFIED_VAULTS, Waystone.HOLLOW_THRONE), Waystone.inTab(ActTab.ACT_II),
     )
     assertEquals("every stone is on one tab", Waystone.entries.toSet(), (Waystone.inTab(ActTab.ACT_I) + Waystone.inTab(ActTab.ACT_II) + Waystone.inTab(ActTab.ACT_III) + Waystone.inTab(ActTab.ACT_IV)).toSet())
     for (z in Zone.entries) assertEquals("$z", if (z.isDeep) ActTab.ACT_II else if (z.isSpire) ActTab.ACT_III else if (z.isAstral) ActTab.ACT_IV else ActTab.ACT_I, z.actTab)
@@ -461,10 +462,13 @@ class Session49Test {
   // ============================================================== 8. Quest VII: three valves drain the canal
 
   @Test fun threeValvesDrainTheCanalAndRaiseTheBridge() {
-    val g = engine(hero(level = 28).copy(act2 = deepDone))
+    val g = engine(hero(level = 28).copy(act2 = deepDone.copy(halls = QuestStage.COMPLETE, brakeMask = 7, hrungarSlain = true)))
     // The gate past the Galleries is open once Krag has fallen.
     g.placeHero(g.world.gallery(Deepdelve.DEEP_GATE) + Vec2(-1f, 0f))
     g.use(NpcKind.DEEP_GATE)
+    assertEquals("Session 79: the Runesaw Halls lie between", Zone.RUNESAW_HALLS, g.zone)
+    g.placeHero(g.world.halls(RunesawHalls.GATE) + Vec2(-1f, 0f))
+    g.use(NpcKind.LOWER_GATE)
     assertEquals(Zone.SUNKEN_MYCELIUM, g.zone)
     assertTrue(g.acceptMycelium())
     val w = g.world

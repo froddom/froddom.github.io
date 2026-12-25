@@ -169,7 +169,7 @@ class Session70Test {
     assertEquals(ActTab.ACT_IV, Waystone.tab(stone))
     assertEquals(listOf(Waystone.STARFALL_SANCTUM, stone, Waystone.STAR_CROWN), Waystone.inTab(ActTab.ACT_IV))
     assertEquals(45..47, Waystone.levels(stone))
-    assertEquals("Quest XIV", Waystone.quest(stone))
+    assertEquals("Quest XVI", Waystone.quest(stone))
   }
 
   @Test fun everythingOnTheCausewayCanBeReachedOnFoot() {

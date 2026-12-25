@@ -495,13 +495,24 @@ private fun ActTwoQuests(hero: HeroState) {
           reward(Act2State.GALLERIES_GOLD, Act2State.GALLERIES_SHARDS, Act2State.GALLERIES_XP, Act2State.GALLERIES_ITEM_LEVEL),
           "One geode in each side gallery: north, south and east. Krag cannot be harmed while any stands.",
         )
+        Spacer(Modifier.height(10.dp))
+        QuestBlock(
+          "${Act2State.HALLS_NUMERAL} · ${Act2State.HALLS_TITLE}", area(ActPacing.ACT_V_HALLS, Act2State.HALLS_TITLE),
+          status(after(a.galleries, Act2State.GALLERIES_TITLE), a.halls, "Complete. The mill is silent."),
+          listOf(
+            "Set the Rune-Brakes (${a.brakes}/${Act2State.BRAKES})" to (a.brakes >= Act2State.BRAKES),
+            "Slay Hrungar, the Last Smelter" to a.hrungarSlain,
+          ),
+          reward(Act2State.HALLS_GOLD, Act2State.HALLS_SHARDS, Act2State.HALLS_XP, Act2State.HALLS_ITEM_LEVEL),
+          "One brake north, one south, one in the loft over Hrungar's hall: each stops a pair of blades. Step off the ring when his maul goes up.",
+        )
       }
     }
     SectionBox(Modifier.weight(1f).fillMaxHeight()) {
       Column(Modifier.verticalScroll(rememberScrollState())) {
         QuestBlock(
           "${Act2State.MYCELIUM_NUMERAL} · ${Act2State.MYCELIUM_TITLE}", area(ActPacing.ACT_V_MYCELIUM, Act2State.MYCELIUM_TITLE),
-          status(after(a.galleries, Act2State.GALLERIES_TITLE), a.mycelium, "Complete. The sunken bridge is up."),
+          status(if (a.mycelium == QuestStage.NOT_STARTED) after(a.halls, Act2State.HALLS_TITLE) else null, a.mycelium, "Complete. The sunken bridge is up."),
           listOf(
             "Turn the Ancient Sluice-Valves (${a.valves}/${Act2State.VALVES})" to (a.valves >= Act2State.VALVES),
             "Drain the canal and raise the sunken bridge" to a.canalDrained,
@@ -583,10 +594,28 @@ private fun ActThreeQuests(hero: HeroState) {
       )
       Spacer(Modifier.height(8.dp))
       QuestBlock(
+        "${Act3State.MEWS_NUMERAL} · ${Act3State.MEWS_TITLE}",
+        "Area level ${ActPacing.ACT_VI_MEWS.first}–${ActPacing.ACT_VI_MEWS.last} · The Gilded Mews",
+        when {
+          a.chime != QuestStage.COMPLETE -> "Locked: finish ${Act3State.CHIME_NUMERAL} for Juniper."
+          a.mews == QuestStage.NOT_STARTED -> "Available: speak with Juniper at the Hearth Outpost."
+          a.mews == QuestStage.ACTIVE -> "In progress"
+          a.mews == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Juniper!"
+          else -> "Complete. The birds are only birds again."
+        },
+        listOf(
+          "Strike the Sun-Standards (${a.standards}/${Act3State.STANDARDS})" to (a.standards >= Act3State.STANDARDS),
+          "Defeat Ysolde, the Falcon-Marshal" to a.ysoldeSlain,
+        ),
+        "Reward: ${Act3State.MEWS_GOLD} gold, ${Act3State.MEWS_SHARDS} shards, ${Act3State.MEWS_XP} XP and an iLvl ${Act3State.MEWS_ITEM_LEVEL} Rare or a Unique.",
+        "The stair behind the Great Bell opens when Corvus falls. One standard in the mews-house, one on the lawn, one in the flying court. Leave the glint on the ground before the bird lands on it.",
+      )
+      Spacer(Modifier.height(8.dp))
+      QuestBlock(
         "${Act3State.CROWN_NUMERAL} · ${Act3State.CROWN_TITLE}",
         "Area level ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last} · The Sunstone Spire Summit",
         when {
-          a.chime != QuestStage.COMPLETE -> "Locked: finish ${Act3State.CHIME_NUMERAL} for Juniper."
+          a.mews != QuestStage.COMPLETE && a.crown == QuestStage.NOT_STARTED -> "Locked: finish ${Act3State.MEWS_NUMERAL} for Juniper."
           a.crown == QuestStage.NOT_STARTED -> "Available: speak with Juniper at the Hearth Outpost."
           a.crown == QuestStage.ACTIVE -> "In progress"
           a.crown == QuestStage.READY_TO_TURN_IN -> "Objectives complete: return to Juniper!"
@@ -594,7 +623,7 @@ private fun ActThreeQuests(hero: HeroState) {
         },
         listOf("Defeat Archon Solarius, Warden of the Highreach" to a.solariusSlain),
         "Reward: ${Act3State.CROWN_GOLD} gold, ${Act3State.CROWN_SHARDS} shards, ${Act3State.CROWN_XP} XP and an iLvl ${Act3State.CROWN_ITEM_LEVEL} Rare or a Unique.",
-        "The stair behind the Great Bell opens when Corvus falls. Stand between Solarius's lances; when his Sun-Ring opens, stand close or far, then leave the middle. Gear up there is iLvl ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last}. His fall wakes Oakhaven's Rift Stone: Tiers 1–${Rifts.GATE_TIER}.",
+        "The stair at the Mews' far end opens when Ysolde and her standards fall. Stand between Solarius's lances; when his Sun-Ring opens, stand close or far, then leave the middle. Gear up there is iLvl ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last}. His fall wakes Oakhaven's Rift Stone: Tiers 1–${Rifts.GATE_TIER}.",
       )
     }
   }

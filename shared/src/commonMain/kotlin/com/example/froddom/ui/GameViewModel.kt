@@ -854,7 +854,28 @@ class GameViewModel(
     toast("Reward: ${reward.name}", reward.rarity.color)
   }
 
-  // ---- Session 65: Quest XII ----
+  // ---- Session 79: Quests VII and XIII ----
+  fun acceptHalls() {
+    if (engine?.acceptHalls() == true) toast("Quest accepted: ${Act2State.HALLS_TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInHalls() {
+    val reward = engine?.turnInHalls() ?: return
+    toast("Quest complete! +${Act2State.HALLS_GOLD} gold, +${Act2State.HALLS_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  fun acceptMews() {
+    if (engine?.acceptMews() == true) toast("Quest accepted: ${Act3State.MEWS_TITLE}", 0xFFFFC53D)
+  }
+
+  fun turnInMews() {
+    val reward = engine?.turnInMews() ?: return
+    toast("Quest complete! +${Act3State.MEWS_GOLD} gold, +${Act3State.MEWS_XP} XP", 0xFFFFC53D)
+    toast("Reward: ${reward.name}", reward.rarity.color)
+  }
+
+  // ---- Session 65: Quest XIV ----
   fun acceptCrown() {
     if (engine?.acceptCrown() == true) toast("Quest accepted: ${Act3State.CROWN_TITLE}", 0xFFFFC53D)
   }

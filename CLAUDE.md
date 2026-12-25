@@ -3,7 +3,7 @@
 Top-down Diablo II / Path of Exile-style ARPG in the medieval woodland realm of **Froddom**. Four classes (Ginger Cat Paladin, Mole Warlock,
 Teddy Bear Guardian, Weasel Skirmisher), six save slots, the Oakhaven Watch hub, the campaign **"Act I: The Oakhaven March"** (Quests I–IV:
 Briar Hollow → Abbey Causeway → Sunken Abbey → Coppermill Foundry → King's Highroad, bosses Grimfang / Abbot Hollowbone / Foreman Ironwhisker /
-High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52; Quests V–IX, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Sessions 60, 61 and 65; Quests X–XII, final boss Archon Solarius) above the caverns, and **Act IV: The Fallen Star** (Sessions 69 to 71; Quests XIII to XV, final boss Celestial Sovereign Aurelion) beyond it. One Kotlin
+High Inquisitor Vane), the Shattered Crown Rifts endgame and **Act II: The Glow-Root Depths** (Sessions 45, 49–52, 79; Quests V–X, final boss Matriarch Vespera) below Vane's Court, and **Act III: The Sunstone Spire** (Sessions 60, 61, 65 and 79; Quests XI–XIV, final boss Archon Solarius) above the caverns, and **Act IV: The Fallen Star** (Sessions 69 to 71; Quests XV to XVII, final boss Celestial Sovereign Aurelion) beyond it. One Kotlin
 Multiplatform codebase runs on Android and on the web (`docs/`, Wasm + a plain-JS fallback). Package / applicationId: `com.example.froddom`.
 
 **Docs rule: keep this file under 35 000 characters** (`Session46Test` checks it). It holds architecture, build / verification commands,
@@ -82,7 +82,7 @@ shared/src/commonMain/kotlin/com/example/froddom/
            CrownRune/CrownRunes, RiftCrest/RiftCrests, StashTab, RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), VisionBlueprint, Json, Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
-  engine/  pure real-time simulation: Vec2, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
+  engine/  pure real-time simulation: Vec2, ActPressure, RunesawHalls, GildedMews, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
            Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, StarCrownObservatory, CorvusFight, SolariusFight, AeliraFight, MalakorFight, AurelionFight (+ Tempest, CloseBlow), TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave, OrganicGen, VisionCast, BlueprintGround
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
@@ -133,7 +133,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 ## Trap reference (current, Sessions 39–49)
 - `engine/Traps.kt`: `FloorTrap(kind, box, offset, level, timing, pattern, row, col, stage, bank, program)` is pure (phase from the clock).
   `TrapPhase` SAFE → WARNING (shiver, harmless) → ACTIVE (EXPOSED, the only harmful phase). Plates are 2 × 2 (`PLATE`), Bank A / B.
-- Moving track traps (wheel, pendulum) are Session 60's `TrackTraps.kt`, apart from these.
+- Moving track traps (wheel, pendulum, Session 79's paired sawblades) are Session 60's `TrackTraps.kt`, apart from these.
 - Patterns: **`SEQUENCED_TRACK`** (single-file tracks: both Causeway bridges, Trial cellars' Wing 1, Proving Ground Course 1) driven by one
   `TrackProgram`; **`CHECKERBOARD`** (bank = (row + col) % 2: Vane's Court plazas, Trial cellars' Wing 2, Course 2) on `CHECKER_TIMING`;
   **`ROLLING_WAVE`** (`Traps.rollingWave`: the Sunken Mycelium's three catwalks, one wave after another); `BANKED_BRIDGE` is unused. Other spike plates (Course 3) keep the 5.2 s `BEAT` (2.6 / 1.2 / 1.4). Cleavers: 3.3 s rest, 1.2 s telegraph,
@@ -209,13 +209,7 @@ and Star-Lens-opened Visions at the Starlight Astrolabe: nothing of the chart's 
 no orb at all**; Rift Tiers 1–4 open with Solarius's fall, Tiers 5–15 and the Star Chart with Aurelion's (`HeroState.riftsOpen(aurelion)` opens them for a test's hero); change a Set bonus and rerun `Session75Test`; every slot has a
 Unique at every iLvl.)*
 
-## Session 76: personal stash tabs beside the Shared one, and the Pack on an upright phone (`Session76Test`)
-- **`domain/StashTab.kt`**: four personal tabs × 20 slots a hero, and `SHARED` (the old `SharedStash`, key `shared_stash`, format untouched). Tab 1 from the start, Tabs 2 / 3 / 4 once **Vane**, **Vespera** and **Solarius** (or Aurelion) have
-  fallen: the *last* boss of each Act (Hollowbone and Corvus fall mid-Act), quest turned in or not. `completedActs` is derived, never saved, and a later Act vouches for the earlier ones.
-- `HeroState.stash` saves as `item=stash:<1-4>;` lines, so a personal tab goes with its hero when they are cloned, exported or deleted (the title screen warns). A locked tab that holds something (a hand-edited save) can still be emptied.
-- **`ui/StashViews.kt`**: every hub's chest opens it. "Stash" / "Take" pick the next item; Shift + click moves at once (read from the press itself, `keyboardModifiers`). A locked tab says on hover or tap which Act opens it; refusals show in that line.
-- **Upright phones**: under `NARROW_MODAL` (520 dp) the Pack and the stash stack worn gear / chest, bag and details. `AdaptiveItemGrid(flexible = true)` may use up to two more columns for bigger tiles.
-- `save_tool.py inspect` lists the personal tabs and mirrors the unlock rule (`stash_tabs`). The hook adds `stash` (tab on show; each tab's `open` and `items`). `tools/test_mobile_web.mjs` plays both screens. Version 0.76.
+*(Session 76, personal stash tabs, is at the end of `CHANGELOG.md`. Still in force: `completedActs` is derived, never saved; under `NARROW_MODAL` (520 dp) the Pack, the stash, the merchant and the forge stack.)*
 
 ## Session 77: the merchant and the forge on upright phones, Vision blueprints and the Vision editor (`Session77Test`)
 - **`MerchantDialog` / `BlacksmithDialog`** stack under `NARROW_MODAL` too: wares (one row, prices under them), bag, details; the forge's four tabs in one row, worn gear and bag, details, bench. On the Quests tab the jobs have it all.
@@ -234,3 +228,16 @@ Unique at every iLvl.)*
 - 15 campaigns a build, mean (median): Act I 14:38 (13:39), Lv 1 → 20; Act II 5:20 (4:53), → 35; Act III 4:40 (4:14), → 42; Act IV 9:29 (7:18), → 47; whole 34:06 (32:54). Tiers 1–4 take 1:58 and leave Act IV at 6:21 (5:26): whole 32:56 (33:05).
   Act I has 3.7 of a campaign's 4.1 deaths (the Moles: over 10, at the Abbot above all). The bears' slow fights with Aurelion, and the levelling up again after losing, make Act IV's long tail (47:44 at worst).
 - Version 0.78.
+
+## Session 79: quest XP, the Runesaw Halls, the Gilded Mews, sawblades and brick walls (`Session79Test`)
+- **Quest XP**: every main quest pays `Progression.turnInXp(level)`, 42 % of the level a hero stands at by then (rule: 35–50 %). A new quest uses it too. Side quests keep their own figures.
+- **`engine/ActPressure.kt`**: per Act, what the campaign's creatures get over their table lines: health, damage (`bosses`: a quarter of it for a boss's own blows; `slams`: hardly any for attacks sized on the hero's Max HP,
+  which the bot dodges and a person may not), XP, and `slack` (levels of over-levelling that still pay in full). Rifts and Visions ignore it. **Tune an Act here, not in the table.**
+- **Two chapters**: the Runesaw Halls (Act II, Quest VII, Lv 25–27, between the Galleries and the Mycelium: three Rune-Brakes, each stopping a pair of blades, and Hrungar) and the Gilded Mews (Act III, Quest XIII, Lv 36–38,
+  between the Belfry and the Summit: three Sun-Standards and Ysolde). Later quests are renumbered (Act II ends with X, III with XIV, IV with XVII). They lie **east of the Observatory** on the map (`HALLS_X`, `MEWS_X`), so a
+  "this far east is Act IV" check must rule them out. A save already past them keeps its gates open and is offered the quests. Their garrisons are `hallsGarrison()` / `mewsGarrison()`, not `deepResidents()`.
+- **Sawblades** (`TrackKind.DWARVEN_SAWBLADE`): always in pairs on parallel slots ~3 tiles apart, each at its own `speed`, always running east to west (the floor cuts the sprite level at its slot; `SAW_SUNK` 0.42). One throws a hero only to the
+  middle of the lane between the two. The Vaults keep their Geode-Wheels.
+- Abbot Hollowbone is untouched, **by request: do not change his stats, damage or telegraph timings**.
+- **Walls**: `ui/DungeonWalls.kt` paints south faces from `ground_wall_bricks.webp` (made by `tools/make_wall_bricks.py`), with the straight-on alcove `SpriteId.WALL_LANTERN` and its light on the bricks.
+- 15 campaigns a build, mean: Act I 14:42, Lv 1 → 20, 3.7 deaths (Moles 9.8–11.1, half of them to the Abbot); Act II 8:28, → 34, 0.5; Act III 7:48, → 42, 0.9; Act IV 8:24, → 47, 0.5; whole 39:22. Version 0.79.

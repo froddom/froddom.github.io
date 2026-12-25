@@ -224,14 +224,14 @@ class Session50Test {
   @Test fun theFourWallPropsAreSliced() {
     for ((id, file) in listOf(
       SpriteId.BOARDED_SHAFT to "sprite_prop_boarded_shaft", SpriteId.WALL_BRACE to "sprite_prop_wall_brace",
-      SpriteId.WALL_ALCOVE to "sprite_prop_wall_alcove", SpriteId.PICKAXE_RUBBLE to "sprite_prop_pickaxe_rubble",
+      SpriteId.WALL_LANTERN to "sprite_prop_wall_lantern_front", SpriteId.PICKAXE_RUBBLE to "sprite_prop_pickaxe_rubble",
     )) {
       assertEquals(file, id.base)
       val f = File(root, "shared/src/commonMain/composeResources/drawable/$file.webp")
       assertTrue(file, f.exists() && f.length() in 2_000..40_000)
       val m = SpriteManifest.frames[file]
       assertNotNull(file, m)
-      assertTrue("$file ${m!!.width}x${m.height}", maxOf(m.width, m.height) in 150..170)
+      assertTrue("$file ${m!!.width}x${m.height}", maxOf(m.width, m.height) in (if (id == SpriteId.WALL_LANTERN) 256..256 else 150..170)) // Session 79: the lantern alcove, in its own art
     }
   }
 

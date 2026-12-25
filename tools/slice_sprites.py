@@ -282,6 +282,8 @@ class Prop:
   # it upright, and only its largest blob kept.
   erase: tuple[tuple[tuple[int, int], ...], ...] = ()
   turn: float = 0.0
+  # Session 79: the outline (sheet px) of the art itself, where it was painted into a larger picture: everything outside it is cleared.
+  keep: tuple[tuple[int, int], ...] = ()
   # Session 35: clear paint fainter than this alpha (0-255) and every loose speck, for a body painted inside a ragged haze.
   haze: int = 0
   # Session 43: cut off this top share of the art's bounding box (the Guillotine Cleaver's chains), then clear every opaque run
@@ -397,7 +399,7 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   "cavern_wall_props": (2, 2, 160, "foliage", [
     Prop("sprite_prop_boarded_shaft", feet_y=0.95, limit=160),
     Prop("sprite_prop_wall_brace", feet_y=0.96, limit=160),
-    Prop("sprite_prop_wall_alcove", feet_y=0.96, limit=160),
+    Prop(""),  # Session 79: the angled lantern alcove, cut no longer (see prop_wall_lantern_front)
     Prop("sprite_prop_pickaxe_rubble", feet_y=0.86, limit=160, despill="violet"),
   ]),
   # Session 49: the chained oak-and-iron portcullis of every sealed cavern way. The page shows between its bars.
@@ -469,6 +471,14 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_prop_sun_banner", feet_x=0.34, feet_y=0.96, limit=192, box=(0, 512, 512, 1024)),
     Prop("sprite_prop_sunstone_lift", feet_y=0.61, limit=208, box=(512, 512, 1024, 1024), halo_boxes=((70, 100, 190, 225), (320, 100, 445, 225))),
   ]),
+  # Session 79: the straight-on lantern alcove, cut out of the wall it was painted in along the outer rim of its arch, pillars and sill (that wall's own bricks
+  # are the dungeon walls' texture now: tools/make_wall_bricks.py), and Krag's runed sawblade (feet = its hub, it turns about it).
+  "prop_wall_lantern_front": (1, 1, 256, "foliage", [Prop("sprite_prop_wall_lantern_front", feet_y=0.985, limit=256, keep=(
+    (374, 240), (382, 234), (484, 237), (491, 244), (489, 253), (541, 267), (584, 298), (623, 336), (651, 375), (671, 417), (683, 473), (697, 476), (700, 482), (700, 533),
+    (693, 540), (685, 541), (685, 831), (699, 833), (704, 842), (704, 896), (697, 905), (167, 905), (159, 896), (159, 842), (166, 833), (179, 831), (179, 541), (171, 540),
+    (166, 533), (165, 480), (170, 474), (181, 473), (185, 450), (195, 411), (214, 375), (243, 336), (284, 297), (329, 267), (376, 251),
+  ))]),
+  "hazard_dwarven_sawblade": (1, 1, 256, "foliage", [Prop("sprite_trap_dwarven_sawblade", feet=(512, 512), limit=256)]),
   # Session 66: Archon Solarius's four poses and the Clockwork Sentinel's two, hand-inked on white pages (WHITE_PAGES). No cell has a limit of its own, so a
   # sheet's poses share one scale (their SpriteId heights count on it). Feet = the ground between the talons / the boots.
   "sheet_solarius": (2, 2, 320, "rim", [
@@ -544,6 +554,8 @@ WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   "sheet_rift_crests_9_12": ((832, 380, 56), (1153, 380, 44)),
   "sheet_krag": (),
   "sheet_corvus": (),
+  "prop_wall_lantern_front": (),
+  "hazard_dwarven_sawblade": ((519, 111, 12), (496, 119, 14), (621, 127, 14)),  # the shine on three teeth
   # The orb's star and ring, the medallions' white gems, the stars in her wings and the glints on her glaive.
   "sheet_aelira": (
     (340, 588, 22), (304, 605, 4), (373, 567, 4), (238, 772, 12), (752, 771, 12), (243, 233, 12), (977, 633, 5), (970, 608, 5), (682, 674, 5), (556, 632, 5),
@@ -573,6 +585,8 @@ STARLIT_HUES = {
 }
 # Session 68: gaps in the art (a point in each) too small to be told from a glint: rents in Corvus's cloak.
 WHITE_GAPS: dict[str, tuple[tuple[int, int], ...]] = {"sheet_corvus": ((137, 358), (233, 395), (555, 220), (559, 219), (610, 263), (613, 247), (340, 544), (346, 543)),
+  # Session 79: the sawblade's slots.
+  "hazard_dwarven_sawblade": ((325, 325), (700, 325), (325, 702), (700, 702), (750, 386), (757, 402), (766, 422), (773, 444), (249, 569), (257, 594), (268, 619), (285, 656)),
   "sheet_malakor": ((357, 358), (283, 903), (132, 354), (614, 304), (588, 682), (784, 371), (252, 912), (255, 910), (615, 847), (351, 855)), "sheet_act4_enemies": ((340, 529),),
 }
 # Session 71: white pages whose art is itself painted white (an owl's plumage, marble): what ink closes in is paint there, and page only at a WHITE_GAPS point. Light
@@ -1228,6 +1242,8 @@ def slice_props(path: Path) -> list[Frame]:
   cw, ch = keyed.width / cols, keyed.height / rows
   frames = []
   for n, prop in enumerate(cells):
+    if not prop.name:
+      continue
     c, r = n % cols, n // cols
     box = prop.box or (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
     cell = pages[prop.despill or despill].crop(box)
@@ -1245,6 +1261,11 @@ def slice_props(path: Path) -> list[Frame]:
       cell = peel_halo(cell)
     if prop.crop_top:
       cell = crop_to_blade(cell, prop.crop_top, prop.strip_runs)
+    if prop.keep:
+      # Drawn at four times the size, so the cut has a soft edge.
+      hull = Image.new("L", (cell.width * 4, cell.height * 4))
+      ImageDraw.Draw(hull).polygon([((x - box[0]) * 4, (y - box[1]) * 4) for x, y in prop.keep], fill=255)
+      cell.putalpha(ImageChops.multiply(cell.getchannel("A"), hull.resize(cell.size, Image.Resampling.BOX)))
     if prop.erase:
       rest = cell.getchannel("A")
       for poly in prop.erase:

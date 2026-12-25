@@ -1,5 +1,6 @@
 package com.example.froddom
 
+import com.example.froddom.engine.ActPressure
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.ChartState
@@ -214,12 +215,13 @@ class Session75Test {
     val wild = { g: GameEngine -> g.starfallKeepers().first { !it.isChampion } }
     val lv = paid(42, foe = wild).second
     val full = paid(lv, foe = wild).first
-    for ((d, kept) in listOf(1 to 1f, 2 to 0.5f, 3 to 0.25f, 4 to 0.1f, 6 to 0.1f)) assertEquals("$d above", full * kept, paid(lv + d, foe = wild).first.toFloat(), 1f)
+    for ((d, kept) in listOf(1 to 1f, 2 to 0.5f, 3 to 0.25f, 4 to 0.1f, 6 to 0.1f)) assertEquals("$d above", full * kept, paid(lv + d + ActPressure.ACT_IV.slack, // Session 79
+      foe = wild).first.toFloat(), 1f)
     val champion = paid(lv, MonsterRank.RARE, wild).first
     assertEquals(champion * 1.1f, paid(lv - 1, MonsterRank.RARE, wild).first.toFloat(), 1f)
     val boss = { g: GameEngine -> g.aelira }
     assertEquals(paid(44, foe = boss).first * 1.1f, paid(43, foe = boss).first.toFloat(), 1f)
-    assertEquals(paid(44, foe = boss).first * 0.1f, paid(48, foe = boss).first.toFloat(), 1f)
+    assertEquals(paid(44, foe = boss).first * 0.1f, paid(48 + ActPressure.ACT_IV.slack, foe = boss).first.toFloat(), 1f)
   }
 
   // ============================================================== 6. Rift levels and gates

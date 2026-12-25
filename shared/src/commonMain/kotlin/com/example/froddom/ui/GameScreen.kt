@@ -315,15 +315,18 @@ private fun regionLine(hud: HudState): String {
 private fun act2Line(a: Act2State): String = when {
   a.lantern == QuestStage.NOT_STARTED -> "Pip the Lamplighter needs you"
   a.lantern == QuestStage.ACTIVE -> "Escort Pip · Ambushes ${a.ambushes}/${Act2State.AMBUSHES}"
-  listOf(a.lantern, a.galleries, a.mycelium, a.vaults, a.throne).any { it == QuestStage.READY_TO_TURN_IN } -> "Return to Pip!"
+  listOf(a.lantern, a.galleries, a.halls, a.mycelium, a.vaults, a.throne).any { it == QuestStage.READY_TO_TURN_IN } -> "Return to Pip!"
   a.galleries == QuestStage.NOT_STARTED -> "Pip has a new task"
   a.galleries == QuestStage.ACTIVE -> "Geodes ${a.geodes}/${Act2State.GEODES} · Krag ${if (a.kragSlain) "✔" else "✘"}"
+  a.halls == QuestStage.NOT_STARTED -> "Pip has a new task" // Session 79
+  a.halls == QuestStage.ACTIVE && a.mycelium == QuestStage.NOT_STARTED -> "Rune-Brakes ${a.brakes}/${Act2State.BRAKES} · Hrungar ${if (a.hrungarSlain) "✔" else "✘"}"
   a.mycelium == QuestStage.NOT_STARTED -> "Pip has a new task"
   a.mycelium == QuestStage.ACTIVE -> "Sluice-Valves ${a.valves}/${Act2State.VALVES}"
   a.vaults == QuestStage.NOT_STARTED -> "Pip has a new task"
   a.vaults == QuestStage.ACTIVE -> "Chrysalis Seals ${a.seals}/${Act2State.SEALS}"
   a.throne == QuestStage.NOT_STARTED -> "Pip has a new task"
   a.throne == QuestStage.ACTIVE -> "Tendrils ${a.tendrils}/${Act2State.TENDRILS} · Vespera ${if (a.vesperaSlain) "✔" else "✘"}"
+  a.halls == QuestStage.ACTIVE -> "Rune-Brakes ${a.brakes}/${Act2State.BRAKES} · Hrungar ${if (a.hrungarSlain) "✔" else "✘"}"
   else -> "The Glow-Root shines again"
 }
 
@@ -353,13 +356,19 @@ private fun act3Line(a: Act3State): String = when (a.ascent) {
     QuestStage.NOT_STARTED -> "Juniper has a new task"
     QuestStage.ACTIVE -> "Chime-Bells ${a.bells}/${Act3State.BELLS} · Corvus ${if (a.corvusSlain) "✔" else "✘"}"
     QuestStage.READY_TO_TURN_IN -> "Return to Juniper!"
-    QuestStage.COMPLETE -> when (a.crown) { // Session 65: Quest XII
+    QuestStage.COMPLETE -> if (a.mews == QuestStage.COMPLETE || a.crown == QuestStage.ACTIVE || a.crown == QuestStage.READY_TO_TURN_IN) crownLine(a) else when (a.mews) { // Session 79: Quest XIII
       QuestStage.NOT_STARTED -> "Juniper has a new task"
-      QuestStage.ACTIVE -> "Defeat Archon Solarius ${if (a.solariusSlain) "✔" else "✘"}"
-      QuestStage.READY_TO_TURN_IN -> "Return to Juniper!"
-      QuestStage.COMPLETE -> "The Sunstone Throne is empty"
+      QuestStage.ACTIVE -> "Sun-Standards ${a.standards}/${Act3State.STANDARDS} · Ysolde ${if (a.ysoldeSlain) "✔" else "✘"}"
+      else -> "Return to Juniper!"
     }
   }
+}
+
+private fun crownLine(a: Act3State): String = when (a.crown) { // Session 65: Quest XIV
+  QuestStage.NOT_STARTED -> "Juniper has a new task"
+  QuestStage.ACTIVE -> "Defeat Archon Solarius ${if (a.solariusSlain) "✔" else "✘"}"
+  QuestStage.READY_TO_TURN_IN -> "Return to Juniper!"
+  QuestStage.COMPLETE -> "The Sunstone Throne is empty"
 }
 
 @Composable
