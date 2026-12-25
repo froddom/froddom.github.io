@@ -245,6 +245,9 @@ class CampaignLog(private val g: GameEngine) : CombatLog {
   private var pack: PackLog? = null
   val sheets = ArrayList<StatSheet>()
   var mute = false
+  /** Session 78: every flask drunk since the start, [mute] or not. */
+  var flasks = 0
+    private set
   private var fight: FightLog? = null
   private var tally = packs
   /** Whose Venom is in each creature: the stacks each skill has put on since it was last clean. */
@@ -330,6 +333,7 @@ class CampaignLog(private val g: GameEngine) : CombatLog {
   }
 
   override fun healed(origin: String, amount: Float, wasted: Float, onHit: Boolean) {
+    if (origin == Origin.FLASK) flasks++
     if (mute) return
     fight?.let { it.healed += amount; if (origin == Origin.FLASK) it.flasks++ }
     val u = skill(origin)

@@ -2,6 +2,7 @@ package com.example.froddom.sim
 
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.Act3State
+import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.ForgeResult
@@ -62,11 +63,21 @@ class BossRecord(
 class RiftRecord(val tier: Int, val heroLevel: Int, val won: Boolean, val deaths: Int, val seconds: Float, val sets: Int)
 
 /** Session 75: Act IV as the same hero plays it after [rifts], the four free tiers at the end of Act III ([CampaignBot.DETOUR]). */
-class DetourResult(val rifts: List<RiftRecord>, val levelAfter: Int, val bosses: List<BossRecord>, val log: CampaignLog)
+class DetourResult(val rifts: List<RiftRecord>, val levelAfter: Int, val bosses: List<BossRecord>, val log: CampaignLog,
+  /** Session 78: all of [rifts] together, and the Act IV that followed. */
+  val riftLeg: Leg, val actFour: Leg)
+
+/**
+ * Session 78: one stretch of a campaign (an Act up to its last quest's reward, or the detour's Rifts) on the simulation's clock. Everything the bot lived through is in it: packs, bosses, lost attempts, levelling
+ * up again after them, looting, waking and warming up, also what it was given help with. The walking is not, as the bot is set down beside each pack.
+ */
+class Leg(val seconds: Float, val startLevel: Int, val endLevel: Int, val deaths: Int, val flasks: Int)
 
 class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<BossRecord>, val endLevel: Int, val notes: List<String>, val gameSeconds: Float, val log: CampaignLog,
   /** Session 75: the same hero's Act IV with a detour through the Rifts first, and a run at each of [CampaignBot.LADDER]'s tiers after Aurelion. */
-  val detour: DetourResult? = null, val ladder: List<RiftRecord> = emptyList())
+  val detour: DetourResult? = null, val ladder: List<RiftRecord> = emptyList(),
+  /** Session 78: Acts I to IV, straight through. */
+  val acts: Map<ActTab, Leg> = emptyMap())
 
 /**
  * Session 62: plays one hero of [preset] from Level 1 through Acts I to IV on the real [GameEngine]: clears most of each region, does the main
@@ -93,6 +104,8 @@ class CampaignBot(
   val notes = ArrayList<String>()
   private var deaths = 0
   private var deathsAtLastBoss = 0
+  /** Session 78: seconds simulated. The engine's own clock is a Float, which drifts over a campaign's hours. */
+  private var clock = 0.0
 
   // Earned since the last boss.
   private var shards = 0
@@ -111,23 +124,36 @@ class CampaignBot(
 
   fun play(): CampaignResult {
     tidy()
-    actOne()
-    actTwo()
-    actThree()
+    val acts = LinkedHashMap<ActTab, Leg>()
+    acts[ActTab.ACT_I] = leg(::actOne)
+    acts[ActTab.ACT_II] = leg(::actTwo)
+    acts[ActTab.ACT_III] = leg(::actThree)
     val detour = CampaignBot(preset, seed, skill, g.hero).afterRifts()
-    actFour()
+    acts[ActTab.ACT_IV] = leg(::actFour)
     val end = g.hero.level
-    val seconds = g.time
+    val seconds = clock.toFloat()
     val ladder = LADDER.map { rift(it, tries = 1) }
-    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder)
+    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts)
+  }
+
+  /** Session 78: plays [stretch] and says what it took. */
+  private fun leg(stretch: () -> Unit): Leg {
+    drain()
+    val began = clock
+    val level = g.hero.level
+    val fallen = deaths
+    val drunk = log.flasks
+    stretch()
+    drain()
+    return Leg((clock - began).toFloat(), level, g.hero.level, deaths - fallen, log.flasks - drunk)
   }
 
   /** Session 75: [DETOUR]'s Rifts, then Act IV. */
   private fun afterRifts(): DetourResult {
-    val rifts = DETOUR.map { rift(it, tries = 3) }
-    val level = g.hero.level
-    actFour()
-    return DetourResult(rifts, level, records, log)
+    val rifts = ArrayList<RiftRecord>()
+    val riftLeg = leg { DETOUR.mapTo(rifts) { rift(it, tries = 3) } }
+    val actFour = leg(::actFour)
+    return DetourResult(rifts, riftLeg.endLevel, records, log, riftLeg, actFour)
   }
 
   /** Runs a Rift of [tier], up to [tries] times if the hero falls in it. Past the free tiers it is handed a plain Crest. */
@@ -441,6 +467,7 @@ class CampaignBot(
 
   private fun frame(target: Enemy?) {
     pilot.step(target)
+    clock += BotPilot.DT
     if (target != null) log.sample(BotPilot.DT)
     drain()
   }
@@ -452,7 +479,7 @@ class CampaignBot(
 
   private fun idle(seconds: Float, until: () -> Boolean = { false }) {
     var t = 0f
-    while (t < seconds && !until()) { g.update(0.05f, Vec2.ZERO, false); drain(); t += 0.05f }
+    while (t < seconds && !until()) { g.update(0.05f, Vec2.ZERO, false); drain(); t += 0.05f; clock += 0.05 }
   }
 
   /** Loot what fell and put the new gear to use; after a death, wait to wake. */

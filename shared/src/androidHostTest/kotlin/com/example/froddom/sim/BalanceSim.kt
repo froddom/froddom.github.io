@@ -135,6 +135,8 @@ object BalanceSim {
         f.count { it.oneShot }, killers.ifEmpty { "nobody fell" }))
     }
     appendLine()
+    append(ActTimes(good).report(presets)) // Session 78
+    appendLine()
     append(RiftDetour(good).report(presets)) // Session 75
     appendLine()
     appendLine("SETS worn: pieces of one set on the hero at each boss, and Set pieces found on the way there.")

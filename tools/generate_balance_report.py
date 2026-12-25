@@ -67,6 +67,12 @@ def pct(v, digits=0):
     return f"{100 * v:.{digits}f}%"
 
 
+def clock(seconds):
+    """"75:09": minutes and seconds, never hours."""
+    s = int(seconds + 0.5)
+    return f"{s // 60}:{s % 60:02d}"
+
+
 def win_class(w):
     return "w5" if w >= 95 else "w4" if w >= 80 else "w3" if w >= 60 else "w2" if w >= 40 else "w1"
 
@@ -144,7 +150,7 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
 <h3>How to read these numbers</h3><ul class="small">
 <li><b>It is a bot.</b> It reacts in 0.25 s, misses 15 % of telegraphs and follows a fixed rotation (printed in each build's section). A good player will do better, and may use a skill quite differently.</li>
 <li><b>It skips side quests, shopping and orb crafting,</b> so it reaches the Act I bosses at a lower level and in plainer gear than a thorough player would. Read Act I results as the harsh end of what players see.</li>
-<li><b>Playstyle advice is not simulated.</b> Each build's "Playstyle" box says how a person should play it, from the game's rules. "Bot against player" says where the bot does otherwise. Rifts are played only for section 4; every other table is the campaign alone.</li>
+<li><b>Playstyle advice is not simulated.</b> Each build's "Playstyle" box says how a person should play it, from the game's rules. "Bot against player" says where the bot does otherwise. Rifts are played only for sections 4 and 5; every other table is the campaign alone.</li>
 <li><b>Few losses mean weak diagnoses.</b> Where a build lost only a handful of fights, the count is given so you can weigh it.</li></ul></section>'''
 
     def name(self, boss_id):
@@ -306,6 +312,45 @@ The detour itself leaves heroes at Lv {d["levelAfter"]:.1f}, as its creatures ar
 <p class="note">Tiers 1 to 4: the detour, up to three tries each. The higher ones: one try each after Aurelion, with a plain Crest, in what the campaign left on. The bot is set down beside each pack, so the walking is left out, and a plain Crest is the
 mildest there is: read "closed" as "the level gap can be beaten", not as "the tier is easy".</p>{found}</section>'''
 
+    def pacing(self):
+        """Session 78: how long each Act takes, for all builds together and for each."""
+        d = self.d.get("pacing")
+        if not d:
+            return ""
+        parts = {p["part"]: p for p in d["overall"]}
+        def title(p):
+            return f'<b>{esc(p["label"])}</b> <small class="dim">{"" if p["whole"] or p["part"] == "RIFTS" else "to "}{esc(p["upTo"])}</small>'
+        rows = [f'<tr class="{"first" if p["whole"] or p["part"] == "RIFTS" else ""}"><td class="l">{title(p)}</td>' + "".join(f"<td>{c}</td>" for c in (
+            f'<b>{clock(p["seconds"])}</b>', clock(p["median"]), f'{clock(p["shortest"])}–{clock(p["longest"])}', pct(p["share"], 1), f'{p["startLevel"]:.1f} → {p["endLevel"]:.1f}', f'{p["startMedian"]:g} → {p["endMedian"]:g}',
+            num(p["deaths"], 1), num(p["deathsMedian"], 1), num(p["flasks"], 1), num(p["flasksMedian"], 1))) + "</tr>" for p in d["overall"]]
+        head = ["<th class='l'>Stretch</th>"] + [f"<th>{c}</th>" for c in (
+            "Mean<br>time", "Median<br>time", "Shortest–<br>longest", "Share of<br>campaign", "Level,<br>mean", "Level,<br>median", "Deaths,<br>mean", "Deaths,<br>median", "Flasks,<br>mean", "Flasks,<br>median")]
+        def cell(p):
+            return (f'<td><b>{clock(p["seconds"])}</b><small>median {clock(p["median"])}{"" if p["whole"] else f" · {pct(p["share"])}"}</small><small>Lv {p["startLevel"]:.1f} → {p["endLevel"]:.1f}</small>'
+                    f'<small>{p["deaths"]:.1f} d · {p["flasks"]:.1f} fl</small></td>')
+        def by_build(ids, heads):
+            body = [f'<tr><th class="l"><a href="#{x["id"]}">{esc(x["name"])}</a></th>{"".join(cell(p) for i in ids for p in x["parts"] if p["part"] == i)}</tr>' for x in d["builds"]]
+            body.append(f'<tr class="all"><th class="l">All builds</th>{"".join(cell(parts[i]) for i in ids)}</tr>')
+            return table(["<th class='l'>Build</th>"] + [f"<th>{h}</th>" for h in heads], body, "matrix pace")
+        acts = [parts[f"ACT_{n}"] for n in ("I", "II", "III", "IV")]
+        longest, shortest = max(acts, key=lambda p: p["seconds"]), min(acts, key=lambda p: p["seconds"])
+        straight, detour, rifts = parts["CAMPAIGN"], parts["CAMPAIGN_RIFTS"], parts["RIFTS"]
+        change = parts["ACT_IV_RIFTS"]["seconds"] - parts["ACT_IV"]["seconds"]
+        speed = sorted(d["builds"], key=lambda x: next(p["seconds"] for p in x["parts"] if p["part"] == "CAMPAIGN"))
+        total = lambda x: clock(next(p["seconds"] for p in x["parts"] if p["part"] == "CAMPAIGN"))
+        between = f' {esc(speed[0]["name"])} is the quickest build ({total(speed[0])}) and {esc(speed[-1]["name"])} the slowest ({total(speed[-1])}).' if len(speed) > 1 else ""
+        return f'''<section class="page"><h2 id="pacing">5. Per-Act Pacing &amp; Clear Time Breakdown</h2>
+<p>A campaign straight through takes the bot {clock(straight["seconds"])} (minutes:seconds) on average. {esc(longest["label"])} is the longest Act ({clock(longest["seconds"])}, {pct(longest["share"])} of it) and {esc(shortest["label"])} the shortest ({clock(shortest["seconds"])}, {pct(shortest["share"])}).{between}
+Rift Tiers 1 to 4 after Act III take {clock(rifts["seconds"])}, and Act IV is then {clock(abs(change))} {"shorter" if change < 0 else "longer"}: the campaign as a whole comes to {clock(detour["seconds"])}.</p>
+<h3>All {d["campaigns"]} campaigns together</h3>{table(head, rows, "skills tight")}
+<p class="note"><b>This is simulated time, not a player's.</b> The clock runs through packs, bosses, lost attempts, levelling up again after them, looting, waking and warming up at the fire. It leaves out all walking (the bot is set down beside each pack), towns, talk, side quests and shopping,
+so compare the Acts with each other rather than reading them as play time. An Act runs to its last quest's reward, just after its final boss; levels, deaths and flasks count everything on the way, also fights the bot was given help with.
+The means add up; the medians need not. Shares below the second line are of the campaign with the detour in it.</p>
+<h3 class="break">Build by build, straight to Act IV</h3>{by_build(("ACT_I", "ACT_II", "ACT_III", "ACT_IV", "CAMPAIGN"), ("Act I", "Act II", "Act III", "Act IV", "Whole campaign"))}
+<p class="note">Large: mean time. Under it: median time and share of the campaign, mean level at the start and the end, deaths (d) and flasks drunk (fl) per campaign.</p>
+<h3 class="break">Build by build, with Rift Tiers 1 to 4 after Act III</h3>{by_build(("RIFTS", "ACT_IV_RIFTS", "CAMPAIGN_RIFTS"), ("Rift Tiers 1–4", "Act IV after them", "Whole campaign"))}
+<p class="note">The same heroes as above from the end of Act III on, so Acts I to III are the same. A lost Rift is tried up to three times.</p></section>'''
+
     def attributes(self):
         """Session 72: every item attribute there is against every build."""
         by_build = [{a["affix"]: a for a in x["guide"]["affixWorth"]} for x in self.builds]
@@ -318,7 +363,7 @@ mildest there is: read "closed" as "the level gap can be beaten", not as "the ti
             return statistics.mean(self.worth(x["guide"], b[name]) for x, b in zip(self.builds, by_build))
         rows = [f'<tr><th class="l">{esc(n)}</th>{"".join(cell(x, b[n]) for x, b in zip(self.builds, by_build))}</tr>' for n in sorted(by_build[0], key=lambda n: -mean(n))]
         heads = ["<th class='l'>Attribute</th>"] + [f'<th>{esc(x["name"])}</th>' for x in self.builds]
-        return f'''<section class="page"><h2 id="attributes">5. Item attributes</h2>
+        return f'''<section class="page"><h2 id="attributes">6. Item attributes</h2>
 <p>All {len(by_build[0])} attributes an item can carry, and what the bot's gear score makes of each for every build: what one middling Rare affix's worth adds late in the campaign, the build's best attribute being 100.</p>
 {table(heads, rows, "attrs")}
 <p class="note">– does nothing for that class. A low figure can mean the build is at or near the cap (Crit Chance 75 %, Block Chance 60 %, Damage Reduction 50 %, Cooldown Reduction 40 %, Evasion 30 %).
@@ -397,8 +442,8 @@ Cooldown Reduction is weighed by the share of a build's boss damage that waits o
         fonts = "".join(f"@font-face{{font-family:{fam};font-weight:{wt};src:url('{(FONTS / f).as_uri()}')}}" for fam, wt, f in (
             ("Body", 400, "roboto-400.ttf"), ("Body", 700, "roboto-700.ttf"), ("Head", 700, "notoserif-700.ttf")) if (FONTS / f).exists())
         return f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Froddom balance report v{esc(self.d["version"])}</title><style>{fonts}{CSS}</style></head><body>
-{self.summary()}{self.audit()}{self.packs()}{self.detour()}{self.attributes()}
-<section><h2 id="builds">6. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
+{self.summary()}{self.audit()}{self.packs()}{self.detour()}{self.pacing()}{self.attributes()}
+<section><h2 id="builds">7. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
 {"".join(self.build(x) for x in self.builds)}</body></html>'''
 
 
@@ -424,6 +469,7 @@ th, td { padding: 2.4pt 4pt; text-align: right; border-bottom: .4pt solid #dcd8c
 .break { break-before: page; margin-top: 0; } .sheet { font-size: 7.9pt; } .sheet td, .sheet th { padding: 1.1pt 4pt; } .sheet + h3, .skills + h3 { margin-top: 9pt; } .tiny { font-size: 6.8pt; }
 .diag { border: .6pt solid #dcd8cc; border-radius: 4pt; padding: 5pt 7pt; margin-bottom: 6pt; break-inside: avoid; } .diag p { font-size: 8.4pt; margin-bottom: 3pt; } .diag .note { font-size: 7.4pt; margin: 0; } .pill { font: 700 7.4pt Body, sans-serif; color: #23251f; margin-left: 6pt; padding: 1pt 5pt; border-radius: 6pt; }
 .play { background: #f1efe4; border-radius: 4pt; padding: 6pt 8pt 3pt; margin: 6pt 0; break-inside: avoid; } .play p { font-size: 8.4pt; margin-bottom: 4pt; } .bot { background: #e6edf2; border-radius: 4pt; padding: 5pt 7pt; font-size: 8.2pt; break-inside: avoid; }
+.pace td small { display: block; line-height: 1.25; } .pace .all > * { border-top: .8pt solid #24402f; } .pace tbody tr:nth-child(odd) td { background: #f6f4ec; }
 .toc { columns: 2; } .duel th, .duel td { padding-left: 3pt; padding-right: 3pt; }
 .attrs { font-size: 7.6pt; } .attrs th, .attrs td { text-align: center; padding: 2pt 3pt; } .attrs thead th { font-size: 6.6pt; } .attrs th.l { text-align: left; white-space: nowrap; }
 """

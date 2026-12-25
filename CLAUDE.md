@@ -44,7 +44,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction]` (Session 71: nothing is dodged sooner than 0.35 s after it shows) plays the whole campaign headless with every build preset and prints a boss
   table (5 runs of all 12 take ~30 s; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
 - **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about a minute) and prints `balance_report.pdf` at the repo root (committed).
-  Its section 4 (Session 75) is the post-Act III Rift detour. Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
+  Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act. Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
 - **Save tool** (Session 62): `python3 tools/save_tool.py inspect|clone|edit|tui|pull-android|push-android` (`--help`) works on the title screen's exported JSON. Tests:
   `python3 -m unittest discover -s tools`. With several devices attached give `--device emulator-5554` (and `adb -s`).
 - Sprites: source sheets in `raw_sprites/`; `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only, no numpy) keys out the page colour,
@@ -227,3 +227,10 @@ Unique at every iLvl.)*
   chests). `StarChart.grown` is the 68 as generated, `visions` with blueprints. **The editor repeats three things in JavaScript: change them together**: `OrganicArt`'s painter, `faults`, and `drawObstacle`'s sizes (in `catalog/VisionCatalog.kt`).
 - A Vision's own shrines and chests have ids from `VisionExtras.IDS` (10 000) up: they index no campaign list, so guard any new lookup by chest or shrine id.
 - Not placeable: Wardens, Wanderers, summons, Vespera, Act bosses other than the ten Guardians, and the Star-Crown Throne. Version 0.77.
+
+## Session 78: per-Act pacing in the balance bot and its report (`Session78Test`)
+- **`sim/ActTimes.kt`**: the clear time, share, levels, deaths and flasks of each Act (`CampaignBot.leg` → `Leg`), of the Rift detour and of the Act IV after it: `ACT PACING` in `balance.txt`, `pacing` in the JSON, section 5 of the PDF.
+  An Act runs to its last quest's reward. Everything counts, lost attempts, levelling up again and helped fights too, but **no walking, towns or talk: compare Acts with it, don't quote it as play time**.
+- 15 campaigns a build, mean (median): Act I 14:38 (13:39), Lv 1 → 20; Act II 5:20 (4:53), → 35; Act III 4:40 (4:14), → 42; Act IV 9:29 (7:18), → 47; whole 34:06 (32:54). Tiers 1–4 take 1:58 and leave Act IV at 6:21 (5:26): whole 32:56 (33:05).
+  Act I has 3.7 of a campaign's 4.1 deaths (the Moles: over 10, at the Abbot above all). The bears' slow fights with Aurelion, and the levelling up again after losing, make Act IV's long tail (47:44 at worst).
+- Version 0.78.
