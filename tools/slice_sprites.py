@@ -534,6 +534,28 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   "sheet_rift_crests_13_15": (3, 1, 128, "rim", [
     Prop("sprite_crest_tier13", feet_y=0.5, limit=128), Prop("sprite_crest_tier14", feet_y=0.5, limit=128), Prop("sprite_crest_tier15", feet_y=0.5, limit=128),
   ]),
+  # Session 80: the five minibosses' four poses each (idle, attack over cast, second phase), on white pages. Everyone faces right on the page already, so nobody is
+  # mirrored. feet = the middle between the feet, on the line of the heels.
+  "sheet_vesper": (2, 2, 288, "rim", [
+    Prop("sprite_miniboss_vesper", feet=(230, 470)), Prop("sprite_miniboss_vesper_attack", feet=(218, 460)),
+    Prop("sprite_miniboss_vesper_cast", feet=(240, 466)), Prop("sprite_miniboss_vesper_phase2", feet=(230, 466)),
+  ]),
+  "sheet_hrungar": (2, 2, 288, "rim", [
+    Prop("sprite_miniboss_hrungar", feet=(232, 462)), Prop("sprite_miniboss_hrungar_attack", feet=(180, 446)),
+    Prop("sprite_miniboss_hrungar_cast", feet=(262, 478)), Prop("sprite_miniboss_hrungar_phase2", feet=(230, 466)),
+  ]),
+  "sheet_gorrath": (2, 2, 288, "rim", [
+    Prop("sprite_miniboss_gorrath", feet=(232, 464)), Prop("sprite_miniboss_gorrath_attack", feet=(212, 462)),
+    Prop("sprite_miniboss_gorrath_cast", feet=(230, 470)), Prop("sprite_miniboss_gorrath_phase2", feet=(240, 472)),
+  ]),
+  "sheet_aurek": (2, 2, 288, "rim", [
+    Prop("sprite_miniboss_aurek", feet=(262, 474)), Prop("sprite_miniboss_aurek_attack", feet=(226, 456)),
+    Prop("sprite_miniboss_aurek_cast", feet=(270, 476)), Prop("sprite_miniboss_aurek_phase2", feet=(244, 462)),
+  ]),
+  "sheet_ysolde": (2, 2, 288, "rim", [
+    Prop("sprite_miniboss_ysolde", feet=(250, 466)), Prop("sprite_miniboss_ysolde_attack", feet=(180, 460)),
+    Prop("sprite_miniboss_ysolde_cast", feet=(246, 470)), Prop("sprite_miniboss_ysolde_phase2", feet=(254, 474)),
+  ]),
   # Session 66: the Tier 9-12 Rift Crests' own icons (they were Tiers 5-8 in new inks), on a white page; unevenly spaced, hence the boxes.
   "sheet_rift_crests_9_12": (4, 1, 128, "rim", [
     Prop("sprite_crest_tier9", feet_y=0.5, limit=128, box=(0, 0, 355, 756)), Prop("sprite_crest_tier10", feet_y=0.5, limit=128, box=(355, 0, 660, 756)),
@@ -545,7 +567,7 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
 # Session 66: sheets of fine, hard-inked detail that quality 85 blurs past LOSSY_MAX_ERROR: kept lossless, and crisp.
-LOSSLESS_PROPS = {"act3_pinnacle_uniques", "act4_astral_crown", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12", "sheet_krag", "sheet_corvus", "sheet_aelira", "sheet_malakor", "sheet_act4_enemies", "sheet_rift_crests_13_15", "sheet_act4_finale_boss", "sheet_act4_npc_props"}
+LOSSLESS_PROPS = {"act3_pinnacle_uniques", "act4_astral_crown", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12", "sheet_krag", "sheet_corvus", "sheet_aelira", "sheet_malakor", "sheet_act4_enemies", "sheet_rift_crests_13_15", "sheet_act4_finale_boss", "sheet_act4_npc_props", "sheet_vesper", "sheet_hrungar", "sheet_gorrath", "sheet_aurek", "sheet_ysolde"}
 # Session 66: sheets on a white page -> discs (x, y, radius in sheet px) of white-hot light that stays, though ink closes it in as it does a gap (see key_white).
 WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   # The sweep's, the channel's and the second phase's suns, and the flame in his hand.
@@ -554,6 +576,17 @@ WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   "sheet_rift_crests_9_12": ((832, 380, 56), (1153, 380, 44)),
   "sheet_krag": (),
   "sheet_corvus": (),
+  # Session 80: the flames in Vesper's lantern and the white heart of the fire in her second phase; Ysolde's sunlit scimitars, pauldron and the wing behind her falcon.
+  "sheet_vesper": ((178, 406, 8), (596, 315, 8), (888, 820, 22), (914, 892, 6)),
+  "sheet_hrungar": (),
+  "sheet_gorrath": (),
+  "sheet_aurek": (),
+  "sheet_ysolde": (
+    (890, 300, 6), (894, 303, 6), (899, 306, 6), (903, 310, 6), (908, 313, 6), (912, 316, 6), (916, 320, 6), (921, 324, 7), (926, 327, 8), (930, 331, 8), (935, 336, 8), (939, 341, 9),
+    (944, 346, 9), (948, 352, 8), (952, 357, 8), (956, 363, 7), (958, 368, 6), (961, 373, 6), (964, 378, 5), (966, 383, 4), (160, 680, 6), (160, 674, 6), (159, 668, 6), (158, 661, 7),
+    (158, 655, 7), (158, 649, 7), (157, 643, 7), (157, 637, 8), (156, 631, 8), (156, 625, 8), (156, 619, 8), (156, 612, 8), (156, 606, 8), (156, 600, 8), (156, 594, 8), (156, 589, 8),
+    (157, 584, 8), (157, 578, 8), (158, 572, 7), (160, 566, 7), (161, 560, 6), (163, 555, 5), (164, 550, 4), (166, 545, 3), (738, 726, 6), (890, 643, 16), (908, 640, 12), (922, 628, 9),
+  ),
   "prop_wall_lantern_front": (),
   "hazard_dwarven_sawblade": ((519, 111, 12), (496, 119, 14), (621, 127, 14)),  # the shine on three teeth
   # The orb's star and ring, the medallions' white gems, the stars in her wings and the glints on her glaive.
@@ -569,10 +602,14 @@ WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   "sheet_rift_crests_13_15": ((239, 379, 13), (653, 358, 12), (661, 360, 8), (1100, 372, 34), (1093, 256, 20)),
 }
 # Session 68: white pages whose smoke, dust and speed lines are painted as grey fades into the page: they become translucent smoke (see key_white).
-SMOKY_PAGES = {"sheet_krag", "sheet_corvus"}
+SMOKY_PAGES = {"sheet_krag", "sheet_corvus", "sheet_hrungar"}
+# Session 80: white pages with near-white grain and faint shadows on them (see key_white's thin).
+THIN_PAGES = {"sheet_vesper", "sheet_hrungar", "sheet_gorrath", "sheet_aurek", "sheet_ysolde"}
 # Session 69: white pages with blue starlight painted as a fade into the page -> the boxes it is in: the star Aelira calls down, and the rim of her glaive's trail.
 STARLIT_PAGES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
   "sheet_aelira": ((270, 530, 410, 642), (984, 180, 1008, 330)),
+  # Session 80: the light round Vesper's lantern, and her halberd's trail.
+  "sheet_vesper": ((100, 360, 250, 470), (530, 240, 690, 385), (720, 380, 935, 440), (345, 630, 490, 790)),
   # Session 70: the smoke off his blade, the trail of its cleave, the rift in his hand and the violet of his second phase's eyes and blade.
   "sheet_malakor": ((326, 270, 430, 425), (660, 80, 1000, 460), (300, 536, 490, 820), (515, 530, 1010, 740)),
   # The Stargazer's lantern.
@@ -610,6 +647,12 @@ PAINTED_WHITE: dict[str, tuple[tuple[int, tuple[tuple[int, int], ...]], ...]] = 
 # Between his halo's rings and his staff's spokes, his arms and his wings; under Lyra's satchel strap, and about the banner's cords and loops.
 WHITE_GAPS["sheet_act4_npc_props"] = ((105, 430), (792, 191), (829, 191), (771, 209), (801, 211), (824, 213), (856, 210))
 WHITE_GAPS["sheet_act4_finale_boss"] = ((246, 54), (266, 51), (260, 66), (277, 72), (240, 72), (271, 84), (138, 284), (340, 293), (775, 117), (801, 115), (783, 132), (805, 134), (770, 134), (898, 260), (861, 340), (758, 383), (698, 428), (159, 640), (167, 654), (200, 678), (242, 668), (402, 713), (413, 725), (416, 773), (398, 108), (394, 127), (426, 136), (415, 142), (246, 84), (107, 323), (246, 454), (772, 150), (801, 146))
+# Session 80: rents in cloaks, and the page between roots, chains and straps.
+WHITE_GAPS["sheet_vesper"] = ((661, 889), (658, 893), (650, 866), (649, 868), (647, 870), (111, 876), (147, 886), (146, 888), (151, 430), (152, 431), (119, 383))
+WHITE_GAPS["sheet_hrungar"] = ((757, 894), (779, 280), (778, 281), (772, 302))
+WHITE_GAPS["sheet_gorrath"] = ((239, 914), (187, 397), (186, 398), (102, 970), (104, 970), (378, 989), (437, 965), (155, 975), (429, 986))
+WHITE_GAPS["sheet_aurek"] = ((639, 811), (136, 886), (176, 190), (174, 191), (340, 380), (342, 383), (184, 586), (176, 566))
+WHITE_GAPS["sheet_ysolde"] = ((210, 119), (209, 121), (208, 123), (207, 125), (206, 127), (306, 276), (307, 277), (309, 278), (706, 840), (705, 842), (704, 843), (822, 820), (832, 827), (834, 839), (841, 839), (842, 841), (847, 843), (710, 831), (706, 840), (704, 843), (711, 844), (700, 845))
 # Sheets that live outside raw_sprites/ (none at present).
 SHEET_DIRS: dict[str, Path] = {}
 
@@ -1060,12 +1103,16 @@ SMOKE_CHROMA = 62  # and its channels lie no further apart
 SMOKE_INK = 0.62  # how dark full smoke is: a wisp is as solid as it is dark beside this
 
 
-def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = (), smoky: bool = False, gaps: tuple[tuple[int, int], ...] = (), starlit: tuple[tuple[int, int, int, int], ...] = (), hue=None) -> Image.Image:
+THIN_LIGHT, THIN_CHROMA, THIN_REACH, THIN_BODY = 200, 34, 12, 1.3  # Session 80: how pale and how grey such grain is, how far in it is followed (px), and how solid it is
+
+
+def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = (), smoky: bool = False, gaps: tuple[tuple[int, int], ...] = (), starlit: tuple[tuple[int, int, int, int], ...] = (), hue=None, thin: bool = False) -> Image.Image:
   """
   Session 66: cuts art off a white page. The page is flood-filled from the border, then every closed-in patch of it (between a staff's spokes) that isn't in
   a [keep] disc. Light painted as a fade into the page is followed inwards from there and becomes translucent light of its own colour; the ink's soft edge
   loses the white mixed into it. Session 68: on a [smoky] page grey smoke and brown dust are followed inwards the same way, up to the ink they lie against.
   Session 69: so is blue light (an orb's halo) inside its boxes, which keeps its own blue. Session 70: or light of another [hue] (see STARLIT_HUES).
+  Session 80: [thin] thins the near-white grain at the rim of a glow, and faint shadows on the page, which are neither page nor paint.
   """
   w, h = img.size
   px = pixels(img.convert("RGB"))
@@ -1140,6 +1187,19 @@ def key_white(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = (), smo
           glow[j] = 1
           a = max(0.01, min(1.0, light(px[j]) * body))
           out[j] = (*(max(0, min(255, round((v - 255 * (1 - a)) / a))) for v in px[j]), round(255 * a))
+          q.append(j)
+  if thin:
+    q.extend(i for i in range(w * h) if page[i] == 1 or glow[i])
+    depth = dict.fromkeys(q, 0)
+    while q:
+      i = q.popleft()
+      for j in near(i):
+        c = px[j]
+        if j not in depth and page[j] != 1 and not lit(j) and min(c) > THIN_LIGHT and max(c) - min(c) < THIN_CHROMA and depth[i] < THIN_REACH:
+          depth[j] = depth[i] + 1
+          glow[j] = 1
+          a = max(0.01, min(1.0, light(c) * THIN_BODY))
+          out[j] = (*(max(0, min(255, round((v - 255 * (1 - a)) / a))) for v in c), round(255 * a))
           q.append(j)
   soft = [i for i in range(w * h) if page[i] != 1 and not glow[i] and not lit(i) and any(page[j] == 1 or glow[j] for j in near(i))]
   soft += [j for i in soft for j in near(i) if page[j] != 1 and not glow[j] and not lit(j)]
@@ -1234,7 +1294,7 @@ def slice_props(path: Path) -> list[Frame]:
   raw = Image.open(path).convert("RGB")
   white = path.stem in WHITE_PAGES
   painted = PAINTED_WHITE.get(path.stem)
-  pages = {despill: key_painted(raw, painted, WHITE_GAPS.get(path.stem, ())) if painted is not None else key_white(raw, WHITE_PAGES[path.stem], path.stem in SMOKY_PAGES, WHITE_GAPS.get(path.stem, ()), STARLIT_PAGES.get(path.stem, ()), STARLIT_HUES.get(path.stem)) if white else key_out(raw, despill)}
+  pages = {despill: key_painted(raw, painted, WHITE_GAPS.get(path.stem, ())) if painted is not None else key_white(raw, WHITE_PAGES[path.stem], path.stem in SMOKY_PAGES, WHITE_GAPS.get(path.stem, ()), STARLIT_PAGES.get(path.stem, ()), STARLIT_HUES.get(path.stem), path.stem in THIN_PAGES) if white else key_out(raw, despill)}
   for p in cells:
     if p.despill and p.despill not in pages:
       pages[p.despill] = key_out(raw, p.despill)

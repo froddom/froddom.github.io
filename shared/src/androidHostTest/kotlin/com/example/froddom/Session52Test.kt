@@ -314,7 +314,7 @@ class Session52Test {
   @Test fun everyNewCreatureHasABestiaryPageAndItsOwnLook() {
     for (t in listOf(EnemyType.BROODGUARD, EnemyType.SPORE_STALKER, EnemyType.ROOT_WARDEN, EnemyType.AMBER_CHRYSALIS)) assertNotNull("$t", Bestiary.of(t))
     assertEquals(SpriteId.BROODGUARD, CreatureArt.of(EnemyType.BROODGUARD).sprite)
-    assertEquals(SpriteId.BROODGUARD, CreatureArt.of(EnemyType.ROOT_WARDEN).sprite)
+    assertEquals("in his own art since Session 80", SpriteId.GORRATH, CreatureArt.of(EnemyType.ROOT_WARDEN).sprite)
     assertEquals(SpriteId.SPORE_STALKER, CreatureArt.of(EnemyType.SPORE_STALKER).sprite)
     assertEquals(SpriteId.AMBER_CHRYSALIS, CreatureArt.of(EnemyType.AMBER_CHRYSALIS).sprite)
   }

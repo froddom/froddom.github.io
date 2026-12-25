@@ -241,3 +241,13 @@ Unique at every iLvl.)*
 - Abbot Hollowbone is untouched, **by request: do not change his stats, damage or telegraph timings**.
 - **Walls**: `ui/DungeonWalls.kt` paints south faces from `ground_wall_bricks.webp` (made by `tools/make_wall_bricks.py`), with the straight-on alcove `SpriteId.WALL_LANTERN` and its light on the bricks.
 - 15 campaigns a build, mean: Act I 14:42, Lv 1 → 20, 3.7 deaths (Moles 9.8–11.1, half of them to the Abbot); Act II 8:28, → 34, 0.5; Act III 7:48, → 42, 0.9; Act IV 8:24, → 47, 0.5; whole 39:22. Version 0.79.
+
+## Session 80: the five minibosses' own art (`Session80Test`)
+- **Vesper, Hrungar, Gorrath, Aurek and Ysolde** have four poses each (`sprite_miniboss_<name>`, `_attack`, `_cast`, `_phase2`) from `raw_sprites/sheet_<name>.png`; all face right on the page, so none is mirrored. Their Bestiary
+  portraits are the resting pose (`CreatureArt.of(type)`).
+- **`engine/MinibossPoses.kt`**: a `BossPose` enum each, `TYPES`, and `pick`. At rest they wear phase 2 from half health down (`HURT_AT`). **Looks only, by request: no stat, damage or timing goes with it.** An attack's own pose still shows
+  below half. Raised hammers, the raised axe and Vesper's lantern are wind-ups; Gorrath's shield and Ysolde's falcon call have their own.
+- The elite ring, shadow and health bar are placed by the resting pose, so they hold still through the others.
+- Slicer: `THIN_PAGES` thins near-white grain and faint shadows at a white page's rim.
+- Sprites live only in `shared/src/commonMain/composeResources/drawable/`, which the APK and both web editions are packed from (`app/.../drawable-nodpi` has been empty since Session 24).
+- The Vision editor lists only what a blueprint may lay, and minibosses aren't among it, so `exportVisions` leaves the catalog as it was. Version 0.80.

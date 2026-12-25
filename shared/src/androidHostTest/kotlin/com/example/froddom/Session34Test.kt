@@ -62,7 +62,7 @@ class Session34Test {
   }
 
   @Test fun causewayElitesWearWardenMailButQuestRegionsKeepItForTheKeyBearer() {
-    assertEquals(SpriteId.WARDEN_ABBEY, CreatureArt.of(EnemyType.GATEKEEPER_VESPER).sprite)
+    assertEquals("in her own art since Session 80", SpriteId.VESPER, CreatureArt.of(EnemyType.GATEKEEPER_VESPER).sprite)
     fun look(t: EnemyType, rank: MonsterRank) = CreatureArt.of(Enemy(1, t, Vec2.ZERO).also { it.promote(rank) }).sprite
     for (t in EnemyType.entries.filter { it.zone == Zone.ABBEY_CAUSEWAY && !it.alwaysNamed }) {
       assertEquals(SpriteId.WARDEN_BRIAR, look(t, MonsterRank.RARE))

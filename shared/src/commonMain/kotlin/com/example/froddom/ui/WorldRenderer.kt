@@ -43,6 +43,7 @@ import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.CorvusFight
 import com.example.froddom.engine.CorvusPose
 import com.example.froddom.engine.KragPose
+import com.example.froddom.engine.MinibossPoses
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EventStage
 import com.example.froddom.engine.Wayside
@@ -1463,7 +1464,8 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   val look = CreatureArt.of(e)
   val sprite = look.sprite
   // Session 34: an elite's shadow and ring are as wide as its stance, however small the creature whose place it takes.
-  val stance = if (e.isElite) u * sprite.heightTiles * enemySizeMul(e) * 0.3f else 0f
+  // Session 80: and a miniboss's stay as they are through its poses.
+  val stance = if (e.isElite) u * (if (e.type in MinibossPoses.TYPES) CreatureArt.of(e.type).sprite else sprite).heightTiles * enemySizeMul(e) * 0.3f else 0f
   shadow(c, maxOf(r * 1.25f * enemySizeMul(e), stance))
   // Session 7 Blighted Hunt: the hunted region's creatures seep violet blight.
   if (hunted) drawOval(Color(0x559B3ACF), Offset(c.x - r * 1.5f, c.y - r * 0.6f), Size(r * 3f, r * 1.2f))
@@ -1564,7 +1566,7 @@ private fun enemySizeMul(e: Enemy): Float = when {
   e.type == EnemyType.KRAG -> 1.35f // Session 68: in his own art (he was a beetle drawn x 2.1)
   e.type.isWarden -> 1.35f
   e.type == EnemyType.BELFRY_MASTER -> 1.35f // Session 68
-  e.type.alwaysNamed -> 1.2f // Session 34: Vesper, in the Abbey Warden's mail, stands a size below Graveknell
+  e.type.alwaysNamed -> 1.2f
   e.type == EnemyType.VANE_SHADOW -> 0.9f
   e.type == EnemyType.VANE_MIRROR -> 1.05f
   e.type == EnemyType.INQUISITOR_ACOLYTE -> 1.05f
@@ -1578,7 +1580,7 @@ private fun enemySizeMul(e: Enemy): Float = when {
 
 private fun enemyTop(e: Enemy, u: Float): Float {
   // Session 66: a Sentinel's bar stays where it is as the glaive comes down. Session 68: so do Krag's and Corvus's as they change pose.
-  val look = if (e.type == EnemyType.CLOCKWORK_SENTINEL || e.type == EnemyType.KRAG || e.type == EnemyType.BELFRY_MASTER || e.type == EnemyType.STAR_SEER_AELIRA || e.type == EnemyType.LORD_MALAKOR || e.type == EnemyType.SOVEREIGN_AURELION) CreatureArt.of(e.type) else CreatureArt.of(e)
+  val look = if (e.type == EnemyType.CLOCKWORK_SENTINEL || e.type == EnemyType.KRAG || e.type == EnemyType.BELFRY_MASTER || e.type == EnemyType.STAR_SEER_AELIRA || e.type == EnemyType.LORD_MALAKOR || e.type == EnemyType.SOVEREIGN_AURELION || e.type in MinibossPoses.TYPES) CreatureArt.of(e.type) else CreatureArt.of(e)
   return maxOf(u * (look.sprite.heightTiles * enemySizeMul(e) + look.hover), e.type.radius * u * 2.4f)
 }
 

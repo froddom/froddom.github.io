@@ -830,6 +830,11 @@ sealed interface BossPose {
       EnemyType.STAR_SEER_AELIRA -> AeliraPose.IDLE
       EnemyType.LORD_MALAKOR -> MalakorPose.IDLE
       EnemyType.SOVEREIGN_AURELION -> AurelionPose.IDLE
+      EnemyType.GATEKEEPER_VESPER -> VesperPose.IDLE
+      EnemyType.LAST_SMELTER -> HrungarPose.IDLE
+      EnemyType.ROOT_WARDEN -> GorrathPose.IDLE
+      EnemyType.GATE_CAPTAIN -> AurekPose.IDLE
+      EnemyType.FALCON_MARSHAL -> YsoldePose.IDLE
       else -> null
     }
 
@@ -840,6 +845,11 @@ sealed interface BossPose {
       EnemyType.STAR_SEER_AELIRA -> AeliraPose.of(e)
       EnemyType.LORD_MALAKOR -> MalakorPose.of(e)
       EnemyType.SOVEREIGN_AURELION -> AurelionPose.of(e)
+      EnemyType.GATEKEEPER_VESPER -> VesperPose.of(e)
+      EnemyType.LAST_SMELTER -> HrungarPose.of(e)
+      EnemyType.ROOT_WARDEN -> GorrathPose.of(e)
+      EnemyType.GATE_CAPTAIN -> AurekPose.of(e)
+      EnemyType.FALCON_MARSHAL -> YsoldePose.of(e)
       else -> null
     }
   }

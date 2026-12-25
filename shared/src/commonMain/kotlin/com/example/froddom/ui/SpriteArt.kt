@@ -42,6 +42,11 @@ import com.example.froddom.engine.AurelionPose
 import com.example.froddom.engine.MalakorPose
 import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.VesperaPose
+import com.example.froddom.engine.VesperPose
+import com.example.froddom.engine.HrungarPose
+import com.example.froddom.engine.GorrathPose
+import com.example.froddom.engine.AurekPose
+import com.example.froddom.engine.YsoldePose
 import com.example.froddom.engine.sentinelStrikes
 import com.example.froddom.engine.Zone
 import kotlin.math.roundToInt
@@ -285,6 +290,27 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   STAR_CRYSTAL("sprite_prop_star_crystal", 2.1f, single = true),
   STAR_BANNER("sprite_prop_star_banner", 1f, single = true),
   STARLIGHT_LIFT("sprite_prop_starlight_lift", 1f, single = true),
+  /** Session 80: the five minibosses' four poses each (MinibossPoses.kt), every sheet at one scale (Session80Test). A height takes in what is held aloft. */
+  VESPER("sprite_miniboss_vesper", 1.95f, single = true),
+  VESPER_SWEEP("sprite_miniboss_vesper_attack", 1.446f, single = true),
+  VESPER_LANTERN("sprite_miniboss_vesper_cast", 1.69f, single = true),
+  VESPER_UNHOODED("sprite_miniboss_vesper_phase2", 1.92f, single = true),
+  HRUNGAR("sprite_miniboss_hrungar", 2.15f, single = true),
+  HRUNGAR_SLAM("sprite_miniboss_hrungar_attack", 2.04f, single = true),
+  HRUNGAR_LIFT("sprite_miniboss_hrungar_cast", 2.32f, single = true),
+  HRUNGAR_MOLTEN("sprite_miniboss_hrungar_phase2", 2.209f, single = true),
+  GORRATH("sprite_miniboss_gorrath", 2.3f, single = true),
+  GORRATH_SHIELD_SLAM("sprite_miniboss_gorrath_attack", 2.182f, single = true),
+  GORRATH_AXE_RAISED("sprite_miniboss_gorrath_cast", 2.436f, single = true),
+  GORRATH_UNSEALED("sprite_miniboss_gorrath_phase2", 2.245f, single = true),
+  AUREK("sprite_miniboss_aurek", 2.45f, single = true),
+  AUREK_SWING("sprite_miniboss_aurek_attack", 1.854f, single = true),
+  AUREK_LIFT("sprite_miniboss_aurek_cast", 2.543f, single = true),
+  AUREK_UNWOUND("sprite_miniboss_aurek_phase2", 1.984f, single = true),
+  YSOLDE("sprite_miniboss_ysolde", 1.95f, single = true),
+  YSOLDE_TWIN_CUT("sprite_miniboss_ysolde_attack", 1.866f, single = true),
+  YSOLDE_FALCON_CALL("sprite_miniboss_ysolde_cast", 2.042f, single = true),
+  YSOLDE_SUNLIT("sprite_miniboss_ysolde_phase2", 1.973f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -387,6 +413,36 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
         AurelionPose.NOVA -> AURELION_NOVA
         AurelionPose.PHASE_TWO -> AURELION_PHASE_TWO
       }
+      is VesperPose -> when (pose) {
+        VesperPose.IDLE -> VESPER
+        VesperPose.SWEEP -> VESPER_SWEEP
+        VesperPose.LANTERN -> VESPER_LANTERN
+        VesperPose.UNHOODED -> VESPER_UNHOODED
+      }
+      is HrungarPose -> when (pose) {
+        HrungarPose.IDLE -> HRUNGAR
+        HrungarPose.SLAM -> HRUNGAR_SLAM
+        HrungarPose.LIFT -> HRUNGAR_LIFT
+        HrungarPose.MOLTEN -> HRUNGAR_MOLTEN
+      }
+      is GorrathPose -> when (pose) {
+        GorrathPose.IDLE -> GORRATH
+        GorrathPose.SHIELD_SLAM -> GORRATH_SHIELD_SLAM
+        GorrathPose.AXE_RAISED -> GORRATH_AXE_RAISED
+        GorrathPose.UNSEALED -> GORRATH_UNSEALED
+      }
+      is AurekPose -> when (pose) {
+        AurekPose.IDLE -> AUREK
+        AurekPose.SWING -> AUREK_SWING
+        AurekPose.LIFT -> AUREK_LIFT
+        AurekPose.UNWOUND -> AUREK_UNWOUND
+      }
+      is YsoldePose -> when (pose) {
+        YsoldePose.IDLE -> YSOLDE
+        YsoldePose.TWIN_CUT -> YSOLDE_TWIN_CUT
+        YsoldePose.FALCON_CALL -> YSOLDE_FALCON_CALL
+        YsoldePose.SUNLIT -> YSOLDE_SUNLIT
+      }
     }
 
     /** Session 66: Archon Solarius at rest, sweeping, channelling his lances and Sun-Ring, or burning in his second phase. */
@@ -442,12 +498,11 @@ object CreatureArt {
     EnemyType.OWL_MAGUS to CreatureLook(SpriteId.OWL_MAGUS, hover = 0.35f),
     EnemyType.DREAD_BADGER to CreatureLook(SpriteId.DREAD_BADGER),
     EnemyType.INQUISITOR_VANE to CreatureLook(SpriteId.INQUISITOR_VANE),
-    // Session 34: the key-bearers no longer borrow their kin's art; Vesper, the Abbey's gatekeeper, wears its raven's mail.
+    // Session 34: the key-bearers no longer borrow their kin's art.
     EnemyType.THORNHIDE_WARDEN to CreatureLook(SpriteId.WARDEN_BRIAR),
     EnemyType.GRAVEKNELL_WARDEN to CreatureLook(SpriteId.WARDEN_ABBEY),
     EnemyType.COGSWORTH_WARDEN to CreatureLook(SpriteId.WARDEN_FOUNDRY),
     EnemyType.BRIARMAW_WARDEN to CreatureLook(SpriteId.WARDEN_HIGHROAD),
-    EnemyType.GATEKEEPER_VESPER to CreatureLook(SpriteId.WARDEN_ABBEY),
     EnemyType.GILDED_NIFFLER_MOLE to CreatureLook(SpriteId.WANDERER_MOLE),
     EnemyType.LUNAR_SILKMOTH to CreatureLook(SpriteId.WANDERER_MOTH, hover = 0.5f),
     EnemyType.CLOCKWORK_RELIC_SCARAB to CreatureLook(SpriteId.WANDERER_SCARAB),
@@ -464,13 +519,16 @@ object CreatureArt {
     EnemyType.VESPERA to CreatureLook(SpriteId.VESPERA),
     EnemyType.BROODGUARD to CreatureLook(SpriteId.BROODGUARD),
     EnemyType.SPORE_STALKER to CreatureLook(SpriteId.SPORE_STALKER),
-    // Session 60: Act III's garrison; the Gate Captain is the largest of the Bell-Wardens.
+    // Session 60: Act III's garrison.
     EnemyType.SUN_FALCONER to CreatureLook(SpriteId.SUN_FALCONER),
     EnemyType.HIGHREACH_CROSSBOW to CreatureLook(SpriteId.HIGHREACH_CROSSBOW),
     EnemyType.BELL_WARDEN to CreatureLook(SpriteId.BELL_WARDEN),
-    EnemyType.GATE_CAPTAIN to CreatureLook(SpriteId.BELL_WARDEN),
-    EnemyType.LAST_SMELTER to CreatureLook(SpriteId.SMELTER_GOLEM), // Session 79
-    EnemyType.FALCON_MARSHAL to CreatureLook(SpriteId.SUN_FALCONER),
+    // Session 80: the five minibosses, in their own art.
+    EnemyType.GATEKEEPER_VESPER to CreatureLook(SpriteId.VESPER),
+    EnemyType.LAST_SMELTER to CreatureLook(SpriteId.HRUNGAR),
+    EnemyType.ROOT_WARDEN to CreatureLook(SpriteId.GORRATH),
+    EnemyType.GATE_CAPTAIN to CreatureLook(SpriteId.AUREK),
+    EnemyType.FALCON_MARSHAL to CreatureLook(SpriteId.YSOLDE),
     EnemyType.BELFRY_MASTER to CreatureLook(SpriteId.CORVUS), // Session 68: in his own art
     // Session 65: the Archon, hovering on his wings, and his Sentinels (Session 66: in their own art).
     EnemyType.ARCHON_SOLARIUS to CreatureLook(SpriteId.ARCHON_SOLARIUS, hover = SOLARIUS_HOVER),
@@ -487,7 +545,8 @@ object CreatureArt {
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }
   /** Session 66: the bosses that have their poses on a sheet (Session 68: Krag and Corvus too). */
   private val posedLooks: Map<BossPose, CreatureLook> =
-    (SolariusPose.entries + KragPose.entries + CorvusPose.entries + AeliraPose.entries + MalakorPose.entries + AurelionPose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
+    (SolariusPose.entries + KragPose.entries + CorvusPose.entries + AeliraPose.entries + MalakorPose.entries + AurelionPose.entries +
+      VesperPose.entries + HrungarPose.entries + GorrathPose.entries + AurekPose.entries + YsoldePose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
   private val SentinelStrike = CreatureLook(SpriteId.SENTINEL_STRIKE)
 
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
