@@ -139,6 +139,8 @@ object BalanceSim {
     appendLine()
     append(RiftDetour(good).report(presets)) // Session 75
     appendLine()
+    append(LadderClimb(good).report(presets)) // Session 82
+    appendLine()
     appendLine("SETS worn: pieces of one set on the hero at each boss, and Set pieces found on the way there.")
     appendLine("%-31s %s".fmt("", SimBoss.entries.joinToString(" ") { "%9s".fmt(it.title.substringAfterLast(' ').take(9)) }))
     for ((p, _) in cells) appendLine("  %-29s %s".fmt(p.name, SimBoss.entries.joinToString(" ") { b ->

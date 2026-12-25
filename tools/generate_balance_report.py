@@ -150,7 +150,7 @@ a fight over {d["fightLimit"]:.0f} s counts as lost. Colour runs from red (under
 <h3>How to read these numbers</h3><ul class="small">
 <li><b>It is a bot.</b> It reacts in 0.25 s, misses 15 % of telegraphs and follows a fixed rotation (printed in each build's section). A good player will do better, and may use a skill quite differently.</li>
 <li><b>It skips side quests, shopping and orb crafting,</b> so it reaches the Act I bosses at a lower level and in plainer gear than a thorough player would. Read Act I results as the harsh end of what players see.</li>
-<li><b>Playstyle advice is not simulated.</b> Each build's "Playstyle" box says how a person should play it, from the game's rules. "Bot against player" says where the bot does otherwise. Rifts are played only for sections 4 and 5; every other table is the campaign alone.</li>
+<li><b>Playstyle advice is not simulated.</b> Each build's "Playstyle" box says how a person should play it, from the game's rules. "Bot against player" says where the bot does otherwise. Rifts and Visions are played only for sections 4 to 6; every other table is the campaign alone.</li>
 <li><b>Few losses mean weak diagnoses.</b> Where a build lost only a handful of fights, the count is given so you can weigh it.</li></ul></section>'''
 
     def name(self, boss_id):
@@ -351,6 +351,44 @@ The means add up; the medians need not. Shares below the second line are of the 
 <h3 class="break">Build by build, with Rift Tiers 1 to 4 after Act III</h3>{by_build(("RIFTS", "ACT_IV_RIFTS", "CAMPAIGN_RIFTS"), ("Rift Tiers 1–4", "Act IV after them", "Whole campaign"))}
 <p class="note">The same heroes as above from the end of Act III on, so Acts I to III are the same. A lost Rift is tried up to three times.</p></section>'''
 
+    def climbs(self):
+        """Session 82: straight up each endgame ladder after Act IV, a map a tier, for every build."""
+        d = self.d.get("climbs")
+        if not d:
+            return ""
+        def cell(b):
+            if not b["attempts"]:
+                return '<td class="dim">not reached</td>'
+            seconds = f'{clock(b["seconds"])}' if b["seconds"] is not None else "–"
+            return f'<td class="{win_class(b["win"])}"><b>{b["win"]:.0f}%</b><small>{seconds} · {b["deaths"]:.2f} d</small><small>Lv {b["level"]:.1f} · {b["climbs"]:.0f} climbs</small></td>'
+        def row(name, w, cls=""):
+            span = f'{w["worst"]}' if w["worst"] == w["best"] else f'{w["worst"]}–{w["best"]}'
+            wall = f'Tier {w["wall"]}' if w["wall"] else "never"
+            return (f'<tr class="{cls}"><th class="l">{name}</th><td><b>{num(w["mean"], 1)}</b><small>median {num(w["median"], 0 if w["median"] == int(w["median"]) else 1)}</small><small>range {span}</small></td>'
+                    f'<td><b>{w["topped"]}</b><small>of {w["climbs"]}</small></td><td>{wall}</td><td>{w["startLevel"]:.1f} → {w["endLevel"]:.1f}</td>{"".join(cell(b) for b in w["bands"])}</tr>')
+        out = []
+        for i, l in enumerate(d["ladders"]):
+            head = ["<th class='l'>Build</th>", "<th>Highest tier<br>cleared</th>", "<th>Cleared<br>Tier 15</th>", "<th>Struggles<br>from</th>", "<th>Hero level</th>"] + [f"<th>{b}</th>" for b in d["bands"]]
+            rows = [row(f'<a href="#{x["id"]}">{esc(x["name"])}</a>', x) for x in l["builds"]] + [row("All builds", l["all"], "all")]
+            tiers = [f'<tr><th class="l">Tier {n}</th><td>{level}</td><td>{num(t["level"], 1)}</td><td>{t["climbs"]}</td><td>{t["attempts"]}</td><td class="{win_class(t["win"])}">{num(t["win"], 1)}%</td>'
+                     f'<td>{clock(t["seconds"]) if t["seconds"] is not None else "–"}</td><td>{num(t["deaths"], 2)}</td><td>{t["stalled"]}</td><td>{t["ended"]}</td></tr>'
+                     for n, (level, t) in enumerate(zip(l["monsterLevels"], l["all"]["tiers"]), 1) if t["attempts"]]
+            out.append(f'<h3 class="{"break" if i else ""}">{esc(l["label"])}, build by build</h3>{table(head, rows, "matrix pace climb")}'
+                       f'<h3>{esc(l["label"])}, tier by tier, all builds</h3>'
+                       + table(["<th class='l'>Tier</th>"] + [f"<th>{c}</th>" for c in ("Creatures Lv", "Hero Lv", "Climbs", "Tries", "Won", "Clear time", "Deaths a climb", "Timed out", "Climbs ended")], tiers, "tight"))
+        def verdict(l):
+            a = l["all"]
+            short = [f'{esc(x["name"])} (Tier {x["wall"]})' for x in l["builds"] if x["wall"]]
+            return (f'On the {esc(l["label"])} {a["topped"]} of {a["climbs"]} climbs cleared Tier 15, at Lv {a["startLevel"]:.1f} → {a["endLevel"]:.1f}, '
+                    + (f'and these builds struggled on the way: {", ".join(short)}.' if short else "and no build struggled at any tier."))
+        return f'''<section class="page"><h2 id="climbs">6. Straight endgame ladder climb, Tier 1 to 15</h2>
+<p>From the moment Aurelion's quest is paid, the same hero climbs each ladder once: one cleared map a tier, then the next tier, with no going back for more. {verdict(d["ladders"][0])} {verdict(d["ladders"][1])}</p>
+<p class="note"><b>How it is played.</b> The two climbs are separate and both begin with the campaign's gear. The bot wears what drops, tempers, and uses the Transmutation, Regal, Chaos, Moonstone and Exalt orbs it finds on the climb; the campaign's unspent orbs are left out. A tier may be tried {d["tries"]} times; after that the climb is over.
+Every Crest and Star-Lens is handed over plain, so from Tier 5 (and in every Vision) nothing carries the modifiers a found map can have, while Rift Tiers 1 to 4 roll two or three mild ones. In a Vision the bot clears 85 % of the creatures before the Guardian.
+<b>Struggles from</b>: the first tier with under {d["struggle"]:.0f} % of tries won, or {d["repeated"]:.0f} or more deaths a climb. <b>Cells</b>: tries won; mean time of a cleared map (walking left out) and deaths a climb; mean hero level and climbs that got there.
+<b>Timed out</b>: lost to the {self.d["fightLimit"]:.0f} s limit, not to a death. The bot reads telegraphs better than most people do, so take a high win rate as the most a tier allows, not as what players will see.</p>
+{"".join(out)}</section>'''
+
     def attributes(self):
         """Session 72: every item attribute there is against every build."""
         by_build = [{a["affix"]: a for a in x["guide"]["affixWorth"]} for x in self.builds]
@@ -363,7 +401,7 @@ The means add up; the medians need not. Shares below the second line are of the 
             return statistics.mean(self.worth(x["guide"], b[name]) for x, b in zip(self.builds, by_build))
         rows = [f'<tr><th class="l">{esc(n)}</th>{"".join(cell(x, b[n]) for x, b in zip(self.builds, by_build))}</tr>' for n in sorted(by_build[0], key=lambda n: -mean(n))]
         heads = ["<th class='l'>Attribute</th>"] + [f'<th>{esc(x["name"])}</th>' for x in self.builds]
-        return f'''<section class="page"><h2 id="attributes">6. Item attributes</h2>
+        return f'''<section class="page"><h2 id="attributes">7. Item attributes</h2>
 <p>All {len(by_build[0])} attributes an item can carry, and what the bot's gear score makes of each for every build: what one middling Rare affix's worth adds late in the campaign, the build's best attribute being 100.</p>
 {table(heads, rows, "attrs")}
 <p class="note">– does nothing for that class. A low figure can mean the build is at or near the cap (Crit Chance 75 %, Block Chance 60 %, Damage Reduction 50 %, Cooldown Reduction 40 %, Evasion 30 %).
@@ -442,8 +480,8 @@ Cooldown Reduction is weighed by the share of a build's boss damage that waits o
         fonts = "".join(f"@font-face{{font-family:{fam};font-weight:{wt};src:url('{(FONTS / f).as_uri()}')}}" for fam, wt, f in (
             ("Body", 400, "roboto-400.ttf"), ("Body", 700, "roboto-700.ttf"), ("Head", 700, "notoserif-700.ttf")) if (FONTS / f).exists())
         return f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Froddom balance report v{esc(self.d["version"])}</title><style>{fonts}{CSS}</style></head><body>
-{self.summary()}{self.audit()}{self.packs()}{self.detour()}{self.pacing()}{self.attributes()}
-<section><h2 id="builds">7. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
+{self.summary()}{self.audit()}{self.packs()}{self.detour()}{self.pacing()}{self.climbs()}{self.attributes()}
+<section><h2 id="builds">8. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
 {"".join(self.build(x) for x in self.builds)}</body></html>'''
 
 
@@ -469,7 +507,8 @@ th, td { padding: 2.4pt 4pt; text-align: right; border-bottom: .4pt solid #dcd8c
 .break { break-before: page; margin-top: 0; } .sheet { font-size: 7.9pt; } .sheet td, .sheet th { padding: 1.1pt 4pt; } .sheet + h3, .skills + h3 { margin-top: 9pt; } .tiny { font-size: 6.8pt; }
 .diag { border: .6pt solid #dcd8cc; border-radius: 4pt; padding: 5pt 7pt; margin-bottom: 6pt; break-inside: avoid; } .diag p { font-size: 8.4pt; margin-bottom: 3pt; } .diag .note { font-size: 7.4pt; margin: 0; } .pill { font: 700 7.4pt Body, sans-serif; color: #23251f; margin-left: 6pt; padding: 1pt 5pt; border-radius: 6pt; }
 .play { background: #f1efe4; border-radius: 4pt; padding: 6pt 8pt 3pt; margin: 6pt 0; break-inside: avoid; } .play p { font-size: 8.4pt; margin-bottom: 4pt; } .bot { background: #e6edf2; border-radius: 4pt; padding: 5pt 7pt; font-size: 8.2pt; break-inside: avoid; }
-.pace td small { display: block; line-height: 1.25; } .pace .all > * { border-top: .8pt solid #24402f; } .pace tbody tr:nth-child(odd) td { background: #f6f4ec; }
+.pace td small { display: block; line-height: 1.25; } .pace .all > * { border-top: .8pt solid #24402f; } .pace tbody tr:nth-child(odd) td:not([class]) { background: #f6f4ec; }
+.climb td { white-space: nowrap; }
 .toc { columns: 2; } .duel th, .duel td { padding-left: 3pt; padding-right: 3pt; }
 .attrs { font-size: 7.6pt; } .attrs th, .attrs td { text-align: center; padding: 2pt 3pt; } .attrs thead th { font-size: 6.6pt; } .attrs th.l { text-align: left; white-space: nowrap; }
 """

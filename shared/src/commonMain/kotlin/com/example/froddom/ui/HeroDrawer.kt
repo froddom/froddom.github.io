@@ -2,7 +2,6 @@ package com.example.froddom.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -178,10 +178,13 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
     val compact = maxWidth < 760.dp
     // Session 72: on an upright phone the tabs take a line of their own (they pushed the close button off the screen).
     val narrow = maxWidth < NARROW_MODAL
-    val tabs: @Composable () -> Unit = {
+    val tabs: @Composable RowScope.() -> Unit = {
       DrawerTab.entries.forEach { t ->
-        val label = if (t == DrawerTab.PASSIVES && hero.unspentPoints > 0) "${t.label} (${hero.unspentPoints})" else t.label
-        TabChip(label, t == tab, horizontalPadding = if (compact) 5.dp else 8.dp, fontSize = if (compact) 12.sp else 13.sp) { vm.setDrawerTab(t) }
+        val name = if (narrow) t.short else t.label
+        val label = if (t == DrawerTab.PASSIVES && hero.unspentPoints > 0) "$name (${hero.unspentPoints})" else name
+        // Session 82: there they share the line out by the length of their names, so none is ever off its end.
+        if (narrow) TabChip(label, t == tab, horizontalPadding = 1.dp, fontSize = 11.sp, modifier = Modifier.weight(label.length + 3f)) { vm.setDrawerTab(t) }
+        else TabChip(label, t == tab, horizontalPadding = if (compact) 5.dp else 8.dp, fontSize = if (compact) 12.sp else 13.sp) { vm.setDrawerTab(t) }
       }
     }
     Column {
@@ -208,7 +211,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
         CloseButton(vm::closeModal)
       }
     }
-    if (narrow) Row(Modifier.fillMaxWidth().padding(top = 5.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) { tabs() }
+    if (narrow) Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) { tabs() }
     }
     }
     Spacer(Modifier.height(6.dp))

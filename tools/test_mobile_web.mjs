@@ -1,5 +1,5 @@
 // Session 72: the built web edition on an upright phone (360 x 800, real touch events) and on a desktop, in headless Chromium.
-// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. Session 81: the Bestiary. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
+// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. Session 81: the Bestiary. Session 82: the drawer's own tabs. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_mobile_web.mjs [folder, default docs/]
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
@@ -154,6 +154,20 @@ const bestiary = (phone, edition) => async ({ p, check, state, tap }) => {
     await tap(x, y); await shot(p, `${name}-${what}`); const now = await page(); check(now !== was, `the ${what} card opens its page`); was = now;
   }
 };
+// Session 82: all five of the drawer's tabs are on the screen at once, the unspent points in brackets too, and each opens where it stands, whichever is open.
+const drawerTabs = (phone, edition) => async ({ p, check, state, tap }) => {
+  const name = `tabs-${edition}-${phone ? 360 : 1280}`, names = ['GEAR', 'PASSIVES', 'QUEST', 'CHRONICLE', 'BESTIARY'];
+  const xs = phone ? [33, 101, 175, 242, 314] : [610, 776, 915, 1020, 1138], y = phone ? 73 : 47;
+  await p.keyboard.press('n'); await p.waitForTimeout(900); await shot(p, name);
+  check((await state()).drawer === 'BESTIARY', 'the drawer opens on the Bestiary');
+  for (const i of [0, 4, 1, 3, 2, 4]) { await tap(xs[i], y); check((await state()).drawer === names[i], `the ${names[i]} tab is in reach`); }
+  if (!phone) return;
+  // Nothing of the row runs off its end: the frame beside the last tab is bare, and dragging the row moves nothing.
+  const row = async () => (await p.screenshot({ clip: { x: 0, y: 56, width: 360, height: 32 } })).toString('base64');
+  const before = await row(), touch = (await p.context().newCDPSession(p));
+  for (const [type, x] of [['touchStart', 300], ['touchMove', 200], ['touchMove', 60], ['touchEnd']]) await touch.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y }] : [] });
+  await p.waitForTimeout(500); check(before === await row(), 'the row has nothing to scroll to');
+};
 const full = Array.from({ length: 24 }, (_, i) => ring('bag', 60 + i, `Bag ${i}`)).join('');
 
 const only = process.env.ONLY ?? '';
@@ -164,6 +178,7 @@ for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const 
   runs.push([edition, phone, 100, 'pack', pack(phone, edition), { hero_slot_1: hero(100) + bagged }]);
   runs.push([edition, phone, 100, 'stash', stash(phone, edition, true), { hero_slot_1: hero(100).replace('act2=', 'quest4=COMPLETE,16,true\nact2=') + bagged, shared_stash: chest }]);
   runs.push([edition, phone, 9000, 'merchant', merchant(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);
+  runs.push([edition, phone, 100, 'tabs', drawerTabs(phone, edition)]);
   runs.push([edition, phone, 100, 'bestiary', bestiary(phone, edition)]);
   runs.push([edition, phone, 9000, 'forge', forge(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);
   runs.push([edition, phone, 100, 'stash-young', stash(phone, edition, false), { hero_slot_1: young, shared_stash: chest }]);

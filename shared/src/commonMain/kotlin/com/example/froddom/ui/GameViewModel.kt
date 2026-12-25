@@ -76,7 +76,10 @@ private const val STARLIGHT = 0xFF74F2E4
 /** Session 39: Rift Bases. */
 private const val RIFT_VIOLET = 0xFFC77DFF
 
-enum class DrawerTab(val label: String) { GEAR("Hero & Bag"), PASSIVES("Passive Web"), QUEST("Quest"), CHRONICLE("Chronicle"), BESTIARY("Bestiary") }
+/** The Hero & Bag drawer's tabs. Session 82: [short] is what an upright phone writes on them, so that all five fit on one line. */
+enum class DrawerTab(val label: String, val short: String = label) {
+  GEAR("Hero & Bag", "Hero"), PASSIVES("Passive Web", "Passives"), QUEST("Quest"), CHRONICLE("Chronicle"), BESTIARY("Bestiary")
+}
 
 data class Toast(val text: String, val color: Long = 0xFFF3E3BC, val id: Long)
 

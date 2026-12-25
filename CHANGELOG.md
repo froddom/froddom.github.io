@@ -1799,3 +1799,10 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   chests). `StarChart.grown` is the 68 as generated, `visions` with blueprints. **The editor repeats three things in JavaScript: change them together**: `OrganicArt`'s painter, `faults`, and `drawObstacle`'s sizes (in `catalog/VisionCatalog.kt`).
 - A Vision's own shrines and chests have ids from `VisionExtras.IDS` (10 000) up: they index no campaign list, so guard any new lookup by chest or shrine id.
 - Not placeable: Wardens, Wanderers, summons, Vespera, Act bosses other than the ten Guardians, and the Star-Crown Throne. Version 0.77.
+
+## Session 78: per-Act pacing in the balance bot and its report (`Session78Test`)
+- **`sim/ActTimes.kt`**: the clear time, share, levels, deaths and flasks of each Act (`CampaignBot.leg` → `Leg`), of the Rift detour and of the Act IV after it: `ACT PACING` in `balance.txt`, `pacing` in the JSON, section 5 of the PDF.
+  An Act runs to its last quest's reward. Everything counts, lost attempts, levelling up again and helped fights too, but **no walking, towns or talk: compare Acts with it, don't quote it as play time**.
+- 15 campaigns a build, mean (median): Act I 14:38 (13:39), Lv 1 → 20; Act II 5:20 (4:53), → 35; Act III 4:40 (4:14), → 42; Act IV 9:29 (7:18), → 47; whole 34:06 (32:54). Tiers 1–4 take 1:58 and leave Act IV at 6:21 (5:26): whole 32:56 (33:05).
+  Act I has 3.7 of a campaign's 4.1 deaths (the Moles: over 10, at the Abbot above all). The bears' slow fights with Aurelion, and the levelling up again after losing, make Act IV's long tail (47:44 at worst).
+- Version 0.78.

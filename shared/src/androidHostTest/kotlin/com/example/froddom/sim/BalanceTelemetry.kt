@@ -280,6 +280,7 @@ class BalanceTelemetry(private val presets: List<BuildPreset>, private val good:
     "builds" to presets.filter { it in byPreset }.map { build(it) },
     "detour" to RiftDetour(good).json(presets),
     "pacing" to ActTimes(good).json(presets), // Session 78
+    "climbs" to LadderClimb(good).json(presets), // Session 82
   )
 
   private fun build(p: BuildPreset): Map<String, Any?> {

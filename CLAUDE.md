@@ -44,7 +44,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction]` (Session 71: nothing is dodged sooner than 0.35 s after it shows) plays the whole campaign headless with every build preset and prints a boss
   table (5 runs of all 12 take ~30 s; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
 - **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about a minute) and prints `balance_report.pdf` at the repo root (committed).
-  Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act. Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
+  Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act, section 6 (Session 82) the ladder climbs (180 campaigns take ~3 min). Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
 - **Save tool** (Session 62): `python3 tools/save_tool.py inspect|clone|edit|tui|pull-android|push-android` (`--help`) works on the title screen's exported JSON. Tests:
   `python3 -m unittest discover -s tools`. With several devices attached give `--device emulator-5554` (and `adb -s`).
 - Sprites: source sheets in `raw_sprites/`; `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only, no numpy) keys out the page colour,
@@ -68,7 +68,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - **TESTING43** (no seeding needed): at 1280 × 720 slot 1 Create (190, 358), wait for `#froddom-name` (`style.display === 'block'`), click it
   (1117, 167), Ctrl+A, type `TESTING43`, Enter Froddom (1117, 669). Esc → "Trap Proving Ground" (510, 478) on the pause menu. E at spawn opens
   the waystone menu (Deepdelve Travel at (958, 599)). Clicking a `state().npcs` entry's screen coords walks to it and uses it.
-- **Mobile check** (Sessions 72, 76, 77, 81): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec, the Pack, the stash, the merchant, the forge and the Bestiary in both editions at 360 × 800 and
+- **Mobile check** (Sessions 72, 76, 77, 81, 82): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec, the Pack, the stash, the merchant, the forge, the Bestiary and the drawer's tabs in both editions at 360 × 800 and
   1280 × 720 (run `EDITION=js` and `EDITION=wasm` side by side; `ONLY=forge` picks one).
 - **Vision editor check** (Session 77): `node tools/test_vision_editor.mjs [out dir]` from the same dir, half a minute.
 - Compose draws into a canvas inside a shadow root under `#froddom` (`document.querySelector('#froddom canvas')` is null); copy it to a 2D canvas
@@ -214,12 +214,7 @@ Unique at every iLvl.)*
 *(Session 77, the stacked merchant and forge, Vision blueprints and `tools/vision_editor.html`, is at the end of `CHANGELOG.md`. Still in force: **run `./gradlew exportVisions` after changing `OrganicGen`, a star, `styleOf`,
 `VisionCast`, a prop's art or the sprites**; the editor repeats `OrganicArt`'s painter, `faults` and `drawObstacle`'s sizes in JavaScript, so change them together; a Vision's shrine and chest ids start at 10 000.)*
 
-## Session 78: per-Act pacing in the balance bot and its report (`Session78Test`)
-- **`sim/ActTimes.kt`**: the clear time, share, levels, deaths and flasks of each Act (`CampaignBot.leg` → `Leg`), of the Rift detour and of the Act IV after it: `ACT PACING` in `balance.txt`, `pacing` in the JSON, section 5 of the PDF.
-  An Act runs to its last quest's reward. Everything counts, lost attempts, levelling up again and helped fights too, but **no walking, towns or talk: compare Acts with it, don't quote it as play time**.
-- 15 campaigns a build, mean (median): Act I 14:38 (13:39), Lv 1 → 20; Act II 5:20 (4:53), → 35; Act III 4:40 (4:14), → 42; Act IV 9:29 (7:18), → 47; whole 34:06 (32:54). Tiers 1–4 take 1:58 and leave Act IV at 6:21 (5:26): whole 32:56 (33:05).
-  Act I has 3.7 of a campaign's 4.1 deaths (the Moles: over 10, at the Abbot above all). The bears' slow fights with Aurelion, and the levelling up again after losing, make Act IV's long tail (47:44 at worst).
-- Version 0.78.
+*(Session 78, per-Act pacing (`sim/ActTimes.kt`), is at the end of `CHANGELOG.md`. Still in force: its clock leaves out walking, towns and talk: **compare Acts with it, don't quote it as play time**.)*
 
 ## Session 79: quest XP, the Runesaw Halls, the Gilded Mews, sawblades and brick walls (`Session79Test`)
 - **Quest XP**: every main quest pays `Progression.turnInXp(level)`, 42 % of the level a hero stands at by then (rule: 35–50 %). A new quest uses it too. Side quests keep their own figures.
@@ -247,3 +242,12 @@ Unique at every iLvl.)*
 ## Session 81: the Bestiary on upright phones
 - **`BestiaryTab`** stacks under `NARROW_MODAL` like the Pack, the stash, the merchant and the forge: the list (four cards a row) over the chosen creature's page. Wider drawers are as they were. Checked by `ONLY=bestiary` in the mobile check.
   Version 0.81.
+
+## Session 82: straight ladder climbs in the balance bot, and the drawer's tabs on upright phones (`Session82Test`)
+- **Telemetry only: no stat, scaling, loot rate or balance number was changed.** The campaigns, detour and pacing play out exactly as in v0.79.
+- **`sim/LadderClimb.kt`**, `CampaignBot.climb`: from the end of Act IV two more bots take the same hero up the Rift ladder and the Star Chart, one cleared map a tier, up to 3 tries a tier, then the climb is over. Plain Crests and lenses are handed
+  out (Rift Tiers 1–4 roll their usual 2–3 mild modifiers). `craft` uses the orbs found on the climb, and only there. `STRAIGHT LADDER CLIMBS` in `balance.txt`, `climbs` in the JSON, section 6 of the PDF.
+- A second bot must start from **`g.saveState()`**, not `g.hero`, whose `nextItemId` is stale (items then share ids). The Rift detour still starts from `g.hero`: fixing it will move section 4's figures.
+- 15 campaigns a build: **all 180 climbs of each ladder clear Tier 15, and no build struggles anywhere.** Tries won: Rifts 100 / 100 / 100 / 99.8 % (T1–4, 5–8, 9–12, 13–15), Visions 100 / 99.7 / 99.9 / 99.3 %. A cleared Rift takes 0:22, 0:19, 0:19, 0:37, a Vision
+  0:41, 0:40, 0:49, 1:18. Heroes go from Lv 47.0 to 48.0 on Rifts and to 50.0 on Visions. `--humanReaction` (3 a build) tops out as well.
+- **Drawer tabs**: under `NARROW_MODAL` they carry `DrawerTab.short` names and share the line out by length, so all five always show; wider drawers are as they were. The hook has `drawer`; checked by `ONLY=tabs`. Version 0.82.

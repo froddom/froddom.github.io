@@ -3,6 +3,7 @@ package com.example.froddom.sim
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.Act3State
 import com.example.froddom.domain.ActTab
+import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.ForgeResult
@@ -10,13 +11,18 @@ import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.ItemSet
+import com.example.froddom.domain.LootGenerator
+import com.example.froddom.domain.OrbCrafting
+import com.example.froddom.domain.OrbPouch
 import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.RegionQuest
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.Slot
+import com.example.froddom.domain.StarChart
 import com.example.froddom.domain.StarterKit
+import com.example.froddom.domain.Vision
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.ClockworkBelfry
 import com.example.froddom.engine.Deepdelve
@@ -81,7 +87,9 @@ class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<Bo
   /** Session 75: the same hero's Act IV with a detour through the Rifts first, and a run at each of [CampaignBot.LADDER]'s tiers after Aurelion. */
   val detour: DetourResult? = null, val ladder: List<RiftRecord> = emptyList(),
   /** Session 78: Acts I to IV, straight through. */
-  val acts: Map<ActTab, Leg> = emptyMap())
+  val acts: Map<ActTab, Leg> = emptyMap(),
+  /** Session 82: the same hero's climb of each endgame ladder, both from the moment Aurelion's quest was paid. */
+  val climbs: Map<Ladder, Climb> = emptyMap())
 
 /**
  * Session 62: plays one hero of [preset] from Level 1 through Acts I to IV on the real [GameEngine]: clears most of each region, does the main
@@ -90,8 +98,10 @@ class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<Bo
  * Session 75: at the end of Act III a second bot takes the same hero through Rift Tiers 1–4 and then Act IV, to see what the detour is worth, and after
  * Aurelion the first one tries a Rift at each of a few Crest tiers.
  *
- * What it leaves out: the walking (it is set down a few steps from each pack, so floor and track traps rarely matter), side quests, Visions,
- * shopping and orb crafting. A boss that beats it [MAX_ATTEMPTS] times is put to one blow from death so the campaign can go on, and counts as lost.
+ * Session 82: and from that same moment two more bots climb the Rift ladder and the Star Chart, Tier 1 to 15 ([climb]). Only those two work their finds with orbs.
+ *
+ * What it leaves out: the walking (it is set down a few steps from each pack, so floor and track traps rarely matter), side quests,
+ * shopping and (but for the climbs) orb crafting. A boss that beats it [MAX_ATTEMPTS] times is put to one blow from death so the campaign can go on, and counts as lost.
  */
 class CampaignBot(
   val preset: BuildPreset, val seed: Int, private val skill: PilotSkill = PilotSkill(), start: HeroState = StarterKit.newHero(HeroProfile.create("Balance", preset.heroClass)),
@@ -136,8 +146,11 @@ class CampaignBot(
     acts[ActTab.ACT_IV] = leg(::actFour)
     val end = g.hero.level
     val seconds = clock.toFloat()
+    // Before the Rifts below change the hero. As saved: g.hero alone has a stale nextItemId, and items with the same id get mixed up.
+    val rested = g.saveState().copy(orbs = OrbPouch())
+    val climbs = Ladder.entries.associateWith { CampaignBot(preset, seed, skill, rested).climb(it) }
     val ladder = LADDER.map { rift(it, tries = 1) }
-    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts)
+    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts, climbs)
   }
 
   /** Session 78: plays [stretch] and says what it took. */
@@ -169,22 +182,7 @@ class CampaignBot(
     var won = false
     log.mute = true
     for (n in 1..tries) {
-      rest()
-      place(g.world.riftStone + Vec2(0f, 1.2f))
-      if (tier <= Rifts.GATE_TIER) g.planRift(tier) else must("a Tier $tier Crest") { g.insertCrest(g.giveCrest(tier).id) }
-      must("a Tier $tier Rift") { g.openRift() }
-      val run = g.riftRun!!
-      val passedBy = HashSet<Int>()
-      while (g.riftRun === run && !run.guardianSpawned) {
-        val next = g.enemies.filter { it.rift && !it.riftGuardian && it.alive && it.id !in passedBy }.minByOrNull { it.pos.dist(g.pos) } ?: break
-        if (!hunt(next)) passedBy += next.id
-      }
-      if (g.riftRun === run && run.guardianSpawned) {
-        won = duel(g.riftGuardian!!).first
-        aftermath()
-      }
-      if (g.riftRun != null) g.leaveRift(won)
-      drain()
+      won = riftOnce(tier).won
       if (won) break
     }
     log.mute = false
@@ -192,6 +190,87 @@ class CampaignBot(
     temper()
     trace("Rift Tier $tier ${if (won) "closed" else "lost"}, ${deaths - before} deaths, ${sets - had} Set pieces")
     return RiftRecord(tier, level, won, deaths - before, g.time - began, sets - had)
+  }
+
+  /** One visit to a map: [won] if its Guardian fell, [met] if the hero got as far as fighting it. */
+  private class Visit(val won: Boolean, val met: Boolean)
+
+  private fun riftOnce(tier: Int): Visit {
+    rest()
+    place(g.world.riftStone + Vec2(0f, 1.2f))
+    if (tier <= Rifts.GATE_TIER) g.planRift(tier) else must("a Tier $tier Crest") { g.insertCrest(g.giveCrest(tier).id) }
+    must("a Tier $tier Rift") { g.openRift() }
+    val run = g.riftRun!!
+    val passedBy = HashSet<Int>()
+    var won = false
+    while (g.riftRun === run && !run.guardianSpawned) {
+      val next = g.enemies.filter { it.rift && !it.riftGuardian && it.alive && it.id !in passedBy }.minByOrNull { it.pos.dist(g.pos) } ?: break
+      if (!hunt(next)) passedBy += next.id
+    }
+    val met = g.riftRun === run && run.guardianSpawned
+    if (met) {
+      won = duel(g.riftGuardian!!).first
+      aftermath()
+    }
+    if (g.riftRun != null) g.leaveRift(won)
+    drain()
+    return Visit(won, met)
+  }
+
+  /** Session 82: a Vision with a plain Star-Lens: [CLEAR_SHARE] of its creatures, nearest first, then its Guardian in its hall. */
+  private fun visionOnce(v: Vision): Visit {
+    rest()
+    place(g.world.astrolabe + Vec2(0f, 1f))
+    must("the Vision of ${v.name}") { g.openVision(v, g.giveLens(v).id) }
+    val run = g.visionRun!!
+    fun left() = g.enemies.filter { it.vision && !it.riftGuardian && it.alive }
+    val total = left().size
+    val passedBy = HashSet<Int>()
+    while (g.visionRun === run && !g.heroDead && left().size > total * (1f - CLEAR_SHARE)) {
+      val next = left().filter { it.id !in passedBy }.minByOrNull { it.pos.dist(g.pos) } ?: break
+      if (!hunt(next)) passedBy += next.id
+    }
+    val met = g.visionRun === run && !g.heroDead
+    var won = false
+    if (met) {
+      recover()
+      won = duel(g.visionGuardian).first
+      aftermath()
+    }
+    if (g.visionRun != null) g.leaveVision()
+    drain()
+    return Visit(won, met)
+  }
+
+  /**
+   * Session 82: straight up [ladder], one cleared map a tier and no going back for more. A tier that beats the hero [CLIMB_TRIES] times ends the climb. What drops is worn, tempered and worked with the orbs found on
+   * the way ([craft]); the campaign's own unspent orbs stay behind. Every map is opened with a plain Crest or Star-Lens handed to the hero.
+   */
+  private fun climb(ladder: Ladder): Climb {
+    log.mute = true
+    crafts = true
+    tidy()
+    val stars = Random(seed * 8209L + preset.id.hashCode())
+    val runs = ArrayList<ClimbRun>()
+    val startLevel = g.hero.level
+    for (tier in 1..Ladder.TOP) {
+      val star = if (ladder == Ladder.VISIONS) StarChart.ofTier(tier).filter { StarChart.open(g.hero.chart, it) }.random(stars) else null
+      var won = false
+      for (n in 1..CLIMB_TRIES) {
+        val level = g.hero.level
+        val fallen = deaths
+        val began = clock
+        val visit = if (star != null) visionOnce(star) else riftOnce(tier)
+        won = visit.won
+        runs += ClimbRun(tier, level, won, deaths - fallen, visit.met, (clock - began).toFloat())
+        rest()
+        temper()
+        trace("${ladder.label} Tier $tier${star?.let { " (${it.name})" } ?: ""} try $n: ${if (won) "cleared" else "lost"}${if (visit.met) "" else " before its Guardian"} in ${runs.last().seconds.toInt()} s")
+        if (won) break
+      }
+      if (!won) break
+    }
+    return Climb(ladder, startLevel, g.hero.level, runs, orbsUsed)
   }
 
   private fun actOne() {
@@ -522,7 +601,7 @@ class CampaignBot(
   /** Back to the fire on foot when hurt and out of flask: warmth, not a rest, so the region stays cleared. */
   private fun recover() {
     if (g.hp > g.stats.maxHp * 0.65f) return
-    if (g.riftRun != null) { idle(12f) { g.hp >= g.stats.maxHp * 0.9f }; return } // there is no fire in there: catch a breath
+    if (g.openMap != null) { idle(12f) { g.hp >= g.stats.maxHp * 0.9f }; return } // there is no fire in there: catch a breath
     place(g.world.campfire + Vec2(1.2f, 0.6f))
     idle(20f) { g.hp >= g.stats.maxHp }
   }
@@ -574,11 +653,8 @@ class CampaignBot(
     count()
     while (nextPassive < preset.path.size && g.allocate(preset.path[nextPassive])) nextPassive++
     check(g.hero.unspentPoints == 0 || nextPassive == preset.path.size) { "${preset.id}: ${preset.path[nextPassive]} can't be taken at Lv ${g.hero.level}" }
-    // Wear the best of it, one at a time: each change moves what the next is worth.
-    while (true) {
-      val best = g.hero.bag.filter { it.slot in Slot.GEAR && g.hero.canEquip(it) }.map { it to preset.gain(g.hero, it) }.maxByOrNull { it.second } ?: break
-      if (best.second < 0.01f || !g.equip(best.first)) break
-    }
+    wearBest()
+    if (crafts) { craft(); wearBest() }
     outfit()
     for (s in PassiveTree.sockets) if (s.open(g.hero.passives)) {
       val worn = g.hero.runes[s.id]
@@ -594,6 +670,50 @@ class CampaignBot(
     }
     count()
     if (g.hero.level != tidyLevel) { tidyLevel = g.hero.level; temper() }
+  }
+
+  /** Wears the best of the bag, one at a time: each change moves what the next is worth. */
+  private fun wearBest() {
+    while (true) {
+      val best = g.hero.bag.filter { it.slot in Slot.GEAR && g.hero.canEquip(it) }.map { it to preset.gain(g.hero, it) }.maxByOrNull { it.second } ?: break
+      if (best.second < WORTH_WEARING || !g.equip(best.first)) break
+    }
+  }
+
+  /** Session 82: whether [tidy] works the finds with orbs, and how many went. */
+  private var crafts = false
+  private var orbsUsed = 0
+  /** For trying an orb in the head first: never the game's own dice. */
+  private val fancy = Random(seed * 82L + preset.id.hashCode())
+
+  /**
+   * Session 82: the orbs found so far, used as a player would who knows the odds: on a find that is no better than what is worn, while at least [FAIR_ODDS] of its likely results would be (Transmutation, Regal, Chaos), and on
+   * what is worn where the average result is a gain (Exalt, Moonstone). Alterations, Unmakings and Crown-Runes are left alone.
+   */
+  private fun craft() {
+    val dice = LootGenerator(fancy).also { it.ceiling = g.hero.itemCeiling }
+    fun use(item: Item, orb: CraftOrb): Item? = (g.craftOrb(item, orb) as? ForgeResult.Success)?.item?.also { orbsUsed++ }
+    for (found in g.hero.bag.filter { it.slot in Slot.GEAR && it.rarity <= Rarity.RARE && g.hero.canEquip(it) }.sortedByDescending { it.itemLevel }) {
+      var item = found
+      while (preset.gain(g.hero, item) < WORTH_WEARING) {
+        val orb = when (item.rarity) { Rarity.NORMAL -> CraftOrb.TRANSMUTATION; Rarity.MAGIC -> CraftOrb.REGAL; else -> CraftOrb.CHAOS }
+        if (OrbCrafting.blocker(orb, item, g.hero) != null) break
+        // A white base is judged by the Rare it can become.
+        val regal = orb == CraftOrb.TRANSMUTATION && g.hero.orbs[CraftOrb.REGAL] > 0
+        val good = (1..GUESSES).count {
+          val made = OrbCrafting.apply(orb, item, dice).let { if (regal) OrbCrafting.apply(CraftOrb.REGAL, it, dice) else it }
+          preset.gain(g.hero, made) >= WORTH_WEARING
+        }
+        if (good < GUESSES * FAIR_ODDS) break
+        item = use(item, orb) ?: break
+      }
+      if (preset.gain(g.hero, item) >= WORTH_WEARING) g.equip(item)
+    }
+    for (slot in Slot.GEAR) for (orb in listOf(CraftOrb.EXALT, CraftOrb.MOONSTONE)) while (true) {
+      val worn = g.hero.equipment[slot] ?: break
+      if (OrbCrafting.blocker(orb, worn, g.hero) != null || (1..GUESSES).map { preset.gain(g.hero, OrbCrafting.apply(orb, worn, dice)) }.average() < WORTH_WEARING) break
+      use(worn, orb) ?: break
+    }
   }
 
   private fun own(set: ItemSet) = set.forClass == preset.heroClass
@@ -635,6 +755,11 @@ class CampaignBot(
     /** Session 75: the Rifts run at the end of Act III, and the Crest tiers tried after Aurelion. */
     val DETOUR = 1..Rifts.GATE_TIER
     val LADDER = listOf(5, 8, 11, 15)
+    /** Session 82: tries at one tier of a climb before it is over. */
+    const val CLIMB_TRIES = 3
+    private const val WORTH_WEARING = 0.01f
+    private const val GUESSES = 16
+    private const val FAIR_ODDS = 0.25f
     const val CLEAR_SHARE = 0.85f
     const val FARM_SHARE = 0.5f
     const val FIGHT_LIMIT = 300f

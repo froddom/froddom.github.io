@@ -24,7 +24,7 @@ private fun snapshot(vm: GameViewModel): String {
   val dpr = devicePixelRatio()
   fun scr(x: Float, y: Float) = if (cam == null) "null" else "[${(cam.sx(x) / dpr).roundToInt()},${(cam.sy(y) / dpr).roundToInt()}]"
   val parts = mutableListOf(
-    "\"screen\":${quote(st.screen.name)}", "\"modal\":${quote(st.modal.name)}", "\"paused\":${st.paused}",
+    "\"screen\":${quote(st.screen.name)}", "\"modal\":${quote(st.modal.name)}", "\"drawer\":${quote(st.drawerTab.name)}", "\"paused\":${st.paused}",
     "\"desktopControls\":${vm.desktopControls}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}", "\"slots\":[${st.slots.joinToString(",") { h -> h?.profile?.name?.let(::quote) ?: "null" }}]",
     "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake},\"volume\":${vm.settings.volumePercent}}",
     "\"audio\":{\"context\":${quote(com.example.froddom.audio.PlatformSoundOutput.contextState())},\"started\":${vm.sound.started},\"last\":${vm.sound.lastCue?.name?.let(::quote) ?: "null"}}",
