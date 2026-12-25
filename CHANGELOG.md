@@ -1788,3 +1788,14 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **`ui/StashViews.kt`**: every hub's chest opens it. "Stash" / "Take" pick the next item; Shift + click moves at once (read from the press itself, `keyboardModifiers`). A locked tab says on hover or tap which Act opens it; refusals show in that line.
 - **Upright phones**: under `NARROW_MODAL` (520 dp) the Pack and the stash stack worn gear / chest, bag and details. `AdaptiveItemGrid(flexible = true)` may use up to two more columns for bigger tiles.
 - `save_tool.py inspect` lists the personal tabs and mirrors the unlock rule (`stash_tabs`). The hook adds `stash` (tab on show; each tab's `open` and `items`). `tools/test_mobile_web.mjs` plays both screens. Version 0.76.
+
+## Session 77: the merchant and the forge on upright phones, Vision blueprints and the Vision editor (`Session77Test`)
+- **`MerchantDialog` / `BlacksmithDialog`** stack under `NARROW_MODAL` too: wares (one row, prices under them), bag, details; the forge's four tabs in one row, worn gear and bag, details, bench. On the Quests tab the jobs have it all.
+- **`tools/vision_editor.html`** (open it from the disk; no server): the 68 Visions whole, and a painter (brush, fill, erase, select, trails, undo, overlays) with every tileset, prop, hazard, creature and Guardian a blueprint may lay.
+  It works from `visions_catalog.json` / `.js` (the same, gzipped): **run `./gradlew exportVisions` after changing `OrganicGen`, a star, `styleOf`, `VisionCast`, a prop's art or the sprites** (a test compares them).
+- **Blueprints**: `shared/src/commonMain/resources/vision_blueprints/<vision id>.json` overrides `OrganicGen`, tileset and Guardian for that star in the next build. `:shared:embedVisionBlueprints` writes them into Kotlin
+  (`VisionBlueprintFiles`), so nothing is fetched. None ship: a named Vision's place is permanent, so laying one is a decision. A faulty one is ignored for the generated ground, and `Session77Test` says what is wrong.
+- `domain/VisionBlueprint.kt` (format, `parse`, `faults`: everything walkable from the spawn round solid props) → `Vision.laid(blueprint)` → `engine/BlueprintGround.kt` (`OrganicMap`, props, `VisionExtras`: slag, bog, traps, vents, shrines,
+  chests). `StarChart.grown` is the 68 as generated, `visions` with blueprints. **The editor repeats three things in JavaScript: change them together**: `OrganicArt`'s painter, `faults`, and `drawObstacle`'s sizes (in `catalog/VisionCatalog.kt`).
+- A Vision's own shrines and chests have ids from `VisionExtras.IDS` (10 000) up: they index no campaign list, so guard any new lookup by chest or shrine id.
+- Not placeable: Wardens, Wanderers, summons, Vespera, Act bosses other than the ten Guardians, and the Star-Crown Throne. Version 0.77.

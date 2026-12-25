@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -62,7 +63,7 @@ private fun kindColor(k: BestiaryKind): Color = when (k) {
 
 /**
  * Session 35: the Journal's Bestiary & Trophy Codex. Every creature by region on the left (dark outlines until first beaten), the chosen
- * one's page on the right: its portrait, where it lives, how many this hero has slain, what it alone gives up and a lore note.
+ * one's page on the right (under the list on an upright phone): its portrait, where it lives, how many this hero has slain, what it alone gives up and a lore note.
  */
 @Composable
 internal fun BestiaryTab(hero: HeroState) {
@@ -71,28 +72,38 @@ internal fun BestiaryTab(hero: HeroState) {
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val compact = maxWidth < 700.dp
     val columns = if (compact) 4 else 6
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      SectionBox(Modifier.weight(1f).fillMaxHeight()) {
-        SectionTitle("Bestiary · $found / ${Bestiary.entries.size} discovered")
-        Spacer(Modifier.height(4.dp))
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-          BestiaryChapter.entries.forEach { ch ->
-            val pages = Bestiary.entries.filter { it.chapter == ch }
-            item(key = ch.name) { ChapterHeading(ch, pages.count { Bestiary.discovered(hero, it.type) }, pages.size) }
-            pages.chunked(columns).forEachIndexed { i, row ->
-              item(key = "${ch.name}-$i") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                  row.forEach { e -> BestiaryCard(e, Bestiary.kills(hero, e.type), e.type == pick, Modifier.weight(1f)) { pick = e.type } }
-                  repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+    val list: @Composable ColumnScope.() -> Unit = {
+      SectionTitle("Bestiary · $found / ${Bestiary.entries.size} discovered")
+      Spacer(Modifier.height(4.dp))
+      LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        BestiaryChapter.entries.forEach { ch ->
+          val pages = Bestiary.entries.filter { it.chapter == ch }
+          item(key = ch.name) { ChapterHeading(ch, pages.count { Bestiary.discovered(hero, it.type) }, pages.size) }
+          pages.chunked(columns).forEachIndexed { i, row ->
+            item(key = "${ch.name}-$i") {
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                row.forEach { e -> BestiaryCard(e, Bestiary.kills(hero, e.type), e.type == pick, Modifier.weight(1f)) { pick = e.type } }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
               }
             }
           }
         }
       }
-      SectionBox(Modifier.width(if (compact) 214.dp else 280.dp).fillMaxHeight()) {
-        val entry = Bestiary.of(pick)!!
-        key(pick) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { BestiaryPage(entry, Bestiary.kills(hero, pick), compact) } }
+    }
+    val page: @Composable ColumnScope.() -> Unit = {
+      val entry = Bestiary.of(pick)!!
+      key(pick) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { BestiaryPage(entry, Bestiary.kills(hero, pick), compact) } }
+    }
+    // Session 81: on an upright phone the page stands under the list (beside it, the cards were 20 dp wide).
+    if (maxWidth < NARROW_MODAL) {
+      Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionBox(Modifier.fillMaxWidth().weight(1f), content = list)
+        SectionBox(Modifier.fillMaxWidth().weight(0.85f), content = page)
+      }
+    } else {
+      Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionBox(Modifier.weight(1f).fillMaxHeight(), content = list)
+        SectionBox(Modifier.width(if (compact) 214.dp else 280.dp).fillMaxHeight(), content = page)
       }
     }
   }

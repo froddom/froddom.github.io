@@ -1,5 +1,5 @@
 // Session 72: the built web edition on an upright phone (360 x 800, real touch events) and on a desktop, in headless Chromium.
-// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
+// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. Session 81: the Bestiary. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_mobile_web.mjs [folder, default docs/]
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
@@ -143,6 +143,17 @@ const forge = (phone, edition) => async g => {
   check((await hero()).bag === 21, `the first, and the one after it: ${(await hero()).bag} left`);
   await tap(...at.close); check((await state()).modal === 'NONE', 'the ✕ closes it');
 };
+// Session 81: the page stands under the list on a phone and beside it on a desktop. Each tap on a card must change the page's panel, and nothing else may be there to do it.
+const bestiary = (phone, edition) => async ({ p, check, state, tap }) => {
+  const name = `bestiary-${edition}-${phone ? 360 : 1280}`, clip = phone ? { x: 20, y: 470, width: 320, height: 310 } : { x: 875, y: 90, width: 370, height: 600 };
+  await p.keyboard.press('n'); await p.waitForTimeout(1200);
+  check((await state()).modal === 'DRAWER', 'the Bestiary is open');
+  const page = async () => (await p.screenshot({ clip })).toString('base64');
+  await shot(p, name); let was = await page(); check(was === await page(), 'the page holds still');
+  for (const [what, x, y] of phone ? [['second', 135, 185], ['fourth', 300, 185]] : [['second', 232, 180], ['fourth', 508, 180]]) {
+    await tap(x, y); await shot(p, `${name}-${what}`); const now = await page(); check(now !== was, `the ${what} card opens its page`); was = now;
+  }
+};
 const full = Array.from({ length: 24 }, (_, i) => ring('bag', 60 + i, `Bag ${i}`)).join('');
 
 const only = process.env.ONLY ?? '';
@@ -153,6 +164,7 @@ for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const 
   runs.push([edition, phone, 100, 'pack', pack(phone, edition), { hero_slot_1: hero(100) + bagged }]);
   runs.push([edition, phone, 100, 'stash', stash(phone, edition, true), { hero_slot_1: hero(100).replace('act2=', 'quest4=COMPLETE,16,true\nact2=') + bagged, shared_stash: chest }]);
   runs.push([edition, phone, 9000, 'merchant', merchant(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);
+  runs.push([edition, phone, 100, 'bestiary', bestiary(phone, edition)]);
   runs.push([edition, phone, 9000, 'forge', forge(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);
   runs.push([edition, phone, 100, 'stash-young', stash(phone, edition, false), { hero_slot_1: young, shared_stash: chest }]);
 }

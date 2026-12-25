@@ -68,7 +68,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - **TESTING43** (no seeding needed): at 1280 × 720 slot 1 Create (190, 358), wait for `#froddom-name` (`style.display === 'block'`), click it
   (1117, 167), Ctrl+A, type `TESTING43`, Enter Froddom (1117, 669). Esc → "Trap Proving Ground" (510, 478) on the pause menu. E at spawn opens
   the waystone menu (Deepdelve Travel at (958, 599)). Clicking a `state().npcs` entry's screen coords walks to it and uses it.
-- **Mobile check** (Sessions 72, 76, 77): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec, the Pack, the stash, the merchant and the forge in both editions at 360 × 800 and
+- **Mobile check** (Sessions 72, 76, 77, 81): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec, the Pack, the stash, the merchant, the forge and the Bestiary in both editions at 360 × 800 and
   1280 × 720 (run `EDITION=js` and `EDITION=wasm` side by side; `ONLY=forge` picks one).
 - **Vision editor check** (Session 77): `node tools/test_vision_editor.mjs [out dir]` from the same dir, half a minute.
 - Compose draws into a canvas inside a shadow root under `#froddom` (`document.querySelector('#froddom canvas')` is null); copy it to a 2D canvas
@@ -211,16 +211,8 @@ Unique at every iLvl.)*
 
 *(Session 76, personal stash tabs, is at the end of `CHANGELOG.md`. Still in force: `completedActs` is derived, never saved; under `NARROW_MODAL` (520 dp) the Pack, the stash, the merchant and the forge stack.)*
 
-## Session 77: the merchant and the forge on upright phones, Vision blueprints and the Vision editor (`Session77Test`)
-- **`MerchantDialog` / `BlacksmithDialog`** stack under `NARROW_MODAL` too: wares (one row, prices under them), bag, details; the forge's four tabs in one row, worn gear and bag, details, bench. On the Quests tab the jobs have it all.
-- **`tools/vision_editor.html`** (open it from the disk; no server): the 68 Visions whole, and a painter (brush, fill, erase, select, trails, undo, overlays) with every tileset, prop, hazard, creature and Guardian a blueprint may lay.
-  It works from `visions_catalog.json` / `.js` (the same, gzipped): **run `./gradlew exportVisions` after changing `OrganicGen`, a star, `styleOf`, `VisionCast`, a prop's art or the sprites** (a test compares them).
-- **Blueprints**: `shared/src/commonMain/resources/vision_blueprints/<vision id>.json` overrides `OrganicGen`, tileset and Guardian for that star in the next build. `:shared:embedVisionBlueprints` writes them into Kotlin
-  (`VisionBlueprintFiles`), so nothing is fetched. None ship: a named Vision's place is permanent, so laying one is a decision. A faulty one is ignored for the generated ground, and `Session77Test` says what is wrong.
-- `domain/VisionBlueprint.kt` (format, `parse`, `faults`: everything walkable from the spawn round solid props) → `Vision.laid(blueprint)` → `engine/BlueprintGround.kt` (`OrganicMap`, props, `VisionExtras`: slag, bog, traps, vents, shrines,
-  chests). `StarChart.grown` is the 68 as generated, `visions` with blueprints. **The editor repeats three things in JavaScript: change them together**: `OrganicArt`'s painter, `faults`, and `drawObstacle`'s sizes (in `catalog/VisionCatalog.kt`).
-- A Vision's own shrines and chests have ids from `VisionExtras.IDS` (10 000) up: they index no campaign list, so guard any new lookup by chest or shrine id.
-- Not placeable: Wardens, Wanderers, summons, Vespera, Act bosses other than the ten Guardians, and the Star-Crown Throne. Version 0.77.
+*(Session 77, the stacked merchant and forge, Vision blueprints and `tools/vision_editor.html`, is at the end of `CHANGELOG.md`. Still in force: **run `./gradlew exportVisions` after changing `OrganicGen`, a star, `styleOf`,
+`VisionCast`, a prop's art or the sprites**; the editor repeats `OrganicArt`'s painter, `faults` and `drawObstacle`'s sizes in JavaScript, so change them together; a Vision's shrine and chest ids start at 10 000.)*
 
 ## Session 78: per-Act pacing in the balance bot and its report (`Session78Test`)
 - **`sim/ActTimes.kt`**: the clear time, share, levels, deaths and flasks of each Act (`CampaignBot.leg` → `Leg`), of the Rift detour and of the Act IV after it: `ACT PACING` in `balance.txt`, `pacing` in the JSON, section 5 of the PDF.
@@ -251,3 +243,7 @@ Unique at every iLvl.)*
 - Slicer: `THIN_PAGES` thins near-white grain and faint shadows at a white page's rim.
 - Sprites live only in `shared/src/commonMain/composeResources/drawable/`, which the APK and both web editions are packed from (`app/.../drawable-nodpi` has been empty since Session 24).
 - The Vision editor lists only what a blueprint may lay, and minibosses aren't among it, so `exportVisions` leaves the catalog as it was. Version 0.80.
+
+## Session 81: the Bestiary on upright phones
+- **`BestiaryTab`** stacks under `NARROW_MODAL` like the Pack, the stash, the merchant and the forge: the list (four cards a row) over the chosen creature's page. Wider drawers are as they were. Checked by `ONLY=bestiary` in the mobile check.
+  Version 0.81.
