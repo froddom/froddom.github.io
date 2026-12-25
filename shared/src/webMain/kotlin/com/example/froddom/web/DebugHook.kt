@@ -148,7 +148,7 @@ private fun snapshot(vm: GameViewModel): String {
       "\"lenses\":[${g.hero.bag.mapNotNull { i -> i.lens?.let { l -> "{\"vision\":${quote(l.visionId)},\"tier\":${l.vision.tier},\"rarity\":${quote(i.rarity.name)},\"mods\":[${l.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
       "\"vision\":" + (g.visionRun?.let { r ->
         "{\"id\":${quote(r.vision.id)},\"name\":${quote(r.vision.name)},\"tier\":${r.plan.tier},\"foes\":${g.enemies.count { it.vision && it.alive }},\"slain\":${r.guardianSlain}," +
-          "\"guardian\":${quote(g.visionGuardian.type.name)},\"arena\":{\"x\":${r.map.arena.x},\"y\":${r.map.arena.y}},\"trails\":${r.map.trails.size}}"
+          "\"guardian\":${quote(g.visionGuardian.type.name)},\"arena\":{\"x\":${r.map.arena.x},\"y\":${r.map.arena.y}},\"trails\":${r.map.trails.size},\"blueprint\":${r.vision.blueprint != null}}"
       } ?: "null"),
       "\"uniques\":[${g.hero.bag.mapNotNull { i -> i.unique?.let { "{\"name\":${quote(i.name)},\"iLvl\":${i.itemLevel}}" } }.joinToString(",")}]",
       "\"snares\":${g.snares.size}",

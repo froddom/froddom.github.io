@@ -32,7 +32,7 @@ Froddom has **two separate, mutually feeding endgames**, and they stay separate:
 
 Rift Tiers 1–4 (Lv 38–42) are free and open at the end of Act III; Tiers 5–15 (Lv 43–54) and the whole Star Chart (Lv 45–55) wait for the end of Act IV, so the endgame never runs ahead of the campaign (Session 75).
 
-A named Vision is always the same place: its id (and so its layout), biome and Guardian are permanent.
+A named Vision is always the same place: its id (and so its layout), biome and Guardian are permanent. The one exception is a hand-laid blueprint (Session 77, `tools/vision_editor.html`), which replaces it on purpose.
 
 ## Dungeon ground
 

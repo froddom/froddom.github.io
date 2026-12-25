@@ -49,8 +49,15 @@ enum class VisionShape { WINDING, RING, FORK, CAVERNS, SPIRAL, ISLES }
  * makes it a constellation and not a grid. [seed] grows the Vision's layout and never changes, so a named Vision is always the same place.
  */
 class Vision(
-  val id: String, val name: String, val tier: Int, val lane: Float, val biome: VisionBiome, val guardian: VisionGuardian, val shape: VisionShape,
+  val id: String, val name: String, val tier: Int, val lane: Float, biome: VisionBiome, guardian: VisionGuardian, val shape: VisionShape,
+  /** Session 77: laid by hand instead of grown from [seed], and then in the tileset and under the Guardian it says. */
+  val blueprint: VisionBlueprint? = null,
 ) {
+  val biome: VisionBiome = blueprint?.biome ?: biome
+  val guardian: VisionGuardian = blueprint?.guardian ?: guardian
+  /** The same star, its Vision laid by [blueprint]. */
+  fun laid(blueprint: VisionBlueprint?): Vision = if (blueprint == null) this else Vision(id, name, tier, lane, biome, guardian, shape, blueprint)
+
   /** FNV-1a of the id, written out so every platform agrees. */
   val seed: Long = id.fold(2166136261L) { h, c -> ((h xor c.code.toLong()) * 16777619L) and 0xFFFFFFFFL }
   val x: Float = tier + ((seed ushr 5) % 100 - 50) / 50f * 0.24f
@@ -68,8 +75,8 @@ object StarChart {
   private class Vision4(val id: String, val name: String, val biome: VisionBiome, val guardian: VisionGuardian, val shape: VisionShape)
   private fun v(id: String, name: String, biome: VisionBiome, guardian: VisionGuardian, shape: VisionShape) = Vision4(id, name, biome, guardian, shape)
 
-  /** 68 stars: five in every odd tier, four in every even one. */
-  val visions: List<Vision> = listOf(
+  /** 68 stars: five in every odd tier, four in every even one. As they are grown; [visions] has the hand-laid ones. */
+  internal val grown: List<Vision> = listOf(
     tier(1,
       v("moss_vault", "Moss-Vault", VisionBiome.MOSS_HOLLOW, VisionGuardian.GRIMFANG, VisionShape.WINDING),
       v("old_quarry", "Old Quarry", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.CAVERNS),
@@ -154,6 +161,8 @@ object StarChart {
       v("heavens_anvil", "Heaven's Anvil", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.CAVERNS),
       v("last_horizon", "The Last Horizon", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.ISLES)),
   ).flatten()
+  /** Session 77: every star, those with a blueprint built into the game laid by it. */
+  val visions: List<Vision> = grown.map { it.laid(VisionBlueprints.of(it.id)) }
 
   private val byId: Map<String, Vision> = visions.associateBy { it.id }
   fun vision(id: String?): Vision? = byId[id]

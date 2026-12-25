@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Froddom Vision Editor</title>
+<link rel="icon" href="data:,">
+<!--
+  Session 77: the 68 Visions without their fog, and a painter for laying one by hand. Open this file from the repo's tools/ folder (no server needed): it
+  reads visions_catalog.js beside it (./gradlew exportVisions) and the game's own art from ../shared/. An exported blueprint saved as
+  shared/src/commonMain/resources/vision_blueprints/<vision id>.json takes that Vision's place in the next build.
+  The ground is painted as ui/OrganicArt.kt paints it, and a map is judged by the rules of domain/VisionBlueprint.kt: change them together.
+-->
+<style>
+  :root { --bg: #17120d; --panel: #241a11; --box: #2f2317; --line: #57452e; --ink: #f0e4cb; --dim: #b5a486; --gold: #f0c05a; --bad: #ff8d78; --good: #9fd77f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template: auto 1fr auto / 268px 1fr 268px; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 7px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header .group { display: flex; gap: 5px; align-items: center; }
+  h1 { font: 700 15px Georgia, serif; color: var(--gold); margin: 0; }
+  h2 { font-size: 12px; color: var(--gold); margin: 12px 0 5px; }
+  aside { background: var(--panel); overflow-y: auto; padding: 0 10px 14px; min-height: 0; }
+  #left { border-right: 1px solid var(--line); } #right { border-left: 1px solid var(--line); }
+  #stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  footer { grid-column: 1 / -1; display: flex; gap: 18px; padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--line); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+  button, select, input { font: inherit; color: var(--ink); background: var(--box); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; }
+  button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--gold); } button:disabled { opacity: .45; cursor: default; }
+  button.on { background: var(--gold); color: #22180d; border-color: var(--gold); }
+  button.main { background: #7a4a18; border-color: #b87a34; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  label { display: inline-flex; gap: 4px; align-items: center; } input[type=checkbox] { accent-color: var(--gold); margin: 0; } input[type=range] { padding: 0; flex: 1; min-width: 0; }
+  .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .items button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; font-size: 11px; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
+  .items .pic { width: 100%; height: 38px; background: center / contain no-repeat; }
+  .items.off button:not(.own) { opacity: .62; }
+  .row { display: flex; gap: 6px; align-items: center; margin: 5px 0; } .row > span { width: 62px; color: var(--dim); flex: none; } .row > select, .row > input { flex: 1; min-width: 0; }
+  .checks { display: grid; gap: 2px; max-height: 190px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; padding: 5px; }
+  #faults { margin: 0; padding: 0; list-style: none; } #faults li { padding: 4px 7px; margin-bottom: 4px; border-left: 3px solid var(--bad); background: var(--box); } #faults li.ok { border-color: var(--good); }
+  p { color: var(--dim); margin: 5px 0; } code { color: var(--ink); overflow-wrap: anywhere; }
+  #toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: 90%; background: #2f2317f2; border: 1px solid var(--gold); border-radius: 7px; padding: 8px 14px; white-space: pre-line; }
+  #toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Vision Editor</h1>
+  <div class="group"><label>Vision <select id="vision"></select></label></div>
+  <div class="group"><select id="blankset" aria-label="Tileset of a blank canvas"></select><button id="blank">New blank canvas</button></div>
+  <div class="group"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button></div>
+  <div class="group"><button id="fit" title="F">Fit Whole Map</button></div>
+  <div class="group" id="layers"></div>
+  <div class="group"><button id="import">Import Blueprint JSON</button><button id="export" class="main">Export Blueprint JSON</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+</header>
+<aside id="left"></aside>
+<main id="stage"><canvas id="map" tabindex="0" aria-label="The map"></canvas><div id="toast" role="status" hidden></div></main>
+<aside id="right">
+  <h2>This map</h2>
+  <div class="row"><span>Replaces</span><select id="target"></select></div>
+  <div class="row"><span>Tileset</span><select id="tileset"></select></div>
+  <h2>Can it be played?</h2>
+  <ul id="faults"></ul>
+  <h2>Selected</h2>
+  <div id="inspector"></div>
+</aside>
+<footer><span id="where"></span><span id="zoom"></span><span id="counts"></span><span>Wheel: zoom · right or middle drag, or Space: pan</span></footer>
+
+<script src="visions_catalog.js"></script>
+<script>
+'use strict';
+(async () => {
+const $ = id => document.getElementById(id);
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const toast = (text, ms = 6000) => { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { $('toast').hidden = true; }, ms); };
+
+// ---------------------------------------------------------------- The catalog and the art
+if (!window.VISIONS_CATALOG_GZ) return toast('visions_catalog.js is missing: run ./gradlew exportVisions, and open this page from the tools/ folder.', 1e9);
+const bytes = Uint8Array.from(atob(VISIONS_CATALOG_GZ), c => c.charCodeAt(0));
+const CAT = JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+delete window.VISIONS_CATALOG_GZ;
+const LIM = CAT.limits, W = LIM.width, H = LIM.height;
+const by = (list, key) => Object.fromEntries(list.map(o => [o[key], o]));
+const SETS = by(CAT.tilesets, 'id'), PROPS = by(CAT.props, 'kind'), HAZ = by(CAT.hazards, 'kind'), SHRINES = by(CAT.shrines, 'kind'), BEASTS = by(CAT.creatures, 'type'), BOSSES = by(CAT.guardians, 'type'), VISIONS = by(CAT.visions, 'id');
+const CORNER = Object.fromEntries(CAT.tiles.filter(t => t.rock).map(t => [t.char, t.rock]));
+const title = s => s.toLowerCase().split('_').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+const setName = id => { const n = id === 'MOSS_HOLLOW' ? 'Thornwild' : title(id); return n === SETS[id].label ? n : `${n} (${SETS[id].label})`; };
+const ART = '../shared/src/commonMain/composeResources/drawable/';
+const img = {}, lost = [];
+await Promise.all([...Object.keys(CAT.sprites), ...['flags', 'cobbles', 'earth', 'marble', 'rock', 'face_rough', 'face_brick', 'scatter'].map(n => 'ground_' + n)].map(n => new Promise(done => {
+  const i = new Image(); i.onload = () => { img[n] = i; done(); }; i.onerror = () => { lost.push(n); done(); }; i.src = `${ART}${n}.webp`;
+})));
+if (lost.length) toast(`${lost.length} pictures were not found (${lost[0]}). Open this page from the repo's tools/ folder.`, 20000);
+
+/** The picture [name] multiplied by [tint], as a canvas. */
+const tinted = {};
+function tint(name, color) {
+  const key = name + color;
+  if (!tinted[key] && img[name]) {
+    const c = make('canvas', { width: img[name].naturalWidth, height: img[name].naturalHeight }), g = c.getContext('2d');
+    g.drawImage(img[name], 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(img[name], 0, 0);
+    tinted[key] = c;
+  }
+  return tinted[key];
+}
+const shaded = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+const alpha = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
+
+// ---------------------------------------------------------------- The map: never changed in place, so that undo is only going back to an older one
+const EMPTY = { packs: [], props: [], hazards: [], shrines: [], chests: [], trails: [], scatter: [], spawn: null, guardian: null };
+const LISTS = ['packs', 'props', 'hazards', 'shrines', 'chests'];
+const fromJson = v => ({
+  ...EMPTY, id: v.id, tileset: v.tileset, tiles: Array.from({ length: H }, (_, y) => (v.tiles[y] ?? '').padEnd(W, '#')),
+  spawn: v.spawn ? { ...v.spawn } : null, guardian: v.guardian ? { radius: 8.5, ...v.guardian } : null,
+  packs: (v.packs ?? []).map(p => ({ rank: 'ANY', creatures: [], size: null, ...p })), props: (v.props ?? []).map(p => ({ radius: 0.4, variant: 0, ...p })),
+  hazards: (v.hazards ?? []).map(h => ({ radius: HAZ[h.kind].radius, angle: 0, ...h })), shrines: v.shrines ?? [], chests: v.chests ?? [], trails: v.trails ?? [], scatter: v.scatter ?? [],
+});
+let map = fromJson(CAT.visions[0]);
+let past = [], future = [], selected = null; // selected: { list, i } or { list: 'spawn' | 'guardian' }
+
+const rock = (m, x, y) => x < 1 || y < 1 || x > W - 2 || y > H - 2 || m.tiles[y][x] === '#';
+const floor = (m, x, y) => !rock(m, x, y);
+/** The way a bevel's rock corner lies, by the game's rule: one no rock meets on both sides, or that would shut a way through, is plain floor. */
+function corner(m, x, y) {
+  if (rock(m, x, y)) return null;
+  const r = CORNER[m.tiles[y][x]];
+  return r && rock(m, x + r[0], y) && rock(m, x, y + r[1]) && floor(m, x - r[0], y) && floor(m, x, y - r[1]) ? r : null;
+}
+const at = p => [Math.floor(p.x), Math.floor(p.y)];
+
+/** The tiles a hero can walk to from the spawn, round every solid prop (VisionBlueprint.reach). */
+function reach(m) {
+  const open = new Uint8Array(W * H), seen = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) open[y * W + x] = floor(m, x, y) ? 1 : 0;
+  for (const p of m.props) {
+    const r = p.radius + LIM.body;
+    for (let y = Math.max(0, Math.floor(p.y - r)); y <= Math.min(H - 1, Math.floor(p.y + r)); y++) for (let x = Math.max(0, Math.floor(p.x - r)); x <= Math.min(W - 1, Math.floor(p.x + r)); x++) {
+      if ((x + .5 - p.x) ** 2 + (y + .5 - p.y) ** 2 < r * r) open[y * W + x] = 0;
+    }
+  }
+  if (!m.spawn) return seen;
+  const [sx, sy] = at(m.spawn);
+  if (rock(m, sx, sy)) return seen;
+  const queue = [sy * W + sx]; seen[queue[0]] = 1;
+  while (queue.length) { const t = queue.pop(); for (const n of [t - 1, t + 1, t - W, t + W]) if (open[n] && !seen[n]) { seen[n] = 1; queue.push(n); } }
+  return seen;
+}
+function faults(m, seen) {
+  const out = [];
+  if (!m.spawn) out.push('There is no hero spawn yet.');
+  if (!m.guardian) out.push('There is no Vision Guardian yet.');
+  if (m.packs.length > LIM.packs) out.push(`${m.packs.length} packs: the most is ${LIM.packs}.`);
+  if (m.shrines.length > LIM.shrines) out.push(`${m.shrines.length} shrines: the most is ${LIM.shrines}.`);
+  if (m.chests.length > LIM.chests) out.push(`${m.chests.length} chests: the most is ${LIM.chests}.`);
+  if (!m.spawn) return out;
+  if (rock(m, ...at(m.spawn))) return [...out, 'The spawn is in rock.'];
+  const check = (p, what) => {
+    const [x, y] = at(p);
+    if (rock(m, x, y)) out.push(`${what} is in rock.`);
+    else if (![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => seen[(y + dy) * W + x + dx]))) out.push(`${what} can't be reached from the spawn.`);
+  };
+  if (m.guardian) check(m.guardian, 'The guardian');
+  m.packs.forEach((p, i) => check(p, `Pack ${i + 1}`)); m.shrines.forEach((p, i) => check(p, `Shrine ${i + 1}`)); m.chests.forEach((p, i) => check(p, `Chest ${i + 1}`));
+  return out;
+}
+let judged = null;
+const judge = () => { if (judged?.map !== map) { const seen = reach(map); judged = { map, seen, faults: faults(map, seen) }; } return judged; };
+
+// ---- Changing it
+/** What must be painted again between two maps. */
+function touch(a, b) {
+  if (a.tileset !== b.tileset || a.trails !== b.trails) return stale(0, 0, W, H);
+  if (a.tiles !== b.tiles) for (let y = 0; y < H; y++) if (a.tiles[y] !== b.tiles[y]) {
+    let l = 0, r = W - 1;
+    while (a.tiles[y][l] === b.tiles[y][l]) l++;
+    while (a.tiles[y][r] === b.tiles[y][r]) r--;
+    stale(l - 5, y - 5, r + 6, y + 6);
+  }
+  if (a.scatter !== b.scatter) {
+    const was = new Set(a.scatter), is = new Set(b.scatter);
+    for (const s of [...a.scatter.filter(s => !is.has(s)), ...b.scatter.filter(s => !was.has(s))]) stale(s[1] - 1.5, s[2] - 1.5, s[1] + 1.5, s[2] + 1.5);
+  }
+}
+let stroke = null; // the map as it was when the pointer went down: one stroke is one step back
+function change(next) { const before = map; map = { ...map, ...next }; if (!stroke) { past.push(before); future = []; } touch(before, map); refresh(); }
+const begin = () => { stroke = map; };
+function end() { if (stroke && stroke !== map) { past.push(stroke); future = []; } stroke = null; refresh(); }
+function step(from, to) { if (!from.length || stroke) return; const before = map; to.push(map); map = from.pop(); selected = null; touch(before, map); refresh(); }
+const undo = () => step(past, future), redo = () => step(future, past);
+function load(next, say) { selected = null; const before = map; past.push(before); future = []; map = next; touch({ ...before, tileset: null }, map); refresh(); fit(); if (say) toast(say); }
+
+function setTiles(spots, char) {
+  const rows = [...map.tiles], hit = {};
+  for (const [x, y] of spots) if (x > 0 && y > 0 && x < W - 1 && y < H - 1 && rows[y][x] !== char) (hit[y] ??= rows[y].split(''))[x] = char;
+  const ys = Object.keys(hit);
+  if (!ys.length) return;
+  for (const y of ys) rows[y] = hit[y].join('');
+  if (opts.bevel && (char === '#' || char === '.')) {
+    const near = new Set(); for (const [x, y] of spots) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) near.add((y + dy) * W + x + dx);
+    bevelled(rows, [...near].map(n => [n % W, Math.floor(n / W)]));
+  }
+  change({ tiles: rows });
+}
+/** Cuts every floor corner among [spots] off at 45°, and makes floor of bevels with no corner left to cut. */
+function bevelled(rows, spots) {
+  const m = { tiles: rows };
+  for (const [x, y] of spots) {
+    if (rock(m, x, y)) continue;
+    const fit = Object.entries(CORNER).find(([, r]) => rock(m, x + r[0], y) && rock(m, x, y + r[1]) && floor(m, x - r[0], y) && floor(m, x, y - r[1]));
+    const c = fit ? fit[0] : '.';
+    if (rows[y][x] !== c) rows[y] = rows[y].slice(0, x) + c + rows[y].slice(x + 1);
+  }
+}
+function floodFill(x, y, char) {
+  if (x < 1 || y < 1 || x > W - 2 || y > H - 2) return;
+  const kind = rock(map, x, y), seen = new Set([y * W + x]), queue = [y * W + x];
+  while (queue.length) {
+    const t = queue.pop(), tx = t % W, ty = Math.floor(t / W);
+    for (const [nx, ny] of [[tx - 1, ty], [tx + 1, ty], [tx, ty - 1], [tx, ty + 1]]) {
+      if (nx < 1 || ny < 1 || nx > W - 2 || ny > H - 2 || seen.has(ny * W + nx) || rock(map, nx, ny) !== kind) continue;
+      seen.add(ny * W + nx); queue.push(ny * W + nx);
+    }
+  }
+  setTiles([...seen].map(t => [t % W, Math.floor(t / W)]), char);
+}
+
+// ---------------------------------------------------------------- Painting the ground, as ui/OrganicArt.kt does: once, in squares, at the size they are looked at
+const CHUNK = 8, U = 64, SIZES = [12, 24, 48, 96];
+const chunks = new Map();
+function stale(x0, y0, x1, y1) {
+  const cx0 = Math.floor(x0 / CHUNK), cy0 = Math.floor(y0 / CHUNK), cx1 = Math.floor(x1 / CHUNK), cy1 = Math.floor(y1 / CHUNK);
+  for (const c of chunks.values()) if (c.cx >= cx0 && c.cx <= cx1 && c.cy >= cy0 && c.cy <= cy1) c.stale = true;
+}
+const mix = (x, y) => { const h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663); return Math.abs(Math.imul(h ^ (h >>> 13), 1274126177) >> 1) & 0x3fffffff; };
+const patterns = {};
+const pattern = (g, name, color) => patterns[name + color] ??= g.createPattern(tint(name, color), 'repeat');
+
+function paint(cx, cy, px) {
+  const m = map, s = SETS[m.tileset], x0 = cx * CHUNK, y0 = cy * CHUNK, n = CHUNK, u = U;
+  const canvas = make('canvas', { width: n * px, height: n * px }), g = canvas.getContext('2d');
+  if (!img.ground_rock || !img.ground_scatter) { g.fillStyle = s.void; g.fillRect(0, 0, n * px, n * px); return canvas; }
+  g.scale(px / u, px / u); g.translate(-x0 * u, -y0 * u); g.lineCap = g.lineJoin = 'round';
+  const all = [x0 * u - 2, y0 * u - 2, n * u + 4, n * u + 4];
+  const ground = new Path2D(), outline = new Path2D(), feet = new Path2D(), rims = new Path2D();
+  const poly = (...p) => { ground.moveTo(p[0] * u, p[1] * u); for (let i = 2; i < p.length; i += 2) ground.lineTo(p[i] * u, p[i + 1] * u); ground.closePath(); };
+  const edge = (ax, ay, bx, by, foot) => { for (const p of [outline, foot ? feet : rims]) { p.moveTo(ax * u, ay * u); p.lineTo(bx * u, by * u); } };
+  for (let y = y0 - 4; y < y0 + n + 4; y++) {
+    let run = null;
+    for (let x = x0 - 4; x <= x0 + n + 4; x++) {
+      const last = x === x0 + n + 4, b = corner(m, x, y), whole = !last && floor(m, x, y) && !b;
+      if (whole && run === null) run = x;
+      if (!whole && run !== null) { ground.rect(run * u, y * u, (x - run) * u, u); run = null; }
+      if (last || rock(m, x, y)) continue;
+      if (b) {
+        const [rx, ry] = b, X = x + 1, Y = y + 1;
+        if (rx < 0 && ry < 0) { poly(x, Y, X, y, X, Y); edge(x, Y, X, y, true); }
+        else if (rx > 0 && ry < 0) { poly(x, y, X, Y, x, Y); edge(x, y, X, Y, true); }
+        else if (rx > 0) { poly(x, y, X, y, x, Y); edge(X, y, x, Y, false); }
+        else { poly(x, y, X, y, X, Y); edge(x, y, X, Y, false); }
+      }
+      if (b?.[1] !== -1 && rock(m, x, y - 1)) edge(x, y, x + 1, y, true);
+      if (b?.[1] !== 1 && rock(m, x, y + 1)) edge(x, y + 1, x + 1, y + 1, false);
+      if (b?.[0] !== -1 && rock(m, x - 1, y)) edge(x, y, x, y + 1, false);
+      if (b?.[0] !== 1 && rock(m, x + 1, y)) edge(x + 1, y, x + 1, y + 1, false);
+    }
+  }
+  const line = (path, style, width, a = 1) => { g.globalAlpha = a; g.strokeStyle = style; g.lineWidth = width * u; g.stroke(path); g.globalAlpha = 1; };
+  const stone = pattern(g, 'ground_rock', s.rockTint);
+  g.fillStyle = stone; g.fillRect(...all);
+  g.fillStyle = alpha(s.void, .62); g.fillRect(...all);
+  for (const [w, a] of [[5.2, .1], [3.8, .12], [2.6, .16], [1.5, .18]]) line(outline, stone, w, a * 1.6);
+
+  g.fillStyle = pattern(g, s.floor, s.floorTint); g.fill(ground);
+  g.save(); g.clip(ground);
+  for (let gy = Math.floor((y0 - 5) / 5); gy <= Math.floor((y0 + n + 5) / 5); gy++) for (let gx = Math.floor((x0 - 5) / 5); gx <= Math.floor((x0 + n + 5) / 5); gx++) {
+    const h = mix(gx, gy), px_ = (gx * 5 + (h >>> 3) % 50 / 10) * u, py = (gy * 5 + (h >>> 9) % 50 / 10) * u, r = (2 + (h >>> 15) % 22 / 10) * u;
+    g.fillStyle = h % 5 < 2 ? alpha(s.pool, .035) : '#0000000d';
+    for (let k = 1; k <= 4; k++) { g.beginPath(); g.arc(px_, py, r * k / 4, 0, 7); g.fill(); }
+  }
+  if (m.trails.length) {
+    const trails = new Path2D(), path = pattern(g, s.path, s.pathTint);
+    for (const t of m.trails) t.forEach(([x, y], i) => i ? trails.lineTo(x * u, y * u) : trails.moveTo(x * u, y * u));
+    for (const [w, a] of [[2.7, .16], [2.1, .2], [1.5, .3]]) line(trails, path, w, a);
+  }
+  for (const w of [1.9, 1.3, .8, .4]) line(outline, '#000', w, .075);
+  for (const w of [1.5, 1, .55]) line(feet, '#000', w, .11);
+  g.restore();
+
+  for (const [kind, x, y, variant, size] of m.scatter) {
+    if (x < x0 - 1.5 || x > x0 + n + 1.5 || y < y0 - 1.5 || y > y0 + n + 1.5) continue;
+    if (kind === 'ACCENT') { sprite(g, s.accents[variant % s.accents.length], x * u, y * u, u, .34 * size); continue; }
+    const d = size * u * (kind === 'PEBBLES' ? .8 : 1.05), sheet = kind === 'MOSS' ? tint('ground_scatter', s.mossTint) : kind === 'PEBBLES' ? tint('ground_scatter', s.faceTint) : img.ground_scatter;
+    g.globalAlpha = kind === 'CRACK' ? .75 : .92;
+    g.drawImage(sheet, variant * 64, CAT.scatter.indexOf(kind) * 64, 64, 64, x * u - d / 2, y * u - d / 2, d, d);
+    g.globalAlpha = 1;
+  }
+
+  for (let y = y0 - 1; y <= y0 + n + 1; y++) for (let x = x0 - 1; x <= x0 + n; x++) {
+    if (floor(m, x, y)) {
+      const b = corner(m, x, y);
+      if (!b) continue;
+      if (b[1] < 0) {
+        const rising = b[0] < 0;
+        g.save(); g.transform(1, rising ? -1 : 1, 0, 1, 0, rising ? x * u : -x * u);
+        g.fillStyle = pattern(g, s.face, shaded(s.faceTint, rising ? .96 : .8)); g.fillRect(x * u - .5, (rising ? y : y - 1) * u, u + 1, u); g.restore();
+      } else {
+        const right = b[0] > 0; g.beginPath(); g.moveTo((right ? x + 1 : x) * u, (y + 1) * u); g.lineTo((right ? x + 1 : x) * u, y * u); g.lineTo((right ? x : x + 1) * u, (y + 1) * u); g.closePath();
+        g.fillStyle = stone; g.fill();
+      }
+    } else if (floor(m, x, y + 1) && !(corner(m, x, y + 1)?.[1] < 0)) { g.fillStyle = pattern(g, s.face, shaded(s.faceTint, .9)); g.fillRect(x * u - .5, y * u, u + 1, u); }
+  }
+  line(feet, '#100a0cb0', .05); line(rims, '#120c0ed0', .17); line(rims, s.faceTint, .055, .85);
+  return canvas;
+}
+
+/** [a] = { sprite, height, hover } with its feet at (x, y), [u] pixels a tile. */
+function sprite(g, a, x, y, u, size = 1, mirror = false, color = null) {
+  const f = CAT.sprites[a.sprite], pic = color ? tint(a.sprite, color) : img[a.sprite];
+  if (!f || !pic) return;
+  const k = a.height * size * u / f[4];
+  g.save(); g.translate(x, y - (a.hover ?? 0) * u); if (mirror) g.scale(-1, 1);
+  g.drawImage(pic, 0, 0, f[0], f[1], -f[2] * k, -f[3] * k, f[0] * k, f[1] * k); g.restore();
+}
+const MIRRORED = new Set(['ROCK', 'GRAVESTONE', 'RUBBLE', 'COG_HEAP', 'CAVE_MUSHROOMS', 'CAVE_CRYSTAL', 'STAR_CRYSTAL', 'MINE_CART', 'STORE_CRATE', 'STORE_BARREL', 'PETRIFIED_ARCH']);
+function drawProp(g, p, x, y, u) {
+  const d = PROPS[p.kind], wx = CAT.originX + p.x;
+  const roll = (a, b) => (Math.imul(Math.trunc(wx * a + p.y * b), 31) >>> 2);
+  let look = d.looks[p.variant % d.looks.length], size = d.scale + d.grow * p.radius + d.step * (p.variant % 3);
+  if (p.kind === 'PILLAR' || p.kind === 'BROKEN_COLUMN') look = CAT.props.find(q => q.kind === 'PILLAR').looks[roll(7.3, 13.7) % 9 < (p.kind === 'PILLAR' ? 3 : 6) ? 1 : 0];
+  if (p.kind.includes('PILLAR') || p.kind === 'BROKEN_COLUMN') size = Math.min(1.12, Math.max(.9, size));
+  if (p.kind === 'BUSH' && roll(5.1, 11.3) % 5 < 2) { look = PROPS.HEDGE.looks[0]; size = p.radius / .56; }
+  g.fillStyle = '#00000040'; g.beginPath(); g.ellipse(x, y, p.radius * u * 1.4, p.radius * u * .55, 0, 0, 7); g.fill();
+  sprite(g, look, x, y, u, size, MIRRORED.has(p.kind) && p.variant % 2 === 1, d.tint);
+}
+const GLOW = { ASTRAL_WELL: '#8f7bff', VOID_FISSURE: '#a14dff', SPORE_BLOOM: '#7fd06a', ROCKFALL: '#c59a6a', STARFALL: '#9cc4ff' };
+const upright = h => Math.abs(Math.sin(h.angle)) > Math.abs(Math.cos(h.angle));
+const plate = h => [Math.floor(h.x - .5), Math.floor(h.y - .5)]; // a spike plate lies on the grid
+function drawHazard(g, h, x, y, u) {
+  const r = h.radius * u;
+  if (h.kind === 'SLAG_POOL' || h.kind === 'BLIGHT_POOL') {
+    const name = h.kind === 'SLAG_POOL' ? 'sprite_pool_molten' : 'sprite_pool_blight', f = CAT.sprites[name], k = r * 2.3 / f[0];
+    if (img[name]) g.drawImage(img[name], x - f[2] * k, y - f[3] * k, f[0] * k, f[1] * k);
+  } else if (h.kind === 'SPIKE_PLATE') { const [px, py] = plate(h); if (img.sprite_trap_spikes_extended) g.drawImage(img.sprite_trap_spikes_extended, x + (px - h.x) * u, y + (py - h.y) * u, 2 * u, 2 * u); }
+  else if (h.kind === 'CLEAVER') {
+    const [w, d] = upright(h) ? [.4 * u, r] : [r, .4 * u];
+    g.fillStyle = '#26221f'; g.fillRect(x - w, y - d, 2 * w, 2 * d); g.strokeStyle = '#8a8178'; g.lineWidth = u * .07; g.strokeRect(x - w, y - d, 2 * w, 2 * d);
+    const pic = img.sprite_trap_cleaver; if (pic) { const k = 1.5 * u / pic.naturalWidth; g.drawImage(pic, x - .75 * u, y - pic.naturalHeight * k, 1.5 * u, pic.naturalHeight * k); }
+  } else {
+    g.save(); g.translate(x, y); if (h.kind === 'VOID_FISSURE') { g.rotate(h.angle); g.scale(1, .7 / h.radius); }
+    const light = g.createRadialGradient(0, 0, 0, 0, 0, r); light.addColorStop(0, '#ffffffd0'); light.addColorStop(.25, GLOW[h.kind] + 'c0'); light.addColorStop(1, GLOW[h.kind] + '18');
+    g.fillStyle = light; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.restore();
+    if (h.kind !== 'VOID_FISSURE') { g.strokeStyle = GLOW[h.kind]; g.setLineDash([u * .25, u * .2]); g.lineWidth = Math.max(1, u * .05); g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.setLineDash([]); }
+  }
+}
+
+// ---------------------------------------------------------------- The view
+const cv = $('map'), ctx = cv.getContext('2d');
+const view = { x: W / 2, y: H / 2, u: 10 }; // the tile in the middle, and CSS pixels a tile
+const layers = { grid: ['Grid', false], path: ['Walkable', false], markers: ['Markers', true], props: ['Props', true] };
+const show = Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, v[1]]));
+let cssW = 1, cssH = 1, asked = false, settled = false;
+const sx = x => (x - view.x) * view.u + cssW / 2, sy = y => (y - view.y) * view.u + cssH / 2;
+const tileAt = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left - cssW / 2) / view.u + view.x, y: (e.clientY - r.top - cssH / 2) / view.u + view.y }; };
+const redraw = () => { settled = false; if (!asked) { asked = true; requestAnimationFrame(() => { asked = false; draw(); }); } };
+function fit() { view.x = W / 2; view.y = H / 2; view.u = Math.min(cssW / (W + 2), cssH / (H + 2)); redraw(); }
+new ResizeObserver(() => { const first = cssW === 1; cssW = cv.clientWidth; cssH = cv.clientHeight; cv.width = cssW * devicePixelRatio; cv.height = cssH * devicePixelRatio; if (first) fit(); redraw(); }).observe(cv);
+
+const RANKS = { ANY: ['#e8dcc0', 'Rolled'], NORMAL: ['#d0d0d0', 'Normal'], MAGIC: ['#7ab0ff', 'Magic'], RARE: ['#ffd24a', 'Elite'] };
+function chip(text, x, y, color) {
+  ctx.font = '600 11px system-ui, sans-serif'; const w = ctx.measureText(text).width + 8;
+  ctx.fillStyle = '#17120de0'; ctx.fillRect(x - w / 2, y - 8, w, 16); ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y + .5);
+}
+const beastsOf = p => (p.creatures?.length ? p.creatures : SETS[map.tileset].creatures).filter(t => BEASTS[t]);
+function draw() {
+  const u = view.u, dpr = devicePixelRatio, t0 = performance.now(), px = SIZES.find(s => s >= u * dpr * .95) ?? SIZES.at(-1);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#0c0906'; ctx.fillRect(0, 0, cssW, cssH);
+  ctx.fillStyle = SETS[map.tileset].void; ctx.fillRect(sx(0), sy(0), W * u, H * u);
+  ctx.save(); ctx.beginPath(); ctx.rect(sx(0), sy(0), W * u, H * u); ctx.clip();
+  const cx0 = Math.max(0, Math.floor((view.x - cssW / 2 / u) / CHUNK)), cx1 = Math.min(Math.ceil(W / CHUNK) - 1, Math.floor((view.x + cssW / 2 / u) / CHUNK));
+  const cy0 = Math.max(0, Math.floor((view.y - cssH / 2 / u) / CHUNK)), cy1 = Math.min(Math.ceil(H / CHUNK) - 1, Math.floor((view.y + cssH / 2 / u) / CHUNK));
+  let late = 0;
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    const key = `${px}/${cx}/${cy}`; let c = chunks.get(key);
+    if (!c || c.stale) { if (performance.now() - t0 < 24) c = { cx, cy, art: paint(cx, cy, px) }; else { late++; c ??= SIZES.map(s => chunks.get(`${s}/${cx}/${cy}`)).find(Boolean); } }
+    if (!c) continue;
+    if (c.art.width === CHUNK * px) { chunks.delete(key); chunks.set(key, c); }
+    const x = Math.round(sx(cx * CHUNK) * dpr) / dpr, y = Math.round(sy(cy * CHUNK) * dpr) / dpr;
+    ctx.drawImage(c.art, x, y, Math.round(sx((cx + 1) * CHUNK) * dpr) / dpr - x, Math.round(sy((cy + 1) * CHUNK) * dpr) / dpr - y);
+  }
+  for (const k of chunks.keys()) { if (chunks.size <= 420) break; chunks.delete(k); }
+
+  if (show.path) {
+    const { seen } = judge();
+    for (let y = Math.max(0, cy0 * CHUNK); y < Math.min(H, (cy1 + 1) * CHUNK); y++) for (let x = Math.max(0, cx0 * CHUNK); x < Math.min(W, (cx1 + 1) * CHUNK); x++) if (floor(map, x, y)) {
+      ctx.fillStyle = seen[y * W + x] ? '#58e07850' : '#ff503c70'; ctx.fillRect(sx(x), sy(y), u, u);
+    }
+  }
+  if (show.grid) {
+    ctx.lineWidth = 1;
+    for (const [n, a, b] of [[W, 'x', 'y'], [H, 'y', 'x']]) for (let i = 0; i <= n; i++) {
+      if (u < 7 && i % 10) continue;
+      ctx.strokeStyle = i % 10 ? '#ffffff20' : '#ffffff70'; ctx.beginPath();
+      if (a === 'x') { ctx.moveTo(sx(i), sy(0)); ctx.lineTo(sx(i), sy(H)); } else { ctx.moveTo(sx(0), sy(i)); ctx.lineTo(sx(W), sy(i)); }
+      ctx.stroke();
+    }
+  }
+  for (const h of map.hazards) drawHazard(ctx, h, sx(h.x), sy(h.y), u);
+
+  // Whatever stands up, from the back to the front.
+  const body = [];
+  if (show.props) for (const p of map.props) body.push([p.y, () => drawProp(ctx, p, sx(p.x), sy(p.y), u)]);
+  if (show.props) for (const s of map.shrines) body.push([s.y, () => sprite(ctx, SHRINES[s.kind].art, sx(s.x), sy(s.y), u)]);
+  if (show.props) for (const c of map.chests) body.push([c.y, () => sprite(ctx, CAT.chest, sx(c.x), sy(c.y), u, CAT.chest.scale)]);
+  if (show.markers) for (const p of map.packs) {
+    const kinds = beastsOf(p), n = Math.min(p.size ?? 3, 7);
+    for (let i = 0; i < n; i++) { const a = i * 2.4 + 1, d = i ? 1.5 : 0, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d * .8; body.push([y, () => sprite(ctx, BEASTS[kinds[i % kinds.length]].art, sx(x), sy(y), u)]); }
+  }
+  if (show.markers && map.guardian) body.push([map.guardian.y, () => sprite(ctx, BOSSES[map.guardian.type].art, sx(map.guardian.x), sy(map.guardian.y), u)]);
+  body.sort((a, b) => a[0] - b[0]).forEach(b => b[1]());
+
+  if (show.markers) {
+    const ring = (x, y, r, color, dash = []) => { ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dash); ctx.beginPath(); ctx.arc(sx(x), sy(y), r * u, 0, 7); ctx.stroke(); ctx.setLineDash([]); };
+    map.packs.forEach((p, i) => { const [color, name] = RANKS[p.rank]; ring(p.x, p.y, 2.2, color, [5, 4]); chip(u < 14 ? `${i + 1}` : `Pack ${i + 1} · ${name}`, sx(p.x), sy(p.y + 2.2), color); });
+    if (map.guardian) { ring(map.guardian.x, map.guardian.y, map.guardian.radius, '#ff6a4a', [9, 5]); chip(BOSSES[map.guardian.type].label, sx(map.guardian.x), sy(map.guardian.y) + 12, '#ff9a80'); }
+    if (map.spawn) { ring(map.spawn.x, map.spawn.y, .7, '#7dffa0'); ring(map.spawn.x, map.spawn.y, .15, '#7dffa0'); chip('Hero spawn', sx(map.spawn.x), sy(map.spawn.y + .8) + 9, '#9dffb8'); }
+  }
+  const s = chosen(); if (s) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; const r = Math.max(9, (selected.list === 'props' || selected.list === 'hazards' ? s.radius : .8) * u + 3); ctx.strokeRect(sx(s.x) - r, sy(s.y) - r, 2 * r, 2 * r); }
+  if (trail?.length) { ctx.strokeStyle = '#ffe9b0'; ctx.lineWidth = Math.max(2, u * .3); ctx.beginPath(); trail.forEach(([x, y], i) => i ? ctx.lineTo(sx(x), sy(y)) : ctx.moveTo(sx(x), sy(y))); ctx.stroke(); }
+  if (hover && !panning && ['paint', 'erase'].includes(tool)) {
+    ctx.strokeStyle = tool === 'erase' ? '#ff8d78' : '#fff'; ctx.lineWidth = 1.5;
+    if (tool === 'paint' && item.group === 'tile') { const [l, t] = corner0(hover); ctx.strokeRect(sx(l), sy(t), opts.size * u, opts.size * u); }
+    else { ctx.beginPath(); ctx.arc(sx(hover.x), sy(hover.y), (tool === 'erase' || item.group === 'scatter' ? opts.size / 2 : .5) * u, 0, 7); ctx.stroke(); }
+  }
+  ctx.restore();
+  if (show.grid) for (let i = 0; i < Math.max(W, H); i += 10) { // kept in sight along the edges
+    if (i < W && sx(i) >= 0 && sx(i) < cssW) chip(`${i}`, sx(i), Math.max(9, sy(0)), '#fff');
+    if (i < H && sy(i) >= 18 && sy(i) < cssH) chip(`${i}`, Math.max(13, sx(0)), sy(i), '#fff');
+  }
+  $('zoom').textContent = `${Math.round(u)} px a tile`;
+  if (late) redraw(); else settled = true;
+}
+
+// ---------------------------------------------------------------- Tools
+const opts = { size: 3, bevel: true, snap: true, guardian: 'GRIMFANG', beasts: [], packSize: 0 };
+let tool = 'paint', item = { group: 'tile', id: '.' }, hover = null, panning = false, drag = null, trail = null, space = false;
+const TOOLS = { paint: ['Paint', 'B'], fill: ['Fill', 'G'], erase: ['Erase', 'E'], select: ['Select', 'V'], trail: ['Trail', 'T'], pan: ['Pan', 'H'] };
+const round = v => Math.round(v * 100) / 100;
+const spot = p => { const c = v => opts.snap ? Math.floor(v) + .5 : round(v); return { x: Math.min(W - 1.01, Math.max(1, c(p.x))), y: Math.min(H - 1.01, Math.max(1, c(p.y))) }; };
+/** The brush's top left tile. */
+const corner0 = p => [Math.floor(p.x - (opts.size - 1) / 2), Math.floor(p.y - (opts.size - 1) / 2)];
+const chosen = () => !selected ? null : Array.isArray(map[selected.list]) ? map[selected.list][selected.i] : map[selected.list];
+function alter(list, i, next) { change(i === undefined ? { [list]: { ...map[list], ...next } } : { [list]: map[list].map((o, k) => k === i ? { ...o, ...next } : o) }); }
+function removeChosen() { const s = selected; if (!chosen()) return; selected = null; change({ [s.list]: s.i === undefined ? null : map[s.list].filter((_, k) => k !== s.i) }); }
+function hit(p) {
+  let best = null, near = 1e9;
+  const look = (list, o, i, r) => { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < Math.max(r, 7 / view.u) && d < near) { near = d; best = { list, i }; } };
+  if (map.spawn) look('spawn', map.spawn, undefined, .8); if (map.guardian) look('guardian', map.guardian, undefined, 1.3);
+  map.packs.forEach((o, i) => look('packs', o, i, 1.6)); map.shrines.forEach((o, i) => look('shrines', o, i, .9)); map.chests.forEach((o, i) => look('chests', o, i, .8));
+  if (!best) { map.props.forEach((o, i) => look('props', o, i, o.radius + .35)); map.hazards.forEach((o, i) => look('hazards', o, i, o.radius)); }
+  return best;
+}
+function add(list, o) { const max = LIM[list]; if (max && map[list].length >= max) return toast(`A Vision holds ${max} ${list} at most.`); selected = { list, i: map[list].length }; change({ [list]: [...map[list], o] }); }
+/** Sets the chosen thing of the palette down at [p]. True when dragging on should move it, not lay more. */
+function place(p, first) {
+  const { group, id } = item, s = spot(p);
+  if (group === 'tile') { const [l, t] = corner0(p), spots = []; for (let y = 0; y < opts.size; y++) for (let x = 0; x < opts.size; x++) spots.push([l + x, t + y]); setTiles(spots, id); return false; }
+  if (group === 'scatter') {
+    const add = [], r = opts.size / 2, n = Math.max(1, Math.round(opts.size * opts.size / 4));
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * 7, d = Math.sqrt(Math.random()) * (opts.size > 1 ? r : 0), x = round(p.x + Math.cos(a) * d), y = round(p.y + Math.sin(a) * d);
+      if (floor(map, Math.floor(x), Math.floor(y)) && ![...map.scatter, ...add].some(o => Math.hypot(o[1] - x, o[2] - y) < .7)) add.push([id, x, y, Math.floor(Math.random() * 4), round(.8 + Math.random() * .5)]);
+    }
+    if (add.length) change({ scatter: [...map.scatter, ...add] });
+    return false;
+  }
+  if (group === 'prop') {
+    const r = PROPS[id].radius;
+    if (!map.props.some(o => Math.hypot(o.x - s.x, o.y - s.y) < Math.max(.9, r + o.radius - .05))) { selected = { list: 'props', i: map.props.length }; change({ props: [...map.props, { kind: id, ...s, radius: r, variant: Math.floor(Math.random() * 3) }] }); }
+    return false;
+  }
+  if (group === 'hazard') {
+    const at = id === 'SPIKE_PLATE' ? { x: Math.floor(p.x / 2) * 2 + 1, y: Math.floor(p.y / 2) * 2 + 1 } : s, gap = id === 'SPIKE_PLATE' ? 1.5 : HAZ[id].radius * 1.6;
+    if (!map.hazards.some(o => o.kind === id && Math.hypot(o.x - at.x, o.y - at.y) < gap)) { selected = { list: 'hazards', i: map.hazards.length }; change({ hazards: [...map.hazards, { kind: id, ...at, radius: HAZ[id].radius, angle: 0 }] }); }
+    return false;
+  }
+  if (!first) return true;
+  if (group === 'spawn') { selected = { list: 'spawn' }; change({ spawn: s }); }
+  if (group === 'guardian') { selected = { list: 'guardian' }; change({ guardian: { type: opts.guardian, ...s, radius: map.guardian?.radius ?? 8.5 } }); }
+  if (group === 'pack') add('packs', { ...s, rank: id, creatures: [...opts.beasts], size: opts.packSize || null });
+  if (group === 'shrine') add('shrines', { kind: id, ...s });
+  if (group === 'chest') add('chests', s);
+  return true;
+}
+function erase(p) {
+  const r = Math.max(.5, opts.size / 2), out = o => Math.hypot(o.x - p.x, o.y - p.y) > r + Math.min(o.radius ?? 0, .5), next = {};
+  for (const l of LISTS) { const left = map[l].filter(out); if (left.length < map[l].length) next[l] = left; }
+  const scatter = map.scatter.filter(s => Math.hypot(s[1] - p.x, s[2] - p.y) > r); if (scatter.length < map.scatter.length) next.scatter = scatter;
+  const dist = ([ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(ax + t * dx - p.x, ay + t * dy - p.y); };
+  const trails = map.trails.filter(t => !t.some((q, i) => i && dist(t[i - 1], q) < r)); if (trails.length < map.trails.length) next.trails = trails;
+  if (Object.keys(next).length) { selected = null; change(next); }
+}
+/** Every tile or so between two pointer events, so a fast stroke has no gaps. */
+function along(a, b, f) { const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / .5)); for (let i = 1; i <= n; i++) f({ x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n }); }
+
+cv.addEventListener('pointerdown', e => {
+  cv.focus(); cv.setPointerCapture(e.pointerId); const p = tileAt(e); hover = p;
+  if (e.button || tool === 'pan' || space) { panning = true; drag = { x: e.clientX, y: e.clientY }; cv.style.cursor = 'grabbing'; return; }
+  begin(); drag = { last: p };
+  if (tool === 'paint') drag.move = place(p, true);
+  if (tool === 'erase') erase(p);
+  if (tool === 'trail') trail = [[round(p.x), round(p.y)]];
+  if (tool === 'fill') { if (item.group === 'tile' && !CORNER[item.id]) floodFill(Math.floor(p.x), Math.floor(p.y), item.id); else toast('Fill lays rock or floor: pick one of them under Terrain.'); }
+  if (tool === 'select') { selected = hit(p); drag.move = !!selected; drag.off = selected && { x: chosen().x - p.x, y: chosen().y - p.y }; }
+  refresh();
+});
+cv.addEventListener('pointermove', e => {
+  const p = tileAt(e); hover = p; $('where').textContent = `Tile ${Math.floor(p.x)}, ${Math.floor(p.y)}`;
+  if (panning) { view.x -= (e.clientX - drag.x) / view.u; view.y -= (e.clientY - drag.y) / view.u; drag = { x: e.clientX, y: e.clientY }; }
+  else if (drag) {
+    if (drag.move) { if (chosen()) { const o = drag.off ?? { x: 0, y: 0 }, s = spot({ x: p.x + o.x, y: p.y + o.y }), c = chosen(); if (Math.hypot(p.x - drag.last.x, p.y - drag.last.y) > .1 && (s.x !== c.x || s.y !== c.y)) alter(selected.list, selected.i, s); } }
+    else {
+      if (tool === 'paint') along(drag.last, p, q => place(q, false));
+      if (tool === 'erase') along(drag.last, p, erase);
+      if (tool === 'trail' && Math.hypot(p.x - trail.at(-1)[0], p.y - trail.at(-1)[1]) > 1.2) trail.push([round(p.x), round(p.y)]);
+      drag.last = p;
+    }
+  }
+  redraw();
+});
+const lift = () => {
+  if (panning) cv.style.cursor = tool === 'pan' ? 'grab' : 'crosshair';
+  else if (drag) { if (trail?.length > 1) change({ trails: [...map.trails, trail] }); trail = null; end(); }
+  panning = false; drag = null; redraw();
+};
+cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
+cv.addEventListener('pointerleave', () => { if (!drag) { hover = null; redraw(); } });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); const p = tileAt(e), u = Math.min(96, Math.max(3, view.u * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0015))));
+  view.x = p.x - (p.x - view.x) * view.u / u; view.y = p.y - (p.y - view.y) * view.u / u; view.u = u; redraw();
+}, { passive: false });
+addEventListener('keydown', e => {
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) { if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } if (k === 'y') { e.preventDefault(); redo(); } return; }
+  if (k === ' ' && e.target === cv) { e.preventDefault(); space = true; cv.style.cursor = 'grab'; }
+  if (k === 'f') fit();
+  if (k === 'delete' || k === 'backspace') removeChosen();
+  if (k === '[') setSize(opts.size - 1); if (k === ']') setSize(opts.size + 1);
+  for (const [t, d] of Object.entries(TOOLS)) if (k === d[1].toLowerCase()) pickTool(t);
+});
+addEventListener('keyup', e => { if (e.key === ' ') { space = false; cv.style.cursor = tool === 'pan' ? 'grab' : 'crosshair'; } });
+addEventListener('beforeunload', e => { if (map !== saved && past.length) e.preventDefault(); });
+
+// ---------------------------------------------------------------- The palette
+const left = $('left'), buttons = [];
+function setSize(n) { opts.size = Math.max(1, Math.min(15, n)); $('size').value = opts.size; $('sizeText').textContent = opts.size; redraw(); }
+function pickTool(t) { tool = t; cv.style.cursor = t === 'pan' ? 'grab' : 'crosshair'; refresh(); }
+function pick(group, id) { item = { group, id }; if (!(tool === 'fill' && group === 'tile' && !CORNER[id])) tool = 'paint'; cv.style.cursor = 'crosshair'; refresh(); }
+const pic = name => `url("${ART}${name}.webp")`;
+function shelf(name, entries, cls = '') {
+  const box = make('div', { className: 'items ' + cls });
+  for (const [group, id, label, art] of entries) {
+    const icon = make('div', { className: 'pic' }); typeof art === 'function' ? art(icon) : icon.style.backgroundImage = pic(art);
+    const b = make('button', { onclick: () => pick(group, id) }, icon, label); b.dataset.item = `${group}:${id}`; buttons.push([group, id, b]); box.append(b);
+  }
+  left.append(make('h2', { textContent: name }), box); return box;
+}
+const swatches = []; // redone when the tileset changes
+const swatch = f => el => swatches.push(() => f(el, SETS[map.tileset]));
+const flat = (name, key) => swatch((el, s) => { el.style.background = `center / 64px ${pic(s[name] ?? name)}, ${s[key]}`; el.style.backgroundBlendMode = 'multiply'; });
+const slope = r => swatch((el, s) => {
+  const [x, y] = [r[0] > 0 ? 100 : 0, r[1] > 0 ? 100 : 0]; el.replaceChildren(make('div')); const d = el.firstChild;
+  el.style.cssText = `background: center / 64px ${pic(s.floor)}, ${s.floorTint}; background-blend-mode: multiply; width: 38px; height: 38px`;
+  d.style.cssText = `height: 100%; background: center / 64px ${pic(r[1] < 0 ? s.face : 'ground_rock')}, ${shaded(s.faceTint, .8)}; background-blend-mode: multiply; clip-path: polygon(${x}% ${y}%, ${100 - x}% ${y}%, ${x}% ${100 - y}%)`;
+});
+const glow = color => el => { el.style.background = `radial-gradient(circle, #fff, ${color} 25%, transparent 65%)`; };
+
+left.append(make('h2', { textContent: 'Tool' }), make('div', { className: 'tools' }, ...Object.entries(TOOLS).map(([t, [name, key]]) => { const b = make('button', { onclick: () => pickTool(t), title: `Key ${key}` }, name); b.dataset.tool = t; return b; })));
+left.append(make('div', { className: 'row' }, make('span', { textContent: 'Brush' }), make('input', { id: 'size', type: 'range', min: 1, max: 15, value: opts.size, ariaLabel: 'Brush size', oninput: e => setSize(+e.target.value) }), make('b', { id: 'sizeText', textContent: opts.size })));
+const tick = (text, key) => make('label', {}, make('input', { type: 'checkbox', checked: opts[key], onchange: e => { opts[key] = e.target.checked; } }), text);
+left.append(make('div', { className: 'row' }, tick('Bevel corners as I paint', 'bevel')), make('div', { className: 'row' }, tick('Set things on tile centres', 'snap')));
+
+shelf('Terrain', CAT.tiles.map(t => ['tile', t.char, t.rock ? `45° ${t.label.slice(-2)}` : t.label, t.rock ? slope(t.rock) : t.char === '#' ? flat('ground_rock', 'rockTint') : flat('floor', 'floorTint')]));
+left.append(make('div', { className: 'row' }, make('button', { onclick: () => { const rows = [...map.tiles], all = []; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) all.push([x, y]); bevelled(rows, all); if (rows.some((r, y) => r !== map.tiles[y])) change({ tiles: rows }); } }, 'Bevel every corner')));
+shelf('Markers', [
+  ['spawn', 'SPAWN', 'Hero spawn', el => { el.style.background = 'radial-gradient(circle, #7dffa0 12%, transparent 13% 38%, #7dffa0 39% 46%, transparent 47%)'; }],
+  ['guardian', 'GUARDIAN', 'Vision Guardian', el => swatches.push(() => { el.style.backgroundImage = pic(BOSSES[opts.guardian].art.sprite); })],
+  ...['ANY', 'NORMAL', 'MAGIC', 'RARE'].map(r => ['pack', r, r === 'ANY' ? 'Enemy pack' : r === 'RARE' ? 'Elite pack' : `${RANKS[r][1]} pack`, el => swatches.push(() => { el.style.backgroundImage = pic(BEASTS[opts.beasts[0] ?? SETS[map.tileset].creatures[0]].art.sprite); el.style.borderBottom = `3px solid ${RANKS[r][0]}`; })]),
+  ...CAT.shrines.map(s => ['shrine', s.kind, s.label, s.art.sprite]), ['chest', 'CHEST', 'Treasure chest', CAT.chest.sprite],
+]);
+const choice = (items, value, onchange) => make('select', { onchange: e => onchange(e.target.value) }, ...items.map(([v, t]) => make('option', { value: v, textContent: t, selected: v === value })));
+const beastBoxes = (on, set) => make('div', { className: 'checks' }, ...CAT.creatures.map(c => make('label', {}, make('input', { type: 'checkbox', checked: on.includes(c.type), onchange: e => set(CAT.creatures.map(b => b.type).filter(t => t === c.type ? e.target.checked : on.includes(t))) }), c.label)));
+const brushBox = make('div'); left.append(brushBox);
+function brushOptions() {
+  const kids = [];
+  if (item.group === 'guardian') kids.push(make('div', { className: 'row' }, make('span', { textContent: 'Guardian' }), choice(CAT.guardians.map(g => [g.type, g.label]), opts.guardian, v => { opts.guardian = v; refresh(); })));
+  if (item.group === 'pack') kids.push(
+    make('div', { className: 'row' }, make('span', { textContent: 'Strength' }), choice([['0', '3 to 5 (rolled)'], ...Array.from({ length: LIM.packSize }, (_, i) => [`${i + 1}`, `${i + 1}`])], `${opts.packSize}`, v => { opts.packSize = +v; })),
+    make('p', { textContent: "Creatures of the packs you lay (none ticked: the tileset's own)" }), beastBoxes(opts.beasts, v => { opts.beasts = v; refresh(); }));
+  brushBox.replaceChildren(...kids);
+}
+shelf('Liquids and hazards', CAT.hazards.map(h => ['hazard', h.kind, h.label.replace(/ \(.*/, ''), { SLAG_POOL: 'sprite_pool_molten', BLIGHT_POOL: 'sprite_pool_blight', SPIKE_PLATE: 'sprite_trap_spikes_extended', CLEAVER: 'sprite_trap_cleaver' }[h.kind] ?? glow(GLOW[h.kind])]));
+shelf('Scatter', CAT.scatter.map((k, row) => ['scatter', k, title(k), swatch((el, s) => {
+  if (k === 'ACCENT') { el.style.backgroundImage = pic(s.accents[0].sprite); return; }
+  el.style.cssText = `width: 38px; height: 38px; background: 0 ${-row * 38}px / 152px auto ${pic('ground_scatter')}`;
+})]));
+const propShelf = shelf('Props (the bright ones are this tileset’s own)', CAT.props.map(p => ['prop', p.kind, p.label, p.looks[0].sprite]), 'off');
+
+// ---------------------------------------------------------------- The panel on the right, and the header
+const options = (sel, items) => sel.replaceChildren(...items.map(([v, t]) => make('option', { value: v, textContent: t })));
+const tiers = [...new Set(CAT.visions.map(v => v.tier))];
+const byTier = sel => sel.replaceChildren(...tiers.map(t => make('optgroup', { label: `Tier ${t}` }, ...CAT.visions.filter(v => v.tier === t).map(v => make('option', { value: v.id, textContent: `${v.name} · T${t}` })))));
+byTier($('vision')); byTier($('target')); options($('tileset'), CAT.tilesets.map(s => [s.id, setName(s.id)])); options($('blankset'), CAT.tilesets.map(s => [s.id, setName(s.id)]));
+$('vision').onchange = e => load(fromJson(VISIONS[e.target.value]));
+$('blank').onclick = () => load({ ...EMPTY, id: map.id, tileset: $('blankset').value, tiles: Array(H).fill('#'.repeat(W)) }, 'All rock. Paint floor, then set a hero spawn and a Vision Guardian down.');
+$('target').onchange = e => change({ id: e.target.value }); $('tileset').onchange = e => change({ tileset: e.target.value });
+$('undo').onclick = undo; $('redo').onclick = redo; $('fit').onclick = fit;
+for (const [k, [name]] of Object.entries(layers)) { const b = make('input', { type: 'checkbox', checked: show[k], onchange: e => { show[k] = e.target.checked; redraw(); } }); b.dataset.layer = k; $('layers').append(make('label', {}, b, name)); }
+
+let drawnFor = null;
+function inspector() {
+  const s = chosen(), box = $('inspector');
+  if (!s) return box.replaceChildren(make('p', { textContent: 'Nothing. Use Select to pick something on the map, drag it, or change it here.' }));
+  const { list, i } = selected, set = next => alter(list, i, next);
+  const row = (name, field) => make('div', { className: 'row' }, make('span', { textContent: name }), field);
+  const num = (key, min, max, stepBy, scale = 1) => make('input', { type: 'number', min, max, step: stepBy, value: round(s[key] * scale), ariaLabel: key, onchange: e => { const v = +e.target.value; if (Number.isFinite(v)) set({ [key]: Math.min(max, Math.max(min, v)) / scale }); } });
+  const kids = [make('b', { textContent: { spawn: 'Hero spawn', guardian: 'Vision Guardian', packs: `Pack ${i + 1}`, props: 'Prop', hazards: 'Hazard', shrines: 'Shrine', chests: 'Treasure chest' }[list] })];
+  if (list === 'guardian') kids.push(row('Who', choice(CAT.guardians.map(g => [g.type, g.label]), s.type, v => set({ type: v }))));
+  if (list === 'props') kids.push(row('Kind', choice(CAT.props.map(p => [p.kind, p.label]), s.kind, v => set({ kind: v, radius: PROPS[v].radius }))));
+  if (list === 'hazards') kids.push(row('Kind', choice(CAT.hazards.map(h => [h.kind, h.label]), s.kind, v => set({ kind: v, radius: HAZ[v].radius }))));
+  if (list === 'shrines') kids.push(row('Kind', choice(CAT.shrines.map(h => [h.kind, h.label]), s.kind, v => set({ kind: v }))));
+  kids.push(row('x', num('x', 1, W - 1.01, .5)), row('y', num('y', 1, H - 1.01, .5)));
+  if (list === 'guardian') kids.push(row('Arena', num('radius', 4, 14, .5)));
+  if (list === 'props') kids.push(row('Radius', num('radius', .1, 2, .05)), row('Variant', num('variant', 0, 2, 1)));
+  if (list === 'hazards' && s.kind !== 'SPIKE_PLATE') kids.push(row(['VOID_FISSURE', 'CLEAVER'].includes(s.kind) ? 'Half length' : 'Radius', num('radius', .4, 6, .1)));
+  if (list === 'hazards' && ['VOID_FISSURE', 'CLEAVER'].includes(s.kind)) kids.push(row('Angle °', num('angle', -180, 180, s.kind === 'CLEAVER' ? 90 : 15, 180 / Math.PI)));
+  if (list === 'packs') kids.push(row('Rank', choice(Object.entries(RANKS).map(([r, n]) => [r, r === 'ANY' ? 'Rolled by the game' : n[1]]), s.rank, v => set({ rank: v }))),
+    row('Strength', choice([['0', '3 to 5 (rolled)'], ...Array.from({ length: LIM.packSize }, (_, k) => [`${k + 1}`, `${k + 1}`])], `${s.size ?? 0}`, v => set({ size: +v || null }))),
+    make('p', { textContent: "Creatures (none ticked: the tileset's own)" }), beastBoxes(s.creatures, v => set({ creatures: v })));
+  kids.push(make('div', { className: 'row' }, make('button', { onclick: removeChosen }, 'Remove')));
+  box.replaceChildren(...kids);
+}
+function refresh() {
+  redraw();
+  $('undo').disabled = !past.length; $('redo').disabled = !future.length;
+  for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === tool);
+  for (const [g, id, b] of buttons) b.classList.toggle('on', (tool === 'paint' || tool === 'fill' && g === 'tile') && g === item.group && id === item.id);
+  if (stroke && stroke !== map) return; // the panels wait for the stroke's end
+  $('vision').value = $('target').value = map.id; $('tileset').value = map.tileset;
+  const look = [map.tileset, opts.guardian, opts.beasts].join();
+  if (look !== drawnFor) { drawnFor = look; swatches.forEach(f => f()); const own = SETS[map.tileset].props; for (const [g, id, b] of buttons) if (g === 'prop') b.classList.toggle('own', own.includes(id)); }
+  brushOptions(); inspector();
+  const bad = judge().faults;
+  $('faults').replaceChildren(...(bad.length ? bad.slice(0, 12).map(f => make('li', { textContent: f })) : [make('li', { className: 'ok', textContent: 'Yes: the hero can walk from the spawn to the Guardian and to every pack, shrine and chest.' })]));
+  $('counts').textContent = `${map.tiles.reduce((n, r) => n + W - r.split('#').length + 1, 0)} floor tiles · ${map.packs.length} packs · ${map.props.length} props · ${map.hazards.length} hazards`;
+}
+
+// ---------------------------------------------------------------- Blueprints out and in
+let saved = map;
+function exportText() {
+  const m = map, j = o => JSON.stringify(o).replace(/":/g, '": ').replace(/,(?=["\[{\d-])/g, ', '), rows = l => l.length ? `[\n${l.map(o => '    ' + (typeof o === 'string' ? o : j(o))).join(',\n')}\n  ]` : '[]';
+  const xy = o => ({ x: round(o.x), y: round(o.y) }), legend = Object.fromEntries(CAT.tiles.map(t => [t.char, t.label]));
+  const bits = []; for (let i = 0; i < m.scatter.length; i += 8) bits.push(m.scatter.slice(i, i + 8).map(j).join(', '));
+  const parts = [
+    ['format', j(CAT.blueprintFormat)], ['version', CAT.blueprintVersion], ['id', j(m.id)], ['name', j(VISIONS[m.id].name)], ['tileset', j(m.tileset)], ['width', W], ['height', H], ['legend', j(legend)],
+    ['tiles', rows(m.tiles.map(r => JSON.stringify(r)))], ...(m.spawn ? [['spawn', j(xy(m.spawn))]] : []), ...(m.guardian ? [['guardian', j({ type: m.guardian.type, ...xy(m.guardian), radius: round(m.guardian.radius) })]] : []),
+    ['packs', rows(m.packs.map(p => ({ ...xy(p), rank: p.rank, ...(p.size ? { size: p.size } : {}), ...(p.creatures.length ? { creatures: p.creatures } : {}) })))],
+    ['props', rows(m.props.map(p => ({ kind: p.kind, ...xy(p), radius: round(p.radius), variant: p.variant })))],
+    ['hazards', rows(m.hazards.map(h => ({ kind: h.kind, ...xy(h), radius: round(h.radius), ...(h.angle ? { angle: Math.round(h.angle * 1e4) / 1e4 } : {}) })))],
+    ['shrines', rows(m.shrines.map(s => ({ kind: s.kind, ...xy(s) })))], ['chests', rows(m.chests.map(xy))], ['trails', rows(m.trails)], ['scatter', rows(bits)],
+  ];
+  return `{\n${parts.map(([k, v]) => `  "${k}": ${v}`).join(',\n')}\n}\n`;
+}
+$('export').onclick = () => {
+  const a = make('a', { href: URL.createObjectURL(new Blob([exportText()], { type: 'application/json' })), download: `${map.id}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); saved = map;
+  const bad = judge().faults.length;
+  toast(bad ? `Exported ${map.id}.json, but the game won't use it until the ${bad === 1 ? 'fault' : `${bad} faults`} on the right ${bad === 1 ? 'is' : 'are'} put right.` : `Exported. Save it as\nshared/src/commonMain/resources/vision_blueprints/${map.id}.json and build the game.`, 10000);
+};
+/** What keeps [v] from being opened here at all; whether it can be played is judged on the map. */
+function unreadable(v) {
+  if (v?.format !== CAT.blueprintFormat) return 'This is not a Vision blueprint.';
+  if (v.version !== CAT.blueprintVersion) return `Version ${v.version} of the format is not one this editor reads.`;
+  if (!VISIONS[v.id]) return `There is no Vision called ${v.id}.`;
+  if (!SETS[v.tileset]) return `Unknown tileset ${v.tileset}.`;
+  if (!Array.isArray(v.tiles) || !v.tiles.length || v.tiles.length > H || v.tiles.some(r => typeof r !== 'string' || r.length > W || r.length !== v.tiles[0].length)) return `The tiles must be up to ${H} rows, all as long as each other and at most ${W}.`;
+  const odd = v.tiles.join('').split('').find(c => !CAT.tiles.some(t => t.char === c)); if (odd) return `Unknown tile ${odd}.`;
+  for (const l of [...LISTS, 'trails', 'scatter']) if (v[l] !== undefined && !Array.isArray(v[l])) return `${l} is not a list.`;
+  const num = Number.isFinite, xy = o => o && num(o.x) && num(o.y);
+  if (v.spawn && !xy(v.spawn)) return 'The spawn has no x and y.';
+  if (v.guardian && (!xy(v.guardian) || !BOSSES[v.guardian.type])) return 'The guardian is of no known type, or has no x and y.';
+  for (const [l, known] of [['packs', o => (o.creatures ?? []).every(c => BEASTS[c]) && (!o.rank || RANKS[o.rank])], ['props', o => PROPS[o.kind]], ['hazards', o => HAZ[o.kind]], ['shrines', o => SHRINES[o.kind]], ['chests', () => true]]) {
+    const i = (v[l] ?? []).findIndex(o => !xy(o) || !known(o)); if (i >= 0) return `Number ${i + 1} of the ${l} is of no known kind, or has no x and y.`;
+  }
+  if ((v.trails ?? []).some(t => !Array.isArray(t) || t.some(p => !Array.isArray(p) || !p.every(num)))) return 'A trail is not a list of [x, y].';
+  if ((v.scatter ?? []).some(s => !Array.isArray(s) || !CAT.scatter.includes(s[0]) || s.length !== 5 || !s.slice(1).every(num))) return 'A piece of scatter is not [kind, x, y, variant, size].';
+  return null;
+}
+function importText(text) {
+  let v; try { v = JSON.parse(text); } catch (e) { toast(`Not JSON: ${e.message}`, 10000); return false; }
+  const why = unreadable(v); if (why) { toast(why, 10000); return false; }
+  load(fromJson(v), `Opened the blueprint of ${VISIONS[v.id].name}.`); saved = map; return true;
+}
+$('import').onclick = () => $('file').click();
+$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) importText(await f.text()); };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', async e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) importText(await f.text()); });
+
+refresh();
+/** Read-only, for tools/test_vision_editor.mjs. */
+window.visionEditor = { state: () => ({ map, view: { ...view }, settled, faults: judge().faults, undo: past.length, redo: future.length, lost, selected }), screenOf: (x, y) => { const r = cv.getBoundingClientRect(); return [r.left + sx(x), r.top + sy(y)]; }, exportText };
+})();
+</script>
+</body>
+</html>

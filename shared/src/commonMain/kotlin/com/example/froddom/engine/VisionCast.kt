@@ -34,10 +34,15 @@ object VisionCast {
     VisionGuardian.AURELION -> EnemyType.SOVEREIGN_AURELION
   }
 
+  /** Session 77: the creatures a blueprint may camp in any Vision: every biome's, and the Briar's toads and boars. */
+  val PLACEABLE: List<EnemyType> = (VisionBiome.entries.flatMap { creatures(it) } + EnemyType.BRIAR_TOAD + EnemyType.BRIAR_BOAR).distinct()
+  /** And the solid props it may stand there: all but the Star-Crown Throne, which is drawn only in its own hall. */
+  val PROPS: List<ObstacleKind> = ObstacleKind.entries - ObstacleKind.STAR_THRONE
+
   /** The bosses that fight differently from half health on ([Enemy.phaseSeen]). */
   val TWO_PHASED = setOf(EnemyType.ARCHON_SOLARIUS, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR, EnemyType.SOVEREIGN_AURELION)
 
-  private fun kinds(b: VisionBiome): List<ObstacleKind> = when (b) {
+  internal fun kinds(b: VisionBiome): List<ObstacleKind> = when (b) {
     VisionBiome.MOSS_HOLLOW -> listOf(ObstacleKind.BUSH, ObstacleKind.BUSH, ObstacleKind.ROCK, ObstacleKind.BROKEN_COLUMN)
     VisionBiome.BONECRYPT -> listOf(ObstacleKind.GRAVESTONE, ObstacleKind.GRAVESTONE, ObstacleKind.RUBBLE, ObstacleKind.BROKEN_COLUMN, ObstacleKind.LANTERN)
     VisionBiome.COPPERMILL -> listOf(ObstacleKind.COG_HEAP, ObstacleKind.RUBBLE, ObstacleKind.LANTERN)
@@ -50,8 +55,12 @@ object VisionCast {
     VisionBiome.STARFALL_SANCTUM, VisionBiome.ASTRAL_CAUSEWAY, VisionBiome.STAR_CROWN -> listOf(ObstacleKind.STAR_CRYSTAL, ObstacleKind.STAR_CRYSTAL, ObstacleKind.BROKEN_COLUMN, ObstacleKind.LANTERN)
   }
 
-  /** The props of [v], in the same nooks every time. */
+  /** The ground of [v]: its blueprint's, or what grows from its seed. */
+  fun ground(v: Vision): OrganicMap = v.blueprint?.let(BlueprintGround::map) ?: OrganicGen.vision(v.seed, v.shape, World.VISION_X.toInt())
+
+  /** The props of [v], in the same nooks every time (Session 77: or where its blueprint stands them). */
   fun props(v: Vision, map: OrganicMap): List<Obstacle> {
+    v.blueprint?.let { return BlueprintGround.props(it) }
     val rnd = Random(v.seed + 74)
     val kinds = kinds(v.biome)
     return map.nooks.map { p ->

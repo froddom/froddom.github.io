@@ -1761,3 +1761,22 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **`ui/OrganicArt.kt`**: paints 8 × 8-tile squares once onto bitmaps from the tileable `ground_*` textures (`tools/make_ground_textures.py`), tinted by a biome's `GroundStyle`; five a frame at most. `tools/make_star_art.py` makes the
   lens and the Astrolabe's rings. Neither kind has a `SpriteManifest` entry: they are listed in `SpriteBank.GROUND`.
 - **`ui/StarChartViews.kt`**: `ChartLayout` (pure: slide, pinch, wheel; left to right, or bottom to top on an upright canvas) and the pane, which shows its own refusals. The hook adds `chart`, `lenses`, `vision`. Version 0.74.
+
+## Session 75: Set bands and the endgame Sets, XP by level difference, the Rift ladder's new levels and gates, the Rift detour (`Session75Test`)
+- **Sets** (`ItemSet.window`, `SetPiece.weight`): each drops only at its own iLvls, like a Unique: Marmalade, Burrow-Master and Bearium 5–22, Night-Weasel 8–24 (affixes ×1.5, stronger bonuses), and one endgame set a class at 35–50
+  (Undying Den-King, Moonless Masquerade, Regalia of the Sunless Deep, Vigil of the Dawnguard): four affixes a piece, bonuses at 2 / 3 / 4. Boots, gauntlets (worn as a **ring**: there is no glove or belt slot) and helm weigh `CORE` 1, the
+  weapon or chest `CHASE` 0.25. Where no set drops (iLvl 1–4, 25–34) a Set roll is a Rare. The hero's own class is ×3 (`OWN_CLASS`).
+- **A Set piece takes Tempering and no orb at all**, Moonstone included (`OrbCrafting.SET_PIECE`); a Relic still takes the Moonstone. Items have no sockets: "socketable" means the Passive Web's Jewel Sockets, which add to a Set.
+- **Strength** is held by a test on the bot's gear score: two pieces hold their own against good Rares, a whole set is about level with the best five-affix ones. Change a bonus and rerun it.
+- **Where they fall** (`dropSet`, own stream `setRandom`): Rift and Vision Guardians 35 % (+10 % Empowered, more by the map's quantity), their Named Rares 6 % and Magic champions 1.5 %, Solarius, Aelira, Malakor and Aurelion 25 %.
+- **Uniques**: four `RelicLegend`s (Hearth-Warden's Mantle, Lantern-Keeper's Promise, Starfarer's Coat, Falling Star's Tail) and Moonwhisker to 21: every slot has one at every iLvl 1–50 (tested).
+- **XP** (`Progression.levelGapXp`, in `killXp`, everywhere): full from one level under the hero up, 50 % at two under, 25 % at three, 10 % from four; champions and bosses above the hero +10 %. It replaces the Rifts' level ceilings; their
+  `BASE_XP` 0.4 stays.
+- **Rifts**: Tiers 1–4 are Lv 38 / 39 / 41 / 42, free, all open once **Solarius** falls; Tiers 5–15 (Lv 43–52, 54) need a Crest and **Aurelion**'s fall (`pastGate`), which also wakes the Star Chart (`StarChart.awake`; Visions Lv 45–55, their
+  own `monsterLevel`). Loot is iLvl = creature level to 50, never more than five under it. `RiftState.highestTier` is only a record now. No Crest or lens falls before Aurelion; his first fall leaves a Tier 5 Crest and a Tier 1 lens.
+  Crests by place: Acts II and III 5–8, Sanctum and Aelira 6–9, Causeway and Malakor 8–11, Observatory and Aurelion 10–13. Old saves keep records, maps (a map's iLvl is reread from its tier) and lit stars behind the new gates.
+- Tests: `HeroState.riftsOpen(aurelion)` opens the gates for a hero made by hand.
+- **Bot** (`sim/RiftDetour`): at the end of Act III a second bot takes the same hero through Tiers 1–4, then Act IV, beside the straight one; after Aurelion it tries a Crest at Tiers 5, 8, 11 and 15; it saves and tries on its class's sets
+  (`outfit`). 15 campaigns a build: the detour lifts wins over Aurelion 81 → 95 %, damage 42 %, arrival Lv 45.6 → 46.0 (all gear: it pays next to no levels). The straight 81 % (v0.74: 94 %)
+  is the XP curve's doing: a level lower, further into the level gap. A closed Rift pays 0.6 Set pieces: 2 of one's own set after about 7 Rifts, 3 after 14, all 4 after 36. A plain Tier 15 fell 96 % of the time.
+- Version 0.75.

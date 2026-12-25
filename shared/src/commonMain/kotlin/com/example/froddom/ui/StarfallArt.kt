@@ -15,6 +15,7 @@ import com.example.froddom.engine.Tempest
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Hazard
+import com.example.froddom.engine.HazardKind
 import com.example.froddom.engine.MalakorFight
 import com.example.froddom.engine.MalakorPose
 import com.example.froddom.engine.SpriteFrame
@@ -105,16 +106,28 @@ internal fun DrawScope.drawWells(g: GameEngine, cam: Camera) {
   val u = cam.unit
   for ((i, w) in StarfallSanctum.WELLS.withIndex()) {
     val at = g.world.starfall(w)
-    if (!cam.visible(at, 3f)) continue
-    val c = cam.s(at)
-    val breath = 0.5f + 0.5f * sin(g.time * 1.4f + i)
-    drawGlowOval(c, u * 1.25f, u * 1.05f, Night, 0.75f)
-    drawGlowOval(c, u * 0.85f, u * 0.72f, StarViolet, 0.5f + 0.15f * breath)
-    drawGlowOval(c, u * 0.4f, u * 0.34f, StarWhite, 0.45f + 0.2f * breath)
-    for (k in 0 until 5) {
-      val p = (g.time * 0.25f + k * 0.2f).let { it - floor(it) }
-      drawGlow(c + Offset(u * 0.45f * sin(k * 2.4f + g.time * 0.6f), -u * 0.9f * p), u * 0.1f, StarBlue, 0.7f * (1f - p))
-    }
+    if (cam.visible(at, 3f)) drawWell(cam.s(at), u, g.time, i)
+  }
+}
+
+/** One well at rest at [c]; [i] keeps neighbours out of step. */
+private fun DrawScope.drawWell(c: Offset, u: Float, time: Float, i: Int) {
+  val breath = 0.5f + 0.5f * sin(time * 1.4f + i)
+  drawGlowOval(c, u * 1.25f, u * 1.05f, Night, 0.75f)
+  drawGlowOval(c, u * 0.85f, u * 0.72f, StarViolet, 0.5f + 0.15f * breath)
+  drawGlowOval(c, u * 0.4f, u * 0.34f, StarWhite, 0.45f + 0.2f * breath)
+  for (k in 0 until 5) {
+    val p = (time * 0.25f + k * 0.2f).let { it - floor(it) }
+    drawGlow(c + Offset(u * 0.45f * sin(k * 2.4f + time * 0.6f), -u * 0.9f * p), u * 0.1f, StarBlue, 0.7f * (1f - p))
+  }
+}
+
+/** Session 77: the wells and fissures a blueprint lays in a Vision, at rest. (Its other vents show only when they gather.) */
+internal fun DrawScope.drawVents(g: GameEngine, cam: Camera) {
+  for ((i, v) in g.world.visionExtras.vents.withIndex()) {
+    if (!cam.visible(v.pos, v.radius + 2f)) continue
+    if (v.kind == HazardKind.ASTRAL_WELL) drawWell(cam.s(v.pos), cam.unit, g.time, i)
+    else if (v.kind == HazardKind.VOID_FISSURE) drawCrack(cam.s(v.pos), cam.unit, g.time, i, v.angle, v.radius)
   }
 }
 
@@ -209,24 +222,25 @@ private val VoidPale = Color(0xFFE9CCFF)
 
 /** A crack through the road at rest: the dark showing along it, a thread of violet in its depth. Soft all along, so that it is a rent in the stone and no line on it. */
 internal fun DrawScope.drawFissures(g: GameEngine, cam: Camera) {
-  val u = cam.unit
   for ((i, f) in AstralCauseway.FISSURES.withIndex()) {
     val at = g.world.starRoad(f.at)
-    if (!cam.visible(at, f.half + 2f)) continue
-    val way = Offset(cos(f.angle), sin(f.angle))
-    val side = Offset(-way.y, way.x)
-    val c = cam.s(at)
-    val steps = (f.half * 5f).toInt()
-    val breath = 0.5f + 0.5f * sin(g.time * 1.3f + i)
-    // It wanders a little, and thins to nothing at its ends.
-    fun spot(k: Int) = c + (way * (k / steps.toFloat() * f.half) + side * (0.2f * sin(k * 0.9f + i * 2f) + 0.11f * sin(k * 2.3f + i))) * u
-    fun girth(k: Int) = (1f - (k * k) / (steps * steps).toFloat()).coerceAtLeast(0.12f)
-    for (k in -steps..steps) girth(k).let { w -> drawGlowOval(spot(k), u * (0.24f + 0.44f * w), u * (0.2f + 0.38f * w), VoidDeep, 0.85f) }
-    for (k in -steps..steps) girth(k).let { w -> drawGlowOval(spot(k), u * (0.1f + 0.2f * w), u * (0.09f + 0.17f * w), VoidViolet, (0.34f + 0.16f * breath) * w) }
-    for (k in 0 until 6) {
-      val p = (g.time * 0.22f + k * 0.17f).let { it - floor(it) }
-      drawGlow(spot(((k * 2 + 1) / 6f * steps).toInt() - steps) - Offset(0f, u * 0.9f * p), u * 0.1f, VoidPale, 0.6f * (1f - p))
-    }
+    if (cam.visible(at, f.half + 2f)) drawCrack(cam.s(at), cam.unit, g.time, i, f.angle, f.half)
+  }
+}
+
+private fun DrawScope.drawCrack(c: Offset, u: Float, time: Float, i: Int, angle: Float, half: Float) {
+  val way = Offset(cos(angle), sin(angle))
+  val side = Offset(-way.y, way.x)
+  val steps = (half * 5f).toInt()
+  val breath = 0.5f + 0.5f * sin(time * 1.3f + i)
+  // It wanders a little, and thins to nothing at its ends.
+  fun spot(k: Int) = c + (way * (k / steps.toFloat() * half) + side * (0.2f * sin(k * 0.9f + i * 2f) + 0.11f * sin(k * 2.3f + i))) * u
+  fun girth(k: Int) = (1f - (k * k) / (steps * steps).toFloat()).coerceAtLeast(0.12f)
+  for (k in -steps..steps) girth(k).let { w -> drawGlowOval(spot(k), u * (0.24f + 0.44f * w), u * (0.2f + 0.38f * w), VoidDeep, 0.85f) }
+  for (k in -steps..steps) girth(k).let { w -> drawGlowOval(spot(k), u * (0.1f + 0.2f * w), u * (0.09f + 0.17f * w), VoidViolet, (0.34f + 0.16f * breath) * w) }
+  for (k in 0 until 6) {
+    val p = (time * 0.22f + k * 0.17f).let { it - floor(it) }
+    drawGlow(spot(((k * 2 + 1) / 6f * steps).toInt() - steps) - Offset(0f, u * 0.9f * p), u * 0.1f, VoidPale, 0.6f * (1f - p))
   }
 }
 

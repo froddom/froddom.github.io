@@ -289,6 +289,11 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     }
   }
   for (p in g.world.slagPools) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
+  if (g.zone == Zone.STAR_VISION) g.world.visionExtras.let { x -> // Session 77: what a blueprint lays
+    for (p in x.slag) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
+    for (p in x.bog) if (cam.visible(p.pos)) drawBogPool(p, cam.s(p.pos), u, g.time)
+    drawVents(g, cam)
+  }
   // Session 45: warm lantern pools and mushroom glow on the cavern floor.
   if (g.zone.isDeep) drawCaveLight(g, cam, above = false)
   if (g.zone.isDeep && g.zone != Zone.DEEPDELVE_HOLD) drawCavernWallLight(g, cam, above = false)

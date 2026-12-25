@@ -22,7 +22,9 @@ import com.example.froddom.domain.ResetArea
 import com.example.froddom.domain.StarChart
 import com.example.froddom.domain.StarLenses
 import com.example.froddom.domain.StoryAct
+import com.example.froddom.domain.PackRank
 import com.example.froddom.domain.Vision
+import com.example.froddom.domain.VisionBlueprint
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.Flask
@@ -688,8 +690,8 @@ class GameEngine(
   private fun relay(area: ResetArea) {
     val wild = ZoneDressing.LAYOUT_ZONES.firstOrNull { resetAreaOf(it) == area } ?: return
     val locals = enemies.filter { !it.pooled && world.zoneAt(it.home) == wild }
-    val opened = openedChests.count { world.zoneAt(world.chests[it]) == wild }
-    val prayed = usedShrines.count { world.zoneAt(world.dressing.shrines[it].second) == wild }
+    val opened = openedChests.count { it < VisionExtras.IDS && world.zoneAt(world.chests[it]) == wild }
+    val prayed = usedShrines.count { it < VisionExtras.IDS && world.zoneAt(world.dressing.shrines[it].second) == wild }
     val smashed = world.breakables.count { it.zone == wild && it.broken }
     redressZone(wild)
     openedChests += world.chests.indices.filter { world.zoneAt(world.chests[it]) == wild }.take(opened)
@@ -714,9 +716,9 @@ class GameEngine(
   /** Re-rolls one wild zone, carrying the other zones' opened chests and used shrines over to their new ids. */
   private fun redressZone(wild: Zone) {
     val remap = world.redressZone(wild, layoutRandom.nextLong())
-    val chests = openedChests.mapNotNull { remap.chestIds[it] }
+    val chests = openedChests.mapNotNull { if (it < VisionExtras.IDS) remap.chestIds[it] else it } // an open Vision's stay as they are
     openedChests.clear(); openedChests += chests
-    val shrines = usedShrines.mapNotNull { remap.shrineIds[it] }
+    val shrines = usedShrines.mapNotNull { if (it < VisionExtras.IDS) remap.shrineIds[it] else it }
     usedShrines.clear(); usedShrines += shrines
   }
 
@@ -880,6 +882,7 @@ class GameEngine(
     for (e in enemies) if (e.alive) BossPose.of(e)?.let { e.poses.step(it, dt); e.closeTimer = (e.closeTimer - dt).coerceAtLeast(0f) } // Session 68: every many-posed boss, in a Rift too
     updateBurn(dt)
     updateSlag(dt)
+    updateVents(dt)
     updateBossMechanics(dt)
     pickUpCurrency(dt)
     attuneNearbyWaystones()
@@ -4551,13 +4554,38 @@ class GameEngine(
   /** The Foundry's slag pools burn whoever wades through them. */
   private fun updateSlag(dt: Float) {
     slagTick -= dt
-    if (slagTick > 0f || heroDead || zone != Zone.COPPERMILL_FOUNDRY || invulnTimer > 0f) return
+    if (slagTick > 0f || heroDead || invulnTimer > 0f) return
+    val r = visionRun
+    if (r != null && zone == Zone.STAR_VISION) { // Session 77: a blueprint's pools, as hot for this level as the Foundry's are for its own
+      if (world.visionExtras.slag.any { it.pos.dist(pos) < it.radius + HERO_RADIUS * 0.5f }) {
+        slagTick = HAZARD_TICK
+        val heat = CombatEngine.referenceHeroHp(r.plan.monsterLevel).toFloat() / CombatEngine.referenceHeroHp(Zone.COPPERMILL_FOUNDRY.levels.first)
+        threatened("SLAG_POOL") { hurtHero(SLAG_DAMAGE * heat * HAZARD_TICK, null, r.plan.monsterLevel) }
+      }
+      return
+    }
+    if (zone != Zone.COPPERMILL_FOUNDRY) return
     if (world.slagPools.any { it.pos.dist(pos) < it.radius + HERO_RADIUS * 0.5f }) {
       slagTick = HAZARD_TICK
       threatened("SLAG_POOL") { hurtHero(SLAG_DAMAGE * HAZARD_TICK, null, Zone.COPPERMILL_FOUNDRY.levels.first) }
     }
   }
   private var slagTick = 0f
+
+  /** Session 77: a blueprint's wells, fissures and vents gather and burst in turn, like Act IV's. */
+  private var ventTimers = FloatArray(0)
+  private fun updateVents(dt: Float) {
+    val r = visionRun ?: return
+    if (zone != Zone.STAR_VISION) return
+    world.visionExtras.vents.forEachIndexed { i, v ->
+      ventTimers[i] -= dt
+      if (ventTimers[i] > 0f) return@forEachIndexed
+      ventTimers[i] += VENT_PERIOD
+      if (heroDead || v.pos.dist(pos) > StarfallSanctum.WELL_EARSHOT) return@forEachIndexed
+      val level = r.plan.monsterLevel
+      hazards += Hazard(v.kind, v.pos, v.radius, StarfallSanctum.WELL_FUSE + BLOOM_AFTER, CombatEngine.referenceHeroHp(level) * CombatEngine.ASTRAL_WELL_SHARE, level, v.angle)
+    }
+  }
 
   private fun chestLevel(z: Zone): Int = if (huntRegionOf(z) == HuntRegion.BRIAR_HOLLOW && !z.isCellar) 4 else (z.levels.first + z.levels.last) / 2
 
@@ -4567,6 +4595,7 @@ class GameEngine(
   private fun openChest(npc: Npc) {
     if (!openedChests.add(npc.id)) return
     val z = world.zoneAt(npc.pos)
+    mapOfChest(z)?.let { return openVisionChest(npc, it) }
     val lvl = chestLevel(z)
     val at = npc.pos + Vec2(0f, 0.9f)
     repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-0.6f + i * 1.2f, 0.2f)) }
@@ -4575,6 +4604,22 @@ class GameEngine(
     // Session 29: a cellar's chest, with champions standing over it, is never without gear.
     if (random.nextFloat() < 0.5f || world.cellars.any { it.zone == z }) dropItem(loot.roll(itemLevel = chestItemLevel(z), areaLevel = z.levels.last, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
     world.cellars.firstOrNull { it.zone == z }?.let { dropCellarHoard(it, lvl, at) }
+    effects += Fx(FxKind.HEAL, npc.pos, 0f, 1.0f, 0.5f)
+    float("Treasure!", npc.pos + Vec2(0f, -1.2f), FloatKind.GOLD, 1.2f)
+  }
+
+  private fun mapOfChest(z: Zone): VisionRun? = if (z == Zone.STAR_VISION) visionRun else null
+
+  /** Session 77: a chest a blueprint stands in a Vision: an orb or two, gold, and half the time something Magic or better at the Vision's own level. */
+  private fun openVisionChest(npc: Npc, r: VisionRun) {
+    val at = npc.pos + Vec2(0f, 0.9f)
+    val lvl = r.plan.monsterLevel
+    repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-0.6f + i * 1.2f, 0.2f)) }
+    dropGold(lvl * 3 + random.nextInt(lvl * 4), at + Vec2(0f, 0.5f))
+    if (random.nextFloat() < 0.5f) {
+      val level = DropTier.ELITE.roll(r.plan.itemLevel, levelRandom).coerceAtLeast(r.plan.itemFloor)
+      dropItem(loot.roll(itemLevel = level, areaLevel = r.plan.itemLevel, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
+    }
     effects += Fx(FxKind.HEAL, npc.pos, 0f, 1.0f, 0.5f)
     float("Treasure!", npc.pos + Vec2(0f, -1.2f), FloatKind.GOLD, 1.2f)
   }
@@ -4758,28 +4803,36 @@ class GameEngine(
       Vec2(off.x.coerceIn(-(room[2] - room[0]) / 2f + 1f, (room[2] - room[0]) / 2f - 1f), off.y.coerceIn(-(room[3] - room[1]) / 2f + 1f, (room[3] - room[1]) / 2f - 1f))
     }
 
-  /** A pack at each of [camps], drawn from [pool] and rolled by [plan]; [hold] keeps a creature's place in pack i within bounds. */
-  private fun spawnPacks(pool: List<Enemy>, types: List<EnemyType>, plan: RiftPlan, camps: List<Vec2>, rolls: Random, hold: (Int, Vec2) -> Vec2): Int {
+  /**
+   * A pack at each of [camps], drawn from [pool] and rolled by [plan]; [hold] keeps a creature's place in pack i within bounds. Session 77: a
+   * blueprint's [orders] say, camp by camp, what may stand there, how many and of what rank, where they say anything.
+   */
+  private fun spawnPacks(pool: List<Enemy>, types: List<EnemyType>, plan: RiftPlan, camps: List<Vec2>, rolls: Random, orders: List<VisionBlueprint.Pack> = emptyList(), hold: (Int, Vec2) -> Vec2): Int {
     pool.forEach { it.promote(MonsterRank.NORMAL); dormant(it) }
-    val hpMul = RIFT_REF_HP / types.map { it.baseHp }.average().toFloat() * (if (plan.has(RiftModifier.MONSTER_LIFE)) RiftModifier.LIFE_MULT else 1f)
-    val dmgMul = RIFT_REF_DAMAGE / types.map { it.baseDamage }.average().toFloat() *
+    fun hpMul(types: List<EnemyType>) = RIFT_REF_HP / types.map { it.baseHp }.average().toFloat() * (if (plan.has(RiftModifier.MONSTER_LIFE)) RiftModifier.LIFE_MULT else 1f)
+    fun dmgMul(types: List<EnemyType>) = RIFT_REF_DAMAGE / types.map { it.baseDamage }.average().toFloat() *
       (if (plan.has(RiftModifier.MONSTER_DAMAGE)) RiftModifier.DAMAGE_MULT else 1f)
     val speed = if (plan.has(RiftModifier.MONSTER_SPEED)) RiftModifier.SPEED_MULT else 1f
     val extraMod = if (plan.has(RiftModifier.CHAMPION_MODS)) 1 else 0
     var next = 0
     var total = 0
     for ((camp, c) in camps.withIndex()) {
-      val base = 3 + rolls.nextInt(3)
+      val order = orders.getOrNull(camp)
+      val kinds = order?.creatures?.ifEmpty { null } ?: types
+      val hpMul = hpMul(kinds)
+      val dmgMul = dmgMul(kinds)
+      val base = (3 + rolls.nextInt(3)).let { order?.size ?: it }
       val more = (if (plan.has(RiftModifier.PACK_SIZE)) RiftModifier.PACK_SIZE_PCT else 0) + plan.juice.packSize
       val size = if (more > 0) (base * (100 + more) / 100f).roundToInt() else base
       val roll = rolls.nextFloat()
-      val rare = roll < RIFT_RARE_PACK
-      val magic = !rare && roll < RIFT_RARE_PACK + RIFT_MAGIC_PACK
+      val rank = order?.rank ?: PackRank.ANY
+      val rare = if (rank == PackRank.ANY) roll < RIFT_RARE_PACK else rank == PackRank.RARE
+      val magic = if (rank == PackRank.ANY) !rare && roll < RIFT_RARE_PACK + RIFT_MAGIC_PACK else rank == PackRank.MAGIC
       val packMods = Champions.rollMods(championRandom, 1 + extraMod)
       for (i in 0 until size) {
         if (next >= pool.size) break
         val e = pool[next++]
-        e.type = types[rolls.nextInt(types.size)]
+        e.type = kinds[rolls.nextInt(kinds.size)]
         val off = if (i == 0) Vec2.ZERO else Vec2.fromAngle(rolls.nextFloat() * 2f * PI.toFloat(), 1.3f + rolls.nextFloat() * 2.1f)
         e.home = world.openSpot(c + hold(camp, off), e.type.radius)
         e.riftLevel = plan.monsterLevel
@@ -5090,13 +5143,15 @@ class GameEngine(
     visionBlocker(vision, itemId)?.let { events += GameEvent.Toast(it); return false }
     val lens = hero.bag.first { it.id == itemId }
     val plan = StarChart.plan(lens, hero.itemCeiling)!!
-    val map = OrganicGen.vision(vision.seed, vision.shape, World.VISION_X.toInt())
+    val map = VisionCast.ground(vision)
+    val laid = vision.blueprint // Session 77: a Vision laid by hand
     setHero(hero.copy(bag = hero.bag.filterNot { it.id == itemId }))
-    world.buildVision(map, vision.biome, VisionCast.props(vision, map))
+    world.buildVision(map, vision.biome, VisionCast.props(vision, map), laid?.let { BlueprintGround.extras(it, plan.monsterLevel) } ?: VisionExtras.NONE)
+    ventTimers = FloatArray(world.visionExtras.vents.size) { it * VENT_ROLL % VENT_PERIOD }
     fogs.remove(world.visionBox)
     val run = VisionRun(plan, vision, map)
     visionRun = run
-    spawnPacks(visionPool, VisionCast.creatures(vision.biome), plan, map.camps, visionRandom) { _, off -> off }
+    spawnPacks(visionPool, VisionCast.creatures(vision.biome), plan, map.camps, visionRandom, laid?.packs.orEmpty()) { _, off -> off }
     val g = visionGuardian
     sizeGuardian(g, VisionCast.guardian(vision.guardian), plan)
     g.home = world.openSpot(map.arena, g.type.radius)
@@ -5182,6 +5237,8 @@ class GameEngine(
     projectiles.removeAll { it.pos.x >= left }
     world.buildVision(null, null)
     world.setVisionExits(null, null)
+    openedChests.removeAll { it >= VisionExtras.IDS }
+    usedShrines.removeAll { it >= VisionExtras.IDS }
   }
 
   // =====================================================================================
@@ -5255,7 +5312,7 @@ class GameEngine(
     // Session 29: its cellar is stocked again and its mini-event lies in wait again.
     world.cellars.filter { resetAreaOf(it.zone) == area }.forEach { c ->
       rollTrial(c)
-      openedChests.removeAll { world.zoneAt(world.chests[it]) == c.zone }
+      openedChests.removeAll { it < VisionExtras.IDS && world.zoneAt(world.chests[it]) == c.zone }
       world.breakables.forEach { if (it.zone == c.zone) it.broken = false }
     }
     if (area.tab != ActTab.ACT_I) resetDeep(area, inRegion)
@@ -5279,7 +5336,7 @@ class GameEngine(
     if (area == ResetArea.WILDS) pipFarewell = null
     if (area == ResetArea.THRONE) dismissMinions(EnemyType.CAVE_NEWT)
     if (area == ResetArea.GALLERIES) dismissMinions(EnemyType.CRYSTAL_BEETLE)
-    openedChests.removeAll { inRegion(world.chests[it]) }
+    openedChests.removeAll { it < VisionExtras.IDS && inRegion(world.chests[it]) }
     projectiles.removeAll { inRegion(it.pos) }
     keepWardsDown()
   }
@@ -5297,8 +5354,8 @@ class GameEngine(
     rollChampions(enemies.filter { !it.pooled })
     keepWardsDown()
     Lair.entries.forEach { resetLair(it); world.setTownPortal(it, false) }
-    openedChests.clear()
-    usedShrines.clear()
+    openedChests.removeAll { it < VisionExtras.IDS }
+    usedShrines.removeAll { it < VisionExtras.IDS }
     dismissAmbush()
     escortAmbushers().forEach { if (it.alive) dormant(it) }
     escort = null
@@ -7763,6 +7820,9 @@ class GameEngine(
     const val RIFT_SURPLUS = 56
     /** Session 74: enough for [OrganicGen.MAX_CAMPS] packs of 5, half as large again. */
     const val VISION_POOL = 150
+    /** Session 77: from one burst of a blueprint's vent to its next, and how long after it the next vent along opens. */
+    const val VENT_PERIOD = 5.4f
+    const val VENT_ROLL = 1.7f
     /** Session 55: a Spore-Mine left by a fallen creature: its reach, and the seconds before it bursts. */
     const val MINE_RADIUS = 1.6f
     const val MINE_FUSE = 1.2f

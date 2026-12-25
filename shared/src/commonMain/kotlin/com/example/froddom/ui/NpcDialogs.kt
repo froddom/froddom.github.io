@@ -358,92 +358,135 @@ fun MerchantDialog(vm: GameViewModel) {
   val hero = g.hero
   var pick by remember { mutableStateOf<ShopPick?>(null) }
   var board by remember { mutableStateOf(false) }
-  ModalFrame(onDismiss = vm::closeModal) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      NpcPortrait(NpcKind.QUARTERMASTER, Modifier.size(40.dp))
-      Spacer(Modifier.width(8.dp))
-      Column(Modifier.weight(1f)) {
-        Text(
-          "Quartermaster Bramwell", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
-          lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          "\"Fine gear for fine critters, ${hero.profile.name}. Coin first, mind!\"", color = Palette.ParchmentDark, fontSize = 11.sp,
-          lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
-      }
-      ParchmentButton(if (board) "◂ Wares" else boardLabel(hero, QuestGiver.QUARTERMASTER, "Bounties"), { board = !board })
-      Spacer(Modifier.width(10.dp))
-      GlyphText("● ${hero.gold}", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1, softWrap = false)
-      Spacer(Modifier.width(10.dp))
-      CloseButton(vm::closeModal)
-    }
-    Spacer(Modifier.height(6.dp))
-    if (board) {
-      SectionBox(Modifier.fillMaxWidth().weight(1f)) {
-        SectionTitle("Watch Bounty Board")
-        Spacer(Modifier.height(4.dp))
-        QuestBoardList(vm, hero, QuestGiver.QUARTERMASTER, light = false)
-      }
-      return@ModalFrame
-    }
-    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
-        SectionTitle("For Sale")
-        Spacer(Modifier.height(4.dp))
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          if (g.shopStock.isEmpty()) Text("Sold out! Rest at the fire to restock.", color = Palette.ParchmentDark, fontSize = 12.sp)
-          g.shopStock.forEach { item ->
-            StockRow(item, pick == ShopPick.Stock(item.id), affordable = hero.gold >= item.buyPrice) { pick = ShopPick.Stock(item.id) }
-          }
-        }
-      }
-      SectionBox(Modifier.weight(1f).fillMaxHeight()) {
-        SectionTitle("Your Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
-        Spacer(Modifier.height(4.dp))
-        BagGrid(hero.bag, (pick as? ShopPick.Bag)?.id, { pick = ShopPick.Bag(it.id) }, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass)
-      }
-      SectionBox(Modifier.width(250.dp).fillMaxHeight()) {
-        val selected: Item? = when (val p = pick) {
-          is ShopPick.Stock -> g.shopStock.firstOrNull { it.id == p.id }
-          is ShopPick.Bag -> hero.bag.firstOrNull { it.id == p.id }
-          null -> null
-        }
-        DetailColumn(selected?.id, Modifier.weight(1f)) {
-          if (selected == null) {
-            Text("Tap a ware to compare it with your gear, or one of your items to sell it.", color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp)
-          } else {
-            ItemDetail(selected, hero, equipped = false)
-          }
-        }
-        if (selected != null) {
-          Spacer(Modifier.height(6.dp))
-          if (pick is ShopPick.Stock) {
-            ParchmentButton(
-              "Buy ●${selected.buyPrice}", { if (vm.buy(selected) == true) pick = ShopPick.Bag(selected.id) },
-              Modifier.fillMaxWidth(), primary = true, enabled = hero.gold >= selected.buyPrice,
-            )
-          } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              ParchmentButton(
-                "Sell ●${selected.sellPrice}",
-                {
-                  // Auto-advance: select the next item to the right (or the nearest to the left) for quick bulk selling.
-                  val next = BagSelection.afterRemovingId(hero.bag, selected.id)
-                  vm.sell(selected)
-                  pick = next?.let { ShopPick.Bag(it) }
-                },
-                Modifier.fillMaxWidth(), primary = true,
-              )
-              // Full width, so a greyed "Requires Lv X" is never clipped.
-              EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = null }, Modifier.fillMaxWidth())
+  val wares: @Composable ColumnScope.(Boolean) -> Unit = { narrow ->
+    SectionTitle("For Sale")
+    Spacer(Modifier.height(4.dp))
+    if (g.shopStock.isEmpty()) Text("Sold out! Rest at the fire to restock.", color = Palette.ParchmentDark, fontSize = 12.sp)
+    if (narrow) {
+      // Session 77: on an upright phone every ware is in view at once, its price under it; its name is in the details.
+      BoxWithConstraints {
+        val tile = ((maxWidth - 5.dp * (WARE_COLUMNS - 1)) / WARE_COLUMNS).coerceAtMost(60.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+          g.shopStock.chunked(WARE_COLUMNS).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+              row.forEach { item ->
+                Column(Modifier.width(tile), horizontalAlignment = Alignment.CenterHorizontally) {
+                  ItemTile(item, null, pick == ShopPick.Stock(item.id), tile, { pick = ShopPick.Stock(item.id) })
+                  GlyphText(
+                    "●${item.buyPrice}", color = if (hero.gold >= item.buyPrice) Palette.Gold else Palette.Bad, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Black,
+                    maxLines = 1, softWrap = false,
+                  )
+                }
+              }
             }
+          }
+        }
+      }
+    } else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      g.shopStock.forEach { item ->
+        StockRow(item, pick == ShopPick.Stock(item.id), affordable = hero.gold >= item.buyPrice) { pick = ShopPick.Stock(item.id) }
+      }
+    }
+  }
+  val bag: @Composable ColumnScope.(Boolean) -> Unit = { narrow ->
+    SectionTitle("Your Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
+    Spacer(Modifier.height(4.dp))
+    BagGrid(hero.bag, (pick as? ShopPick.Bag)?.id, { pick = ShopPick.Bag(it.id) }, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass, flexible = narrow)
+  }
+  val detail: @Composable ColumnScope.(Boolean) -> Unit = { narrow ->
+    val selected: Item? = when (val p = pick) {
+      is ShopPick.Stock -> g.shopStock.firstOrNull { it.id == p.id }
+      is ShopPick.Bag -> hero.bag.firstOrNull { it.id == p.id }
+      null -> null
+    }
+    DetailColumn(selected?.id, Modifier.weight(1f)) {
+      if (selected == null) {
+        Text("Tap a ware to compare it with your gear, or one of your items to sell it.", color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp)
+      } else {
+        ItemDetail(selected, hero, equipped = false)
+      }
+    }
+    if (selected != null) {
+      Spacer(Modifier.height(6.dp))
+      if (pick is ShopPick.Stock) {
+        ParchmentButton(
+          if (hero.bagFull) "Bag full" else "Buy ●${selected.buyPrice}", { if (vm.buy(selected) == true) pick = ShopPick.Bag(selected.id) },
+          Modifier.fillMaxWidth(), primary = true, enabled = hero.gold >= selected.buyPrice && !hero.bagFull,
+        )
+      } else {
+        val sell: @Composable (Modifier) -> Unit = { m ->
+          ParchmentButton(
+            "Sell ●${selected.sellPrice}",
+            {
+              // Auto-advance: select the next item to the right (or the nearest to the left) for quick bulk selling.
+              val next = BagSelection.afterRemovingId(hero.bag, selected.id)
+              vm.sell(selected)
+              pick = next?.let { ShopPick.Bag(it) }
+            },
+            m, primary = true,
+          )
+        }
+        val equip: @Composable (Modifier) -> Unit = { m -> EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = null }, m) }
+        // Session 77: side by side across an upright phone; else full width each, so a greyed "Requires Lv X" is never clipped.
+        if (narrow) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { sell(Modifier.weight(1f)); equip(Modifier.weight(1f)) }
+        else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { sell(Modifier.fillMaxWidth()); equip(Modifier.fillMaxWidth()) }
+      }
+    }
+  }
+  ModalFrame(onDismiss = vm::closeModal) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+      val narrow = maxWidth < NARROW_MODAL
+      val purse: @Composable () -> Unit = { GlyphText("● ${hero.gold}", color = Palette.Gold, fontWeight = FontWeight.Black, fontSize = if (narrow) 13.sp else 17.sp, maxLines = 1, softWrap = false) }
+      Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          NpcPortrait(NpcKind.QUARTERMASTER, Modifier.size(40.dp))
+          Spacer(Modifier.width(8.dp))
+          Column(Modifier.weight(1f)) {
+            Text(
+              if (narrow) "Bramwell" else "Quartermaster Bramwell", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
+              lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+            if (narrow) purse() else Text(
+              "\"Fine gear for fine critters, ${hero.profile.name}. Coin first, mind!\"", color = Palette.ParchmentDark, fontSize = 11.sp,
+              lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+          }
+          ParchmentButton(if (board) "◂ Wares" else boardLabel(hero, QuestGiver.QUARTERMASTER, "Bounties").let { if (narrow) it.replace(" new", "") else it }, { board = !board })
+          Spacer(Modifier.width(if (narrow) 6.dp else 10.dp))
+          if (!narrow) { purse(); Spacer(Modifier.width(10.dp)) }
+          CloseButton(vm::closeModal)
+        }
+        Spacer(Modifier.height(6.dp))
+        if (board) {
+          SectionBox(Modifier.fillMaxWidth().weight(1f)) {
+            SectionTitle("Watch Bounty Board")
+            Spacer(Modifier.height(4.dp))
+            QuestBoardList(vm, hero, QuestGiver.QUARTERMASTER, light = false)
+          }
+        } else if (narrow) {
+          // Session 77: wares, bag and details one above another; the bag is as tall as four rows of full-width tiles, if the rest can spare it.
+          BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val bagHeight = minOf((maxWidth - 16.dp + 5.dp) / BAG_COLUMNS * 4 + 38.dp, maxHeight * 0.37f)
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              SectionBox(Modifier.fillMaxWidth()) { wares(true) }
+              SectionBox(Modifier.fillMaxWidth().height(bagHeight)) { bag(true) }
+              SectionBox(Modifier.fillMaxWidth().weight(1f)) { detail(true) }
+            }
+          }
+        } else {
+          Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionBox(Modifier.width(250.dp).fillMaxHeight()) { wares(false) }
+            SectionBox(Modifier.weight(1f).fillMaxHeight()) { bag(false) }
+            SectionBox(Modifier.width(250.dp).fillMaxHeight()) { detail(false) }
           }
         }
       }
     }
   }
 }
+
+/** A ware for each worn slot, so one row holds them all. */
+private const val WARE_COLUMNS = 7
 
 @Composable
 private fun StockRow(item: Item, selected: Boolean, affordable: Boolean, onClick: () -> Unit) {
@@ -466,9 +509,9 @@ private fun StockRow(item: Item, selected: Boolean, affordable: Boolean, onClick
   }
 }
 
-/** Header row shared by the trade-style dialogs: portrait, name and a quote, the purse, and close. */
+/** Header row shared by the trade-style dialogs: portrait, name and a quote, the purse, and close. Session 77: when [narrow], the purse takes the quote's line. */
 @Composable
-internal fun DialogHeader(kind: NpcKind, title: String, quote: String, hero: HeroState, onClose: () -> Unit, purse: Boolean = true) {
+internal fun DialogHeader(kind: NpcKind, title: String, quote: String, hero: HeroState, onClose: () -> Unit, purse: Boolean = true, narrow: Boolean = false) {
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     NpcPortrait(kind, Modifier.size(40.dp))
     Spacer(Modifier.width(8.dp))
@@ -477,12 +520,13 @@ internal fun DialogHeader(kind: NpcKind, title: String, quote: String, hero: Her
         title, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
         lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
-      Text(
+      if (purse && narrow) PurseText(hero.gold, hero.forgeShards, 13)
+      else Text(
         quote, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false,
         overflow = TextOverflow.Ellipsis,
       )
     }
-    if (purse) PurseText(hero.gold, hero.forgeShards, 16)
+    if (purse && !narrow) PurseText(hero.gold, hero.forgeShards, 16)
     Spacer(Modifier.width(10.dp))
     CloseButton(onClose)
   }
@@ -500,12 +544,12 @@ enum class ForgeTab(val icon: String, val label: String) {
 /**
  * Session 11: Garrick's tabs as a balanced 2 × 2 grid of equal pills, each with its icon and label, so
  * none is squeezed into an unlabelled sliver (one row of four left "👑" and "📜" a few dp wide on phones).
- * [jobsAlert] adds a "!" to Quests while Garrick has a job to offer or take back.
+ * [jobsAlert] adds a "!" to Quests while Garrick has a job to offer or take back. Session 77: on an upright phone they are one full-width row ([columns] 4).
  */
 @Composable
-fun ForgeTabs(tab: ForgeTab, jobsAlert: Boolean, onPick: (ForgeTab) -> Unit) {
+fun ForgeTabs(tab: ForgeTab, jobsAlert: Boolean, columns: Int = 2, onPick: (ForgeTab) -> Unit) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    ForgeTab.entries.chunked(2).forEach { pair ->
+    ForgeTab.entries.chunked(columns).forEach { pair ->
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         pair.forEach { t ->
           val label = "${t.icon} ${t.label}" + if (t == ForgeTab.QUESTS && jobsAlert) " !" else ""
@@ -540,121 +584,144 @@ fun BlacksmithDialog(vm: GameViewModel) {
   val jobsTab = tab == ForgeTab.QUESTS
   val selected = selectedId?.let { hero.findItem(it) }
   val worn = selected != null && hero.bag.none { it.id == selected.id }
-  ModalFrame(onDismiss = vm::closeModal) {
-    DialogHeader(
-      NpcKind.BLACKSMITH, "Master Forge-Badger Garrick", "\"Bring me shards and coin, ${hero.profile.name}, and I'll make that gear sing.\"",
-      hero, vm::closeModal,
+  // Session 77: the three panels, side by side, or on an upright phone one above another.
+  val gear: @Composable ColumnScope.(Boolean) -> Unit = { narrow ->
+    SectionTitle("Worn")
+    Spacer(Modifier.height(3.dp))
+    AdaptiveItemGrid(
+      slots = Slot.GEAR.size, columns = Slot.GEAR.size, itemAt = { hero.equipment[Slot.GEAR[it]] },
+      isSelected = { hero.equipment[Slot.GEAR[it]]?.id == selectedId },
+      onPick = { selectedId = hero.equipment[Slot.GEAR[it]]?.id },
+      slotAt = { Slot.GEAR[it] }, modifier = Modifier.fillMaxWidth().weight(1f),
     )
-    Spacer(Modifier.height(6.dp))
-    if (Chronicle.canReforge(hero) || crownJustReforged) {
-      CrownTurnInCard(hero, reforged = crownJustReforged) {
-        vm.reforgeCrown()
-        if (vm.engine?.hero?.story?.crownReforged == true) crownJustReforged = true
-      }
-      Spacer(Modifier.height(6.dp))
-    }
-    // Session 9: compact phones (< 700 dp of dialog) slim the detail and bench panels so the 6-wide bag and
-    // the 7 worn slots keep every column, and the bench tabs fall back to their icons.
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-    val compact = maxWidth < 700.dp
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      SectionBox(Modifier.weight(1f).fillMaxHeight()) {
-        SectionTitle("Worn")
-        Spacer(Modifier.height(3.dp))
-        AdaptiveItemGrid(
-          slots = Slot.GEAR.size, columns = Slot.GEAR.size, itemAt = { hero.equipment[Slot.GEAR[it]] },
-          isSelected = { hero.equipment[Slot.GEAR[it]]?.id == selectedId },
-          onPick = { selectedId = hero.equipment[Slot.GEAR[it]]?.id },
-          slotAt = { Slot.GEAR[it] }, modifier = Modifier.fillMaxWidth().weight(1f),
-        )
+    Spacer(Modifier.height(4.dp))
+    SectionTitle("Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
+    Spacer(Modifier.height(3.dp))
+    BagGrid(hero.bag, selectedId, { selectedId = it.id }, Modifier.fillMaxWidth().weight(if (narrow) 3.4f else 4f), hero.lootFilter, hero.heroClass, flexible = narrow)
+  }
+  val detail: @Composable ColumnScope.() -> Unit = {
+    DetailColumn(selected?.id, Modifier.weight(1f)) {
+      if (selected == null && bench) {
+        SectionTitle("The Orb Bench")
         Spacer(Modifier.height(4.dp))
-        SectionTitle("Bag ${hero.bag.size}/${HeroState.BAG_CAPACITY}")
-        Spacer(Modifier.height(3.dp))
-        BagGrid(hero.bag, selectedId, { selectedId = it.id }, Modifier.fillMaxWidth().weight(4f), hero.lootFilter, hero.heroClass)
-      }
-      SectionBox(Modifier.width(if (compact) 172.dp else 210.dp).fillMaxHeight()) {
-        DetailColumn(selected?.id, Modifier.weight(1f)) {
-          if (selected == null && bench) {
-            SectionTitle("The Orb Bench")
-            Spacer(Modifier.height(4.dp))
-            MaterialGrid(hero, material, { material = if (material == it) null else it }) // above the advice, so both rows are in view on the smallest phones
-            Spacer(Modifier.height(6.dp))
-            material?.let { MaterialDetail(it, hero) } ?: Text(
-              "Slot an item, then slam orbs into it one at a time. Hunt high item-level Normal bases (Tier 3 from iLvl 11): " +
-                "Transmute → Alter until it's good → Regal → Exalt. Chaos rerolls a Rare from scratch; a Moonstone " +
-                "rerolls every value within the [min–max] beside it, and an Orb of Unmaking strikes out one affix at random.",
-              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
-            )
-          } else if (selected == null && tab == ForgeTab.RUNES) {
-            SectionTitle("The Crown-Runes")
-            Text(
-              "Jewels from the shattered crown, for the three Jewel Sockets on your Passive Web. Rift Guardians, Krag and Matriarch Vespera " +
-                "leave them behind, though seldom. No smith can make one. Slot a rune to work it with your orbs, or to salvage it.",
-              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
-            )
-          } else if (selected == null) {
-            SectionTitle("The Anvil")
-            GlyphText(
-              "Pick a piece of gear. Salvage spare items for Forge Shards (◆), then Temper your best pieces: up to " +
-                "+${Blacksmith.BASE_TEMPER_CAP} ranks (+${Blacksmith.MAX_TEMPER} on iLvl ${Blacksmith.HIGH_TEMPER_LEVEL}+ gear), +${Blacksmith.TEMPER_PCT_PER_RANK}% to every stat per rank. " +
-                "New affixes come only from the Orb Bench.",
-              color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
-            )
-          } else {
-            ItemDetail(selected, hero, equipped = worn)
-          }
-        }
-      }
-      SectionBox(Modifier.width(if (compact) 214.dp else 250.dp).fillMaxHeight()) {
-        ForgeTabs(tab, jobsAlert = QuestBoard.needsAttention(hero, QuestGiver.BLACKSMITH)) { tab = it }
-        Spacer(Modifier.height(5.dp))
-        if (jobsTab) {
-          QuestBoardList(vm, hero, QuestGiver.BLACKSMITH, light = false, modifier = Modifier.weight(1f))
-          return@SectionBox
-        }
-        // Session 8: every orb slam and Temper spends the item's Forging Potential.
-        if (selected != null && !selected.isMap) {
-          ForgingPotentialMeter(selected)
-          Spacer(Modifier.height(4.dp))
-        }
-        if (tab == ForgeTab.RUNES) {
-          RuneBench(vm, hero, selected) { selectedId = it }
-          return@SectionBox
-        }
-        if (bench) {
-          DetailColumn(tab, Modifier.weight(1f), spacing = 4.dp) {
-            CraftOrb.entries.forEach { orb ->
-              OrbCard(orb, selected, hero, onUse = { if (selected != null) vm.craftOrb(selected, orb) }, onBuy = { vm.buyOrb(orb) })
-            }
-            // Session 20: trade spare low orbs up, so a pile of Alterations is never wasted.
-            Spacer(Modifier.height(2.dp))
-            SectionTitle("Orb Exchange")
-            OrbExchange.entries.forEach { trade -> OrbExchangeCard(trade, hero) { vm.exchangeOrbs(trade) } }
-          }
-          return@SectionBox
-        }
-        DetailColumn(tab, Modifier.weight(1f), spacing = 5.dp) {
-          ForgeAction.entries.forEach { action ->
-            ForgeActionCard(action, selected, hero) { if (selected != null) vm.forge(selected, action) }
-          }
-        }
-        Spacer(Modifier.height(5.dp))
-        if (selected != null && !worn) {
-          ParchmentButton(
-            "Salvage for ◆${Blacksmith.salvageValue(selected)}",
-            {
-              // Auto-advance to the next bagged item so a run of junk can be salvaged tap-tap-tap.
-              val next = BagSelection.afterRemovingId(hero.bag, selected.id)
-              vm.salvage(selected)
-              selectedId = next
-            },
-            Modifier.fillMaxWidth(),
-          )
-        } else {
-          ParchmentButton(if (worn) "Unequip to salvage" else "Salvage", {}, Modifier.fillMaxWidth(), enabled = false)
-        }
+        MaterialGrid(hero, material, { material = if (material == it) null else it }) // above the advice, so both rows are in view on the smallest phones
+        Spacer(Modifier.height(6.dp))
+        material?.let { MaterialDetail(it, hero) } ?: Text(
+          "Slot an item, then slam orbs into it one at a time. Hunt high item-level Normal bases (Tier 3 from iLvl 11): " +
+            "Transmute → Alter until it's good → Regal → Exalt. Chaos rerolls a Rare from scratch; a Moonstone " +
+            "rerolls every value within the [min–max] beside it, and an Orb of Unmaking strikes out one affix at random.",
+          color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
+        )
+      } else if (selected == null && tab == ForgeTab.RUNES) {
+        SectionTitle("The Crown-Runes")
+        Text(
+          "Jewels from the shattered crown, for the three Jewel Sockets on your Passive Web. Rift Guardians, Krag and Matriarch Vespera " +
+            "leave them behind, though seldom. No smith can make one. Slot a rune to work it with your orbs, or to salvage it.",
+          color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
+        )
+      } else if (selected == null) {
+        SectionTitle("The Anvil")
+        GlyphText(
+          "Pick a piece of gear. Salvage spare items for Forge Shards (◆), then Temper your best pieces: up to " +
+            "+${Blacksmith.BASE_TEMPER_CAP} ranks (+${Blacksmith.MAX_TEMPER} on iLvl ${Blacksmith.HIGH_TEMPER_LEVEL}+ gear), +${Blacksmith.TEMPER_PCT_PER_RANK}% to every stat per rank. " +
+            "New affixes come only from the Orb Bench.",
+          color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
+        )
+      } else {
+        ItemDetail(selected, hero, equipped = worn)
       }
     }
+  }
+  val tabs: @Composable (Int) -> Unit = { columns -> ForgeTabs(tab, jobsAlert = QuestBoard.needsAttention(hero, QuestGiver.BLACKSMITH), columns = columns) { tab = it } }
+  val work: @Composable ColumnScope.() -> Unit = work@{
+    if (jobsTab) {
+      QuestBoardList(vm, hero, QuestGiver.BLACKSMITH, light = false, modifier = Modifier.weight(1f))
+      return@work
+    }
+    // Session 8: every orb slam and Temper spends the item's Forging Potential.
+    if (selected != null && !selected.isMap) {
+      ForgingPotentialMeter(selected)
+      Spacer(Modifier.height(4.dp))
+    }
+    if (tab == ForgeTab.RUNES) {
+      RuneBench(vm, hero, selected) { selectedId = it }
+      return@work
+    }
+    if (bench) {
+      DetailColumn(tab, Modifier.weight(1f), spacing = 4.dp) {
+        CraftOrb.entries.forEach { orb ->
+          OrbCard(orb, selected, hero, onUse = { if (selected != null) vm.craftOrb(selected, orb) }, onBuy = { vm.buyOrb(orb) })
+        }
+        // Session 20: trade spare low orbs up, so a pile of Alterations is never wasted.
+        Spacer(Modifier.height(2.dp))
+        SectionTitle("Orb Exchange")
+        OrbExchange.entries.forEach { trade -> OrbExchangeCard(trade, hero) { vm.exchangeOrbs(trade) } }
+      }
+      return@work
+    }
+    DetailColumn(tab, Modifier.weight(1f), spacing = 5.dp) {
+      ForgeAction.entries.forEach { action ->
+        ForgeActionCard(action, selected, hero) { if (selected != null) vm.forge(selected, action) }
+      }
+    }
+    Spacer(Modifier.height(5.dp))
+    if (selected != null && !worn) {
+      ParchmentButton(
+        "Salvage for ◆${Blacksmith.salvageValue(selected)}",
+        {
+          // Auto-advance to the next bagged item so a run of junk can be salvaged tap-tap-tap.
+          val next = BagSelection.afterRemovingId(hero.bag, selected.id)
+          vm.salvage(selected)
+          selectedId = next
+        },
+        Modifier.fillMaxWidth(),
+      )
+    } else {
+      ParchmentButton(if (worn) "Unequip to salvage" else "Salvage", {}, Modifier.fillMaxWidth(), enabled = false)
+    }
+  }
+  ModalFrame(onDismiss = vm::closeModal) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+      val narrow = maxWidth < NARROW_MODAL
+      // Session 9: compact phones (< 700 dp of dialog) slim the detail and bench panels so the 6-wide bag and
+      // the 7 worn slots keep every column, and the bench tabs fall back to their icons.
+      val compact = maxWidth < 700.dp
+      Column(Modifier.fillMaxSize()) {
+        DialogHeader(
+          NpcKind.BLACKSMITH, if (narrow) "Garrick's Forge" else "Master Forge-Badger Garrick", "\"Bring me shards and coin, ${hero.profile.name}, and I'll make that gear sing.\"",
+          hero, vm::closeModal, narrow = narrow,
+        )
+        Spacer(Modifier.height(6.dp))
+        if (Chronicle.canReforge(hero) || crownJustReforged) {
+          CrownTurnInCard(hero, reforged = crownJustReforged, narrow = narrow) {
+            vm.reforgeCrown()
+            if (vm.engine?.hero?.story?.crownReforged == true) crownJustReforged = true
+          }
+          Spacer(Modifier.height(6.dp))
+        }
+        if (narrow) {
+          tabs(ForgeTab.entries.size)
+          Spacer(Modifier.height(6.dp))
+          Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Garrick's jobs need no item: the whole height is theirs.
+            if (!jobsTab) {
+              SectionBox(Modifier.fillMaxWidth().weight(1.05f)) { gear(true) }
+              SectionBox(Modifier.fillMaxWidth().weight(0.85f)) { detail() }
+            }
+            SectionBox(Modifier.fillMaxWidth().weight(1.1f)) { work() }
+          }
+        } else {
+          Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionBox(Modifier.weight(1f).fillMaxHeight()) { gear(false) }
+            SectionBox(Modifier.width(if (compact) 172.dp else 210.dp).fillMaxHeight()) { detail() }
+            SectionBox(Modifier.width(if (compact) 214.dp else 250.dp).fillMaxHeight()) {
+              tabs(2)
+              Spacer(Modifier.height(5.dp))
+              work()
+            }
+          }
+        }
+      }
     }
   }
 }
@@ -1260,7 +1327,7 @@ private fun ResetRegionStrip(vm: GameViewModel, g: com.example.froddom.engine.Ga
  * stays for the rest of the visit as a celebration ([reforged]).
  */
 @Composable
-private fun CrownTurnInCard(hero: HeroState, reforged: Boolean, onTurnIn: () -> Unit) {
+private fun CrownTurnInCard(hero: HeroState, reforged: Boolean, narrow: Boolean, onTurnIn: () -> Unit) {
   val shape = RoundedCornerShape(12.dp)
   Row(
     Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(Color(0xFF5A3A0C), Color(0xFF3A2814), Color(0xFF2E2240))))
@@ -1269,7 +1336,7 @@ private fun CrownTurnInCard(hero: HeroState, reforged: Boolean, onTurnIn: () -> 
   ) {
     Text(if (reforged) "👑" else "?", color = Palette.Gold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 24.sp, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(8.dp))
-    if (!reforged) {
+    if (!reforged && !narrow) {
       repeat(CrownShard.entries.size) { ShardIcon(true, Modifier.size(18.dp, 22.dp)) }
       Spacer(Modifier.width(8.dp))
     }
@@ -1285,8 +1352,9 @@ private fun CrownTurnInCard(hero: HeroState, reforged: Boolean, onTurnIn: () -> 
         color = if (reforged) Color(0xFFE6C8FF) else Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp,
         maxLines = 2, overflow = TextOverflow.Ellipsis,
       )
+      if (!reforged && narrow) { Spacer(Modifier.height(4.dp)); ParchmentButton("Reforge the Crown", onTurnIn, Modifier.fillMaxWidth(), primary = true) }
     }
-    if (!reforged) {
+    if (!reforged && !narrow) {
       Spacer(Modifier.width(8.dp))
       ParchmentButton("Reforge the Crown", onTurnIn, primary = true)
     }

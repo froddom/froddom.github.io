@@ -1,5 +1,5 @@
 // Session 72: the built web edition on an upright phone (360 x 800, real touch events) and on a desktop, in headless Chromium.
-// Session 76: the Hero & Bag drawer and the tabbed stash too. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
+// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_mobile_web.mjs [folder, default docs/]
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
@@ -77,12 +77,17 @@ const pack = (phone, edition) => async ({ p, check, state, tap }) => {
   await tap(94, 241); await shot(p, `pack-picked-${edition}-360`); await tap(90, 765);
   check((await state()).hero.bag === before - 1, `an item in the grid can be tapped and salvaged: ${before} -> ${(await state()).hero.bag}`);
 };
-const stash = (phone, edition, finished) => async ({ p, check, state, tap }) => {
-  for (let i = 0; i < 12 && (await state()).modal !== 'STASH'; i++) {
-    const c = (await state()).npcs.find(n => n.kind === 'STASH');
-    await p.mouse.click(...c.screen); await p.waitForTimeout(1500);
+/** Walks to the townsperson or thing of [kind] until its dialog is up. */
+const visit = async ({ p, check, state }, kind, modal = kind) => {
+  for (let i = 0; i < 16 && (await state()).modal !== modal; i++) {
+    const c = (await state()).npcs.find(n => n.kind === kind);
+    await p.mouse.click(...c.screen); await p.waitForTimeout(1200);
   }
-  check((await state()).modal === 'STASH', 'the stash is open');
+  check((await state()).modal === modal, `the ${modal} dialog is open`);
+};
+const stash = (phone, edition, finished) => async g => {
+  const { p, check, state, tap } = g;
+  await visit(g, 'STASH');
   const name = `stash-${finished ? 'all' : 'young'}-${edition}-${phone ? 360 : 1280}`;
   const tabAt = i => phone ? [16 + 66 * i + 32, 80] : [140 + 250 * i, 107];
   let t = tabs(await state());
@@ -107,6 +112,39 @@ const stash = (phone, edition, finished) => async ({ p, check, state, tap }) => 
   check(saved.hero_slot_1.split('\n').filter(l => l.startsWith(`item=stash:${tab.slice(-1)};`)).length === 2 && saved.shared_stash.split('item=').length === 3, 'both are saved');
 };
 
+// Session 77: a full bag of 24, sold and salvaged from its first tile and its last, and every tab. Upright, the panels stand one above another.
+const merchant = (phone, edition) => async g => {
+  const { p, check, state, tap } = g, name = `merchant-${edition}-${phone ? 360 : 1280}`, hero = async () => (await state()).hero, gold = async () => (await state()).web.gold;
+  await visit(g, 'QUARTERMASTER', 'MERCHANT'); await shot(p, name);
+  const at = phone ? { first: [46, 210], last: [313, 371], ware: [42, 111], sell: [95, 768], buy: [180, 768], board: [225, 36], close: [326, 36] }
+    : { first: [427, 161], last: [852, 416], ware: [60, 153], sell: [1070, 625], buy: [1070, 672], board: [976, 47], close: [1232, 49] };
+  let coins = await gold();
+  await tap(...at.ware); await shot(p, name + '-full'); await tap(...at.buy); check((await hero()).bag === 24 && await gold() === coins, 'nothing is bought into a full bag');
+  await tap(...at.last); await shot(p, name + '-bag'); await tap(...at.sell);
+  check((await hero()).bag === 23 && await gold() > coins, `the 24th item is sold: ${coins} -> ${await gold()} gold`);
+  await tap(...at.first); await tap(...at.sell); await tap(...at.sell);
+  check((await hero()).bag === 21, `the first, and the one after it: ${(await hero()).bag} left`);
+  coins = await gold(); await tap(...at.ware); await shot(p, name + '-ware'); await tap(...at.buy);
+  check((await hero()).bag === 22 && await gold() < coins, `a ware is bought: ${coins} -> ${await gold()} gold`);
+  await tap(...at.board); await shot(p, name + '-board'); await tap(...at.board);
+  await tap(...at.close); check((await state()).modal === 'NONE', 'the ✕ closes it');
+};
+const forge = (phone, edition) => async g => {
+  const { p, check, state, tap } = g, name = `forge-${edition}-${phone ? 360 : 1280}`, hero = async () => (await state()).hero, web = async () => (await state()).web;
+  await visit(g, 'BLACKSMITH'); await shot(p, name);
+  const at = phone ? { tabs: [[53, 78], [137, 78], [221, 78], [305, 78]], first: [40, 195], last: [320, 310], work: [180, 768], close: [326, 36] }
+    : { tabs: [[1001, 115], [1168, 115], [1001, 161], [1168, 161]], first: [72, 302], last: [527, 575], work: [1085, 674], close: [1232, 49] };
+  await tap(...at.tabs[0]); await shot(p, name + '-anvil');
+  await tap(...at.last); await shot(p, name + '-picked');
+  await tap(...at.tabs[1]); await shot(p, name + '-orbs'); await tap(...at.tabs[2]); await shot(p, name + '-runes'); await tap(...at.tabs[0]);
+  const shards = (await web()).shards; await tap(...at.work);
+  check((await hero()).bag === 23 && (await web()).shards > shards, `the 24th item is salvaged: ${shards} -> ${(await web()).shards} shards`);
+  await tap(...at.first); await tap(...at.work); await tap(...at.work);
+  check((await hero()).bag === 21, `the first, and the one after it: ${(await hero()).bag} left`);
+  await tap(...at.close); check((await state()).modal === 'NONE', 'the ✕ closes it');
+};
+const full = Array.from({ length: 24 }, (_, i) => ring('bag', 60 + i, `Bag ${i}`)).join('');
+
 const only = process.env.ONLY ?? '';
 const runs = [];
 for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const phone of [true, false]) {
@@ -114,6 +152,8 @@ for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const 
   if (phone) runs.push([edition, phone, 100, 'respec-poor', respec(phone, false)]);
   runs.push([edition, phone, 100, 'pack', pack(phone, edition), { hero_slot_1: hero(100) + bagged }]);
   runs.push([edition, phone, 100, 'stash', stash(phone, edition, true), { hero_slot_1: hero(100).replace('act2=', 'quest4=COMPLETE,16,true\nact2=') + bagged, shared_stash: chest }]);
+  runs.push([edition, phone, 9000, 'merchant', merchant(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);
+  runs.push([edition, phone, 9000, 'forge', forge(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);
   runs.push([edition, phone, 100, 'stash-young', stash(phone, edition, false), { hero_slot_1: young, shared_stash: chest }]);
 }
 const queue = runs.filter(r => r[3].includes(only));

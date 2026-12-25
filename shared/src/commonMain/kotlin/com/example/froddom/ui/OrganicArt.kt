@@ -38,7 +38,7 @@ import kotlin.math.roundToInt
  */
 
 /** One biome's ground. [path] is laid thinly along the trails; [accents] are the sprites strewn at small size among the scatter. */
-private class GroundStyle(
+internal class GroundStyle(
   val floor: String, val floorTint: Color, val path: String, val pathTint: Color, val rockTint: Color, val face: String, val faceTint: Color,
   val mossTint: Color, val accents: List<SpriteId>, val pool: Color, val void: Color,
 )
@@ -52,7 +52,7 @@ private const val ROUGH = "ground_face_rough"
 private const val BRICK = "ground_face_brick"
 private const val SCATTER = "ground_scatter"
 
-private fun styleOf(b: VisionBiome): GroundStyle = when (b) {
+internal fun styleOf(b: VisionBiome): GroundStyle = when (b) {
   VisionBiome.MOSS_HOLLOW -> GroundStyle(EARTH, Color(0xFF93A05C), COBBLES, Color(0xFFC9B288), Color(0xFF7F9A60), ROUGH, Color(0xFF9A8F6C), Color.White, listOf(SpriteId.HEDGE_BUSH, SpriteId.RUBBLE), Color(0xFFB9D070), Color(0xFF1D2716))
   VisionBiome.BONECRYPT -> GroundStyle(FLAGS, Color(0xFFA79C92), FLAGS, Color(0xFFD9CBB4), Color(0xFF8A7F92), BRICK, Color(0xFF9C8FA6), Color(0xFFC9D6B8), listOf(SpriteId.TOMBSTONE, SpriteId.RUBBLE), Color(0xFFD8C6A0), Color(0xFF17131C))
   VisionBiome.COPPERMILL -> GroundStyle(FLAGS, Color(0xFFB08B6C), COBBLES, Color(0xFFCB9A6C), Color(0xFF94705C), BRICK, Color(0xFFC08058), Color(0xFFCFC090), listOf(SpriteId.RUBBLE), Color(0xFFFFA45C), Color(0xFF1C120E))

@@ -620,7 +620,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private val extraTraps = ArrayList<FloorTrap>()
   internal fun addTestTrap(t: FloorTrap) { extraTraps += t; trapCache = null }
   /** Every timed floor trap in the world now. */
-  val traps: List<FloorTrap> get() = trapCache ?: (buildTraps() + extraTraps).also { trapCache = it }
+  val traps: List<FloorTrap> get() = trapCache ?: (buildTraps() + visionExtras.traps + extraTraps).also { trapCache = it }
   fun trapsIn(z: Zone): List<FloorTrap> = traps.filter { zoneAt(it.center) == z }
 
   /** Session 42: the centre line through each dog-leg gauntlet (the Causeway's, the Court's, and a Trial cellar's). */
@@ -702,7 +702,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   /** Fixed NPCs, the dressing's chests and shrines, open Town Portals and the Rift's portals. */
   private fun rebuildNpcs() {
-    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs() + heroPortalNpcs() + riftExits + visionExits
+    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs() + heroPortalNpcs() + riftExits + visionExits + visionExtras.npcs
   }
 
   // ---- Session 13: the Shattered Crown Rift box ----
@@ -723,9 +723,12 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     private set
   private var visionProps: List<Obstacle> = emptyList()
   private var visionExits: List<Npc> = emptyList()
+  /** Session 77: what a blueprint lays in the open Vision besides its ground, camps and props. */
+  var visionExtras: VisionExtras = VisionExtras.NONE
+    private set
 
   /** Lays [map] in the Vision box with [props] standing on it; nulls make it rock again. */
-  fun buildVision(map: OrganicMap?, biome: VisionBiome?, props: List<Obstacle> = emptyList()) {
+  fun buildVision(map: OrganicMap?, biome: VisionBiome?, props: List<Obstacle> = emptyList(), extras: VisionExtras = VisionExtras.NONE) {
     for (x in VISION_X.toInt() until (VISION_X + OrganicGen.W).toInt()) {
       val col = dungeonFloor[x - BRIAR_WIDTH.toInt()]
       for (y in col.indices) col[y] = map?.isFloor(x, y) == true
@@ -733,7 +736,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     visionMap = map
     visionBiome = biome
     visionProps = props
+    if (extras.traps.isNotEmpty() || visionExtras.traps.isNotEmpty()) trapCache = null
+    visionExtras = extras
     obstacles = everyObstacle()
+    rebuildNpcs()
   }
 
   fun setVisionExits(entrance: Vec2?, victory: Vec2?) {
