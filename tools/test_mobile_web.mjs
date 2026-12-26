@@ -177,7 +177,7 @@ const idle = (phone, edition) => async ({ p, check, state, tap }) => {
   check((await state()).idling, 'idling after three quiet seconds in town');
   const slow = await rate(); check(slow > 22 && slow < 32, `drawn ${slow.toFixed(1)} times a second`);
   await p.keyboard.down('ArrowUp'); const woke = (await state()).idling; const fast = await rate(); await p.keyboard.up('ArrowUp');
-  check(!woke && !(await state()).idling, 'a key ends it at once'); check(fast > slow * 1.3, `walking: ${fast.toFixed(1)} a second`);
+  check(!woke && !(await state()).idling, 'a key ends it at once'); check(fast > 34, `walking: ${fast.toFixed(1)} a second`);
   if (phone) { await tap(328, 28); check((await state()).paused, 'the pause button is on the screen'); await shot(p, `paused-${edition}-360`); }
 };
 const only = process.env.ONLY ?? '';
@@ -194,7 +194,8 @@ for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const 
   runs.push([edition, phone, 9000, 'forge', forge(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);
   runs.push([edition, phone, 100, 'stash-young', stash(phone, edition, false), { hero_slot_1: young, shared_stash: chest }]);
 }
-const queue = runs.filter(r => r[3].includes(only));
+const chosen = runs.filter(r => r[3].includes(only)), queue = chosen.filter(r => r[3] !== 'idle');
+for (const r of chosen) if (r[3] === 'idle') await play(...r); // it measures frame rates, so it has the machine to itself
 await Promise.all([1, 2].map(async () => { for (let r; (r = queue.shift());) await play(...r); })); // two pages at once: more starve each other
 await browser.close(); server.close();
 console.log(failed ? `${failed} checks failed` : 'All checks passed');
