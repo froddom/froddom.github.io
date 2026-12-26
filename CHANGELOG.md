@@ -1833,3 +1833,12 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 ## Session 81: the Bestiary on upright phones
 - **`BestiaryTab`** stacks under `NARROW_MODAL` like the Pack, the stash, the merchant and the forge: the list (four cards a row) over the chosen creature's page. Wider drawers are as they were. Checked by `ONLY=bestiary` in the mobile check.
   Version 0.81.
+
+## Session 82: straight ladder climbs in the balance bot, and the drawer's tabs on upright phones (`Session82Test`)
+- **Telemetry only: no stat, scaling, loot rate or balance number was changed.** The campaigns, detour and pacing play out exactly as in v0.79.
+- **`sim/LadderClimb.kt`**, `CampaignBot.climb`: from the end of Act IV two more bots take the same hero up the Rift ladder and the Star Chart, one cleared map a tier, up to 3 tries a tier, then the climb is over. Plain Crests and lenses are handed
+  out (Rift Tiers 1–4 roll their usual 2–3 mild modifiers). `craft` uses the orbs found on the climb, and only there. `STRAIGHT LADDER CLIMBS` in `balance.txt`, `climbs` in the JSON, section 6 of the PDF.
+- A second bot must start from **`g.saveState()`**, not `g.hero`, whose `nextItemId` is stale (items then share ids). The Rift detour still starts from `g.hero`: fixing it will move section 4's figures.
+- 15 campaigns a build: **all 180 climbs of each ladder clear Tier 15, and no build struggles anywhere.** Tries won: Rifts 100 / 100 / 100 / 99.8 % (T1–4, 5–8, 9–12, 13–15), Visions 100 / 99.7 / 99.9 / 99.3 %. A cleared Rift takes 0:22, 0:19, 0:19, 0:37, a Vision
+  0:41, 0:40, 0:49, 1:18. Heroes go from Lv 47.0 to 48.0 on Rifts and to 50.0 on Visions. `--humanReaction` (3 a build) tops out as well.
+- **Drawer tabs**: under `NARROW_MODAL` they carry `DrawerTab.short` names and share the line out by length, so all five always show; wider drawers are as they were. The hook has `drawer`; checked by `ONLY=tabs`. Version 0.82.

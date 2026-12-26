@@ -60,6 +60,18 @@ private fun DrawScope.drawUnitCircle(brush: Brush, c: Offset, rx: Float, ry: Flo
   }) { drawCircle(brush, UNIT, Offset.Zero, alpha = alpha, blendMode = blend) }
 }
 
+/** Session 85: a radial gradient to lay over the whole view with [drawVeil], built once: its [stops] are shares of whatever radius it is drawn at. */
+internal fun veil(vararg stops: Pair<Float, Color>): Brush = Brush.radialGradient(*stops, center = Offset.Zero, radius = UNIT)
+
+/** Covers the canvas with [veil], centred on [c] and [radius] px wide: the gradient itself is only ever moved and scaled, never rebuilt. */
+internal fun DrawScope.drawVeil(veil: Brush, c: Offset, radius: Float) {
+  val k = radius / UNIT
+  withTransform({
+    translate(c.x, c.y)
+    scale(k, k, pivot = Offset.Zero)
+  }) { drawRect(veil, Offset(-c.x / k, -c.y / k), Size(this@drawVeil.size.width / k, this@drawVeil.size.height / k)) }
+}
+
 private val Sepia = Color(0xFF1E1208)
 private val ContactShadow = Brush.radialGradient(
   0f to Sepia.copy(alpha = 0.62f), 0.45f to Sepia.copy(alpha = 0.46f), 0.75f to Sepia.copy(alpha = 0.18f), 1f to Sepia.copy(alpha = 0f),

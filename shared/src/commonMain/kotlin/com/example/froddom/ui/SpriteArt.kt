@@ -1,11 +1,5 @@
 package com.example.froddom.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -667,6 +661,7 @@ fun DrawScope.drawSprite(
  * [phase] so a row of cards doesn't move in lockstep). [feetY] and [bodyFraction] frame it: feet at that
  * fraction of the height, body [bodyFraction] of the height tall. Session 26: [fitWidth] centres the whole idle frame
  * instead of its feet and shrinks it if need be, so a wide pose (a raised sword, a hammer) isn't cut off at the sides. Falls back to [fallback] (vector art).
+ * Session 85: it steps 15 times a second, or by [clock] (the HUD's portrait: the world's time, so it stands still when the world does).
  */
 @Composable
 fun SpriteFigure(
@@ -680,14 +675,12 @@ fun SpriteFigure(
   flourishSecs: Float = 0.45f,
   forceAction: Boolean = false,
   fitWidth: Boolean = false,
+  clock: (() -> Float)? = null,
   fallback: DrawScope.() -> Unit = {},
 ) {
-  val clock = rememberInfiniteTransition(label = "sprite-clock")
-  val time by clock.animateFloat(
-    0f, 3600f, infiniteRepeatable(tween(3_600_000, easing = LinearEasing), RepeatMode.Restart), label = "sprite-time",
-  )
+  val time = clock ?: rememberAmbientClock().let { t -> { t.value } }
   Canvas(modifier) {
-    val t = time + phase
+    val t = time() + phase
     val cycle = if (flourishEvery > 0f) t % flourishEvery else Float.MAX_VALUE
     val since = if (forceAction) 0.05f else if (cycle < flourishSecs) cycle * SpriteAnimation.ACTION_HOLD / flourishSecs else Float.MAX_VALUE
     val f = SpriteAnimation.frame(SpriteMotion(time = t, moving = false, facingRight = true, sinceAction = since))

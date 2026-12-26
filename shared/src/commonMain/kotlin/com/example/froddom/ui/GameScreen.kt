@@ -35,10 +35,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -98,18 +98,19 @@ fun GameScreen(vm: GameViewModel) {
       vm.disarmExit()
     }
   }
-  LaunchedEffect(vm) {
-    while (true) withFrameNanos { vm.onFrame(it) }
-  }
+  LaunchedEffect(vm) { vm.runFrames() }
 
-  val tm = rememberTextMeasurer()
+  // Session 85: room for every plate, label and damage number of a crowded fight (the default is 8 layouts).
+  val tm = rememberTextMeasurer(cacheSize = WORLD_TEXTS)
   val cam = remember { Camera() }
   vm.camera = cam
   // Session 8: where the top HUD panels sit (root px), so world labels never draw under them.
   val hudRects = remember { HashMap<String, Rect>() }
   fun Modifier.hud(key: String) = onGloballyPositioned { hudRects[key] = it.boundsInRoot() }
 
-  Box(Modifier.fillMaxSize().background(Palette.Forest)) {
+  // Session 85: every touch is noticed on its way down (never consumed), so a menu answers at once though the loop behind it runs slow.
+  val noticed = Modifier.pointerInput(vm) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); vm.stir() } } }
+  Box(Modifier.fillMaxSize().background(Palette.Forest).then(noticed)) {
     // The world canvas reads vm.frameTick in the draw phase: it redraws every frame without
     // recomposing anything else.
     // Session 24: in the browser's mouse + keyboard mode the world itself takes clicks (move / attack / talk / loot;
@@ -150,7 +151,7 @@ fun GameScreen(vm: GameViewModel) {
       }
       // Session 36: one Row on every screen, so the tracker gets exactly the gap between the hero panel and the purse.
       Row(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
-        HeroPanel(hud, Modifier.hud("hero"), compact)
+        HeroPanel(hud, Modifier.hud("hero"), compact, worldTime = { vm.frameTick; engine.time })
         Box(Modifier.weight(1f).padding(horizontal = if (compact) 4.dp else 8.dp), contentAlignment = Alignment.TopCenter) {
           CenterTracker(hud, Modifier.hud("tracker"), compact)
         }
@@ -202,12 +203,12 @@ fun GameScreen(vm: GameViewModel) {
 }
 
 @Composable
-private fun HeroPanel(hud: HudState, modifier: Modifier, compact: Boolean = false) {
+private fun HeroPanel(hud: HudState, modifier: Modifier, compact: Boolean = false, worldTime: () -> Float) {
   Row(
     modifier.clip(RoundedCornerShape(12.dp)).background(Palette.HudBg).border(2.dp, Palette.Ink, RoundedCornerShape(12.dp)).padding(6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Portrait(hud.heroClass, Modifier.size(50.dp))
+    Portrait(hud.heroClass, Modifier.size(50.dp), time = worldTime)
     Spacer(Modifier.width(6.dp))
     Column(Modifier.width(if (compact) 124.dp else 150.dp)) {
       Text(
@@ -249,13 +250,13 @@ fun StatBar(value: Int, max: Int, color: Color, label: String?, heightDp: Int, m
 }
 
 @Composable
-fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier, flourishEvery: Float = 0f, phase: Float = 0f, forceAction: Boolean = false) {
+fun Portrait(heroClass: HeroClass, modifier: Modifier = Modifier, flourishEvery: Float = 0f, phase: Float = 0f, forceAction: Boolean = false, time: (() -> Float)? = null) {
   // Session 7: the hand-inked sprite, framed head-and-shoulders and breathing; vector art until it loads.
   val crop = PortraitCrop.of(heroClass)
   SpriteFigure(
     SpriteId.of(heroClass), modifier.clip(CircleShape).background(Color(0xFF3B5A2E)).border(2.dp, Palette.Gold, CircleShape),
     feetY = crop.feetY, bodyFraction = crop.bodyFraction, feetX = crop.feetX, phase = phase, flourishEvery = flourishEvery,
-    forceAction = forceAction,
+    forceAction = forceAction, clock = time,
   ) {
     val r = size.minDimension * 0.22f
     val ink = Stroke(r * 0.12f)
@@ -713,6 +714,11 @@ private fun Toasts(toasts: List<Toast>, modifier: Modifier) {
   }
 }
 
+private val BannerRibbon = Brush.horizontalGradient(listOf(Color.Transparent, Color(0xCC120A06), Color(0xCC120A06), Color.Transparent))
+
+/** Session 85: how many text layouts the world keeps. */
+private const val WORLD_TEXTS = 128
+
 @Composable
 private fun ZoneBanner(text: String?, sub: String?, id: Long, modifier: Modifier) {
   val alpha = remember { Animatable(0f) }
@@ -731,7 +737,7 @@ private fun ZoneBanner(text: String?, sub: String?, id: Long, modifier: Modifier
   // Session 7 Act Intro Banner: a dark ribbon with the Act title and one atmospheric line.
   Column(
     modifier.fillMaxWidth(0.78f).graphicsLayer { this.alpha = alpha.value }
-      .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xCC120A06), Color(0xCC120A06), Color.Transparent)))
+      .background(BannerRibbon)
       .padding(vertical = 8.dp, horizontal = 24.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {

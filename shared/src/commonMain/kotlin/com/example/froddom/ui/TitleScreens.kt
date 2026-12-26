@@ -75,11 +75,13 @@ import com.example.froddom.domain.SkillSlot
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 
+private val DuskSky = Brush.verticalGradient(listOf(Color(0xFF2A1F3D), Color(0xFF5A3A4A), Color(0xFFB0604A)))
+
 /** Painted dusk-forest backdrop shared by the title and creation screens. */
 @Composable
 fun ForestBackdrop() {
   Canvas(Modifier.fillMaxSize()) {
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF2A1F3D), Color(0xFF5A3A4A), Color(0xFFB0604A))))
+    drawRect(DuskSky)
     drawCircle(Color(0xFFFFE3A0), size.height * 0.12f, Offset(size.width * 0.78f, size.height * 0.28f))
     val layers = listOf(Color(0xFF2A3A24) to 0.55f, Color(0xFF1F2C1A) to 0.68f, Color(0xFF14200F) to 0.8f)
     layers.forEachIndexed { li, (col, base) ->

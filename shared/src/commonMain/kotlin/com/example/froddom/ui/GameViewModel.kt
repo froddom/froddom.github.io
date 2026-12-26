@@ -49,11 +49,19 @@ import com.example.froddom.engine.ShrineKind
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.Zone
 import kotlin.math.roundToInt
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
@@ -102,7 +110,10 @@ data class AppState(
   val bannerId: Long = 0,
   /** Session 7 Act Intro Banners: the atmospheric line under the Act title (null for plain zone banners). */
   val bannerSub: String? = null,
-)
+) {
+  /** Session 85: the world stands still, behind a menu or the pause overlay: nothing of it needs drawing again. */
+  val resting: Boolean get() = paused || modal != Modal.NONE
+}
 
 /** Everything the HUD overlay shows; rebuilt every frame but only recomposes when it changes. */
 data class HudState(
@@ -192,7 +203,7 @@ class GameViewModel(
   var engine: GameEngine? = null
     private set
 
-  /** Bumped once per simulated frame; read inside draw lambdas so only the canvas redraws. */
+  /** Bumped once per simulated frame; read inside draw lambdas so only the canvas redraws. Session 85: it stands still while the world does ([AppState.resting]). */
   var frameTick by mutableLongStateOf(0L)
     private set
   var hud by mutableStateOf(HudState())
@@ -356,20 +367,47 @@ class GameViewModel(
 
   // ---------------------------------------------------------------- frame loop
 
+  /** Session 85: a touch or key while the world rests, so what it did shows at once and not at the next slow beat. */
+  private val stirred = Channel<Unit>(Channel.CONFLATED)
+  fun stir() {
+    stirred.trySend(Unit)
+  }
+
+  /** Session 85: the frame loop, for as long as the game is on screen: 60 frames a second at most in play, a slow beat behind a menu or the pause overlay. */
+  suspend fun runFrames() {
+    val limiter = FrameLimiter()
+    while (true) {
+      if (_state.value.resting) {
+        withFrameNanos(::onFrame)
+        withTimeoutOrNull(FramePacing.RESTING_MS) { merge(_state.filterNot { it.resting }, stirred.receiveAsFlow()).first() }
+      } else {
+        val (start, nap) = withFrameNanos { if (limiter.due(it)) onFrame(it); clock.elapsedNow() to limiter.napMs(it) }
+        if (nap > 0L) delay(nap - (clock.elapsedNow() - start).inWholeMilliseconds)
+      }
+    }
+  }
+
+  private var rested = false
+
   fun onFrame(nanos: Long) {
     val g = engine ?: return
     val dt = if (lastFrameNanos == 0L) 0f else (nanos - lastFrameNanos) / 1e9f
     lastFrameNanos = nanos
     val s = _state.value
-    if (!s.paused && s.modal == Modal.NONE) {
-      val (move, attack) = steer(g, dt)
-      g.update(dt, move, attackHeld || keyAttack || attack)
+    if (!s.resting) {
+      // The first frame after a rest is an ordinary one: the slow beat's long step isn't played.
+      val step = if (rested) dt.coerceAtMost(FramePacing.PLAY_NANOS / 1e9f) else dt
+      val (move, attack) = steer(g, step)
+      g.update(step, move, attackHeld || keyAttack || attack)
     }
+    rested = s.resting
+    var changed = !s.resting
     drainEvents(g)
     while (g.cues.isNotEmpty()) sound.play(g.cues.removeFirst())
     if (g.hero !== lastHero) {
       lastHero = g.hero
       heroVersion++
+      changed = true // the world behind a menu may show it (what the Loot Filter hides, a quest-giver's badge)
     }
     if (g.stashDirty) {
       saveNow() // the stash is shared by every slot: never let a transfer sit unsaved
@@ -379,7 +417,7 @@ class GameViewModel(
     }
     expireToasts()
     refreshHud()
-    frameTick++
+    if (changed) frameTick++
   }
 
   private fun refreshHud() {
@@ -504,6 +542,7 @@ class GameViewModel(
 
   /** A key went down or up. Movement and attack are held; everything else fires once per press ([repeat] presses are ignored). */
   fun onKey(key: GameKey, down: Boolean, repeat: Boolean = false) {
+    stir()
     when (key) {
       GameKey.UP, GameKey.DOWN, GameKey.LEFT, GameKey.RIGHT -> {
         if (down) { heldKeys += key; cancelClickOrder() } else heldKeys -= key
@@ -683,6 +722,13 @@ class GameViewModel(
     attackHeld = false
     _state.update { it.copy(paused = true) }
     saveNow()
+  }
+
+  /** Session 85: the notification shade, a call or another window has the player's attention: a fight never goes on without them. */
+  fun focusLost() {
+    releaseAllInput()
+    val s = _state.value
+    if (s.screen == Screen.GAME && !s.resting) pause()
   }
 
   fun resume() = _state.update { it.copy(paused = false, exitArmed = false) }

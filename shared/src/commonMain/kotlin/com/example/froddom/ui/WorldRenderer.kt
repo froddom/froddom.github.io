@@ -733,16 +733,12 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   // The Highroad's blight: a sickly violet haze at the edges of sight.
   if (g.zone == Zone.KINGS_HIGHROAD || g.zone == Zone.INQUISITORS_COURT) {
     val hc = cam.s(g.pos) + Offset(0f, -u * 0.5f)
-    drawRect(Brush.radialGradient(0f to Color.Transparent, 0.55f to Color(0x22301040), 1f to Color(0x88200A30), center = hc, radius = u * 13f))
+    drawVeil(BlightVeil, hc, u * 13f)
   }
   // Crypt gloom: dark beyond the hero's light, with the torches punching warm holes in it.
   if (inCrypt) {
     val hc = cam.s(g.pos) + Offset(0f, -u * 0.5f)
-    drawRect(
-      Brush.radialGradient(
-        0f to Color.Transparent, 0.45f to Color(0x55000008), 1f to Color(0xCC000008), center = hc, radius = u * 11f,
-      ),
-    )
+    drawVeil(CryptVeil, hc, u * 11f)
     for (t in g.world.torches) {
       if (!cam.visible(t)) continue
       drawBrazierHalo(cam.s(g.world.brazierFeet(t)), u, g.time, t.x, 2.6f)
@@ -785,6 +781,10 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   // Session 55: over the numbers, so a jackpot's name is never lost among them.
   if (g.drops.any { it.isChase }) drawChasePlates(g, cam, tm, hudRects)
 }
+
+/** Session 85: the Highroad's haze and the crypts' gloom, each built once. */
+private val BlightVeil = veil(0f to Color.Transparent, 0.55f to Color(0x22301040), 1f to Color(0x88200A30))
+private val CryptVeil = veil(0f to Color.Transparent, 0.45f to Color(0x55000008), 1f to Color(0xCC000008))
 
 private fun DrawScope.drawGround(world: World, cam: Camera, time: Float) {
   if (OrganicGround.draw(this, world, cam)) return // Session 74: a Vision or a Rift
@@ -3402,6 +3402,9 @@ private fun DrawScope.drawWallProp(w: WallProp, c: Offset, u: Float) {
   drawSprite(id, SpriteFrame(SpritePose.IDLE, facingRight = !w.mirror), c, u)
 }
 
+private var gloomRing = 0f
+private var gloomVeil: Brush? = null
+
 /** The Fungal Wilds' smothering gloom during Quest V: dark everywhere but the ring of Pip's lantern (darker still past it). */
 private fun DrawScope.drawGloom(g: GameEngine, cam: Camera) {
   val e = g.escort ?: return
@@ -3409,11 +3412,12 @@ private fun DrawScope.drawGloom(g: GameEngine, cam: Camera) {
   val c = cam.s(e.pos)
   val r = Deepdelve.LANTERN_RADIUS * u
   val far = maxOf(size.width, size.height) * 1.5f
-  val brush = Brush.radialGradient(
-    0f to Color.Transparent, (r * 0.8f / far) to Color.Transparent, (r / far) to Color(0x99060810), 1f to Color(0xE6040508),
-    center = c, radius = far,
-  )
-  drawRect(brush)
+  // Session 85: rebuilt only when the screen's shape changes how much of it the lantern's ring takes up.
+  if (gloomVeil == null || gloomRing != r / far) {
+    gloomRing = r / far
+    gloomVeil = veil(0f to Color.Transparent, gloomRing * 0.8f to Color.Transparent, gloomRing to Color(0x99060810), 1f to Color(0xE6040508))
+  }
+  drawVeil(gloomVeil!!, c, far)
   // The lantern's rim: where the gloom begins.
   drawCircle(LanternAmber.copy(alpha = 0.22f + 0.06f * sin(g.time * 4f)), r, c, style = Stroke(u * 0.06f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(u * 0.3f, u * 0.25f), g.time * u)))
   if (g.inGloom) drawRect(Color(0xFF3A0A12).copy(alpha = 0.18f + 0.08f * sin(g.time * 8f)))

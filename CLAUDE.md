@@ -98,7 +98,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
   `GameEngine.forEachSnapshot`, prune with `removeAll` afterwards (`HazardCrashTest`).
 - `HeroState` is immutable persistent progress; `GameEngine` owns per-session state and exposes `hero`, `events` (drained by the ViewModel),
   `cues` (sounds) and action methods. Never mutate engine state from a composable; go through the ViewModel.
-- **State-driven rendering**: `GameViewModel.onFrame` (`withFrameNanos`) steps the engine and bumps `frameTick`; the world `Canvas` reads it inside
+- **State-driven rendering**: `GameViewModel.runFrames` → `onFrame` steps the engine and bumps `frameTick` (Session 85: at most 60 a second, and not while `AppState.resting`); the world `Canvas` reads it inside
   its draw lambda, so only the draw phase reruns at 60 fps. The HUD reads the `hud` data class. Never build a gradient brush per shape per frame;
   never build a Compose `Paint` / `Path` eagerly in anything a ViewModel owns (the JS build creates it before Skiko loads).
 - Persistence: `SaveCodec` versioned `v1` line format; every new key or appended stat is **additive and defaults when missing**; corrupt saves
@@ -221,14 +221,7 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
 
 *(Sessions 80 and 81, the five minibosses' own poses (`engine/MinibossPoses.kt`) and the Bestiary on upright phones, are at the end of `CHANGELOG.md`. Still in force: miniboss poses are looks only, **by request: no stat, damage or timing goes with them**.)*
 
-## Session 82: straight ladder climbs in the balance bot, and the drawer's tabs on upright phones (`Session82Test`)
-- **Telemetry only: no stat, scaling, loot rate or balance number was changed.** The campaigns, detour and pacing play out exactly as in v0.79.
-- **`sim/LadderClimb.kt`**, `CampaignBot.climb`: from the end of Act IV two more bots take the same hero up the Rift ladder and the Star Chart, one cleared map a tier, up to 3 tries a tier, then the climb is over. Plain Crests and lenses are handed
-  out (Rift Tiers 1–4 roll their usual 2–3 mild modifiers). `craft` uses the orbs found on the climb, and only there. `STRAIGHT LADDER CLIMBS` in `balance.txt`, `climbs` in the JSON, section 6 of the PDF.
-- A second bot must start from **`g.saveState()`**, not `g.hero`, whose `nextItemId` is stale (items then share ids). The Rift detour still starts from `g.hero`: fixing it will move section 4's figures.
-- 15 campaigns a build: **all 180 climbs of each ladder clear Tier 15, and no build struggles anywhere.** Tries won: Rifts 100 / 100 / 100 / 99.8 % (T1–4, 5–8, 9–12, 13–15), Visions 100 / 99.7 / 99.9 / 99.3 %. A cleared Rift takes 0:22, 0:19, 0:19, 0:37, a Vision
-  0:41, 0:40, 0:49, 1:18. Heroes go from Lv 47.0 to 48.0 on Rifts and to 50.0 on Visions. `--humanReaction` (3 a build) tops out as well.
-- **Drawer tabs**: under `NARROW_MODAL` they carry `DrawerTab.short` names and share the line out by length, so all five always show; wider drawers are as they were. The hook has `drawer`; checked by `ONLY=tabs`. Version 0.82.
+*(Session 82, the balance bot's straight ladder climbs and the drawer's short tab names, is at the end of `CHANGELOG.md`. Still in force: start a second bot from **`g.saveState()`**, not `g.hero`, whose `nextItemId` is stale.)*
 
 ## Session 83: ladder climbs on crafted Rare maps (`Session83Test`)
 - **Telemetry only: no stat, scaling, loot rate or balance number was changed**, and the campaigns and plain climbs play out exactly as in v0.82.
@@ -246,3 +239,14 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
 - 15 campaigns a build, Tier 15 won after 0 → 15 → 40 maps: **plain Visions 0 → 59 → 90 %, Rare Visions 0 → 37 → 69 %**, plain Rifts 45 → 98 → 100 %, Rare Rifts 22 → 90 → 99 %. Lv 47.0 → 49.2 → 50.0, iLvl 38.7 → 46.5 → 47.2, power 100 → 218 → 292.
   **The fresh hero's 0 % was asked to be 10–35 %, and no pressure gives that with the other two**: 15 maps more than double a hero's power, so whatever holds them to 60 % shuts a fresh one out (v0.83's own numbers were 44 → 97 → 99 %).
 - A straight climb gears up on the way, so it still tops out: plain Star Chart 162 of 180 (74 % of Tier 15 tries won), Rare 121 (44 %), plain Rifts 180, Rare Rifts 172. Weakest at Tier 15: the Bulwark-Vanguard Hybrid and the Berserker. Version 0.84.
+
+## Session 85: frame pacing for the battery (`Session85Test`)
+- **No stat, timing or balance number was changed.** `ui/FramePacing.kt` holds the rates. `runFrames` plays at 60 a second at most (`FrameLimiter`, even at 75–240 Hz; every frame of a 60 Hz display), on both platforms; `MainActivity` also asks a faster
+  screen for its 60 Hz mode at the resolution it has.
+- **`AppState.resting`** (paused or any modal): `frameTick` stands still, so world, minimap and cooldowns aren't drawn. `onFrame` still runs every 100 ms for saves, toasts and the HUD, and at once after a touch or key (`stir`); a changed hero redraws the world once.
+  The first frame after a rest is an ordinary 1/60 s one.
+- **Nothing may animate by `rememberInfiniteTransition`**: it redraws the whole window at the display's rate. Use `rememberAmbientClock` (15 a second, all on one beat: title, creation, dialogs, drawer, Star Chart); the HUD's portrait runs on the world's time.
+- `focusLost` (Android's `onWindowFocusChanged`): the notification shade or another window pauses the game. The web still pauses only when its tab is hidden.
+- Whole-view gradients are a `veil(...)` built once and laid with `drawVeil`. The world's `TextMeasurer` keeps 128 layouts (the default 8 was too few). The web hook has `tick`.
+- Emulator, CPU of one core, v0.84 → v0.85: title 19 → 14 %, drawer 38 → 22 %, paused 36 → 4 %, shade 34 → 3 %, town 38 → 37 %. **Combat is unchanged and depends on the spot**: 43–48 % on the straight road, 68–73 % at the bend east of town in both versions, as
+  the winding paths are tessellated anew each frame: compare builds only at the same spot. Caching the campaign's ground as `OrganicGround` does is the next saving. Version 0.85.

@@ -1,11 +1,5 @@
 package com.example.froddom.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.PointMode
@@ -90,6 +83,7 @@ import kotlin.random.Random
 
 private val Sky = Color(0xFF0B1030)
 private val SkyDeep = Color(0xFF050716)
+private val SkyVeil = veil(0f to Color(0xFF1B2358), 0.55f to Sky, 1f to SkyDeep)
 private val StarGold = Color(0xFFFFE08A)
 private val Moon = Color(0xFFBFD2FF)
 private val Faint = Color(0xFF7C88B8)
@@ -254,7 +248,7 @@ private val Dust: List<List<Offset>> = List(3) { k -> Random(740 + k).let { r ->
 @Composable
 private fun SkyCanvas(hero: HeroState, selected: String, camera: () -> ChartCamera, onCamera: (ChartCamera) -> Unit, onSize: (Size) -> Unit, onSelect: (Vision) -> Unit) {
   val tm = rememberTextMeasurer(cacheSize = 160)
-  val clock by rememberInfiniteTransition(label = "sky").animateFloat(0f, 600f, infiniteRepeatable(tween(600_000, easing = LinearEasing), RepeatMode.Restart), label = "sky-time")
+  val clock by rememberAmbientClock() // Session 85
   Canvas(
     Modifier.fillMaxSize().clipToBounds().background(Sky).onSizeChanged { onSize(Size(it.width.toFloat(), it.height.toFloat())) }
       // One finger (or the mouse) slides, two pinch, the wheel zooms about the cursor.
@@ -282,7 +276,7 @@ private fun SkyCanvas(hero: HeroState, selected: String, camera: () -> ChartCame
 
 private fun DrawScope.drawSky(hero: HeroState, selected: String, map: ChartLayout, time: Float, tm: TextMeasurer) {
   val s = map.scale
-  drawRect(Brush.radialGradient(0f to Color(0xFF1B2358), 0.55f to Sky, 1f to SkyDeep, center = Offset(size.width * 0.5f, size.height * 0.45f), radius = size.maxDimension * 0.75f))
+  drawVeil(SkyVeil, Offset(size.width * 0.5f, size.height * 0.45f), size.maxDimension * 0.75f)
   // The band of the heavens, and far stars at three depths, each sliding a little less than the chart.
   for (i in 0..5) drawGlow(map.at(1.5f + i * 2.7f, 2f + 1.3f * sin(i * 1.9f)), map.tierGap * 2.4f, if (i % 2 == 0) Color(0xFF4A3FA8) else Color(0xFF2C6AA8), 0.22f)
   val origin = map.at(8f, 2f)

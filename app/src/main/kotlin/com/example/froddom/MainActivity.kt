@@ -1,6 +1,9 @@
 package com.example.froddom
 
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,6 +18,7 @@ import com.example.froddom.audio.PlatformSoundOutput
 import com.example.froddom.audio.SoundEngine
 import com.example.froddom.data.AndroidSaveTransfer
 import com.example.froddom.data.DataStoreSaveStore
+import com.example.froddom.ui.FramePacing
 import com.example.froddom.ui.FroddomApp
 import com.example.froddom.ui.GameViewModel
 import com.example.froddom.ui.LocalPlatform
@@ -32,6 +36,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     hideSystemBars()
+    askForSixtyHertz()
     val platform = PlatformHost(
       exitApp = ::finish,
       saveTransfer = AndroidSaveTransfer(this, DataStoreSaveStore.store(applicationContext), onRestored = { vm.reloadSaves() }),
@@ -43,7 +48,20 @@ class MainActivity : ComponentActivity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    if (hasFocus) hideSystemBars()
+    if (hasFocus) hideSystemBars() else vm.focusLost() // Session 85: the notification shade, a call, another window
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    askForSixtyHertz() // the resolution may have changed
+  }
+
+  /** Session 85: a 120 Hz screen is asked for its 60 Hz mode: the game plays at 60, and the panel itself saves power too. */
+  private fun askForSixtyHertz() {
+    @Suppress("DEPRECATION") val display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay) ?: return
+    fun Display.Mode.plain() = FramePacing.Mode(modeId, physicalWidth, physicalHeight, refreshRate)
+    val id = FramePacing.sixtyHz(display.mode.plain(), display.supportedModes.map { it.plain() })?.id ?: 0 // 0: no preference
+    if (window.attributes.preferredDisplayModeId != id) window.attributes = window.attributes.apply { preferredDisplayModeId = id }
   }
 
   override fun onStop() {
