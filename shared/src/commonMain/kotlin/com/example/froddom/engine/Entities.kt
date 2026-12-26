@@ -474,6 +474,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var riftHpMul = 1f
   var riftDamageMul = 1f
   var riftSpeedMul = 1f
+  /** Session 84: what a Rift's or Vision's tier adds on top ([MapPressure]); it counts only while [riftLevel] does. */
+  var pressure = MapPressure.NONE
   /** Progress the Rift gains when this one dies. */
   var riftPoints = 0
 
@@ -510,7 +512,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   val maxHp: Float
     get() = (
       when {
-        riftLevel > 0 -> type.baseHp * CombatEngine.levelHpScale(riftLevel) * riftHpMul
+        riftLevel > 0 -> type.baseHp * CombatEngine.levelHpScale(riftLevel) * riftHpMul * pressure.toughness
         levelBonus > 0 -> type.baseHp * type.toughness * CombatEngine.levelHpScale(type.level + levelBonus)
         else -> type.maxHp.toFloat()
       }
@@ -518,13 +520,13 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   val damage: Float
     get() = (
       when {
-        riftLevel > 0 -> type.baseDamage * CombatEngine.levelDamageScale(riftLevel) * riftDamageMul
+        riftLevel > 0 -> type.baseDamage * CombatEngine.levelDamageScale(riftLevel) * riftDamageMul * pressure.might
         levelBonus > 0 -> type.baseDamage * type.might * CombatEngine.levelDamageScale(type.level + levelBonus)
         else -> type.damage.toFloat()
       }
       ) * rank.damageMultiplier * VoidSurge.damage(surge)
   /** Session 64: the same extra force on what is sized by the hero's Max HP instead of [damage]: slams, novas, rockfalls, fissures, wall slams. */
-  val might: Float get() = if (riftLevel > 0) 1f else type.slamMight
+  val might: Float get() = if (riftLevel > 0) pressure.slams else type.slamMight
   /** Rift creatures give [RIFT_XP_PER_LEVEL] × their Rift level (a Guardian ×[RIFT_GUARDIAN_XP]) instead of their table XP. */
   val xp: Int
     get() = ((if (riftLevel > 0) RIFT_XP_PER_LEVEL * riftLevel * (if (riftGuardian) RIFT_GUARDIAN_XP else 1f) else type.xp.toFloat()) *

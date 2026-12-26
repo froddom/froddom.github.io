@@ -13,6 +13,7 @@ import com.example.froddom.engine.CombatEngine
 import com.example.froddom.engine.GameEngine
 import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Session 62: how one of the balance bot's heroes is built: the order its passive points go in ([path]; a Capstone's id once per rank, one id a
@@ -69,7 +70,18 @@ class BuildPreset(
   fun worth(hero: HeroState, s: Stats, k: StatKind): Float =
     score(hero, GearAttributes.worn(s, k, GearAttributes.unit(k, hero.level).roundToInt().coerceAtLeast(1))) - score(hero, s)
 
-  private fun modelled(hero: HeroState, s: Stats): Float {
+  private fun modelled(hero: HeroState, s: Stats): Float =
+    offense * ln(damage(hero, s).coerceAtLeast(1f)) + defense * ln(endurance(hero, s)) + s.moveSpeedPct * 0.002f + s.lifeOnHit * 0.012f + s.lifeRegen * 0.01f + utility(s) +
+      (if (hero.heroClass.usesRage) 0f else MANA_WORTH * ln(s.maxMana.coerceAtLeast(1).toFloat())) + extras(s)
+
+  /**
+   * Session 84: how strong [hero] stands, for telling one sheet from another of the same build: the geometric mean of what they deal and what they can take ([damage], [endurance]).
+   * Skills, a set's or Unique's power, Life on Hit and level gaps are not in it.
+   */
+  fun power(hero: HeroState): Float = counted(hero.stats).let { sqrt(damage(hero, it) * endurance(hero, it)) }
+
+  /** Damage a second, as far as the sheet tells. */
+  private fun damage(hero: HeroState, s: Stats): Float {
     val caster = hero.heroClass.isCaster
     val power = if (caster) s.spellPowerPct + s.shadowDamagePct else s.damagePct
     val speed = if (caster) s.castSpeedPct else s.attackSpeedPct
@@ -79,14 +91,16 @@ class BuildPreset(
       else -> 0f
     }
     val crit = s.critChance / 100f
-    val dps = (hero.heroClass.baseDamage + s.flatDamage) * (1f + (power + school) / 100f) * (1f + speed / 100f) *
+    return (hero.heroClass.baseDamage + s.flatDamage) * (1f + (power + school) / 100f) * (1f + speed / 100f) *
       (1f + crit * (CombatEngine.CRIT_MULTIPLIER - 1f)) * (1f - cooldownShare + cooldownShare / (1f - s.cooldownReductionPct / 100f))
+  }
+
+  /** Max HP over the share of a middling blow that gets through. */
+  private fun endurance(hero: HeroState, s: Stats): Float {
     val blow = CombatEngine.referenceHeroHp(hero.level) * 0.15f
     val taken = (CombatEngine.mitigate(blow, s.armour) / blow) * (1f - s.blockChance / 100f) *
       (1f - s.damageReductionPct / 100f) * (1f - s.evasionPct / 200f) // no help against a boss
-    val ehp = s.maxHp.coerceAtLeast(1) / taken.coerceAtLeast(0.05f)
-    return offense * ln(dps.coerceAtLeast(1f)) + defense * ln(ehp) + s.moveSpeedPct * 0.002f + s.lifeOnHit * 0.012f + s.lifeRegen * 0.01f + utility(s) +
-      (if (hero.heroClass.usesRage) 0f else MANA_WORTH * ln(s.maxMana.coerceAtLeast(1).toFloat())) + extras(s)
+    return s.maxHp.coerceAtLeast(1) / taken.coerceAtLeast(0.05f)
   }
 
   /** Session 75: what [hero] is worth as they stand, sets and all: for weighing several pieces at once. */

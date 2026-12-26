@@ -29,7 +29,7 @@ class Session78Test {
   @Test(timeout = 180_000)
   fun everyActIsTimed() {
     val build = BuildPreset.ALL.take(1)
-    val played = BalanceSim.play(build, 2)
+    val played = BalanceSim.play(build, 2, farm = false)
     val good = played.map { assertNotNull(it.second, it.first); it.first!! }
     for (r in good) {
       val detour = r.detour!!

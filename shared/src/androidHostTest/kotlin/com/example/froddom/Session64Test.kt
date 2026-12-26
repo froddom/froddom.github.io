@@ -237,7 +237,7 @@ class Session64Test {
   @Test(timeout = 180_000)
   fun normalPacksAreStillFights() {
     val builds = BuildPreset.ALL.filter { it.heroClass != HeroClass.TEDDY_GUARDIAN }
-    val played = BalanceSim.play(builds, 2)
+    val played = BalanceSim.play(builds, 2, farm = false)
     played.forEach { assertNull(it.second) }
     val all = played.map { it.first!! }
     for (c in builds.map { it.heroClass }.distinct()) for (act in ActTab.QUESTS) {

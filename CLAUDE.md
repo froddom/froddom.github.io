@@ -42,9 +42,9 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   cancels a held gesture (adb reuses one pointer id). The simulation runs in real time: script a route and its screenshots in one shell command.
   Compact-phone check: `wm size 720x1280 && wm density 320` (640 × 360 dp), then `wm size reset && wm density reset`.
 - **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction]` (Session 71: nothing is dodged sooner than 0.35 s after it shows) plays the whole campaign headless with every build preset and prints a boss
-  table (5 runs of all 12 take ~30 s; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
-- **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about a minute) and prints `balance_report.pdf` at the repo root (committed).
-  Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act, section 6 (Sessions 82, 83) the ladder climbs, plain against crafted Rare (180 campaigns take ~6 min). Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
+  table (5 runs of all 12 take ~6 min; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
+- **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about 19 minutes) and prints `balance_report.pdf` at the repo root (committed).
+  Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act, section 6 (Sessions 82, 83) the ladder climbs, plain against crafted Rare; section 7 (Session 84) Tier 15 after 0, 15 and 40 farmed maps. Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
 - **Save tool** (Session 62): `python3 tools/save_tool.py inspect|clone|edit|tui|pull-android|push-android` (`--help`) works on the title screen's exported JSON. Tests:
   `python3 -m unittest discover -s tools`. With several devices attached give `--device emulator-5554` (and `adb -s`).
 - Sprites: source sheets in `raw_sprites/`; `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only, no numpy) keys out the page colour,
@@ -82,7 +82,7 @@ shared/src/commonMain/kotlin/com/example/froddom/
            CrownRune/CrownRunes, RiftCrest/RiftCrests, StashTab, RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), VisionBlueprint, Json, Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
-  engine/  pure real-time simulation: Vec2, ActPressure, RunesawHalls, GildedMews, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
+  engine/  pure real-time simulation: Vec2, ActPressure, MapPressure, RunesawHalls, GildedMews, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
            Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, StarCrownObservatory, CorvusFight, SolariusFight, AeliraFight, MalakorFight, AurelionFight (+ Tempest, CloseBlow), TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave, OrganicGen, VisionCast, BlueprintGround
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
@@ -219,19 +219,7 @@ Unique at every iLvl.)*
 *(Session 79, quest XP, `ActPressure`, the Runesaw Halls, the Gilded Mews, sawblades and the brick walls, is at the end of `CHANGELOG.md`. Still in force: a main quest pays `Progression.turnInXp(level)`; **tune an Act in `engine/ActPressure.kt`, not in the
 enemy table**; the Halls and the Mews lie east of the Observatory, so a "this far east is Act IV" check must rule them out; **Abbot Hollowbone's stats, damage and telegraph timings stay as they are, by request**.)*
 
-## Session 80: the five minibosses' own art (`Session80Test`)
-- **Vesper, Hrungar, Gorrath, Aurek and Ysolde** have four poses each (`sprite_miniboss_<name>`, `_attack`, `_cast`, `_phase2`) from `raw_sprites/sheet_<name>.png`; all face right on the page, so none is mirrored. Their Bestiary
-  portraits are the resting pose (`CreatureArt.of(type)`).
-- **`engine/MinibossPoses.kt`**: a `BossPose` enum each, `TYPES`, and `pick`. At rest they wear phase 2 from half health down (`HURT_AT`). **Looks only, by request: no stat, damage or timing goes with it.** An attack's own pose still shows
-  below half. Raised hammers, the raised axe and Vesper's lantern are wind-ups; Gorrath's shield and Ysolde's falcon call have their own.
-- The elite ring, shadow and health bar are placed by the resting pose, so they hold still through the others.
-- Slicer: `THIN_PAGES` thins near-white grain and faint shadows at a white page's rim.
-- Sprites live only in `shared/src/commonMain/composeResources/drawable/`, which the APK and both web editions are packed from (`app/.../drawable-nodpi` has been empty since Session 24).
-- The Vision editor lists only what a blueprint may lay, and minibosses aren't among it, so `exportVisions` leaves the catalog as it was. Version 0.80.
-
-## Session 81: the Bestiary on upright phones
-- **`BestiaryTab`** stacks under `NARROW_MODAL` like the Pack, the stash, the merchant and the forge: the list (four cards a row) over the chosen creature's page. Wider drawers are as they were. Checked by `ONLY=bestiary` in the mobile check.
-  Version 0.81.
+*(Sessions 80 and 81, the five minibosses' own poses (`engine/MinibossPoses.kt`) and the Bestiary on upright phones, are at the end of `CHANGELOG.md`. Still in force: miniboss poses are looks only, **by request: no stat, damage or timing goes with them**.)*
 
 ## Session 82: straight ladder climbs in the balance bot, and the drawer's tabs on upright phones (`Session82Test`)
 - **Telemetry only: no stat, scaling, loot rate or balance number was changed.** The campaigns, detour and pacing play out exactly as in v0.79.
@@ -249,3 +237,12 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
 - 15 campaigns a build: **every build still clears Tier 15 and none has a wall**: Rifts 180 of 180, Visions 179 of 180 (one Cat Deadeye Hawk stopped at Tier 5). Tries won, plain → Rare: Rifts 100 → 100, 100 → 99.0, 100 → 99.9, 99.8 → 98.4 %; Visions 100 → 98.8,
   99.7 → 97.3, 99.9 → 98.8, 99.3 → 98.0 %. A Rare map takes about 20–45 % longer. Reflect is the deadliest modifier (3.2 % of its tries lost), then -35 % Resistances (2.1 %); a Warlock's spells aren't reflected.
 - Bot fix: a hero who fell while catching a breath before a Vision's Guardian was counted as having won (the folded-away Guardian isn't `alive`). Version 0.83.
+
+## Session 84: the farming benchmark, and Tiers 5–15 lean harder (`Session84Test`)
+- **`engine/MapPressure.kt`**: a Rift's or Vision's tier multiplies its creatures' health, blows and slams (`Enemy.pressure`, set wherever a map's creatures are sized; Vane's mirrors and clones share it). Nothing at Tiers 1–4 and in the campaign,
+  then `((tier - 4) / 11)^1.3` of the way to Tier 15's peak: Rifts ×1.8 / 1.6 / 1.3, Visions ×3.4 / 2.8 / 1.4. Slams grow least, so a hero in endgame gear lives through one. XP, loot, levels and the campaign are as in v0.83. **Tune the ladder there** and rerun the benchmark.
+- **`sim/Farming.kt`**, `CampaignBot.farm`: from the end of Act IV one more bot farms 40 maps of Tiers 8–12 (Rifts and Visions by turns, modifiers at drop odds, all stars lit), living on what drops. After 0, 15 and 40 maps fresh copies of it try 4 Tier 15 maps of each
+  kind. `FARMING BENCHMARK` in `balance.txt`, `farming` in the JSON, section 7 of the PDF. `BalanceSim.play(farm = false)` skips it in tests of other things. `BuildPreset.power` = the sheet's damage × staying power (geometric mean).
+- 15 campaigns a build, Tier 15 won after 0 → 15 → 40 maps: **plain Visions 0 → 59 → 90 %, Rare Visions 0 → 37 → 69 %**, plain Rifts 45 → 98 → 100 %, Rare Rifts 22 → 90 → 99 %. Lv 47.0 → 49.2 → 50.0, iLvl 38.7 → 46.5 → 47.2, power 100 → 218 → 292.
+  **The fresh hero's 0 % was asked to be 10–35 %, and no pressure gives that with the other two**: 15 maps more than double a hero's power, so whatever holds them to 60 % shuts a fresh one out (v0.83's own numbers were 44 → 97 → 99 %).
+- A straight climb gears up on the way, so it still tops out: plain Star Chart 162 of 180 (74 % of Tier 15 tries won), Rare 121 (44 %), plain Rifts 180, Rare Rifts 172. Weakest at Tier 15: the Bulwark-Vanguard Hybrid and the Berserker. Version 0.84.

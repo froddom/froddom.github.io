@@ -225,14 +225,14 @@ class Session62Test {
   @Test(timeout = 90_000)
   fun aWholeCampaignRunsAndRepeatsExactly() {
     val p = BuildPreset.matching("bear_bulwark_vanguard_hybrid")
-    val one = BalanceSim.play(p, 1).single()
+    val one = BalanceSim.play(p, 1, farm = false).single()
     assertNull(one.second)
     val r = assertNotNull(one.first).let { one.first!! }
     assertEquals(SimBoss.entries, r.bosses.map { it.boss })
     assertTrue(r.bosses.all { it.attempts in 1..CampaignBot.MAX_ATTEMPTS && it.fights.size <= it.attempts })
     assertTrue("levels only rise", r.bosses.zipWithNext().all { (a, b) -> a.arrivalLevel <= b.arrivalLevel })
     assertTrue(r.bosses.sumOf { it.shards } > 0 && r.bosses.sumOf { it.orbs } > 0)
-    val again = BalanceSim.play(p, 1)
+    val again = BalanceSim.play(p, 1, farm = false)
     assertEquals("the same seed plays the same campaign", BalanceSim.report(p, listOf(one), 1), BalanceSim.report(p, again, 1))
     for (b in SimBoss.entries) assertTrue(BalanceSim.report(p, again, 1).contains(b.title.uppercase()))
   }

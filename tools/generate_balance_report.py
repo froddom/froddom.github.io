@@ -351,6 +351,34 @@ The means add up; the medians need not. Shares below the second line are of the 
 <h3 class="break">Build by build, with Rift Tiers 1 to 4 after Act III</h3>{by_build(("RIFTS", "ACT_IV_RIFTS", "CAMPAIGN_RIFTS"), ("Rift Tiers 1–4", "Act IV after them", "Whole campaign"))}
 <p class="note">The same heroes as above from the end of Act III on, so Acts I to III are the same. A lost Rift is tried up to three times.</p></section>'''
 
+    def farming(self):
+        """Session 84: Tier 15 before any farming, after 15 maps of it and after 40, for every build."""
+        d = self.d.get("farming")
+        if not d:
+            return ""
+        marks = [s["after"] for s in d["all"]]
+        def cell(t):
+            return f'<td class="{win_class(t["win"])}"><b>{t["win"]:.0f}%</b><small>{clock(t["seconds"]) if t["seconds"] is not None else "–"}</small><small>{t["deaths"]:.2f} d</small></td>'
+        def rows(line):
+            return [line(f'<a href="#{x["id"]}">{esc(x["name"])}</a>', x["stops"], "") for x in d["builds"]] + [line("All builds", d["all"], "all")]
+        def grid(ladder):
+            head = [f'<th class="l" rowspan="2">Build</th><th colspan="{len(marks)}">Plain, after farming</th><th colspan="{len(marks)}">Crafted Rare, after farming</th></tr><tr>{"".join(f"<th>{m} maps</th>" for m in marks) * 2}']
+            return table(head, rows(lambda name, s, cls: f'<tr class="{cls}"><th class="l">{name}</th>{"".join(cell(x["trials"][ladder][k]) for k in ("PLAIN", "RARE") for x in s)}</tr>'), "matrix pace climb")
+        columns = [("Level", "level", 1), ("Item level", "itemLevel", 1), ("Temper", "temper", 1), ("Uniques worn", "uniques", 1), ("Set pieces worn", "sets", 1), ("Power", "power", 0)]
+        gear = table([f'<th class="l" rowspan="2">Build</th>{"".join(f"<th colspan={len(marks)}>{c[0]}</th>" for c in columns)}<th rowspan="2">Farmed<br>maps won</th></tr><tr>{"".join(f"<th>{m}</th>" for m in marks) * len(columns)}'],
+                     rows(lambda name, s, cls: f'<tr class="{cls}"><th class="l">{name}</th>{"".join(f"<td>{num(x[key], digits)}</td>" for _, key, digits in columns for x in s)}<td>{num(s[-1]["farmWin"])}%</td></tr>'), "tight climb")
+        def went(ladder, kind):
+            return ", ".join(f'{s["trials"][ladder][kind]["win"]:.0f} %' for s in d["all"])
+        last = d["all"][-1]
+        return f'''<section class="page"><h2 id="farming">7. Farming benchmark: Tier {d["top"]} after {", ".join(map(str, marks[:-1]))} and {marks[-1]} farmed maps</h2>
+<p>From the moment Aurelion's quest is paid, the same hero farms Tiers {d["tiers"][0]} to {d["tiers"][1]}, Rifts and Visions by turns. With {", ".join(map(str, marks[:-1]))} and {marks[-1]} maps behind them they win {went("VISIONS", "PLAIN")} of plain Tier {d["top"]} Visions and {went("VISIONS", "RARE")} of crafted Rare ones; in Rifts, {went("RIFTS", "PLAIN")} and {went("RIFTS", "RARE")}.</p>
+<p class="note"><b>How it is played.</b> No gear is made up: the hero wears, tempers and crafts with what drops on the farmed maps and nothing else, {num(last["orbs"])} orbs by the end, with {num(last["foundUniques"], 1)} Uniques and {num(last["foundSets"], 1)} Set pieces found. The campaign's unspent orbs are left out. Farmed maps are handed over with the modifiers they would have off the ground, a lost one is spent, and every star of the chart is lit so that any Vision can be entered.
+At each stop {d["tries"]} Tier {d["top"]} maps of each kind are tried a campaign, each by a fresh copy of the hero, so nothing found in one helps in the next; the stars and modifiers are the same at every stop. A crafted Rare map has {d["rareMods"]} modifiers. <b>Cells</b>: tries won; mean time of a cleared map (walking left out); deaths a try (d).
+<b>Power</b>: the sheet's damage and staying power together, 100 being the same hero before farming (the median hero). Uniques' powers, skills and level gaps are not in it.</p>
+<h3>Tier {d["top"]} Visions</h3>{grid("VISIONS")}
+<h3 class="break">Tier {d["top"]} Rifts</h3>{grid("RIFTS")}
+<h3 class="break">The hero at each stop</h3>{gear}</section>'''
+
     def climbs(self):
         """Session 82: straight up each endgame ladder after Act IV, a map a tier, for every build. Session 83: on plain maps and on crafted Rare ones, side by side."""
         d = self.d.get("climbs")
@@ -418,7 +446,7 @@ The bot reads telegraphs better than most people do, so take a high win rate as 
             return statistics.mean(self.worth(x["guide"], b[name]) for x, b in zip(self.builds, by_build))
         rows = [f'<tr><th class="l">{esc(n)}</th>{"".join(cell(x, b[n]) for x, b in zip(self.builds, by_build))}</tr>' for n in sorted(by_build[0], key=lambda n: -mean(n))]
         heads = ["<th class='l'>Attribute</th>"] + [f'<th>{esc(x["name"])}</th>' for x in self.builds]
-        return f'''<section class="page"><h2 id="attributes">7. Item attributes</h2>
+        return f'''<section class="page"><h2 id="attributes">8. Item attributes</h2>
 <p>All {len(by_build[0])} attributes an item can carry, and what the bot's gear score makes of each for every build: what one middling Rare affix's worth adds late in the campaign, the build's best attribute being 100.</p>
 {table(heads, rows, "attrs")}
 <p class="note">– does nothing for that class. A low figure can mean the build is at or near the cap (Crit Chance 75 %, Block Chance 60 %, Damage Reduction 50 %, Cooldown Reduction 40 %, Evasion 30 %).
@@ -497,8 +525,8 @@ Cooldown Reduction is weighed by the share of a build's boss damage that waits o
         fonts = "".join(f"@font-face{{font-family:{fam};font-weight:{wt};src:url('{(FONTS / f).as_uri()}')}}" for fam, wt, f in (
             ("Body", 400, "roboto-400.ttf"), ("Body", 700, "roboto-700.ttf"), ("Head", 700, "notoserif-700.ttf")) if (FONTS / f).exists())
         return f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Froddom balance report v{esc(self.d["version"])}</title><style>{fonts}{CSS}</style></head><body>
-{self.summary()}{self.audit()}{self.packs()}{self.detour()}{self.pacing()}{self.climbs()}{self.attributes()}
-<section><h2 id="builds">8. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
+{self.summary()}{self.audit()}{self.packs()}{self.detour()}{self.pacing()}{self.climbs()}{self.farming()}{self.attributes()}
+<section><h2 id="builds">9. Builds</h2><p>One section each: how the bot builds it, its average stat sheet as it first meets each boss, what its skills did, and why it lost where it lost.</p><ol class="toc">{toc}</ol></section>
 {"".join(self.build(x) for x in self.builds)}</body></html>'''
 
 

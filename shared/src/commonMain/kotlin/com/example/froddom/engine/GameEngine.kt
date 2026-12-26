@@ -4470,6 +4470,7 @@ class GameEngine(
     mirrors.forEachIndexed { i, m ->
       m.reset()
       m.riftLevel = if (v.riftGuardian) v.level else 0
+      m.pressure = v.pressure
       m.home = if (v.riftGuardian) mirrorSpot(v, a + i * PI.toFloat(), m.type.radius)
       else world.resolve(Vec2(l.originX + MIRROR_SPOTS_X[i], 20f), m.type.radius)
       m.pos = m.home
@@ -4560,6 +4561,7 @@ class GameEngine(
       c.home = v.pos
       c.reset()
       c.riftLevel = if (v.riftGuardian) v.level else 0
+      c.pressure = v.pressure
       c.pos = cloneSpot(v, bossRandom.nextFloat() * 2f * PI.toFloat() + i * PI.toFloat(), c.type.radius)
       c.hp = c.maxHp
       c.state = AiState.CHASE
@@ -4937,6 +4939,7 @@ class GameEngine(
       (if (plan.has(RiftModifier.MONSTER_DAMAGE)) RiftModifier.DAMAGE_MULT else 1f)
     val speed = if (plan.has(RiftModifier.MONSTER_SPEED)) RiftModifier.SPEED_MULT else 1f
     val extraMod = if (plan.has(RiftModifier.CHAMPION_MODS)) 1 else 0
+    val pressure = MapPressure.of(plan)
     var next = 0
     var total = 0
     for ((camp, c) in camps.withIndex()) {
@@ -4959,6 +4962,7 @@ class GameEngine(
         val off = if (i == 0) Vec2.ZERO else Vec2.fromAngle(rolls.nextFloat() * 2f * PI.toFloat(), 1.3f + rolls.nextFloat() * 2.1f)
         e.home = world.openSpot(c + hold(camp, off), e.type.radius)
         e.riftLevel = plan.monsterLevel
+        e.pressure = pressure
         e.riftHpMul = hpMul
         e.riftDamageMul = dmgMul
         e.riftSpeedMul = speed
@@ -5017,6 +5021,7 @@ class GameEngine(
   private fun sizeGuardian(g: Enemy, type: EnemyType, plan: RiftPlan) {
     g.type = type
     g.riftLevel = plan.monsterLevel
+    g.pressure = MapPressure.of(plan)
     val life = if (plan.has(RiftModifier.MONSTER_LIFE)) RiftModifier.LIFE_MULT else 1f
     g.riftHpMul = RIFT_GUARDIAN_HP / type.baseHp * (1f + RIFT_GUARDIAN_TIER_HP * (plan.tier - 1)) * life
     g.riftDamageMul = RIFT_GUARDIAN_DAMAGE / type.baseDamage * (if (plan.has(RiftModifier.MONSTER_DAMAGE)) RiftModifier.DAMAGE_MULT else 1f)
@@ -5335,6 +5340,9 @@ class GameEngine(
   /** Tests: puts a Star-Lens of [vision] with [mods] in the hero's bag. */
   internal fun giveLens(vision: Vision, mods: List<RiftModifier> = emptyList()): Item =
     StarLenses.of(vision, mods, loot.reserveId()).also { setHero(hero.copy(bag = hero.bag + it)) }
+
+  /** Tests: every star of the chart is lit. */
+  internal fun lightAllStars() = setHero(hero.copy(chart = hero.chart.copy(lit = StarChart.visions.mapTo(HashSet()) { it.id })))
 
   /** Out by either portal: home to the Astrolabe's square. The Vision folds away; its star stays lit if its Guardian fell. */
   fun leaveVision(): Boolean {

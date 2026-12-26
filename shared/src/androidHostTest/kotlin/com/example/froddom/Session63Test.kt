@@ -113,7 +113,7 @@ class Session63Test {
   /** One campaign of every build, all the way into the report. */
   @Test(timeout = 180_000)
   fun everyBuildIsWrittenUpInFull() {
-    val played = BalanceSim.play(BuildPreset.ALL, 1)
+    val played = BalanceSim.play(BuildPreset.ALL, 1, farm = false)
     played.forEach { assertNull(it.second) }
     val good = played.map { it.first!! }
     assertTrue(good.any { it.preset.id == "bear_bulwark_vanguard_hybrid" })

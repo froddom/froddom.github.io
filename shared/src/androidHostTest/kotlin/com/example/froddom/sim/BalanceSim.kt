@@ -42,13 +42,13 @@ object BalanceSim {
 
   private fun fail(why: String): Nothing { System.err.println("balanceSim: $why"); exitProcess(2) }
 
-  /** Every campaign, on all but two of the machine's cores; a campaign that broke down comes back as its error. */
-  fun play(presets: List<BuildPreset>, runs: Int, skill: PilotSkill = PilotSkill()): List<Pair<CampaignResult?, String?>> {
+  /** Every campaign, on all but two of the machine's cores; a campaign that broke down comes back as its error. Session 84: without [farm] the farming benchmark, half of the work, is left out (for the tests of other things). */
+  fun play(presets: List<BuildPreset>, runs: Int, skill: PilotSkill = PilotSkill(), farm: Boolean = true): List<Pair<CampaignResult?, String?>> {
     val pool = Executors.newFixedThreadPool((Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, 14)) { Thread(it).apply { isDaemon = true } }
     try {
       // Long and short campaigns are mixed: by run, then by preset.
       val jobs = (1..runs).flatMap { seed -> presets.map { p -> pool.submit(Callable {
-        try { CampaignBot(p, seed, skill).play() to null } catch (e: Exception) { null to "${p.id} #$seed: $e\n    at ${e.stackTrace.take(4).joinToString("\n    at ")}" }
+        try { CampaignBot(p, seed, skill).play(farm) to null } catch (e: Exception) { null to "${p.id} #$seed: $e\n    at ${e.stackTrace.take(4).joinToString("\n    at ")}" }
       }) } }
       return jobs.map { it.get() }
     } finally {
@@ -140,6 +140,8 @@ object BalanceSim {
     append(RiftDetour(good).report(presets)) // Session 75
     appendLine()
     append(LadderClimb(good).report(presets)) // Session 82
+    appendLine()
+    append(FarmBenchmark(good).report(presets)) // Session 84
     appendLine()
     appendLine("SETS worn: pieces of one set on the hero at each boss, and Set pieces found on the way there.")
     appendLine("%-31s %s".fmt("", SimBoss.entries.joinToString(" ") { "%9s".fmt(it.title.substringAfterLast(' ').take(9)) }))

@@ -7,6 +7,7 @@ import com.example.froddom.sim.BuildPreset
 import com.example.froddom.sim.CampaignBot
 import com.example.froddom.sim.Climb
 import com.example.froddom.sim.ClimbRun
+import com.example.froddom.sim.Farming
 import com.example.froddom.sim.Ladder
 import com.example.froddom.sim.LadderClimb
 import com.example.froddom.sim.MapKind
@@ -71,7 +72,25 @@ class Session82Test {
     fun early(c: Climb) = c.runs.filter { it.tier <= Rifts.GATE_TIER }.map { listOf(it.tier, it.won, it.deaths, it.seconds) }
     assertEquals("without a Crest both climbs are the same runs", early(r.climbs.getValue(Ladder.RIFTS)), early(r.rareClimbs.getValue(Ladder.RIFTS)))
     assertEquals(Rifts.monsterLevel(15) to StarChart.monsterLevel(15), Ladder.RIFTS.monsterLevel(15) to Ladder.VISIONS.monsterLevel(15))
-    assertTrue(BalanceSim.report(build, played, 1).contains("STRAIGHT LADDER CLIMBS, Tier 1 to 15"))
+    val report = BalanceSim.report(build, played, 1)
+    assertTrue(report.contains("STRAIGHT LADDER CLIMBS, Tier 1 to 15"))
+    // Session 84: and the farming benchmark, from the same moment.
+    assertTrue(report.contains("FARMING BENCHMARK, Tier 15 after 0 → 15 → 40 farmed maps"))
+    val stops = r.farming!!.stops
+    assertEquals(listOf(0, 15, 40), stops.map { it.after })
+    assertEquals(listOf(0, 15, 40), stops.map { it.farmed.size })
+    assertEquals("it starts where the campaign ended", r.endLevel, stops[0].gear.level)
+    for (s in stops) for (ladder in Ladder.entries) for (kind in MapKind.entries) {
+      val tries = s.trials.getValue(ladder to kind)
+      assertEquals(Farming.TRIES, tries.size)
+      assertTrue(tries.all { it.tier == 15 && it.heroLevel == s.gear.level && it.mods.size == if (kind == MapKind.RARE) 4 else 0 })
+      assertEquals("the same maps at every stop", stops[0].trials.getValue(ladder to kind).map { it.mods }, tries.map { it.mods })
+    }
+    val farmed = stops.last().farmed
+    assertTrue(farmed.all { it.run.tier in 8..12 })
+    assertEquals("half of them Rifts", 20, farmed.count { it.ladder == Ladder.RIFTS })
+    assertEquals("each tier as often", setOf(8), farmed.groupBy { it.run.tier }.values.map { it.size }.toSet())
+    assertTrue("nothing but what was found makes a hero stronger", stops[2].gear.power > stops[0].gear.power && farmed.sumOf { it.uniques + it.sets } > 0)
 
     val dir = File.createTempFile("froddom", "").apply { delete(); mkdirs() }
     try {
@@ -81,7 +100,7 @@ class Session82Test {
       assertTrue(run.waitFor(60, TimeUnit.SECONDS))
       assertEquals(said, 0, run.exitValue())
       val page = File(dir, "page.html").readText()
-      for (text in listOf("6. Straight endgame ladder climb", "Rift Ladder, build by build", "Star Chart, tier by tier", "T13–15", "Lost tries by modifier, crafted Rare maps")) assertTrue(text, page.contains(text))
+      for (text in listOf("6. Straight endgame ladder climb", "7. Farming benchmark", "Rift Ladder, build by build", "Star Chart, tier by tier", "T13–15", "Lost tries by modifier, crafted Rare maps")) assertTrue(text, page.contains(text))
     } finally {
       dir.deleteRecursively()
     }

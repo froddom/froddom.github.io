@@ -93,7 +93,9 @@ class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<Bo
   /** Session 82: the same hero's climb of each endgame ladder, both from the moment Aurelion's quest was paid. */
   val climbs: Map<Ladder, Climb> = emptyMap(),
   /** Session 83: the same climbs again from the same moment, on crafted Rare maps. */
-  val rareClimbs: Map<Ladder, Climb> = emptyMap()) {
+  val rareClimbs: Map<Ladder, Climb> = emptyMap(),
+  /** Session 84: the same hero again from the same moment, farming. */
+  val farming: Farming? = null) {
   fun climbs(kind: MapKind): Map<Ladder, Climb> = if (kind == MapKind.PLAIN) climbs else rareClimbs
 }
 
@@ -104,10 +106,10 @@ class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<Bo
  * Session 75: at the end of Act III a second bot takes the same hero through Rift Tiers 1–4 and then Act IV, to see what the detour is worth, and after
  * Aurelion the first one tries a Rift at each of a few Crest tiers.
  *
- * Session 82: and from that same moment two more bots climb the Rift ladder and the Star Chart, Tier 1 to 15 ([climb]). Session 83: and two more do it on crafted Rare maps. Only those four work their finds with orbs.
+ * Session 82: and from that same moment two more bots climb the Rift ladder and the Star Chart, Tier 1 to 15 ([climb]). Session 83: and two more do it on crafted Rare maps. Session 84: and a fifth farms Tiers 8–12 and is tried at Tier 15 before, along the way and after ([farm]). Only those five work their finds with orbs.
  *
  * What it leaves out: the walking (it is set down a few steps from each pack, so floor and track traps rarely matter), side quests,
- * shopping and (but for the climbs) orb crafting. A boss that beats it [MAX_ATTEMPTS] times is put to one blow from death so the campaign can go on, and counts as lost.
+ * shopping and (but for the climbs and the farming) orb crafting. A boss that beats it [MAX_ATTEMPTS] times is put to one blow from death so the campaign can go on, and counts as lost.
  */
 class CampaignBot(
   val preset: BuildPreset, val seed: Int, private val skill: PilotSkill = PilotSkill(), start: HeroState = StarterKit.newHero(HeroProfile.create("Balance", preset.heroClass)),
@@ -142,7 +144,7 @@ class CampaignBot(
 
   // ---------------------------------------------------------------- the campaign
 
-  fun play(): CampaignResult {
+  fun play(farm: Boolean = true): CampaignResult {
     tidy()
     val acts = LinkedHashMap<ActTab, Leg>()
     acts[ActTab.ACT_I] = leg(::actOne)
@@ -155,8 +157,9 @@ class CampaignBot(
     // Before the Rifts below change the hero. As saved: g.hero alone has a stale nextItemId, and items with the same id get mixed up.
     val rested = g.saveState().copy(orbs = OrbPouch())
     val (climbs, rareClimbs) = MapKind.entries.map { kind -> Ladder.entries.associateWith { CampaignBot(preset, seed, skill, rested).climb(it, kind) } }
+    val farming = if (farm) CampaignBot(preset, seed, skill, rested).farm() else null
     val ladder = LADDER.map { rift(it, tries = 1) }
-    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts, climbs, rareClimbs)
+    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts, climbs, rareClimbs, farming)
   }
 
   /** Session 78: plays [stretch] and says what it took. */
@@ -281,6 +284,56 @@ class CampaignBot(
       if (!won) break
     }
     return Climb(ladder, startLevel, g.hero.level, runs, orbsUsed)
+  }
+
+  /**
+   * Session 84: [Farming.LAST] maps of Tiers 8–12 one after another, Rifts and Visions by turns, each tier as often as the next. Nothing is made up for the hero: maps are handed over with the modifiers they
+   * would have off the ground, a lost one is spent like any other, and what drops is all there is to wear, temper and craft with. At each of [Farming.CHECKPOINTS] the hero as they stand goes to Tier 15 ([trials]).
+   */
+  private fun farm(): Farming {
+    log.mute = true
+    crafts = true
+    // Every star lit, so that any Vision can be entered: how far a hero has climbed is not what is asked here.
+    g.lightAllStars()
+    tidy()
+    val deals = Random(seed * 8419L + preset.id.hashCode())
+    val decks = Ladder.entries.associateWith { ArrayDeque<Int>() }
+    val runs = ArrayList<FarmRun>()
+    val stops = ArrayList<Checkpoint>()
+    for (n in 0..Farming.LAST) {
+      if (n in Farming.CHECKPOINTS) stops += Checkpoint(n, Gear.of(preset, g.hero), trials(g.saveState()), runs.toList(), orbsUsed)
+      if (n == Farming.LAST) break
+      val ladder = Ladder.entries[n % Ladder.entries.size]
+      val deck = decks.getValue(ladder)
+      if (deck.isEmpty()) deck += Farming.TIERS.shuffled(deals)
+      val tier = deck.removeFirst()
+      val hadUniques = uniques
+      val hadSets = sets
+      val run = visit(ladder, tier, RiftCrests.rollMods(deals), deals)
+      rest()
+      temper()
+      runs += FarmRun(ladder, run, uniques - hadUniques, sets - hadSets)
+      trace("farming ${n + 1}: ${ladder.map} Tier $tier ${if (run.won) "cleared" else "lost"} in ${run.seconds.toInt()} s")
+    }
+    return Farming(preset, seed, stops)
+  }
+
+  /** Session 84: [Farming.TRIES] Tier 15 maps of either ladder and kind, each by a fresh copy of [hero], so nothing found in one helps in the next. The same stars and modifiers wait at every checkpoint. */
+  private fun trials(hero: HeroState): Map<Pair<Ladder, MapKind>, List<ClimbRun>> = buildMap {
+    for (ladder in Ladder.entries) for (kind in MapKind.entries) put(ladder to kind, List(Farming.TRIES) { n ->
+      val rolls = Random(seed * 8513L + n * 101L + preset.id.hashCode())
+      val mods = if (kind == MapKind.RARE) rareMods(rolls) else emptyList()
+      CampaignBot(preset, seed + (n + 1) * TRIAL_SEED, skill, hero).apply { log.mute = true }.visit(ladder, Ladder.TOP, mods, rolls)
+    })
+  }
+
+  /** One map of [tier], whichever ladder it is on, as a record. */
+  private fun visit(ladder: Ladder, tier: Int, mods: List<RiftModifier>, stars: Random): ClimbRun {
+    val level = g.hero.level
+    val fallen = deaths
+    val began = clock
+    val visit = if (ladder == Ladder.VISIONS) visionOnce(StarChart.ofTier(tier).random(stars), mods) else riftOnce(tier, mods)
+    return ClimbRun(tier, level, visit.won, deaths - fallen, visit.met, (clock - began).toFloat(), mods)
   }
 
   private fun actOne() {
@@ -777,6 +830,8 @@ class CampaignBot(
       do crest = RiftCrests.crafted(CraftOrb.CHAOS, crest, random) while (crest.crest!!.mods.size != RARE_MODS)
       return crest.crest!!.mods
     }
+    /** Session 84: keeps a trial's dice and world apart from every campaign's. */
+    private const val TRIAL_SEED = 10_007
     private const val WORTH_WEARING = 0.01f
     private const val GUESSES = 16
     private const val FAIR_ODDS = 0.25f
