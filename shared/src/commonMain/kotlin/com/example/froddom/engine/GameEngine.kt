@@ -6733,6 +6733,14 @@ class GameEngine(
   /** Session 60: is the hero somewhere no creature will touch them: a hub, the Hearth Outpost inside Act III's first region, or (Session 61) the Belfry's Mid-Spire Landing? */
   val inHaven: Boolean get() = zone.safe || world.inSanctuary(pos)
 
+  /**
+   * Session 87: the hero stands in a haven and nothing at all is going on: no blow, cast, spin, dash or fall in the last moments, nothing in the air or burning on the
+   * ground, no creature near and none on the prowl within sight. Only how often the game is drawn hangs on it (`GameViewModel.idling`), never a rule.
+   */
+  val tranquil: Boolean get() = inHaven && !heroDead && !walking && dashTimer <= 0f && cycloneTimer <= 0f && minOf(sinceCombat, sinceAction, sinceHurt) > TRANQUIL_SECONDS &&
+    projectiles.isEmpty() && hazards.isEmpty() && hexFields.isEmpty() && wards.isEmpty() && smokes.isEmpty() && snares.isEmpty() && embers.isEmpty() && effects.isEmpty() &&
+    enemies.none { it.alive && it.pos.dist(pos) < if (it.state == AiState.IDLE) TRANQUIL_NEAR else TRANQUIL_PROWL }
+
   private fun updateEnemy(e: Enemy, dt: Float) {
     e.sinceAction += dt
     val before = e.pos
@@ -7776,6 +7784,10 @@ class GameEngine(
     // ---- Session 29 ----
     const val FOG_TICK = 0.2f
     const val SLEEP_RANGE = 42f
+    /** Session 87: see [tranquil]: how long ago the last blow or cast, and how near an idle or a roused creature may be. */
+    const val TRANQUIL_SECONDS = 1f
+    const val TRANQUIL_NEAR = 9f
+    const val TRANQUIL_PROWL = 18f
     const val AMBUSH_RADIUS = 3.4f
     /** Run this far from a mini-event and it settles down again (the slain stay slain). */
     const val EVENT_LEASH = 20f

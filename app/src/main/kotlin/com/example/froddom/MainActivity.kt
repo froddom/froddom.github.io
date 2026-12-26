@@ -12,6 +12,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.froddom.audio.PlatformSoundOutput
@@ -25,6 +26,7 @@ import com.example.froddom.ui.LocalPlatform
 import com.example.froddom.ui.PlatformHost
 import com.example.froddom.ui.Screen
 import com.example.froddom.ui.theme.FroddomTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
   // Session 24: the game lives in the multiplatform :shared module; Android supplies the DataStore-backed saves.
@@ -36,7 +38,8 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     hideSystemBars()
-    askForSixtyHertz()
+    askForRefreshRate()
+    lifecycleScope.launch { vm.idling.collect { askForRefreshRate() } } // Session 87
     val platform = PlatformHost(
       exitApp = ::finish,
       saveTransfer = AndroidSaveTransfer(this, DataStoreSaveStore.store(applicationContext), onRestored = { vm.reloadSaves() }),
@@ -53,14 +56,21 @@ class MainActivity : ComponentActivity() {
 
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
-    askForSixtyHertz() // the resolution may have changed
+    askForRefreshRate() // the resolution may have changed
   }
 
-  /** Session 85: a 120 Hz screen is asked for its 60 Hz mode: the game plays at 60, and the panel itself saves power too. */
-  private fun askForSixtyHertz() {
+  /**
+   * Session 85: a 120 Hz screen is asked for its 60 Hz mode: the game plays at 60, and the panel itself saves power too. Session 87: and for its 30 Hz mode while
+   * the hero stands about in a haven, if it gets there and back without a flicker.
+   */
+  private fun askForRefreshRate() {
     @Suppress("DEPRECATION") val display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay) ?: return
-    fun Display.Mode.plain() = FramePacing.Mode(modeId, physicalWidth, physicalHeight, refreshRate)
-    val id = FramePacing.sixtyHz(display.mode.plain(), display.supportedModes.map { it.plain() })?.id ?: 0 // 0: no preference
+    fun Display.Mode.plain() = FramePacing.Mode(
+      modeId, physicalWidth, physicalHeight, refreshRate, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) alternativeRefreshRates.toList() else emptyList(),
+    )
+    val now = display.mode.plain()
+    val modes = display.supportedModes.map { it.plain() }
+    val id = ((if (vm.idling.value) FramePacing.thirtyHz(now, modes) else null) ?: FramePacing.sixtyHz(now, modes))?.id ?: 0 // 0: no preference
     if (window.attributes.preferredDisplayModeId != id) window.attributes = window.attributes.apply { preferredDisplayModeId = id }
   }
 

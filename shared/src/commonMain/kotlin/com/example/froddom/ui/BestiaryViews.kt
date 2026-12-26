@@ -133,7 +133,7 @@ private fun BestiaryCard(e: BestiaryEntry, kills: Int, selected: Boolean, modifi
     BestiaryFigure(e, known, Modifier.fillMaxWidth().height(50.dp))
     Text(
       if (known) e.type.displayName.substringBefore(',') else Bestiary.UNKNOWN, color = if (known) Palette.Parchment else Color(0xFF8A7A5A), fontSize = 9.sp, lineHeight = 11.sp,
-      fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+      fontWeight = FontWeight.Bold, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
     )
     Text(
       if (known) "Slain $kills" else " ", color = Palette.ParchmentDark, fontSize = 8.sp, lineHeight = 10.sp, maxLines = 1, softWrap = false,

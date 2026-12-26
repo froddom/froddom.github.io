@@ -82,7 +82,9 @@ private val DuskSky = Brush.verticalGradient(listOf(Color(0xFF2A1F3D), Color(0xF
 fun ForestBackdrop() {
   Canvas(Modifier.fillMaxSize()) {
     drawRect(DuskSky)
-    drawCircle(Color(0xFFFFE3A0), size.height * 0.12f, Offset(size.width * 0.78f, size.height * 0.28f))
+    // Session 87: on an upright screen the moon hangs clear above the title.
+    if (size.height > size.width) drawCircle(Color(0xFFFFE3A0), size.width * 0.12f, Offset(size.width * 0.78f, size.height * 0.17f))
+    else drawCircle(Color(0xFFFFE3A0), size.height * 0.12f, Offset(size.width * 0.78f, size.height * 0.28f))
     val layers = listOf(Color(0xFF2A3A24) to 0.55f, Color(0xFF1F2C1A) to 0.68f, Color(0xFF14200F) to 0.8f)
     layers.forEachIndexed { li, (col, base) ->
       val path = Path().apply {
@@ -121,6 +123,9 @@ fun TitleScreen(
   BoxWithConstraints(Modifier.fillMaxSize()) {
     // Session 9: compact phones (~360 dp tall landscape, e.g. 720×1280 @ xhdpi) get a smaller header.
     val compact = maxHeight < 400.dp
+    // Session 87: an upright phone gets two cards a row under the corner buttons, which stay on one line.
+    val narrow = maxWidth < NARROW_MODAL
+    val perRow = if (narrow) 2 else SLOTS_PER_ROW
     ForestBackdrop()
     Column(
       Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
@@ -140,12 +145,12 @@ fun TitleScreen(
         Modifier.widthIn(max = 900.dp).fillMaxWidth().weight(1f, fill = false),
         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
       ) {
-        slots.chunked(SLOTS_PER_ROW).forEachIndexed { row, rowSlots ->
+        slots.chunked(perRow).forEachIndexed { row, rowSlots ->
           Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             rowSlots.forEachIndexed { col, hero ->
-              val i = row * SLOTS_PER_ROW + col
+              val i = row * perRow + col
               SlotCard(
-                slot = i, hero = hero, confirming = confirmDelete == i, modifier = Modifier.weight(1f),
+                slot = i, hero = hero, narrow = narrow, confirming = confirmDelete == i, modifier = Modifier.weight(1f),
                 onPlay = { confirmDelete = null; onPlay(i) },
                 onCreate = { confirmDelete = null; onCreate(i) },
                 onDelete = {
@@ -159,7 +164,7 @@ fun TitleScreen(
       }
       Spacer(Modifier.height(6.dp))
       Text(
-        "🧰 Shared Stash: $stashCount/${SharedStash.CAPACITY} items, shared by every hero in Oakhaven Watch",
+        "🧰 Shared Stash: $stashCount/${SharedStash.CAPACITY} items${if (narrow) "" else ", shared by every hero in Oakhaven Watch"}",
         color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
@@ -184,10 +189,10 @@ fun TitleScreen(
         Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 23.dp, start = 12.dp)
       Column(side, horizontalAlignment = if (left) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          TitleHeaderButton("📤", if (compact) "Export" else "Export Saves", onClick = {
+          TitleHeaderButton("📤", if (compact || narrow) "Export" else "Export Saves", onClick = {
             transfer.exportSaves { ok, message -> status = ok to message }
           })
-          TitleHeaderButton("📥", if (compact) "Import" else "Import Saves", onClick = {
+          TitleHeaderButton("📥", if (compact || narrow) "Import" else "Import Saves", onClick = {
             transfer.importSaves { ok, message ->
               if (ok) onSavesImported()
               status = ok to message
@@ -232,6 +237,7 @@ private val SLOT_MIN_HEIGHT = 112.dp
 private fun SlotCard(
   slot: Int,
   hero: HeroState?,
+  narrow: Boolean,
   confirming: Boolean,
   modifier: Modifier,
   onPlay: () -> Unit,
@@ -261,7 +267,7 @@ private fun SlotCard(
     }
     val stashed = hero.stash.values.sumOf { it.size } // Session 76: the hero's own stash tabs go with them
     Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-      Portrait(hero.heroClass, Modifier.size(50.dp), flourishEvery = 5f, phase = slot * 1.3f)
+      Portrait(hero.heroClass, Modifier.size(if (narrow) 40.dp else 50.dp), flourishEvery = 5f, phase = slot * 1.3f)
       Spacer(Modifier.width(6.dp))
       Column(Modifier.weight(1f)) {
         Text(
@@ -269,7 +275,7 @@ private fun SlotCard(
           lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
         Text(
-          "Slot ${slot + 1} · Lv ${hero.level} ${hero.heroClass.title}", color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp,
+          "${if (narrow) "" else "Slot ${slot + 1} · "}Lv ${hero.level} ${hero.heroClass.title}", color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp,
           fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
         GlyphText(
@@ -278,7 +284,7 @@ private fun SlotCard(
         )
         Text(
           if (confirming && stashed > 0) "Also deletes $stashed stashed item${if (stashed == 1) "" else "s"}!" else slotQuestLine(hero),
-          color = if (confirming && stashed > 0) Palette.Bad else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+          color = if (confirming && stashed > 0) Palette.Bad else Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = if (narrow) 2 else 1, softWrap = narrow,
           overflow = TextOverflow.Ellipsis,
         )
       }
@@ -302,7 +308,7 @@ private fun slotQuestLine(hero: HeroState): String {
   Chronicle.currentAct(hero)?.let { return it.heading }
   return when {
     hero.story.hunt != null -> "Blighted Hunt · Tier ${hero.story.hunt.tier}"
-    com.example.froddom.domain.Rifts.pastGate(hero) -> "Rift Tier ${com.example.froddom.domain.Rifts.maxTier(hero)} · ${com.example.froddom.domain.StoryAct.ENDGAME}"
+    com.example.froddom.domain.Rifts.pastGate(hero) -> "Endgame · Rifts to Tier ${com.example.froddom.domain.Rifts.maxTier(hero)}"
     hero.act4.entered -> com.example.froddom.domain.Act4State.ACT_TITLE
     hero.act3.ascended -> com.example.froddom.domain.Act3State.ACT_TITLE
     hero.story.crownReforged -> com.example.froddom.domain.Act2State.ACT_TITLE

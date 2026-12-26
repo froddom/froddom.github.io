@@ -1850,3 +1850,12 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - 15 campaigns a build: **every build still clears Tier 15 and none has a wall**: Rifts 180 of 180, Visions 179 of 180 (one Cat Deadeye Hawk stopped at Tier 5). Tries won, plain → Rare: Rifts 100 → 100, 100 → 99.0, 100 → 99.9, 99.8 → 98.4 %; Visions 100 → 98.8,
   99.7 → 97.3, 99.9 → 98.8, 99.3 → 98.0 %. A Rare map takes about 20–45 % longer. Reflect is the deadliest modifier (3.2 % of its tries lost), then -35 % Resistances (2.1 %); a Warlock's spells aren't reflected.
 - Bot fix: a hero who fell while catching a breath before a Vision's Guardian was counted as having won (the folded-away Guardian isn't `alive`). Version 0.83.
+
+## Session 84: the farming benchmark, and Tiers 5–15 lean harder (`Session84Test`)
+- **`engine/MapPressure.kt`**: a Rift's or Vision's tier multiplies its creatures' health, blows and slams (`Enemy.pressure`, set wherever a map's creatures are sized; Vane's mirrors and clones share it). Nothing at Tiers 1–4 and in the campaign,
+  then `((tier - 4) / 11)^1.3` of the way to Tier 15's peak: Rifts ×1.8 / 1.6 / 1.3, Visions ×3.4 / 2.8 / 1.4. Slams grow least, so a hero in endgame gear lives through one. XP, loot, levels and the campaign are as in v0.83. **Tune the ladder there** and rerun the benchmark.
+- **`sim/Farming.kt`**, `CampaignBot.farm`: from the end of Act IV one more bot farms 40 maps of Tiers 8–12 (Rifts and Visions by turns, modifiers at drop odds, all stars lit), living on what drops. After 0, 15 and 40 maps fresh copies of it try 4 Tier 15 maps of each
+  kind. `FARMING BENCHMARK` in `balance.txt`, `farming` in the JSON, section 7 of the PDF. `BalanceSim.play(farm = false)` skips it in tests of other things. `BuildPreset.power` = the sheet's damage × staying power (geometric mean).
+- 15 campaigns a build, Tier 15 won after 0 → 15 → 40 maps: **plain Visions 0 → 59 → 90 %, Rare Visions 0 → 37 → 69 %**, plain Rifts 45 → 98 → 100 %, Rare Rifts 22 → 90 → 99 %. Lv 47.0 → 49.2 → 50.0, iLvl 38.7 → 46.5 → 47.2, power 100 → 218 → 292.
+  **The fresh hero's 0 % was asked to be 10–35 %, and no pressure gives that with the other two**: 15 maps more than double a hero's power, so whatever holds them to 60 % shuts a fresh one out (v0.83's own numbers were 44 → 97 → 99 %).
+- A straight climb gears up on the way, so it still tops out: plain Star Chart 162 of 180 (74 % of Tier 15 tries won), Rare 121 (44 %), plain Rifts 180, Rare Rifts 172. Weakest at Tier 15: the Bulwark-Vanguard Hybrid and the Berserker. Version 0.84.

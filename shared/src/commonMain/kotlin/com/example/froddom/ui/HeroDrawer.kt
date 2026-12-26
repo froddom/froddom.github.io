@@ -80,6 +80,8 @@ import com.example.froddom.engine.Zone
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 
+/** Session 87: a drawer narrower than this (an S23, landscape, beside its camera) writes "Lv 50 Paladin" and slim tabs, so nothing beside them is cut. */
+private val SHORT_TITLE = 760.dp
 private val PanelShape = RoundedCornerShape(14.dp)
 
 /**
@@ -115,6 +117,20 @@ fun SectionBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
       .padding(8.dp),
     content = content,
   )
+}
+
+/** Two boxes side by side ([firstWidth]: the first one's width, else they halve it). Session 87: one over the other on an upright phone. */
+@Composable
+private fun TwoPanes(first: @Composable ColumnScope.() -> Unit, second: @Composable ColumnScope.() -> Unit, firstWidth: Dp? = null) {
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    if (maxWidth < NARROW_MODAL) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      SectionBox(Modifier.fillMaxWidth().weight(1f), first)
+      SectionBox(Modifier.fillMaxWidth().weight(1f), second)
+    } else Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      SectionBox((if (firstWidth != null) Modifier.width(firstWidth) else Modifier.weight(1f)).fillMaxHeight(), first)
+      SectionBox(Modifier.weight(1f).fillMaxHeight(), second)
+    }
+  }
 }
 
 @Composable
@@ -175,7 +191,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
     // Session 10: slimmer tab chips (8 dp padding, 4 dp gaps; 5 dp / 12 sp on a compact phone) leave the
     // subtitle room, and the gold/shard purse is its own never-ellipsized text: only the class name can clip.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val compact = maxWidth < 760.dp
+    val compact = maxWidth < SHORT_TITLE
     // Session 72: on an upright phone the tabs take a line of their own (they pushed the close button off the screen).
     val narrow = maxWidth < NARROW_MODAL
     val tabs: @Composable RowScope.() -> Unit = {
@@ -198,7 +214,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
-            "${if (compact) "Lv" else "Level"} ${hero.level} ${hero.heroClass.displayName} · ", color = Palette.Gold,
+            "${if (compact) "Lv" else "Level"} ${hero.level} ${if (compact && !narrow) hero.heroClass.title else hero.heroClass.displayName} · ", color = Palette.Gold,
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
           )
@@ -362,8 +378,8 @@ private fun ActOneQuests(hero: HeroState) {
   }
   /** Session 8: each Boss Lair door needs its Seal Key, held by a Wing Warden in a side wing. */
   fun keyLine(k: SealKey) = "Claim the ${k.displayName} from ${k.wardenName}" to hero.hasKey(k)
-  Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+  TwoPanes(
+    first = {
       Column(Modifier.verticalScroll(rememberScrollState())) {
         SectionTitle("${StoryAct.MARCH} · ${StoryAct.QUESTS}")
         Spacer(Modifier.height(4.dp))
@@ -429,8 +445,8 @@ private fun ActOneQuests(hero: HeroState) {
           color = Color(0xFFC9A0FF), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
         )
       }
-    }
-    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+    },
+    second = {
       val active = SideQuest.entries.count { QuestBoard.state(hero, it).stage.let { s -> s == QuestStage.ACTIVE || s == QuestStage.READY_TO_TURN_IN } }
       val done = SideQuest.entries.count { QuestBoard.state(hero, it).stage == QuestStage.COMPLETE }
       SectionTitle("Side Quests · $active active · $done/${SideQuest.entries.size} done")
@@ -454,8 +470,8 @@ private fun ActOneQuests(hero: HeroState) {
           color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp,
         )
       }
-    }
-  }
+    },
+  )
 }
 
 /** Session 45: the second campaign, below Vane's Court. Session 49: a tab of its own, with Quests VII to IX beside V and VI. */
@@ -472,8 +488,8 @@ private fun ActTwoQuests(hero: HeroState) {
   fun after(stage: QuestStage, title: String): String? = if (stage != QuestStage.COMPLETE) "finish \"$title\" first." else null
   fun area(band: IntRange, region: String) = "Area level ${band.first}–${band.last} · $region"
   fun reward(gold: Int, shards: Int, xp: Int, level: Int) = "Reward: $gold gold, $shards shards, $xp XP and an iLvl $level Rare."
-  Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+  TwoPanes(
+    first = {
       Column(Modifier.verticalScroll(rememberScrollState())) {
         SectionTitle(Act2State.ACT_TITLE)
         Spacer(Modifier.height(4.dp))
@@ -510,8 +526,8 @@ private fun ActTwoQuests(hero: HeroState) {
           "One brake north, one south, one in the loft over Hrungar's hall: each stops a pair of blades. Step off the ring when his maul goes up.",
         )
       }
-    }
-    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+    },
+    second = {
       Column(Modifier.verticalScroll(rememberScrollState())) {
         QuestBlock(
           "${Act2State.MYCELIUM_NUMERAL} · ${Act2State.MYCELIUM_TITLE}", area(ActPacing.ACT_V_MYCELIUM, Act2State.MYCELIUM_TITLE),
@@ -546,8 +562,8 @@ private fun ActTwoQuests(hero: HeroState) {
           "Her fall raises every drop's ceiling to iLvl ${LootGenerator.VESPERA_ITEM_LEVEL}.",
         )
       }
-    }
-  }
+    },
+  )
 }
 
 /** Session 60: the third campaign, above the caverns: Quest X. */
@@ -707,7 +723,7 @@ private fun Objective(text: String, done: Boolean) {
   Row(verticalAlignment = Alignment.CenterVertically) {
     GlyphText(if (done) "✔" else "○", color = if (done) Palette.Good else Palette.ParchmentDark, fontSize = 16.sp, fontWeight = FontWeight.Black)
     Spacer(Modifier.width(8.dp))
-    Text(text, color = if (done) Palette.Good else Palette.Parchment, fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Text(text, color = if (done) Palette.Good else Palette.Parchment, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -740,8 +756,9 @@ fun ShardIcon(held: Boolean, modifier: Modifier = Modifier) {
 private fun ChronicleTab(hero: HeroState) {
   val current = Chronicle.currentAct(hero)
   val shards = Chronicle.shards(hero)
-  Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    SectionBox(Modifier.width(306.dp).fillMaxHeight()) {
+  TwoPanes(
+    firstWidth = 306.dp,
+    first = {
       Column(Modifier.verticalScroll(rememberScrollState())) {
         SectionTitle(StoryAct.MARCH)
         Spacer(Modifier.height(4.dp))
@@ -783,7 +800,7 @@ private fun ChronicleTab(hero: HeroState) {
             Column {
               Text(
                 act.heading, color = if (now) Palette.Gold else if (done) Palette.Good else Palette.Parchment, fontFamily = MedievalFont,
-                fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
               )
               Text(
                 "${act.regionName} · ${act.bossName}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp,
@@ -804,8 +821,8 @@ private fun ChronicleTab(hero: HeroState) {
           )
         }
       }
-    }
-    SectionBox(Modifier.weight(1f).fillMaxHeight()) {
+    },
+    second = {
       Column(Modifier.verticalScroll(rememberScrollState())) {
         SectionTitle("Chronicle of ${hero.profile.name}")
         Spacer(Modifier.height(4.dp))
@@ -823,6 +840,6 @@ private fun ChronicleTab(hero: HeroState) {
           Spacer(Modifier.height(7.dp))
         }
       }
-    }
-  }
+    },
+  )
 }

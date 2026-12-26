@@ -336,6 +336,7 @@ class GameViewModel(
     automapOpen = false
     stashTab = StashTab.PERSONAL_1
     lastFrameNanos = 0L
+    stir()
     stick = Vec2.ZERO
     attackHeld = false
     _state.update {
@@ -361,6 +362,7 @@ class GameViewModel(
 
   fun exitToTitle() {
     saveNow()
+    stir()
     engine = null
     _state.update { AppState(screen = Screen.TITLE, slots = it.slots, stash = it.stash, activeSlot = it.activeSlot) }
   }
@@ -370,10 +372,26 @@ class GameViewModel(
   /** Session 85: a touch or key while the world rests, so what it did shows at once and not at the next slow beat. */
   private val stirred = Channel<Unit>(Channel.CONFLATED)
   fun stir() {
+    quiet = 0f
+    _idling.value = false // Session 87: full speed from this very moment
     stirred.trySend(Unit)
   }
 
-  /** Session 85: the frame loop, for as long as the game is on screen: 60 frames a second at most in play, a slow beat behind a menu or the pause overlay. */
+  /** Session 87: seconds since anything was touched or happened, counted only where the hero is safe. */
+  private var quiet = 0f
+  private val _idling = MutableStateFlow(false)
+  /** Session 87: the hero stands about in a haven: 30 frames a second do ([FramePacing.IDLE_FPS]), and Android lets the panel itself drop to 30 Hz. */
+  val idling: StateFlow<Boolean> = _idling.asStateFlow()
+
+  /** Is a thumb, key or mouse steering the hero, or an order they gave still being walked out? */
+  private fun steered() = stick.length > 0.05f || attackHeld || keyAttack || mouseHeld || heldKeys.isNotEmpty() || walkTo != null || clickTarget != null
+
+  private fun watchForIdling(g: GameEngine, dt: Float) {
+    quiet = if (steered() || !g.tranquil) 0f else quiet + dt
+    _idling.value = quiet > FramePacing.IDLE_AFTER
+  }
+
+  /** Session 85: the frame loop, for as long as the game is on screen: 60 frames a second at most in play (30 while [idling]), a slow beat behind a menu or the pause overlay. */
   suspend fun runFrames() {
     val limiter = FrameLimiter()
     while (true) {
@@ -381,8 +399,13 @@ class GameViewModel(
         withFrameNanos(::onFrame)
         withTimeoutOrNull(FramePacing.RESTING_MS) { merge(_state.filterNot { it.resting }, stirred.receiveAsFlow()).first() }
       } else {
-        val (start, nap) = withFrameNanos { if (limiter.due(it)) onFrame(it); clock.elapsedNow() to limiter.napMs(it) }
-        if (nap > 0L) delay(nap - (clock.elapsedNow() - start).inWholeMilliseconds)
+        val (start, nap) = withFrameNanos {
+          limiter.idle = _idling.value
+          if (limiter.due(it)) onFrame(it)
+          clock.elapsedNow() to limiter.napMs(it)
+        }
+        val left = nap - (clock.elapsedNow() - start).inWholeMilliseconds
+        if (left > 0L) { if (limiter.idle) withTimeoutOrNull(left) { stirred.receive() } else delay(left) }
       }
     }
   }
@@ -399,6 +422,10 @@ class GameViewModel(
       val step = if (rested) dt.coerceAtMost(FramePacing.PLAY_NANOS / 1e9f) else dt
       val (move, attack) = steer(g, step)
       g.update(step, move, attackHeld || keyAttack || attack)
+      watchForIdling(g, step)
+    } else {
+      quiet = 0f
+      _idling.value = false
     }
     rested = s.resting
     var changed = !s.resting

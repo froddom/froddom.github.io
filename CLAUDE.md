@@ -225,14 +225,7 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
 
 *(Session 83, ladder climbs on crafted Rare maps, is at the end of `CHANGELOG.md`.)*
 
-## Session 84: the farming benchmark, and Tiers 5–15 lean harder (`Session84Test`)
-- **`engine/MapPressure.kt`**: a Rift's or Vision's tier multiplies its creatures' health, blows and slams (`Enemy.pressure`, set wherever a map's creatures are sized; Vane's mirrors and clones share it). Nothing at Tiers 1–4 and in the campaign,
-  then `((tier - 4) / 11)^1.3` of the way to Tier 15's peak: Rifts ×1.8 / 1.6 / 1.3, Visions ×3.4 / 2.8 / 1.4. Slams grow least, so a hero in endgame gear lives through one. XP, loot, levels and the campaign are as in v0.83. **Tune the ladder there** and rerun the benchmark.
-- **`sim/Farming.kt`**, `CampaignBot.farm`: from the end of Act IV one more bot farms 40 maps of Tiers 8–12 (Rifts and Visions by turns, modifiers at drop odds, all stars lit), living on what drops. After 0, 15 and 40 maps fresh copies of it try 4 Tier 15 maps of each
-  kind. `FARMING BENCHMARK` in `balance.txt`, `farming` in the JSON, section 7 of the PDF. `BalanceSim.play(farm = false)` skips it in tests of other things. `BuildPreset.power` = the sheet's damage × staying power (geometric mean).
-- 15 campaigns a build, Tier 15 won after 0 → 15 → 40 maps: **plain Visions 0 → 59 → 90 %, Rare Visions 0 → 37 → 69 %**, plain Rifts 45 → 98 → 100 %, Rare Rifts 22 → 90 → 99 %. Lv 47.0 → 49.2 → 50.0, iLvl 38.7 → 46.5 → 47.2, power 100 → 218 → 292.
-  **The fresh hero's 0 % was asked to be 10–35 %, and no pressure gives that with the other two**: 15 maps more than double a hero's power, so whatever holds them to 60 % shuts a fresh one out (v0.83's own numbers were 44 → 97 → 99 %).
-- A straight climb gears up on the way, so it still tops out: plain Star Chart 162 of 180 (74 % of Tier 15 tries won), Rare 121 (44 %), plain Rifts 180, Rare Rifts 172. Weakest at Tier 15: the Bulwark-Vanguard Hybrid and the Berserker. Version 0.84.
+*(Session 84, the farming benchmark and `engine/MapPressure.kt` (Tiers 5–15 lean harder; **tune the ladder there** and rerun `balanceReport`), is at the end of `CHANGELOG.md`.)*
 
 ## Session 85: frame pacing for the battery (`Session85Test`)
 - **No stat, timing or balance number was changed.** `ui/FramePacing.kt` holds the rates. `runFrames` plays at 60 a second at most (`FrameLimiter`, even at 75–240 Hz; every frame of a 60 Hz display), on both platforms; `MainActivity` also asks a faster
@@ -256,3 +249,13 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
 - `ImageBitmap.settle()` (expect): on the web an unfinished-looking bitmap is copied and uploaded again at every drawing, so call it on a picture that is done.
 - Emulator, CPU of one core, mean of 3, v0.85 → v0.86: bend east of town (64, 20) 56 → 32 %, straight road 41 → 33 %, walking it 44 → 32 %, town 41 → 33 %, Sunken Abbey 35 → 31 %, Foundry 37 → 31 %. Against v0.85's strokes in 1,265 views of every region, 5 pixels in a
   million differ by more than 8 of 255 (edges' anti-aliasing). Headless Chromium (Wasm, 1280 × 720): town 41 → 60 fps, walking the Hollow 50 → 58. Version 0.86.
+
+## Session 87: 30 frames a second in an idle haven, and the S23 audit (`Session87Test`)
+- **No stat, monster or balance number was changed.** `GameEngine.tranquil`: in a haven (`inHaven`: hubs and sanctuaries), no blow or cast in the last second, nothing in the air or on the ground, no idle creature within 9 tiles, no roused one within 18. After 3 s of that
+  without input `GameViewModel.idling` turns on: `FrameLimiter.idle` plays every 33 ms. **`stir()` (every touch and key) ends it on the spot** and cuts the nap short; so does anything untranquil, at the next frame. A new lasting effect in a hub belongs in `tranquil`; the engine's
+  0.05 s `dt` cap is untouched.
+- `MainActivity.askForRefreshRate`: 60 Hz in play, the panel's own 30 Hz mode while idling, if it is a seamless switch (`FramePacing.thirtyHz`, Android 12+).
+- **Galaxy S23** (Android 17, debug build): 60 Hz locked on the title and in play and combat, 30 Hz 34 ms after idling starts; 60 → 30 frames a second, CPU cycles 1,493 → 848 million a second (-43 %). After a touch the game plays its next frame in 8–17 ms and the panel is back at 60 Hz in
+  about 80. **CPU % misleads on a phone** (the cores clock down): compare cycles, `simpleperf stat --app <id> -e cpu-cycles`.
+- Audit: landscape is clear of the camera both ways round. Upright (web phones only; the app is `sensorLandscape`): the title has two cards a row, the HUD its four buttons two by two (pause was off the screen), Quest and Chronicle stack (`TwoPanes`). Checked by `ONLY=idle` in the
+  mobile check. To try things on a phone holding real saves, build a scratch copy with an `applicationIdSuffix` (**delete its copied `.gradle`**: the configuration cache points back at the repo). Version 0.87.

@@ -142,6 +142,7 @@ fun GameScreen(vm: GameViewModel) {
       val hud = vm.hud
       // Session 9: a narrow landscape phone (< 720 dp, e.g. 640 × 360 dp) gets smaller panels.
       val compact = maxWidth < COMPACT_HUD_WIDTH
+      val narrow = maxWidth < NARROW_MODAL // Session 87: an upright phone
       val desktop = vm.desktopControls
       if (!desktop) {
         FloatingThumbstick(
@@ -149,8 +150,20 @@ fun GameScreen(vm: GameViewModel) {
           modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
         )
       }
+      // Session 87: upright, the four buttons stand two by two, the purse hangs under the hero panel and the tracker has a line of its own.
+      if (narrow) Column(Modifier.align(Alignment.TopStart).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+          Column(Modifier.weight(1f, fill = false).hud("hero"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            HeroPanel(hud, Modifier, true, worldTime = { vm.frameTick; engine.time })
+            Purse(hud, true)
+          }
+          UprightButtons(hud, vm.settings.audible, vm::toggleMute, { vm.openDrawer() }, { vm.openLootFilter() }, vm::pause, Modifier.padding(start = 6.dp).hud("buttons"))
+        }
+        Spacer(Modifier.height(4.dp))
+        CenterTracker(hud, Modifier.hud("tracker"), true)
+      }
       // Session 36: one Row on every screen, so the tracker gets exactly the gap between the hero panel and the purse.
-      Row(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+      else Row(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
         HeroPanel(hud, Modifier.hud("hero"), compact, worldTime = { vm.frameTick; engine.time })
         Box(Modifier.weight(1f).padding(horizontal = if (compact) 4.dp else 8.dp), contentAlignment = Alignment.TopCenter) {
           CenterTracker(hud, Modifier.hud("tracker"), compact)
@@ -159,12 +172,12 @@ fun GameScreen(vm: GameViewModel) {
       }
       Minimap(
         vm, if (compact) 92.dp else 116.dp, if (compact) 54.dp else 84.dp,
-        Modifier.align(Alignment.TopEnd).padding(top = if (compact) 84.dp else 52.dp).hud("minimap"),
+        Modifier.align(Alignment.TopEnd).padding(top = if (narrow) UPRIGHT_MAP_TOP else if (compact) 84.dp else 52.dp).hud("minimap"),
       )
       if (desktop) DesktopHotkeyBar(vm, hud, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"))
       else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
-      Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
+      Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + (if (narrow) UPRIGHT_TOP else 0.dp) + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
     }
 
     ZoneBanner(
@@ -210,7 +223,7 @@ private fun HeroPanel(hud: HudState, modifier: Modifier, compact: Boolean = fals
   ) {
     Portrait(hud.heroClass, Modifier.size(50.dp), time = worldTime)
     Spacer(Modifier.width(6.dp))
-    Column(Modifier.width(if (compact) 124.dp else 150.dp)) {
+    Column(Modifier.widthIn(max = if (compact) 124.dp else 150.dp).fillMaxWidth()) {
       Text(
         hud.name, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
         lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
@@ -478,18 +491,38 @@ private const val TRACKER_ALPHA = 0.65f
 /** Below this HUD width the top bar switches to its compact Row layout (Session 9). */
 private val COMPACT_HUD_WIDTH = 720.dp
 
+/** Session 87: how far down an upright phone's three top lines reach: the buttons, then the tracker under them, then the minimap. */
+private val UPRIGHT_TOP = 60.dp
+private val UPRIGHT_MAP_TOP = 126.dp
+
+@Composable
+private fun Purse(hud: HudState, compact: Boolean) {
+  Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 8.dp, vertical = if (compact) 3.dp else 6.dp)) {
+    PurseText(hud.gold, hud.shards, if (compact) 12 else 14)
+  }
+}
+
+/** Session 87: the four buttons of an upright phone, two by two (in one line the pause button was off the screen). */
+@Composable
+private fun UprightButtons(hud: HudState, sound: Boolean, onMute: () -> Unit, onBag: () -> Unit, onFilter: () -> Unit, onPause: () -> Unit, modifier: Modifier) {
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      HudIconButton("🎒", if (hud.unspentPoints > 0) "+${hud.unspentPoints}" else null, onBag)
+      HudIconButton("⏸", null, onPause)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      HudIconButton("🔍", if (hud.lootFilterOn) "On" else null, onFilter)
+      MuteButton(sound, 44.dp, onMute)
+    }
+  }
+}
+
 @Composable
 private fun TopRightButtons(
   hud: HudState, sound: Boolean, onMute: () -> Unit, onBag: () -> Unit, onFilter: () -> Unit, onPause: () -> Unit, modifier: Modifier,
   compact: Boolean = false,
 ) {
-  val purse = @Composable {
-    Box(
-      Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.HudBg).padding(horizontal = 8.dp, vertical = if (compact) 3.dp else 6.dp),
-    ) {
-      PurseText(hud.gold, hud.shards, if (compact) 12 else 14)
-    }
-  }
+  val purse = @Composable { Purse(hud, compact) }
   val buttons = @Composable {
     // Session 14: the Loot Filter pane, badged "On" while it hides anything.
     HudIconButton("🔍", if (hud.lootFilterOn) "On" else null, onFilter)

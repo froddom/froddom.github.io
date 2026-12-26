@@ -1,5 +1,5 @@
 // Session 72: the built web edition on an upright phone (360 x 800, real touch events) and on a desktop, in headless Chromium.
-// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. Session 81: the Bestiary. Session 82: the drawer's own tabs. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
+// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. Session 81: the Bestiary. Session 82: the drawer's own tabs. Session 87: idling in town. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_mobile_web.mjs [folder, default docs/]
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
@@ -40,7 +40,7 @@ async function play(edition, phone, gold, name, steps, save = {}) {
       const [x, y] = await p.evaluate(() => { const r = document.querySelector('#rotate button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
       await g.tap(x, y);
     }
-    for (let i = 0; i < 6 && (await g.state()).screen !== 'GAME'; i++) await g.tap(...(phone ? [44, 398] : [190, 358]), 2500);
+    for (let i = 0; i < 6 && (await g.state()).screen !== 'GAME'; i++) await g.tap(...(phone ? [80, 327] : [190, 358]), 2500);
     check((await g.state()).screen === 'GAME', 'in the game');
     await steps(g);
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, label.replace(/ /g, '_') + '.png') });
@@ -170,6 +170,16 @@ const drawerTabs = (phone, edition) => async ({ p, check, state, tap }) => {
 };
 const full = Array.from({ length: 24 }, (_, i) => ring('bag', 60 + i, `Bag ${i}`)).join('');
 
+// Session 87: an upright phone's HUD buttons are all on the screen, and a hero standing about in town is drawn 30 times a second until something is touched.
+const idle = (phone, edition) => async ({ p, check, state, tap }) => {
+  const rate = () => p.evaluate(async () => { const a = froddom.state().tick, t = performance.now(); await new Promise(r => setTimeout(r, 2000)); return (froddom.state().tick - a) / (performance.now() - t) * 1000; });
+  await p.waitForTimeout(3600); await shot(p, `idle-${edition}-${phone ? 360 : 1280}`);
+  check((await state()).idling, 'idling after three quiet seconds in town');
+  const slow = await rate(); check(slow > 22 && slow < 32, `drawn ${slow.toFixed(1)} times a second`);
+  await p.keyboard.down('ArrowUp'); const woke = (await state()).idling; const fast = await rate(); await p.keyboard.up('ArrowUp');
+  check(!woke && !(await state()).idling, 'a key ends it at once'); check(fast > slow * 1.3, `walking: ${fast.toFixed(1)} a second`);
+  if (phone) { await tap(328, 28); check((await state()).paused, 'the pause button is on the screen'); await shot(p, `paused-${edition}-360`); }
+};
 const only = process.env.ONLY ?? '';
 const runs = [];
 for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const phone of [true, false]) {
@@ -178,6 +188,7 @@ for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const 
   runs.push([edition, phone, 100, 'pack', pack(phone, edition), { hero_slot_1: hero(100) + bagged }]);
   runs.push([edition, phone, 100, 'stash', stash(phone, edition, true), { hero_slot_1: hero(100).replace('act2=', 'quest4=COMPLETE,16,true\nact2=') + bagged, shared_stash: chest }]);
   runs.push([edition, phone, 9000, 'merchant', merchant(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);
+  runs.push([edition, phone, 100, 'idle', idle(phone, edition)]);
   runs.push([edition, phone, 100, 'tabs', drawerTabs(phone, edition)]);
   runs.push([edition, phone, 100, 'bestiary', bestiary(phone, edition)]);
   runs.push([edition, phone, 9000, 'forge', forge(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);

@@ -114,7 +114,7 @@ fun SideQuestCard(
       Spacer(Modifier.width(6.dp))
       Text(
         if (open) q.progressText(st.progress) else "Opens with ${q.region.displayName}",
-        color = if (done) Palette.Good else text, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        color = if (done) Palette.Good else text, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
       )
     }
     Row(verticalAlignment = Alignment.CenterVertically) {

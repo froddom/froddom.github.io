@@ -11,14 +11,18 @@ import kotlinx.coroutines.delay
 
 /*
  * Session 85: how often things are drawn, for the battery's sake: play at no more than 60 frames a second on any display, menus' and the title's
- * little animations at 15, and behind a menu or the pause overlay nothing of the world at all.
+ * little animations at 15, and behind a menu or the pause overlay nothing of the world at all. Session 87: 30 in a haven nobody has touched for a while.
  */
 object FramePacing {
   const val PLAY_FPS = 60
+  /** Session 87: in a hub or sanctuary, once nothing has happened and nothing was touched for [IDLE_AFTER] seconds. */
+  const val IDLE_FPS = 30
+  const val IDLE_AFTER = 3f
   const val AMBIENT_FPS = 15
   /** While a menu or the pause overlay is up, saves, toasts and the HUD's figures are seen to this often (and right after every touch and key). */
   const val RESTING_MS = 100L
   internal const val PLAY_NANOS = 1_000_000_000L / PLAY_FPS
+  internal const val IDLE_NANOS = 1_000_000_000L / IDLE_FPS
   private const val AMBIENT_NANOS = 1_000_000_000L / AMBIENT_FPS
 
   /**
@@ -30,19 +34,37 @@ object FramePacing {
     return (if (left < AMBIENT_NANOS / 2) left + AMBIENT_NANOS else left) / 1_000_000L + 1
   }
 
-  /** One of a display's modes. */
-  data class Mode(val id: Int, val width: Int, val height: Int, val hz: Float)
+  /** One of a display's modes, and the rates it can change to without a flicker (none known before Android 12). */
+  data class Mode(val id: Int, val width: Int, val height: Int, val hz: Float, val seamless: List<Float> = emptyList())
 
   /** The 60 Hz mode to ask a faster display for, at the resolution it already has; null when there is none, or it can go no faster anyway. */
   fun sixtyHz(current: Mode, modes: List<Mode>): Mode? {
     val same = modes.filter { it.width == current.width && it.height == current.height }
     if (same.none { it.hz > PLAY_FPS + 1.5f }) return null
-    return same.filter { abs(it.hz - PLAY_FPS) <= 1.5f }.minByOrNull { abs(it.hz - PLAY_FPS) }
+    return same.at(PLAY_FPS)
   }
+
+  /** Session 87: the 30 Hz mode for an idle haven, on a display that is held to [sixtyHz] and gets from there to 30 and back unseen; else null. */
+  fun thirtyHz(current: Mode, modes: List<Mode>): Mode? {
+    val sixty = sixtyHz(current, modes) ?: return null
+    if (sixty.seamless.none { abs(it - IDLE_FPS) <= 1f }) return null
+    return modes.filter { it.width == current.width && it.height == current.height }.at(IDLE_FPS)
+  }
+
+  private fun List<Mode>.at(fps: Int): Mode? = filter { abs(it.hz - fps) <= 1.5f }.minByOrNull { abs(it.hz - fps) }
 }
 
-/** Lets through at most 60 frames a second, evenly, whatever the display's own rate; on a 60 Hz display every single one. */
-class FrameLimiter(private val interval: Long = FramePacing.PLAY_NANOS) {
+/**
+ * Lets through at most 60 frames a second, evenly, whatever the display's own rate; on a 60 Hz display every single one. Session 87: 30 while [idle];
+ * the first frame after that is played at once, whenever it comes.
+ */
+class FrameLimiter {
+  var idle = false
+    set(value) {
+      if (field && !value) next = Long.MIN_VALUE
+      field = value
+    }
+  private val interval: Long get() = if (idle) FramePacing.IDLE_NANOS else FramePacing.PLAY_NANOS
   private var next = Long.MIN_VALUE
   private var last = Long.MIN_VALUE
   private var quick = 0
@@ -51,7 +73,7 @@ class FrameLimiter(private val interval: Long = FramePacing.PLAY_NANOS) {
 
   /** Is the frame at [nanos] one to play and draw? */
   fun due(nanos: Long): Boolean {
-    if (!fastDisplay) quick = if (last != Long.MIN_VALUE && nanos - last < interval - SLACK) quick + 1 else 0
+    if (!fastDisplay) quick = if (last != Long.MIN_VALUE && nanos - last < FramePacing.PLAY_NANOS - SLACK) quick + 1 else 0
     last = nanos
     if (next == Long.MIN_VALUE || nanos - next > interval) {
       next = nanos + interval // the first frame, or after a gap
@@ -65,15 +87,21 @@ class FrameLimiter(private val interval: Long = FramePacing.PLAY_NANOS) {
 
   /**
    * On a faster display: how long after the frame at [nanos] to look for the next, a moment before it is due, so the refreshes in between aren't
-   * even asked for (a browser repaints whenever one is). 0 on a 60 Hz one, where every refresh is wanted.
+   * even asked for (a browser repaints whenever one is). 0 on a 60 Hz one, where every refresh is wanted. While [idle], on any display.
    */
-  fun napMs(nanos: Long): Long = if (fastDisplay) ((next - SLACK - nanos) / 1_000_000L - 1).coerceAtLeast(0L) else 0L
+  fun napMs(nanos: Long): Long = when {
+    idle -> ((next - IDLE_LEAD - nanos) / 1_000_000L).coerceAtLeast(0L)
+    fastDisplay -> ((next - SLACK - nanos) / 1_000_000L - 1).coerceAtLeast(0L)
+    else -> 0L
+  }
 
   private companion object {
     /** Frame times jitter, and some browsers round them. */
     const val SLACK = 2_500_000L
     const val HAIR = 500_000L
     const val SURE = 10
+    /** An idle nap ends well before the frame it is for, so a timer that rings late doesn't miss it. */
+    const val IDLE_LEAD = 6_000_000L
   }
 }
 
