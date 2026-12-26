@@ -2,6 +2,7 @@ package com.example.froddom.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.ImageBitmap
 
 /**
  * Session 24: the few things that differ between the Android app and the browser (Kotlin/Wasm) edition. Each entry point
@@ -48,3 +49,6 @@ val LocalPlatform = staticCompositionLocalOf { PlatformHost() }
 /** The system back gesture / button (Android). The browser edition maps Esc to the same `GameViewModel.onBack` instead. */
 @Composable
 expect fun PlatformBackHandler(enabled: Boolean = true, onBack: () -> Unit)
+
+/** Session 86: this picture is finished and never painted on again, so the graphics card may keep its copy instead of being handed it anew each frame. */
+internal expect fun ImageBitmap.settle()

@@ -38,6 +38,7 @@ import com.example.froddom.domain.QuestStage
 import com.example.froddom.engine.Deepdelve
 import com.example.froddom.engine.AttackKind
 import com.example.froddom.engine.AiState
+import com.example.froddom.engine.Area
 import com.example.froddom.engine.Breakable
 import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.CorvusFight
@@ -207,11 +208,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   val onOverworld = g.world.areaAt(g.pos) == g.world.overworld
   drawGround(g.world, cam, g.time)
   if (inCrypt) drawBrazierPools(g.world, cam, g.time)
-  if (onOverworld) {
-    drawTrail(g.world, cam)
-    drawLanternPools(g.world.lanterns, cam, g.time)
-  }
-  g.world.waysides.forEachIndexed { i, w -> if (g.world.areaAt(w.stone) == heroArea) drawWayside(w.stone, g.world.waysideSteps[i], cam) }
+  if (onOverworld) drawLanternPools(g.world.lanterns, cam, g.time)
+  // Session 86: the waystones' daises are painted with the ground, but for those a fire shines on: they lie over its light.
+  for (i in g.world.firelitWaysides) g.world.waysides[i].let { w -> if (g.world.areaAt(w.stone) == heroArea) drawWayside(w.stone, g.world.waysideSteps[i], cam) }
 
   // Ground-level effects: hex runes, telegraphs, loot
   for (h in g.hexFields) {
@@ -786,8 +785,23 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
 private val BlightVeil = veil(0f to Color.Transparent, 0.55f to Color(0x22301040), 1f to Color(0x88200A30))
 private val CryptVeil = veil(0f to Color.Transparent, 0.45f to Color(0x55000008), 1f to Color(0xCC000008))
 
+/** The ground under everything: the sky beneath the citadels moves, all the rest of it is laid down ready painted (Session 86). */
 private fun DrawScope.drawGround(world: World, cam: Camera, time: Float) {
-  if (OrganicGround.draw(this, world, cam)) return // Session 74: a Vision or a Rift
+  if (OrganicGround.draw(this, world, cam)) { // Session 74: a Vision or a Rift
+    CampaignGround.release()
+    return
+  }
+  val zone = world.zoneAt(cam.center)
+  if (zone.isSpire) drawSpireSky(cam, time) // Session 60
+  if (zone.isAstral) drawStarfallSky(cam, time) // Session 69
+  CampaignGround.draw(this, world, cam)
+}
+
+/**
+ * The still ground of [view], the area the camera is in, in every stroke: for [CampaignGround]'s squares. Nothing here may change with time or with
+ * anything that isn't in its key.
+ */
+internal fun DrawScope.paintGround(world: World, cam: Camera, view: Area) {
   val u = cam.unit
   val halfW = cam.width / u / 2f + 1
   val halfH = cam.height / u / 2f + 1
@@ -795,12 +809,10 @@ private fun DrawScope.drawGround(world: World, cam: Camera, time: Float) {
   val x1 = ceil(cam.center.x + halfW).toInt().coerceAtMost(world.width.toInt())
   val y0 = floor(cam.center.y - halfH).toInt().coerceAtLeast(0)
   val y1 = ceil(cam.center.y + halfH).toInt().coerceAtMost(world.height.toInt())
-  drawRect(GrassA)
+  // Open air shows the sky beneath. (The view's own zone: a square on its border has its middle in the next one.)
+  if (!world.zoneAt(Vec2((view.left + view.right) / 2f, (view.top + view.bottom) / 2f)).let { it.isSpire || it.isAstral }) drawRect(GrassA)
   val hems = ArrayList<Offset>(128)
   var hedged = false
-  if (world.zoneAt(cam.center).isSpire) drawSpireSky(cam, time) // Session 60
-  if (world.zoneAt(cam.center).isAstral) drawStarfallSky(cam, time) // Session 69
-  val view = world.areaAt(cam.center)
   val sprigs = ArrayList<Offset>(256)
   for (ix in x0 until x1) for (iy in y0 until y1) {
     val h = hash(ix, iy)
@@ -866,6 +878,8 @@ private fun DrawScope.drawGround(world: World, cam: Camera, time: Float) {
   }
   drawPoints(hems, PointMode.Points, ThicketHem, u * 2.1f, StrokeCap.Round)
   drawPoints(hems, PointMode.Points, ThicketA, u * 1.5f, StrokeCap.Round)
+  if (view == world.overworld) drawTrail(world, cam)
+  world.waysides.forEachIndexed { i, w -> if (i !in world.firelitWaysides && world.areaAt(w.stone) == view) drawWayside(w.stone, world.waysideSteps[i], cam) }
 }
 
 private fun polyline(points: List<Vec2>, cam: Camera): Path = Path().apply {

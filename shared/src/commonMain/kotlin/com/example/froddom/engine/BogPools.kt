@@ -9,7 +9,8 @@ data class BogPool(val pos: Vec2, val radius: Float, val mirror: Boolean)
  * Session 40: the blight bog puddles of Briar Hollow, the Abbey Causeway's fen and the Sunken Abbey's flooded halls. Like
  * [Atmosphere]'s motes they are stateless: the world is cut into [CELL]-tile cells, and a cell's hash says whether it holds a
  * puddle and where. A puddle only lies on open floor (off every road and trail, clear of trunks, rocks, pillars, NPCs and
- * landmarks), so it never hides a path, a chest or a door. Nothing is stored or saved, and no random stream is touched.
+ * landmarks), so it never hides a path, a chest or a door. Nothing is saved, and no random stream is touched. Session 86: a cell once looked
+ * into is remembered ([Found]) until something that a puddle keeps clear of has moved.
  */
 object BogPools {
   const val CELL = 7f
@@ -34,9 +35,35 @@ object BogPools {
     }
   }
 
-  /** The puddle in cell ([ix], [iy]), if it holds one: the first of [TRIES] hashed spots in the cell with room for it. */
-  fun at(world: World, ix: Int, iy: Int): BogPool? {
-    if (ix < 0 || iy < 0) return null
+  /** The cells of one world already looked into, for as long as its ground, obstacles, folk and traps are the ones they were looked into with. */
+  internal class Found {
+    private val cells = HashMap<Int, BogPool?>()
+    private var ground = -1
+    private var grid: ObstacleGrid? = null
+    private var npcs: List<Npc>? = null
+    private var traps: List<FloorTrap>? = null
+
+    fun at(world: World, ix: Int, iy: Int): BogPool? {
+      val t = world.traps
+      if (ground != world.groundVersion || grid !== world.grid || npcs !== world.npcs || traps !== t) {
+        ground = world.groundVersion
+        grid = world.grid
+        npcs = world.npcs
+        traps = t
+        cells.clear()
+      }
+      val cell = iy * COLUMNS + ix
+      if (cell !in cells) cells[cell] = find(world, ix, iy)
+      return cells[cell]
+    }
+  }
+  private const val COLUMNS = 4096
+
+  /** The puddle in cell ([ix], [iy]), if it holds one. */
+  fun at(world: World, ix: Int, iy: Int): BogPool? = if (ix < 0 || iy < 0) null else world.bogs.at(world, ix, iy)
+
+  /** Looks for it: the first of [TRIES] hashed spots in the cell with room for one. */
+  internal fun find(world: World, ix: Int, iy: Int): BogPool? {
     val h = Atmosphere.hash(ix * 31 + 7, iy * 17 + 3)
     if ((h and 0xFF) >= ODDS) return null
     for (k in 0 until TRIES) {

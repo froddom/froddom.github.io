@@ -567,7 +567,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** A turned valve stills its catwalk's spikes; the last drains the canal and brings the sunken bridge up out of the water. */
   fun setValves(mask: Int) {
     if (mask == valveMask) return
+    val drained = canalDrained
     valveMask = mask
+    if (canalDrained != drained) groundVersion++
     trapCache = null
   }
   /** Is tile ([ix], [iy]) part of the sunken bridge? */
@@ -677,7 +679,16 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   private val sealed = mutableSetOf<Lair>()
   fun isSealed(l: Lair) = l in sealed
   /** Closes (or opens) a lair's gate. The engine seals it while the boss fight is on. */
-  fun setSealed(l: Lair, on: Boolean) { if (on) sealed += l else sealed -= l }
+  fun setSealed(l: Lair, on: Boolean) { if (if (on) sealed.add(l) else sealed.remove(l)) groundVersion++ }
+
+  /**
+   * Session 86: goes up whenever a tile of the ground changes: a lair's gate closes or opens, the Mycelium's canal drains or fills, a Rift or a Vision is
+   * carved. Whatever is worked out once from the ground ([BogPools], the renderer's painted squares) is good for one version of it. The rest never moves.
+   */
+  var groundVersion = 0
+    private set
+  /** Session 86: the bog puddles found so far. */
+  internal val bogs = BogPools.Found()
 
   // ---- Golden Town Portals (Session 6): open in a lair's arena from the boss's death until it returns ----
   private val townPortals = mutableSetOf<Lair>()
@@ -759,6 +770,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       val col = dungeonFloor[x - BRIAR_WIDTH.toInt()]
       for (y in col.indices) col[y] = map?.isFloor(x, y) == true
     }
+    groundVersion++
     visionMap = map
     visionBiome = biome
     visionProps = props
@@ -797,6 +809,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       val col = dungeonFloor[x - BRIAR_WIDTH.toInt()]
       for (y in 0 until CLASSIC_H.toInt()) col[y] = if (map != null) map.isFloor(x, y) else rooms.any { r -> x >= r[0] && x < r[2] && y >= r[1] && y < r[3] }
     }
+    groundVersion++
     riftRooms = rooms
     riftMap = map
     riftBiome = biome
@@ -1132,6 +1145,15 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   /** Where the brazier of torch spot [t] has its feet: on the floor, hard against the wall. */
   fun brazierFeet(t: Vec2): Vec2 = t + Vec2(0f, 0.5f)
+
+  /** Session 86: the [waysides] (by index) whose dais or step the light of a brazier or lantern may touch (drawing only). */
+  val firelitWaysides: Set<Int> by lazy {
+    val fires = lanterns + torches.map(::brazierFeet)
+    waysides.indices.filter { i ->
+      val stone = waysides[i].stone
+      fires.any { CombatEngine.distToSegment(it, stone, waysideSteps[i] ?: stone) < FIRELIGHT + Wayside.RADIUS + 0.5f }
+    }.toSet()
+  }
 
   /** Session 59: the caverns' north walls, tile by tile (drawing only; see [CavernRock]). */
   private val cavernRock: CavernRock by lazy { CavernRock(this) }
@@ -2206,6 +2228,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   }
 
   companion object {
+    /** The farthest any brazier's or lantern's pool of light reaches at its brightest, in tiles. */
+    const val FIRELIGHT = 3.05f
     /** The overworld's width; everything east of it is tile-grid rock. Session 29: 128 (was 76). */
     const val BRIAR_WIDTH = 128f
     /** A tile-grid wild region's width: [WildernessGen.COLS] cells and a margin (was 52–64). */

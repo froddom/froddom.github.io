@@ -1842,3 +1842,11 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - 15 campaigns a build: **all 180 climbs of each ladder clear Tier 15, and no build struggles anywhere.** Tries won: Rifts 100 / 100 / 100 / 99.8 % (T1–4, 5–8, 9–12, 13–15), Visions 100 / 99.7 / 99.9 / 99.3 %. A cleared Rift takes 0:22, 0:19, 0:19, 0:37, a Vision
   0:41, 0:40, 0:49, 1:18. Heroes go from Lv 47.0 to 48.0 on Rifts and to 50.0 on Visions. `--humanReaction` (3 a build) tops out as well.
 - **Drawer tabs**: under `NARROW_MODAL` they carry `DrawerTab.short` names and share the line out by length, so all five always show; wider drawers are as they were. The hook has `drawer`; checked by `ONLY=tabs`. Version 0.82.
+
+## Session 83: ladder climbs on crafted Rare maps (`Session83Test`)
+- **Telemetry only: no stat, scaling, loot rate or balance number was changed**, and the campaigns and plain climbs play out exactly as in v0.82.
+- `CampaignBot.climb(ladder, kind)`, `CampaignResult.rareClimbs`: from the same moment two more bots climb both ladders on Rare Crests / Star-Lenses of 4 modifiers (`rareMods`: `RiftCrests.crafted` with Chaos, any of the twelve, afresh every try), up the same
+  stars. **Rift Tiers 1–4 take no Crest, so there both climbs are the same runs.** Side by side in `balance.txt` and section 6 of the PDF, with the lost tries by modifier; `rare` and `modifiers` in the JSON.
+- 15 campaigns a build: **every build still clears Tier 15 and none has a wall**: Rifts 180 of 180, Visions 179 of 180 (one Cat Deadeye Hawk stopped at Tier 5). Tries won, plain → Rare: Rifts 100 → 100, 100 → 99.0, 100 → 99.9, 99.8 → 98.4 %; Visions 100 → 98.8,
+  99.7 → 97.3, 99.9 → 98.8, 99.3 → 98.0 %. A Rare map takes about 20–45 % longer. Reflect is the deadliest modifier (3.2 % of its tries lost), then -35 % Resistances (2.1 %); a Warlock's spells aren't reflected.
+- Bot fix: a hero who fell while catching a breath before a Vision's Guardian was counted as having won (the folded-away Guardian isn't `alive`). Version 0.83.
