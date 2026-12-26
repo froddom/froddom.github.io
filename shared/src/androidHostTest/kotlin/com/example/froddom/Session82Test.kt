@@ -9,6 +9,7 @@ import com.example.froddom.sim.Climb
 import com.example.froddom.sim.ClimbRun
 import com.example.froddom.sim.Ladder
 import com.example.froddom.sim.LadderClimb
+import com.example.froddom.sim.MapKind
 import com.example.froddom.ui.DrawerTab
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -51,7 +52,9 @@ class Session82Test {
     val played = BalanceSim.play(build, 1)
     val r = played.single().let { assertNotNull(it.second, it.first); it.first!! }
     assertEquals(Ladder.entries, r.climbs.keys.toList())
-    for ((ladder, c) in r.climbs) {
+    // Session 83: and the same again on crafted Rare maps.
+    assertEquals(Ladder.entries, r.rareClimbs.keys.toList())
+    for ((ladder, c) in MapKind.entries.flatMap { r.climbs(it).entries }) {
       assertEquals("$ladder starts where the campaign ended", r.endLevel, c.startLevel)
       assertEquals("no tier is skipped", (1..c.reached).toList(), c.runs.map { it.tier }.distinct())
       assertTrue("no tier is farmed", c.runs.filter { it.won }.groupBy { it.tier }.all { it.value.size == 1 })
@@ -60,6 +63,13 @@ class Session82Test {
       assertTrue(c.runs.all { it.seconds > 0f && it.heroLevel in c.startLevel..c.endLevel })
       assertTrue("orbs are found and used", c.orbsUsed > 0)
     }
+    for ((ladder, c) in r.climbs) assertTrue("$ladder", c.runs.all { it.mods.isEmpty() })
+    for ((ladder, c) in r.rareClimbs) for (run in c.runs) {
+      val white = ladder == Ladder.RIFTS && run.tier <= Rifts.GATE_TIER
+      assertEquals("$ladder Tier ${run.tier}", if (white) 0 else 4, run.mods.distinct().size)
+    }
+    fun early(c: Climb) = c.runs.filter { it.tier <= Rifts.GATE_TIER }.map { listOf(it.tier, it.won, it.deaths, it.seconds) }
+    assertEquals("without a Crest both climbs are the same runs", early(r.climbs.getValue(Ladder.RIFTS)), early(r.rareClimbs.getValue(Ladder.RIFTS)))
     assertEquals(Rifts.monsterLevel(15) to StarChart.monsterLevel(15), Ladder.RIFTS.monsterLevel(15) to Ladder.VISIONS.monsterLevel(15))
     assertTrue(BalanceSim.report(build, played, 1).contains("STRAIGHT LADDER CLIMBS, Tier 1 to 15"))
 
@@ -71,7 +81,7 @@ class Session82Test {
       assertTrue(run.waitFor(60, TimeUnit.SECONDS))
       assertEquals(said, 0, run.exitValue())
       val page = File(dir, "page.html").readText()
-      for (text in listOf("6. Straight endgame ladder climb", "Rift Ladder, build by build", "Star Chart, tier by tier", "T13–15")) assertTrue(text, page.contains(text))
+      for (text in listOf("6. Straight endgame ladder climb", "Rift Ladder, build by build", "Star Chart, tier by tier", "T13–15", "Lost tries by modifier, crafted Rare maps")) assertTrue(text, page.contains(text))
     } finally {
       dir.deleteRecursively()
     }

@@ -44,7 +44,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction]` (Session 71: nothing is dodged sooner than 0.35 s after it shows) plays the whole campaign headless with every build preset and prints a boss
   table (5 runs of all 12 take ~30 s; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
 - **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about a minute) and prints `balance_report.pdf` at the repo root (committed).
-  Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act, section 6 (Session 82) the ladder climbs (180 campaigns take ~3 min). Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
+  Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act, section 6 (Sessions 82, 83) the ladder climbs, plain against crafted Rare (180 campaigns take ~6 min). Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
 - **Save tool** (Session 62): `python3 tools/save_tool.py inspect|clone|edit|tui|pull-android|push-android` (`--help`) works on the title screen's exported JSON. Tests:
   `python3 -m unittest discover -s tools`. With several devices attached give `--device emulator-5554` (and `adb -s`).
 - Sprites: source sheets in `raw_sprites/`; `python3 tools/slice_sprites.py [--preview DIR]` (Pillow only, no numpy) keys out the page colour,
@@ -216,18 +216,8 @@ Unique at every iLvl.)*
 
 *(Session 78, per-Act pacing (`sim/ActTimes.kt`), is at the end of `CHANGELOG.md`. Still in force: its clock leaves out walking, towns and talk: **compare Acts with it, don't quote it as play time**.)*
 
-## Session 79: quest XP, the Runesaw Halls, the Gilded Mews, sawblades and brick walls (`Session79Test`)
-- **Quest XP**: every main quest pays `Progression.turnInXp(level)`, 42 % of the level a hero stands at by then (rule: 35–50 %). A new quest uses it too. Side quests keep their own figures.
-- **`engine/ActPressure.kt`**: per Act, what the campaign's creatures get over their table lines: health, damage (`bosses`: a quarter of it for a boss's own blows; `slams`: hardly any for attacks sized on the hero's Max HP,
-  which the bot dodges and a person may not), XP, and `slack` (levels of over-levelling that still pay in full). Rifts and Visions ignore it. **Tune an Act here, not in the table.**
-- **Two chapters**: the Runesaw Halls (Act II, Quest VII, Lv 25–27, between the Galleries and the Mycelium: three Rune-Brakes, each stopping a pair of blades, and Hrungar) and the Gilded Mews (Act III, Quest XIII, Lv 36–38,
-  between the Belfry and the Summit: three Sun-Standards and Ysolde). Later quests are renumbered (Act II ends with X, III with XIV, IV with XVII). They lie **east of the Observatory** on the map (`HALLS_X`, `MEWS_X`), so a
-  "this far east is Act IV" check must rule them out. A save already past them keeps its gates open and is offered the quests. Their garrisons are `hallsGarrison()` / `mewsGarrison()`, not `deepResidents()`.
-- **Sawblades** (`TrackKind.DWARVEN_SAWBLADE`): always in pairs on parallel slots ~3 tiles apart, each at its own `speed`, always running east to west (the floor cuts the sprite level at its slot; `SAW_SUNK` 0.42). One throws a hero only to the
-  middle of the lane between the two. The Vaults keep their Geode-Wheels.
-- Abbot Hollowbone is untouched, **by request: do not change his stats, damage or telegraph timings**.
-- **Walls**: `ui/DungeonWalls.kt` paints south faces from `ground_wall_bricks.webp` (made by `tools/make_wall_bricks.py`), with the straight-on alcove `SpriteId.WALL_LANTERN` and its light on the bricks.
-- 15 campaigns a build, mean: Act I 14:42, Lv 1 → 20, 3.7 deaths (Moles 9.8–11.1, half of them to the Abbot); Act II 8:28, → 34, 0.5; Act III 7:48, → 42, 0.9; Act IV 8:24, → 47, 0.5; whole 39:22. Version 0.79.
+*(Session 79, quest XP, `ActPressure`, the Runesaw Halls, the Gilded Mews, sawblades and the brick walls, is at the end of `CHANGELOG.md`. Still in force: a main quest pays `Progression.turnInXp(level)`; **tune an Act in `engine/ActPressure.kt`, not in the
+enemy table**; the Halls and the Mews lie east of the Observatory, so a "this far east is Act IV" check must rule them out; **Abbot Hollowbone's stats, damage and telegraph timings stay as they are, by request**.)*
 
 ## Session 80: the five minibosses' own art (`Session80Test`)
 - **Vesper, Hrungar, Gorrath, Aurek and Ysolde** have four poses each (`sprite_miniboss_<name>`, `_attack`, `_cast`, `_phase2`) from `raw_sprites/sheet_<name>.png`; all face right on the page, so none is mirrored. Their Bestiary
@@ -251,3 +241,11 @@ Unique at every iLvl.)*
 - 15 campaigns a build: **all 180 climbs of each ladder clear Tier 15, and no build struggles anywhere.** Tries won: Rifts 100 / 100 / 100 / 99.8 % (T1–4, 5–8, 9–12, 13–15), Visions 100 / 99.7 / 99.9 / 99.3 %. A cleared Rift takes 0:22, 0:19, 0:19, 0:37, a Vision
   0:41, 0:40, 0:49, 1:18. Heroes go from Lv 47.0 to 48.0 on Rifts and to 50.0 on Visions. `--humanReaction` (3 a build) tops out as well.
 - **Drawer tabs**: under `NARROW_MODAL` they carry `DrawerTab.short` names and share the line out by length, so all five always show; wider drawers are as they were. The hook has `drawer`; checked by `ONLY=tabs`. Version 0.82.
+
+## Session 83: ladder climbs on crafted Rare maps (`Session83Test`)
+- **Telemetry only: no stat, scaling, loot rate or balance number was changed**, and the campaigns and plain climbs play out exactly as in v0.82.
+- `CampaignBot.climb(ladder, kind)`, `CampaignResult.rareClimbs`: from the same moment two more bots climb both ladders on Rare Crests / Star-Lenses of 4 modifiers (`rareMods`: `RiftCrests.crafted` with Chaos, any of the twelve, afresh every try), up the same
+  stars. **Rift Tiers 1–4 take no Crest, so there both climbs are the same runs.** Side by side in `balance.txt` and section 6 of the PDF, with the lost tries by modifier; `rare` and `modifiers` in the JSON.
+- 15 campaigns a build: **every build still clears Tier 15 and none has a wall**: Rifts 180 of 180, Visions 179 of 180 (one Cat Deadeye Hawk stopped at Tier 5). Tries won, plain → Rare: Rifts 100 → 100, 100 → 99.0, 100 → 99.9, 99.8 → 98.4 %; Visions 100 → 98.8,
+  99.7 → 97.3, 99.9 → 98.8, 99.3 → 98.0 %. A Rare map takes about 20–45 % longer. Reflect is the deadliest modifier (3.2 % of its tries lost), then -35 % Resistances (2.1 %); a Warlock's spells aren't reflected.
+- Bot fix: a hero who fell while catching a breath before a Vision's Guardian was counted as having won (the folded-away Guardian isn't `alive`). Version 0.83.

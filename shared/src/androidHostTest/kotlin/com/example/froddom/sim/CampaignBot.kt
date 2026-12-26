@@ -18,6 +18,8 @@ import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.RegionQuest
+import com.example.froddom.domain.RiftModifier
+import com.example.froddom.domain.RiftCrests
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.StarChart
@@ -89,7 +91,11 @@ class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<Bo
   /** Session 78: Acts I to IV, straight through. */
   val acts: Map<ActTab, Leg> = emptyMap(),
   /** Session 82: the same hero's climb of each endgame ladder, both from the moment Aurelion's quest was paid. */
-  val climbs: Map<Ladder, Climb> = emptyMap())
+  val climbs: Map<Ladder, Climb> = emptyMap(),
+  /** Session 83: the same climbs again from the same moment, on crafted Rare maps. */
+  val rareClimbs: Map<Ladder, Climb> = emptyMap()) {
+  fun climbs(kind: MapKind): Map<Ladder, Climb> = if (kind == MapKind.PLAIN) climbs else rareClimbs
+}
 
 /**
  * Session 62: plays one hero of [preset] from Level 1 through Acts I to IV on the real [GameEngine]: clears most of each region, does the main
@@ -98,7 +104,7 @@ class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<Bo
  * Session 75: at the end of Act III a second bot takes the same hero through Rift Tiers 1–4 and then Act IV, to see what the detour is worth, and after
  * Aurelion the first one tries a Rift at each of a few Crest tiers.
  *
- * Session 82: and from that same moment two more bots climb the Rift ladder and the Star Chart, Tier 1 to 15 ([climb]). Only those two work their finds with orbs.
+ * Session 82: and from that same moment two more bots climb the Rift ladder and the Star Chart, Tier 1 to 15 ([climb]). Session 83: and two more do it on crafted Rare maps. Only those four work their finds with orbs.
  *
  * What it leaves out: the walking (it is set down a few steps from each pack, so floor and track traps rarely matter), side quests,
  * shopping and (but for the climbs) orb crafting. A boss that beats it [MAX_ATTEMPTS] times is put to one blow from death so the campaign can go on, and counts as lost.
@@ -148,9 +154,9 @@ class CampaignBot(
     val seconds = clock.toFloat()
     // Before the Rifts below change the hero. As saved: g.hero alone has a stale nextItemId, and items with the same id get mixed up.
     val rested = g.saveState().copy(orbs = OrbPouch())
-    val climbs = Ladder.entries.associateWith { CampaignBot(preset, seed, skill, rested).climb(it) }
+    val (climbs, rareClimbs) = MapKind.entries.map { kind -> Ladder.entries.associateWith { CampaignBot(preset, seed, skill, rested).climb(it, kind) } }
     val ladder = LADDER.map { rift(it, tries = 1) }
-    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts, climbs)
+    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts, climbs, rareClimbs)
   }
 
   /** Session 78: plays [stretch] and says what it took. */
@@ -195,10 +201,10 @@ class CampaignBot(
   /** One visit to a map: [won] if its Guardian fell, [met] if the hero got as far as fighting it. */
   private class Visit(val won: Boolean, val met: Boolean)
 
-  private fun riftOnce(tier: Int): Visit {
+  private fun riftOnce(tier: Int, mods: List<RiftModifier> = emptyList()): Visit {
     rest()
     place(g.world.riftStone + Vec2(0f, 1.2f))
-    if (tier <= Rifts.GATE_TIER) g.planRift(tier) else must("a Tier $tier Crest") { g.insertCrest(g.giveCrest(tier).id) }
+    if (tier <= Rifts.GATE_TIER) g.planRift(tier) else must("a Tier $tier Crest") { g.insertCrest(g.giveCrest(tier, mods).id) }
     must("a Tier $tier Rift") { g.openRift() }
     val run = g.riftRun!!
     val passedBy = HashSet<Int>()
@@ -217,11 +223,11 @@ class CampaignBot(
     return Visit(won, met)
   }
 
-  /** Session 82: a Vision with a plain Star-Lens: [CLEAR_SHARE] of its creatures, nearest first, then its Guardian in its hall. */
-  private fun visionOnce(v: Vision): Visit {
+  /** Session 82: a Vision with a Star-Lens of [mods]: [CLEAR_SHARE] of its creatures, nearest first, then its Guardian in its hall. */
+  private fun visionOnce(v: Vision, mods: List<RiftModifier>): Visit {
     rest()
     place(g.world.astrolabe + Vec2(0f, 1f))
-    must("the Vision of ${v.name}") { g.openVision(v, g.giveLens(v).id) }
+    must("the Vision of ${v.name}") { g.openVision(v, g.giveLens(v, mods).id) }
     val run = g.visionRun!!
     fun left() = g.enemies.filter { it.vision && !it.riftGuardian && it.alive }
     val total = left().size
@@ -230,10 +236,11 @@ class CampaignBot(
       val next = left().filter { it.id !in passedBy }.minByOrNull { it.pos.dist(g.pos) } ?: break
       if (!hunt(next)) passedBy += next.id
     }
+    if (g.visionRun === run && !g.heroDead) recover()
+    // Session 83: asked after the breather, which a straggler can end. The Vision is folded away then, and its Guardian only looks felled.
     val met = g.visionRun === run && !g.heroDead
     var won = false
     if (met) {
-      recover()
       won = duel(g.visionGuardian).first
       aftermath()
     }
@@ -244,13 +251,15 @@ class CampaignBot(
 
   /**
    * Session 82: straight up [ladder], one cleared map a tier and no going back for more. A tier that beats the hero [CLIMB_TRIES] times ends the climb. What drops is worn, tempered and worked with the orbs found on
-   * the way ([craft]); the campaign's own unspent orbs stay behind. Every map is opened with a plain Crest or Star-Lens handed to the hero.
+   * the way ([craft]); the campaign's own unspent orbs stay behind. Every map is opened with a Crest or Star-Lens handed to the hero:
+   * plain, or (Session 83) Rare and rolled afresh for every try. Both kinds go up the same stars.
    */
-  private fun climb(ladder: Ladder): Climb {
+  private fun climb(ladder: Ladder, kind: MapKind): Climb {
     log.mute = true
     crafts = true
     tidy()
     val stars = Random(seed * 8209L + preset.id.hashCode())
+    val bench = Random(seed * 8311L + preset.id.hashCode())
     val runs = ArrayList<ClimbRun>()
     val startLevel = g.hero.level
     for (tier in 1..Ladder.TOP) {
@@ -260,12 +269,13 @@ class CampaignBot(
         val level = g.hero.level
         val fallen = deaths
         val began = clock
-        val visit = if (star != null) visionOnce(star) else riftOnce(tier)
+        val mods = if (kind == MapKind.RARE && (star != null || tier > Rifts.GATE_TIER)) rareMods(bench) else emptyList()
+        val visit = if (star != null) visionOnce(star, mods) else riftOnce(tier, mods)
         won = visit.won
-        runs += ClimbRun(tier, level, won, deaths - fallen, visit.met, (clock - began).toFloat())
+        runs += ClimbRun(tier, level, won, deaths - fallen, visit.met, (clock - began).toFloat(), mods)
         rest()
         temper()
-        trace("${ladder.label} Tier $tier${star?.let { " (${it.name})" } ?: ""} try $n: ${if (won) "cleared" else "lost"}${if (visit.met) "" else " before its Guardian"} in ${runs.last().seconds.toInt()} s")
+        trace("${kind.label} ${ladder.label} Tier $tier${star?.let { " (${it.name})" } ?: ""} try $n: ${if (won) "cleared" else "lost"}${if (visit.met) "" else " before its Guardian"} in ${runs.last().seconds.toInt()} s ${mods.joinToString { it.short }}")
         if (won) break
       }
       if (!won) break
@@ -601,6 +611,7 @@ class CampaignBot(
   /** Back to the fire on foot when hurt and out of flask: warmth, not a rest, so the region stays cleared. */
   private fun recover() {
     if (g.hp > g.stats.maxHp * 0.65f) return
+    if (g.cursed(RiftModifier.NO_REGEN)) return // Session 83: waiting mends nothing there
     if (g.openMap != null) { idle(12f) { g.hp >= g.stats.maxHp * 0.9f }; return } // there is no fire in there: catch a breath
     place(g.world.campfire + Vec2(1.2f, 0.6f))
     idle(20f) { g.hp >= g.stats.maxHp }
@@ -757,6 +768,15 @@ class CampaignBot(
     val LADDER = listOf(5, 8, 11, 15)
     /** Session 82: tries at one tier of a climb before it is over. */
     const val CLIMB_TRIES = 3
+    /** Session 83: the modifiers of a crafted Rare Crest or Star-Lens: the fewest, and commonest, a Thistle of Chaos gives. */
+    const val RARE_MODS = RiftCrests.MIN_RARE_MODS
+
+    /** Session 83: [RARE_MODS] modifiers as the bench rolls them, brutal ones and all: Chaos until it gives that many. (A lens rolls by the same rules.) */
+    fun rareMods(random: Random): List<RiftModifier> {
+      var crest = RiftCrests.of(RiftCrests.TIERS.first, RiftModifier.entries.take(RARE_MODS), 0L)
+      do crest = RiftCrests.crafted(CraftOrb.CHAOS, crest, random) while (crest.crest!!.mods.size != RARE_MODS)
+      return crest.crest!!.mods
+    }
     private const val WORTH_WEARING = 0.01f
     private const val GUESSES = 16
     private const val FAIR_ODDS = 0.25f

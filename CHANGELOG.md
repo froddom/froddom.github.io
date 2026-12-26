@@ -1806,3 +1806,16 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - 15 campaigns a build, mean (median): Act I 14:38 (13:39), Lv 1 → 20; Act II 5:20 (4:53), → 35; Act III 4:40 (4:14), → 42; Act IV 9:29 (7:18), → 47; whole 34:06 (32:54). Tiers 1–4 take 1:58 and leave Act IV at 6:21 (5:26): whole 32:56 (33:05).
   Act I has 3.7 of a campaign's 4.1 deaths (the Moles: over 10, at the Abbot above all). The bears' slow fights with Aurelion, and the levelling up again after losing, make Act IV's long tail (47:44 at worst).
 - Version 0.78.
+
+## Session 79: quest XP, the Runesaw Halls, the Gilded Mews, sawblades and brick walls (`Session79Test`)
+- **Quest XP**: every main quest pays `Progression.turnInXp(level)`, 42 % of the level a hero stands at by then (rule: 35–50 %). A new quest uses it too. Side quests keep their own figures.
+- **`engine/ActPressure.kt`**: per Act, what the campaign's creatures get over their table lines: health, damage (`bosses`: a quarter of it for a boss's own blows; `slams`: hardly any for attacks sized on the hero's Max HP,
+  which the bot dodges and a person may not), XP, and `slack` (levels of over-levelling that still pay in full). Rifts and Visions ignore it. **Tune an Act here, not in the table.**
+- **Two chapters**: the Runesaw Halls (Act II, Quest VII, Lv 25–27, between the Galleries and the Mycelium: three Rune-Brakes, each stopping a pair of blades, and Hrungar) and the Gilded Mews (Act III, Quest XIII, Lv 36–38,
+  between the Belfry and the Summit: three Sun-Standards and Ysolde). Later quests are renumbered (Act II ends with X, III with XIV, IV with XVII). They lie **east of the Observatory** on the map (`HALLS_X`, `MEWS_X`), so a
+  "this far east is Act IV" check must rule them out. A save already past them keeps its gates open and is offered the quests. Their garrisons are `hallsGarrison()` / `mewsGarrison()`, not `deepResidents()`.
+- **Sawblades** (`TrackKind.DWARVEN_SAWBLADE`): always in pairs on parallel slots ~3 tiles apart, each at its own `speed`, always running east to west (the floor cuts the sprite level at its slot; `SAW_SUNK` 0.42). One throws a hero only to the
+  middle of the lane between the two. The Vaults keep their Geode-Wheels.
+- Abbot Hollowbone is untouched, **by request: do not change his stats, damage or telegraph timings**.
+- **Walls**: `ui/DungeonWalls.kt` paints south faces from `ground_wall_bricks.webp` (made by `tools/make_wall_bricks.py`), with the straight-on alcove `SpriteId.WALL_LANTERN` and its light on the bricks.
+- 15 campaigns a build, mean: Act I 14:42, Lv 1 → 20, 3.7 deaths (Moles 9.8–11.1, half of them to the Abbot); Act II 8:28, → 34, 0.5; Act III 7:48, → 42, 0.9; Act IV 8:24, → 47, 0.5; whole 39:22. Version 0.79.

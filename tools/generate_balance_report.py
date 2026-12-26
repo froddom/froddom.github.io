@@ -352,41 +352,58 @@ The means add up; the medians need not. Shares below the second line are of the 
 <p class="note">The same heroes as above from the end of Act III on, so Acts I to III are the same. A lost Rift is tried up to three times.</p></section>'''
 
     def climbs(self):
-        """Session 82: straight up each endgame ladder after Act IV, a map a tier, for every build."""
+        """Session 82: straight up each endgame ladder after Act IV, a map a tier, for every build. Session 83: on plain maps and on crafted Rare ones, side by side."""
         d = self.d.get("climbs")
         if not d:
             return ""
+        bands = range(len(d["bands"]))
         def cell(b):
             if not b["attempts"]:
                 return '<td class="dim">not reached</td>'
-            seconds = f'{clock(b["seconds"])}' if b["seconds"] is not None else "–"
-            return f'<td class="{win_class(b["win"])}"><b>{b["win"]:.0f}%</b><small>{seconds} · {b["deaths"]:.2f} d</small><small>Lv {b["level"]:.1f} · {b["climbs"]:.0f} climbs</small></td>'
-        def row(name, w, cls=""):
+            return f'<td class="{win_class(b["win"])}"><b>{b["win"]:.0f}%</b><small>{clock(b["seconds"]) if b["seconds"] is not None else "–"}</small><small>{b["deaths"]:.2f} d</small></td>'
+        def highest(w):
             span = f'{w["worst"]}' if w["worst"] == w["best"] else f'{w["worst"]}–{w["best"]}'
-            wall = f'Tier {w["wall"]}' if w["wall"] else "never"
-            return (f'<tr class="{cls}"><th class="l">{name}</th><td><b>{num(w["mean"], 1)}</b><small>median {num(w["median"], 0 if w["median"] == int(w["median"]) else 1)}</small><small>range {span}</small></td>'
-                    f'<td><b>{w["topped"]}</b><small>of {w["climbs"]}</small></td><td>{wall}</td><td>{w["startLevel"]:.1f} → {w["endLevel"]:.1f}</td>{"".join(cell(b) for b in w["bands"])}</tr>')
+            return f'<td><b>{num(w["mean"], 1)}</b><small>range {span}</small><small>T15: {w["topped"]} of {w["climbs"]}</small></td>'
+        def wall(w):
+            return f'<td>{"Tier " + str(w["wall"]) if w["wall"] else "never"}</td>'
+        def row(name, a, b, cls=""):
+            cells = "".join(cell(w["bands"][n]) for n in bands for w in (a, b))
+            return f'<tr class="{cls}"><th class="l">{name}</th>{highest(a)}{highest(b)}{wall(a)}{wall(b)}{cells}</tr>'
+        def tier(n, level, a, b):
+            def half(t):
+                if not t["attempts"]:
+                    return '<td class="dim" colspan="6">not reached</td>'
+                return (f'<td>{num(t["level"], 1)}</td><td>{t["attempts"]}</td><td class="{win_class(t["win"])}">{num(t["win"], 1)}%</td><td>{clock(t["seconds"]) if t["seconds"] is not None else "–"}</td>'
+                        f'<td>{num(t["deaths"], 2)}</td><td>{t["ended"]}</td>')
+            return f'<tr><th class="l">Tier {n}</th><td>{level}</td>{half(a)}{half(b)}</tr>'
+        pair = "<th>Plain</th><th>Rare</th>"
+        head = [f'<th class="l" rowspan="2">Build</th><th colspan="2">Highest tier cleared</th><th colspan="2">Wall</th>{"".join(f"<th colspan=2>{b}</th>" for b in d["bands"])}</tr><tr>{pair * (2 + len(d["bands"]))}']
+        cols = "".join(f"<th>{c}</th>" for c in ("Hero Lv", "Tries", "Won", "Clear time", "Deaths", "Ended"))
         out = []
         for i, l in enumerate(d["ladders"]):
-            head = ["<th class='l'>Build</th>", "<th>Highest tier<br>cleared</th>", "<th>Cleared<br>Tier 15</th>", "<th>Struggles<br>from</th>", "<th>Hero level</th>"] + [f"<th>{b}</th>" for b in d["bands"]]
-            rows = [row(f'<a href="#{x["id"]}">{esc(x["name"])}</a>', x) for x in l["builds"]] + [row("All builds", l["all"], "all")]
-            tiers = [f'<tr><th class="l">Tier {n}</th><td>{level}</td><td>{num(t["level"], 1)}</td><td>{t["climbs"]}</td><td>{t["attempts"]}</td><td class="{win_class(t["win"])}">{num(t["win"], 1)}%</td>'
-                     f'<td>{clock(t["seconds"]) if t["seconds"] is not None else "–"}</td><td>{num(t["deaths"], 2)}</td><td>{t["stalled"]}</td><td>{t["ended"]}</td></tr>'
-                     for n, (level, t) in enumerate(zip(l["monsterLevels"], l["all"]["tiers"]), 1) if t["attempts"]]
-            out.append(f'<h3 class="{"break" if i else ""}">{esc(l["label"])}, build by build</h3>{table(head, rows, "matrix pace climb")}'
+            rare = {x["id"]: x for x in l["rare"]["builds"]}
+            rows = [row(f'<a href="#{x["id"]}">{esc(x["name"])}</a>', x, rare[x["id"]]) for x in l["builds"]] + [row("All builds", l["all"], l["rare"]["all"], "all")]
+            tiers = [tier(n, level, a, b) for n, (level, a, b) in enumerate(zip(l["monsterLevels"], l["all"]["tiers"], l["rare"]["all"]["tiers"]), 1) if a["attempts"] or b["attempts"]]
+            out.append(f'<h3 class="break">{esc(l["label"])}, build by build</h3>{table(head, rows, "matrix pace climb")}'
                        f'<h3>{esc(l["label"])}, tier by tier, all builds</h3>'
-                       + table(["<th class='l'>Tier</th>"] + [f"<th>{c}</th>" for c in ("Creatures Lv", "Hero Lv", "Climbs", "Tries", "Won", "Clear time", "Deaths a climb", "Timed out", "Climbs ended")], tiers, "tight"))
+                       + table([f'<th class="l" rowspan="2">Tier</th><th rowspan="2">Creatures Lv</th><th colspan="6">Plain</th><th colspan="6">Crafted Rare</th></tr><tr>{cols}{cols}'], tiers, "tight climb"))
         def verdict(l):
-            a = l["all"]
-            short = [f'{esc(x["name"])} (Tier {x["wall"]})' for x in l["builds"] if x["wall"]]
-            return (f'On the {esc(l["label"])} {a["topped"]} of {a["climbs"]} climbs cleared Tier 15, at Lv {a["startLevel"]:.1f} → {a["endLevel"]:.1f}, '
-                    + (f'and these builds struggled on the way: {", ".join(short)}.' if short else "and no build struggled at any tier."))
-        return f'''<section class="page"><h2 id="climbs">6. Straight endgame ladder climb, Tier 1 to 15</h2>
-<p>From the moment Aurelion's quest is paid, the same hero climbs each ladder once: one cleared map a tier, then the next tier, with no going back for more. {verdict(d["ladders"][0])} {verdict(d["ladders"][1])}</p>
-<p class="note"><b>How it is played.</b> The two climbs are separate and both begin with the campaign's gear. The bot wears what drops, tempers, and uses the Transmutation, Regal, Chaos, Moonstone and Exalt orbs it finds on the climb; the campaign's unspent orbs are left out. A tier may be tried {d["tries"]} times; after that the climb is over.
-Every Crest and Star-Lens is handed over plain, so from Tier 5 (and in every Vision) nothing carries the modifiers a found map can have, while Rift Tiers 1 to 4 roll two or three mild ones. In a Vision the bot clears 85 % of the creatures before the Guardian.
-<b>Struggles from</b>: the first tier with under {d["struggle"]:.0f} % of tries won, or {d["repeated"]:.0f} or more deaths a climb. <b>Cells</b>: tries won; mean time of a cleared map (walking left out) and deaths a climb; mean hero level and climbs that got there.
-<b>Timed out</b>: lost to the {self.d["fightLimit"]:.0f} s limit, not to a death. The bot reads telegraphs better than most people do, so take a high win rate as the most a tier allows, not as what players will see.</p>
+            def side(w, kind):
+                short = [f'{esc(x["name"])} (Tier {x["wall"]})' for x in w["builds"] if x["wall"]]
+                return f'{w["all"]["topped"]} of {w["all"]["climbs"]} {kind} climbs cleared Tier 15 ' + (f'with a wall for {", ".join(short)}' if short else "with no wall for any build")
+            return f'On the {esc(l["label"])}, {side(l, "plain")}, and {side(l["rare"], "crafted Rare")}.'
+        def toll(m):
+            return "".join(f'<td>{m[k]["lost"]:.1f}%<small class="dim"> of {m[k]["tries"]}</small></td>' for k in ("both", "RIFTS", "VISIONS"))
+        mods = [f'<tr><th class="l">{esc(m["label"])}{" (brutal)" if m["brutal"] else ""}</th>{toll(m)}</tr>' for m in d["modifiers"]]
+        return f'''<section class="page"><h2 id="climbs">6. Straight endgame ladder climb, Tier 1 to 15: plain against crafted Rare maps</h2>
+<p>From the moment Aurelion's quest is paid, the same hero climbs each ladder once with plain (white) maps and once with crafted Rare ones: one cleared map a tier, then the next tier, with no going back for more. {verdict(d["ladders"][0])} {verdict(d["ladders"][1])}</p>
+<p class="note"><b>How it is played.</b> The four climbs are separate and all begin with the campaign's gear. The bot wears what drops, tempers, and uses the Transmutation, Regal, Chaos, Moonstone and Exalt orbs it finds on the climb; the campaign's unspent orbs are left out. A tier may be tried {d["tries"]} times; after that the climb is over.
+Crests and Star-Lenses are handed over. A crafted Rare one has {d["rareMods"]} modifiers, rolled as the Thistle of Chaos rolls them (any of the {len(d["modifiers"])}, the brutal ones too) and afresh for every try. <b>Rift Tiers 1 to 4 take no Crest</b>: they roll two or three mild modifiers of their own on both climbs, so there the two are the same runs.
+In a Vision the bot clears 85 % of the creatures before the Guardian. Rare maps also pay more loot and hold more creatures, so a Rare climber is a little better equipped and higher in level further up.
+<b>Wall</b>: the first tier with under {d["struggle"]:.0f} % of tries won, or {d["repeated"]:.0f} or more deaths a climb. <b>Cells</b>: tries won; mean time of a cleared map (walking left out) and deaths a climb (d). <b>Ended</b>: climbs that ended at that tier.
+The bot reads telegraphs better than most people do, so take a high win rate as the most a tier allows, not as what players will see.</p>
+<h3>Lost tries by modifier, crafted Rare maps</h3>{table(["<th class='l'>Modifier on the map</th><th>Both ladders</th><th>Rifts</th><th>Visions</th>"], mods, "tight")}
+<p class="note">The share of the tries with that modifier that were lost. Every map has three others as well, so this ranks the modifiers; it does not price one on its own.</p>
 {"".join(out)}</section>'''
 
     def attributes(self):
@@ -508,7 +525,7 @@ th, td { padding: 2.4pt 4pt; text-align: right; border-bottom: .4pt solid #dcd8c
 .diag { border: .6pt solid #dcd8cc; border-radius: 4pt; padding: 5pt 7pt; margin-bottom: 6pt; break-inside: avoid; } .diag p { font-size: 8.4pt; margin-bottom: 3pt; } .diag .note { font-size: 7.4pt; margin: 0; } .pill { font: 700 7.4pt Body, sans-serif; color: #23251f; margin-left: 6pt; padding: 1pt 5pt; border-radius: 6pt; }
 .play { background: #f1efe4; border-radius: 4pt; padding: 6pt 8pt 3pt; margin: 6pt 0; break-inside: avoid; } .play p { font-size: 8.4pt; margin-bottom: 4pt; } .bot { background: #e6edf2; border-radius: 4pt; padding: 5pt 7pt; font-size: 8.2pt; break-inside: avoid; }
 .pace td small { display: block; line-height: 1.25; } .pace .all > * { border-top: .8pt solid #24402f; } .pace tbody tr:nth-child(odd) td:not([class]) { background: #f6f4ec; }
-.climb td { white-space: nowrap; }
+.climb td { white-space: nowrap; } .climb thead th[colspan] { text-align: center; } .climb th, .climb td { padding-left: 2pt; padding-right: 2pt; } .climb td small { font-size: 6.2pt; } .climb.matrix td b { font-size: 8.4pt; } .climb.matrix th.l { font-size: 7pt; }
 .toc { columns: 2; } .duel th, .duel td { padding-left: 3pt; padding-right: 3pt; }
 .attrs { font-size: 7.6pt; } .attrs th, .attrs td { text-align: center; padding: 2pt 3pt; } .attrs thead th { font-size: 6.6pt; } .attrs th.l { text-align: left; white-space: nowrap; }
 """

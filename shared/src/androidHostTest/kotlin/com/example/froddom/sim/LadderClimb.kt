@@ -1,5 +1,6 @@
 package com.example.froddom.sim
 
+import com.example.froddom.domain.RiftModifier
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.StarChart
 import java.util.Locale
@@ -12,8 +13,11 @@ enum class Ladder(val label: String, val map: String, val monsterLevel: (Int) ->
   companion object { const val TOP = StarChart.TIERS }
 }
 
-/** One try at a map of [tier], begun at [heroLevel]. [met]: the hero got as far as fighting its Guardian. [seconds] run from the fire to the last of the loot. */
-class ClimbRun(val tier: Int, val heroLevel: Int, val won: Boolean, val deaths: Int, val met: Boolean, val seconds: Float)
+/** Session 83: what opens a climb's maps: white Crests and Star-Lenses, or Rare ones with [CampaignBot.RARE_MODS] modifiers. */
+enum class MapKind(val label: String) { PLAIN("Plain"), RARE("Crafted Rare") }
+
+/** One try at a map of [tier], begun at [heroLevel], under [mods] (its Crest's or lens's; Rift Tiers 1–4 take no Crest). [met]: the hero got as far as fighting its Guardian. [seconds] run from the fire to the last of the loot. */
+class ClimbRun(val tier: Int, val heroLevel: Int, val won: Boolean, val deaths: Int, val met: Boolean, val seconds: Float, val mods: List<RiftModifier> = emptyList())
 
 /** One hero's way up [ladder], until Tier 15 fell or one tier beat them [CampaignBot.CLIMB_TRIES] times. */
 class Climb(val ladder: Ladder, val startLevel: Int, val endLevel: Int, val runs: List<ClimbRun>, val orbsUsed: Int) {
@@ -21,7 +25,7 @@ class Climb(val ladder: Ladder, val startLevel: Int, val endLevel: Int, val runs
   val reached: Int get() = runs.last().tier
 }
 
-/** Session 82: how far each build gets up each ladder in one pass, with no farming, and how the way there went. */
+/** Session 82: how far each build gets up each ladder in one pass, with no farming, and how the way there went. Session 83: with plain maps and with crafted Rare ones. */
 class LadderClimb(private val good: List<CampaignResult>) {
   enum class Band(val tiers: IntRange) {
     LOW(1..4), MIDDLE(5..8), HIGH(9..12), TOP(13..15);
@@ -68,20 +72,51 @@ class LadderClimb(private val good: List<CampaignResult>) {
     )
   }
 
-  fun way(ladder: Ladder, of: BuildPreset? = null): Way? = good.filter { of == null || it.preset == of }.mapNotNull { it.climbs[ladder] }.let { if (it.isEmpty()) null else Way(it) }
+  /** Session 83: the crafted Rare tries that had [mod] among their modifiers. The other three count as well, so this ranks modifiers rather than pricing them. */
+  class Toll(val mod: RiftModifier, runs: List<ClimbRun>) {
+    private val under = runs.filter { mod in it.mods }
+    val tries = under.size
+    val lost = if (under.isEmpty()) 0f else 100f * under.count { !it.won } / under.size
+    fun json() = mapOf("tries" to tries, "lost" to lost)
+  }
+
+  fun tolls(ladder: Ladder? = null): List<Toll> = good.flatMap { it.rareClimbs.values }.filter { ladder == null || it.ladder == ladder }.flatMap { it.runs }.let { r -> RiftModifier.entries.map { Toll(it, r) } }
+
+  fun way(ladder: Ladder, of: BuildPreset? = null, kind: MapKind = MapKind.PLAIN): Way? = good.filter { of == null || it.preset == of }.mapNotNull { it.climbs(kind)[ladder] }.let { if (it.isEmpty()) null else Way(it) }
 
   fun report(presets: List<BuildPreset>): String = buildString {
     if (good.none { it.climbs.isNotEmpty() }) return@buildString
-    appendLine("STRAIGHT LADDER CLIMBS, Tier 1 to ${Ladder.TOP}, from the end of Act IV: one cleared map a tier, no farming, up to ${CampaignBot.CLIMB_TRIES} tries at a tier before the climb is over. Plain Crests and Star-Lenses are handed out.")
+    appendLine("STRAIGHT LADDER CLIMBS, Tier 1 to ${Ladder.TOP}, from the end of Act IV: one cleared map a tier, no farming, up to ${CampaignBot.CLIMB_TRIES} tries at a tier before the climb is over. Crests and Star-Lenses are handed out: plain on one climb, Rare with ${CampaignBot.RARE_MODS} modifiers on the other. Rift Tiers 1–${Rifts.GATE_TIER} take no Crest, so there the two are the same.")
     appendLine("Highest = the highest tier cleared, per climb. Struggles = the first tier with under ${STRUGGLE.toInt()} % of tries won, or ${REPEATED.toInt()}+ deaths a climb. Bands: tries won · seconds a cleared map · deaths a climb · hero level (climbs that got there).")
     for (l in Ladder.entries) {
       appendLine()
-      appendLine("%-31s %7s %6s %7s %5s %9s %13s %5s  %s".fmt(l.label.uppercase(), "Highest", "median", "range", "T15", "Struggles", "Lv", "Orbs", Band.entries.joinToString(" ") { "%-34s".fmt(it.label) }))
+      appendLine("%-31s %-15s %-15s %-17s  %s".fmt("${l.label.uppercase()}: PLAIN | RARE", "Highest", "T15", "Struggles", Band.entries.joinToString(" ") { "%-45s".fmt(it.label) }))
+      fun both(name: String, of: BuildPreset?) {
+        val ways = MapKind.entries.mapNotNull { way(l, of, it) }
+        if (ways.size < MapKind.entries.size) return
+        fun pair(show: (Way) -> String) = ways.joinToString(" | ", transform = show)
+        appendLine("  %-29s %-15s %-15s %-17s  %s".fmt(name, pair { "%.1f".fmt(it.mean) }, pair { "${it.topped}/${it.climbs.size}" }, pair { w -> w.wall?.let { "T$it" } ?: "never" }, Band.entries.joinToString(" ") { b ->
+          "%-45s".fmt(pair { w -> w.bands[b.ordinal].let { if (it.attempts == 0) "–" else "%.1f%% %s s %.2f d".fmt(it.win, it.seconds?.let { s -> "%.0f".fmt(s) } ?: "–", it.deaths) } })
+        }))
+      }
+      for (p in presets) both(p.name, p)
+      both("(all builds)", null)
+    }
+    if (good.any { it.rareClimbs.isNotEmpty() }) {
+      appendLine()
+      appendLine("%-56s %16s %16s %16s".fmt("LOST TRIES BY MODIFIER, crafted Rare maps", "Both", "Rifts", "Visions"))
+      val rifts = tolls(Ladder.RIFTS)
+      val visions = tolls(Ladder.VISIONS)
+      for (t in tolls().sortedByDescending { it.lost }) appendLine("  %-54s %s".fmt(t.mod.label, listOf(t, rifts[t.mod.ordinal], visions[t.mod.ordinal]).joinToString(" ") { "%16s".fmt("%.1f%% of %d".fmt(it.lost, it.tries)) }))
+    }
+    for (l in Ladder.entries) for (k in MapKind.entries) {
+      appendLine()
+      appendLine("%-31s %7s %6s %7s %5s %9s %13s %5s  %s".fmt("${l.label}, ${k.label}".uppercase(), "Highest", "median", "range", "T15", "Struggles", "Lv", "Orbs", Band.entries.joinToString(" ") { "%-34s".fmt(it.label) }))
       fun line(name: String, w: Way) = appendLine("  %-29s %7.1f %6.1f %7s %5s %9s %13s %5.0f  %s".fmt(
         name, w.mean, w.median, "${w.worst}–${w.best}", "${w.topped}/${w.climbs.size}", w.wall?.let { "T$it" } ?: "never", "%.1f → %.1f".fmt(w.startLevel, w.endLevel), w.orbs,
         w.bands.joinToString(" ") { b -> "%-34s".fmt(if (b.attempts == 0) "–" else "%3.0f%% · %s s · %.1f d · Lv %.1f (%d)".fmt(b.win, b.seconds?.let { "%.0f".fmt(it) } ?: "–", b.deaths, b.level, b.climbs)) }))
-      for (p in presets) way(l, p)?.let { line(p.name, it) }
-      way(l)?.let { w ->
+      for (p in presets) way(l, p, k)?.let { line(p.name, it) }
+      way(l, kind = k)?.let { w ->
         line("(all builds)", w)
         appendLine("  %-6s %7s %7s %7s %7s %7s %7s %7s %7s %11s".fmt("Tier", "Foe Lv", "Hero", "Climbs", "Won %", "Sec", "Deaths", "Ended", "Stalled", "On the way"))
         w.tiers.forEachIndexed { i, t -> if (t.attempts > 0) appendLine("  %-6d %7d %7.1f %7d %7.0f %7s %7.2f %7d %7d %11s".fmt(
@@ -91,14 +126,17 @@ class LadderClimb(private val good: List<CampaignResult>) {
   }
 
   fun json(presets: List<BuildPreset>): Map<String, Any?>? = if (good.none { it.climbs.isNotEmpty() }) null else mapOf(
-    "tries" to CampaignBot.CLIMB_TRIES, "struggle" to STRUGGLE, "repeated" to REPEATED, "bands" to Band.entries.map { it.label },
+    "tries" to CampaignBot.CLIMB_TRIES, "struggle" to STRUGGLE, "repeated" to REPEATED, "rareMods" to CampaignBot.RARE_MODS, "bands" to Band.entries.map { it.label },
+    "modifiers" to tolls().sortedByDescending { it.lost }.map { t -> mapOf("label" to t.mod.label, "brutal" to t.mod.brutal, "both" to t.json()) + Ladder.entries.associate { it.name to tolls(it)[t.mod.ordinal].json() } },
     "ladders" to Ladder.entries.map { l ->
       mapOf(
         "id" to l.name, "label" to l.label, "map" to l.map, "monsterLevels" to (1..Ladder.TOP).map(l.monsterLevel), "all" to way(l)!!.json(),
-        "builds" to presets.mapNotNull { p -> way(l, p)?.let { mapOf("id" to p.id, "name" to p.name) + it.json() } },
+        "builds" to builds(l, presets, MapKind.PLAIN), "rare" to mapOf("all" to way(l, kind = MapKind.RARE)!!.json(), "builds" to builds(l, presets, MapKind.RARE)),
       )
     },
   )
+
+  private fun builds(l: Ladder, presets: List<BuildPreset>, kind: MapKind) = presets.mapNotNull { p -> way(l, p, kind)?.let { mapOf("id" to p.id, "name" to p.name) + it.json() } }
 
   companion object {
     const val STRUGGLE = 50f
