@@ -1,5 +1,5 @@
 // Session 72: the built web edition on an upright phone (360 x 800, real touch events) and on a desktop, in headless Chromium.
-// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. Session 81: the Bestiary. Session 82: the drawer's own tabs. Session 87: idling in town. Session 94: the Endgame Masteries and the Build Suggestions. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
+// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. Session 81: the Bestiary. Session 82: the drawer's own tabs. Session 87: idling in town. Session 94: the Endgame Masteries and the Build Suggestions. Session 95: the towns of Acts III and IV, and the news of Rifts and Visions. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_mobile_web.mjs [folder, default docs/]
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
@@ -18,7 +18,7 @@ const browser = await chromium.launch({
 const zeros = Array(24).fill(0).join(',');
 const hero = gold => `v1\nname=Tester\nclass=PALADIN\nlevel=50\ngold=${gold}\npassives=v1,v2,v3,v4,v5,v6,v7,v8,h1,h2,h3,h4\nnextItemId=100\nshards=600\nstory=255,true,0\nrift=15,3,4,1-4,
 act2=true,true,COMPLETE,3,COMPLETE,3,true,NOT_STARTED,0,COMPLETE,0,true,false,false,NOT_STARTED,0\nact3=true,COMPLETE,7,true,true,COMPLETE,7,true,true,COMPLETE,true
-act4=true,COMPLETE,true,true,COMPLETE,true,true,ACTIVE,false\nresume=OAKHAVEN\nitem=bag;50;RIFT_CREST;NORMAL;50;Rift Crest (Tier 15);${zeros};;Rift Crest (Tier 15);0;0;0;15:\n`;
+act4=true,COMPLETE,true,true,COMPLETE,true,true,ACTIVE,false\nresume=OAKHAVEN\nheralds=RIFTS,VISIONS\nitem=bag;50;RIFT_CREST;NORMAL;50;Rift Crest (Tier 15);${zeros};;Rift Crest (Tier 15);0;0;0;15:\n`;
 let failed = 0;
 
 async function play(edition, phone, gold, name, steps, save = {}) {
@@ -208,6 +208,31 @@ const idle = (phone, edition) => async ({ p, check, state, tap }) => {
   check(!woke && !(await state()).idling, 'a key ends it at once'); check(fast > 34, `walking: ${fast.toFixed(1)} a second`);
   if (phone) { await tap(328, 28); check((await state()).paused, 'the pause button is on the screen'); await shot(p, `paused-${edition}-360`); }
 };
+// Session 95: the Hearth Outpost and the Astronomer's Lee: a sale from the Pack, then the trader, the forge and the hearth of the town itself. The dialogs lie as in Oakhaven.
+const town = (phone, edition, place, inner) => async g => {
+  const { p, check, state, tap } = g, name = `${place.includes('Lee') ? 'lee' : 'outpost'}-${edition}-${phone ? 360 : 1280}`, gold = async () => (await state()).web.gold;
+  await p.waitForTimeout(3500); await shot(p, name);
+  let s = await state(); check(s.town && s.place === place, `a town: ${s.place}`);
+  for (const k of ['QUARTERMASTER', 'BLACKSMITH', 'STASH', 'CAMPFIRE', 'WAYSTONE']) check(s.npcs.filter(n => n.kind === k).length === 1, `one ${k}`);
+  if (inner) return inner(g);
+  await p.keyboard.press('i'); await p.waitForTimeout(900);
+  const [bag, coins] = [s.hero.bag, await gold()];
+  await tap(...(phone ? [40, 241] : [456, 131])); await shot(p, name + '-pack'); await tap(...(phone ? [270, 765] : [1163, 681]));
+  check((await state()).hero.bag === bag - 1 && await gold() > coins, `sold from the Pack: ${coins} -> ${await gold()} gold`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+  check((await state()).modal === 'NONE', 'the Pack is shut');
+};
+/** A hero past an Act's end who hasn't been told: the banner and the toast come by themselves, and the Rift Stone and the Astrolabe answer. */
+const news = (phone, edition, title, kind, modal, label) => async g => {
+  const { p, check, state } = g, name = `news-${modal}-${edition}-${phone ? 360 : 1280}`;
+  const seen = await p.waitForFunction(t => { const s = froddom.state(); return s.banner === t && s.toasts.length ? [s.banner, s.bannerSub, ...s.toasts] : false; }, title, { timeout: 20000 }).then(h => h.jsonValue());
+  await p.waitForTimeout(900); await shot(p, name); check(seen.some(x => x.includes('Oakhaven')), seen.join(' / '));
+  // Round the waystone, which stands in the straight line from where a hero wakes.
+  for (const k of ['ArrowDown', 'ArrowRight']) await p.keyboard.down(k);
+  await p.waitForTimeout(900); for (const k of ['ArrowDown', 'ArrowRight']) await p.keyboard.up(k);
+  await visit(g, kind, modal); await shot(p, name + '-open');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(700); check((await state()).interact?.label === label, `the button reads ${(await state()).interact?.label}`);
+};
 const only = process.env.ONLY ?? '';
 const runs = [];
 for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const phone of [true, false]) {
@@ -221,6 +246,14 @@ for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const 
   runs.push([edition, phone, 100, 'tabs', drawerTabs(phone, edition)]);
   runs.push([edition, phone, 100, 'bestiary', bestiary(phone, edition)]);
   runs.push([edition, phone, 9000, 'forge', forge(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);
+  for (const [resume, place, id] of [['SUNSTONE_APPROACH', 'The Hearth Outpost', 'town-outpost'], ['STARFALL_SANCTUM', "The Astronomer's Lee", 'town-lee']]) {
+    const there = { hero_slot_1: (hero(9000).replace(/item=.*\n/, '') + full).replace('resume=OAKHAVEN', 'resume=' + resume) };
+    runs.push([edition, phone, 9000, id + '-pack', town(phone, edition, place), there]);
+    runs.push([edition, phone, 9000, id + '-trade', town(phone, edition, place, merchant(phone, edition)), there]);
+    runs.push([edition, phone, 9000, id + '-forge', town(phone, edition, place, forge(phone, edition)), there]);
+  }
+  runs.push([edition, phone, 100, 'news-rifts', news(phone, edition, 'Rifts are open!', 'RIFT_STONE', 'RIFT', 'Open Rifts'), { hero_slot_1: hero(100).replace('heralds=RIFTS,VISIONS', 'heralds=') }]);
+  runs.push([edition, phone, 100, 'news-visions', news(phone, edition, 'Visions are open!', 'ASTROLABE', 'STAR_CHART', 'Open Visions'), { hero_slot_1: hero(100).replace('heralds=RIFTS,VISIONS', 'heralds=RIFTS').replace('ACTIVE,false', 'ACTIVE,true') }]);
   runs.push([edition, phone, 100, 'stash-young', stash(phone, edition, false), { hero_slot_1: young, shared_stash: chest }]);
 }
 const chosen = runs.filter(r => r[3].includes(only)), queue = chosen.filter(r => r[3] !== 'idle');

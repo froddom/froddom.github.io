@@ -11,7 +11,7 @@ object StarfallSanctum {
   const val W = 72f
   const val H = 104f
   val ROOMS: List<IntArray> = listOf(
-    intArrayOf(4, 90, 24, 101),   // the Astronomer's Lee
+    intArrayOf(4, 85, 24, 101),   // the Astronomer's Lee (Session 95: five rows deeper, for its trader and forge)
     intArrayOf(24, 94, 32, 98),   // first span
     intArrayOf(32, 82, 62, 102),  // the lower terrace
     intArrayOf(46, 72, 50, 82),   // second span
@@ -24,15 +24,23 @@ object StarfallSanctum {
   val SPANS: List<Int> = listOf(1, 3, 5, 7)
   val ground: SpireGround by lazy { SpireGround(W.toInt(), H.toInt(), ROOMS, SPANS) }
   /** The Act's safe corner: creatures never enter it, nor notice a hero inside. */
-  val LEE = Area(4f, 90f, 24f, 101f)
+  val LEE = Area(4f, 85f, 24f, 101f)
   /** The Star-Seer's dais: Aelira fights here and nowhere else. */
   val DAIS = Area(26f, 12f, 70f, 42f)
 
   val ARRIVAL = Vec2(12.8f, 97.8f)
   val EXIT = Vec2(7.2f, 98.2f)
-  val WAYSTONE = Vec2(18.6f, 92.6f)
-  val HEARTH = Vec2(13f, 93f)
-  val STASH = Vec2(7.6f, 92.4f)
+  /** Session 95: in the middle of the north wall, between the trader and the forge, so a hero who wakes here sees both. */
+  val WAYSTONE = Vec2(13.4f, 87.8f)
+  val HEARTH = Vec2(13f, 93.6f)
+  val STASH = Vec2(6.6f, 94.6f)
+  /** Session 95: the Lee's trader and forge, which make it a town like Oakhaven, and what stands about them. */
+  val TRADER = Vec2(7.4f, 90.6f)
+  val SMITH = Vec2(17.6f, 90.4f)
+  val TOWN_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
+    Vec2(7.4f, 89.2f) to CavePropKind.STALL, Vec2(5.2f, 89f) to CavePropKind.CRATE, Vec2(9.4f, 88.8f) to CavePropKind.BARREL,
+    Vec2(20.1f, 90.2f) to CavePropKind.SMITHY, Vec2(18.6f, 91.1f) to CavePropKind.ANVIL, Vec2(22.4f, 91.4f) to CavePropKind.FORGE, Vec2(22.6f, 87f) to CavePropKind.CRATE,
+  )
   /** Session 88: the Return Portal of a Town Portal cast anywhere in Act IV, in the Lee. */
   val PORTAL = Vec2(15.4f, 97f)
   val LYRA = Vec2(20.4f, 98.6f)
@@ -63,7 +71,7 @@ object StarfallSanctum {
     Vec2(35.4f, 93f), Vec2(58.6f, 86.6f), Vec2(58.6f, 98.4f), Vec2(33f, 64f), Vec2(63f, 58f), Vec2(39f, 70.4f), Vec2(57f, 70.4f), Vec2(32f, 19f), Vec2(64f, 19f), Vec2(32f, 35f), Vec2(64f, 35f),
   )
   val BANNERS: List<Vec2> = listOf(
-    Vec2(10.4f, 90f), Vec2(15.6f, 90f), Vec2(40f, 82f), Vec2(55f, 82f), Vec2(36f, 50f), Vec2(43f, 50f), Vec2(53f, 50f), Vec2(60f, 50f), Vec2(8.6f, 50f), Vec2(15.4f, 50f),
+    Vec2(8f, 85f), Vec2(18.8f, 85f), Vec2(40f, 82f), Vec2(55f, 82f), Vec2(36f, 50f), Vec2(43f, 50f), Vec2(53f, 50f), Vec2(60f, 50f), Vec2(8.6f, 50f), Vec2(15.4f, 50f),
     Vec2(31f, 12f), Vec2(37f, 12f), Vec2(43f, 12f), Vec2(53f, 12f), Vec2(59f, 12f), Vec2(65f, 12f),
   )
 

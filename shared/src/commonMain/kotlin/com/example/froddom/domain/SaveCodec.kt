@@ -61,6 +61,7 @@ object SaveCodec {
     appendLine("act3=${s.act3.encode()}")
     appendLine("act4=${s.act4.encode()}")
     appendLine("resume=${s.resumeAt.name}")
+    appendLine("heralds=${Unlock.encode(s.heralds)}")
     s.equipment.items.values.forEach { appendLine("item=worn;" + item(it)) }
     s.runes.forEach { (socket, rune) -> appendLine("item=$SOCKET$socket;" + item(rune)) }
     s.bag.forEach { appendLine("item=bag;" + item(it)) }
@@ -134,6 +135,7 @@ object SaveCodec {
       runes = runes,
       saveId = kv["uid"].orEmpty().filter { it.isLetterOrDigit() }.take(32),
       stash = stash,
+      heralds = Unlock.decode(kv["heralds"], RiftState.decode(kv["rift"]), ChartState.decode(kv["chart"])),
     )
     hero.copy(flask = flask.copy(charges = minOf(flask.charges, hero.maxFlask)))
   }.getOrNull()

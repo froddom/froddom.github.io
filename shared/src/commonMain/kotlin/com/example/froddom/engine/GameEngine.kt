@@ -56,6 +56,7 @@ import com.example.froddom.domain.Skill
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.domain.Slot
 import com.example.froddom.domain.Stats
+import com.example.froddom.domain.Unlock
 import com.example.froddom.domain.Waystone
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.ActTab
@@ -877,6 +878,7 @@ class GameEngine(
     sinceAction += dt
     hurtFlash = (hurtFlash - dt).coerceAtLeast(0f)
     greetNpcs(dt)
+    updateHeralds(dt)
 
     moveHero(dt, move)
     updateBleed(dt)
@@ -1048,6 +1050,7 @@ class GameEngine(
    */
   private fun enterZone(z: Zone) {
     zone = z
+    heraldTimer = 0f // the place's own banner first
     events += GameEvent.ZoneEntered(z)
     rememberHub()
     // Session 45: a Lv 21+ hero (or the TESTING43 tester) finds the Court's forgotten mole-stair on arrival.
@@ -1103,7 +1106,7 @@ class GameEngine(
     if (cursed(RiftModifier.NO_REGEN)) return
     mana = (mana + manaRegenPerSecond() * dt).coerceAtMost(stats.maxMana.toFloat())
     val perSec = when {
-      pos.dist(world.campfire) < CAMPFIRE_RADIUS -> stats.maxHp * 0.12f
+      world.townHearths.any { pos.dist(it) < CAMPFIRE_RADIUS } -> stats.maxHp * 0.12f
       inHaven -> stats.maxHp * 0.03f
       sinceHurt > 5f -> 1f
       else -> 0f
@@ -1131,7 +1134,7 @@ class GameEngine(
     if (heroDead || helpless) return false
     val skill = hero.heroClass.skill(slot)
     if (cooldowns[slot.ordinal] > 0f) return false
-    if (zone.safe && slot != SkillSlot.DASH) return false
+    if (inTown && slot != SkillSlot.DASH) return false
     if (slot == SkillSlot.ATTACK && cycloneTimer > 0f) return false // busy spinning
     if (skill.rageCost > 0 && rage < skill.rageCost) {
       if (manaToastCooldown <= 0f) {
@@ -1301,7 +1304,7 @@ class GameEngine(
   /** Light of Oakhaven: the lantern sears whatever stands in its light, once a second. */
   private fun updateSunLantern(dt: Float) {
     searTimer = (searTimer - dt).coerceAtLeast(0f)
-    if (searTimer > 0f || !has(UniquePower.SUN_LANTERN) || zone.safe || heroDead) return
+    if (searTimer > 0f || !has(UniquePower.SUN_LANTERN) || inTown || heroDead) return
     searTimer = SEAR_TICK
     val near = liveEnemies().filter { it.pos.dist(pos) <= SEAR_RADIUS + it.type.radius && world.lineOfSight(pos, it.pos) }
     if (near.isEmpty()) return
@@ -1340,15 +1343,15 @@ class GameEngine(
     }
     if (has(UniquePower.VOID_SNARE)) {
       snareTimer = SNARE_HASTE_SECONDS
-      if (!zone.safe) snares += VoidSnare(from, SNARE_RADIUS, SNARE_SECONDS)
+      if (!inTown) snares += VoidSnare(from, SNARE_RADIUS, SNARE_SECONDS)
     }
-    if (has(UniquePower.CLOCKWORK_SHADE) && !zone.safe) {
+    if (has(UniquePower.CLOCKWORK_SHADE) && !inTown) {
       // Like the embers, straight from the maths: a shade never crits, nor uses up Smoke & Cloak's sure one.
       val h = CombatEngine.heroHit(stats.copy(critChance = 0), hero.heroClass, hero.heroClass.baseDamage, UniqueMight.shadePct(mightOf(UniquePower.CLOCKWORK_SHADE)) / 100f, random)
       shades += Triple(from, time + SHADE_DELAY, h.amount * shattererDamage())
       effects += Fx(FxKind.SHADE_WAIT, from, facing, 0.8f, SHADE_DELAY)
     }
-    if (has(UniquePower.EMBER_STEP) && !zone.safe) {
+    if (has(UniquePower.EMBER_STEP) && !inTown) {
       // Straight from the maths, not [hit]: the embers never crit, nor use up Smoke & Cloak's sure one.
       val h = CombatEngine.heroHit(stats.copy(critChance = 0), hero.heroClass, hero.heroClass.baseDamage, EMBER_DAMAGE, random)
       laying = EmberTrail(from, pos, EMBER_SECONDS, h.amount * auraScale() * shattererDamage()).also { embers += it }
@@ -1380,7 +1383,7 @@ class GameEngine(
   /** Passive Flask Recharge: a charge for every [FLASK_RECHARGE_SECONDS] spent fighting (the clock waits while the fighting stops). */
   private fun updateFlask(dt: Float) {
     if (!has(UniquePower.FLASK_RECHARGE) || hero.flask.isFull(hero.maxFlask)) { flaskTimer = 0f; return }
-    if (zone.safe || sinceCombat > FLASK_COMBAT_WINDOW) return
+    if (inTown || sinceCombat > FLASK_COMBAT_WINDOW) return
     flaskTimer += dt
     if (flaskTimer < FLASK_RECHARGE_SECONDS) return
     flaskTimer = 0f
@@ -1427,7 +1430,7 @@ class GameEngine(
   /** Session 53: what casting [slot] itself does for the outer Keystones (a stroll through a safe zone costs no life). */
   private fun keystoneCast(slot: SkillSlot) {
     if (slot == SkillSlot.DASH) stepTimer = Keystone.STEP_SECONDS
-    if (slot == SkillSlot.ATTACK || zone.safe) return
+    if (slot == SkillSlot.ATTACK || inTown) return
     if (hero.has(Keystone.LANTERN_CONDUIT)) from(Origin.CONDUIT) { healHero(stats.maxHp * Keystone.CONDUIT_HEAL) }
     if (hero.has(Keystone.OVERCHARGED_ARCANIST)) {
       val before = hp
@@ -1773,7 +1776,7 @@ class GameEngine(
   /** Rage is 0 out of combat: in town at once, elsewhere draining once the fighting stops. */
   private fun updateRage(dt: Float) {
     if (rage <= 0f) return
-    if (zone.safe) rage = 0f
+    if (inTown) rage = 0f
     else if (sinceCombat > RAGE_IDLE_DELAY) rage = (rage - RAGE_DECAY * dt).coerceAtLeast(0f)
   }
 
@@ -1857,6 +1860,9 @@ class GameEngine(
         )
         it.kind == NpcKind.STAR_ROAD && hero.act4.sanctumCleared -> Interaction.WithNpc(it, "Enter") // Session 70
         it.kind == NpcKind.STAR_GATE && hero.act4.roadCleared -> Interaction.WithNpc(it, "Enter") // Session 71
+        // Session 95: what each endgame's station is for, and whether it is open yet.
+        it.kind == NpcKind.RIFT_STONE -> Interaction.WithNpc(it, if (Rifts.unlocked(hero)) "Open Rifts" else "Rifts (sealed)")
+        it.kind == NpcKind.ASTROLABE -> Interaction.WithNpc(it, if (StarChart.awake(hero)) "Open Visions" else "Visions (sealed)")
         else -> Interaction.WithNpc(it)
       }
     }
@@ -5756,6 +5762,23 @@ class GameEngine(
   /** Is [e] one of the creatures the running Blighted Hunt wants (the renderer tints them)? */
   fun isHunted(e: Enemy): Boolean = !e.rift && hero.story.hunt?.region?.let { it == huntRegionOf(e.type.zone) } == true
 
+  /**
+   * Session 95: tells the hero, once each, that Rifts and then Visions have opened ([Unlock]). It waits [HERALD_DELAY] seconds with nothing going on, so the banner never lies over
+   * a fight nor takes the place of the fallen boss's own.
+   */
+  private fun updateHeralds(dt: Float) {
+    val news = Unlock.due(hero)
+    if (news == null || openMap != null || minOf(sinceCombat, sinceHurt) < HERALD_CALM) { heraldTimer = 0f; return }
+    heraldTimer += dt
+    if (heraldTimer < HERALD_DELAY) return
+    heraldTimer = 0f
+    setHero(hero.copy(heralds = hero.heralds + news))
+    events += GameEvent.Banner(news.title, news.line)
+    events += GameEvent.Starlight(news.toast, tint = news.color)
+    cue(SoundCue.WAYSTONE)
+  }
+  private var heraldTimer = 0f
+
   /** Town NPCs wave when the hero walks up to them (once per approach). */
   private fun greetNpcs(dt: Float) {
     world.npcs.forEachIndexed { i, n ->
@@ -6818,6 +6841,12 @@ class GameEngine(
   // =====================================================================================
 
   private fun heroTargetable(): Boolean = !heroDead && !inHaven
+
+  /** Session 95: does the hero stand in one of the four towns ([World.isTown])? There they may sell from the Pack, and only stroll and dash. */
+  val inTown: Boolean get() = zone.safe || world.isTown(pos)
+
+  /** Session 95: the townsperson of [kind] nearest the hero: whose stall or forge a dialog is showing. */
+  fun keeper(kind: NpcKind): Npc = world.fixedNpcs.filter { it.kind == kind }.minBy { it.pos.dist(pos) }
 
   /** Session 60: is the hero somewhere no creature will touch them: a hub, the Hearth Outpost inside Act III's first region, or (Session 61) the Belfry's Mid-Spire Landing? */
   val inHaven: Boolean get() = zone.safe || world.inSanctuary(pos)
@@ -7906,6 +7935,9 @@ class GameEngine(
     // ---- Session 29 ----
     const val FOG_TICK = 0.2f
     const val SLEEP_RANGE = 42f
+    /** Session 95: see [updateHeralds]. */
+    const val HERALD_DELAY = 6f
+    private const val HERALD_CALM = 2f
     /** Session 87: see [tranquil]: how long ago the last blow or cast, and how near an idle or a roused creature may be. */
     const val TRANQUIL_SECONDS = 1f
     const val TRANQUIL_NEAR = 9f

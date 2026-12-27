@@ -142,6 +142,9 @@ data class HudState(
   val interactItem: String? = null,
   val interactMore: Int = 0,
   val zone: Zone = Zone.OAKHAVEN_WATCH,
+  /** Session 95: does the hero stand in a town ([com.example.froddom.engine.World.isTown]), and what the tracker calls the place. */
+  val town: Boolean = true,
+  val place: String = Zone.OAKHAVEN_WATCH.displayName,
   val quest: QuestState = QuestState(),
   val abbeyQuest: AbbeyQuestState = AbbeyQuestState(),
   val bossName: String? = null,
@@ -480,6 +483,8 @@ class GameViewModel(
       interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase || it.isRiftBase) "✦ ${it.name}" else it.name },
       interactMore = (interaction as? Interaction.PickUp)?.more ?: 0,
       zone = g.zone,
+      town = g.inTown,
+      place = g.world.townName(g.pos) ?: g.zone.displayName,
       quest = h.quest,
       abbeyQuest = h.abbeyQuest,
       // Session 39: Vane's boss bar names his phase ("Warded" while the Acolytes' Blight-Shield holds).
@@ -849,8 +854,8 @@ class GameViewModel(
     val crown = engine?.reforgeCrown() ?: return
     toast("Quest complete: ${com.example.froddom.domain.Chronicle.CROWN_QUEST_TITLE}", 0xFFFFC53D)
     toast("Reward: ${crown.name}", crown.rarity.color)
-    toast("The Rift Stone by the waystone wakes: Shattered Crown Rifts are open.", 0xFFB98CFF)
-    toast("The Starlight Astrolabe lights too: Star-Lenses found in Rifts open the Star Chart's Visions.", 0xFF9CC4FF)
+    // Session 95: these said the Rifts and the Star Chart were open, which they haven't been at this point since Session 75.
+    toast("The Rift Stone stirs. Its Rifts open when Archon Solarius falls, at the end of ${Act3State.ACT_NUMERAL}.", 0xFFB98CFF)
     toast("Elder Aldous has seen the Crown's light and is waiting for you.", 0xFFFFC53D)
   }
 

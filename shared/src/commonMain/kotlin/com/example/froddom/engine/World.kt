@@ -326,6 +326,12 @@ data class Npc(val kind: NpcKind, val pos: Vec2, val id: Int = 0, val variant: I
   val waystone: Waystone? get() = if (kind == NpcKind.WAYSTONE) Waystone.entries[id] else null
   val lair: Lair? get() = if (kind == NpcKind.LAIR_PORTAL || kind == NpcKind.LAIR_EXIT || kind == NpcKind.TOWN_PORTAL) Lair.entries[id] else null
   val shrine: ShrineKind? get() = if (kind == NpcKind.SHRINE) ShrineKind.entries[variant] else null
+  /** Session 95: what each town's trader and smith is called ([id] is the town's hearth's too). */
+  val keeperName: String get() = when (kind) {
+    NpcKind.QUARTERMASTER -> when (id) { 1 -> "Trader Wick"; 2 -> "Quartermaster Tansy"; 5 -> "Quartermaster Orrin"; else -> kind.displayName }
+    NpcKind.BLACKSMITH -> when (id) { 1 -> "Forge-Badger Hollis"; 2 -> "Forge-Badger Bracken"; 5 -> "Forge-Badger Cinder"; else -> kind.displayName }
+    else -> kind.displayName
+  }
 }
 
 data class SpawnPoint(val type: EnemyType, val pos: Vec2)
@@ -536,6 +542,15 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun atStarCrown(p: Vec2): Boolean = inObservatory(p, StarCrownObservatory.THRONE)
   /** The Throne's floor on the map. */
   val starCrownFloor: Area = StarCrownObservatory.THRONE.let { Area(OBSERVATORY_X + it.left, it.top, OBSERVATORY_X + it.right, it.bottom) }
+  /**
+   * Session 95: is [p] in a town: Oakhaven Watch, the Lantern-Hold, the Hearth Outpost or the Astronomer's Lee? Each has a trader, a forge, a stash and a hearth, and a hero may sell from the
+   * Pack there. The later regions' other safe corners ([inSanctuary]) are resting places, not towns.
+   */
+  fun isTown(p: Vec2): Boolean = zoneAt(p).safe || inOutpost(p) || inLee(p)
+  /** Session 95: the name of a town that is only a corner of its region, else null. */
+  fun townName(p: Vec2): String? = if (inOutpost(p)) "The Hearth Outpost" else if (inLee(p)) "The Astronomer's Lee" else null
+  /** Session 95: the towns' hearths, all of which warm a hero alike (only Oakhaven's did). */
+  val townHearths: List<Vec2> by lazy { fixedNpcs.filter { it.kind == NpcKind.CAMPFIRE && isTown(it.pos) }.map { it.pos } }
   /** A safe corner of one of Act III's or IV's regions: no creature sets foot there, notices a hero in it, or shoots into it. */
   fun inSanctuary(p: Vec2): Boolean = inOutpost(p) || onLanding(p) || atRest(p) || inLee(p) || inStarSanctuary(p) || onPorch(p)
   /** [p], a body of radius [r], put back outside whichever sanctuary it has strayed into. */
@@ -910,6 +925,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.JUNIPER, spire(SunstoneApproach.JUNIPER)),
     Npc(NpcKind.CAMPFIRE, spire(SunstoneApproach.HEARTH), 2),
     Npc(NpcKind.STASH, spire(SunstoneApproach.STASH), 2),
+    Npc(NpcKind.QUARTERMASTER, spire(SunstoneApproach.TRADER), 2), // Session 95
+    Npc(NpcKind.BLACKSMITH, spire(SunstoneApproach.SMITH), 2),
     // Session 61: the way up into the Belfry and back. Its landing has neither hearth (Session 88) nor stash (Session 93); the other stashes keep their ids.
     Npc(NpcKind.BELFRY_GATE, spire(SunstoneApproach.BELFRY_GATE)),
     Npc(NpcKind.BELFRY_EXIT, belfry(ClockworkBelfry.EXIT)),
@@ -925,6 +942,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.STAR_ROAD, starfall(StarfallSanctum.STAR_ROAD)),
     Npc(NpcKind.CAMPFIRE, starfall(StarfallSanctum.HEARTH), 5),
     Npc(NpcKind.STASH, starfall(StarfallSanctum.STASH), 5),
+    Npc(NpcKind.QUARTERMASTER, starfall(StarfallSanctum.TRADER), 5), // Session 95
+    Npc(NpcKind.BLACKSMITH, starfall(StarfallSanctum.SMITH), 5),
     // Session 70: the arch back from the Astral Causeway, the one onward, and its sanctuary's hearth and stash (the seventh).
     Npc(NpcKind.STAR_ROAD_RETURN, starRoad(AstralCauseway.EXIT)),
     Npc(NpcKind.STAR_GATE, starRoad(AstralCauseway.STAR_GATE)),
@@ -1215,6 +1234,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       Deepdelve.MYCELIUM_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(MYCELIUM_X, 0f) + p, k.radius, kind(k), i) } +
       Deepdelve.THRONE_PROPS.mapIndexed { i, (p, k) -> Obstacle(Vec2(THRONE_X, 0f) + p, k.radius, kind(k), i) } +
       Deepdelve.VAULTS_PROPS.mapIndexed { i, (p, k) -> Obstacle(vaults(p), k.radius, kind(k), i) } +
+      SunstoneApproach.TOWN_PROPS.mapIndexed { i, (p, k) -> Obstacle(spire(p), k.radius, kind(k), i) } + StarfallSanctum.TOWN_PROPS.mapIndexed { i, (p, k) -> Obstacle(starfall(p), k.radius, kind(k), i) } + // Session 95
       SunstoneApproach.PROPS.mapIndexed { i, (p, k) -> Obstacle(spire(p), k.radius, kind(k), i) } + SunstoneApproach.PILLARS.mapIndexed { i, p -> Obstacle(spire(p), 0.5f, ObstacleKind.PILLAR, i) } +
       ClockworkBelfry.PROPS.mapIndexed { i, (p, k) -> Obstacle(belfry(p), k.radius, kind(k), i) } + ClockworkBelfry.PILLARS.mapIndexed { i, p -> Obstacle(belfry(p), 0.5f, ObstacleKind.PILLAR, i) } +
       SunstoneSummit.PROPS.mapIndexed { i, (p, k) -> Obstacle(summit(p), k.radius, kind(k), i) } + SunstoneSummit.PILLARS.mapIndexed { i, p -> Obstacle(summit(p), 0.5f, ObstacleKind.PILLAR, i) } +

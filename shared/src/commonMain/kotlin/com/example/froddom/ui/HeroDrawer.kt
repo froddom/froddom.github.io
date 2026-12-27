@@ -233,7 +233,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
     Spacer(Modifier.height(6.dp))
     Box(Modifier.fillMaxWidth().weight(1f)) {
       when (tab) {
-        DrawerTab.GEAR -> GearTab(vm, hero, canSell = g.zone == Zone.OAKHAVEN_WATCH)
+        DrawerTab.GEAR -> GearTab(vm, hero, canSell = g.inTown)
         DrawerTab.PASSIVES -> PassiveTab(vm, hero)
         DrawerTab.QUEST -> QuestTab(hero, g.zone.actTab)
         DrawerTab.CHRONICLE -> ChronicleTab(hero)

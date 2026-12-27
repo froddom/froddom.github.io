@@ -5,7 +5,7 @@ Permanent rules for content and art. They hold for every session; architecture, 
 ## Regions
 - *"Every non-hub combat region in every Act must be registered in the Region Reset system so players can re-farm mobs, Elites, and post-quest
   bosses."* A new region needs a `ResetArea` entry (with its Act's tab), a branch in `GameEngine.resetAreaOf` and one in
-  `GameEngine.areaUnlocked`; `Session51Test` fails for any combat zone that has none. Hubs (Oakhaven Watch, Deepdelve Lantern-Hold) are never
+  `GameEngine.areaUnlocked`; `Session51Test` fails for any combat zone that has none. Hubs (Oakhaven Watch, Deepdelve Lantern-Hold; the Hearth Outpost and the Astronomer's Lee are corners of a region, and stay safe through its reset) are never
   reset, and a reset never undoes a finished story step.
 
 ## Art

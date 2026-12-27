@@ -46,7 +46,7 @@ enum class ElderStep {
     fun dialogue(step: ElderStep, name: String): String = when (step) {
       RIFTS ->
         "The Sun-Seed Crown, whole again! You've done what no one alive thought possible, $name. But where Vane broke it the world cracked " +
-          "too. The Rift Stone by the waystone stirs, but something far above us still holds it shut. One day it will open on the Shattered Crown Rifts: " +
+          "too. The Rift Stone by the waystone stirs, but Archon Solarius holds it shut from his Spire. When he falls, at the end of ${Act3State.ACT_NUMERAL}, it will open on the Shattered Crown Rifts: " +
           "each one a new maze, with a Guardian at its heart and the best gear in Froddom. You'll need more seasons in your paws first. And there is one thing more..."
       ACT_II ->
         "Vane's blight did not end with him. It drains down through the roots into the caverns beneath the Abbey. I have woken a new Waystone " +

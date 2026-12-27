@@ -230,6 +230,9 @@ object Rifts {
   fun unlockHint(h: HeroState): String =
     if (pastGate(h)) "Tiers ${GATE_TIER + 1}–$STARFALL_TIER open with Rift Crests" else "Defeat Aurelion to open Tiers ${GATE_TIER + 1}–$STARFALL_TIER & Star Chart"
 
+  /** Session 95: and once all of them are open: what a Crest is for, and where the other endgame is. */
+  val pastGateHint = "Tiers ${GATE_TIER + 1}–$STARFALL_TIER use up a Rift Crest. Visions open at the Astrolabe."
+
   /** A fresh Rift at [tier]: random biome and 2–3 distinct modifiers. */
   fun roll(tier: Int, random: Random): RiftPlan {
     val count = random.nextInt(MIN_MODS, MAX_MODS + 1)
@@ -252,7 +255,7 @@ object Rifts {
     empower && h.forgeShards < EMPOWER_COST -> "Empowering a Rift costs $EMPOWER_COST Forge Shards."
     else -> null
   }
-  const val COLD = "The Rift Stone is cold and dark. It will not wake while Archon Solarius holds the Sunstone Spire."
+  const val COLD = "The Rift Stone is cold and dark. It wakes when Archon Solarius falls, at the end of ${Act3State.ACT_NUMERAL}."
 
   /** [plan] with one more plain modifier it doesn't have, marked empowered (no change if already empowered). */
   fun empower(plan: RiftPlan, random: Random): RiftPlan {

@@ -363,6 +363,7 @@ fun MerchantDialog(vm: GameViewModel) {
   @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
   val g = vm.engine ?: return
   val hero = g.hero
+  val keeper = remember { g.keeper(NpcKind.QUARTERMASTER) } // Session 95: each town's own
   var pick by remember { mutableStateOf<ShopPick?>(null) }
   var board by remember { mutableStateOf(false) }
   val wares: @Composable ColumnScope.(Boolean) -> Unit = { narrow ->
@@ -450,7 +451,7 @@ fun MerchantDialog(vm: GameViewModel) {
           Spacer(Modifier.width(8.dp))
           Column(Modifier.weight(1f)) {
             Text(
-              if (narrow) "Bramwell" else "Quartermaster Bramwell", color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
+              keeper.keeperName.let { if (narrow) it.substringAfterLast(' ') else it }, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
               lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             )
             if (narrow) purse() else Text(
@@ -578,6 +579,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
   @Suppress("UNUSED_VARIABLE") val v = vm.heroVersion
   val g = vm.engine ?: return
   val hero = g.hero
+  val keeper = remember { g.keeper(NpcKind.BLACKSMITH) } // Session 95: each town's own
   var selectedId by remember { mutableStateOf<Long?>(null) }
   // Session 11: one tab state; a new hero's first visit opens on Garrick's job board (First Strike on the Anvil).
   var tab by remember {
@@ -695,7 +697,7 @@ fun BlacksmithDialog(vm: GameViewModel) {
       val compact = maxWidth < 700.dp
       Column(Modifier.fillMaxSize()) {
         DialogHeader(
-          NpcKind.BLACKSMITH, if (narrow) "Garrick's Forge" else "Master Forge-Badger Garrick", "\"Bring me shards and coin, ${hero.profile.name}, and I'll make that gear sing.\"",
+          NpcKind.BLACKSMITH, keeper.keeperName.let { if (narrow) it.substringAfterLast(' ') + "'s Forge" else it }, "\"Bring me shards and coin, ${hero.profile.name}, and I'll make that gear sing.\"",
           hero, vm::closeModal, narrow = narrow,
         )
         Spacer(Modifier.height(6.dp))
@@ -912,7 +914,7 @@ fun RiftDialog(vm: GameViewModel) {
             lineHeight = 21.sp, maxLines = 1, softWrap = false,
           )
           Text(
-            if (Rifts.pastGate(hero)) "Tiers 1–${Rifts.GATE_TIER} are free. Tiers ${Rifts.GATE_TIER + 1}–${Rifts.STARFALL_TIER} use up a Rift Crest each."
+            if (Rifts.pastGate(hero)) Rifts.pastGateHint
             else "Fill the Rift's bar to call its Guardian, and slay it.", color = Color(0xFFCFC0E0),
             fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )

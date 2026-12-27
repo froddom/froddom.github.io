@@ -243,11 +243,13 @@ object Chronicle {
           "Take them to Garrick's forge: only Sun-Seed fire can weld them back into the Crown."
       hunt == null && !Rifts.unlocked(h) ->
         "The Sun-Seed Crown shines over Oakhaven, but the Rift Stone by the waystone sleeps on. Whatever holds it shut sits high in the sun. " +
-          "Finish what you have begun below, $name, and above. When Archon Solarius falls, I think the Stone will wake."
+          "Finish what you have begun below, $name, and above. When Archon Solarius falls, at the end of ${Act3State.ACT_NUMERAL}, the Stone will wake, and its Rifts with it."
       hunt == null ->
         "The Sun-Seed Crown shines over Oakhaven, but where Vane broke it the world cracked too. Shattered Crown Rifts open " +
           "at the Rift Stone by the waystone, each one a new maze. No more plodding hunts through old haunts, $name: step through, " +
-          "fill the Rift with the blighted dead until its Guardian comes for you, and break it. You may open up to Rift Tier ${Rifts.maxTier(h)}."
+          "fill the Rift with the blighted dead until its Guardian comes for you, and break it. You may open up to Rift Tier ${Rifts.maxTier(h)}. " +
+          (if (StarChart.awake(h)) "And look to the Starlight Astrolabe, by the north palisade: it turns at last. Set a Star-Lens in it to open a Vision, and light the Star Chart one star at a time."
+          else "The Starlight Astrolabe beside it is still dark. When Aurelion falls, at the end of ${Act4State.ACT_NUMERAL}, the Star Chart and its Visions will open there.")
       hunt.complete ->
         "The blight recoils from ${hunt.region.regionName}. Your bounty, $name, and my thanks."
       else ->
@@ -316,6 +318,19 @@ object Chronicle {
         "At Garrick's forge the three shards ran together in Sun-Seed fire. The Crown shines again, but the cracks Vane tore in the world still bleed. The Rift Stone stirs in its sleep.",
         h.story.crownReforged,
       ),
+    ) + listOfNotNull(
+      // Session 95: not listed as sealed pages before their time.
+      ChronicleEntry(
+        null, "The Rift Stone Wakes",
+        "Archon Solarius fell, and in Oakhaven Watch the Rift Stone opened its eye. Shattered Crown Rifts lead out of it, Tiers 1 to ${Rifts.GATE_TIER}, each a new maze with a Guardian at its heart.",
+        true,
+      ).takeIf { Rifts.unlocked(h) },
+      ChronicleEntry(
+        null, "The Star Chart Turns",
+        "Aurelion fell, and the Starlight Astrolabe by Oakhaven's north palisade began to turn. A Star-Lens set in it opens a Vision, and each Guardian beaten there lights a star. The Rift Stone answers " +
+          "Rift Crests now, up to Tier ${Rifts.STARFALL_TIER}.",
+        true,
+      ).takeIf { StarChart.awake(h) },
     )
   }
 }

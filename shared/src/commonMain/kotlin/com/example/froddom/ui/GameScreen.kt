@@ -413,7 +413,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
         .padding(horizontal = 8.dp, vertical = 1.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      val title = if (rift?.vision != null) "Vision T${rift.tier} · ${rift.vision}" else if (rift != null) "Rift T${rift.tier} · ${rift.biome}" else hud.zone.displayName
+      val title = if (rift?.vision != null) "Vision T${rift.tier} · ${rift.vision}" else if (rift != null) "Rift T${rift.tier} · ${rift.biome}" else hud.place
       val sub = when {
         rift == null -> line
         rift.vision != null -> if (rift.guardianSlain) "Star lit · take the portal home" else "Find ${rift.guardian}"
@@ -423,7 +423,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-          title, color = if (rift != null) Color(0xFFD9A8FF) else if (hud.zone.safe) Palette.Good else Color(0xFFE07A5F),
+          title, color = if (rift != null) Color(0xFFD9A8FF) else if (hud.town) Palette.Good else Color(0xFFE07A5F),
           fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false,
           overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
         )
@@ -620,7 +620,7 @@ private val DESKTOP_BAR_CLEARANCE = 116.dp
 private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifier, barModifier: Modifier = Modifier) {
   val g = vm.engine ?: return
   val cls = hud.heroClass
-  val inCombat = !hud.zone.safe
+  val inCombat = !hud.town
   val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
   Column(modifier.padding(bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     hud.interactLabel?.let { label ->
@@ -682,7 +682,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifie
 private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) {
   val g = vm.engine ?: return
   val cls = hud.heroClass
-  val inCombat = !hud.zone.safe
+  val inCombat = !hud.town
   val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
   val primary = primaryFill(cls)
   Box(modifier.size(width = 300.dp, height = 210.dp)) {

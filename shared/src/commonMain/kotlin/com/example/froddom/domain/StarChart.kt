@@ -214,7 +214,7 @@ object StarChart {
     item.lens.visionId != v.id -> "That lens shows ${item.lens.vision.name}, not ${v.name}."
     else -> null
   }
-  const val COLD = "The Astrolabe is dark. It will not turn while Aurelion holds the heavens."
+  const val COLD = "The Astrolabe is dark. It turns when Aurelion falls, at the end of ${Act4State.ACT_NUMERAL}."
 
   /** The run [item] opens. Its seed is the Vision's own, never rolled. */
   fun plan(item: Item, ceiling: Int): RiftPlan? {

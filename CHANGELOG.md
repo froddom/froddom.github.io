@@ -1927,3 +1927,18 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `tools/test_mobile_web.mjs`: `visit` steps aside when the hero is caught on the campfire and clicks short of someone behind the hotkey bar (a click walks in a straight line; the merchant's check failed on v0.90 too).
 - **Balance report** of v0.91 (15 campaigns of all 12 builds, 2,866 boss attempts, 42 pages; no rule of the game was changed). Corvus (60,009 HP) falls 94 to 100 % of the time in 17 to 39 s. Tier 15 after 0 / 15 / 40 farmed maps: plain Visions 0 / 60 / 90 %, Rare 0 / 35 / 72 %, plain Rifts
   41 / 99 / 100 %, Rare 19 / 92 / 99 %. Quest XIII is held at the first try 88 % of the time, and all 41 deaths there came in wave 3. The Berserker dies 2.13 times in Acts II and III, 16 of its 32 deaths in one campaign. The PDF has no table for Quest IX or XIII: Quest XIII's is in `shared/build/reports/balance.txt`. Version 0.91.
+
+## Session 92: an Arcane orb strikes once (`Session92Test`)
+- **The bug**: a champion's homing orb (`HazardKind.ARCANE_ORB`, the Sunsworn Falconer's stars too) was a drifting ground hazard that pulsed every 0.9 s for its whole 6 s, so one that caught the hero sat on them and struck again and again.
+- **Now** it is spent at the first touch, in the same frame, like a bolt: one blow of the same size (`ORB_DAMAGE` 1.2), a violet burst (`FxKind.SHADOW_STEP`, which doesn't shake the screen). A dodged or blocked one is spent too. A wall, trunk or pillar
+  (`World.blocksProjectile`) bursts it harmlessly; otherwise it fades after its 6 s. `Champions.ORB_PULSE` is gone; interval, speed, reach and damage are as they were.
+- The other star and orb shots (`ASTRAL_BOLT`, `VOID_BOLT`, `STARFALL`) already struck once.
+- Bot, 10 campaigns of all 12 builds to the end of Act III: orbs felled the hero 5 times in Acts II and III (v0.91: 100 times in 180 campaigns), and Quest XIII is held at the first try 96 % of the time (88 %), so **its last wave is milder than Session 90 tuned it**; nothing was
+  retuned then (Session 93 did). Version 0.92.
+
+## Session 93: no stash in the Belfry, and Quest XIII's last wave tightened (`Session93Test`)
+- **Belfry**: the Mid-Spire Landing's stash is gone (Session 88 took its hearth); the landing stays safe ground. The other seven stashes each stand by a hearth and keep their ids (3 is unused).
+- **Quest XIII's last wave** comes at 22 s (was 25), and one of its plain Falconers is now a second Arcane Sunsworn Falconer, from the north: still five comers, two sources of stars. Both Falconers' `blows` went **down**, 1.5 to 1.35.
+  **Add stars, never heavier ones**: from about 1.6 a Falconer's dive fells the lightest Mole (812 HP) from full health. The earlier wave alone changed nothing (97 %), nor did extra crossbows or tougher Sunsworn.
+- **Balance report** of v0.93 (15 campaigns of all 12 builds): the hold is won at the first try 87 % of the time (v0.92: 96 %), 0.23 deaths a campaign, all 42 in wave 3. The Vanguard bears find it hardest (Berserker 67 %, 0.73 deaths; Hybrid 73 %). Tier 15 after 0 / 15 / 40
+  farmed maps: plain Visions 1 / 67 / 93 %, Rare 0 / 41 / 78 %, plain Rifts 47 / 98 / 100 %, Rare 24 / 94 / 98 %: a little kinder than v0.91's since orbs strike once. No boss or drop rate was changed. Version 0.93.

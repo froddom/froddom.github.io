@@ -54,6 +54,8 @@ data class HeroState(
   val saveId: String = "",
   /** Session 76: what lies in this hero's own tabs of the stash chest. */
   val stash: Map<StashTab, List<Item>> = emptyMap(),
+  /** Session 95: the endgames this hero has been told are open. */
+  val heralds: Set<Unlock> = emptySet(),
 ) {
   /** Session 29: picks this hero's own maps of the wild regions: the same every time they are played, so the automap stays true. */
   val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF

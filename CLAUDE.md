@@ -248,20 +248,8 @@ Berserker's deaths are long-tailed, so **judge it by 60 campaigns, not 10**; `ba
 *(Session 91, the closer camera on upright screens (`Camera.unitFor`) and v0.91's balance report, is at the end of `CHANGELOG.md`. Still in force: **an upright view reaches only 8.3 tiles to either side**, so think of
 portrait when a telegraph starts farther off.)*
 
-## Session 92: an Arcane orb strikes once (`Session92Test`)
-- **The bug**: a champion's homing orb (`HazardKind.ARCANE_ORB`, the Sunsworn Falconer's stars too) was a drifting ground hazard that pulsed every 0.9 s for its whole 6 s, so one that caught the hero sat on them and struck again and again.
-- **Now** it is spent at the first touch, in the same frame, like a bolt: one blow of the same size (`ORB_DAMAGE` 1.2), a violet burst (`FxKind.SHADOW_STEP`, which doesn't shake the screen). A dodged or blocked one is spent too. A wall, trunk or pillar
-  (`World.blocksProjectile`) bursts it harmlessly; otherwise it fades after its 6 s. `Champions.ORB_PULSE` is gone; interval, speed, reach and damage are as they were.
-- The other star and orb shots (`ASTRAL_BOLT`, `VOID_BOLT`, `STARFALL`) already struck once.
-- Bot, 10 campaigns of all 12 builds to the end of Act III: orbs felled the hero 5 times in Acts II and III (v0.91: 100 times in 180 campaigns), and Quest XIII is held at the first try 96 % of the time (88 %), so **its last wave is milder than Session 90 tuned it**; nothing was
-  retuned then (Session 93 did). Version 0.92.
-
-## Session 93: no stash in the Belfry, and Quest XIII's last wave tightened (`Session93Test`)
-- **Belfry**: the Mid-Spire Landing's stash is gone (Session 88 took its hearth); the landing stays safe ground. The other seven stashes each stand by a hearth and keep their ids (3 is unused).
-- **Quest XIII's last wave** comes at 22 s (was 25), and one of its plain Falconers is now a second Arcane Sunsworn Falconer, from the north: still five comers, two sources of stars. Both Falconers' `blows` went **down**, 1.5 to 1.35.
-  **Add stars, never heavier ones**: from about 1.6 a Falconer's dive fells the lightest Mole (812 HP) from full health. The earlier wave alone changed nothing (97 %), nor did extra crossbows or tougher Sunsworn.
-- **Balance report** of v0.93 (15 campaigns of all 12 builds): the hold is won at the first try 87 % of the time (v0.92: 96 %), 0.23 deaths a campaign, all 42 in wave 3. The Vanguard bears find it hardest (Berserker 67 %, 0.73 deaths; Hybrid 73 %). Tier 15 after 0 / 15 / 40
-  farmed maps: plain Visions 1 / 67 / 93 %, Rare 0 / 41 / 78 %, plain Rifts 47 / 98 / 100 %, Rare 24 / 94 / 98 %: a little kinder than v0.91's since orbs strike once. No boss or drop rate was changed. Version 0.93.
+*(Sessions 92 and 93, the Arcane orb that strikes once, no stash in the Belfry and Quest XIII's last wave, are at the end of `CHANGELOG.md`. Still in force: stash ids are kept (3 is unused); in Quest XIII's last wave **add stars, never heavier
+ones**: from about 1.6 `blows` a Falconer's dive fells the lightest Mole from full health.)*
 
 ## Session 94: Endgame Masteries and the Build Suggestions (`Session94Test`)
 - **Masteries** (`PassiveTree.masteries`): three a class of eight ranks, one for damage, one for staying power, one to sustain. Each is a leaf in a gap of the ring at the class's home corner and opens with a Capstone (`requires`). A hero sees, and can take, only
@@ -273,4 +261,15 @@ portrait when a telegraph starts farther off.)*
 - On the canvas: `WebLayout.badge` places a rank badge, `NamePlates` keeps names off nodes and badges (one with no room is left out; the pane has it). `ONLY=masteries` in `tools/test_mobile_web.mjs` plays it all.
 - **Bot**, 30 campaigns of all 12 builds on fresh seeds, v0.93 → v0.94: Aurelion won 88 → 92 % of attempts and mostly sooner, Ysolde 91 → 93 %, the rest level. Tier 15 Visions after 0 / 15 / 40 farmed maps (10 campaigns): plain 1 / 67 / 93 → 1 / 69 / 90 %, Rare 0 / 40 / 77 →
   0 / 44 / 71 %, no more than chance. **10 campaigns can't tell such changes apart** (Aurelion read 96 → 90 % there). `Session64Test`'s pack threat is the brake on the Mole's damage: at 8 % Spell Power and 4 % Cast Speed a rank it failed, so it is 7 and 3.
-  `balance_report.pdf` is still v0.93's. Version 0.94.
+  Version 0.94.
+
+## Session 95: four towns, and Rifts and Visions announced (`Session95Test`)
+- **`World.isTown` / `GameEngine.inTown`**: Oakhaven, the Lantern-Hold, the **Hearth Outpost** and the **Astronomer's Lee** (the last two are corners of a region, so `Zone.safe` is false there; `townName` names them for the tracker). In a town: Sell from the Pack
+  (only Oakhaven let you before), no skill but the dash (the Outpost and the Lee used to let a hero strike out of them unharmed), and the hearth's full warmth. The other sanctuaries stay `inHaven` only: use `inTown` for a town's rules, `inHaven` for safety.
+- Each new town has a trader and a smith (`TRADER`, `SMITH`, `TOWN_PROPS`; ids 2 and 5, as their hearths). `Npc.keeperName` names every town's own, in the dialogs too. The Lee is five rows deeper (y 85) to hold them. `plateLift` has the plates' heights; the test checks that none
+  overlap on 1280 × 720 or 360 × 800, so **run it after moving or adding a townsperson**.
+- **`domain/Unlock.kt`**: Rifts (Solarius's fall) and Visions (Aurelion's) each get one banner and toast, after 6 quiet seconds, saved in `heralds=`; an old save that has closed a Rift or a Vision isn't told. The gates are Session 75's: **Abbot Hollowbone and Act I open no Rift**
+  (Tier 1 is Lv 38). The toast that said so when the Crown was reforged is corrected, and the Elder, the two stations' buttons and the Chronicle say what opens when.
+- `ONLY=town` and `ONLY=news` in `tools/test_mobile_web.mjs` play both in the browser.
+- **Balance report** of v0.95 (15 campaigns of all 12 builds, the first with the Endgame Masteries; no stat, monster or drop rate changed this session): Aurelion won 93 % of attempts, Quest XIII held at the first try 91 %. Tier 15 after 0 / 15 / 40 farmed maps: plain Visions
+  1 / 70 / 93 %, Rare 0 / 46 / 75 %, plain Rifts 58 / 99 / 100 %, Rare 31 / 94 / 98 %. Version 0.95.

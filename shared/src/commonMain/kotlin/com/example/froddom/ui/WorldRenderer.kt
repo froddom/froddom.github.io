@@ -501,10 +501,10 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     if (event?.stage == EventStage.LOOTED) continue
     val label = when (n.kind) {
       NpcKind.ELDER -> "Elder Aldous"
-      NpcKind.QUARTERMASTER -> if (n.id == 1) "Trader Wick" else "Quartermaster"
+      NpcKind.QUARTERMASTER -> if (n.id == 0) "Quartermaster" else n.keeperName
       NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else if (n.id == 4) "Archon's Rest" else if (n.id == 5) "Astronomer's Hearth" else if (n.id == 6) "Starlight Hearth" else if (n.id == 7) "Firmament Hearth" else "Healing Campfire"
       NpcKind.STASH -> "Stash Chest"
-      NpcKind.BLACKSMITH -> if (n.id == 1) "Forge-Badger Hollis" else "Blacksmith Garrick"
+      NpcKind.BLACKSMITH -> if (n.id == 0) "Blacksmith Garrick" else n.keeperName
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
       NpcKind.CRYPT_EXIT -> "To Briar Hollow"
       NpcKind.WAYSTONE -> n.waystone!!.let { if (com.example.froddom.domain.Waystone.attuned(g.hero, it)) (if (it == com.example.froddom.domain.Waystone.OAKHAVEN) "Waystone" else "Waystone · ${it.displayName}") else "Ancient Waystone" }
@@ -586,34 +586,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val style = TextStyle(color = plateColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = MedievalFont)
     val layout = tm.measure(label, style, softWrap = false, maxLines = 1)
     val c = cam.s(n.pos)
-    val lift = when (n.kind) {
-      NpcKind.ELDER -> 2.3f
-      NpcKind.HIGHROAD_GATE -> 3.6f
-      NpcKind.CRYPT_ENTRANCE, NpcKind.ABBEY_POSTERN, NpcKind.CELLAR_DOOR -> 3.2f
-      NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) 1.3f else 2.5f
-      NpcKind.FOUNDRY_GATE -> 3.3f
-      NpcKind.SHRINE -> 2.2f
-      NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> 2.55f
-      NpcKind.BLACKSMITH -> 2.0f
-      NpcKind.WAYSTONE -> 2.6f
-      NpcKind.LAIR_PORTAL -> 2.6f
-      NpcKind.ASTROLABE -> 2.7f
-      NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.VISION_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT -> 2.25f
-      NpcKind.LAIR_EXIT -> 2.3f
-      NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
-      NpcKind.PIP, NpcKind.JUNIPER -> 1.95f
-      NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT, NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN -> 2.1f
-      NpcKind.ASTRONOMER -> 2.3f
-      NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN -> 3.4f
-      NpcKind.BELFRY_GATE, NpcKind.SUMMIT_GATE, NpcKind.MEWS_GATE, NpcKind.CHIME_BELL -> 3.3f
-      NpcKind.SUN_STANDARD -> if (npcActive(g, n)) 4.2f else 1.4f
-      NpcKind.SUNSTONE_BEACON -> 3.15f
-      NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.LOWER_GATE, NpcKind.THRONE_GATE, NpcKind.VAULTS_GATE -> 3.2f
-      NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_EXIT, NpcKind.HALLS_EXIT, NpcKind.MEWS_EXIT -> 2.55f
-      NpcKind.SLUICE_VALVE, NpcKind.RUNE_BRAKE -> 1.9f
-      NpcKind.WATCHPOST -> 2.2f
-      else -> 1.75f
-    }
+    val lift = plateLift(n.kind, lit = npcActive(g, n), cleared = event?.stage == EventStage.CLEARED)
     // Kept fully on screen, so a portal by a lair's edge (where the camera clamps) still shows its whole name.
     // Session 25: kept inside the visible part of the area (a narrow lair on a wide screen has dark margins).
     val minPlateX = maxOf(0f, cam.sx(heroArea.left)) + 10f
@@ -1222,6 +1195,36 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
       drawProp(SpriteId.PETRIFIED_ARCH, c, u, u * 1.3f, mirror = o.variant % 2 == 1)
     }
   }
+}
+
+/** How many tiles above its feet a name plate stands (Session 95: here, so the towns' plates can be tested). */
+internal fun plateLift(kind: NpcKind, lit: Boolean = true, cleared: Boolean = false): Float = when (kind) {
+  NpcKind.ELDER -> 2.3f
+  NpcKind.HIGHROAD_GATE -> 3.6f
+  NpcKind.CRYPT_ENTRANCE, NpcKind.ABBEY_POSTERN, NpcKind.CELLAR_DOOR -> 3.2f
+  NpcKind.BLIGHT_TOTEM -> if (cleared) 1.3f else 2.5f
+  NpcKind.FOUNDRY_GATE -> 3.3f
+  NpcKind.SHRINE -> 2.2f
+  NpcKind.CRYPT_EXIT, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_EXIT, NpcKind.CAUSEWAY_EXIT, NpcKind.CELLAR_EXIT -> 2.55f
+  NpcKind.BLACKSMITH -> 2.0f
+  NpcKind.WAYSTONE -> 2.6f
+  NpcKind.LAIR_PORTAL -> 2.6f
+  NpcKind.ASTROLABE -> 2.7f
+  NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.VISION_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT -> 2.25f
+  NpcKind.LAIR_EXIT -> 2.3f
+  NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
+  NpcKind.PIP, NpcKind.JUNIPER -> 1.95f
+  NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT, NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN -> 2.1f
+  NpcKind.ASTRONOMER -> 2.3f
+  NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN -> 3.4f
+  NpcKind.BELFRY_GATE, NpcKind.SUMMIT_GATE, NpcKind.MEWS_GATE, NpcKind.CHIME_BELL -> 3.3f
+  NpcKind.SUN_STANDARD -> if (lit) 4.2f else 1.4f
+  NpcKind.SUNSTONE_BEACON -> 3.15f
+  NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.LOWER_GATE, NpcKind.THRONE_GATE, NpcKind.VAULTS_GATE -> 3.2f
+  NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_EXIT, NpcKind.HALLS_EXIT, NpcKind.MEWS_EXIT -> 2.55f
+  NpcKind.SLUICE_VALVE, NpcKind.RUNE_BRAKE -> 1.9f
+  NpcKind.WATCHPOST -> 2.2f
+  else -> 1.75f
 }
 
 /** Is this NPC "lit": an attuned waystone, an unopened chest, an unlocked lair portal. */

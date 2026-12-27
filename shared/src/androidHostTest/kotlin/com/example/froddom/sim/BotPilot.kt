@@ -236,7 +236,7 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
       g.useSkill(SkillSlot.DASH)
       return
     }
-    if (target == null || g.zone.safe || storm() != null) return
+    if (target == null || g.inTown || storm() != null) return
     val near = target.pos.dist(g.pos) - target.type.radius
     val seen = g.world.lineOfSight(g.pos, target.pos)
     val crowd = g.enemies.count { it.alive && it.pos.dist(g.pos) < 5f }

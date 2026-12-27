@@ -36,6 +36,13 @@ object SunstoneApproach {
   val HEARTH = Vec2(10.6f, 28.6f)
   val JUNIPER = Vec2(13.4f, 23.4f)
   val STASH = Vec2(5.4f, 31.4f)
+  /** Session 95: the outpost's trader and forge, which make it a town like Oakhaven, and what stands about them. */
+  val TRADER = Vec2(5f, 22.4f)
+  val SMITH = Vec2(13.4f, 31.6f)
+  val TOWN_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
+    Vec2(5f, 21f) to CavePropKind.STALL, Vec2(2.9f, 22.4f) to CavePropKind.CRATE, Vec2(6.9f, 20.6f) to CavePropKind.BARREL,
+    Vec2(15.9f, 31.4f) to CavePropKind.SMITHY, Vec2(14.4f, 32.3f) to CavePropKind.ANVIL, Vec2(16.8f, 33.1f) to CavePropKind.FORGE,
+  )
   val BEACONS: List<Vec2> = listOf(Vec2(33.6f, 7.6f), Vec2(48.6f, 45.4f), Vec2(71f, 17.4f))
   /** A beacon won't light while one of the garrison that lives this near it stands. */
   const val BEACON_GUARD = 6.5f
@@ -45,8 +52,8 @@ object SunstoneApproach {
   val BELFRY_RETURN = Vec2(98f, 17.6f)
 
   val PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
-    Vec2(15.8f, 20f) to CavePropKind.CRATE, Vec2(16.6f, 21.2f) to CavePropKind.BARREL, Vec2(3.6f, 20f) to CavePropKind.BARREL, Vec2(15.6f, 32.2f) to CavePropKind.CRATE,
-    Vec2(14.2f, 32.6f) to CavePropKind.BARREL, Vec2(32f, 18f) to CavePropKind.CRATE, Vec2(33.2f, 17.6f) to CavePropKind.BARREL, Vec2(46.4f, 34.4f) to CavePropKind.CRATE,
+    Vec2(15.8f, 20f) to CavePropKind.CRATE, Vec2(16.6f, 21.2f) to CavePropKind.BARREL, Vec2(3.6f, 20f) to CavePropKind.BARREL, Vec2(10.8f, 33.2f) to CavePropKind.CRATE,
+    Vec2(9.9f, 33.4f) to CavePropKind.BARREL, Vec2(32f, 18f) to CavePropKind.CRATE, Vec2(33.2f, 17.6f) to CavePropKind.BARREL, Vec2(46.4f, 34.4f) to CavePropKind.CRATE,
     Vec2(50.4f, 6.8f) to CavePropKind.CRATE, Vec2(49.2f, 6.4f) to CavePropKind.BARREL, Vec2(31.6f, 47f) to CavePropKind.BARREL, Vec2(32.6f, 47.6f) to CavePropKind.CRATE,
     Vec2(63.8f, 16f) to CavePropKind.BARREL, Vec2(78.2f, 36.4f) to CavePropKind.CRATE, Vec2(77f, 36.6f) to CavePropKind.BARREL, Vec2(90f, 35.4f) to CavePropKind.CRATE,
   )
