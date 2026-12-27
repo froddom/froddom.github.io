@@ -236,15 +236,8 @@ whole-view gradients are a `veil(...)`; compare CPU only at the same spot.)*
 *(Session 87, 30 frames a second in an idle haven and the Galaxy S23 audit, is at the end of `CHANGELOG.md`. Still in force: a new lasting effect in a hub belongs in `GameEngine.tranquil`; on a phone compare CPU cycles, not %; try things on a phone
 holding real saves in a scratch copy with an `applicationIdSuffix` (delete its copied `.gradle`).)*
 
-## Session 88: the Act II and III playtest fixes (`Session88Test`)
-- **Sawblades**: a braked one stands in its slot (`TrackTrap.parked`, cold, no sparks). The Root-Vaults have them too, at 5.1 tiles a second and turning 1.5× as fast; `GEODE_WHEEL` is laid nowhere. Every slot runs from rock to rock: `VAULTS_ROCK`, `GALLERY_ROCK` and
-  `RunesawHalls.ROCK` are cut out of the rooms after they are laid. **Keep Krag's hall free of anything bigger**: he charges in it.
-- **Pendulums swing in place** (2.5 tiles, `cos`, pivot 2.7 up) from an archway of their own: `TrackTrap.posts` are solid (`ObstacleKind.SUN_POST`, never in a Vision), the lintel and beam are drawn by `SpireArt`. On a walkway running across the screen the arch stands at a slant, or it
-  would hide its blade. Long sweeps became rows of arches. Art: `tools/make_sun_archway.py` → `raw_sprites/act3_sun_archway.png`.
-- **Gates in a north wall stand at the wall's foot + 0.05** (the threshold on the masonry's bottom edge), tested for every one.
-- **Movement**: `World.slide` (quarter-tile steps, stops at rock and open sky) carries every knockback and push; `GameEngine.settle` runs after *every* creature's step, `deepChase` included, which used to skip the wall check. A longer jump than `LONGEST_STEP` counts as a blink.
-- **Town Portal**: `World.heroPortalHub` = the Act's own hub (Act III the Hearth Outpost, Act IV the Astronomer's Lee); none can be opened inside those two. The Belfry's landing has no hearth, but is still a haven with a stash.
-- **`clearedGuards()`**: after a death, guards within an objective's `*_GUARD` radius stay down once it is done; a rest or a region reset brings them back. **Corvus wasn't touched** (`corvusIsLeftExactlyAsHeWas`). Version 0.88.
+*(Session 88, the Act II and III playtest fixes (parked sawblades, swinging pendulums, `World.slide`, each Act's own portal hub, `clearedGuards()`), is at the end of `CHANGELOG.md`. Still in force: keep Krag's hall free of anything bigger,
+he charges in it; every knockback and push goes through `World.slide`; a gate in a north wall stands at the wall's foot + 0.05.)*
 
 ## Session 89: Corvus's HP, Regals in the campaign, a roaming Warden and a hold (`Session89Test`)
 - **Corvus**: `ownToughness` 2 → 1.17, so 102,582 → 60,009 Max HP at Lv 37. His damage, `might`, timings and the 50 % phase are as they were, and Rifts and Visions size him from the table, so theirs is unchanged.
@@ -263,3 +256,10 @@ holding real saves in a scratch copy with an `applicationIdSuffix` (delete its c
 - **Bloodthirsty Vanguard** (`mk2`): Life on Hit 4 → 7. The Berserker's Act II–III deaths were real (2.53 over 60 campaigns, mostly Act III packs with an Arcane champion, not Vespera or Corvus); 1.10 with it, before the new hold. It is long-tailed (one campaign
   in ten holds most of the deaths), so **judge it by 60 campaigns, not 10**. The Bulwark-Vanguard hybrid has the Keystone too.
 - `balanceSim` prints a QUEST XIII table, deaths by Act and what felled the hero in packs. No boss was changed. Version 0.90.
+
+## Session 91: a closer camera on upright screens, and a fresh balance report (`Session91Test`)
+- **Camera**: `Camera.unitFor(width, height)`. Taller than wide, the old 27-tiles-across unit is multiplied by `uprightZoom(height / width)`: 1 at a square, 1.55 at 1.6, 1.65 from 2.4 on, without a jump. 360 × 800 is 1.63 × (21.7 px a tile, 16.6 tiles across). Any view at least as wide as tall
+  keeps v0.90's unit to the bit. **An upright view reaches only 8.3 tiles to either side**, so think of portrait when a telegraph starts farther off.
+- `tools/test_mobile_web.mjs`: `visit` steps aside when the hero is caught on the campfire and clicks short of someone behind the hotkey bar (a click walks in a straight line; the merchant's check failed on v0.90 too).
+- **Balance report** of v0.91 (15 campaigns of all 12 builds, 2,866 boss attempts, 42 pages; no rule of the game was changed). Corvus (60,009 HP) falls 94 to 100 % of the time in 17 to 39 s. Tier 15 after 0 / 15 / 40 farmed maps: plain Visions 0 / 60 / 90 %, Rare 0 / 35 / 72 %, plain Rifts
+  41 / 99 / 100 %, Rare 19 / 92 / 99 %. Quest XIII is held at the first try 88 % of the time, and all 41 deaths there came in wave 3. The Berserker dies 2.13 times in Acts II and III, 16 of its 32 deaths in one campaign. The PDF has no table for Quest IX or XIII: Quest XIII's is in `shared/build/reports/balance.txt`. Version 0.91.

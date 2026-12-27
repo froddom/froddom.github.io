@@ -79,9 +79,17 @@ const pack = (phone, edition) => async ({ p, check, state, tap }) => {
 };
 /** Walks to the townsperson or thing of [kind] until its dialog is up. */
 const visit = async ({ p, check, state }, kind, modal = kind) => {
+  // Session 91: a click walks in a straight line, so a hero caught on the campfire first goes three tiles aside, to one hand and then the other.
+  // Someone behind the hotkey bar is walked towards by a click short of it.
+  let last = null, side = 1;
   for (let i = 0; i < 16 && (await state()).modal !== modal; i++) {
-    const c = (await state()).npcs.find(n => n.kind === kind);
-    await p.mouse.click(...c.screen); await p.waitForTimeout(1200);
+    const s = await state(), to = s.npcs.find(n => n.kind === kind).screen, at = s.hero.screen, dx = to[0] - at[0], dy = to[1] - at[1], far = Math.hypot(dx, dy);
+    if (last && Math.hypot(s.hero.x - last.x, s.hero.y - last.y) < 0.1 && far > 0) {
+      await p.mouse.click(at[0] - side * dy / far * 3 * s.unit, at[1] + side * dx / far * 3 * s.unit); side = -side;
+      await p.waitForTimeout(900); last = null; continue;
+    }
+    const part = Math.min(1, (p.viewportSize().height - 160 - at[1]) / Math.max(dy, 1));
+    last = s.hero; await p.mouse.click(at[0] + dx * part, at[1] + dy * part); await p.waitForTimeout(1200);
   }
   check((await state()).modal === modal, `the ${modal} dialog is open`);
 };

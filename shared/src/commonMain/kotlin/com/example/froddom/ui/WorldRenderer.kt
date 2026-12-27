@@ -97,7 +97,7 @@ import kotlin.math.sqrt
 internal fun degrees(rad: Double): Double = rad * (180.0 / kotlin.math.PI)
 internal fun radians(deg: Double): Double = deg * (kotlin.math.PI / 180.0)
 
-/** Smooth-follow camera: world units → screen pixels. About 20 tiles across in landscape. */
+/** Smooth-follow camera: world units → screen pixels. About 20 tiles across in landscape, 16 to 17 on an upright phone. */
 class Camera {
   var center = Vec2(0f, 0f)
   var unit = 100f
@@ -108,7 +108,7 @@ class Camera {
   fun follow(target: Vec2, world: World, size: Size, time: Float) {
     width = size.width
     height = size.height
-    unit = minOf(size.width / 27f, size.height / 12.5f)
+    unit = unitFor(size.width, size.height)
     val dt = if (lastTime < 0f) 1f else (time - lastTime).coerceIn(0f, 0.1f)
     lastTime = time
     val k = if (dt >= 1f) 1f else (dt * 7f).coerceAtMost(1f)
@@ -136,6 +136,28 @@ class Camera {
     val halfW = width / unit / 2f + margin
     val halfH = height / unit / 2f + margin
     return abs(p.x - center.x) < halfW && abs(p.y - center.y) < halfH
+  }
+
+  companion object {
+    /** An upright phone with its browser's bars showing is about this many times as tall as wide, and a bare one [TALL]. */
+    private const val UPRIGHT = 1.6f
+    private const val TALL = 2.4f
+
+    /** Pixels a tile on a [width] × [height] view. */
+    fun unitFor(width: Float, height: Float): Float {
+      val whole = minOf(width / 27f, height / 12.5f)
+      return if (width < height) whole * uprightZoom(height / width) else whole
+    }
+
+    /**
+     * Session 91: how much closer the camera stands on a view [aspect] times as tall as wide, where 27 tiles across would leave each a few pixels wide.
+     * From 1 at a square it grows to 1.55 at [UPRIGHT] and on to 1.65 at [TALL], without a jump anywhere, so turning or resizing a window never does either.
+     */
+    fun uprightZoom(aspect: Float): Float = when {
+      aspect <= 1f -> 1f
+      aspect <= UPRIGHT -> 1f + 0.55f * (aspect - 1f) / (UPRIGHT - 1f)
+      else -> 1.55f + 0.1f * ((aspect - UPRIGHT) / (TALL - UPRIGHT)).coerceAtMost(1f)
+    }
   }
 }
 

@@ -1892,3 +1892,13 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   about 80. **CPU % misleads on a phone** (the cores clock down): compare cycles, `simpleperf stat --app <id> -e cpu-cycles`.
 - Audit: landscape is clear of the camera both ways round. Upright (web phones only; the app is `sensorLandscape`): the title has two cards a row, the HUD its four buttons two by two (pause was off the screen), Quest and Chronicle stack (`TwoPanes`). Checked by `ONLY=idle` in the
   mobile check. To try things on a phone holding real saves, build a scratch copy with an `applicationIdSuffix` (**delete its copied `.gradle`**: the configuration cache points back at the repo). Version 0.87.
+
+## Session 88: the Act II and III playtest fixes (`Session88Test`)
+- **Sawblades**: a braked one stands in its slot (`TrackTrap.parked`, cold, no sparks). The Root-Vaults have them too, at 5.1 tiles a second and turning 1.5× as fast; `GEODE_WHEEL` is laid nowhere. Every slot runs from rock to rock: `VAULTS_ROCK`, `GALLERY_ROCK` and
+  `RunesawHalls.ROCK` are cut out of the rooms after they are laid. **Keep Krag's hall free of anything bigger**: he charges in it.
+- **Pendulums swing in place** (2.5 tiles, `cos`, pivot 2.7 up) from an archway of their own: `TrackTrap.posts` are solid (`ObstacleKind.SUN_POST`, never in a Vision), the lintel and beam are drawn by `SpireArt`. On a walkway running across the screen the arch stands at a slant, or it
+  would hide its blade. Long sweeps became rows of arches. Art: `tools/make_sun_archway.py` → `raw_sprites/act3_sun_archway.png`.
+- **Gates in a north wall stand at the wall's foot + 0.05** (the threshold on the masonry's bottom edge), tested for every one.
+- **Movement**: `World.slide` (quarter-tile steps, stops at rock and open sky) carries every knockback and push; `GameEngine.settle` runs after *every* creature's step, `deepChase` included, which used to skip the wall check. A longer jump than `LONGEST_STEP` counts as a blink.
+- **Town Portal**: `World.heroPortalHub` = the Act's own hub (Act III the Hearth Outpost, Act IV the Astronomer's Lee); none can be opened inside those two. The Belfry's landing has no hearth, but is still a haven with a stash.
+- **`clearedGuards()`**: after a death, guards within an objective's `*_GUARD` radius stay down once it is done; a rest or a region reset brings them back. **Corvus wasn't touched** (`corvusIsLeftExactlyAsHeWas`). Version 0.88.
