@@ -136,7 +136,7 @@ class ChampionMonsterTest {
     assertTrue("fast $fastGain vs plain $slowGain", fastGain > slowGain * 1.3f)
   }
 
-  @Test fun arcaneChampionsLoosePulsingOrbs() {
+  @Test fun arcaneChampionsLooseHomingOrbs() {
     val (g, e) = duel(listOf(MonsterMod.ARCANE))
     e.orbTimer = 0f
     e.pos = g.pos + Vec2(5f, 0f)
@@ -149,7 +149,7 @@ class ChampionMonsterTest {
     assertTrue("the orb drifts after the hero", orb.pos.dist(g.pos) < d0)
     val hp = g.hp
     g.idle(200)
-    assertTrue("its pulses hurt once it arrives", g.hp < hp)
+    assertTrue("it hurts once it arrives", g.hp < hp)
   }
 
   @Test fun raresDropOrbsAndHigherLevelCraftingBases() {

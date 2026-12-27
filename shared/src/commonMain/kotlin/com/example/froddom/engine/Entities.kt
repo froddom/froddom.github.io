@@ -1149,8 +1149,8 @@ enum class HazardKind {
 /**
  * A champion's ground hazard. A [HazardKind.FLAME_TRAIL] patch burns [damage] per second while the
  * hero stands in it; a [HazardKind.MOLTEN_NOVA] is a telegraphed blast that lands once when its
- * fuse runs out; an [HazardKind.ARCANE_ORB] drifts after the hero, pulsing [damage] every
- * [Champions.ORB_PULSE] seconds; a [HazardKind.SLAG_POOL] (Foreman Ironwhisker's barrage) burns like a
+ * fuse runs out; an [HazardKind.ARCANE_ORB] drifts after the hero and bursts on
+ * touch for [damage], once (Session 92), or on a wall, or fades with its time; a [HazardKind.SLAG_POOL] (Foreman Ironwhisker's barrage) burns like a
  * flame trail. [level] is the caster's level, for Level-Gap scaling.
  */
 class Hazard(

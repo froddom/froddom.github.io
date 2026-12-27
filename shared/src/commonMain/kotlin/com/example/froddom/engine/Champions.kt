@@ -51,10 +51,9 @@ object Champions {
   const val ORB_SECONDS = 6f
   const val ORB_SPEED = 1.7f
   const val ORB_RADIUS = 0.9f
-  const val ORB_PULSE = 0.9f
   /**
    * Session 6 lethal floors: a Molten death nova lands for this × the champion's damage (was 2×), and
-   * flame-trail burns and Arcane orb pulses for this share of it (was 0.6) — about double before.
+   * flame-trail burns and an Arcane orb's one blow (Session 92) for this share of it (was 0.6) — about double before.
    */
   const val NOVA_DAMAGE = 4f
   const val TRAIL_DAMAGE = 1.2f

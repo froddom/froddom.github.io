@@ -239,15 +239,8 @@ holding real saves in a scratch copy with an `applicationIdSuffix` (delete its c
 *(Session 88, the Act II and III playtest fixes (parked sawblades, swinging pendulums, `World.slide`, each Act's own portal hub, `clearedGuards()`), is at the end of `CHANGELOG.md`. Still in force: keep Krag's hall free of anything bigger,
 he charges in it; every knockback and push goes through `World.slide`; a gate in a north wall stands at the wall's foot + 0.05.)*
 
-## Session 89: Corvus's HP, Regals in the campaign, a roaming Warden and a hold (`Session89Test`)
-- **Corvus**: `ownToughness` 2 → 1.17, so 102,582 → 60,009 Max HP at Lv 37. His damage, `might`, timings and the 50 % phase are as they were, and Rifts and Visions size him from the table, so theirs is unchanged.
-- **Regals**: `OrbCrafting.CAMPAIGN_WEIGHTS` (25 in 206 against 9 in 103, +39 %; the share comes off Transmutation and Alteration, no more orbs than before). `GameEngine.campaignOrb(zone)` picks it for creatures, champions, minibosses, chests, caches and
-  wanderers of Acts I–III. The Acts' bosses, crates, side quests, Act IV, Rifts and Visions keep their own tables.
-- **Quest IX is a hunt**: Gorrath walks `Deepdelve.WARDEN_ROUND` (`Enemy.round`: any creature can be given one; its home moves with it, and it is awake while the hero is in its zone) with the **Amber Relic Key**, shown on both maps (`relicKeyAt`). His
-  fall opens the archway. The three Chrysalis Seals are gone; `EnemyType.AMBER_CHRYSALIS` stays only because saves name it.
-- **Quest XIII is a hold** (`engine/StandardHold.kt`): one Great Sun-Standard in the jess yard. Clear the yard, then stay within 6 tiles for 45 s of winding while three waves come (2.5× as fast with nobody left standing). Death or leaving the yard starts
-  it over; nothing of a hold is saved. Its ten falconers are a pool at the very end of `enemies`, `minion`s without loot.
-- **Saves**: `sealMask` and `standardMask` keep their places in `act2=` / `act3=`, and 7 still means done. 1 to 6 (part-way through the old objectives) now counts as not done. Version 0.89.
+*(Session 89, Corvus's 60,009 HP, `OrbCrafting.CAMPAIGN_WEIGHTS`, Gorrath's round and the Great Sun-Standard's hold (`engine/StandardHold.kt`), is at the end of `CHANGELOG.md`. Still in force: any creature can be given an `Enemy.round`;
+nothing of a hold is saved; `sealMask` and `standardMask` 7 still means done, 1 to 6 counts as not done; `EnemyType.AMBER_CHRYSALIS` stays only because saves name it.)*
 
 ## Session 90: the Sunsworn at the Great Sun-Standard, and the Berserker's thirst (`Session90Test`)
 - **Quest XIII's last wave** comes at 25 s (was 30) with two fixed Rare champions among it (`StandardHold.SUNSWORN`, `Sworn`): a quick Sunsworn Bell-Warden from the north and an Arcane Sunsworn Falconer from the south. `Enemy.blowShare` / `slamShare` (1 for everybody
@@ -263,3 +256,11 @@ he charges in it; every knockback and push goes through `World.slide`; a gate in
 - `tools/test_mobile_web.mjs`: `visit` steps aside when the hero is caught on the campfire and clicks short of someone behind the hotkey bar (a click walks in a straight line; the merchant's check failed on v0.90 too).
 - **Balance report** of v0.91 (15 campaigns of all 12 builds, 2,866 boss attempts, 42 pages; no rule of the game was changed). Corvus (60,009 HP) falls 94 to 100 % of the time in 17 to 39 s. Tier 15 after 0 / 15 / 40 farmed maps: plain Visions 0 / 60 / 90 %, Rare 0 / 35 / 72 %, plain Rifts
   41 / 99 / 100 %, Rare 19 / 92 / 99 %. Quest XIII is held at the first try 88 % of the time, and all 41 deaths there came in wave 3. The Berserker dies 2.13 times in Acts II and III, 16 of its 32 deaths in one campaign. The PDF has no table for Quest IX or XIII: Quest XIII's is in `shared/build/reports/balance.txt`. Version 0.91.
+
+## Session 92: an Arcane orb strikes once (`Session92Test`)
+- **The bug**: a champion's homing orb (`HazardKind.ARCANE_ORB`, the Sunsworn Falconer's stars too) was a drifting ground hazard that pulsed every 0.9 s for its whole 6 s, so one that caught the hero sat on them and struck again and again.
+- **Now** it is spent at the first touch, in the same frame, like a bolt: one blow of the same size (`ORB_DAMAGE` 1.2), a violet burst (`FxKind.SHADOW_STEP`, which doesn't shake the screen). A dodged or blocked one is spent too. A wall, trunk or pillar
+  (`World.blocksProjectile`) bursts it harmlessly; otherwise it fades after its 6 s. `Champions.ORB_PULSE` is gone; interval, speed, reach and damage are as they were.
+- The other star and orb shots (`ASTRAL_BOLT`, `VOID_BOLT`, `STARFALL`) already struck once.
+- Bot, 10 campaigns of all 12 builds to the end of Act III: orbs felled the hero 5 times in Acts II and III (v0.91: 100 times in 180 campaigns), and Quest XIII is held at the first try 96 % of the time (88 %), so **its last wave is milder than Session 90 tuned it**; nothing was
+  retuned. `balance_report.pdf` is still v0.91's. Version 0.92.

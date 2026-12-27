@@ -7061,7 +7061,7 @@ class GameEngine(
   /** How far a creature chases from home before going back (Session 6: +40%, 18.2 tiles; bosses 15.4). */
   fun leashOf(e: Enemy): Float = if (e.type == EnemyType.KRAG) KragTactics.LEASH else if (e.type.isBoss) BOSS_LEASH_RADIUS else if (e.guardOf >= 0) GUARD_LEASH else LEASH_RADIUS
 
-  /** Molten champions leave burning footprints; Arcane ones loose slow, pulsing orbs at the hero. */
+  /** Molten champions leave burning footprints; Arcane ones loose slow orbs that home in on the hero and burst on touch. */
   private fun championPowers(e: Enemy, dt: Float, dist: Float) {
     if (e.has(MonsterMod.MOLTEN)) {
       e.trailTimer -= dt
@@ -7163,12 +7163,14 @@ class GameEngine(
             hurtHero(h.damage, null, h.level)
           }
         }
-        HazardKind.ARCANE_ORB -> {
-          if (!heroDead) h.pos = h.pos + (pos - h.pos).normalized() * (Champions.ORB_SPEED * dt)
-          h.tick -= dt
-          if (h.tick <= 0f) {
-            h.tick = Champions.ORB_PULSE
-            if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
+        // Session 92: one blow and it is spent, as a bolt is (a dodged or blocked one too); a wall, trunk or pillar bursts it as well.
+        HazardKind.ARCANE_ORB -> if (!heroDead) {
+          h.pos = h.pos + (pos - h.pos).normalized() * (Champions.ORB_SPEED * dt)
+          val touches = h.pos.dist(pos) <= h.radius + HERO_RADIUS
+          if (touches || world.blocksProjectile(h.pos)) {
+            h.timeLeft = 0f // gone at the end of this very pass
+            effects += Fx(FxKind.SHADOW_STEP, h.pos, 0f, h.radius, 0.4f)
+            if (touches) hurtHero(h.damage, null, h.level)
           }
         }
       }

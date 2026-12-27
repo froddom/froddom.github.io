@@ -1902,3 +1902,13 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Movement**: `World.slide` (quarter-tile steps, stops at rock and open sky) carries every knockback and push; `GameEngine.settle` runs after *every* creature's step, `deepChase` included, which used to skip the wall check. A longer jump than `LONGEST_STEP` counts as a blink.
 - **Town Portal**: `World.heroPortalHub` = the Act's own hub (Act III the Hearth Outpost, Act IV the Astronomer's Lee); none can be opened inside those two. The Belfry's landing has no hearth, but is still a haven with a stash.
 - **`clearedGuards()`**: after a death, guards within an objective's `*_GUARD` radius stay down once it is done; a rest or a region reset brings them back. **Corvus wasn't touched** (`corvusIsLeftExactlyAsHeWas`). Version 0.88.
+
+## Session 89: Corvus's HP, Regals in the campaign, a roaming Warden and a hold (`Session89Test`)
+- **Corvus**: `ownToughness` 2 → 1.17, so 102,582 → 60,009 Max HP at Lv 37. His damage, `might`, timings and the 50 % phase are as they were, and Rifts and Visions size him from the table, so theirs is unchanged.
+- **Regals**: `OrbCrafting.CAMPAIGN_WEIGHTS` (25 in 206 against 9 in 103, +39 %; the share comes off Transmutation and Alteration, no more orbs than before). `GameEngine.campaignOrb(zone)` picks it for creatures, champions, minibosses, chests, caches and
+  wanderers of Acts I–III. The Acts' bosses, crates, side quests, Act IV, Rifts and Visions keep their own tables.
+- **Quest IX is a hunt**: Gorrath walks `Deepdelve.WARDEN_ROUND` (`Enemy.round`: any creature can be given one; its home moves with it, and it is awake while the hero is in its zone) with the **Amber Relic Key**, shown on both maps (`relicKeyAt`). His
+  fall opens the archway. The three Chrysalis Seals are gone; `EnemyType.AMBER_CHRYSALIS` stays only because saves name it.
+- **Quest XIII is a hold** (`engine/StandardHold.kt`): one Great Sun-Standard in the jess yard. Clear the yard, then stay within 6 tiles for 45 s of winding while three waves come (2.5× as fast with nobody left standing). Death or leaving the yard starts
+  it over; nothing of a hold is saved. Its ten falconers are a pool at the very end of `enemies`, `minion`s without loot.
+- **Saves**: `sealMask` and `standardMask` keep their places in `act2=` / `act3=`, and 7 still means done. 1 to 6 (part-way through the old objectives) now counts as not done. Version 0.89.
