@@ -796,6 +796,8 @@ class GameViewModel(
   fun sell(item: Item) = engine?.sell(item)
   fun buy(item: Item) = engine?.buy(item)?.also { if (!it) toast("Not enough gold, or your bag is full.") }
   fun allocate(id: String) = engine?.allocate(id)
+  /** Session 94: the Build Suggestion the hero follows on the Passive Web, by its [com.example.froddom.domain.BuildGuide.id]; not saved. */
+  var guideId by mutableStateOf<String?>(null)
   /** Session 72: the Passive Web's Respec button ([RespecPrompt]). */
   var respecPrompt by mutableStateOf(RespecPrompt())
     private set

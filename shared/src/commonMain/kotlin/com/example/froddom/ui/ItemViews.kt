@@ -568,7 +568,7 @@ fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
     add("+% Damage" to "${if (s.damagePct >= 0) "+" else ""}${s.damagePct}%")
     if (caster || s.spellPowerPct != 0) add("Spell Power" to "+${s.spellPowerPct}%")
     StatKind.entries.forEach { k ->
-      if (k == StatKind.FLAT_DAMAGE || k == StatKind.DAMAGE_PCT || k == StatKind.SPELL_POWER || k == StatKind.ARMOUR_PCT) return@forEach // the last is already in Armour
+      if (k == StatKind.FLAT_DAMAGE || k == StatKind.DAMAGE_PCT || k == StatKind.SPELL_POWER || k == StatKind.ARMOUR_PCT || k == StatKind.MAX_HP_PCT) return@forEach // the last two are already in Armour and Max HP
       val v = k.of(s)
       if (v != 0 || k == StatKind.MAX_HP || k == StatKind.MAX_MANA || k == StatKind.ARMOUR) {
         add(k.label to (if (k.percent) "$v%" else "$v"))

@@ -45,6 +45,8 @@ CLASSES = {
     "PALADIN": "Ginger Cat Paladin", "WARLOCK": "Mole Warlock", "TEDDY_GUARDIAN": "Teddy Bear Guardian", "WEASEL_SKIRMISHER": "Weasel Skirmisher",
 }
 ORBS = ["TRANSMUTATION", "ALTERATION", "REGAL", "CHAOS", "EXALT", "MOONSTONE", "UNMAKING"]
+# Session 94: the Endgame Masteries, three a class, of eight ranks; the ring's other Capstones have three.
+MASTERIES = {c + str(n) for c in ("cat", "mole", "weasel", "bear") for n in (1, 2, 3)}
 KEYSTONES = {
     "vk": "Righteous Bulwark", "hk": "Eldritch Overcharge", "sk": "Swift Scavenger", "gk": "Iron Stuffing", "mk1": "Ironclad Bastion",
     "mk2": "Bloodthirsty Vanguard", "pk1": "Deadeye Hawk", "pk2": "Shadow-Step Skirmisher", "lk1": "Lantern Conduit", "lk2": "Overcharged Arcanist",
@@ -447,7 +449,7 @@ def describe(slot, hero):
     passives = hero.ids("passives")
     ranks = hero.ranks
     keystones = [KEYSTONES[p] for p in passives if p in KEYSTONES]
-    nodes = ["%s (%d/3)" % (p, ranks[p]) if p in ranks else p for p in passives if p not in KEYSTONES]
+    nodes = ["%s (%d/%d)" % (p, ranks[p], 8 if p in MASTERIES else 3) if p in ranks else p for p in passives if p not in KEYSTONES]
     orbs = hero.orbs
     items = hero.items
     worn = {i.slot: i for i in items if i.where == "worn"}

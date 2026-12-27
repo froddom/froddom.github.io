@@ -227,8 +227,8 @@ class StatSheet(val boss: SimBoss, val values: Map<String, Float>, val weapon: S
       ).map { it.toFloat() }
       // Session 67: a set order is told as it stands, not as this hero has filled it (their Crit Chance may be near its cap).
       val from = if (preset.priorities.isEmpty()) s else Stats.ZERO
-      // Session 72: every attribute there is, also those no random affix rolls. % Armour needs Armour to work on.
-      val worth = StatKind.entries.associate { it.name to preset.worth(hero, if (it == StatKind.ARMOUR_PCT) s else from, it) }
+      // Session 72: every attribute there is, also those no random affix rolls. % Armour needs Armour to work on, and % Max HP life.
+      val worth = StatKind.entries.associate { it.name to preset.worth(hero, if (it == StatKind.ARMOUR_PCT || it == StatKind.MAX_HP_PCT) s else from, it) }
       return StatSheet(boss, KEYS.zip(v).toMap(), weapon?.baseName.orEmpty().ifEmpty { "none" }, worth)
     }
   }

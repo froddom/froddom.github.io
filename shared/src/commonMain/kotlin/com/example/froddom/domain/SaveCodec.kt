@@ -97,7 +97,7 @@ object SaveCodec {
     val quest2 = kv["quest2"]?.split(",")?.let { AbbeyQuestState(QuestStage.valueOf(it[0]), it[1].toInt(), it[2].toBoolean()) }
       ?: AbbeyQuestState()
     val level = (kv["level"]?.toInt() ?: 1).coerceIn(1, Progression.MAX_LEVEL)
-    val passives = PassiveTree.withoutRivals(kv["passives"].orEmpty().split(",").filter { PassiveTree.node(it) != null })
+    val passives = PassiveTree.rightful(PassiveTree.withoutRivals(kv["passives"].orEmpty().split(",").filter { PassiveTree.node(it) != null }), heroClass)
     val ranks = PassiveTree.decodeRanks(kv["ranks"], passives)
     val affordable = PassiveTree.spent(passives, ranks) <= level - 1
     val hero = HeroState(
@@ -190,13 +190,14 @@ object SaveCodec {
     )
   }.getOrNull()
 
-  private fun statsToString(s: Stats) = StatKind.entries.joinToString(",") { it.of(s).toString() }
+  /** Session 94: % Max HP, which no item rolls, is written only where there is some, so an older save's lines stay as they were. */
+  private fun statsToString(s: Stats) = StatKind.entries.filter { it != StatKind.MAX_HP_PCT || s.maxHpPct != 0 }.joinToString(",") { it.of(s).toString() }
 
   private fun statsFromString(s: String): Stats {
     val v = s.split(",").map { it.toInt() }
-    fun at(i: Int) = v.getOrElse(i) { 0 } // Session 1–2 saves have 11 values (no Block Chance); pre-Session 13 saves 12; pre-Session 14 saves 15; pre-Session 35 saves 19
+    fun at(i: Int) = v.getOrElse(i) { 0 } // Session 1–2 saves have 11 values (no Block Chance); pre-Session 13 saves 12; pre-Session 14 saves 15; pre-Session 35 saves 19; pre-Session 94 saves 24
     return Stats(at(0), at(1), at(2), at(3), at(4), at(5), at(6), at(7), at(8), at(9), at(10), at(11), at(12), at(13), at(14), at(15), at(16), at(17), at(18),
-      at(19), at(20), at(21), at(22), at(23))
+      at(19), at(20), at(21), at(22), at(23), at(24))
   }
 
   private fun esc(s: String) = s.replace("%", "%25").replace(";", "%3B").replace("\n", "%0A").replace(",", "%2C")

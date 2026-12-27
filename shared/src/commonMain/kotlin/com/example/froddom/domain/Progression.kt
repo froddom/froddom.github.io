@@ -61,6 +61,9 @@ object Progression {
     )
     val total = heroClass.baseStats + growth + equipment.stats + PassiveTree.bonus(passives, ranks) + CrownRunes.bonus(runes, passives, ranks)
     // Session 35: the Amber-Root Carapace thickens all the armour the hero has, wherever it comes from.
-    return if (total.armourPct == 0) total else total.copy(armour = total.armour + (total.armour * total.armourPct / 100f).roundToInt())
+    // Session 94: and % Max HP (an Endgame Mastery) works on all of the hero's life in the same way.
+    return if (total.armourPct == 0 && total.maxHpPct == 0) total else total.copy(
+      armour = total.armour + (total.armour * total.armourPct / 100f).roundToInt(), maxHp = total.maxHp + (total.maxHp * total.maxHpPct / 100f).roundToInt(),
+    )
   }
 }

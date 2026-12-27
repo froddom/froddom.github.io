@@ -1,5 +1,5 @@
 // Session 72: the built web edition on an upright phone (360 x 800, real touch events) and on a desktop, in headless Chromium.
-// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. Session 81: the Bestiary. Session 82: the drawer's own tabs. Session 87: idling in town. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
+// Session 76: the Hero & Bag drawer and the tabbed stash too. Session 77: the Quartermaster and Garrick's forge. Session 81: the Bestiary. Session 82: the drawer's own tabs. Session 87: idling in town. Session 94: the Endgame Masteries and the Build Suggestions. ONLY=stash picks checks by name, EDITION=js one edition, SHOTS=dir keeps screenshots.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_mobile_web.mjs [folder, default docs/]
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
@@ -50,13 +50,33 @@ async function play(edition, phone, gold, name, steps, save = {}) {
 
 const respec = (phone, pays) => async ({ p, check, state, tap }) => {
   await p.keyboard.press('k'); await p.waitForTimeout(900);
-  const at = phone ? [245, 626] : [1155, 177]; // the left end of the button, which Confirm used to shrink away from
+  const at = phone ? [245, 614] : [1155, 190]; // the left end of the button, which Confirm used to shrink away from
   const a = (await state()).web; await tap(...at);
   const b = (await state()).web; await tap(...at);
   const c = (await state()).web;
   check(a.spent === 12 && b.spent === 12 && b.gold === a.gold, 'Respec alone changes nothing');
   if (pays) check(c.spent === 0 && c.unspent === 49 && c.gold === a.gold - 120, `Confirm: ${a.spent} -> ${c.spent} points spent, ${a.gold} -> ${c.gold} gold`);
   else check(c.spent === 12 && c.gold === a.gold, 'too poor: nothing taken');
+};
+
+// Session 94: a Level 50 Cat with 41 points spent, Falcon's Eye held and Hearthlight not: a rank by hand, a locked Mastery, a rank by the Build Suggestion, and the respec.
+const webbed = hero(5000).replace(/passives=.*/, 'passives=v1,v3,v4,v2,v5,v7,vk,v8,g1,g3,g4,g8,v6,mc2,g2,g6,pc1,g5,g7,s1,s3,s4,s2,s6,s7,s5,mc1,s8,pc2,cat2\nranks=mc2:3,pc1:3,mc1:3,cat2:6');
+const masteries = (phone, edition) => async ({ p, check, state, tap }) => {
+  await p.keyboard.press('k'); await p.waitForTimeout(900);
+  const at = phone ? { blade: [61, 204], lives: [180, 145], take: [180, 763], builds: [310, 556], first: [180, 660], respec: [245, 614] }
+    : { blade: [93, 240], lives: [461, 158], take: [1085, 667], builds: [1211, 111], first: [1085, 262], respec: [1155, 190] };
+  const web = async () => (await state()).web, name = `masteries-${edition}-${phone ? 360 : 1280}`, a = await web();
+  check(a.spent === 41 && a.ranks.cat2 === 6 && !('bear1' in a.ranks), `the Cat's own three: ${JSON.stringify(a.ranks)}`);
+  await tap(...at.blade); await tap(...at.take); await tap(...at.take); await shot(p, name);
+  let w = await web(); check(w.ranks.cat1 === 2 && w.unspent === a.unspent - 2, `Dawnblade by hand: rank ${w.ranks.cat1}`);
+  await tap(...at.lives); await tap(...at.take); await shot(p, name + '-locked');
+  w = await web(); check(w.ranks.cat3 === 0 && w.unspent === a.unspent - 2, 'Nine Lives stays shut without Hearthlight');
+  await tap(...at.builds); await shot(p, name + '-builds'); await tap(...at.first);
+  w = await web(); check(w.guide === 'cat_bulwark' && w.next === 'cat2', `the guide is chosen: ${w.guide}, next ${w.next}`);
+  await tap(...at.take); await tap(...at.take); await tap(...at.take); await shot(p, name + '-guide');
+  w = await web(); check(w.ranks.cat2 === 8 && w.ranks.cat1 === 3 && w.next === 'cat1', `three points by the guide: ${JSON.stringify(w.ranks)}`);
+  await tap(...at.respec); await tap(...at.respec); await shot(p, name + '-respec');
+  const r = await web(); check(r.spent === 0 && r.unspent === 49 && r.gold === w.gold - 460 && Object.values(r.ranks).every(n => n === 0) && r.next === 'v1', `every rank back for ${w.gold - r.gold} gold, next ${r.next}`);
 };
 
 // Session 76: the Hero & Bag drawer and the tabbed stash. Eight rings in the bag, three in the Shared tab; this hero has finished Acts I to III, `young` none.
@@ -193,6 +213,7 @@ const runs = [];
 for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const phone of [true, false]) {
   runs.push([edition, phone, 5000, 'respec', respec(phone, true)]);
   if (phone) runs.push([edition, phone, 100, 'respec-poor', respec(phone, false)]);
+  runs.push([edition, phone, 5000, 'masteries', masteries(phone, edition), { hero_slot_1: webbed }]);
   runs.push([edition, phone, 100, 'pack', pack(phone, edition), { hero_slot_1: hero(100) + bagged }]);
   runs.push([edition, phone, 100, 'stash', stash(phone, edition, true), { hero_slot_1: hero(100).replace('act2=', 'quest4=COMPLETE,16,true\nact2=') + bagged, shared_stash: chest }]);
   runs.push([edition, phone, 9000, 'merchant', merchant(phone, edition), { hero_slot_1: hero(9000).replace(/item=.*\n/, '') + full }]);

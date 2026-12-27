@@ -12,7 +12,7 @@ data class HeroState(
   val equipment: Equipment = Equipment(),
   val bag: List<Item> = emptyList(),
   val passives: Set<String> = emptySet(),
-  /** Session 53: the ranks of the outer ring's Capstones above the first (node id to rank 2..3); a node in [passives] alone is at rank 1. */
+  /** Session 53: the ranks of the outer ring's Capstones (2..3) and, Session 94, of the Endgame Masteries (2..8) above the first (node id to rank); a node in [passives] alone is at rank 1. */
   val passiveRanks: Map<String, Int> = emptyMap(),
   val flask: Flask = Flask(),
   val quest: QuestState = QuestState(),
@@ -97,9 +97,9 @@ data class HeroState(
     return copy(level = lvl, xp = x) to gained
   }
 
-  fun canAllocate(nodeId: String): Boolean = PassiveTree.canAllocate(nodeId, passives, unspentPoints, passiveRanks)
+  fun canAllocate(nodeId: String): Boolean = PassiveTree.canAllocate(nodeId, passives, unspentPoints, passiveRanks, heroClass)
 
-  /** Spends a point on [nodeId]: takes it, or (Session 53) raises an owned Capstone by a rank. Null if it can't be. */
+  /** Spends a point on [nodeId]: takes it, or (Session 53) raises an owned Capstone or (Session 94) Endgame Mastery by a rank. Null if it can't be. */
   fun allocate(nodeId: String): HeroState? = when {
     !canAllocate(nodeId) -> null
     nodeId in passives -> copy(passiveRanks = passiveRanks + (nodeId to rank(nodeId) + 1))
@@ -109,7 +109,7 @@ data class HeroState(
   /** Session 53: what unlearning the whole web costs in gold. */
   val respecCost: Int get() = pointsSpent * PassiveTree.RESPEC_GOLD_PER_POINT
 
-  /** Session 53: every point back (Capstone ranks and Keystones too) for [respecCost] gold. Null with nothing spent or too little gold. */
+  /** Session 53: every point back (Capstone and Mastery ranks and Keystones too) for [respecCost] gold. Null with nothing spent or too little gold. */
   fun respec(): HeroState? =
     if (passives.isEmpty() || gold < respecCost) null else copy(gold = gold - respecCost, passives = emptySet(), passiveRanks = emptyMap())
 

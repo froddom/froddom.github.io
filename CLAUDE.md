@@ -245,12 +245,8 @@ nothing of a hold is saved; `sealMask` and `standardMask` 7 still means done, 1 
 *(Session 90, the Sunsworn at the Great Sun-Standard and the Berserker's thirst (Bloodthirsty Vanguard's Life on Hit 7), is at the end of `CHANGELOG.md`. Still in force: a Sunsworn Bell-Warden's weight belongs in his telegraphed toll, not his swing; the
 Berserker's deaths are long-tailed, so **judge it by 60 campaigns, not 10**; `balanceSim` prints a QUEST XIII table.)*
 
-## Session 91: a closer camera on upright screens, and a fresh balance report (`Session91Test`)
-- **Camera**: `Camera.unitFor(width, height)`. Taller than wide, the old 27-tiles-across unit is multiplied by `uprightZoom(height / width)`: 1 at a square, 1.55 at 1.6, 1.65 from 2.4 on, without a jump. 360 × 800 is 1.63 × (21.7 px a tile, 16.6 tiles across). Any view at least as wide as tall
-  keeps v0.90's unit to the bit. **An upright view reaches only 8.3 tiles to either side**, so think of portrait when a telegraph starts farther off.
-- `tools/test_mobile_web.mjs`: `visit` steps aside when the hero is caught on the campfire and clicks short of someone behind the hotkey bar (a click walks in a straight line; the merchant's check failed on v0.90 too).
-- **Balance report** of v0.91 (15 campaigns of all 12 builds, 2,866 boss attempts, 42 pages; no rule of the game was changed). Corvus (60,009 HP) falls 94 to 100 % of the time in 17 to 39 s. Tier 15 after 0 / 15 / 40 farmed maps: plain Visions 0 / 60 / 90 %, Rare 0 / 35 / 72 %, plain Rifts
-  41 / 99 / 100 %, Rare 19 / 92 / 99 %. Quest XIII is held at the first try 88 % of the time, and all 41 deaths there came in wave 3. The Berserker dies 2.13 times in Acts II and III, 16 of its 32 deaths in one campaign. The PDF has no table for Quest IX or XIII: Quest XIII's is in `shared/build/reports/balance.txt`. Version 0.91.
+*(Session 91, the closer camera on upright screens (`Camera.unitFor`) and v0.91's balance report, is at the end of `CHANGELOG.md`. Still in force: **an upright view reaches only 8.3 tiles to either side**, so think of
+portrait when a telegraph starts farther off.)*
 
 ## Session 92: an Arcane orb strikes once (`Session92Test`)
 - **The bug**: a champion's homing orb (`HazardKind.ARCANE_ORB`, the Sunsworn Falconer's stars too) was a drifting ground hazard that pulsed every 0.9 s for its whole 6 s, so one that caught the hero sat on them and struck again and again.
@@ -266,3 +262,15 @@ Berserker's deaths are long-tailed, so **judge it by 60 campaigns, not 10**; `ba
   **Add stars, never heavier ones**: from about 1.6 a Falconer's dive fells the lightest Mole (812 HP) from full health. The earlier wave alone changed nothing (97 %), nor did extra crossbows or tougher Sunsworn.
 - **Balance report** of v0.93 (15 campaigns of all 12 builds): the hold is won at the first try 87 % of the time (v0.92: 96 %), 0.23 deaths a campaign, all 42 in wave 3. The Vanguard bears find it hardest (Berserker 67 %, 0.73 deaths; Hybrid 73 %). Tier 15 after 0 / 15 / 40
   farmed maps: plain Visions 1 / 67 / 93 %, Rare 0 / 41 / 78 %, plain Rifts 47 / 98 / 100 %, Rare 24 / 94 / 98 %: a little kinder than v0.91's since orbs strike once. No boss or drop rate was changed. Version 0.93.
+
+## Session 94: Endgame Masteries and the Build Suggestions (`Session94Test`)
+- **Masteries** (`PassiveTree.masteries`): three a class of eight ranks, one for damage, one for staying power, one to sustain. Each is a leaf in a gap of the ring at the class's home corner and opens with a Capstone (`requires`). A hero sees, and can take, only
+  their own: draw and test with `nodesFor(heroClass)`; `nodes` / `links` stay the 48 shared ones. Ids (`cat1`..`bear3`) are saved, never rename. The only refund is the respec, which takes them too.
+- A rank is worth **2.5 to 4.5 % of what a Level 46 sheet deals or can take**, which `Session94Test` works out (a Mole's Spell Power reads 7 % because theirs stands near +310 %). There are no resistances or boss damage in the game, so none here.
+- New `StatKind.MAX_HP_PCT` (`Stats.maxHpPct`), applied to the whole of Max HP in `Progression.stats` as % Armour is. No item rolls it.
+- **`domain/BuildGuide.kt`** holds the 12 builds' passive order for the game *and* the bot (`BuildPreset` reads its `path`): change it there. Core until Level 36, then Masteries 8 + 6. The panel is the Passive Web's **Builds** button: pick a build, its next node glows green
+  and one button takes it. The choice isn't saved (`GameViewModel.guideId`).
+- On the canvas: `WebLayout.badge` places a rank badge, `NamePlates` keeps names off nodes and badges (one with no room is left out; the pane has it). `ONLY=masteries` in `tools/test_mobile_web.mjs` plays it all.
+- **Bot**, 30 campaigns of all 12 builds on fresh seeds, v0.93 → v0.94: Aurelion won 88 → 92 % of attempts and mostly sooner, Ysolde 91 → 93 %, the rest level. Tier 15 Visions after 0 / 15 / 40 farmed maps (10 campaigns): plain 1 / 67 / 93 → 1 / 69 / 90 %, Rare 0 / 40 / 77 →
+  0 / 44 / 71 %, no more than chance. **10 campaigns can't tell such changes apart** (Aurelion read 96 → 90 % there). `Session64Test`'s pack threat is the brake on the Mole's damage: at 8 % Spell Power and 4 % Cast Speed a rank it failed, so it is 7 and 3.
+  `balance_report.pdf` is still v0.93's. Version 0.94.

@@ -117,7 +117,13 @@ data class PassiveNode(
   val maxRank: Int = 1,
   /** Session 54: a [JewelSocket]'s place on the web, not a passive: it takes no point. */
   val socket: Boolean = false,
-)
+  /** Session 94: an Endgame Mastery belongs to this class alone ... */
+  val heroClass: HeroClass? = null,
+  /** ... and opens once this node (a Capstone of the ring) is allocated. */
+  val requires: String? = null,
+) {
+  val mastery: Boolean get() = requires != null
+}
 
 /**
  * Session 54: a Jewel Socket on the ring's rim, between two rival Keystones: allocating either one ([beside]) opens it. A [CrownRune] set in it
@@ -136,6 +142,9 @@ data class JewelSocket(val node: PassiveNode, val beside: List<Keystone>, val wi
  *
  * Session 53: the Act II Mastery Ring wraps it with 12 more nodes ([outerNodes]): six Capstones of [CAPSTONE_RANKS] ranks and three pairs of
  * opposing Keystones ([Keystone.rival]). Each Capstone hangs off the inner web's rim; each outer Keystone is reached through a Capstone.
+ *
+ * Session 94: each class has three Endgame Masteries of [MASTERY_RANKS] ranks more ([masteries]), on the ring by its home corner. A hero sees only their own
+ * ([nodesFor]); [nodes] and [links] are the web every class shares.
  */
 object PassiveTree {
   /** Normalised centre of the web, where the four roots meet. */
@@ -230,6 +239,10 @@ object PassiveTree {
   const val RING_X = 0.72f
   const val RING_Y = 0.68f
 
+  /** The ring's gaps beside its corner nodes, halfway along the line between two neighbours. */
+  private const val SIDE_X = 0.69f
+  private const val TOP_Y = 0.67f
+
   /** The Mastery Ring, clockwise from the top left of centre. */
   val outerNodes: List<PassiveNode> = run {
     val m = PassiveBranch.MARTIAL
@@ -255,7 +268,48 @@ object PassiveTree {
     )
   }
 
+  /** The web every class shares: the inner web and the Mastery Ring, without the classes' own [masteries]. */
   val nodes: List<PassiveNode> = innerNodes + outerNodes
+
+  /** Session 94: what an Endgame Mastery takes. */
+  const val MASTERY_RANKS = 8
+
+  /**
+   * Session 94: the Endgame Masteries, three a class: one for damage, one for staying power, one to sustain. Each stands in a gap of the ring beside the Capstone it
+   * [requires][PassiveNode.requires], at the class's home corner, and is a leaf: no road leads on from one. Two classes may use the same gap, as a hero sees only their own.
+   *
+   * A rank is worth 2.5–4.5 % of what a hero of Level 45–50 deals, or can take (`Session94Test`); a Mole's line reads higher because their Spell Power stands near +330 %.
+   * All of them are shares but Life on Hit and Life Regen, so eight ranks taken early are no better than eight taken late.
+   */
+  val masteries: List<PassiveNode> = run {
+    fun mastery(id: String, name: String, c: HeroClass, requires: String, dx: Float, dy: Float, perRank: Stats) =
+      PassiveNode(id, name, node(requires, outerNodes).branch, perRank, CENTER_X + dx, CENTER_Y + dy, outer = true, maxRank = MASTERY_RANKS, heroClass = c, requires = requires)
+    val cat = HeroClass.PALADIN
+    val mole = HeroClass.WARLOCK
+    val weasel = HeroClass.WEASEL_SKIRMISHER
+    val bear = HeroClass.TEDDY_GUARDIAN
+    listOf(
+      mastery("cat1", "Dawnblade", cat, "pc1", -SIDE_X, -0.44f, Stats(damagePct = 5, holyDamagePct = 4)),
+      mastery("cat2", "Sunlit Plate", cat, "pc1", -0.44f, -TOP_Y, Stats(armourPct = 3, blockChance = 1)),
+      mastery("cat3", "Nine Lives", cat, "lc1", 0f, -RING_Y, Stats(damageReductionPct = 1, lifeOnHit = 3)),
+      mastery("mole1", "Umbral Zenith", mole, "lc2", SIDE_X, -0.44f, Stats(spellPowerPct = 7, castSpeedPct = 3)),
+      mastery("mole2", "Deep Burrow", mole, "lc2", RING_X, 0f, Stats(maxHpPct = 4)),
+      mastery("mole3", "Moonwell", mole, "lc1", 0f, -RING_Y, Stats(damageReductionPct = 1, lifeRegen = 3)),
+      mastery("weasel1", "Quickthorn", weasel, "pc2", -SIDE_X, 0.44f, Stats(damagePct = 4, attackSpeedPct = 3)),
+      mastery("weasel2", "Smoke Pelt", weasel, "pc2", -0.44f, TOP_Y, Stats(maxHpPct = 3, evasionPct = 1)),
+      mastery("weasel3", "Blood Moon", weasel, "mc1", 0f, RING_Y, Stats(damageReductionPct = 1, lifeOnHit = 3)),
+      mastery("bear1", "Thunderpaw", bear, "mc1", 0f, RING_Y, Stats(damagePct = 4, heavyHitPct = 3)),
+      mastery("bear2", "Mountain Hide", bear, "mc2", SIDE_X, 0.44f, Stats(maxHpPct = 3, armourPct = 2)),
+      mastery("bear3", "Honeyed Rest", bear, "mc2", RING_X, 0f, Stats(damageReductionPct = 1, lifeOnHit = 4)),
+    )
+  }
+
+  private fun node(id: String, among: List<PassiveNode>) = among.first { it.id == id }
+
+  fun masteriesOf(c: HeroClass): List<PassiveNode> = masteries.filter { it.heroClass == c }
+
+  /** Everything a hero of class [c] can put a point into: the shared web and their own Masteries. */
+  fun nodesFor(c: HeroClass): List<PassiveNode> = nodes + masteriesOf(c)
 
   /** Undirected links: each branch is a diamond growing outward to its keystone; roots and cross links make one web. */
   val links: List<Pair<String, String>> = buildList {
@@ -284,13 +338,13 @@ object PassiveTree {
   /** Session 54: how far a socketed Crown-Rune reaches, in layout units (an ellipse on a stretched canvas). */
   const val SOCKET_RADIUS = 0.42f
 
-  /** The three Jewel Sockets, each halfway between a theme's rival Keystones and reaching six nodes. Kept out of [nodes]: no point goes into one. */
+  /** The three Jewel Sockets, each halfway between a theme's rival Keystones and reaching six nodes (Session 94: and the one Mastery beside it, the Mole's or the Bear's). Kept out of [nodes]: no point goes into one. */
   val sockets: List<JewelSocket> = run {
     fun socket(id: String, name: String, a: Keystone, b: Keystone): JewelSocket {
       val na = nodes.first { it.id == a.nodeId }
       val nb = nodes.first { it.id == b.nodeId }
       val at = PassiveNode(id, name, na.branch, Stats.ZERO, (na.x + nb.x) / 2f, (na.y + nb.y) / 2f, outer = true, socket = true)
-      return JewelSocket(at, listOf(a, b), nodes.filter { n -> (n.x - at.x) * (n.x - at.x) + (n.y - at.y) * (n.y - at.y) <= SOCKET_RADIUS * SOCKET_RADIUS })
+      return JewelSocket(at, listOf(a, b), (nodes + masteries).filter { n -> (n.x - at.x) * (n.x - at.x) + (n.y - at.y) * (n.y - at.y) <= SOCKET_RADIUS * SOCKET_RADIUS })
     }
     listOf(
       socket("jl", "Lantern Socket", Keystone.LANTERN_CONDUIT, Keystone.OVERCHARGED_ARCANIST),
@@ -301,19 +355,23 @@ object PassiveTree {
 
   fun socket(id: String): JewelSocket? = sockets.firstOrNull { it.id == id }
 
-  private val byId = nodes.associateBy { it.id }
+  private val byId = (nodes + masteries).associateBy { it.id }
 
   fun node(id: String): PassiveNode? = byId[id]
 
   fun neighbours(id: String): Set<String> =
     links.mapNotNull { (a, b) -> if (a == id) b else if (b == id) a else null }.toSet()
 
-  /** Whether a point can go into [id]: a new node, or another rank of an owned Capstone. A Keystone whose rival is held stays locked. */
-  fun canAllocate(id: String, allocated: Set<String>, points: Int, ranks: Map<String, Int> = emptyMap()): Boolean {
+  /**
+   * Whether a point can go into [id]: a new node, or another rank of an owned Capstone or Mastery. A Keystone whose rival is held stays locked; a Mastery needs
+   * its Capstone and a hero of its class.
+   */
+  fun canAllocate(id: String, allocated: Set<String>, points: Int, ranks: Map<String, Int> = emptyMap(), heroClass: HeroClass? = null): Boolean {
     val node = byId[id] ?: return false
-    if (points <= 0) return false
+    if (points <= 0 || node.mastery && node.heroClass != heroClass) return false
     if (id in allocated) return rank(id, allocated, ranks) < node.maxRank
     if (lockedBy(id, allocated) != null) return false
+    if (node.requires != null) return node.requires in allocated
     return node.root || neighbours(id).any { it in allocated }
   }
 
@@ -321,7 +379,7 @@ object PassiveTree {
   fun lockedBy(id: String, allocated: Set<String>): Keystone? =
     Keystone.of(id)?.rival?.takeIf { id !in allocated && it.nodeId in allocated }
 
-  /** 0 if [id] isn't allocated, 1 if it is, more for a Capstone raised in [ranks]. */
+  /** 0 if [id] isn't allocated, 1 if it is, more for a Capstone or Mastery raised in [ranks]. */
   fun rank(id: String, allocated: Set<String>, ranks: Map<String, Int>): Int = if (id in allocated) ranks[id] ?: 1 else 0
 
   fun spent(allocated: Set<String>, ranks: Map<String, Int>): Int = allocated.sumOf { rank(it, allocated, ranks) }
@@ -345,6 +403,9 @@ object PassiveTree {
   /** [ids] without the second of any two rival Keystones (a tampered save). */
   fun withoutRivals(ids: List<String>): Set<String> =
     ids.fold(emptySet()) { kept, id -> if (lockedBy(id, kept) == null) kept + id else kept }
+
+  /** Session 94: [ids] without the Masteries that a hero of class [c] can't have: another class's, or one whose Capstone isn't held (a tampered save). */
+  fun rightful(ids: Set<String>, c: HeroClass): Set<String> = ids.filterTo(LinkedHashSet()) { id -> byId[id]?.let { !it.mastery || it.heroClass == c && it.requires in ids } ?: false }
 
   /** The Major Keystones among [allocated] nodes. */
   fun keystones(allocated: Set<String>): Set<Keystone> = allocated.mapNotNull { Keystone.of(it) }.toSet()

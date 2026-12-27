@@ -237,7 +237,7 @@ class Session54Test {
     for (s in PassiveTree.sockets) {
       val (a, b) = s.beside
       assertEquals("between rivals", b, a.rival)
-      assertEquals(s.id, 6, s.within.size)
+      assertEquals(s.id, 6, s.within.count { !it.mastery }) // Session 94: and a Mastery of the Mole's or the Bear's
       assertTrue(s.within.map { it.id }.containsAll(listOf(a.nodeId, b.nodeId)))
       for (n in PassiveTree.nodes) assertEquals(n.id, hypot(n.x - s.node.x, n.y - s.node.y) <= PassiveTree.SOCKET_RADIUS, n in s.within)
       assertNull("no point goes into one", PassiveTree.node(s.id))

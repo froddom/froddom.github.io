@@ -125,8 +125,9 @@ private fun snapshot(vm: GameViewModel): String {
       } + "]",
       // Session 53: the Passive Web: points, Capstone ranks, Keystones held and the rivals they lock.
       "\"web\":" + g.hero.let { h ->
-        "{\"spent\":${h.pointsSpent},\"unspent\":${h.unspentPoints},\"gold\":${h.gold},\"nodes\":[${h.passives.joinToString(",") { quote(it) }}]," +
-          "\"ranks\":{${com.example.froddom.domain.PassiveTree.outerNodes.filter { it.maxRank > 1 }.joinToString(",") { "${quote(it.id)}:${h.rank(it.id)}" }}}," +
+        val guide = com.example.froddom.domain.BuildGuides.of(vm.guideId) // Session 94
+        "{\"guide\":${guide?.let { quote(it.id) } ?: "null"},\"next\":${guide?.next(h)?.let(::quote) ?: "null"},\"spent\":${h.pointsSpent},\"unspent\":${h.unspentPoints},\"gold\":${h.gold},\"nodes\":[${h.passives.joinToString(",") { quote(it) }}]," +
+          "\"ranks\":{${com.example.froddom.domain.PassiveTree.nodesFor(h.heroClass).filter { it.maxRank > 1 }.joinToString(",") { "${quote(it.id)}:${h.rank(it.id)}" }}}," +
           "\"keystones\":[${h.keystones.joinToString(",") { quote(it.displayName) }}],\"locked\":[${h.keystones.mapNotNull { it.rival }.joinToString(",") { quote(it.displayName) }}]," +
           // Session 54: the Jewel Sockets, and the Crown-Runes in the bag.
           "\"sockets\":[${com.example.froddom.domain.PassiveTree.sockets.joinToString(",") { s ->

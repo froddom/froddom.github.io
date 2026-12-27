@@ -41,6 +41,8 @@ data class Stats(
   val shrineDurationPct: Int = 0,
   val lifeRegen: Int = 0,
   val armourPct: Int = 0,
+  /** Session 94 (the Endgame Masteries): a % on the hero's total Max HP, wherever it comes from. */
+  val maxHpPct: Int = 0,
 ) {
   operator fun plus(o: Stats) = Stats(
     maxHp + o.maxHp, maxMana + o.maxMana, armour + o.armour, flatDamage + o.flatDamage,
@@ -50,6 +52,7 @@ data class Stats(
     findPct + o.findPct, holyDamagePct + o.holyDamagePct, shadowDamagePct + o.shadowDamagePct, heavyHitPct + o.heavyHitPct,
     evasionPct + o.evasionPct, magicFindPct + o.magicFindPct, pickupRadiusPct + o.pickupRadiusPct,
     shrineDurationPct + o.shrineDurationPct, lifeRegen + o.lifeRegen, armourPct + o.armourPct,
+    maxHpPct + o.maxHpPct,
   )
 
   operator fun minus(o: Stats) = Stats(
@@ -60,6 +63,7 @@ data class Stats(
     findPct - o.findPct, holyDamagePct - o.holyDamagePct, shadowDamagePct - o.shadowDamagePct, heavyHitPct - o.heavyHitPct,
     evasionPct - o.evasionPct, magicFindPct - o.magicFindPct, pickupRadiusPct - o.pickupRadiusPct,
     shrineDurationPct - o.shrineDurationPct, lifeRegen - o.lifeRegen, armourPct - o.armourPct,
+    maxHpPct - o.maxHpPct,
   )
 
   /** Applies [f] to every stat value. */
@@ -67,7 +71,7 @@ data class Stats(
     f(maxHp), f(maxMana), f(armour), f(flatDamage), f(damagePct), f(spellPowerPct), f(attackSpeedPct), f(castSpeedPct),
     f(critChance), f(moveSpeedPct), f(lifeOnHit), f(blockChance), f(damageReductionPct), f(cooldownReductionPct), f(findPct),
     f(holyDamagePct), f(shadowDamagePct), f(heavyHitPct), f(evasionPct),
-    f(magicFindPct), f(pickupRadiusPct), f(shrineDurationPct), f(lifeRegen), f(armourPct),
+    f(magicFindPct), f(pickupRadiusPct), f(shrineDurationPct), f(lifeRegen), f(armourPct), f(maxHpPct),
   )
 
   /** Every value grown by [pct] percent, rounded (Session 4 Tempering). */
@@ -114,6 +118,8 @@ enum class StatKind(val label: String, val percent: Boolean, val of: (Stats) -> 
   SHRINE_DURATION("Shrine Duration", true, { it.shrineDurationPct }),
   LIFE_REGEN("Life Regen/sec", false, { it.lifeRegen }),
   ARMOUR_PCT("Armour", true, { it.armourPct }),
+  /** Session 94; appended after ARMOUR_PCT (older saved stat strings read the missing value as 0). */
+  MAX_HP_PCT("Max HP", true, { it.maxHpPct }),
 }
 
 data class StatLine(val kind: StatKind, val value: Int) {

@@ -349,7 +349,7 @@ class BalanceTelemetry(private val presets: List<BuildPreset>, private val good:
       "weights" to mapOf("offense" to p.offense, "defense" to p.defense, "extras" to extras(p), "cooldownShare" to p.cooldownShare),
       "taste" to p.tasteNote,
       "priorities" to p.priorities.entries.sortedByDescending { it.value }.map { it.key.label },
-      "affixWorth" to worth.entries.sortedByDescending { it.value }.map { StatKind.valueOf(it.key).let { k -> mapOf("affix" to (if (k == StatKind.ARMOUR_PCT) "% Armour" else k.label), "worth" to it.value, "role" to GearAttributes.role(k, p.heroClass).name) } },
+      "affixWorth" to worth.entries.sortedByDescending { it.value }.map { StatKind.valueOf(it.key).let { k -> mapOf("affix" to (if (k == StatKind.ARMOUR_PCT || k == StatKind.MAX_HP_PCT) "% ${k.label}" else k.label), "worth" to it.value, "role" to GearAttributes.role(k, p.heroClass).name) } },
       "affixWorthAt" to last.name,
     )
   }
