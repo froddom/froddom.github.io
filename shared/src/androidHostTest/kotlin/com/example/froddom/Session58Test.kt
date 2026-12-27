@@ -168,6 +168,8 @@ class Session58Test {
     var last: AttackKind? = null
     repeat(1600) {
       g.heal()
+      // Session 88: one thrown into a corner, where he only slams, steps out of it again every so often.
+      if (it % 200 == 199 && g.krag.state == AiState.CHASE) g.placeHero(g.world.gallery(Deepdelve.KRAG_HOME + Vec2(6f, 0f)))
       g.krag.hp = g.krag.maxHp * 0.5f
       g.tick()
       val now = g.krag.pendingAttack

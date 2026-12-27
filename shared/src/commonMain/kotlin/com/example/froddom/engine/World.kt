@@ -9,6 +9,7 @@ import com.example.froddom.domain.VisionBiome
 import com.example.froddom.domain.Waystone
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -175,6 +176,8 @@ enum class ObstacleKind {
   PETRIFIED_ARCH,
   // Session 71: the Star-Crown Throne.
   STAR_THRONE,
+  // Session 88: a post of the archway a pendulum hangs from.
+  SUN_POST,
 }
 
 /** A round blocker (tree trunk, rock, cottage...). */
@@ -417,7 +420,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     // When the road comes in through the north wall, the gate stands beside it, on the side it keeps off (Session 30: it winds).
     val dx = if (m.sites[road.a].row >= hall.row) 0f
     else if (road.path.minByOrNull { abs(it.y - hall.top) }!!.x > hall.center.x) -5.5f else 5.5f
-    return Vec2(hall.center.x + dx, hall.top + 0.9f)
+    return Vec2(hall.center.x + dx, hall.top + 0.05f) // Session 88: its threshold on the foot of the wall (it stood most of a tile out)
   }
   val cryptArrival = arrival(abbeyMap)
   val cryptStairs = stairs(abbeyMap)
@@ -722,17 +725,22 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   fun setHeroPortal(field: Vec2?, returnTo: Vec2?) {
     if (field == fieldPortal && returnTo == returnPortalTo) return
     val moved = field != fieldPortal || (returnTo == null) != (returnPortalTo == null)
-    val deep = heroPortalDeep
+    val hub = heroPortalHub
     fieldPortal = field
     returnPortalTo = returnTo
-    if (moved || deep != heroPortalDeep) rebuildNpcs()
+    if (moved || hub != heroPortalHub) rebuildNpcs()
   }
 
-  /** Session 49: does the hero's portal belong to Act II (it was cast in its caverns, or since Session 60 up in Act III, so its other end stands in the Lantern-Hold)? */
-  val heroPortalDeep: Boolean get() = returnPortalTo?.let { zoneAt(it).let { z -> z.isLateAct } } == true
+  /** Session 88: the hub the hero's portal leads to: that of the Act it was cast in ([Waystone.hub]), as for waking after a death. It was the Lantern-Hold for every Act past the first. */
+  val heroPortalHub: Waystone get() = returnPortalTo?.let { Waystone.hub(zoneAt(it).actTab) } ?: Waystone.OAKHAVEN
   /** Session 49: the hub end of the hero's portal, and where stepping home through it sets them down. */
-  val hubPortalSpot: Vec2 get() = if (heroPortalDeep) hold(Deepdelve.HOLD_PORTAL) else returnPortalSpot
-  val hubPortalArrival: Vec2 get() = if (heroPortalDeep) hold(Deepdelve.HOLD_PORTAL) + Vec2(0f, 1.2f) else returnPortalArrival
+  val hubPortalSpot: Vec2 get() = when (heroPortalHub) {
+    Waystone.DEEPDELVE -> hold(Deepdelve.HOLD_PORTAL)
+    Waystone.SUNSTONE_APPROACH -> spire(SunstoneApproach.PORTAL)
+    Waystone.STARFALL_SANCTUM -> starfall(StarfallSanctum.PORTAL)
+    else -> returnPortalSpot
+  }
+  val hubPortalArrival: Vec2 get() = hubPortalSpot + Vec2(0f, 1.2f)
 
   private fun heroPortalNpcs(): List<Npc> =
     listOfNotNull(fieldPortal?.let { Npc(NpcKind.FIELD_PORTAL, it) }, returnPortalTo?.let { Npc(NpcKind.RETURN_PORTAL, hubPortalSpot) })
@@ -902,10 +910,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.JUNIPER, spire(SunstoneApproach.JUNIPER)),
     Npc(NpcKind.CAMPFIRE, spire(SunstoneApproach.HEARTH), 2),
     Npc(NpcKind.STASH, spire(SunstoneApproach.STASH), 2),
-    // Session 61: the way up into the Belfry and back, and its landing's hearth and stash (the fourth).
+    // Session 61: the way up into the Belfry and back, and its landing's stash (the fourth; Session 88: no hearth there).
     Npc(NpcKind.BELFRY_GATE, spire(SunstoneApproach.BELFRY_GATE)),
     Npc(NpcKind.BELFRY_EXIT, belfry(ClockworkBelfry.EXIT)),
-    Npc(NpcKind.CAMPFIRE, belfry(ClockworkBelfry.HEARTH), 3),
     Npc(NpcKind.STASH, belfry(ClockworkBelfry.STASH), 3),
     // Session 65: the last stair, the way back down, and the Archon's Rest's hearth and stash (the fifth).
     Npc(NpcKind.SUMMIT_GATE, mews(GildedMews.SUMMIT_GATE)),
@@ -1073,6 +1080,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       offset(Deepdelve.VAULTS_ROOMS, VAULTS_X) + offset(SunstoneApproach.ROOMS, SPIRE_X) + offset(ClockworkBelfry.ROOMS, BELFRY_X) + offset(SunstoneSummit.ROOMS, SUMMIT_X) + offset(StarfallSanctum.ROOMS, STARFALL_X) + offset(AstralCauseway.ROOMS, STAR_ROAD_X) + offset(StarCrownObservatory.ROOMS, OBSERVATORY_X) +
       offset(RunesawHalls.ROOMS, HALLS_X) + offset(GildedMews.ROOMS, MEWS_X)
     for (r in rooms) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = true
+    // Session 88: the rock left standing at either end of the sawblades' slots.
+    val rock = offset(Deepdelve.GALLERY_ROCK, GALLERY_X) + offset(Deepdelve.VAULTS_ROCK, VAULTS_X) + offset(RunesawHalls.ROCK, HALLS_X)
+    for (r in rock) for (x in r[0] until r[2]) for (y in r[1] until r[3]) floor[x - BRIAR_WIDTH.toInt()][y] = false
   }
 
   /** The tile-grid regions' paved ways: 2 on a main road, 1 on a side trail, 0 off them (the Highroad's cobbles, the automap's lines). */
@@ -1214,7 +1224,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       StarCrownObservatory.PROPS.mapIndexed { i, (p, k) -> Obstacle(observatory(p), k.radius, kind(k), i) } + StarCrownObservatory.PILLARS.mapIndexed { i, p -> Obstacle(observatory(p), 0.5f, ObstacleKind.PILLAR, i) } +
       Obstacle(observatory(StarCrownObservatory.SEAT), 1.5f, ObstacleKind.STAR_THRONE) +
       RunesawHalls.PROPS.mapIndexed { i, (p, k) -> Obstacle(halls(p), k.radius, kind(k), i) } +
-      GildedMews.PROPS.mapIndexed { i, (p, k) -> Obstacle(mews(p), k.radius, kind(k), i) } + GildedMews.PILLARS.mapIndexed { i, p -> Obstacle(mews(p), 0.5f, ObstacleKind.PILLAR, i) }
+      GildedMews.PROPS.mapIndexed { i, (p, k) -> Obstacle(mews(p), k.radius, kind(k), i) } + GildedMews.PILLARS.mapIndexed { i, p -> Obstacle(mews(p), 0.5f, ObstacleKind.PILLAR, i) } +
+      tracks.flatMap { it.posts }.distinct().map { Obstacle(it, TrackTrap.POST_RADIUS, ObstacleKind.SUN_POST) } // Session 88: the pendulums' archways
   }
 
   /**
@@ -1685,7 +1696,25 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
       p = next
       gone += step
     }
-    return resolve(p, radius)
+    return resolve(p, radius).let { if (isSolidAt(it)) p else it }
+  }
+
+  /**
+   * Session 88: moves a body of [radius] from [from] to [to] in short steps, each pushed clear of what it runs into: it slides along a wall and stops at a corner, but never comes out
+   * on the far side of one, nor in rock or over open sky. One jump and one [resolve] could: that only ever looks at the tiles round where the body lands. (A body already astray is
+   * put on the nearest open floor.)
+   */
+  fun slide(from: Vec2, to: Vec2, radius: Float): Vec2 {
+    if (isSolidAt(from)) return openSpot(from, radius)
+    val d = to - from
+    val steps = ceil(d.length / SLIDE_STEP).toInt().coerceAtLeast(1)
+    var p = from
+    repeat(steps) {
+      val next = resolve(p + d / steps.toFloat(), radius)
+      if (isSolidAt(next) || !lineOfSight(p, next)) return p
+      p = next
+    }
+    return p
   }
 
   /** Pushes a circle of [radius] at [p] out of every obstacle, crate, wall and tile wall, and inside the map. */
@@ -2249,6 +2278,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     const val HIGHROAD_W = REGION_W
     const val WORKS_X = 504f
     const val COURT_X = 534f
+    /** [slide] never moves a body further than this at once: well under a tile. */
+    private const val SLIDE_STEP = 0.25f
     /** Session 13: the Abbey Causeway; Session 29: the side cellars' column; the Shattered Crown Rift box (72 × 80 tiles). */
     const val CAUSEWAY_X = 566f
     const val CAUSEWAY_W = 56f

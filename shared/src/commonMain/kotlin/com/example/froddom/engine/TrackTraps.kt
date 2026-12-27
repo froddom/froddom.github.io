@@ -1,24 +1,28 @@
 package com.example.froddom.engine
 
 import kotlin.math.abs
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
  * Session 60: the kinds of Smooth-Patrolling Track Trap. [radius] is the body that strikes, [speed] tiles a second, [hitShare] the blow and [burnShare] the
  * burn it leaves (over [TrackTrap.BURN_SECONDS]) as shares of an on-level hero's Max HP, [knock] how many tiles it throws.
  */
 enum class TrackKind(val displayName: String, val radius: Float, val speed: Float, val hitShare: Float, val burnShare: Float, val knock: Float) {
-  /** Act II: a heavy crystal-rimmed stone wheel rolling along a groove in the floor. All of it is weight. */
+  /** Act II: a heavy crystal-rimmed stone wheel rolling along a groove in the floor. All of it is weight. Session 88: laid nowhere since the Root-Vaults took sawblades. */
   GEODE_WHEEL("Rolling Geode-Wheel", 0.8f, 3.4f, 0.18f, 0f, 2.6f),
   /** Session 79: Act II's dwarven mill: a rune-hot sawblade standing up out of a slot in the floor, always as one of a pair. */
   DWARVEN_SAWBLADE("Dwarven Sawblade", 0.8f, 3.4f, 0.17f, 0f, 1.55f),
-  /** Act III: a blazing sunstone blade gliding along a carved limestone track. Part of it is fire. */
+  /** Act III: a blazing sunstone blade. Session 88: it swings in place, hung from the middle of a carved archway over its path ([TrackTrap.posts]). Part of it is fire. */
   SUN_PENDULUM("Swinging Sunstone Pendulum", 0.72f, 2.3f, 0.12f, 0.08f, 1.5f),
 }
 
 /**
  * Session 60: one hazard that never stops: it glides from [from] to [to] and back at a steady speed, for ever. Where it is follows from the clock
- * alone ([posAt]), so it is as smooth as the frame rate and needs no state. Unlike the timed floor traps ([FloorTrap]) it has no safe phase: what is
+ * alone ([posAt]), so it is as smooth as the frame rate and needs no state. Session 88: a pendulum swings as one does, fastest at the bottom and hanging at either end, in
+ * the same time. Unlike the timed floor traps ([FloorTrap]) it has no safe phase: what is
  * safe is the rest of its track, so a hero watches it pass and crosses behind it. [offset] (seconds) sets neighbours apart.
  */
 class TrackTrap(
@@ -34,9 +38,16 @@ class TrackTrap(
   val center: Vec2 = (from + to) * 0.5f
   val dir: Vec2 = (to - from).normalized()
 
+  /** Session 88: the two feet of a pendulum's archway, [POST_OUT] beyond either end of its swing: on the edges of the walkway it spans. None for the rest.
+   * Over a walkway that runs across the screen the arch stands at a slant ([POST_SLANT] to either side), or its near post and its beam would hide the blade. */
+  val posts: List<Vec2> = if (kind != TrackKind.SUN_PENDULUM) emptyList() else Vec2(if (dir.x == 0f) POST_SLANT else 0f, 0f).let { listOf(from - dir * POST_OUT - it, to + dir * POST_OUT + it) }
+  /** Session 88: where a stopped blade stands in its slot: well to one side, and its twin to the other. */
+  val parked: Vec2 = from + dir * (length * if ((offset / 0.9f).roundToInt() % 2 == 0) 0.2f else 0.8f)
+
   /** How far along the track it is, 0..[length]. */
   fun alongAt(time: Float): Float {
     val s = (time + offset) / period
+    if (kind == TrackKind.SUN_PENDULUM) return length * 0.5f * (1f - cos((s - floor(s)) * 2f * PI.toFloat()))
     val u = (s - floor(s)) * 2f * length
     return if (u <= length) u else 2f * length - u
   }
@@ -72,6 +83,11 @@ class TrackTrap(
   companion object {
     /** After a blow the same trap can't strike again for this long (the hero is still being thrown clear). */
     const val REST = 0.9f
+    /** Session 88: how far past either end of a pendulum's swing its archway's posts stand, how stout they are, and how high over the floor the blade is hung. */
+    const val POST_OUT = 0.75f
+    const val POST_SLANT = 1.1f
+    const val POST_RADIUS = 0.24f
+    const val PIVOT = 2.7f
     const val BURN_SECONDS = 1.6f
     const val BURN_TICK = 0.4f
     /** Its rumble (or hum) carries this far. */

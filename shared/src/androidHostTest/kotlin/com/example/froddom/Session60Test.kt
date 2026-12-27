@@ -104,7 +104,7 @@ class Session60Test {
 
   // ---- 2. Smooth-Patrolling Track Traps ----
 
-  @Test fun trackTrapsGlideAtASteadySpeedBetweenTheirEnds() {
+  @Test fun trackTrapsGlideAndPendulumsSwingBetweenTheirEnds() {
     for (t in World(3).tracks) {
       val step = 1f / 60f
       var prev = t.posAt(0f)
@@ -113,8 +113,8 @@ class Session60Test {
       var i = 1
       while (i * step < t.period * 2.2f) {
         val p = t.posAt(i * step)
-        // Never faster than its speed, and only ever slower in the frame it turns.
-        assertTrue(p.dist(prev) <= t.kind.speed * step + 1e-3f)
+        // Never faster than its pace; a pendulum (Session 88) is half pi times that at the bottom of its swing.
+        assertTrue(p.dist(prev) <= t.speed * (if (t.kind == TrackKind.SUN_PENDULUM) 1.5709f else 1f) * step + 1e-3f)
         assertTrue("on its track", abs(p.dist(t.from) + p.dist(t.to) - t.length) < 1e-2f)
         near = minOf(near, p.dist(t.from))
         far = maxOf(far, p.dist(t.from))
@@ -126,9 +126,9 @@ class Session60Test {
     }
   }
 
-  @Test fun wheelsRollInActTwoAndPendulumsSwingInActThreeAllOnOpenFloor() {
+  @Test fun sawbladesRunInActTwoAndPendulumsSwingInActThreeAllOnOpenFloor() {
     val w = World(3)
-    assertEquals(setOf(Zone.PETRIFIED_VAULTS), w.tracks.filter { it.kind == TrackKind.GEODE_WHEEL }.map { w.zoneAt(it.center) }.toSet())
+    assertEquals(setOf(Zone.PETRIFIED_VAULTS, Zone.CRYSTAL_GALLERIES, Zone.RUNESAW_HALLS), w.tracks.filter { it.kind == TrackKind.DWARVEN_SAWBLADE }.map { w.zoneAt(it.center) }.toSet())
     assertEquals(setOf(Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.GILDED_MEWS, Zone.SUNSTONE_SUMMIT), w.tracks.filter { it.kind == TrackKind.SUN_PENDULUM }.map { w.zoneAt(it.center) }.toSet())
     for (t in w.tracks) {
       for (k in 0..20) {
@@ -142,7 +142,7 @@ class Session60Test {
   }
 
   @Test fun aTrackTrapStrikesOnceAndThrowsTheHeroOffItsTrack() {
-    for (kind in TrackKind.entries) {
+    for (kind in TrackKind.entries - TrackKind.GEODE_WHEEL) { // Session 88: no wheel is laid any more
       val g = engine(ascended())
       g.enemies.forEach { it.hp = 0f; it.state = AiState.DEAD; it.respawnTimer = Float.POSITIVE_INFINITY }
       val t = g.world.tracks.first { it.kind == kind }

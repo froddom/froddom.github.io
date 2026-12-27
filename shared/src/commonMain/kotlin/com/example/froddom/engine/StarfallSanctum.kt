@@ -33,6 +33,8 @@ object StarfallSanctum {
   val WAYSTONE = Vec2(18.6f, 92.6f)
   val HEARTH = Vec2(13f, 93f)
   val STASH = Vec2(7.6f, 92.4f)
+  /** Session 88: the Return Portal of a Town Portal cast anywhere in Act IV, in the Lee. */
+  val PORTAL = Vec2(15.4f, 97f)
   val LYRA = Vec2(20.4f, 98.6f)
   val AELIRA = Vec2(48f, 21f)
   /** The arch against the dais's north wall: dark until Quest XIII is done, and then (Session 70) the way onto the [AstralCauseway]. */

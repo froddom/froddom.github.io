@@ -70,7 +70,8 @@ class Session27Test {
     )
     // Session 61: the hand-inked lift and banner stand almost three tiles tall, and the Great Bell too.
     val tall = mapOf("sprite_prop_sunstone_lift" to 208, "sprite_prop_sun_banner" to 192, "sprite_prop_chime_bell" to 176,
-      "sprite_prop_starlight_lift" to 240, "sprite_prop_star_banner" to 256, "sprite_prop_star_crystal" to 208, "sprite_prop_wall_lantern_front" to 256) // Session 71: in their own art
+      "sprite_prop_starlight_lift" to 240, "sprite_prop_star_banner" to 256, "sprite_prop_star_crystal" to 208, "sprite_prop_wall_lantern_front" to 256,
+      "sprite_prop_sun_lintel" to 480, "sprite_prop_sun_post" to 320, "sprite_prop_sun_beam" to 396) // Session 88: a pendulum's archway, wider than its walkway; Session 71: in their own art
     for ((n, m) in SpriteManifest.frames) if ("_prop_" in n || "_shrine_" in n) assertTrue(n, maxOf(m.width, m.height) <= tall[n] ?: if (n in cavern) 160 else 128)
   }
 

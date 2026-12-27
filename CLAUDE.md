@@ -133,7 +133,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 ## Trap reference (current, Sessions 39–49)
 - `engine/Traps.kt`: `FloorTrap(kind, box, offset, level, timing, pattern, row, col, stage, bank, program)` is pure (phase from the clock).
   `TrapPhase` SAFE → WARNING (shiver, harmless) → ACTIVE (EXPOSED, the only harmful phase). Plates are 2 × 2 (`PLATE`), Bank A / B.
-- Moving track traps (wheel, pendulum, Session 79's paired sawblades) are Session 60's `TrackTraps.kt`, apart from these.
+- Track traps (Session 88: sawblades and the pendulums under their archways) are Session 60's `TrackTraps.kt`, apart from these.
 - Patterns: **`SEQUENCED_TRACK`** (single-file tracks: both Causeway bridges, Trial cellars' Wing 1, Proving Ground Course 1) driven by one
   `TrackProgram`; **`CHECKERBOARD`** (bank = (row + col) % 2: Vane's Court plazas, Trial cellars' Wing 2, Course 2) on `CHECKER_TIMING`;
   **`ROLLING_WAVE`** (`Traps.rollingWave`: the Sunken Mycelium's three catwalks, one wave after another); `BANKED_BRIDGE` is unused. Other spike plates (Course 3) keep the 5.2 s `BEAT` (2.6 / 1.2 / 1.4). Cleavers: 3.3 s rest, 1.2 s telegraph,
@@ -227,16 +227,8 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
 
 *(Session 84, the farming benchmark and `engine/MapPressure.kt` (Tiers 5–15 lean harder; **tune the ladder there** and rerun `balanceReport`), is at the end of `CHANGELOG.md`.)*
 
-## Session 85: frame pacing for the battery (`Session85Test`)
-- **No stat, timing or balance number was changed.** `ui/FramePacing.kt` holds the rates. `runFrames` plays at 60 a second at most (`FrameLimiter`, even at 75–240 Hz; every frame of a 60 Hz display), on both platforms; `MainActivity` also asks a faster
-  screen for its 60 Hz mode at the resolution it has.
-- **`AppState.resting`** (paused or any modal): `frameTick` stands still, so world, minimap and cooldowns aren't drawn. `onFrame` still runs every 100 ms for saves, toasts and the HUD, and at once after a touch or key (`stir`); a changed hero redraws the world once.
-  The first frame after a rest is an ordinary 1/60 s one.
-- **Nothing may animate by `rememberInfiniteTransition`**: it redraws the whole window at the display's rate. Use `rememberAmbientClock` (15 a second, all on one beat: title, creation, dialogs, drawer, Star Chart); the HUD's portrait runs on the world's time.
-- `focusLost` (Android's `onWindowFocusChanged`): the notification shade or another window pauses the game. The web still pauses only when its tab is hidden.
-- Whole-view gradients are a `veil(...)` built once and laid with `drawVeil`. The world's `TextMeasurer` keeps 128 layouts (the default 8 was too few). The web hook has `tick`.
-- Emulator, CPU of one core, v0.84 → v0.85: title 19 → 14 %, drawer 38 → 22 %, paused 36 → 4 %, shade 34 → 3 %, town 38 → 37 %. **Combat is unchanged and depends on the spot**: 43–48 % on the straight road, 68–73 % at the bend east of town in both versions, as
-  the winding paths are tessellated anew each frame: compare builds only at the same spot. Caching the campaign's ground as `OrganicGround` does is the next saving. Version 0.85.
+*(Session 85, frame pacing for the battery (`ui/FramePacing.kt`, `AppState.resting`), is at the end of `CHANGELOG.md`. Still in force: **nothing may animate by `rememberInfiniteTransition`**, use `rememberAmbientClock`;
+whole-view gradients are a `veil(...)`; compare CPU only at the same spot.)*
 
 ## Session 86: the campaign's ground in ready-painted squares (`Session86Test`)
 - **No look, stat or mechanic was changed.** `ui/CampaignGround.kt`: grass, trails, cobbles, dungeon and cavern floors, canals, wall faces, the citadels' masonry and the waystones' daises are painted once by `paintGround` (the old strokes, moved, not redrawn), in squares of
@@ -259,3 +251,13 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
   about 80. **CPU % misleads on a phone** (the cores clock down): compare cycles, `simpleperf stat --app <id> -e cpu-cycles`.
 - Audit: landscape is clear of the camera both ways round. Upright (web phones only; the app is `sensorLandscape`): the title has two cards a row, the HUD its four buttons two by two (pause was off the screen), Quest and Chronicle stack (`TwoPanes`). Checked by `ONLY=idle` in the
   mobile check. To try things on a phone holding real saves, build a scratch copy with an `applicationIdSuffix` (**delete its copied `.gradle`**: the configuration cache points back at the repo). Version 0.87.
+
+## Session 88: the Act II and III playtest fixes (`Session88Test`)
+- **Sawblades**: a braked one stands in its slot (`TrackTrap.parked`, cold, no sparks). The Root-Vaults have them too, at 5.1 tiles a second and turning 1.5× as fast; `GEODE_WHEEL` is laid nowhere. Every slot runs from rock to rock: `VAULTS_ROCK`, `GALLERY_ROCK` and
+  `RunesawHalls.ROCK` are cut out of the rooms after they are laid. **Keep Krag's hall free of anything bigger**: he charges in it.
+- **Pendulums swing in place** (2.5 tiles, `cos`, pivot 2.7 up) from an archway of their own: `TrackTrap.posts` are solid (`ObstacleKind.SUN_POST`, never in a Vision), the lintel and beam are drawn by `SpireArt`. On a walkway running across the screen the arch stands at a slant, or it
+  would hide its blade. Long sweeps became rows of arches. Art: `tools/make_sun_archway.py` → `raw_sprites/act3_sun_archway.png`.
+- **Gates in a north wall stand at the wall's foot + 0.05** (the threshold on the masonry's bottom edge), tested for every one.
+- **Movement**: `World.slide` (quarter-tile steps, stops at rock and open sky) carries every knockback and push; `GameEngine.settle` runs after *every* creature's step, `deepChase` included, which used to skip the wall check. A longer jump than `LONGEST_STEP` counts as a blink.
+- **Town Portal**: `World.heroPortalHub` = the Act's own hub (Act III the Hearth Outpost, Act IV the Astronomer's Lee); none can be opened inside those two. The Belfry's landing has no hearth, but is still a haven with a stash.
+- **`clearedGuards()`**: after a death, guards within an objective's `*_GUARD` radius stay down once it is done; a rest or a region reset brings them back. **Corvus wasn't touched** (`corvusIsLeftExactlyAsHeWas`). Version 0.88.

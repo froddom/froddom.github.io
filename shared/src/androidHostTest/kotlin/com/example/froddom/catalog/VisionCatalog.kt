@@ -135,7 +135,7 @@ object VisionCatalog {
       ObstacleKind.STORE_CRATE -> of(0.42f, 1f, 0f, SpriteId.CRATE)
       ObstacleKind.STORE_BARREL -> of(0.4f, 1f, 0f, SpriteId.BARREL)
       ObstacleKind.PETRIFIED_ARCH -> of(0.9f, 1f, 0f, SpriteId.PETRIFIED_ARCH)
-      ObstacleKind.STAR_THRONE -> error("$k is not a blueprint's to lay")
+      ObstacleKind.STAR_THRONE, ObstacleKind.SUN_POST -> error("$k is not a blueprint's to lay")
     }
   }
 

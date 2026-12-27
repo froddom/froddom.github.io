@@ -5,7 +5,7 @@ import com.example.froddom.domain.ActPacing
 /**
  * Session 61: Act III's second region, the Clockwork Belfry (x 0 = [World.BELFRY_X], local tiles): a limestone bell-tower climbed from south to north, terrace
  * over terrace, on brass walkways swept by Sunstone Pendulums. From the foot (the way back down and the waystone) to the **lower terrace**, with a chime-house
- * off either side; the **Mid-Spire Landing** (safe, like the Hearth Outpost: a hearth and a stash); the **upper terrace**; and the **crown** under the Great Bell, where
+ * off either side; the **Mid-Spire Landing** (safe, like the Hearth Outpost: a stash, and since Session 88 no hearth: the Outpost's is a gate away); the **upper terrace**; and the **crown** under the Great Bell, where
  * Belfry Master Corvus waits ([CorvusFight]). Each of the three Chime-Bells that drive the Great Bell hangs on a north wall, guarded.
  *
  * Its garrison is the Approach's, [GARRISON_BONUS] levels higher (Lv 34–36); Corvus is Lv 37.
@@ -39,7 +39,6 @@ object ClockworkBelfry {
   val ARRIVAL = Vec2(36f, 107f)
   val EXIT = Vec2(28.4f, 107.6f)
   val WAYSTONE = Vec2(42f, 103.4f)
-  val HEARTH = Vec2(31f, 59.6f)
   val STASH = Vec2(42.6f, 56f)
   /** The Chime-Bells, each at the foot of the wall it hangs on: the two chime-houses' and the upper terrace's. */
   val BELLS: List<Vec2> = listOf(Vec2(8f, 75.7f), Vec2(64f, 75.7f), Vec2(22f, 29.7f))
@@ -49,7 +48,7 @@ object ClockworkBelfry {
   val GREAT_BELL = Vec2(36f, 4.1f)
   val CORVUS = Vec2(36f, 10.5f)
   /** Session 65: the last stair, up to the [SunstoneSummit] (locked until Corvus falls), and where it lets out coming down. */
-  val SUMMIT_GATE = Vec2(45.8f, 4.5f)
+  val SUMMIT_GATE = Vec2(45.8f, 4.05f)
   val SUMMIT_RETURN = Vec2(45.8f, 6.6f)
 
   val PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
@@ -83,12 +82,15 @@ object ClockworkBelfry {
     EnemyType.HIGHREACH_CROSSBOW to Vec2(22f, 7.4f), EnemyType.HIGHREACH_CROSSBOW to Vec2(50f, 7.4f), EnemyType.SUN_FALCONER to Vec2(31f, 18.4f), EnemyType.SUN_FALCONER to Vec2(41f, 18.4f),
   )
 
-  /** The pendulums: across every walkway (two on the longer ones, a throw apart), and two long sweeps over the upper terrace. World tiles. */
+  /** The pendulums: across every walkway (two on the longer ones, a throw apart), and two arcades of two over the upper terrace (Session 88: each blade swings under its own arch). World tiles. */
   fun tracks(x0: Float): List<TrackTrap> {
     var n = 0
     fun blade(a: Vec2, b: Vec2) = TrackTrap(TrackKind.SUN_PENDULUM, a + Vec2(x0, 0f), b + Vec2(x0, 0f), ActPacing.ACT_VI_BELFRY.first, n++ * 0.72f)
     fun across(y: Float) = blade(Vec2(34.75f, y), Vec2(37.25f, y))
     fun along(x: Float) = blade(Vec2(x, 81.75f), Vec2(x, 84.25f))
-    return listOf(across(96f), along(17f), along(55f), across(67.4f), across(71.8f), across(49f), across(25.5f), blade(Vec2(20f, 38f), Vec2(31f, 38f)), blade(Vec2(41f, 38f), Vec2(52f, 38f)))
+    return listOf(
+      across(96f), along(17f), along(55f), across(67.4f), across(71.8f), across(49f), across(25.5f), blade(Vec2(22.25f, 38f), Vec2(24.75f, 38f)), blade(Vec2(26.25f, 38f), Vec2(28.75f, 38f)),
+      blade(Vec2(43.25f, 38f), Vec2(45.75f, 38f)), blade(Vec2(47.25f, 38f), Vec2(49.75f, 38f)),
+    )
   }
 }

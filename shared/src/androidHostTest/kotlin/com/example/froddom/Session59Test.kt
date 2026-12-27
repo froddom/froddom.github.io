@@ -119,9 +119,9 @@ class Session59Test {
     }
   }
 
-  /** The fingerprint of Act II's floors, props, doors, braziers, chests and spawns, taken from v0.58 (the arenas' sizes are in the floors). Session 60 added one thing, the Sunstone Lift; Session 79's Halls lie elsewhere. */
-  @Test fun nothingUnderfootMovedSinceV058() {
-    assertEquals(FLOORS_V058 to THINGS_V058, fingerprint())
+  /** The fingerprint of Act II's floors, props, doors, braziers, chests and spawns, first taken from v0.58 and again from v0.88, which moved gates into their walls and closed the ways round the sawblades (the arenas' sizes are in the floors). Session 60 added one thing, the Sunstone Lift; Session 79's Halls lie elsewhere. */
+  @Test fun nothingUnderfootMovedSinceV088() {
+    assertEquals(FLOORS_V088 to THINGS_V088, fingerprint())
   }
 
   private fun fingerprint(): Pair<Int, Int> {
@@ -136,7 +136,7 @@ class Session59Test {
   }
 
   private companion object {
-    const val FLOORS_V058 = 156550094
-    const val THINGS_V058 = 107958468
+    const val FLOORS_V088 = 1515601102
+    const val THINGS_V088 = -1411097462
   }
 }

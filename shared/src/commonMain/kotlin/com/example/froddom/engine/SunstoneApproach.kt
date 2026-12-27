@@ -31,6 +31,8 @@ object SunstoneApproach {
   val LIFT = Vec2(4.6f, 26f)
   val ARRIVAL = Vec2(7f, 26.4f)
   val WAYSTONE = Vec2(9f, 20.4f)
+  /** Session 88: the Return Portal of a Town Portal cast anywhere in Act III, by the waystone. */
+  val PORTAL = Vec2(12.6f, 20.2f)
   val HEARTH = Vec2(10.6f, 28.6f)
   val JUNIPER = Vec2(13.4f, 23.4f)
   val STASH = Vec2(5.4f, 31.4f)
@@ -39,7 +41,7 @@ object SunstoneApproach {
   const val BEACON_GUARD = 6.5f
   val CAPTAIN = Vec2(98f, 26f)
   /** Session 61: the gate up to the [ClockworkBelfry], in the Watchtower yard's north wall, and where the way back down sets the hero. */
-  val BELFRY_GATE = Vec2(98f, 15.5f)
+  val BELFRY_GATE = Vec2(98f, 15.05f)
   val BELFRY_RETURN = Vec2(98f, 17.6f)
 
   val PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
@@ -72,7 +74,7 @@ object SunstoneApproach {
     EnemyType.SUN_FALCONER to Vec2(101f, 22.6f), EnemyType.SUN_FALCONER to Vec2(101f, 29.6f),
   )
 
-  /** The pendulums, far enough apart that a hero thrown by one always lands clear of the next: across each bridge in turn, the walkways to the two outer beacons and the gate walk. World tiles. */
+  /** The pendulums, each under its own archway (Session 88), far enough apart that a hero thrown by one always lands clear of the next: across each bridge in turn, the walkways to the two outer beacons and the gate walk. World tiles. */
   fun tracks(x0: Float): List<TrackTrap> {
     fun across(x: Float, i: Int) = TrackTrap(TrackKind.SUN_PENDULUM, Vec2(x0 + x, 24.75f), Vec2(x0 + x, 27.25f), ActPacing.ACT_VI_APPROACH.first, i * 0.72f)
     fun along(y: Float, i: Int) = TrackTrap(TrackKind.SUN_PENDULUM, Vec2(x0 + 37.75f, y), Vec2(x0 + 40.25f, y), ActPacing.ACT_VI_APPROACH.first, i * 0.72f)

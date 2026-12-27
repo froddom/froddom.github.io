@@ -205,7 +205,7 @@ class Session61Test {
 
   @Test fun theMidSpireLandingIsSafe() {
     val g = engine(climber())
-    g.placeHero(g.world.belfry(ClockworkBelfry.HEARTH) + Vec2(0f, 1f))
+    g.placeHero(g.world.belfry(Vec2(31f, 60.6f)))
     g.tick(0.05f)
     assertTrue(g.inHaven)
     val e = g.belfryGarrison().first()

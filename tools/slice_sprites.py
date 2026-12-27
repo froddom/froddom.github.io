@@ -471,6 +471,12 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_prop_sun_banner", feet_x=0.34, feet_y=0.96, limit=192, box=(0, 512, 512, 1024)),
     Prop("sprite_prop_sunstone_lift", feet_y=0.61, limit=208, box=(512, 512, 1024, 1024), halo_boxes=((70, 100, 190, 225), (320, 100, 445, 225))),
   ]),
+  # Session 88: the archways the pendulums hang from, put together by tools/make_sun_archway.py out of the bracket above and the abbey column. The lintel's feet are its gear's hub.
+  "act3_sun_archway": (1, 1, 448, "foliage", [
+    Prop("sprite_prop_sun_lintel", limit=480, box=(0, 0, 1024, 380), feet=(512, 156)),
+    Prop("sprite_prop_sun_post", feet_y=0.94, limit=320, box=(20, 380, 300, 1050)),
+    Prop("sprite_prop_sun_beam", feet_y=0.5, limit=396, box=(620, 400, 880, 1350)),
+  ]),
   # Session 79: the straight-on lantern alcove, cut out of the wall it was painted in along the outer rim of its arch, pillars and sill (that wall's own bricks
   # are the dungeon walls' texture now: tools/make_wall_bricks.py), and Krag's runed sawblade (feet = its hub, it turns about it).
   "prop_wall_lantern_front": (1, 1, 256, "foliage", [Prop("sprite_prop_wall_lantern_front", feet_y=0.985, limit=256, keep=(

@@ -37,7 +37,7 @@ object VisionCast {
   /** Session 77: the creatures a blueprint may camp in any Vision: every biome's, and the Briar's toads and boars. */
   val PLACEABLE: List<EnemyType> = (VisionBiome.entries.flatMap { creatures(it) } + EnemyType.BRIAR_TOAD + EnemyType.BRIAR_BOAR).distinct()
   /** And the solid props it may stand there: all but the Star-Crown Throne, which is drawn only in its own hall. */
-  val PROPS: List<ObstacleKind> = ObstacleKind.entries - ObstacleKind.STAR_THRONE
+  val PROPS: List<ObstacleKind> = ObstacleKind.entries - ObstacleKind.STAR_THRONE - ObstacleKind.SUN_POST
 
   /** The bosses that fight differently from half health on ([Enemy.phaseSeen]). */
   val TWO_PHASED = setOf(EnemyType.ARCHON_SOLARIUS, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR, EnemyType.SOVEREIGN_AURELION)

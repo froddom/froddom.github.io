@@ -7,7 +7,9 @@ import com.example.froddom.domain.ActPacing
  * Mycelium. The landing opens on the **sawing floor**, crossed by pairs of floor-sunk Dwarven Sawblades that never tire, with a brake-house north and south of it; past it
  * lies **the Smelter's hall**, where Hrungar, the Last Smelter, still keeps the fires, with the third brake in the loft above, and the lower gate behind him.
  *
- * Each Rune-Brake stops a bank of blades ([Blade.bank]): the north one the pair before the south brake-house, the south one the pair below the loft, and the loft's the pair before the north.
+ * Session 88: every pair has a gateway of rock to itself ([ROCK]) and its slots run from wall to wall of it: there is no way round a blade.
+ *
+ * Each Rune-Brake stops a bank of blades ([Blade.bank]), which stay standing in their slots: the north one the pair before the south brake-house, the south one the pair below the loft, and the loft's the pair before the north.
  * Every slot runs east to west, so a blade is always seen face on.
  */
 object RunesawHalls {
@@ -28,6 +30,11 @@ object RunesawHalls {
     intArrayOf(63, 23, 67, 29),  // passage
     intArrayOf(67, 20, 75, 32),  // the lower gate
   )
+  /** Session 88: the rock left standing at either end of each pair's slots, cut out of [ROOMS]. */
+  val ROCK: List<IntArray> = listOf(
+    intArrayOf(15, 14, 18, 20), intArrayOf(34, 14, 37, 20), intArrayOf(15, 32, 18, 38), intArrayOf(34, 32, 37, 38),
+    intArrayOf(43, 14, 46, 21), intArrayOf(60, 14, 63, 21),
+  )
   val ARRIVAL = Vec2(4.6f, 26f)
   val EXIT = Vec2(2.2f, 26f)
   val WAYSTONE = Vec2(5.4f, 21.9f)
@@ -43,9 +50,9 @@ object RunesawHalls {
   /** The sawblades, two abreast at every crossing and never in step: from, to, pace and which brake stops them. */
   class Blade(val from: Vec2, val to: Vec2, val speed: Float, val bank: Int)
   val BLADES: List<Blade> = listOf(
-    Blade(Vec2(19f, 33.6f), Vec2(32f, 33.6f), 3.4f, 0), Blade(Vec2(20f, 36.2f), Vec2(33f, 36.2f), 2.5f, 0),
-    Blade(Vec2(47f, 16.6f), Vec2(58f, 16.6f), 3.2f, 1), Blade(Vec2(48f, 19.6f), Vec2(59f, 19.6f), 2.4f, 1),
-    Blade(Vec2(19f, 18.4f), Vec2(32f, 18.4f), 3.4f, 2), Blade(Vec2(20f, 15.8f), Vec2(33f, 15.8f), 2.5f, 2),
+    Blade(Vec2(19f, 33.6f), Vec2(33f, 33.6f), 3.4f, 0), Blade(Vec2(19f, 36.2f), Vec2(33f, 36.2f), 2.5f, 0),
+    Blade(Vec2(47f, 16.6f), Vec2(59f, 16.6f), 3.2f, 1), Blade(Vec2(47f, 19.6f), Vec2(59f, 19.6f), 2.4f, 1),
+    Blade(Vec2(19f, 18.4f), Vec2(33f, 18.4f), 3.4f, 2), Blade(Vec2(19f, 15.8f), Vec2(33f, 15.8f), 2.5f, 2),
   )
   fun tracks(x0: Float): List<TrackTrap> = BLADES.mapIndexed { i, b ->
     TrackTrap(TrackKind.DWARVEN_SAWBLADE, b.from + Vec2(x0, 0f), b.to + Vec2(x0, 0f), ActPacing.ACT_V_HALLS.first, i * 0.9f, b.speed, b.bank)
@@ -56,7 +63,7 @@ object RunesawHalls {
     Vec2(16.4f, 21f) to CavePropKind.CRATE, Vec2(16.6f, 22.2f) to CavePropKind.BARREL, Vec2(16.6f, 30.4f) to CavePropKind.MINE_CART, Vec2(26f, 26f) to CavePropKind.ANVIL,
     Vec2(19.6f, 3.8f) to CavePropKind.CRATE, Vec2(32.4f, 3.8f) to CavePropKind.LANTERN, Vec2(32.6f, 8.8f) to CavePropKind.MINE_CART,
     Vec2(19.6f, 50.6f) to CavePropKind.LANTERN, Vec2(32.4f, 50.4f) to CavePropKind.CRATE, Vec2(19.4f, 43.8f) to CavePropKind.BARREL,
-    Vec2(45.4f, 16f) to CavePropKind.FORGE, Vec2(61f, 16f) to CavePropKind.FORGE, Vec2(45.2f, 36.4f) to CavePropKind.MINE_CART, Vec2(61.4f, 36.4f) to CavePropKind.CRATE, Vec2(60.2f, 36.8f) to CavePropKind.BARREL,
+    Vec2(44.4f, 21.8f) to CavePropKind.FORGE, Vec2(61.6f, 21.8f) to CavePropKind.FORGE, Vec2(45.2f, 36.4f) to CavePropKind.MINE_CART, Vec2(61.4f, 36.4f) to CavePropKind.CRATE, Vec2(60.2f, 36.8f) to CavePropKind.BARREL,
     Vec2(48.6f, 4.8f) to CavePropKind.CRATE, Vec2(57.4f, 4.8f) to CavePropKind.LANTERN, Vec2(73.6f, 21.6f) to CavePropKind.LANTERN, Vec2(73.6f, 30.8f) to CavePropKind.CRYSTAL,
   )
   /** Levels the cave folk here stand above their kin in the Fungal Wilds. */

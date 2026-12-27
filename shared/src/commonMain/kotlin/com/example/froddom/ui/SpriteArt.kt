@@ -237,6 +237,10 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   DWARVEN_SAWBLADE("sprite_trap_dwarven_sawblade", 1f, single = true),
   GEODE_WHEEL("sprite_trap_geode_wheel", 1f, single = true),
   SUN_PENDULUM("sprite_trap_sun_pendulum", 1f, single = true),
+  /** Session 88: the archways the pendulums hang from (tools/make_sun_archway.py). */
+  SUN_LINTEL("sprite_prop_sun_lintel", 1f, single = true),
+  SUN_POST("sprite_prop_sun_post", 2.8f, single = true),
+  SUN_BEAM("sprite_prop_sun_beam", 1f, single = true),
   SUN_BANNER("sprite_prop_sun_banner", 1f, single = true),
   SUNSTONE_LIFT("sprite_prop_sunstone_lift", 1f, single = true),
   // Session 61: the Belfry's bells (off the Bell-Warden's hammer), sized in SpireArt.

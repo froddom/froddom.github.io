@@ -32,7 +32,7 @@ object GildedMews {
   val EXIT = Vec2(3.6f, 31.6f)
   val WAYSTONE = Vec2(10f, 27.4f)
   /** The Summit stair, and where it lets out coming back down. */
-  val SUMMIT_GATE = Vec2(90f, 22.5f)
+  val SUMMIT_GATE = Vec2(90f, 22.05f)
   val SUMMIT_RETURN = Vec2(90f, 24.8f)
   /** The three Sun-Standards: the mews-house's, the lawn's and the flying court's own. */
   val STANDARDS: List<Vec2> = listOf(Vec2(31f, 5f), Vec2(31f, 60f), Vec2(64f, 19.4f))

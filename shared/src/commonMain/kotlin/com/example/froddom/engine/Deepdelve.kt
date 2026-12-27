@@ -55,7 +55,7 @@ object Deepdelve {
   val HOLD_SMITH = Vec2(20.8f, 18.6f)
   val HOLD_TRADER = Vec2(9.8f, 20.6f)
   val WILDS_TUNNEL = Vec2(26.6f, 15f)
-  val GALLERY_TUNNEL = Vec2(15f, 3.9f)
+  val GALLERY_TUNNEL = Vec2(15f, 3.05f)
   /** The hall's warm lantern pools (drawn light, no gameplay). */
   val HOLD_LANTERNS: List<Vec2> = listOf(Vec2(5f, 8f), Vec2(25f, 8f), Vec2(5f, 22.5f), Vec2(25f, 22.5f), Vec2(19.5f, 12.5f))
   /** Glowing mushroom clusters, crystal spires and mine-carts dressing the hall (solid, round). */
@@ -81,26 +81,29 @@ object Deepdelve {
   /** Session 60: the Sunstone Lift, where the north shelf meets the hall, up to Act III ([SunstoneApproach]). Clear of the mine workings in the wall. */
   val SUN_LIFT = Vec2(22.7f, 6.3f)
 
-  // ---- Session 60: the Rolling Geode-Wheels, each across the way in to something ----
+  // ---- Session 60: the track traps, each across the way in to something. Session 88: from wall to wall, between shoulders of rock ([GALLERY_ROCK], [VAULTS_ROCK]) ----
   /**
    * Gallery-local: the mouths of the north and south galleries (a Blight-Geode in each). Session 79: a pair of floor-sunk Dwarven Sawblades each, on parallel slots a little
    * out of line, the outer one slower ([SAW_PACES]): a hero steps through behind the first, stands in the [SAW_GAP] and waits for the second.
    */
   val GALLERY_SAWS: List<List<Pair<Vec2, Vec2>>> = listOf(
-    listOf(Vec2(25f, 10.9f) to Vec2(31f, 10.9f), Vec2(25.8f, 14.1f) to Vec2(31.8f, 14.1f)),
-    listOf(Vec2(25f, 35.2f) to Vec2(31f, 35.2f), Vec2(25.8f, 32f) to Vec2(31.8f, 32f)),
+    listOf(Vec2(25f, 9.9f) to Vec2(31f, 9.9f), Vec2(26f, 13.1f) to Vec2(32f, 13.1f)),
+    listOf(Vec2(25f, 36.1f) to Vec2(31f, 36.1f), Vec2(26f, 32.9f) to Vec2(32f, 32.9f)),
   )
   val SAW_PACES: List<Float> = listOf(3.4f, 2.3f)
   const val SAW_GAP = 3.2f
-  /** Vaults-local: the nave before the passages to the north and south vaults. */
-  val VAULT_WHEELS: List<Pair<Vec2, Vec2>> = listOf(Vec2(22.4f, 17.2f) to Vec2(29.6f, 17.2f), Vec2(20.4f, 33f) to Vec2(31.8f, 33f))
+  /** Gallery-local: the rock at either end of the inner pair's slots, cut out of [GALLERY_ROOMS]: no bigger than they must be, as Krag needs his hall to charge in. */
+  val GALLERY_ROCK: List<IntArray> = listOf(intArrayOf(24, 12, 25, 14), intArrayOf(33, 12, 34, 14), intArrayOf(24, 32, 25, 34), intArrayOf(33, 32, 34, 34))
+  /** Vaults-local: the mouths of the passages to the north and south vaults. Session 88: Dwarven Sawblades, half as fast again as the Geode-Wheels that rolled here ([VAULT_SAW_PACE]). */
+  val VAULT_SAWS: List<Pair<Vec2, Vec2>> = listOf(Vec2(23f, 16.8f) to Vec2(29f, 16.8f), Vec2(23f, 33.2f) to Vec2(29f, 33.2f))
+  const val VAULT_SAW_PACE = 5.1f
+  /** Vaults-local: the rock at either end of those slots, cut out of [VAULTS_ROOMS]. */
+  val VAULTS_ROCK: List<IntArray> = listOf(intArrayOf(16, 15, 22, 18), intArrayOf(30, 15, 36, 18), intArrayOf(16, 32, 22, 35), intArrayOf(30, 32, 36, 35))
   fun tracks(galleryX: Float, vaultsX: Float): List<TrackTrap> {
-    fun wheels(at: List<Pair<Vec2, Vec2>>, x0: Float, level: Int) =
-      at.mapIndexed { i, (a, b) -> TrackTrap(TrackKind.GEODE_WHEEL, a + Vec2(x0, 0f), b + Vec2(x0, 0f), level, i * 1.1f) }
     val saws = GALLERY_SAWS.flatMapIndexed { i, pair ->
       pair.mapIndexed { k, (a, b) -> TrackTrap(TrackKind.DWARVEN_SAWBLADE, a + Vec2(galleryX, 0f), b + Vec2(galleryX, 0f), ActPacing.ACT_V_GALLERIES.first, i * 1.1f + k * 0.7f, SAW_PACES[k]) }
     }
-    return saws + wheels(VAULT_WHEELS, vaultsX, ActPacing.ACT_V_VAULTS.first)
+    return saws + VAULT_SAWS.mapIndexed { i, (a, b) -> TrackTrap(TrackKind.DWARVEN_SAWBLADE, a + Vec2(vaultsX, 0f), b + Vec2(vaultsX, 0f), ActPacing.ACT_V_VAULTS.first, i * 1.1f, VAULT_SAW_PACE) }
   }
 
   // ---- The Fungal Wilds (wilds-local) ----
@@ -207,9 +210,9 @@ object Deepdelve {
   /** The sunken bridge over the black-water canal: under water (solid) until every valve is turned. */
   val BRIDGE = intArrayOf(35, 33, 47, 36)
   /** The way on across the bridge: the Petrified Root-Vaults (Session 52; it led to the Throne before). */
-  val VAULTS_GATE = Vec2(55.6f, 35f)
+  val VAULTS_GATE = Vec2(52.5f, 30.05f)
   /** Where stepping back out of the Root-Vaults sets the hero down. */
-  val VAULTS_RETURN = Vec2(52.6f, 35.4f)
+  val VAULTS_RETURN = Vec2(52.5f, 31.8f)
   /** The three Sluice-Valves: north, south and east. Each stills its own catwalk. */
   val VALVES: List<Vec2> = listOf(Vec2(25f, 4.4f), Vec2(25f, 55.4f), Vec2(53.4f, 17.4f))
   /** Each valve's catwalk as 2 × 2 plates, from the cistern hall outward. */
@@ -301,17 +304,21 @@ object Deepdelve {
   val VAULTS_EXIT = Vec2(2.2f, 25f)
   val VAULTS_WAYSTONE = Vec2(5.4f, 21.9f)
   /** The archway to the Hollow Throne, shut until the third seal is shattered, and where stepping back out of it sets the hero down. */
-  val VAULT_THRONE_GATE = Vec2(63f, 25f)
+  val VAULT_THRONE_GATE = Vec2(62.5f, 20.05f)
   val VAULT_THRONE_RETURN = Vec2(60.6f, 25.6f)
   /** The three Amber-Resin Chrysalis Seals: north, south, and the Warden's own. */
   val SEALS: List<Vec2> = listOf(Vec2(26.5f, 5.6f), Vec2(26.5f, 45f), Vec2(54f, 25f))
   /** The seal that feeds on the Root-Vault Warden: whole while he lives. */
   const val WARDEN_SEAL = 2
+  /** Session 88: whoever lives this near a seal (or a Blight-Geode) guards it. */
+  const val SEAL_GUARD = 7f
+  const val GEODE_GUARD = 5.5f
   val VAULTS_CHESTS: List<Vec2> = listOf(Vec2(32f, 5f), Vec2(21f, 46.4f), Vec2(49f, 6f))
   val VAULTS_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
-    Vec2(19.4f, 16f) to CavePropKind.ARCH, Vec2(32.6f, 16f) to CavePropKind.ARCH, Vec2(44f, 14f) to CavePropKind.ARCH, Vec2(54f, 14f) to CavePropKind.ARCH,
-    Vec2(9.4f, 21.4f) to CavePropKind.MUSHROOMS, Vec2(9.4f, 28.8f) to CavePropKind.CRYSTAL, Vec2(17.6f, 33.4f) to CavePropKind.MUSHROOMS,
-    Vec2(34.4f, 33.4f) to CavePropKind.MINE_CART, Vec2(20.6f, 5f) to CavePropKind.CRYSTAL, Vec2(32.6f, 9.6f) to CavePropKind.MUSHROOMS,
+    // Session 88: each with its threshold on the foot of the wall it is let into (they stood a tile out on the floor).
+    Vec2(19f, 18.05f) to CavePropKind.ARCH, Vec2(33f, 18.05f) to CavePropKind.ARCH, Vec2(44f, 13.05f) to CavePropKind.ARCH, Vec2(54f, 13.05f) to CavePropKind.ARCH,
+    Vec2(9.4f, 21.4f) to CavePropKind.MUSHROOMS, Vec2(9.4f, 28.8f) to CavePropKind.CRYSTAL, Vec2(17.6f, 30.6f) to CavePropKind.MUSHROOMS,
+    Vec2(34.4f, 30.6f) to CavePropKind.MINE_CART, Vec2(20.6f, 5f) to CavePropKind.CRYSTAL, Vec2(32.6f, 9.6f) to CavePropKind.MUSHROOMS,
     Vec2(32.4f, 46.4f) to CavePropKind.CRYSTAL, Vec2(20.4f, 40.6f) to CavePropKind.MUSHROOMS, Vec2(42.8f, 35.4f) to CavePropKind.CRYSTAL,
     Vec2(55.2f, 35.4f) to CavePropKind.MUSHROOMS, Vec2(45.4f, 8.6f) to CavePropKind.MINE_CART, Vec2(63.4f, 28.8f) to CavePropKind.MUSHROOMS,
   )
@@ -356,8 +363,8 @@ enum class CavePropKind(val radius: Float) {
   MUSHROOMS(0.7f), CRYSTAL(0.75f), MINE_CART(0.8f),
   // Session 49: the Hold's workshop and market.
   SMITHY(1f), ANVIL(0.32f), FORGE(0.6f), STALL(0.95f), CRATE(0.42f), BARREL(0.38f), LANTERN(0.15f),
-  /** Session 52: a petrified root-archway with its lantern, against a vault wall. */
-  ARCH(1f),
+  /** Session 52: a petrified root-archway with its lantern, against a vault wall. Session 88: it is in the wall, so little of it stands in the way. */
+  ARCH(0.35f),
   /** Session 69: a fallen star-crystal of the Starfall Sanctum. */
   STAR_CRYSTAL(0.75f),
 }

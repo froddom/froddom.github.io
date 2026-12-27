@@ -238,5 +238,8 @@ internal object SpriteManifest {
     "sprite_miniboss_ysolde_attack" to SpriteFrameMeta(255, 262, 82.8f, 247.4f, 244),
     "sprite_miniboss_ysolde_cast" to SpriteFrameMeta(218, 288, 91.1f, 270.6f, 267),
     "sprite_miniboss_ysolde_phase2" to SpriteFrameMeta(284, 277, 143.4f, 261.6f, 258),
+    "sprite_prop_sun_beam" to SpriteFrameMeta(50, 396, 24.9f, 198.0f, 195),
+    "sprite_prop_sun_lintel" to SpriteFrameMeta(480, 107, 240.0f, 61.0f, 58),
+    "sprite_prop_sun_post" to SpriteFrameMeta(92, 320, 45.9f, 299.0f, 296),
   )
 }

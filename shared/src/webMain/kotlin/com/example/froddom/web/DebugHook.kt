@@ -121,7 +121,7 @@ private fun snapshot(vm: GameViewModel): String {
           }
       },
       "\"tracks\":[" + g.world.tracks.filter { it.center.dist(g.pos) < 24f }.joinToString(",") { t ->
-        t.posAt(g.time).let { p -> "{\"kind\":${quote(t.kind.name)},\"x\":${p.x},\"y\":${p.y},\"screen\":${scr(p.x, p.y)},\"from\":[${t.from.x},${t.from.y}],\"to\":[${t.to.x},${t.to.y}]}" }
+        (if (g.world.stilled(t)) t.parked else t.posAt(g.time)).let { p -> "{\"kind\":${quote(t.kind.name)},\"stilled\":${g.world.stilled(t)},\"x\":${p.x},\"y\":${p.y},\"screen\":${scr(p.x, p.y)},\"from\":[${t.from.x},${t.from.y}],\"to\":[${t.to.x},${t.to.y}]}" }
       } + "]",
       // Session 53: the Passive Web: points, Capstone ranks, Keystones held and the rivals they lock.
       "\"web\":" + g.hero.let { h ->

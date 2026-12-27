@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -36,6 +37,9 @@ import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -522,7 +526,7 @@ internal fun DrawScope.drawBeacon(c: Offset, u: Float, time: Float, lit: Boolean
 
 // ---- Smooth-Patrolling Track Traps ----
 
-/** The carved channel each one runs in, on the ground: dark, bevelled, with a round socket at either end. */
+/** The carved channel each one runs in, on the ground: dark, bevelled, with a round socket at either end. Session 88: a pendulum hangs clear of the floor, over its own light. */
 internal fun DrawScope.drawTrackGrooves(g: GameEngine, cam: Camera) {
   val u = cam.unit
   for (t in g.world.tracks) {
@@ -530,35 +534,40 @@ internal fun DrawScope.drawTrackGrooves(g: GameEngine, cam: Camera) {
     val a = cam.s(t.from)
     val b = cam.s(t.to)
     if (t.kind == TrackKind.DWARVEN_SAWBLADE) { drawSawSlot(t, cam, g.time, running = !g.world.stilled(t)); continue } // Session 79
-    val sun = t.kind == TrackKind.SUN_PENDULUM
-    val kerb = if (sun) Color(0xFFF0DCAA) else Color(0xFF8C7F98)
-    val lip = if (sun) Color(0xFF94743E) else Color(0xFF3A3245)
-    val bed = if (sun) Color(0xFF6A4E26) else Color(0xFF1D1826)
+    val p = cam.s(t.posAt(g.time))
+    if (t.kind == TrackKind.SUN_PENDULUM) { drawGlowOval(p, u * 1.5f, u * 0.95f, SunGold, 0.45f); continue }
+    val lip = Color(0xFF3A3245)
+    val kerb = Color(0xFF8C7F98)
+    val bed = Color(0xFF1D1826)
     drawLine(lip, a, b, u * 0.7f, StrokeCap.Round)
     drawLine(kerb, a - Offset(0f, u * 0.02f), b - Offset(0f, u * 0.02f), u * 0.62f, StrokeCap.Round)
     drawLine(lip, a, b, u * 0.4f, StrokeCap.Round)
     drawLine(bed, a + Offset(0f, u * 0.02f), b + Offset(0f, u * 0.02f), u * 0.32f, StrokeCap.Round)
-    if (sun) drawLine(SunGold, a, b, u * 0.05f, StrokeCap.Round, alpha = 0.55f + 0.15f * sin(g.time * 3f))
     for (end in listOf(a, b)) {
       drawCircle(kerb, u * 0.36f, end)
       drawCircle(lip, u * 0.27f, end)
       drawCircle(bed, u * 0.21f, end)
     }
-    // The light (or the grit) that runs along with it.
-    val p = cam.s(t.posAt(g.time))
-    if (sun) drawGlowOval(p, u * 1.7f, u * 1.15f, SunGold, 0.5f) else drawGlowOval(p, u * 1.35f, u * 0.8f, Color(0xFFA57BFF), 0.3f)
+    // The grit that runs along with it.
+    drawGlowOval(p, u * 1.35f, u * 0.8f, Color(0xFFA57BFF), 0.3f)
   }
 }
 
 internal fun trackBodies(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
   for (t in g.world.tracks) {
-    val p = t.posAt(g.time)
-    if (!cam.visible(p, 3f) || g.world.stilled(t)) continue
-    bodies += p.y to {
+    // Session 88: a blade whose brake is set stands where it stopped; a pendulum's archway stands whether its blade is by or not.
+    val stopped = g.world.stilled(t)
+    val p = if (stopped) t.parked else t.posAt(g.time)
+    if (t.posts.isNotEmpty() && cam.visible(t.center, 6f)) {
+      if (t.dir.x != 0f) bodies += t.center.y + 0.01f to { drawLintel(cam.s(t.center), cam.unit) }
+      else bodies += maxOf(t.posts[0].y, t.posts[1].y) + 0.01f to { drawBeam(cam.s(t.center), cam.s(t.posts[1]) - cam.s(t.posts[0]), cam.unit) }
+    }
+    if (!cam.visible(p, 3f)) continue
+    bodies += (if (t.dir.x != 0f && t.posts.isNotEmpty()) p.y + 0.02f else p.y) to {
       when (t.kind) {
         TrackKind.GEODE_WHEEL -> drawWheel(t, cam.s(p), cam.unit, g.time)
-        TrackKind.DWARVEN_SAWBLADE -> drawSawblade(t, cam.s(p), cam.unit, g.time)
-        TrackKind.SUN_PENDULUM -> drawPendulum(t, cam.s(p), cam.unit, g.time)
+        TrackKind.DWARVEN_SAWBLADE -> drawSawblade(t, cam.s(p), cam.unit, g.time, stopped)
+        TrackKind.SUN_PENDULUM -> drawPendulum(t, cam.s(t.center), cam.unit, g.time)
       }
     }
   }
@@ -632,9 +641,9 @@ private fun DrawScope.drawSawSlot(t: TrackTrap, cam: Camera, time: Float, runnin
 
 /**
  * A sawblade standing up out of its slot: the painted disc turns about its hub, and everything under the slot's centre line is cut away, so the lower [SAW_SUNK] of it is
- * always down in the floor; then the slot's dark mouth and near lip over the cut.
+ * always down in the floor; then the slot's dark mouth and near lip over the cut. Session 88: once [stopped] it stands there cold, neither turning nor throwing sparks.
  */
-private fun DrawScope.drawSawblade(t: TrackTrap, c: Offset, u: Float, time: Float) {
+private fun DrawScope.drawSawblade(t: TrackTrap, c: Offset, u: Float, time: Float, stopped: Boolean) {
   val name = SpriteId.DWARVEN_SAWBLADE.frameName(SpritePose.IDLE)
   val img = SpriteBank.images[name] ?: return
   val meta = SpriteManifest.frames[name] ?: return
@@ -647,11 +656,11 @@ private fun DrawScope.drawSawblade(t: TrackTrap, c: Offset, u: Float, time: Floa
   clipRect(c.x - r * 1.2f, c.y - r * 2.4f, c.x + r * 1.2f, c.y) {
     withTransform({
       translate(hub.x, hub.y)
-      rotate(way * time * SAW_SPIN % 360f, pivot = Offset.Zero)
+      rotate(if (stopped) t.offset * 40f else way * time * SAW_SPIN * maxOf(1f, t.speed / t.kind.speed) % 360f, pivot = Offset.Zero)
     }) {
       drawImage(
         img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset((-meta.anchorX * s).roundToInt(), (-meta.anchorY * s).roundToInt()),
-        IntSize((meta.width * s).roundToInt(), (meta.height * s).roundToInt()), filterQuality = FilterQuality.Medium,
+        IntSize((meta.width * s).roundToInt(), (meta.height * s).roundToInt()), colorFilter = if (stopped) StoppedSaw else null, filterQuality = FilterQuality.Medium,
       )
     }
     // Darker towards the slot, as it goes down out of the light.
@@ -661,6 +670,7 @@ private fun DrawScope.drawSawblade(t: TrackTrap, c: Offset, u: Float, time: Floa
   val half = r * sqrt(1f - (1f - 2f * SAW_SUNK) * (1f - 2f * SAW_SUNK))
   drawLine(Color(0xFF050307), c - Offset(half, 0f), c + Offset(half, 0f), u * 0.09f, StrokeCap.Round)
   drawLine(Color(0xFF6E6468), c + Offset(-half, u * 0.075f), c + Offset(half, u * 0.075f), u * 0.03f, StrokeCap.Round)
+  if (stopped) return
   drawGlowOval(hub, r * 1.25f, r * 1.1f, RuneFire, 0.16f + 0.05f * sin(time * 7f), BlendMode.Plus)
   // Sparks where the teeth meet the iron, thrown back from the way it goes.
   for (i in 0 until 9) {
@@ -669,8 +679,10 @@ private fun DrawScope.drawSawblade(t: TrackTrap, c: Offset, u: Float, time: Floa
     drawGlow(c + Offset(-way * (half * 0.9f + out), -u * (1.1f * p * (1f - p) * 2f * (0.4f + 0.3f * (i % 3)))), u * 0.07f, Color(0xFFFFC46A), 0.9f * (1f - p))
   }
 }
-/** Degrees a second. */
+/** Degrees a second, at a sawblade's common pace (a faster one turns as much faster). */
 private const val SAW_SPIN = 420f
+/** Its runes gone out. */
+private val StoppedSaw = ColorFilter.tint(Color(0xFFA9A3A6), BlendMode.Modulate)
 
 /** A Sun-Standard of the Gilded Mews: the garrison's banner on its plinth, or, once struck, its cloth and pole down on the flags. */
 internal fun DrawScope.drawStandard(c: Offset, u: Float, time: Float, flying: Boolean) {
@@ -683,38 +695,84 @@ internal fun DrawScope.drawStandard(c: Offset, u: Float, time: Float, flying: Bo
   withTransform({ rotate(82f, pivot = c) }) { drawSprite(SpriteId.SUN_BANNER, Upright, c + Offset(-u * 0.1f, u * 1.1f), u, sizeMul = 2.4f, colorFilter = LootedTint) }
 }
 
-/** The Sunstone Pendulum: its blade skims the track, leaning into the way it goes; the bracket it hangs from rides upright above it (Session 61). */
+// ---- Session 88: the pendulums and their archways ----
+
+/** The sheet's px to a tile of the lintel (4.7 tiles of it), and how many the beam is long. */
+private const val LINTEL_TILE = 474f / 4.7f
+private const val BEAM_ROWS = 392f
+
+/** The archway's lintel, face on, on its two posts over a walkway that runs up the screen; the gear in its middle is what the blade hangs from. [c] is the floor under it. */
+private fun DrawScope.drawLintel(c: Offset, u: Float) = drawHung(SpriteId.SUN_LINTEL, c - Offset(0f, u * TrackTrap.PIVOT), u / LINTEL_TILE)
+
+/** The same beam from above, laid along [span], from the post on the far edge of a walkway that runs across the screen to the one on the near edge. */
+private fun DrawScope.drawBeam(c: Offset, span: Offset, u: Float) {
+  val pivot = c - Offset(0f, u * TrackTrap.PIVOT)
+  rotate(atan2(span.y, span.x) * 180f / PI.toFloat() - 90f, pivot) { drawHung(SpriteId.SUN_BEAM, pivot, (span.getDistance() + u * 0.5f) / BEAM_ROWS) }
+}
+
+private fun DrawScope.drawHung(id: SpriteId, at: Offset, s: Float) {
+  val name = id.frameName(SpritePose.IDLE)
+  val img = SpriteBank.images[name] ?: return
+  val meta = SpriteManifest.frames[name] ?: return
+  drawImage(
+    img, IntOffset.Zero, IntSize(meta.width, meta.height), IntOffset((at.x - meta.anchorX * s).roundToInt(), (at.y - meta.anchorY * s).roundToInt()),
+    IntSize((meta.width * s).roundToInt(), (meta.height * s).roundToInt()), filterQuality = FilterQuality.Medium,
+  )
+}
+
+/** Where on the pendulum's sheet the chain's links run, one link's rows, and the row its blade begins at. */
+private const val CHAIN_FROM = 54
+private const val CHAIN_ROWS = 30
+private const val BLADE_FROM = 97
+/** How wide the crescent is painted, in tiles; and how much of that is seen when it swings towards the view and away. */
+private const val BLADE_WIDTH = 1.55f
+private const val BLADE_TURNED = 0.82f
+
+/**
+ * The Sunstone Pendulum over the floor at [c], the middle of its swing: it hangs from a pivot that never moves, [TrackTrap.PIVOT] up under its archway, and swings in place. Over a walkway
+ * that runs up the screen it swings from side to side; over one that runs across, towards the view and away, its chain drawn out and shortened as it comes and goes.
+ */
 private fun DrawScope.drawPendulum(t: TrackTrap, c: Offset, u: Float, time: Float) {
   val name = SpriteId.SUN_PENDULUM.frameName(SpritePose.IDLE)
   val img = SpriteBank.images[name] ?: return
   val meta = SpriteManifest.frames[name] ?: return
-  shadow(c, u * 0.75f)
-  // Out at either end it hangs furthest over, as a pendulum does (across the view: along it, the blade only nears and draws away).
-  val out = t.alongAt(time) / t.length * 2f - 1f
-  val s = u * 1.85f / meta.width
-  val lean = -9f * out * abs(t.dir.x)
-  val foot = c - Offset(0f, u * 0.06f)
+  val out = t.alongAt(time) - t.length / 2f
+  val across = t.dir.x != 0f
+  val pivot = c - Offset(0f, u * TrackTrap.PIVOT)
+  val arm = TrackTrap.PIVOT - 0.06f
+  val drop = sqrt(arm * arm - out * out)
+  val foot = pivot + if (across) Offset(u * out, u * drop) else Offset(0f, u * (out + drop))
+  val floor = c + Offset(t.dir.x, t.dir.y) * (u * out)
+  shadow(floor, u * 0.7f)
+  val s = u * BLADE_WIDTH / meta.width
+  val lean = if (across) -asin(out / arm) * 180f / PI.toFloat() else 0f
+  val blade = (meta.anchorY - BLADE_FROM) * s
+  val chain = (foot - pivot).getDistance() - blade
   withTransform({
     translate(foot.x, foot.y)
     rotate(lean, pivot = Offset.Zero)
   }) {
-    // The chain and blade, from just inside the gear down.
-    val from = BRACKET_ROWS - 8
+    // The chain, link by link from the blade's ring up to the gear.
+    val links = ((arm * u - blade) / (CHAIN_ROWS * s)).roundToInt().coerceAtLeast(1)
+    val each = chain / links
+    val wide = 24
+    for (i in 0 until links) drawImage(
+      img, IntOffset((meta.anchorX - wide / 2f).roundToInt(), CHAIN_FROM), IntSize(wide, CHAIN_ROWS),
+      IntOffset((-wide / 2f * s).roundToInt(), (-blade - each * (i + 1)).roundToInt()), IntSize((wide * s).roundToInt(), ceil(each).toInt() + 1), filterQuality = FilterQuality.Medium,
+    )
+    val turned = if (across) 1f else BLADE_TURNED
     drawImage(
-      img, IntOffset(0, from), IntSize(meta.width, meta.height - from), IntOffset((-meta.anchorX * s).roundToInt(), ((from - meta.anchorY) * s).roundToInt()),
-      IntSize((meta.width * s).roundToInt(), ((meta.height - from) * s).roundToInt()), filterQuality = FilterQuality.Medium,
+      img, IntOffset(0, BLADE_FROM), IntSize(meta.width, meta.height - BLADE_FROM), IntOffset((-meta.anchorX * s * turned).roundToInt(), (-blade).roundToInt()),
+      IntSize((meta.width * s * turned).roundToInt(), ((meta.height - BLADE_FROM) * s).roundToInt()), filterQuality = FilterQuality.Medium,
     )
   }
-  val a = lean * PI.toFloat() / 180f
-  val reach = (meta.anchorY - BRACKET_HUB) * s
-  drawBracket(foot + Offset(sin(a) * reach, -cos(a) * reach), s)
-  drawGlowOval(c - Offset(0f, u * 0.6f), u * 1.25f, u * 1.05f, SunGold, 0.4f + 0.08f * sin(time * 9f), BlendMode.Plus)
+  drawGlowOval(foot - Offset(0f, u * 0.4f), u * 1.1f, u * 0.95f, SunGold, 0.4f + 0.08f * sin(time * 9f), BlendMode.Plus)
   // Embers left hanging in the air behind the blade.
   val back = t.dir * -t.headingAt(time)
   for (i in 0 until 7) {
     val p = (time * 1.5f + i * 0.143f).let { it - floor(it) }
     drawGlow(
-      c + Offset(back.x, back.y) * (u * (0.4f + 1.1f * p)) + Offset(u * 0.35f * sin(i * 2.6f), -u * (0.25f + 0.5f * p + 0.1f * (i % 3))), u * 0.1f,
+      foot + Offset(back.x, back.y) * (u * (0.4f + 1.1f * p)) + Offset(u * 0.35f * sin(i * 2.6f), -u * (0.25f + 0.5f * p + 0.1f * (i % 3))), u * 0.1f,
       Color(0xFFFFB347), 0.8f * (1f - p),
     )
   }

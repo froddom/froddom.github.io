@@ -479,7 +479,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val label = when (n.kind) {
       NpcKind.ELDER -> "Elder Aldous"
       NpcKind.QUARTERMASTER -> if (n.id == 1) "Trader Wick" else "Quartermaster"
-      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else if (n.id == 3) "Belfry Hearth" else if (n.id == 4) "Archon's Rest" else if (n.id == 5) "Astronomer's Hearth" else if (n.id == 6) "Starlight Hearth" else if (n.id == 7) "Firmament Hearth" else "Healing Campfire"
+      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else if (n.id == 4) "Archon's Rest" else if (n.id == 5) "Astronomer's Hearth" else if (n.id == 6) "Starlight Hearth" else if (n.id == 7) "Firmament Hearth" else "Healing Campfire"
       NpcKind.STASH -> "Stash Chest"
       NpcKind.BLACKSMITH -> if (n.id == 1) "Forge-Badger Hollis" else "Blacksmith Garrick"
       NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
@@ -1188,6 +1188,7 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
       drawGlow(c - Offset(0f, u * 0.7f), u * 1.5f, Color(0xFF9CC4FF), 0.16f + 0.06f * sin(time * 1.5f + o.pos.x))
     }
     ObstacleKind.STAR_THRONE -> Unit // Session 71: starThroneBody
+    ObstacleKind.SUN_POST -> drawProp(SpriteId.SUN_POST, c, u, u * 0.45f) // Session 88
     ObstacleKind.CAVE_CRYSTAL -> drawProp(SpriteId.CRYSTAL_SPIRE, c, u, r * 1.3f, sizeMul = 0.85f + (o.variant % 3) * 0.1f, mirror = o.variant % 2 == 1)
     ObstacleKind.MINE_CART -> drawProp(SpriteId.MINE_CART, c, u, r * 1.4f, mirror = o.variant % 2 == 1)
     // Session 49: the Lantern-Hold's stores.
@@ -1195,7 +1196,7 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
     ObstacleKind.STORE_BARREL -> drawProp(SpriteId.BARREL, c, u, r * 1.5f, mirror = o.variant % 2 == 1)
     ObstacleKind.PETRIFIED_ARCH -> {
       drawArchMouth(c, u)
-      drawProp(SpriteId.PETRIFIED_ARCH, c, u, r * 1.3f, mirror = o.variant % 2 == 1)
+      drawProp(SpriteId.PETRIFIED_ARCH, c, u, u * 1.3f, mirror = o.variant % 2 == 1)
     }
   }
 }

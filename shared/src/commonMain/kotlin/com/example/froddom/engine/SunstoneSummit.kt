@@ -81,7 +81,7 @@ object SunstoneSummit {
     EnemyType.BELL_WARDEN to Vec2(12f, 64f), EnemyType.SUN_FALCONER to Vec2(9f, 68f), EnemyType.SUN_FALCONER to Vec2(15f, 69f), EnemyType.HIGHREACH_CROSSBOW to Vec2(11f, 60f),
   )
 
-  /** The pendulums: across every span (two on the longer ones, a throw apart), and two long sweeps over the Meridian terrace. World tiles. */
+  /** The pendulums: across every span (two on the longer ones, a throw apart), and three arches over the Meridian terrace (Session 88: each blade swings under its own). World tiles. */
   fun tracks(x0: Float): List<TrackTrap> {
     var n = 0
     fun blade(a: Vec2, b: Vec2) = TrackTrap(TrackKind.SUN_PENDULUM, a + Vec2(x0, 0f), b + Vec2(x0, 0f), ActPacing.ACT_VI_SUMMIT.first, n++ * 0.72f)
@@ -89,7 +89,7 @@ object SunstoneSummit {
     fun along(x: Float, top: Float) = blade(Vec2(x, top + 0.75f), Vec2(x, top + 3.25f))
     return listOf(
       along(25.8f, 99f), along(30.4f, 99f), along(65f, 97f), across(79.4f), across(84.2f), along(24f, 64f), across(51.4f), across(32f),
-      blade(Vec2(31f, 73.6f), Vec2(42f, 73.6f)), blade(Vec2(54f, 73.6f), Vec2(61f, 73.6f)),
+      blade(Vec2(35.25f, 73.6f), Vec2(37.75f, 73.6f)), blade(Vec2(39.25f, 73.6f), Vec2(41.75f, 73.6f)), blade(Vec2(56.25f, 73.6f), Vec2(58.75f, 73.6f)),
     )
   }
 }

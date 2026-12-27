@@ -1501,7 +1501,7 @@ class GameEngine(
           if (CombatEngine.inArc(pos, facing, e.pos, reach, swing(SMASH_ARC), e.type.radius)) {
             damageEnemy(e, hit(1.15f, DamageTag.HEAVY), lifeOnHit = true)
             struck++
-            if (e.alive && !e.type.isBoss && !e.type.immovable) e.pos = world.resolve(e.pos + (e.pos - pos).normalized() * SMASH_KNOCKBACK, e.type.radius)
+            if (e.alive && !e.type.isBoss && !e.type.immovable) e.pos = world.slide(e.pos, e.pos + (e.pos - pos).normalized() * SMASH_KNOCKBACK, e.type.radius)
           }
         }
         gainRage(smashRage(struck))
@@ -1841,7 +1841,11 @@ class GameEngine(
     return npc?.let {
       when {
         eventOf(it)?.stage == EventStage.CLEARED -> Interaction.WithNpc(it, "Open")
-        it.kind == NpcKind.FIELD_PORTAL && zone.isLateAct -> Interaction.WithNpc(it, "To the Hold") // Session 49
+        // Session 49; Session 88: each Act's own hub.
+        it.kind == NpcKind.FIELD_PORTAL && zone.isLateAct -> Interaction.WithNpc(
+          it,
+          when (world.heroPortalHub) { Waystone.SUNSTONE_APPROACH -> "To the Outpost"; Waystone.STARFALL_SANCTUM -> "To the Lee"; else -> "To the Hold" },
+        )
         it.kind == NpcKind.STAR_ROAD && hero.act4.sanctumCleared -> Interaction.WithNpc(it, "Enter") // Session 70
         it.kind == NpcKind.STAR_GATE && hero.act4.roadCleared -> Interaction.WithNpc(it, "Enter") // Session 71
         else -> Interaction.WithNpc(it)
@@ -1963,7 +1967,7 @@ class GameEngine(
     ev.left.forEachIndexed { i, type ->
       val e = ambushers[i]
       e.type = type
-      e.home = world.resolve(at + Vec2.fromAngle(i * 2f * PI.toFloat() / ev.left.size + 0.6f, AMBUSH_RADIUS), type.radius)
+      e.home = world.travel(at, Vec2.fromAngle(i * 2f * PI.toFloat() / ev.left.size + 0.6f), AMBUSH_RADIUS, type.radius)
       e.reset()
       val leads = i == 0 && championOdds != ChampionOdds.NONE
       e.promote(if (leads) MonsterRank.MAGIC else MonsterRank.NORMAL, if (leads) Champions.rollMods(championRandom, 1) else emptyList())
@@ -2175,7 +2179,7 @@ class GameEngine(
     events += GameEvent.WaystoneAttuned(w)
   }
 
-  /** Quest VII: sets Rune-Brake [i] once the watch posted round it is down. Its bank of blades sinks into the floor for good. */
+  /** Quest VII: sets Rune-Brake [i] once the watch posted round it is down. Its bank of blades stops for good, standing in its slots. */
   fun setBrake(i: Int): Boolean {
     if (i !in 0 until Act2State.BRAKES || heroDead) return false
     if (hero.act2.brakeSet(i)) {
@@ -3034,11 +3038,34 @@ class GameEngine(
     val cut = if (hero.act2.tendrilsDone) setOf(0, 1, 2) else severed.takeIf { it.size == hero.act2.tendrils } ?: (0 until hero.act2.tendrils).toSet()
     val down = tendrils().filterIndexed { i, _ -> i in cut } + (if (hero.act2.geodesDone) geodes() else emptyList()) +
       seals().filterIndexed { i, _ -> hero.act2.sealBroken(i) } + (if (hero.act2.tendrilsDone) emptyList() else tendrilGuards().filter { it.guardOf in cut })
-    down.forEach {
-      it.hp = 0f
-      it.state = AiState.DEAD
-      it.respawnTimer = Float.POSITIVE_INFINITY
+    down.forEach { lay(it) }
+  }
+
+  /** Down, and not to rise by itself. */
+  private fun lay(e: Enemy) {
+    e.hp = 0f
+    e.state = AiState.DEAD
+    e.respawnTimer = Float.POSITIVE_INFINITY
+  }
+
+  /**
+   * Session 88: the guards posted round every objective already seen to: a stopped Rune-Brake, a turned valve, a broken seal or geode, a lit beacon, a stilled bell, a struck standard.
+   * They stay down when the hero wakes from a death, so the way back leads on to what is left. A rest or a region reset brings them back to be hunted again; bosses never count.
+   */
+  fun clearedGuards(): List<Enemy> {
+    val a2 = hero.act2
+    val a3 = hero.act3
+    fun round(pack: List<Enemy>, spots: List<Vec2>, reach: Float, done: (Int) -> Boolean): List<Enemy> {
+      val won = spots.filterIndexed { i, _ -> done(i) }
+      return if (won.isEmpty()) emptyList() else pack.filter { e -> !e.type.isBoss && e.type.speed > 0f && won.any { it.dist(e.home) < reach } }
     }
+    return round(hallsGarrison() - hrungar, RunesawHalls.BRAKES.map(world::halls), RunesawHalls.BRAKE_GUARD, a2::brakeSet) +
+      round(deepResidents().filter { it.type == EnemyType.CRYSTAL_SALAMANDER }, Deepdelve.VALVES.map(world::mycelium), Deepdelve.VALVE_GUARD, a2::valveTurned) +
+      round(deepResidents(), Deepdelve.SEALS.map(world::vaults), Deepdelve.SEAL_GUARD, a2::sealBroken) +
+      round(deepResidents() - krag, Deepdelve.GEODES.map(world::gallery), Deepdelve.GEODE_GUARD) { !geodes()[it].alive } +
+      round(garrison() - gateCaptain, SunstoneApproach.BEACONS.map(world::spire), SunstoneApproach.BEACON_GUARD, a3::beaconLit) +
+      round(belfryGarrison() - corvus, ClockworkBelfry.BELLS.map(world::belfry), ClockworkBelfry.BELL_GUARD, a3::bellStilled) +
+      round(mewsGarrison() - ysolde, GildedMews.STANDARDS.map(world::mews), GildedMews.STANDARD_GUARD, a3::standardStruck)
   }
 
   /** A Tendril severed; the last one breaks the ward and wakes her. */
@@ -3887,12 +3914,15 @@ class GameEngine(
     zone == Zone.SHATTERED_RIFT -> "No Town Portal holds inside a Rift. Leave by its own portal."
     zone == Zone.PROVING_GROUND -> "The Proving Ground has its own portal home, by the muster hall."
     zone == Zone.DEEPDELVE_HOLD -> "The Lantern-Hold's waystone will carry you home."
+    // Session 88: Acts III and IV have their hubs inside their first regions.
+    world.inOutpost(pos) -> "This is the Hearth Outpost already. Town Portals are opened out on the spire."
+    world.inLee(pos) -> "This is the Astronomer's Lee already. Town Portals are opened out in the Sanctum."
     world.lairAt(pos)?.let { world.isSealed(it) } == true -> "The seal on the arena smothers the portal. Win the fight first."
     else -> null
   }
 
   /**
-   * Opens a Town Portal beside the hero, and its other end in Oakhaven's square (Session 49: from Act II, 60: and Act III, in Deepdelve Lantern-Hold). There is only ever one: opening it here closes
+   * Opens a Town Portal beside the hero, and its other end in Oakhaven's square (Session 88: in the hub of the Act it is cast in). There is only ever one: opening it here closes
    * the one before. It stays, both ways, until the next one is opened or a region is reset.
    */
   fun openTownPortal(): Boolean {
@@ -3917,8 +3947,13 @@ class GameEngine(
     return true
   }
 
-  /** Session 49: where the hero's portal leads: Deepdelve Lantern-Hold from anywhere in Act II, else Oakhaven Watch. */
-  val portalHub: String get() = (if (world.heroPortalDeep) Zone.DEEPDELVE_HOLD else Zone.OAKHAVEN_WATCH).displayName
+  /** Session 88: where the hero's portal leads: the hub of the Act it was cast in ([World.heroPortalHub]). */
+  val portalHub: String get() = when (world.heroPortalHub) {
+    Waystone.DEEPDELVE -> Zone.DEEPDELVE_HOLD.displayName
+    Waystone.SUNSTONE_APPROACH -> "the Hearth Outpost"
+    Waystone.STARFALL_SANCTUM -> "the Astronomer's Lee"
+    else -> Zone.OAKHAVEN_WATCH.displayName
+  }
 
   /** Home through the hero's own portal. The Return Portal leads to wherever they stood on stepping in. */
   fun takeFieldPortal(): Boolean {
@@ -5988,7 +6023,9 @@ class GameEngine(
     trapFrom = pos
     hp = stats.maxHp.toFloat()
     mana = stats.maxMana.toFloat()
+    val shattered = if (hero.act2.galleries == QuestStage.ACTIVE) geodes().filter { !it.alive } else emptyList()
     enemies.forEach { if (!it.pooled && (!it.alive || it.state != AiState.IDLE)) it.reset() } // Session 61: whatever it was in the middle of
+    shattered.forEach { lay(it) } // Session 88: a Blight-Geode the quest has counted stays broken
     wanderers().forEach { it.reset() } // Session 35: a living Wanderer goes back to its glade; a slain one stays slain
     escortAmbushers().forEach { if (it.alive) dormant(it) }
     escort = null
@@ -5998,6 +6035,7 @@ class GameEngine(
     dismissMinions(EnemyType.CRYSTAL_BEETLE)
     tendrils().forEach { it.reset() }
     keepWardsDown()
+    clearedGuards().forEach { lay(it) }
     Lair.entries.forEach { resetLair(it) }
     hexFields.clear()
     zone = world.zoneAt(pos)
@@ -6741,10 +6779,26 @@ class GameEngine(
     projectiles.isEmpty() && hazards.isEmpty() && hexFields.isEmpty() && wards.isEmpty() && smokes.isEmpty() && snares.isEmpty() && embers.isEmpty() && effects.isEmpty() &&
     enemies.none { it.alive && it.pos.dist(pos) < if (it.state == AiState.IDLE) TRANQUIL_NEAR else TRANQUIL_PROWL }
 
+  /**
+   * Session 88: puts [e], who stood at [before], where its step may really take it: along the walls and never through one, out of Oakhaven and the sanctuaries, and on its island if it
+   * holds one. Every creature comes through here. The ones with a mind of their own ([deepChase]) used to skip it, and walked out over the spire's open sky.
+   */
+  private fun settle(e: Enemy, before: Vec2) {
+    if (e.pos == before && (e.stunTimer > 0f || e.type.speed <= 0f || e.veiled)) return
+    val r = e.type.radius
+    // A blink or a pop home is no walk: it need only end on open floor.
+    var p = if (e.pos.dist(before) > LONGEST_STEP) world.resolve(e.pos, r) else world.slide(before, e.pos, r)
+    p = world.pushOutOfHub(p, r) // Creatures never set foot in Oakhaven Watch.
+    if (world.inSanctuary(p)) p = world.pushOutOfSanctuary(p, r) // Session 60: nor in the Hearth Outpost (61: nor on the Belfry's landing)
+    e.post?.let { p = holdPost(e, it, p) } // Session 52: an island's guard never leaves it
+    e.pos = if (world.isSolidAt(p)) (if (world.isSolidAt(before)) world.openSpot(p, r) else before) else p
+  }
+
   private fun updateEnemy(e: Enemy, dt: Float) {
     e.sinceAction += dt
     val before = e.pos
     stepEnemy(e, dt)
+    if (e.alive) settle(e, before)
     e.moving = e.alive && e.pos.dist(before) > 0.02f * dt
   }
 
@@ -6934,10 +6988,6 @@ class GameEngine(
       }
       AiState.DEAD -> Unit
     }
-    // Creatures never set foot in Oakhaven Watch.
-    e.pos = world.pushOutOfHub(world.resolve(e.pos, e.type.radius), e.type.radius)
-    if (world.inSanctuary(e.pos)) e.pos = world.pushOutOfSanctuary(e.pos, e.type.radius) // Session 60: nor in the Hearth Outpost (61: nor on the Belfry's landing)
-    e.post?.let { e.pos = holdPost(e, it, e.pos) } // Session 52: an island's guard never leaves it
   }
 
   /** How far a creature chases from home before going back (Session 6: +40%, 18.2 tiles; bosses 15.4). */
@@ -7467,15 +7517,15 @@ class GameEngine(
         if (aFixed && bFixed) continue
         val share = if (aFixed || bFixed) 1f else 0.5f
         val push = d.normalized() * ((min - len) * share)
-        if (!aFixed) a.pos = world.resolve(a.pos - push, a.type.radius)
-        if (!bFixed) b.pos = world.resolve(b.pos + push, b.type.radius)
+        if (!aFixed) a.pos = world.slide(a.pos, a.pos - push, a.type.radius)
+        if (!bFixed) b.pos = world.slide(b.pos, b.pos + push, b.type.radius)
       }
     }
     // Enemies don't stand inside the hero either: they stop at the hero's body (the hero never shoves them, see moveHero).
     for (e in live) {
       val d = e.pos - pos
       val min = e.type.radius + HERO_RADIUS
-      if (d.length in 1e-4f..min && e.state != AiState.LUNGING && e.type.speed > 0f) e.pos = world.resolve(pos + d.normalized() * min, e.type.radius)
+      if (d.length in 1e-4f..min && e.state != AiState.LUNGING && e.type.speed > 0f) e.pos = world.slide(e.pos, pos + d.normalized() * min, e.type.radius)
     }
   }
 
@@ -7722,6 +7772,8 @@ class GameEngine(
     const val WISP_SPEED = 6.5f
     const val BONE_SHARD_SPEED = 6.5f
     const val LUNGE_SPEED = 16f
+    /** Session 88: further than any creature walks, dashes or charges in one frame (0.05 s at [STEP_LUNGE_SPEED]): past this it was a blink. */
+    const val LONGEST_STEP = 1.3f
     const val RETURN_GIVE_UP = 6f
     /** Session 6 leashing: +40% tether, and slow regen that waits 2.5 s after disengaging. */
     const val LEASH_RADIUS = 13f * 1.4f
