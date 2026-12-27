@@ -201,6 +201,10 @@ abstract class BalanceSimTask : JavaExec() {
   @get:Option(option = "humanReaction", description = "The bot dodges no sooner than a person could: 0.35 s after a danger shows")
   abstract val humanReaction: Property<Boolean>
 
+  @get:Input @get:Optional
+  @get:Option(option = "acts", description = "Stop after this Act (1 to 4), leaving the endgame out; no telemetry is written then")
+  abstract val acts: Property<String>
+
   @get:Internal abstract val report: RegularFileProperty
   @get:Internal abstract val json: RegularFileProperty
   /** The script that makes the PDF, and the PDF: only [balanceReport] has them. */
@@ -211,6 +215,7 @@ abstract class BalanceSimTask : JavaExec() {
   override fun exec() {
     runs.orNull?.let { args("--runs", it) }
     preset.orNull?.let { args("--preset", it) }
+    acts.orNull?.let { require(!script.isPresent || it == "4") { "balanceReport needs the whole campaign" }; args("--acts", it) } // Session 90
     if (humanReaction.get()) args("--humanReaction") // Session 71
     args("--out", report.get().asFile.path, "--json", json.get().asFile.path)
     super.exec()

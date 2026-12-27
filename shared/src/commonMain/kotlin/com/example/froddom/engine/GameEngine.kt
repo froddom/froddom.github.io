@@ -2500,6 +2500,8 @@ class GameEngine(
     if (wasHeld && !h.held) float("The winch stops!", h.at + Vec2(0f, -2.4f), FloatKind.INFO, 1.4f)
     if (!h.done) return
     for (e in holdFoes()) effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, 1.2f, 0.5f)
+    // Session 90: the Falconer's stars go out with him, or they could fell a hero who has won.
+    hazards.removeAll { it.kind == HazardKind.ARCANE_ORB && it.pos.dist(h.at) < StandardHold.LOST }
     endHold()
     setHero(hero.copy(act3 = hero.act3.strikeColours()))
     cue(SoundCue.SPLINTER)
@@ -2509,19 +2511,25 @@ class GameEngine(
 
   private fun callFalconers(w: StandardHold.Wave) {
     val free = holdPool.filter { !it.alive }.iterator()
-    for ((type, from) in w.comers) {
+    fun call(type: EnemyType, from: Vec2, sworn: StandardHold.Sworn? = null) {
       val e = free.next()
       e.type = type
       e.levelBonus = GildedMews.GARRISON_BONUS
       // They live by the mast while they are here, so none turns back half-way.
       e.home = world.mews(GildedMews.STANDARD)
       e.reset()
+      e.hpShare = sworn?.toughness ?: 1f
+      e.blowShare = sworn?.blows ?: 1f
+      e.slamShare = sworn?.slams ?: 1f
+      e.promote(if (sworn != null) MonsterRank.RARE else MonsterRank.NORMAL, sworn?.mods.orEmpty(), sworn?.title) // Session 90
       e.pos = world.resolve(world.mews(from), type.radius)
       e.state = AiState.CHASE
       effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, 1.2f, 0.5f)
     }
+    for ((type, from) in w.comers) call(type, from)
+    for (s in w.sworn) call(s.type, s.from, s)
     cue(SoundCue.PORTAL)
-    if (w !== StandardHold.WAVES.first()) events += GameEvent.Toast(if (w === StandardHold.WAVES.last()) "They come from both sides: the last of them!" else "More falconers, up from the lawn!")
+    if (w !== StandardHold.WAVES.first()) events += GameEvent.Toast(if (w === StandardHold.WAVES.last()) "They come from both sides, and the Sunsworn with them!" else "More falconers, up from the lawn!")
   }
 
   private fun endHold() {

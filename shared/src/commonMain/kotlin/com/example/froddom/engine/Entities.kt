@@ -462,6 +462,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var rays: List<Vec2> = emptyList()
   /** Session 58: share of its usual health (Krag's called beetles, [KragFight.BROOD_HP]). */
   var hpShare = 1f
+  /** Session 90: and of the usual force of its [damage], and of its slams ([might]): the Sunsworn's, [StandardHold]. */
+  var blowShare = 1f
+  var slamShare = 1f
   /** Session 39: a side-cellar creature's extra levels ([Cellar.LEVEL_BONUS]); its HP, damage and drops scale with them. */
   var levelBonus = 0
   val inCellar: Boolean get() = levelBonus > 0 && !type.zone.isLateAct // Session 52: the Throne's guards stand a level higher too (Session 61: and the Belfry's)
@@ -528,9 +531,9 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
         levelBonus > 0 -> type.baseDamage * type.might * CombatEngine.levelDamageScale(type.level + levelBonus)
         else -> type.damage.toFloat()
       }
-      ) * rank.damageMultiplier * VoidSurge.damage(surge)
+      ) * rank.damageMultiplier * blowShare * VoidSurge.damage(surge)
   /** Session 64: the same extra force on what is sized by the hero's Max HP instead of [damage]: slams, novas, rockfalls, fissures, wall slams. */
-  val might: Float get() = if (riftLevel > 0) pressure.slams else type.slamMight
+  val might: Float get() = (if (riftLevel > 0) pressure.slams else type.slamMight) * slamShare
   /** Rift creatures give [RIFT_XP_PER_LEVEL] × their Rift level (a Guardian ×[RIFT_GUARDIAN_XP]) instead of their table XP. */
   val xp: Int
     get() = ((if (riftLevel > 0) RIFT_XP_PER_LEVEL * riftLevel * (if (riftGuardian) RIFT_GUARDIAN_XP else 1f) else type.xp.toFloat()) *

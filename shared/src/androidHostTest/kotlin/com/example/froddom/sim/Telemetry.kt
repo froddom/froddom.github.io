@@ -154,6 +154,8 @@ class PackLog(val act: ActTab, val heroLevel: Int, val maxHp: Float) {
   var elite = false
   var seconds = 0f
   var died = false
+  /** Session 90: what struck last, and from whom. */
+  var killer = ""
   var cleared = false
   var taken = 0f
   var soaked = 0f
@@ -347,7 +349,7 @@ class CampaignLog(private val g: GameEngine) : CombatLog {
   override fun blow(b: Blow) {
     if (mute) return
     fight?.hit(b, g.time)
-    pack?.let { it.taken += b.taken; it.soaked += b.absorbed }
+    pack?.let { it.taken += b.taken; it.soaked += b.absorbed; if (b.taken > 0f) it.killer = "${b.source?.type?.displayName ?: "?"} ${b.cause}" }
     // The Guardian's Patchwork, or (Session 64) the Mole's Blood-Ward.
     if (b.absorbed > 0f) tally.of(if (g.hero.heroClass == HeroClass.WARLOCK) Skill.SOUL_SIPHON else Skill.STUFFING_ROAR).absorbed += b.absorbed
     val saved = CombatEngine.mitigate(b.raw, g.stats.armour)

@@ -41,7 +41,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - Driving the game from adb: `input motionevent DOWN/MOVE/UP` holds the floating thumbstick (left 42% of the screen); a separate `input tap`
   cancels a held gesture (adb reuses one pointer id). The simulation runs in real time: script a route and its screenshots in one shell command.
   Compact-phone check: `wm size 720x1280 && wm density 320` (640 × 360 dp), then `wm size reset && wm density reset`.
-- **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction]` (Session 71: nothing is dodged sooner than 0.35 s after it shows) plays the whole campaign headless with every build preset and prints a boss
+- **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction] [--acts N]` (Session 71: nothing is dodged sooner than 0.35 s after it shows; Session 90: `--acts 3` stops there, without the endgame: 10 runs of all 12 in 45 s) plays the whole campaign headless with every build preset and prints a boss
   table (5 runs of all 12 take ~6 min; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
 - **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about 19 minutes) and prints `balance_report.pdf` at the repo root (committed).
   Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act, section 6 (Sessions 82, 83) the ladder climbs, plain against crafted Rare; section 7 (Session 84) Tier 15 after 0, 15 and 40 farmed maps. Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
@@ -233,15 +233,8 @@ whole-view gradients are a `veil(...)`; compare CPU only at the same spot.)*
 *(Session 86, the campaign's ground in ready-painted squares (`ui/CampaignGround.kt`, `GroundSquares`), is at the end of `CHANGELOG.md`. Still in force: **`paintGround` may not depend on time, the hero or anything that isn't in the cache's
 `Key`; a new thing that changes a tile must raise `World.groundVersion`**; call `ImageBitmap.settle()` on a picture that is done; compare CPU only at the same spot.)*
 
-## Session 87: 30 frames a second in an idle haven, and the S23 audit (`Session87Test`)
-- **No stat, monster or balance number was changed.** `GameEngine.tranquil`: in a haven (`inHaven`: hubs and sanctuaries), no blow or cast in the last second, nothing in the air or on the ground, no idle creature within 9 tiles, no roused one within 18. After 3 s of that
-  without input `GameViewModel.idling` turns on: `FrameLimiter.idle` plays every 33 ms. **`stir()` (every touch and key) ends it on the spot** and cuts the nap short; so does anything untranquil, at the next frame. A new lasting effect in a hub belongs in `tranquil`; the engine's
-  0.05 s `dt` cap is untouched.
-- `MainActivity.askForRefreshRate`: 60 Hz in play, the panel's own 30 Hz mode while idling, if it is a seamless switch (`FramePacing.thirtyHz`, Android 12+).
-- **Galaxy S23** (Android 17, debug build): 60 Hz locked on the title and in play and combat, 30 Hz 34 ms after idling starts; 60 → 30 frames a second, CPU cycles 1,493 → 848 million a second (-43 %). After a touch the game plays its next frame in 8–17 ms and the panel is back at 60 Hz in
-  about 80. **CPU % misleads on a phone** (the cores clock down): compare cycles, `simpleperf stat --app <id> -e cpu-cycles`.
-- Audit: landscape is clear of the camera both ways round. Upright (web phones only; the app is `sensorLandscape`): the title has two cards a row, the HUD its four buttons two by two (pause was off the screen), Quest and Chronicle stack (`TwoPanes`). Checked by `ONLY=idle` in the
-  mobile check. To try things on a phone holding real saves, build a scratch copy with an `applicationIdSuffix` (**delete its copied `.gradle`**: the configuration cache points back at the repo). Version 0.87.
+*(Session 87, 30 frames a second in an idle haven and the Galaxy S23 audit, is at the end of `CHANGELOG.md`. Still in force: a new lasting effect in a hub belongs in `GameEngine.tranquil`; on a phone compare CPU cycles, not %; try things on a phone
+holding real saves in a scratch copy with an `applicationIdSuffix` (delete its copied `.gradle`).)*
 
 ## Session 88: the Act II and III playtest fixes (`Session88Test`)
 - **Sawblades**: a braked one stands in its slot (`TrackTrap.parked`, cold, no sparks). The Root-Vaults have them too, at 5.1 tiles a second and turning 1.5× as fast; `GEODE_WHEEL` is laid nowhere. Every slot runs from rock to rock: `VAULTS_ROCK`, `GALLERY_ROCK` and
@@ -262,3 +255,11 @@ whole-view gradients are a `veil(...)`; compare CPU only at the same spot.)*
 - **Quest XIII is a hold** (`engine/StandardHold.kt`): one Great Sun-Standard in the jess yard. Clear the yard, then stay within 6 tiles for 45 s of winding while three waves come (2.5× as fast with nobody left standing). Death or leaving the yard starts
   it over; nothing of a hold is saved. Its ten falconers are a pool at the very end of `enemies`, `minion`s without loot.
 - **Saves**: `sealMask` and `standardMask` keep their places in `act2=` / `act3=`, and 7 still means done. 1 to 6 (part-way through the old objectives) now counts as not done. Version 0.89.
+
+## Session 90: the Sunsworn at the Great Sun-Standard, and the Berserker's thirst (`Session90Test`)
+- **Quest XIII's last wave** comes at 25 s (was 30) with two fixed Rare champions among it (`StandardHold.SUNSWORN`, `Sworn`): a quick Sunsworn Bell-Warden from the north and an Arcane Sunsworn Falconer from the south. `Enemy.blowShare` / `slamShare` (1 for everybody
+  else, set anew by `callFalconers`) size them. **Their weight belongs in the telegraphed toll (3×), not the plain swing (1.3×)**: at 1.8× the swing felled a 999 HP cat from full, and no help could save it. The Falconer's stars go out when the colours fall.
+- Bot, 10 campaigns of all 12 builds: 88 % hold at the first try (it was 100 %), 0.27 deaths, all of them in wave 3, 98 % without help. The Moles still find it easy: they kill from afar.
+- **Bloodthirsty Vanguard** (`mk2`): Life on Hit 4 → 7. The Berserker's Act II–III deaths were real (2.53 over 60 campaigns, mostly Act III packs with an Arcane champion, not Vespera or Corvus); 1.10 with it, before the new hold. It is long-tailed (one campaign
+  in ten holds most of the deaths), so **judge it by 60 campaigns, not 10**. The Bulwark-Vanguard hybrid has the Keystone too.
+- `balanceSim` prints a QUEST XIII table, deaths by Act and what felled the hero in packs. No boss was changed. Version 0.90.

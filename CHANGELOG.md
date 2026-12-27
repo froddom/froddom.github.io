@@ -1882,3 +1882,13 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `ImageBitmap.settle()` (expect): on the web an unfinished-looking bitmap is copied and uploaded again at every drawing, so call it on a picture that is done.
 - Emulator, CPU of one core, mean of 3, v0.85 → v0.86: bend east of town (64, 20) 56 → 32 %, straight road 41 → 33 %, walking it 44 → 32 %, town 41 → 33 %, Sunken Abbey 35 → 31 %, Foundry 37 → 31 %. Against v0.85's strokes in 1,265 views of every region, 5 pixels in a
   million differ by more than 8 of 255 (edges' anti-aliasing). Headless Chromium (Wasm, 1280 × 720): town 41 → 60 fps, walking the Hollow 50 → 58. Version 0.86.
+
+## Session 87: 30 frames a second in an idle haven, and the S23 audit (`Session87Test`)
+- **No stat, monster or balance number was changed.** `GameEngine.tranquil`: in a haven (`inHaven`: hubs and sanctuaries), no blow or cast in the last second, nothing in the air or on the ground, no idle creature within 9 tiles, no roused one within 18. After 3 s of that
+  without input `GameViewModel.idling` turns on: `FrameLimiter.idle` plays every 33 ms. **`stir()` (every touch and key) ends it on the spot** and cuts the nap short; so does anything untranquil, at the next frame. A new lasting effect in a hub belongs in `tranquil`; the engine's
+  0.05 s `dt` cap is untouched.
+- `MainActivity.askForRefreshRate`: 60 Hz in play, the panel's own 30 Hz mode while idling, if it is a seamless switch (`FramePacing.thirtyHz`, Android 12+).
+- **Galaxy S23** (Android 17, debug build): 60 Hz locked on the title and in play and combat, 30 Hz 34 ms after idling starts; 60 → 30 frames a second, CPU cycles 1,493 → 848 million a second (-43 %). After a touch the game plays its next frame in 8–17 ms and the panel is back at 60 Hz in
+  about 80. **CPU % misleads on a phone** (the cores clock down): compare cycles, `simpleperf stat --app <id> -e cpu-cycles`.
+- Audit: landscape is clear of the camera both ways round. Upright (web phones only; the app is `sensorLandscape`): the title has two cards a row, the HUD its four buttons two by two (pause was off the screen), Quest and Chronicle stack (`TwoPanes`). Checked by `ONLY=idle` in the
+  mobile check. To try things on a phone holding real saves, build a scratch copy with an `applicationIdSuffix` (**delete its copied `.gradle`**: the configuration cache points back at the repo). Version 0.87.

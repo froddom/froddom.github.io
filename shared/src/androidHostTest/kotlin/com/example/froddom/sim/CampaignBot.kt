@@ -74,6 +74,9 @@ class BossRecord(
 /** Session 75: one Rift the bot ran: [won] if its Guardian fell. [sets] is the Set pieces it paid. */
 class RiftRecord(val tier: Int, val heroLevel: Int, val won: Boolean, val deaths: Int, val seconds: Float, val sets: Int)
 
+/** Session 90: one try at holding the Great Sun-Standard (Quest XIII): won, or fell with [waves] waves called. [low] is the least life the hero had in it, as a share of Max HP. */
+class HoldTry(val won: Boolean, val died: Boolean, val seconds: Float, val waves: Int, val flasks: Int, val low: Float, val helped: Boolean)
+
 /** Session 75: Act IV as the same hero plays it after [rifts], the four free tiers at the end of Act III ([CampaignBot.DETOUR]). */
 class DetourResult(val rifts: List<RiftRecord>, val levelAfter: Int, val bosses: List<BossRecord>, val log: CampaignLog,
   /** Session 78: all of [rifts] together, and the Act IV that followed. */
@@ -95,7 +98,9 @@ class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<Bo
   /** Session 83: the same climbs again from the same moment, on crafted Rare maps. */
   val rareClimbs: Map<Ladder, Climb> = emptyMap(),
   /** Session 84: the same hero again from the same moment, farming. */
-  val farming: Farming? = null) {
+  val farming: Farming? = null,
+  /** Session 90: every try at Quest XIII's hold. */
+  val holds: List<HoldTry> = emptyList()) {
   fun climbs(kind: MapKind): Map<Ladder, Climb> = if (kind == MapKind.PLAIN) climbs else rareClimbs
 }
 
@@ -124,6 +129,7 @@ class CampaignBot(
 
   private val records = ArrayList<BossRecord>()
   val notes = ArrayList<String>()
+  private val holds = ArrayList<HoldTry>()
   private var deaths = 0
   private var deathsAtLastBoss = 0
   /** Session 78: seconds simulated. The engine's own clock is a Float, which drifts over a campaign's hours. */
@@ -144,12 +150,14 @@ class CampaignBot(
 
   // ---------------------------------------------------------------- the campaign
 
-  fun play(farm: Boolean = true): CampaignResult {
+  /** Session 90: with [last] below 4 the campaign ends with that Act, and there is no endgame. */
+  fun play(farm: Boolean = true, last: Int = 4): CampaignResult {
     tidy()
     val acts = LinkedHashMap<ActTab, Leg>()
     acts[ActTab.ACT_I] = leg(::actOne)
-    acts[ActTab.ACT_II] = leg(::actTwo)
-    acts[ActTab.ACT_III] = leg(::actThree)
+    if (last >= 2) acts[ActTab.ACT_II] = leg(::actTwo)
+    if (last >= 3) acts[ActTab.ACT_III] = leg(::actThree)
+    if (last < 4) return CampaignResult(preset, seed, records, g.hero.level, notes, clock.toFloat(), log, acts = acts, holds = holds)
     val detour = CampaignBot(preset, seed, skill, g.hero).afterRifts()
     acts[ActTab.ACT_IV] = leg(::actFour)
     val end = g.hero.level
@@ -159,7 +167,7 @@ class CampaignBot(
     val (climbs, rareClimbs) = MapKind.entries.map { kind -> Ladder.entries.associateWith { CampaignBot(preset, seed, skill, rested).climb(it, kind) } }
     val farming = if (farm) CampaignBot(preset, seed, skill, rested).farm() else null
     val ladder = LADDER.map { rift(it, tries = 1) }
-    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts, climbs, rareClimbs, farming)
+    return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts, climbs, rareClimbs, farming, holds)
   }
 
   /** Session 78: plays [stretch] and says what it took. */
@@ -512,14 +520,20 @@ class CampaignBot(
     if (!g.looseWinch()) return
     pilot.anchor = { at }
     var time = 0f
+    val drunk = log.flasks
+    var waves = 0
+    var low = 1f
     log.beginPack(ActTab.ACT_III)
     while (g.standardHold != null && !g.heroDead && time < 180f) {
       val foe = g.holdFoes().minByOrNull { it.pos.dist(g.pos) }
       if (weaken) g.hp = g.stats.maxHp.toFloat()
       frame(foe)
       time += BotPilot.DT
+      waves = g.standardHold?.waves ?: waves
+      low = minOf(low, g.hp / g.stats.maxHp)
     }
     pilot.anchor = null
+    holds += HoldTry(g.hero.act3.coloursStruck, g.heroDead, time, waves, log.flasks - drunk, low.coerceAtLeast(0f), weaken)
     log.endPack(time, g.hero.act3.coloursStruck)
     trace("held the winch: ${g.hero.act3.coloursStruck} in ${time.toInt()} s")
     aftermath()

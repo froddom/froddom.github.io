@@ -246,7 +246,7 @@ object PassiveTree {
       capstone("lc2", "Glow-Root", l, RING_X, -0.22f, Stats(spellPowerPct = 10, castSpeedPct = 3)),
       capstone("mc2", "Heartwood", m, RING_X, 0.22f, Stats(maxHp = 30, armour = 10)),
       keystone(Keystone.IRONCLAD_BASTION, m, 0.66f, 0.66f, Stats(maxHp = 60, armour = 40)),
-      keystone(Keystone.BLOODTHIRSTY_VANGUARD, m, 0.22f, RING_Y, Stats(attackSpeedPct = 6, lifeOnHit = 4)),
+      keystone(Keystone.BLOODTHIRSTY_VANGUARD, m, 0.22f, RING_Y, Stats(attackSpeedPct = 6, lifeOnHit = 7)),
       capstone("mc1", "Warbrand", m, -0.22f, RING_Y, Stats(flatDamage = 2, damagePct = 8)),
       capstone("pc2", "Windrunner", p, -0.66f, 0.66f, Stats(attackSpeedPct = 5, moveSpeedPct = 2)),
       keystone(Keystone.SHADOW_STEP_SKIRMISHER, p, -RING_X, 0.22f, Stats(maxHp = -50, moveSpeedPct = 8, evasionPct = 12)),

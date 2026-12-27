@@ -8,7 +8,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.system.exitProcess
 
-/** Session 62: `./gradlew balanceSim [--runs N] [--preset name] [--humanReaction]`: every preset plays the campaign N times, and this is what came of it. */
+/** Session 62: `./gradlew balanceSim [--runs N] [--preset name] [--acts N] [--humanReaction]`: every preset plays the campaign N times, and this is what came of it. */
 object BalanceSim {
   /** What the numbers are held against to be called out. */
   private const val EASY_WIN = 95f
@@ -25,14 +25,16 @@ object BalanceSim {
     val skill = if (human) PilotSkill.HUMAN else PilotSkill()
     val opts = args.filter { it != "--humanReaction" }.windowed(2, 2).associate { it[0] to it[1] }
     val runs = opts["--runs"]?.let { it.toIntOrNull()?.takeIf { n -> n in 1..1000 } ?: fail("--runs takes a number from 1 to 1000, not \"$it\"") } ?: 5
+    // Session 90: only the first so many Acts, and no endgame: a tenth of the work.
+    val acts = opts["--acts"]?.let { it.toIntOrNull()?.takeIf { n -> n in 1..4 } ?: fail("--acts takes a number from 1 to 4, not \"$it\"") } ?: 4
     val presets = BuildPreset.matching(opts["--preset"])
     if (presets.isEmpty()) fail("no preset matches \"${opts["--preset"]}\". There are:\n" + BuildPreset.ALL.joinToString("\n") { "  %-30s %s".format(it.id, it.name) })
     val started = System.nanoTime()
-    val results = play(presets, runs, skill)
-    val text = "The bot dodges %.2f s after a danger shows%s.\n".fmt(skill.reaction, if (human) " (--humanReaction)" else "") + report(presets, results, runs) + "\nPlayed in ${(System.nanoTime() - started) / 1_000_000_000} s.\n"
+    val results = play(presets, runs, skill, last = acts)
+    val text = "The bot dodges %.2f s after a danger shows%s.\n".fmt(skill.reaction, if (human) " (--humanReaction)" else "") + report(presets, results, runs, acts) + "\nPlayed in ${(System.nanoTime() - started) / 1_000_000_000} s.\n"
     println(text)
     opts["--out"]?.let { File(it).apply { parentFile?.mkdirs() }.writeText(text); println("Also written to $it") }
-    opts["--json"]?.let { File(it).apply { parentFile?.mkdirs() }.writeText(json(presets, results, runs)); println("Telemetry written to $it") }
+    if (acts == 4) opts["--json"]?.let { File(it).apply { parentFile?.mkdirs() }.writeText(json(presets, results, runs)); println("Telemetry written to $it") }
     if (results.any { it.second != null }) exitProcess(1)
   }
 
@@ -43,12 +45,12 @@ object BalanceSim {
   private fun fail(why: String): Nothing { System.err.println("balanceSim: $why"); exitProcess(2) }
 
   /** Every campaign, on all but two of the machine's cores; a campaign that broke down comes back as its error. Session 84: without [farm] the farming benchmark, half of the work, is left out (for the tests of other things). */
-  fun play(presets: List<BuildPreset>, runs: Int, skill: PilotSkill = PilotSkill(), farm: Boolean = true): List<Pair<CampaignResult?, String?>> {
+  fun play(presets: List<BuildPreset>, runs: Int, skill: PilotSkill = PilotSkill(), farm: Boolean = true, last: Int = 4): List<Pair<CampaignResult?, String?>> {
     val pool = Executors.newFixedThreadPool((Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, 14)) { Thread(it).apply { isDaemon = true } }
     try {
       // Long and short campaigns are mixed: by run, then by preset.
       val jobs = (1..runs).flatMap { seed -> presets.map { p -> pool.submit(Callable {
-        try { CampaignBot(p, seed, skill).play(farm) to null } catch (e: Exception) { null to "${p.id} #$seed: $e\n    at ${e.stackTrace.take(4).joinToString("\n    at ")}" }
+        try { CampaignBot(p, seed, skill).play(farm, last) to null } catch (e: Exception) { null to "${p.id} #$seed: $e\n    at ${e.stackTrace.take(4).joinToString("\n    at ")}" }
       }) } }
       return jobs.map { it.get() }
     } finally {
@@ -74,7 +76,42 @@ object BalanceSim {
 
   private fun String.fmt(vararg a: Any?) = format(Locale.ROOT, *a)
 
-  fun report(presets: List<BuildPreset>, results: List<Pair<CampaignResult?, String?>>, runs: Int): String = buildString {
+  /** Session 90: Quest XIII's hold at the Great Sun-Standard, tries with help left out of all but the last column. */
+  private fun holds(presets: List<BuildPreset>, good: List<CampaignResult>): String = buildString {
+    val held = good.filter { it.holds.isNotEmpty() }
+    if (held.isEmpty()) return@buildString
+    appendLine("QUEST XIII, the hold at the Great Sun-Standard. Clear = seconds of a won try. Lowest = the least life in a won try, % of Max HP (median). Fell in = deaths by the last wave called.")
+    appendLine("%-31s %10s %7s %8s %7s %7s %8s %8s  %s".fmt("", "1st try %", "Tries", "Deaths", "Clear s", "Flasks", "Lowest", "Done %", "Fell in wave 1 / 2 / 3"))
+    fun row(name: String, r: List<CampaignResult>) {
+      val own = r.map { c -> c.holds.filter { !it.helped } }
+      val won = own.flatten().filter { it.won }
+      val fell = own.flatten().filter { it.died }
+      appendLine("  %-29s %10.0f %7.2f %8.2f %7.1f %7.1f %7.0f%% %8.0f  %s".fmt(
+        name, 100f * own.count { it.firstOrNull()?.won == true } / r.size, own.map { it.size }.average(), fell.size.toFloat() / r.size, won.map { it.seconds }.let { if (it.isEmpty()) 0f else it.average().toFloat() },
+        won.map { it.flasks }.let { if (it.isEmpty()) 0f else it.average().toFloat() }, 100f * (if (won.isEmpty()) 0f else won.map { it.low }.median()), 100f * own.count { t -> t.any { it.won } } / r.size,
+        (1..3).joinToString(" / ") { w -> "${fell.count { it.waves == w }}" }))
+    }
+    for (p in presets) held.filter { it.preset == p }.let { if (it.isNotEmpty()) row(p.name, it) }
+    if (presets.size > 1) row("(all)", held)
+    appendLine()
+  }
+
+  /** Session 90: deaths Act by Act, everything counted, and each campaign's own. */
+  private fun actDeaths(presets: List<BuildPreset>, good: List<CampaignResult>): String = buildString {
+    appendLine("DEATHS by Act, per campaign (bosses, packs and holds), then Acts II and III together in every campaign")
+    for (p in presets) good.filter { it.preset == p && it.acts.isNotEmpty() }.let { r ->
+      if (r.isEmpty()) return@let
+      appendLine("  %-29s %s   II+III %5.2f: %s".fmt(p.name, ActTab.QUESTS.mapNotNull { a -> r.mapNotNull { it.acts[a]?.deaths }.takeIf { it.isNotEmpty() }?.let { "%5.2f".fmt(it.average()) } }.joinToString(" "),
+        r.map { c -> listOf(ActTab.ACT_II, ActTab.ACT_III).sumOf { c.acts[it]?.deaths ?: 0 } }.average(), r.joinToString(" ") { c -> "${listOf(ActTab.ACT_II, ActTab.ACT_III).sumOf { c.acts[it]?.deaths ?: 0 }}" }))
+    }
+    appendLine("What felled them in packs and holds, Acts II and III")
+    for (p in presets) good.filter { it.preset == p }.flatMap { it.log.engagements }.filter { it.died && it.act != ActTab.ACT_I && it.act != ActTab.ACT_IV }.let { d ->
+      if (d.isNotEmpty()) appendLine("  %-29s %s".fmt(p.name, d.groupingBy { it.killer }.eachCount().entries.sortedByDescending { it.value }.take(4).joinToString { "${it.key} ${it.value}" }))
+    }
+    appendLine()
+  }
+
+  fun report(presets: List<BuildPreset>, results: List<Pair<CampaignResult?, String?>>, runs: Int, acts: Int = 4): String = buildString {
     val good = results.mapNotNull { it.first }
     val cells = presets.associateWith { p ->
       good.filter { it.preset == p }.flatMap { it.bosses }.groupBy { it.boss }.mapValues { (b, r) -> Cell(b, r) }
@@ -122,6 +159,9 @@ object BalanceSim {
       )
     }
     appendLine()
+    append(holds(presets, good))
+    append(actDeaths(presets, good))
+    if (acts == 4) {
     // Session 71: do the last four still ask something of a hero who dodges as a person does?
     appendLine("LATE BOSSES, all builds together. Flasks and health lost (% of Max HP) are per fight; Untold = the share of it no footwork avoids; Worst = the median and the biggest single blow, % of Max HP.")
     appendLine("%-31s %6s %6s %7s %7s %7s %8s %8s %8s  %s".fmt("", "Fights", "Win %", "Fight s", "Flasks", "Lost %", "Untold", "Worst", "Biggest", "Felled from full · what felled them"))
@@ -149,10 +189,11 @@ object BalanceSim {
       good.filter { it.preset == p }.flatMap { r -> r.bosses.filter { it.boss == b } }.let { r -> "%4.1f/%4.1f".fmt(r.map { it.worn }.average(), r.map { it.sets }.average()) }
     }))
     appendLine()
+    }
     // Session 64: the fights between the bosses.
     appendLine("NORMAL PACKS (no boss). Clear = seconds from being set down beside a pack to its last death. Lost = health lost a pack, % of Max HP. Risk = packs that killed the hero.")
     appendLine("1-cast = creatures one cast of Fan, Lance or Siphon felled from full health; wiped = packs of ${PackLog.PACK}+ that one cast wiped out.")
-    for (act in ActTab.QUESTS) {
+    for (act in ActTab.QUESTS.take(acts)) {
       appendLine()
       appendLine("%-31s %6s %8s %8s %6s %7s %7s %7s %7s %7s".fmt(act.label.uppercase(), "Packs", "Clear s", "Elite s", "Foes", "Lost %", "Risk %", "Skills", "1-cast", "Wiped"))
       for (p in cells.keys) {
