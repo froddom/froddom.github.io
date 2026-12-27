@@ -242,13 +242,8 @@ he charges in it; every knockback and push goes through `World.slide`; a gate in
 *(Session 89, Corvus's 60,009 HP, `OrbCrafting.CAMPAIGN_WEIGHTS`, Gorrath's round and the Great Sun-Standard's hold (`engine/StandardHold.kt`), is at the end of `CHANGELOG.md`. Still in force: any creature can be given an `Enemy.round`;
 nothing of a hold is saved; `sealMask` and `standardMask` 7 still means done, 1 to 6 counts as not done; `EnemyType.AMBER_CHRYSALIS` stays only because saves name it.)*
 
-## Session 90: the Sunsworn at the Great Sun-Standard, and the Berserker's thirst (`Session90Test`)
-- **Quest XIII's last wave** comes at 25 s (was 30) with two fixed Rare champions among it (`StandardHold.SUNSWORN`, `Sworn`): a quick Sunsworn Bell-Warden from the north and an Arcane Sunsworn Falconer from the south. `Enemy.blowShare` / `slamShare` (1 for everybody
-  else, set anew by `callFalconers`) size them. **Their weight belongs in the telegraphed toll (3×), not the plain swing (1.3×)**: at 1.8× the swing felled a 999 HP cat from full, and no help could save it. The Falconer's stars go out when the colours fall.
-- Bot, 10 campaigns of all 12 builds: 88 % hold at the first try (it was 100 %), 0.27 deaths, all of them in wave 3, 98 % without help. The Moles still find it easy: they kill from afar.
-- **Bloodthirsty Vanguard** (`mk2`): Life on Hit 4 → 7. The Berserker's Act II–III deaths were real (2.53 over 60 campaigns, mostly Act III packs with an Arcane champion, not Vespera or Corvus); 1.10 with it, before the new hold. It is long-tailed (one campaign
-  in ten holds most of the deaths), so **judge it by 60 campaigns, not 10**. The Bulwark-Vanguard hybrid has the Keystone too.
-- `balanceSim` prints a QUEST XIII table, deaths by Act and what felled the hero in packs. No boss was changed. Version 0.90.
+*(Session 90, the Sunsworn at the Great Sun-Standard and the Berserker's thirst (Bloodthirsty Vanguard's Life on Hit 7), is at the end of `CHANGELOG.md`. Still in force: a Sunsworn Bell-Warden's weight belongs in his telegraphed toll, not his swing; the
+Berserker's deaths are long-tailed, so **judge it by 60 campaigns, not 10**; `balanceSim` prints a QUEST XIII table.)*
 
 ## Session 91: a closer camera on upright screens, and a fresh balance report (`Session91Test`)
 - **Camera**: `Camera.unitFor(width, height)`. Taller than wide, the old 27-tiles-across unit is multiplied by `uprightZoom(height / width)`: 1 at a square, 1.55 at 1.6, 1.65 from 2.4 on, without a jump. 360 × 800 is 1.63 × (21.7 px a tile, 16.6 tiles across). Any view at least as wide as tall
@@ -263,4 +258,11 @@ nothing of a hold is saved; `sealMask` and `standardMask` 7 still means done, 1 
   (`World.blocksProjectile`) bursts it harmlessly; otherwise it fades after its 6 s. `Champions.ORB_PULSE` is gone; interval, speed, reach and damage are as they were.
 - The other star and orb shots (`ASTRAL_BOLT`, `VOID_BOLT`, `STARFALL`) already struck once.
 - Bot, 10 campaigns of all 12 builds to the end of Act III: orbs felled the hero 5 times in Acts II and III (v0.91: 100 times in 180 campaigns), and Quest XIII is held at the first try 96 % of the time (88 %), so **its last wave is milder than Session 90 tuned it**; nothing was
-  retuned. `balance_report.pdf` is still v0.91's. Version 0.92.
+  retuned then (Session 93 did). Version 0.92.
+
+## Session 93: no stash in the Belfry, and Quest XIII's last wave tightened (`Session93Test`)
+- **Belfry**: the Mid-Spire Landing's stash is gone (Session 88 took its hearth); the landing stays safe ground. The other seven stashes each stand by a hearth and keep their ids (3 is unused).
+- **Quest XIII's last wave** comes at 22 s (was 25), and one of its plain Falconers is now a second Arcane Sunsworn Falconer, from the north: still five comers, two sources of stars. Both Falconers' `blows` went **down**, 1.5 to 1.35.
+  **Add stars, never heavier ones**: from about 1.6 a Falconer's dive fells the lightest Mole (812 HP) from full health. The earlier wave alone changed nothing (97 %), nor did extra crossbows or tougher Sunsworn.
+- **Balance report** of v0.93 (15 campaigns of all 12 builds): the hold is won at the first try 87 % of the time (v0.92: 96 %), 0.23 deaths a campaign, all 42 in wave 3. The Vanguard bears find it hardest (Berserker 67 %, 0.73 deaths; Hybrid 73 %). Tier 15 after 0 / 15 / 40
+  farmed maps: plain Visions 1 / 67 / 93 %, Rare 0 / 41 / 78 %, plain Rifts 47 / 98 / 100 %, Rare 24 / 94 / 98 %: a little kinder than v0.91's since orbs strike once. No boss or drop rate was changed. Version 0.93.

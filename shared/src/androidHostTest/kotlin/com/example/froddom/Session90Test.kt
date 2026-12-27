@@ -24,7 +24,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Session 90: the Sunsworn pair in the last wave of Quest XIII's hold, and the Bloodthirsty Vanguard's Life on Hit. */
+/** Session 90: the Sunsworn (three since Session 93) in the last wave of Quest XIII's hold, and the Bloodthirsty Vanguard's Life on Hit. */
 class Session90Test {
   private val dt = 1f / 60f
   private val act2 = Act2State(
@@ -61,17 +61,17 @@ class Session90Test {
     val foes = g.holdFoes()
     assertEquals(5, foes.size)
     val sworn = foes.filter { it.isChampion }
-    assertEquals(listOf(EnemyType.BELL_WARDEN, EnemyType.SUN_FALCONER), sworn.map { it.type })
-    assertEquals(listOf("Sunsworn Bell-Warden", "Sunsworn Falconer"), sworn.map { it.displayName })
+    assertEquals(listOf(EnemyType.BELL_WARDEN, EnemyType.SUN_FALCONER, EnemyType.SUN_FALCONER), sworn.map { it.type })
+    assertEquals(listOf("Sunsworn Bell-Warden", "Sunsworn Falconer", "Sunsworn Falconer"), sworn.map { it.displayName })
     assertTrue(sworn.all { it.rank == MonsterRank.RARE && it.showsNameTag && it.minion && it.state == AiState.CHASE })
-    assertEquals(listOf(listOf(MonsterMod.EXTRA_FAST), listOf(MonsterMod.ARCANE)), sworn.map { it.mods })
+    assertEquals(listOf(listOf(MonsterMod.EXTRA_FAST), listOf(MonsterMod.ARCANE), listOf(MonsterMod.ARCANE)), sworn.map { it.mods })
     val mast = g.world.mews(GildedMews.STANDARD)
-    assertTrue("one from each side, not on the hero's back", sworn[0].pos.y < mast.y - 8f && sworn[1].pos.y > mast.y + 8f)
+    assertTrue("one from each side, not on the hero's back", sworn[0].pos.y < mast.y - 8f && sworn[1].pos.y > mast.y + 8f && sworn[2].pos.y < mast.y - 8f)
   }
 
   @Test fun theyAreStrongerThanTheirOwnKindByJustSoMuch() {
     val foes = atTheWinch().lastWave()
-    for ((type, blows, slams) in listOf(Triple(EnemyType.BELL_WARDEN, 1.3f, 3f), Triple(EnemyType.SUN_FALCONER, 1.5f, 1.5f))) {
+    for ((type, blows, slams) in listOf(Triple(EnemyType.BELL_WARDEN, 1.3f, 3f), Triple(EnemyType.SUN_FALCONER, 1.35f, 1.35f))) {
       val plain = foes.first { it.type == type && !it.isChampion }
       val sworn = foes.first { it.type == type && it.isChampion }
       assertEquals(3f * 1.5f, sworn.maxHp / plain.maxHp, 0.001f)

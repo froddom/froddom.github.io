@@ -5,7 +5,7 @@ import com.example.froddom.domain.ActPacing
 /**
  * Session 61: Act III's second region, the Clockwork Belfry (x 0 = [World.BELFRY_X], local tiles): a limestone bell-tower climbed from south to north, terrace
  * over terrace, on brass walkways swept by Sunstone Pendulums. From the foot (the way back down and the waystone) to the **lower terrace**, with a chime-house
- * off either side; the **Mid-Spire Landing** (safe, like the Hearth Outpost: a stash, and since Session 88 no hearth: the Outpost's is a gate away); the **upper terrace**; and the **crown** under the Great Bell, where
+ * off either side; the **Mid-Spire Landing** (safe, but bare: Session 88 took its hearth and Session 93 its stash, as the Outpost's are a gate away); the **upper terrace**; and the **crown** under the Great Bell, where
  * Belfry Master Corvus waits ([CorvusFight]). Each of the three Chime-Bells that drive the Great Bell hangs on a north wall, guarded.
  *
  * Its garrison is the Approach's, [GARRISON_BONUS] levels higher (Lv 34–36); Corvus is Lv 37.
@@ -39,7 +39,6 @@ object ClockworkBelfry {
   val ARRIVAL = Vec2(36f, 107f)
   val EXIT = Vec2(28.4f, 107.6f)
   val WAYSTONE = Vec2(42f, 103.4f)
-  val STASH = Vec2(42.6f, 56f)
   /** The Chime-Bells, each at the foot of the wall it hangs on: the two chime-houses' and the upper terrace's. */
   val BELLS: List<Vec2> = listOf(Vec2(8f, 75.7f), Vec2(64f, 75.7f), Vec2(22f, 29.7f))
   /** A Chime-Bell can't be stilled while one of the garrison that lives this near it stands. */

@@ -279,7 +279,7 @@ class Session88Test {
     val hearths = w.fixedNpcs.filter { it.kind == NpcKind.CAMPFIRE }
     assertTrue(hearths.none { w.zoneAt(it.pos) == Zone.CLOCKWORK_BELFRY })
     assertTrue("the Outpost keeps its own", hearths.any { w.inOutpost(it.pos) })
-    assertTrue("the landing is still a haven with a stash", w.onLanding(w.belfry(ClockworkBelfry.STASH)))
+    assertTrue("the landing is still a haven", w.onLanding(w.belfry(Vec2(36f, 59f))))
   }
 
   // ---- 9. Guards of a finished objective ----

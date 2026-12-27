@@ -910,10 +910,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.JUNIPER, spire(SunstoneApproach.JUNIPER)),
     Npc(NpcKind.CAMPFIRE, spire(SunstoneApproach.HEARTH), 2),
     Npc(NpcKind.STASH, spire(SunstoneApproach.STASH), 2),
-    // Session 61: the way up into the Belfry and back, and its landing's stash (the fourth; Session 88: no hearth there).
+    // Session 61: the way up into the Belfry and back. Its landing has neither hearth (Session 88) nor stash (Session 93); the other stashes keep their ids.
     Npc(NpcKind.BELFRY_GATE, spire(SunstoneApproach.BELFRY_GATE)),
     Npc(NpcKind.BELFRY_EXIT, belfry(ClockworkBelfry.EXIT)),
-    Npc(NpcKind.STASH, belfry(ClockworkBelfry.STASH), 3),
     // Session 65: the last stair, the way back down, and the Archon's Rest's hearth and stash (the fifth).
     Npc(NpcKind.SUMMIT_GATE, mews(GildedMews.SUMMIT_GATE)),
     Npc(NpcKind.SUMMIT_EXIT, summit(SunstoneSummit.EXIT)),

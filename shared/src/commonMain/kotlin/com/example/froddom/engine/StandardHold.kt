@@ -2,7 +2,7 @@ package com.example.froddom.engine
 
 /**
  * Session 89: Quest XIII's hold. The hero looses the winch of the Great Sun-Standard ([GildedMews.STANDARD]) and stays by it while the cloth comes down: [SECONDS] of winding, which counts only while they
- * stand within [RING] of the mast. Three waves come for it as it winds ([WAVES]): from the mews-house, from the lawn, and then from both, with the two [SUNSWORN] among them. With nobody left standing it winds [RUSH] times as fast, so a strong
+ * stand within [RING] of the mast. Three waves come for it as it winds ([WAVES]): from the mews-house, from the lawn, and then from both, with the [SUNSWORN] among them. With nobody left standing it winds [RUSH] times as fast, so a strong
  * hero isn't kept waiting. Leaving the yard ([LOST]), or falling, runs the colours up again and it starts over.
  *
  * The falconers who come are summons (a little XP, no loot: `Enemy.minion`), and whoever is left when the cloth lands gives up. Nothing of it is saved but the end.
@@ -51,15 +51,19 @@ class StandardHold(val at: Vec2) {
      * standing still, so who goes first matters. Sized by the balance bot (`balanceSim --acts 3`, its QUEST XIII table): 75 to 90 % of heroes hold at the first try.
      *
      * The Warden's weight is in his toll, which shows itself a second ahead. His plain swing stays light enough that no hero falls to one blow from full health.
+     *
+     * Session 93: since an Arcane star strikes only once (Session 92), a second Falconer comes from the north in a plain one's place, so stars drift in from both sides. **More of them, never harder ones**: from about
+     * 1.6 on, a Falconer's dive fells the most lightly built Mole (812 Max HP) from full health, so their blows went down, 1.5 to 1.35.
      */
     val SUNSWORN: List<Sworn> = listOf(
       Sworn(EnemyType.BELL_WARDEN, NORTH.by(2.2f), "Sunsworn Bell-Warden", listOf(MonsterMod.EXTRA_FAST), toughness = 1.5f, blows = 1.3f, slams = 3f),
-      Sworn(EnemyType.SUN_FALCONER, SOUTH, "Sunsworn Falconer", listOf(MonsterMod.ARCANE), toughness = 1.5f, blows = 1.5f),
+      Sworn(EnemyType.SUN_FALCONER, SOUTH, "Sunsworn Falconer", listOf(MonsterMod.ARCANE), toughness = 1.5f, blows = 1.35f),
+      Sworn(EnemyType.SUN_FALCONER, NORTH.by(-2.2f), "Sunsworn Falconer", listOf(MonsterMod.ARCANE), toughness = 1.5f, blows = 1.35f),
     )
     val WAVES: List<Wave> = listOf(
       Wave(0f, listOf(EnemyType.SUN_FALCONER to NORTH.by(-1.4f), EnemyType.SUN_FALCONER to NORTH.by(1.4f), EnemyType.HIGHREACH_CROSSBOW to NORTH)),
       Wave(15f, listOf(EnemyType.SUN_FALCONER to SOUTH.by(-1.4f), EnemyType.SUN_FALCONER to SOUTH.by(1.4f), EnemyType.HIGHREACH_CROSSBOW to SOUTH)),
-      Wave(25f, listOf(EnemyType.BELL_WARDEN to NORTH, EnemyType.SUN_FALCONER to SOUTH.by(-1.4f), EnemyType.SUN_FALCONER to SOUTH.by(1.4f)), SUNSWORN),
+      Wave(22f, listOf(EnemyType.BELL_WARDEN to NORTH, EnemyType.SUN_FALCONER to SOUTH.by(1.4f)), SUNSWORN),
     )
     /** Everyone who can come: a slow hero may have all three waves about them. */
     val POOL: Int = WAVES.sumOf { it.size }

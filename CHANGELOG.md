@@ -1912,3 +1912,11 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Quest XIII is a hold** (`engine/StandardHold.kt`): one Great Sun-Standard in the jess yard. Clear the yard, then stay within 6 tiles for 45 s of winding while three waves come (2.5× as fast with nobody left standing). Death or leaving the yard starts
   it over; nothing of a hold is saved. Its ten falconers are a pool at the very end of `enemies`, `minion`s without loot.
 - **Saves**: `sealMask` and `standardMask` keep their places in `act2=` / `act3=`, and 7 still means done. 1 to 6 (part-way through the old objectives) now counts as not done. Version 0.89.
+
+## Session 90: the Sunsworn at the Great Sun-Standard, and the Berserker's thirst (`Session90Test`)
+- **Quest XIII's last wave** comes at 25 s (was 30) with two fixed Rare champions among it (`StandardHold.SUNSWORN`, `Sworn`): a quick Sunsworn Bell-Warden from the north and an Arcane Sunsworn Falconer from the south. `Enemy.blowShare` / `slamShare` (1 for everybody
+  else, set anew by `callFalconers`) size them. **Their weight belongs in the telegraphed toll (3×), not the plain swing (1.3×)**: at 1.8× the swing felled a 999 HP cat from full, and no help could save it. The Falconer's stars go out when the colours fall.
+- Bot, 10 campaigns of all 12 builds: 88 % hold at the first try (it was 100 %), 0.27 deaths, all of them in wave 3, 98 % without help. The Moles still find it easy: they kill from afar.
+- **Bloodthirsty Vanguard** (`mk2`): Life on Hit 4 → 7. The Berserker's Act II–III deaths were real (2.53 over 60 campaigns, mostly Act III packs with an Arcane champion, not Vespera or Corvus); 1.10 with it, before the new hold. It is long-tailed (one campaign
+  in ten holds most of the deaths), so **judge it by 60 campaigns, not 10**. The Bulwark-Vanguard hybrid has the Keystone too.
+- `balanceSim` prints a QUEST XIII table, deaths by Act and what felled the hero in packs. No boss was changed. Version 0.90.
