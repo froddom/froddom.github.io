@@ -275,7 +275,7 @@ class Session35Test {
 
   @Test fun everyCreatureHasOnePageWithArtLoreAndADrop() {
     val missing = EnemyType.entries - Bestiary.entries.map { it.type }.toSet()
-    assertEquals("only summons and the idle Rift form have none", setOf(EnemyType.VANE_SHADOW, EnemyType.RIFT_SHADE, EnemyType.INQUISITOR_ACOLYTE, EnemyType.VANE_MIRROR, EnemyType.CLOCKWORK_SENTINEL, EnemyType.ASTRAL_MINION), missing.toSet())
+    assertEquals("only summons, the idle Rift form and (Session 89) the retired Chrysalis Seal have none", setOf(EnemyType.VANE_SHADOW, EnemyType.RIFT_SHADE, EnemyType.INQUISITOR_ACOLYTE, EnemyType.VANE_MIRROR, EnemyType.CLOCKWORK_SENTINEL, EnemyType.ASTRAL_MINION, EnemyType.AMBER_CHRYSALIS), missing.toSet())
     assertEquals(Bestiary.entries.size, Bestiary.entries.map { it.type }.toSet().size)
     assertEquals(4, Bestiary.entries.count { it.kind == BestiaryKind.WANDERER })
     assertEquals(4, Bestiary.entries.count { it.kind == BestiaryKind.WARDEN })

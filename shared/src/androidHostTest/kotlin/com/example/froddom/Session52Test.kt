@@ -163,12 +163,12 @@ class Session52Test {
     assertEquals(z, g.zone)
     g.use(NpcKind.THRONE_GATE)
     assertEquals("the archway is sealed", z, g.zone)
-    assertTrue(g.events.any { it is GameEvent.Toast && "0 of 3" in it.text })
+    assertTrue(g.events.any { it is GameEvent.Toast && it.text == Act2State.THRONE_SEALED })
     g.use(NpcKind.VAULTS_EXIT)
     assertEquals(Zone.SUNKEN_MYCELIUM, g.zone)
     assertTrue("by the bridge's far landing", g.pos.dist(w.mycelium(Deepdelve.VAULTS_GATE)) < 4f)
     // Everything in it is on open floor, and there is a way to all of it.
-    val spots = Deepdelve.SEALS.map { it + Vec2(0f, 1.6f) } + Deepdelve.VAULTS_CHESTS.map { it + Vec2(0f, 1f) } + Deepdelve.VAULTS_CAMPS.map { it.second } +
+    val spots = Deepdelve.VAULTS_CHESTS.map { it + Vec2(0f, 1f) } + Deepdelve.VAULTS_CAMPS.map { it.second } +
       listOf(Deepdelve.VAULT_THRONE_RETURN, Deepdelve.VAULTS_ARRIVAL)
     for (s in spots) {
       assertFalse("$s", w.isSolidAt(w.vaults(s)))
@@ -222,42 +222,21 @@ class Session52Test {
 
   // ============================================================== 4. Quest VIII: The Root-Vault Wardens
 
-  @Test fun threeSealsShatteredOpenTheArchwayToTheThrone() {
+  /** Session 89: one key instead of three seals; the hunt itself is in `Session89Test`. */
+  @Test fun gorrathsRelicKeyOpensTheArchwayToTheThrone() {
     val g = engine(hero(level = 28).copy(act2 = drained))
     assertFalse("the Throne's quest waits for the Vaults'", g.acceptThrone())
     assertTrue(g.acceptVaults())
     assertFalse(g.acceptVaults())
-    val seals = g.seals()
-    assertEquals(3, seals.size)
-    assertEquals(EnemyType.ROOT_WARDEN, g.rootWarden.type)
     assertTrue("an Elite", g.rootWarden.isElite && g.rootWarden.showsNameTag)
-    for (s in seals) {
-      val near = g.deepResidents().filter { it.alive && it.home.dist(s.home) < 9f }
-      assertTrue("guarded by Broodguards", near.any { it.type.art == EnemyType.BROODGUARD })
-      assertTrue("and Stalkers", near.any { it.type == EnemyType.SPORE_STALKER })
-    }
     g.placeHero(g.world.vaultsArrival)
-    // The Warden's own seal holds while he lives.
-    val his = seals[Deepdelve.WARDEN_SEAL]
-    g.slayIt(his)
-    assertTrue(his.alive && his.hp == his.maxHp && g.sealWarded(his))
-    g.slayIt(seals[0])
-    assertEquals(1, g.hero.act2.seals)
-    g.slayIt(g.rootWarden)
-    assertFalse(g.sealWarded(his))
-    g.slayIt(his)
-    assertEquals(2, g.hero.act2.seals)
-    assertFalse(g.hero.act2.throneOpen)
     assertFalse(g.enterThrone())
-    // Two down survive a save, and just those two.
+    g.slayIt(g.rootWarden)
+    assertTrue(g.events.any { it is GameEvent.Banner && "Gorrath falls" in it.title })
+    assertEquals(QuestStage.READY_TO_TURN_IN, g.hero.act2.vaults)
     val again = engine(SaveCodec.decode(SaveCodec.encode(g.hero))!!)
-    assertEquals(listOf(false, true, false), again.seals().map { it.alive })
-    assertEquals(QuestStage.ACTIVE, again.hero.act2.vaults)
+    assertTrue(again.hero.act2.relicKey && again.hero.act2.throneOpen)
     again.placeHero(again.world.vaultsArrival)
-    again.slayIt(again.seals()[1])
-    assertTrue(again.events.any { it is GameEvent.Banner && "Seals are broken" in it.title })
-    assertEquals(QuestStage.READY_TO_TURN_IN, again.hero.act2.vaults)
-    assertTrue(again.hero.act2.throneOpen)
     again.use(NpcKind.THRONE_GATE)
     assertEquals(Zone.HOLLOW_THRONE, again.zone)
     again.use(NpcKind.THRONE_EXIT)
@@ -300,19 +279,20 @@ class Session52Test {
     assertTrue(engine(hero(level = 28).copy(act2 = drained)).areaUnlocked(ResetArea.VAULTS))
   }
 
-  @Test fun aResetBringsBackTheWardenButNeverAShatteredSeal() {
-    val g = engine(hero(level = 28).copy(act2 = drained.copy(vaults = QuestStage.ACTIVE, sealMask = 1), waystones = Waystone.entries.toSet()))
+  @Test fun aResetBringsBackTheWardenButNeverHisKey() {
+    val g = engine(hero(level = 28).copy(act2 = drained.copy(vaults = QuestStage.ACTIVE).takeRelicKey(), waystones = Waystone.entries.toSet()))
     g.quiet()
     g.placeHero(g.world.waystoneArrival(Waystone.PETRIFIED_VAULTS))
     assertTrue(g.resetArea(ResetArea.VAULTS))
     assertTrue(g.rootWarden.alive)
-    assertEquals(listOf(false, true, true), g.seals().map { it.alive })
-    g.rest()
-    assertEquals(listOf(false, true, true), g.seals().map { it.alive })
+    assertEquals(g.world.vaults(Deepdelve.WARDEN_ROUND[0]), g.rootWarden.pos)
+    g.slayIt(g.rootWarden)
+    assertTrue(g.events.none { it is GameEvent.Banner && "Gorrath" in it.title })
+    assertTrue(g.hero.act2.throneOpen)
   }
 
   @Test fun everyNewCreatureHasABestiaryPageAndItsOwnLook() {
-    for (t in listOf(EnemyType.BROODGUARD, EnemyType.SPORE_STALKER, EnemyType.ROOT_WARDEN, EnemyType.AMBER_CHRYSALIS)) assertNotNull("$t", Bestiary.of(t))
+    for (t in listOf(EnemyType.BROODGUARD, EnemyType.SPORE_STALKER, EnemyType.ROOT_WARDEN)) assertNotNull("$t", Bestiary.of(t))
     assertEquals(SpriteId.BROODGUARD, CreatureArt.of(EnemyType.BROODGUARD).sprite)
     assertEquals("in his own art since Session 80", SpriteId.GORRATH, CreatureArt.of(EnemyType.ROOT_WARDEN).sprite)
     assertEquals(SpriteId.SPORE_STALKER, CreatureArt.of(EnemyType.SPORE_STALKER).sprite)
@@ -532,6 +512,5 @@ class Session52Test {
       assertFalse(e.inCellar)
       assertTrue(e.level in ActPacing.ACT_V_THRONE)
     }
-    assertTrue(abs(g.seals()[0].level - 28) <= 1)
   }
 }

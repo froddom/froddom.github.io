@@ -13,8 +13,8 @@ package com.example.froddom.domain
  *
  * - **Quest VII, The Sunken Mycelium** (Lv 26–28), past the deep gate: turn three Sluice-Valves to drain the black-water canal, which
  *   raises the sunken bridge to the Petrified Root-Vaults.
- * - **Quest VIII, The Root-Vault Wardens** (Session 52, Lv 27–29): shatter the three Amber-Resin Chrysalis Seals to open the sealed
- *   archway to the Hollow Throne.
+ * - **Quest VIII, The Root-Vault Wardens** (Session 52, Lv 27–29): Session 89: hunt down Gorrath, who walks the Vaults with the one
+ *   Amber Relic Key on him, and open the archway to the Hollow Throne (until then: shatter three Chrysalis Seals).
  * - **Quest IX, The Hollow Throne** (Lv 28–30): sever three Void-Root Tendril Totems to break Matriarch Vespera's ward, then slay her.
  *   Her fall raises the item-level ceiling to 30.
  *
@@ -46,7 +46,7 @@ data class Act2State(
   /** Session 49: the Elder's two steps after the Crown is reforged ([ElderStep]). */
   val riftTalkHeard: Boolean = false,
   val actChoiceMade: Boolean = false,
-  /** Session 52, Quest VIII: which Amber-Resin Chrysalis Seals have been shattered (a bit each). */
+  /** Session 52, Quest IX. [sealMask] used to hold a bit for each of three Chrysalis Seals; since Session 89 it is [KEY_TAKEN] (all three) or not. */
   val vaults: QuestStage = QuestStage.NOT_STARTED,
   val sealMask: Int = 0,
   /** Session 79, Quest VII: which Rune-Brakes of the Runesaw Halls are set (a bit each), and Hrungar slain. */
@@ -65,13 +65,13 @@ data class Act2State(
   fun valveTurned(i: Int): Boolean = valveMask and (1 shl i) != 0
   /** All three valves turned: the canal is drained and the sunken bridge to the Petrified Root-Vaults is up. */
   val canalDrained: Boolean get() = valves >= VALVES
-  val seals: Int get() = (0 until SEALS).count { sealBroken(it) }
-  fun sealBroken(i: Int): Boolean = sealMask and (1 shl i) != 0
+  /** Session 89: Gorrath's Amber Relic Key is the hero's. A hero who had shattered all three seals has as good as taken it; one or two of them count for nothing now. */
+  val relicKey: Boolean get() = sealMask == KEY_TAKEN
   /**
-   * Session 52: the archway from the Root-Vaults to the Hollow Throne opens with the third seal. A hero who had already begun (or won) the
+   * Session 52: the archway from the Root-Vaults to the Hollow Throne opens to the Relic Key (Session 89). A hero who had already begun (or won) the
    * Throne's quest before the Vaults were dug keeps their way in.
    */
-  val throneOpen: Boolean get() = seals >= SEALS || throne != QuestStage.NOT_STARTED || vesperaSlain
+  val throneOpen: Boolean get() = relicKey || throne != QuestStage.NOT_STARTED || vesperaSlain
   /** The deeper cavern gate in the Crystal Galleries stands open once Krag has fallen. */
   val deepGateOpen: Boolean get() = kragSlain
   /** The Crystal Galleries' tunnel opens once Pip is home safe (Quest V turned in, or ready to be). */
@@ -110,7 +110,7 @@ data class Act2State(
     galleries = if (galleries == QuestStage.ACTIVE && kragSlain && geodes >= GEODES) QuestStage.READY_TO_TURN_IN else galleries,
     halls = if (halls == QuestStage.ACTIVE && brakes >= BRAKES && hrungarSlain) QuestStage.READY_TO_TURN_IN else halls,
     mycelium = if (mycelium == QuestStage.ACTIVE && canalDrained) QuestStage.READY_TO_TURN_IN else mycelium,
-    vaults = if (vaults == QuestStage.ACTIVE && seals >= SEALS) QuestStage.READY_TO_TURN_IN else vaults,
+    vaults = if (vaults == QuestStage.ACTIVE && relicKey) QuestStage.READY_TO_TURN_IN else vaults,
     throne = if (throne == QuestStage.ACTIVE && vesperaSlain) QuestStage.READY_TO_TURN_IN else throne,
   )
   /** Session 49: Quest V failed (Pip fell, or the hero left him): the next run starts over with every ambush ahead. */
@@ -126,8 +126,8 @@ data class Act2State(
   // ---- Quest IX (Session 52) ----
   fun acceptVaults(): Act2State =
     if (mycelium == QuestStage.COMPLETE && vaults == QuestStage.NOT_STARTED) copy(vaults = QuestStage.ACTIVE).settle() else this
-  /** Seal [i] shattered (kept even before the quest is taken, like a turned valve). */
-  fun shatterSeal(i: Int): Act2State = if (i !in 0 until SEALS) this else copy(sealMask = sealMask or (1 shl i)).settle()
+  /** Gorrath is down and his key taken (kept even before the quest is taken, like a turned valve). */
+  fun takeRelicKey(): Act2State = copy(sealMask = KEY_TAKEN).settle()
   fun turnInVaults(): Act2State = if (vaults == QuestStage.READY_TO_TURN_IN) copy(vaults = QuestStage.COMPLETE) else this
 
   // ---- Quest X ----
@@ -175,11 +175,11 @@ data class Act2State(
     mycelium == QuestStage.ACTIVE -> "$valves of $VALVES Sluice-Valves turned. Strike the Salamanders from the side: nothing gets through those shields head-on."
     mycelium == QuestStage.READY_TO_TURN_IN -> "I heard it from here: the whole canal gurgling away! The bridge to the Petrified Root-Vaults is up. Well done, $heroName."
     vaults == QuestStage.NOT_STARTED ->
-      "Beyond the bridge are the Petrified Root-Vaults, where the Glow-Root's oldest limbs turned to stone. The Glow-Queen has sealed the archway " +
-        "to her throne with three Amber-Resin Chrysalis Seals. Her Broodguards will throw you off your feet with those shields, and the " +
-        "Spore-Mire Stalkers' darts turn your legs to lead. Shatter all three. (Lv ${ActPacing.ACT_V_VAULTS.first}–${ActPacing.ACT_V_VAULTS.last})"
-    vaults == QuestStage.ACTIVE -> "$seals of $SEALS Chrysalis Seals shattered. The last one feeds on the Root-Vault Warden himself: it won't crack while he stands."
-    vaults == QuestStage.READY_TO_TURN_IN -> "The amber has burst and the archway stands open! There's nothing between you and the Glow-Queen now, $heroName. Take this first."
+      "Beyond the bridge are the Petrified Root-Vaults, where the Glow-Root's oldest limbs turned to stone. The archway to the Glow-Queen's " +
+        "throne is locked, and there is one key: Gorrath, the Root-Vault Warden, wears it, and he never sits still. He walks the nave, the north vault and the south, round and round. " +
+        "Hunt him down, and pick your ground: his Broodguards will throw you off your feet with those shields, and the Stalkers' darts turn your legs to lead. (Lv ${ActPacing.ACT_V_VAULTS.first}–${ActPacing.ACT_V_VAULTS.last})"
+    vaults == QuestStage.ACTIVE -> "Gorrath still has the Amber Relic Key. Listen for his tread, and look for the key on your map. Catch him between vaults, away from his guards, and it's a fairer fight."
+    vaults == QuestStage.READY_TO_TURN_IN -> "You've got the Relic Key! I never thought I'd see it off his belt. The archway will open to you, and there's nothing between you and the Glow-Queen now, $heroName. Take this first."
     throne == QuestStage.NOT_STARTED ->
       "Then it's time. Three Void-Root Tendrils feed Vespera a ward no blade can pierce. Sever all three about the crystal antechamber: hop the spikes " +
         "from island to island, and mind that every Tendril you cut drives the guards of the rest wilder. Then end her. The Glow-Root will light again. (Lv ${ActPacing.ACT_V_THRONE.first}–${ActPacing.ACT_V_THRONE.last})"
@@ -203,7 +203,10 @@ data class Act2State(
     val HALLS_XP = Progression.turnInXp(26)
     const val HALLS_ITEM_LEVEL = 26
     const val LOWER_GATE_SEALED = "The lower gate is locked to the saws: it opens when all three Rune-Brakes are set and Hrungar's fire is out."
-    const val SEALS = 3
+    /** Every bit of [sealMask]: the Relic Key is taken (and, before Session 89, all three seals shattered). */
+    const val KEY_TAKEN = 7
+    const val RELIC_KEY = "Amber Relic Key"
+    const val THRONE_SEALED = "The archway is locked in amber. Gorrath, the Root-Vault Warden, walks these halls with the $RELIC_KEY on his belt."
     const val VAULTS_TITLE = "The Root-Vault Wardens"
     const val VAULTS_NUMERAL = "Quest IX"
     const val THRONE_NUMERAL = "Quest X"
@@ -258,7 +261,7 @@ data class Act2State(
         riftTalkHeard = p.getOrNull(12) == "true",
         actChoiceMade = p.getOrNull(13) == "true",
         vaults = p.getOrNull(14)?.let(::stage) ?: QuestStage.NOT_STARTED,
-        sealMask = (p.getOrNull(15)?.toIntOrNull() ?: 0) and ((1 shl SEALS) - 1),
+        sealMask = (p.getOrNull(15)?.toIntOrNull() ?: 0) and KEY_TAKEN,
         halls = p.getOrNull(16)?.let(::stage) ?: QuestStage.NOT_STARTED,
         brakeMask = (p.getOrNull(17)?.toIntOrNull() ?: 0) and ((1 shl BRAKES) - 1),
         hrungarSlain = p.getOrNull(18) == "true",

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.Waystone
+import com.example.froddom.engine.Area
 import com.example.froddom.engine.EventStage
 import com.example.froddom.engine.Fog
 import com.example.froddom.engine.GameEngine
@@ -154,6 +155,7 @@ internal class AutomapPicture {
 private val Shroud = Color(0xE6140F0C)
 private val StoneBlue = Color(0xFF5FE0FF)
 private val GateRed = Color(0xFFE8402E)
+private val RelicAmber = Color(0xFFFFB347)
 private val EventViolet = Color(0xFFCB84FF)
 
 /** Draws the picture and its landmarks into [box], [scale] px a tile, with world point [center] in the middle. */
@@ -173,6 +175,8 @@ private fun DrawScope.drawAutomap(g: GameEngine, pic: AutomapPicture, box: Rect,
       val p = at(n.pos)
       if (box.inflate(icon).contains(p)) drawLandmark(g, n, p, icon)
     }
+    // Session 89: Gorrath, wherever his round has taken him, for as long as he has the Relic Key.
+    relicKeyAt(g)?.let { drawKeyMark(at(it), icon * 1.2f) }
     if (!g.heroDead) drawHeroArrow(at(g.pos), icon * 1.25f, g.facing)
   }
 }
@@ -191,7 +195,7 @@ private fun DrawScope.drawLandmark(g: GameEngine, n: Npc, p: Offset, r: Float) {
     NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> drawDoorMark(p, r, Color(0xFF6FB8FF))
     NpcKind.SLUICE_VALVE -> drawDot(p, r * 0.7f, if (g.hero.act2.valveTurned(n.id)) Color(0xFF8FE8E0) else Color(0xFFFFC25E))
     NpcKind.RUNE_BRAKE -> drawDot(p, r * 0.7f, if (g.hero.act2.brakeSet(n.id)) Color(0xFF9A8F78) else Color(0xFFFF9A3A)) // Session 79
-    NpcKind.SUN_STANDARD -> drawDot(p, r * 0.8f, if (g.hero.act3.standardStruck(n.id)) Color(0xFF9A8F78) else Color(0xFFFFC53D))
+    NpcKind.SUN_STANDARD -> drawDot(p, r * 1.1f, if (g.hero.act3.coloursStruck) Color(0xFF9A8F78) else Color(0xFFFFC53D))
     NpcKind.SUNSTONE_BEACON -> drawDot(p, r * 0.8f, if (g.hero.act3.beaconLit(n.id)) Color(0xFFFFC53D) else Color(0xFF9A8F78))
     NpcKind.CHIME_BELL -> drawDot(p, r * 0.8f, if (g.hero.act3.bellStilled(n.id)) Color(0xFF9A8F78) else Color(0xFFC79BFF))
     NpcKind.CAMPFIRE -> drawDot(p, r * 0.6f, Color(0xFFFF9A3A))
@@ -232,6 +236,18 @@ private fun DrawScope.drawDoorMark(p: Offset, r: Float, color: Color) =
     },
     r, color,
   )
+
+/** Session 89: where Gorrath and his Relic Key are, for the maps of the Vaults, or null. */
+private fun relicKeyAt(g: GameEngine): Vec2? = if (g.zone == Zone.PETRIFIED_VAULTS && !g.hero.act2.relicKey && g.rootWarden.alive) g.rootWarden.pos else null
+
+/** Session 89: a key: its bow, its shaft and two teeth. */
+private fun DrawScope.drawKeyMark(p: Offset, r: Float) {
+  for ((w, color) in listOf(r * 0.95f to Palette.Ink, r * 0.45f to RelicAmber)) {
+    drawCircle(color, r * 0.55f, p - Offset(0f, r * 0.7f), style = Stroke(w))
+    drawLine(color, p - Offset(0f, r * 0.1f), p + Offset(0f, r * 1.4f), w)
+    for (y in listOf(0.75f, 1.3f)) drawLine(color, p + Offset(0f, r * y), p + Offset(r * 0.7f, r * y), w)
+  }
+}
 
 /** A mini-event: a four-pointed star. */
 private fun DrawScope.drawEventMark(p: Offset, r: Float) =
@@ -327,7 +343,7 @@ internal fun AutomapOverlay(vm: GameViewModel) {
       Canvas(Modifier.fillMaxSize()) {
         @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
         val fog = g.fog()
-        val seen = fog.bounds ?: fog.area
+        val seen = (fog.bounds ?: fog.area).let { b -> relicKeyAt(g)?.let { k -> Area(minOf(b.left, k.x), minOf(b.top, k.y), maxOf(b.right, k.x), maxOf(b.bottom, k.y)) } ?: b }
         drawRoundRect(Color(0x3A6B4A24), cornerRadius = CornerRadius(8.dp.toPx()))
         // Zoomed to what has been explored, never closer than a minimap's view and a half.
         val w = (seen.right - seen.left + 8f).coerceAtLeast(MINIMAP_TILES * 1.5f)
@@ -342,6 +358,7 @@ internal fun AutomapOverlay(vm: GameViewModel) {
         LegendMark("Cellar") { p, r -> drawDoorMark(p, r, Color(0xFF8A5AC0)) }
         LegendMark("Event") { p, r -> drawEventMark(p, r) }
         LegendMark("Boss") { p, r -> drawDoorMark(p, r, GateRed) }
+        if (relicKeyAt(g) != null) LegendMark("Gorrath") { p, r -> drawKeyMark(p - Offset(0f, r * 0.3f), r) }
       }
       }
     }

@@ -204,7 +204,7 @@ class Session64Test {
   }
 
   @Test fun onlyKragVesperaAndCorvusGrewAndTheirActsWithThem() {
-    val grown = mapOf(EnemyType.KRAG to (1.6f to 1f), EnemyType.VESPERA to (2f to 1.2f), EnemyType.BELFRY_MASTER to (2f to 1.25f))
+    val grown = mapOf(EnemyType.KRAG to (1.6f to 1f), EnemyType.VESPERA to (2f to 1.2f), EnemyType.BELFRY_MASTER to (1.17f to 1.25f))
     for (t in EnemyType.entries) {
       if (t in setOf(EnemyType.LAST_SMELTER, EnemyType.FALCON_MARSHAL)) continue // Session 79's own
       val act = ActPressure.of(t.zone) // Session 79

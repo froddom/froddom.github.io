@@ -125,7 +125,7 @@ object Bestiary {
     creature(EnemyType.CRYSTAL_SALAMANDER, BestiaryChapter.DEPTHS, "Guards of the old aqueduct, shoulder to shoulder behind crystal. Nothing gets through that shield from the front, so go round it, or wait: it drops when they thrust."),
     creature(EnemyType.BROODGUARD, BestiaryChapter.DEPTHS, "Stag-beetles sworn to the Glow-Queen, plated twice over. When the spiked shield goes back, get out from in front of it: the blow is nothing to where it throws you."),
     creature(EnemyType.SPORE_STALKER, BestiaryChapter.DEPTHS, "A hood, a blowpipe and a great deal of patience. The darts hardly hurt. It is the two slow steps you take afterwards that do."),
-    creature(EnemyType.ROOT_WARDEN, BestiaryChapter.DEPTHS, "Gorrath asked to be the one who shut the Vaults, and the amber took him at his word. The last seal drinks from him still, and will not crack while he stands."),
+    creature(EnemyType.ROOT_WARDEN, BestiaryChapter.DEPTHS, "Gorrath asked to be the one who shut the Vaults, and the amber took him at his word. He has walked them ever since, vault to vault, with the only key on his belt. You will hear him before you see him. Meet him where his guards are not."),
 
     creature(EnemyType.HIGHREACH_CROSSBOW, BestiaryChapter.SPIRE, "An otter of the garrison, drilled till he dreams in ranks. He draws his line before he looses, and the bolt stops for nobody: be off the line."),
     creature(EnemyType.SUN_FALCONER, BestiaryChapter.SPIRE, "Two cuts for every step, and an eye in the sky besides. When the ground at your feet catches the sun, the bird is already falling."),
@@ -133,7 +133,6 @@ object Bestiary {
     creature(EnemyType.GATE_CAPTAIN, BestiaryChapter.SPIRE, "Aurek has kept the Watchtower gate for thirty winters, and oils his own joints. His orders say no light on the road. He has never asked why."),
     creature(EnemyType.BELFRY_MASTER, BestiaryChapter.SPIRE, "Corvus kept the hours for Highreach until the Great Bell began keeping him. Two dashes, three when he is hurt, and then the stroke: be outside it. If the Great Bell answers, be back inside before it does."),
     creature(EnemyType.FALCON_MARSHAL, BestiaryChapter.SPIRE, "Ysolde taught every Falconer in Highreach to look at the hero and never at the bird. Do the opposite, and move when the ground glints."),
-    creature(EnemyType.AMBER_CHRYSALIS, BestiaryChapter.DEPTHS, "Resin a thousand years old, and something in it that has not finished growing. Three of them hold the archway to the Hollow Throne."),
     creature(EnemyType.VOID_TENDRIL, BestiaryChapter.DEPTHS, "The root of something that was never planted. Three of them pour their light into Vespera, and while one stands she cannot be touched. It throws back whoever comes close; cut one, and the guards of the others go wild."),
     boss(
       EnemyType.VESPERA, BestiaryChapter.DEPTHS, "Items up to iLvl 30",
@@ -187,6 +186,7 @@ object Bestiary {
     EnemyType.BELFRY_MASTER -> h.act3.corvusSlain
     EnemyType.FALCON_MARSHAL -> h.act3.ysoldeSlain
     EnemyType.LAST_SMELTER -> h.act2.hrungarSlain
+    EnemyType.ROOT_WARDEN -> h.act2.relicKey
     EnemyType.ARCHON_SOLARIUS -> h.act3.solariusSlain
     EnemyType.STAR_SEER_AELIRA -> h.act4.aeliraSlain
     EnemyType.LORD_MALAKOR -> h.act4.malakorSlain

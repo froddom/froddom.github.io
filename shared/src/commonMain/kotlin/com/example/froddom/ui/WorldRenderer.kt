@@ -307,6 +307,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (g.zone == Zone.PROVING_GROUND) drawProvingSigns(g, cam, tm)
   // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out (Session 39: a Void-Lantern Wave spans the Court), so they are drawn whenever they exist.
   drawDomes(g, cam, above = false) // Session 71
+  g.standardHold?.let { drawHoldRing(it, cam, g.time) } // Session 89
   for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || h.kind == HazardKind.VOID_WAVE || h.kind == HazardKind.STAR_BEAM || cam.visible(h.pos, 5f)) {
     if (h.kind == HazardKind.SEISMIC_FISSURE) drawFissure(h, g.world, cam, g.time) else drawHazard(h, cam, g.time)
   }
@@ -522,10 +523,10 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.LOWER_GATE -> if (npcActive(g, n)) "The Sunken Mycelium · Lv 26–28" else "Lower Mill Gate (locked)"
       NpcKind.MEWS_GATE -> if (npcActive(g, n)) "The Gilded Mews · Lv 36–38" else "Falconers' Stair (locked)"
       NpcKind.MEWS_EXIT -> "To the Belfry"
-      NpcKind.SUN_STANDARD -> if (npcActive(g, n)) "Sun-Standard" else "Sun-Standard (struck)"
+      NpcKind.SUN_STANDARD -> if (npcActive(g, n)) "Great Sun-Standard" else "Great Sun-Standard (struck)"
       NpcKind.SLUICE_VALVE -> if (npcActive(g, n)) "Ancient Sluice-Valve" else "Sluice-Valve (open)"
       NpcKind.MYCELIUM_EXIT -> "To the Runesaw Halls"
-      NpcKind.THRONE_GATE -> if (g.hero.act2.throneOpen) "The Hollow Throne · Lv 28–30" else "Hollow Throne (${g.hero.act2.seals}/3 seals broken)"
+      NpcKind.THRONE_GATE -> if (g.hero.act2.throneOpen) "The Hollow Throne · Lv 28–30" else "Hollow Throne (locked)"
       NpcKind.THRONE_EXIT -> "To the Root-Vaults"
       NpcKind.VAULTS_GATE -> "The Petrified Root-Vaults · Lv 27–29"
       NpcKind.VAULTS_EXIT -> "To the Sunken Mycelium"
@@ -583,7 +584,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       NpcKind.ASTRONOMER -> 2.3f
       NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN -> 3.4f
       NpcKind.BELFRY_GATE, NpcKind.SUMMIT_GATE, NpcKind.MEWS_GATE, NpcKind.CHIME_BELL -> 3.3f
-      NpcKind.SUN_STANDARD -> if (npcActive(g, n)) 3.2f else 1.2f
+      NpcKind.SUN_STANDARD -> if (npcActive(g, n)) 4.2f else 1.4f
       NpcKind.SUNSTONE_BEACON -> 3.15f
       NpcKind.WILDS_TUNNEL, NpcKind.GALLERY_TUNNEL, NpcKind.DEEP_GATE, NpcKind.LOWER_GATE, NpcKind.THRONE_GATE, NpcKind.VAULTS_GATE -> 3.2f
       NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_EXIT, NpcKind.VAULTS_EXIT, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_EXIT, NpcKind.HALLS_EXIT, NpcKind.MEWS_EXIT -> 2.55f
@@ -1223,7 +1224,7 @@ private fun npcActive(g: GameEngine, n: Npc): Boolean = when (n.kind) {
   NpcKind.RUNE_BRAKE -> !g.hero.act2.brakeSet(n.id) // Session 79
   NpcKind.LOWER_GATE -> g.hero.act2.lowerGateOpen
   NpcKind.MEWS_GATE -> g.hero.act3.mewsOpen
-  NpcKind.SUN_STANDARD -> !g.hero.act3.standardStruck(n.id)
+  NpcKind.SUN_STANDARD -> !g.hero.act3.coloursStruck
   NpcKind.SLUICE_VALVE -> !g.hero.act2.valveTurned(n.id)
   NpcKind.WATCHPOST -> g.hero.act2.galleriesOpen
   NpcKind.SUNSTONE_LIFT -> com.example.froddom.domain.Act3State.liftOpen(g.hero)
@@ -1294,7 +1295,7 @@ fun DrawScope.drawNpc(
       drawProp(SpriteId.valve(turned = false), c, u, u * 0.9f, colorFilter = if (active) null else LootedTint)
       if (active) drawGlow(c + Offset(0f, -u * 0.9f), u * 1.1f, RuneFire, 0.32f + 0.12f * sin(time * 3.1f + variant))
     }
-    NpcKind.SUN_STANDARD -> drawStandard(c, u, time, flying = active)
+    NpcKind.SUN_STANDARD -> drawStandard(c, u * 1.35f, time, flying = active)
     NpcKind.VAULTS_GATE, NpcKind.THRONE_GATE -> drawPetrifiedGate(c, u, time, active) // Session 52
     // Session 49: a Sluice-Valve glints until it is turned; then (Session 51) it stands open, spray and cool light rising from its outfall.
     NpcKind.SLUICE_VALVE -> {
@@ -1497,8 +1498,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   if (e.poses.now == KragPose.ENRAGED) drawGlow(c + Offset(0f, -r * 0.9f), r * 2.3f, Color(0xFFFF7A2A), (0.34f + 0.07f * sin(e.animTime * 4f)) * e.poses.blend)
   if (e.poses.now == CorvusPose.SHADOW_FLOCK) drawGlow(c + Offset(0f, -r * 0.9f), r * 3f, Color(0xFF8A5AD8), (0.32f + 0.07f * sin(e.animTime * 4f)) * e.poses.blend)
   if (e.type == EnemyType.VESPERA) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.6f, MushroomGlow, 0.32f + 0.06f * sin(e.animTime * 3f))
-  // Session 52: the Chrysalis Seals' amber (dim while the Warden still wards his), and Void-Surge: violet fire, brighter by the stack.
-  if (e.type == EnemyType.AMBER_CHRYSALIS) drawGlow(c + Offset(0f, -r), r * 2.6f, LanternAmber, 0.3f + 0.08f * sin(e.animTime * 2f))
+  // Session 52: Void-Surge: violet fire, brighter by the stack.
   if (e.surge > 0) {
     drawGlow(c + Offset(0f, -r), r * (2.2f + 0.7f * e.surge), Color(0xFFA24DFF), 0.32f * e.surge + 0.06f * sin(e.animTime * 6f))
     for (i in 0 until 5 * e.surge) {

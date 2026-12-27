@@ -389,7 +389,7 @@ class CampaignBot(
     reward(g.turnInMycelium())
     must("Quest IX") { g.acceptVaults() }
     clear(Zone.PETRIFIED_VAULTS)
-    objective("the Chrysalis Seals", { g.hero.act2.throneOpen }) { if (!g.rootWarden.alive || hunt(g.rootWarden)) g.seals().filter { it.alive }.all { hunt(it) } }
+    objective("Gorrath and his key", { g.hero.act2.throneOpen }) { hunt(g.rootWarden) }
     reward(g.turnInVaults())
     must("Quest X") { g.acceptThrone() }
     boss(SimBoss.VESPERA, { g.vespera }) {
@@ -421,8 +421,8 @@ class CampaignBot(
     must("Quest XIII") { g.acceptMews() }
     must("the Gilded Mews") { g.enterMews() }
     clear(Zone.GILDED_MEWS)
-    for (i in 0 until Act3State.STANDARDS) objective("Sun-Standard $i", { g.hero.act3.standardStruck(i) }) {
-      if (guards(g.mewsGarrison().filter { it.type != EnemyType.FALCON_MARSHAL }, g.world.mews(GildedMews.STANDARDS[i]), GildedMews.STANDARD_GUARD)) g.strikeStandard(i)
+    objective("the Great Sun-Standard", { g.hero.act3.coloursStruck }) {
+      if (guards(g.mewsGarrison().filter { it.type != EnemyType.FALCON_MARSHAL }, g.world.mews(GildedMews.STANDARD), GildedMews.STANDARD_GUARD)) holdWinch()
     }
     boss(SimBoss.YSOLDE, { g.ysolde }) { true }
     reward(g.turnInMews())
@@ -503,6 +503,27 @@ class CampaignBot(
   }
 
   private fun residents(zone: Zone) = g.enemies.filter { !it.pooled && it.type !in BOSSES && it.damage > 0f && g.world.zoneAt(it.home) == zone }
+
+  /** Session 89, Quest XIII: looses the Great Sun-Standard's winch and fights beside it until the colours are down, or the hero is. */
+  private fun holdWinch() {
+    val at = g.world.mews(GildedMews.STANDARD)
+    recover()
+    place(at + Vec2(0f, 1.4f))
+    if (!g.looseWinch()) return
+    pilot.anchor = { at }
+    var time = 0f
+    log.beginPack(ActTab.ACT_III)
+    while (g.standardHold != null && !g.heroDead && time < 180f) {
+      val foe = g.holdFoes().minByOrNull { it.pos.dist(g.pos) }
+      if (weaken) g.hp = g.stats.maxHp.toFloat()
+      frame(foe)
+      time += BotPilot.DT
+    }
+    pilot.anchor = null
+    log.endPack(time, g.hero.act3.coloursStruck)
+    trace("held the winch: ${g.hero.act3.coloursStruck} in ${time.toInt()} s")
+    aftermath()
+  }
 
   /** Quest V: Pip walks to his Watchpost, and three ambushes have to be beaten off him on the way. */
   private fun escortPip() {

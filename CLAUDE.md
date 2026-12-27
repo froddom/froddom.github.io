@@ -230,17 +230,8 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
 *(Session 85, frame pacing for the battery (`ui/FramePacing.kt`, `AppState.resting`), is at the end of `CHANGELOG.md`. Still in force: **nothing may animate by `rememberInfiniteTransition`**, use `rememberAmbientClock`;
 whole-view gradients are a `veil(...)`; compare CPU only at the same spot.)*
 
-## Session 86: the campaign's ground in ready-painted squares (`Session86Test`)
-- **No look, stat or mechanic was changed.** `ui/CampaignGround.kt`: grass, trails, cobbles, dungeon and cavern floors, canals, wall faces, the citadels' masonry and the waystones' daises are painted once by `paintGround` (the old strokes, moved, not redrawn), in squares of
-  512 px at the screen's own scale, and laid pixel for pixel (`GroundGrid`: the ground snaps to whole pixels, at most half a pixel off; the sprites don't). `GroundSquares`: 3 painted a frame, then those within 192 px ahead one a frame; while more are missing the ground is
-  drawn stroke by stroke for that frame, so there is never a hole. About 50 MB more native memory at 2400 × 1080.
-- **`paintGround` may not depend on time, the hero or anything that isn't in the cache's `Key`.** `World.groundVersion` goes up when a gate closes or opens, the canal drains or fills, or a Rift or Vision is carved: **a new thing that changes a tile must raise it.** Its zone
-  questions go by the *view's area*, never by `cam.center`: a square on a border has its middle in the next region.
-- `BogPools.at` remembers each cell (`BogPools.Found`, by ground version, obstacles, NPCs and traps); `find` looks afresh. **The puddles themselves are still drawn each frame**, as they lie over hexes, wards and firelight; so are the daises a fire shines on
-  (`World.firelitWaysides`).
-- `ImageBitmap.settle()` (expect): on the web an unfinished-looking bitmap is copied and uploaded again at every drawing, so call it on a picture that is done.
-- Emulator, CPU of one core, mean of 3, v0.85 → v0.86: bend east of town (64, 20) 56 → 32 %, straight road 41 → 33 %, walking it 44 → 32 %, town 41 → 33 %, Sunken Abbey 35 → 31 %, Foundry 37 → 31 %. Against v0.85's strokes in 1,265 views of every region, 5 pixels in a
-  million differ by more than 8 of 255 (edges' anti-aliasing). Headless Chromium (Wasm, 1280 × 720): town 41 → 60 fps, walking the Hollow 50 → 58. Version 0.86.
+*(Session 86, the campaign's ground in ready-painted squares (`ui/CampaignGround.kt`, `GroundSquares`), is at the end of `CHANGELOG.md`. Still in force: **`paintGround` may not depend on time, the hero or anything that isn't in the cache's
+`Key`; a new thing that changes a tile must raise `World.groundVersion`**; call `ImageBitmap.settle()` on a picture that is done; compare CPU only at the same spot.)*
 
 ## Session 87: 30 frames a second in an idle haven, and the S23 audit (`Session87Test`)
 - **No stat, monster or balance number was changed.** `GameEngine.tranquil`: in a haven (`inHaven`: hubs and sanctuaries), no blow or cast in the last second, nothing in the air or on the ground, no idle creature within 9 tiles, no roused one within 18. After 3 s of that
@@ -261,3 +252,13 @@ whole-view gradients are a `veil(...)`; compare CPU only at the same spot.)*
 - **Movement**: `World.slide` (quarter-tile steps, stops at rock and open sky) carries every knockback and push; `GameEngine.settle` runs after *every* creature's step, `deepChase` included, which used to skip the wall check. A longer jump than `LONGEST_STEP` counts as a blink.
 - **Town Portal**: `World.heroPortalHub` = the Act's own hub (Act III the Hearth Outpost, Act IV the Astronomer's Lee); none can be opened inside those two. The Belfry's landing has no hearth, but is still a haven with a stash.
 - **`clearedGuards()`**: after a death, guards within an objective's `*_GUARD` radius stay down once it is done; a rest or a region reset brings them back. **Corvus wasn't touched** (`corvusIsLeftExactlyAsHeWas`). Version 0.88.
+
+## Session 89: Corvus's HP, Regals in the campaign, a roaming Warden and a hold (`Session89Test`)
+- **Corvus**: `ownToughness` 2 → 1.17, so 102,582 → 60,009 Max HP at Lv 37. His damage, `might`, timings and the 50 % phase are as they were, and Rifts and Visions size him from the table, so theirs is unchanged.
+- **Regals**: `OrbCrafting.CAMPAIGN_WEIGHTS` (25 in 206 against 9 in 103, +39 %; the share comes off Transmutation and Alteration, no more orbs than before). `GameEngine.campaignOrb(zone)` picks it for creatures, champions, minibosses, chests, caches and
+  wanderers of Acts I–III. The Acts' bosses, crates, side quests, Act IV, Rifts and Visions keep their own tables.
+- **Quest IX is a hunt**: Gorrath walks `Deepdelve.WARDEN_ROUND` (`Enemy.round`: any creature can be given one; its home moves with it, and it is awake while the hero is in its zone) with the **Amber Relic Key**, shown on both maps (`relicKeyAt`). His
+  fall opens the archway. The three Chrysalis Seals are gone; `EnemyType.AMBER_CHRYSALIS` stays only because saves name it.
+- **Quest XIII is a hold** (`engine/StandardHold.kt`): one Great Sun-Standard in the jess yard. Clear the yard, then stay within 6 tiles for 45 s of winding while three waves come (2.5× as fast with nobody left standing). Death or leaving the yard starts
+  it over; nothing of a hold is saved. Its ten falconers are a pool at the very end of `enemies`, `minion`s without loot.
+- **Saves**: `sealMask` and `standardMask` keep their places in `act2=` / `act3=`, and 7 still means done. 1 to 6 (part-way through the old objectives) now counts as not done. Version 0.89.

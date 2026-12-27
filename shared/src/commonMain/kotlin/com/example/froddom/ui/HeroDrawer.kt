@@ -544,11 +544,11 @@ private fun ActTwoQuests(hero: HeroState) {
           "${Act2State.VAULTS_NUMERAL} · ${Act2State.VAULTS_TITLE}", area(ActPacing.ACT_V_VAULTS, "The Petrified Root-Vaults"),
           status(after(a.mycelium, Act2State.MYCELIUM_TITLE), a.vaults, "Complete. The archway stands open."),
           listOf(
-            "Shatter the Amber-Resin Chrysalis Seals (${a.seals}/${Act2State.SEALS})" to (a.seals >= Act2State.SEALS),
+            "Hunt down Gorrath and take the ${Act2State.RELIC_KEY}" to a.relicKey,
             "Open the archway to the Hollow Throne" to a.throneOpen,
           ),
           reward(Act2State.VAULTS_GOLD, Act2State.VAULTS_SHARDS, Act2State.VAULTS_XP, Act2State.VAULTS_ITEM_LEVEL),
-          "One seal north, one south, one in the Warden's hall: that one holds while he lives. Step aside when a shield goes back.",
+          "He walks his hall, the nave and both vaults in turn: the key on your map is his. Meet him away from his guards, and step aside when a shield goes back.",
         )
         Spacer(Modifier.height(10.dp))
         QuestBlock(
@@ -623,11 +623,11 @@ private fun ActThreeQuests(hero: HeroState) {
           else -> "Complete. The birds are only birds again."
         },
         listOf(
-          "Strike the Sun-Standards (${a.standards}/${Act3State.STANDARDS})" to (a.standards >= Act3State.STANDARDS),
+          "Haul down the Great Sun-Standard and hold its winch" to a.coloursStruck,
           "Defeat Ysolde, the Falcon-Marshal" to a.ysoldeSlain,
         ),
         "Reward: ${Act3State.MEWS_GOLD} gold, ${Act3State.MEWS_SHARDS} shards, ${Act3State.MEWS_XP} XP and an iLvl ${Act3State.MEWS_ITEM_LEVEL} Rare or a Unique.",
-        "The stair behind the Great Bell opens when Corvus falls. One standard in the mews-house, one on the lawn, one in the flying court. Leave the glint on the ground before the bird lands on it.",
+        "The stair behind the Great Bell opens when Corvus falls. Clear the jess yard, loose the winch and stay inside its ring until the colours are down. Leave the glint on the ground before the bird lands on it.",
       )
       Spacer(Modifier.height(8.dp))
       QuestBlock(
@@ -642,7 +642,7 @@ private fun ActThreeQuests(hero: HeroState) {
         },
         listOf("Defeat Archon Solarius, Warden of the Highreach" to a.solariusSlain),
         "Reward: ${Act3State.CROWN_GOLD} gold, ${Act3State.CROWN_SHARDS} shards, ${Act3State.CROWN_XP} XP and an iLvl ${Act3State.CROWN_ITEM_LEVEL} Rare or a Unique.",
-        "The stair at the Mews' far end opens when Ysolde and her standards fall. Stand between Solarius's lances; when his Sun-Ring opens, stand close or far, then leave the middle. Gear up there is iLvl ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last}. His fall wakes Oakhaven's Rift Stone: Tiers 1–${Rifts.GATE_TIER}.",
+        "The stair at the Mews' far end opens when Ysolde and her colours fall. Stand between Solarius's lances; when his Sun-Ring opens, stand close or far, then leave the middle. Gear up there is iLvl ${ActPacing.ACT_VI_SUMMIT.first}–${ActPacing.ACT_VI_SUMMIT.last}. His fall wakes Oakhaven's Rift Stone: Tiers 1–${Rifts.GATE_TIER}.",
       )
     }
   }

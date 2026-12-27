@@ -52,7 +52,7 @@ class Session79Test {
 
   private fun engine(h: HeroState): GameEngine = GameEngine(h, seed = 11L, championOdds = ChampionOdds.NONE, wandererChance = 0f)
   private fun delver(a: Act2State = kragDown) = engine(hero(level = 26).copy(act2 = a))
-  private fun climber(a: Act3State = corvusDown) = engine(hero(level = 38).copy(act2 = kragDown.copy(vesperaSlain = true), act3 = a))
+  private fun climber(a: Act3State = corvusDown) = engine(hero(level = 38).unkillable().copy(act2 = kragDown.copy(vesperaSlain = true), act3 = a))
   private fun GameEngine.fell(e: Enemy) = damageEnemy(e, Hit(1e8f, false), lifeOnHit = false)
   private fun GameEngine.clear() = enemies.forEach { it.hp = 0f; it.state = AiState.DEAD; it.respawnTimer = Float.POSITIVE_INFINITY }
 
@@ -128,9 +128,15 @@ class Session79Test {
     assertTrue(g.acceptMews())
     assertTrue(g.enterMews())
     assertEquals(Zone.GILDED_MEWS, g.zone)
-    assertFalse("guarded", g.strikeStandard(0))
+    assertFalse("guarded", g.looseWinch())
     g.clear()
-    for (i in 0 until Act3State.STANDARDS) { assertTrue(g.strikeStandard(i)); assertFalse(g.strikeStandard(i)) }
+    // Session 89: one Great Standard, held for (the hold itself is in `Session89Test`).
+    g.placeHero(g.world.mews(GildedMews.STANDARD) + Vec2(0f, 1.5f))
+    assertTrue(g.looseWinch())
+    assertFalse(g.looseWinch())
+    var n = 0
+    while (g.standardHold != null) { assertTrue(n++ < 60 / dt); g.hp = g.stats.maxHp.toFloat(); g.update(dt, Vec2.ZERO, false) }
+    assertTrue(g.hero.act3.coloursStruck)
     assertFalse(g.hero.act3.summitOpen)
     g.ysolde.let { it.state = AiState.CHASE; it.hp = it.maxHp }
     g.fell(g.ysolde)
@@ -149,7 +155,7 @@ class Session79Test {
       assertTrue("Halls $p", !w.isSolidAt(w.halls(p)) && w.walkable(halls, w.halls(p)))
     }
     val mews = w.mewsArrival
-    for (p in GildedMews.STANDARDS.map { it + Vec2(0f, 1.2f) } + GildedMews.YSOLDE + GildedMews.SUMMIT_RETURN + GildedMews.CAMPS.map { it.second }) {
+    for (p in listOf(GildedMews.STANDARD + Vec2(0f, 1.2f)) + GildedMews.YSOLDE + GildedMews.SUMMIT_RETURN + GildedMews.CAMPS.map { it.second }) {
       assertTrue("Mews $p", !w.isSolidAt(w.mews(p)) && w.walkable(mews, w.mews(p)))
     }
     for (x in 0 until GildedMews.W.toInt()) for (y in 0 until GildedMews.H.toInt()) {

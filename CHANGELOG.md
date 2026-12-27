@@ -1870,3 +1870,15 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - Whole-view gradients are a `veil(...)` built once and laid with `drawVeil`. The world's `TextMeasurer` keeps 128 layouts (the default 8 was too few). The web hook has `tick`.
 - Emulator, CPU of one core, v0.84 → v0.85: title 19 → 14 %, drawer 38 → 22 %, paused 36 → 4 %, shade 34 → 3 %, town 38 → 37 %. **Combat is unchanged and depends on the spot**: 43–48 % on the straight road, 68–73 % at the bend east of town in both versions, as
   the winding paths are tessellated anew each frame: compare builds only at the same spot. Caching the campaign's ground as `OrganicGround` does is the next saving. Version 0.85.
+
+## Session 86: the campaign's ground in ready-painted squares (`Session86Test`)
+- **No look, stat or mechanic was changed.** `ui/CampaignGround.kt`: grass, trails, cobbles, dungeon and cavern floors, canals, wall faces, the citadels' masonry and the waystones' daises are painted once by `paintGround` (the old strokes, moved, not redrawn), in squares of
+  512 px at the screen's own scale, and laid pixel for pixel (`GroundGrid`: the ground snaps to whole pixels, at most half a pixel off; the sprites don't). `GroundSquares`: 3 painted a frame, then those within 192 px ahead one a frame; while more are missing the ground is
+  drawn stroke by stroke for that frame, so there is never a hole. About 50 MB more native memory at 2400 × 1080.
+- **`paintGround` may not depend on time, the hero or anything that isn't in the cache's `Key`.** `World.groundVersion` goes up when a gate closes or opens, the canal drains or fills, or a Rift or Vision is carved: **a new thing that changes a tile must raise it.** Its zone
+  questions go by the *view's area*, never by `cam.center`: a square on a border has its middle in the next region.
+- `BogPools.at` remembers each cell (`BogPools.Found`, by ground version, obstacles, NPCs and traps); `find` looks afresh. **The puddles themselves are still drawn each frame**, as they lie over hexes, wards and firelight; so are the daises a fire shines on
+  (`World.firelitWaysides`).
+- `ImageBitmap.settle()` (expect): on the web an unfinished-looking bitmap is copied and uploaded again at every drawing, so call it on a picture that is done.
+- Emulator, CPU of one core, mean of 3, v0.85 → v0.86: bend east of town (64, 20) 56 → 32 %, straight road 41 → 33 %, walking it 44 → 32 %, town 41 → 33 %, Sunken Abbey 35 → 31 %, Foundry 37 → 31 %. Against v0.85's strokes in 1,265 views of every region, 5 pixels in a
+  million differ by more than 8 of 255 (edges' anti-aliasing). Headless Chromium (Wasm, 1280 × 720): town 41 → 60 fps, walking the Hollow 50 → 58. Version 0.86.

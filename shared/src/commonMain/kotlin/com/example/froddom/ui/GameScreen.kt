@@ -337,7 +337,7 @@ private fun act2Line(a: Act2State): String = when {
   a.mycelium == QuestStage.NOT_STARTED -> "Pip has a new task"
   a.mycelium == QuestStage.ACTIVE -> "Sluice-Valves ${a.valves}/${Act2State.VALVES}"
   a.vaults == QuestStage.NOT_STARTED -> "Pip has a new task"
-  a.vaults == QuestStage.ACTIVE -> "Chrysalis Seals ${a.seals}/${Act2State.SEALS}"
+  a.vaults == QuestStage.ACTIVE -> if (a.relicKey) "Return to Pip!" else "Hunt Gorrath · Relic Key ✘"
   a.throne == QuestStage.NOT_STARTED -> "Pip has a new task"
   a.throne == QuestStage.ACTIVE -> "Tendrils ${a.tendrils}/${Act2State.TENDRILS} · Vespera ${if (a.vesperaSlain) "✔" else "✘"}"
   a.halls == QuestStage.ACTIVE -> "Rune-Brakes ${a.brakes}/${Act2State.BRAKES} · Hrungar ${if (a.hrungarSlain) "✔" else "✘"}"
@@ -362,7 +362,7 @@ private fun act4Line(a: Act4State): String = when (a.fragments) { // Session 69:
   }
 }
 
-private fun act3Line(a: Act3State): String = when (a.ascent) {
+private fun act3Line(a: Act3State, hold: HoldHud?): String = if (hold != null) (if (hold.held) "Hold the winch! ${hold.pct}%" else "Back to the winch! ${hold.pct}%") else when (a.ascent) {
   QuestStage.NOT_STARTED -> "Speak with Juniper at the Hearth Outpost"
   QuestStage.ACTIVE -> "Sunstone Beacons ${a.beacons}/${Act3State.BEACONS} · Gate Captain ${if (a.captainSlain) "✔" else "✘"}"
   QuestStage.READY_TO_TURN_IN -> "Return to Juniper!"
@@ -372,7 +372,7 @@ private fun act3Line(a: Act3State): String = when (a.ascent) {
     QuestStage.READY_TO_TURN_IN -> "Return to Juniper!"
     QuestStage.COMPLETE -> if (a.mews == QuestStage.COMPLETE || a.crown == QuestStage.ACTIVE || a.crown == QuestStage.READY_TO_TURN_IN) crownLine(a) else when (a.mews) { // Session 79: Quest XIII
       QuestStage.NOT_STARTED -> "Juniper has a new task"
-      QuestStage.ACTIVE -> "Sun-Standards ${a.standards}/${Act3State.STANDARDS} · Ysolde ${if (a.ysoldeSlain) "✔" else "✘"}"
+      QuestStage.ACTIVE -> "Great Standard ${if (a.coloursStruck) "✔" else "✘"} · Ysolde ${if (a.ysoldeSlain) "✔" else "✘"}"
       else -> "Return to Juniper!"
     }
   }
@@ -404,7 +404,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
       a.stage == QuestStage.ACTIVE ->
         "Crypt ${a.cryptKills}/${AbbeyQuestState.REQUIRED_KILLS} · ${keyMark(hud, SealKey.OSSUARY)} · Abbot ${if (a.abbotSlain) "✔" else "✘"}"
       else -> regionLine(hud)
-    }.let { if (hud.zone.isDeep) act2Line(hud.act2) else if (hud.zone.isSpire) act3Line(hud.act3) else if (hud.zone.isAstral) act4Line(hud.act4) else it }
+    }.let { if (hud.zone.isDeep) act2Line(hud.act2) else if (hud.zone.isSpire) act3Line(hud.act3, hud.hold) else if (hud.zone.isAstral) act4Line(hud.act4) else it }
     // Session 13: one slim, see-through pill (≈ 65% opaque) so the hero and anything just north of the
     // camera centre stay visible through it. Inside a Rift it shows the tier, modifiers and progress instead.
     val rift = hud.rift

@@ -30,6 +30,7 @@ import com.example.froddom.engine.SolariusPose
 import com.example.froddom.engine.SpireGround
 import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
+import com.example.froddom.engine.StandardHold
 import com.example.froddom.engine.SunstoneApproach
 import com.example.froddom.engine.TrackKind
 import com.example.froddom.engine.TrackTrap
@@ -684,7 +685,24 @@ private const val SAW_SPIN = 420f
 /** Its runes gone out. */
 private val StoppedSaw = ColorFilter.tint(Color(0xFFA9A3A6), BlendMode.Modulate)
 
-/** A Sun-Standard of the Gilded Mews: the garrison's banner on its plinth, or, once struck, its cloth and pole down on the flags. */
+private val RingAmber = Color(0xFF9A5A12)
+
+/** Session 89: the ring the hero holds the winch from, a thin line of sunlight on the flags, and over it how far the colours have come down. It pales while nobody stands in it. */
+internal fun DrawScope.drawHoldRing(h: StandardHold, cam: Camera, time: Float) {
+  val u = cam.unit
+  val c = cam.s(h.at)
+  val r = StandardHold.RING * u
+  val light = if (h.held) 1f else 0.45f + 0.2f * sin(time * 6f)
+  drawGlow(c, r * 1.05f, SunGold, 0.16f * light)
+  // Burnt amber first: gold alone is lost on the pale flags.
+  fun wound(color: Color, alpha: Float, width: Float) =
+    drawArc(color, -90f, 360f * h.progress, false, c - Offset(r, r), Size(r * 2f, r * 2f), alpha = alpha * light, style = Stroke(u * width, cap = StrokeCap.Round))
+  drawCircle(RingAmber, r, c, alpha = 0.45f * light, style = Stroke(u * 0.06f))
+  wound(RingAmber, 0.8f, 0.2f)
+  wound(SunGold, 1f, 0.1f)
+}
+
+/** The Great Sun-Standard of the Gilded Mews: the garrison's banner on its plinth, or, once struck, its cloth and pole down on the flags. */
 internal fun DrawScope.drawStandard(c: Offset, u: Float, time: Float, flying: Boolean) {
   shadow(c, u * 0.5f)
   if (flying) {

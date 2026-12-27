@@ -299,9 +299,7 @@ class Session88Test {
     val cases = listOf(
       Case(deepDone, young.copy(bellMask = 3), { it.belfryArrival }, { it.belfryGarrison() - it.corvus }, { x -> ClockworkBelfry.BELLS.map(x::belfry) }, ClockworkBelfry.BELL_GUARD),
       Case(deepDone, spireOpen.copy(ascent = QuestStage.ACTIVE, beaconMask = 3, captainSlain = false), { it.spireArrival }, { it.garrison() - it.gateCaptain }, { x -> SunstoneApproach.BEACONS.map(x::spire) }, SunstoneApproach.BEACON_GUARD),
-      Case(deepDone, spireOpen.copy(mews = QuestStage.ACTIVE, standardMask = 3), { it.mewsArrival }, { it.mewsGarrison() - it.ysolde }, { x -> GildedMews.STANDARDS.map(x::mews) }, GildedMews.STANDARD_GUARD),
       Case(deepDone.copy(halls = QuestStage.ACTIVE, brakeMask = 3), spireOpen, { it.hallsArrival }, { it.hallsGarrison() - it.hrungar }, { x -> RunesawHalls.BRAKES.map(x::halls) }, RunesawHalls.BRAKE_GUARD),
-      Case(deepDone.copy(vaults = QuestStage.ACTIVE, sealMask = 3), spireOpen, { it.vaultsArrival }, { it.deepResidents() }, { x -> Deepdelve.SEALS.map(x::vaults) }, Deepdelve.SEAL_GUARD),
     )
     for (c in cases) {
       val g = engine(hero88(a2 = c.a2, a3 = c.a3))
@@ -338,10 +336,10 @@ class Session88Test {
     assertTrue(second.alive)
   }
 
-  // ---- C. Corvus, as he is ----
+  // ---- C. Corvus ----
 
-  /** Printed for the session's report, and pinned: nothing here was changed. */
-  @Test fun corvusIsLeftExactlyAsHeWas() {
+  /** Printed for the session's report, and pinned. Session 89 cut his Max HP and nothing else (`Session89Test`). */
+  @Test fun corvusKeepsHisBlows() {
     val g = engine(hero88(a3 = spireOpen.copy(corvusSlain = false)))
     val c = g.corvus
     println("CORVUS lv ${c.level} rank ${c.rank} hp ${c.maxHp} damage ${c.damage} might ${c.might} armour ${c.type.armour} toughness ${c.type.toughness} typeMight ${c.type.might} speed ${c.type.speed}")

@@ -395,8 +395,8 @@ class GameEngine(
       // Session 49: the Sunken Mycelium's guards and the Hollow Throne.
       Deepdelve.MYCELIUM_CAMPS.map { (t, p) -> SpawnPoint(t, world.mycelium(p)) } +
       Deepdelve.TENDRILS.map { SpawnPoint(EnemyType.VOID_TENDRIL, world.throne(it)) } + SpawnPoint(EnemyType.VESPERA, world.throne(Deepdelve.VESPERA_HOME)) +
-      // Session 52: the Petrified Root-Vaults and their three seals, then the Throne's island and Tendril guards.
-      Deepdelve.VAULTS_CAMPS.map { (t, p) -> SpawnPoint(t, world.vaults(p)) } + Deepdelve.SEALS.map { SpawnPoint(EnemyType.AMBER_CHRYSALIS, world.vaults(it)) } +
+      // Session 52: the Petrified Root-Vaults (Session 89: no seals any more), then the Throne's island and Tendril guards.
+      Deepdelve.VAULTS_CAMPS.map { (t, p) -> SpawnPoint(t, world.vaults(p)) } +
       Deepdelve.ISLAND_GUARDS.map { (t, p) -> SpawnPoint(t, world.throne(p)) } +
       Deepdelve.TENDRIL_GUARDS.flatten().map { (t, p) -> SpawnPoint(t, world.throne(p)) }
   private val escortStart = deepStart + deepSpawns.size
@@ -424,6 +424,8 @@ class GameEngine(
   private val hallsStart = astralMinionStart + AurelionFight.MINIONS
   private val mewsStart = hallsStart + RunesawHalls.CAMPS.size + 1
   private val visionStart = mewsStart + GildedMews.CAMPS.size + 1
+  /** Session 89: the falconers who come for the Great Sun-Standard ([StandardHold]), after the Visions' pool. */
+  private val holdStart = visionStart + VISION_POOL + 1
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -470,6 +472,9 @@ class GameEngine(
         vision = true
         riftGuardian = i == VISION_POOL
       }
+    } +
+    List(StandardHold.POOL) { i ->
+      dormant(Enemy(holdStart + i, EnemyType.SUN_FALCONER, world.mews(GildedMews.STANDARD))).apply { minion = true; flankSide = if (i % 2 == 0) 1f else -1f }
     }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
@@ -599,6 +604,8 @@ class GameEngine(
       if (e.type != EnemyType.FALCON_MARSHAL) e.levelBonus = GildedMews.GARRISON_BONUS
       e.hp = e.maxHp
     }
+    // Session 89: Gorrath walks his Vaults.
+    rootWarden.round = Deepdelve.WARDEN_ROUND.map(world::vaults)
     syncAct2()
     restockShop()
     redressZones()
@@ -677,7 +684,7 @@ class GameEngine(
     val purse = e.type.level * 6 + wandererRandom.nextInt(e.type.level * 4)
     dropGold(if (e.type == EnemyType.GILDED_NIFFLER_MOLE) purse * 3 else purse, e.pos + Vec2(0.7f, 0.2f))
     if (e.type.zone != Zone.BRIAR_HOLLOW) dropShards(e.type.level / 2 + wandererRandom.nextInt(5), e.pos + Vec2(-0.7f, 0.2f))
-    dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.4f, -0.5f))
+    dropOrb(campaignOrb(e.type.zone), e.pos + Vec2(0.4f, -0.5f))
   }
 
   // ---- Session 27: every trip out of town finds the wilds laid out anew ----
@@ -915,6 +922,7 @@ class GameEngine(
     settleShades()
     settleReflected()
     updateEvents()
+    updateHold(dt)
     noticeWanderers()
     freshenWilds()
     explore(dt)
@@ -922,7 +930,7 @@ class GameEngine(
 
   /** Session 29: an idle, unhurt creature far from the hero does nothing at all, so a region three times the size costs no more. */
   private fun asleep(e: Enemy): Boolean =
-    e.alive && e.state == AiState.IDLE && e.hp >= e.maxHp && (abs(e.pos.x - pos.x) > SLEEP_RANGE || abs(e.pos.y - pos.y) > SLEEP_RANGE)
+    e.alive && e.state == AiState.IDLE && e.hp >= e.maxHp && !(e.round != null && zone == e.type.zone) && (abs(e.pos.x - pos.x) > SLEEP_RANGE || abs(e.pos.y - pos.y) > SLEEP_RANGE)
 
   /** The hero's current run speed: gear and passives, Swift Scavenger haste, and Chill. */
   fun heroMoveSpeed(): Float {
@@ -1835,6 +1843,7 @@ class GameEngine(
       it.pos.dist(pos) < world.promptReach(it) && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&
         !(it.kind == NpcKind.PIP && !pipAtHome()) && !(it.kind == NpcKind.SLUICE_VALVE && hero.act2.valveTurned(it.id)) &&
         !(it.kind == NpcKind.SUNSTONE_BEACON && hero.act3.beaconLit(it.id)) && !(it.kind == NpcKind.CHIME_BELL && hero.act3.bellStilled(it.id)) &&
+        !(it.kind == NpcKind.SUN_STANDARD && (hero.act3.coloursStruck || standardHold != null)) &&
         eventOf(it)?.let { e -> e.stage == EventStage.ACTIVE || e.stage == EventStage.LOOTED } != true
     }
       .minByOrNull { it.pos.dist(pos) }
@@ -1911,7 +1920,7 @@ class GameEngine(
         NpcKind.LOWER_GATE -> enterMycelium()
         NpcKind.MEWS_GATE -> enterMews()
         NpcKind.MEWS_EXIT -> teleport(world.mewsReturn)
-        NpcKind.SUN_STANDARD -> strikeStandard(i.npc.id)
+        NpcKind.SUN_STANDARD -> looseWinch()
         // Session 49: Act II's finale.
         NpcKind.MYCELIUM_EXIT -> teleport(world.myceliumReturn)
         NpcKind.SLUICE_VALVE -> turnValve(i.npc.id)
@@ -2008,7 +2017,7 @@ class GameEngine(
     val at = ev.npc.pos + Vec2(0f, 0.9f)
     dropItem(loot.roll(itemLevel = chestItemLevel(ev.region), areaLevel = ev.region.levels.last, minRarity = Rarity.RARE, magicFind = magicFind()), at + Vec2(-0.7f, 0.5f))
     if (random.nextFloat() < 0.5f) dropItem(loot.roll(itemLevel = chestItemLevel(ev.region), areaLevel = ev.region.levels.last, minRarity = Rarity.MAGIC, magicFind = magicFind()), at + Vec2(0.7f, 0.6f))
-    dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(0f, 0.3f))
+    dropOrb(campaignOrb(ev.region), at + Vec2(0f, 0.3f))
     dropUnmaking(OrbCrafting.UNMAKING_CHEST, at + Vec2(-0.2f, 0.9f))
     dropGold(lvl * 4 + random.nextInt(lvl * 4), at + Vec2(0f, 0.8f))
     effects += Fx(FxKind.HEAL, ev.npc.pos, 0f, 1.0f, 0.5f)
@@ -2217,7 +2226,7 @@ class GameEngine(
   }
 
   fun acceptMycelium(): Boolean = takeAct2(hero.act2.acceptMycelium(), "${Act2State.MYCELIUM_NUMERAL}: ${Act2State.MYCELIUM_TITLE}. Turn the three Sluice-Valves past the mill's lower gate.")
-  fun acceptVaults(): Boolean = takeAct2(hero.act2.acceptVaults(), "${Act2State.VAULTS_NUMERAL}: ${Act2State.VAULTS_TITLE}. Shatter the three Chrysalis Seals across the bridge.")
+  fun acceptVaults(): Boolean = takeAct2(hero.act2.acceptVaults(), "${Act2State.VAULTS_NUMERAL}: ${Act2State.VAULTS_TITLE}. Hunt down Gorrath across the bridge and take the ${Act2State.RELIC_KEY}.")
   fun acceptThrone(): Boolean = takeAct2(hero.act2.acceptThrone(), "${Act2State.THRONE_NUMERAL}: ${Act2State.THRONE_TITLE}. Sever the three Tendrils, then slay Matriarch Vespera.")
 
   private fun takeAct2(next: Act2State, toast: String): Boolean {
@@ -2239,40 +2248,36 @@ class GameEngine(
 
   // ---- Session 52: the Petrified Root-Vaults and the Hollow Throne's guards ----
 
-  /** The three Chrysalis Seals, north, south and the Warden's (indices as in [Deepdelve.SEALS]). */
-  fun seals(): List<Enemy> = deepResidents().filter { it.type == EnemyType.AMBER_CHRYSALIS }
+  /** Quest IX's quarry (Session 89): he walks the Vaults with the Relic Key. */
   val rootWarden: Enemy get() = enemies.first { it.type == EnemyType.ROOT_WARDEN }
-  /** The Warden's own seal can't be cracked while he lives. */
-  fun sealWarded(e: Enemy): Boolean = e.type == EnemyType.AMBER_CHRYSALIS && rootWarden.alive && e.id == seals()[Deepdelve.WARDEN_SEAL].id
   /** Who holds the spike hall's islands, and each Tendril's pair (two by two). */
   fun islandGuards(): List<Enemy> = deepResidents().let { d -> d.subList(d.size - TENDRIL_PAIRS - Deepdelve.ISLAND_GUARDS.size, d.size - TENDRIL_PAIRS) }
   fun tendrilGuards(): List<Enemy> = deepResidents().takeLast(TENDRIL_PAIRS)
   /** Void-Surge: how many Tendrils have been severed in this fight, while any still stands to feed the guards. */
   fun voidSurge(): Int = tendrils().count { !it.alive }.let { if (it >= Act2State.TENDRILS) 0 else it }
 
-  /** Through the archway to the Hollow Throne, once the third seal is shattered. */
+  /** Through the archway to the Hollow Throne, once Gorrath's Relic Key is taken. */
   fun enterThrone(): Boolean {
     if (!hero.act2.throneOpen) {
-      events += GameEvent.Toast("Amber resin seals the archway. ${hero.act2.seals} of ${Act2State.SEALS} Chrysalis Seals shattered.")
+      events += GameEvent.Toast(Act2State.THRONE_SEALED)
       return false
     }
     teleport(world.throneArrival)
     return true
   }
 
-  private fun sealShattered(e: Enemy) {
-    effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, 2f, 0.6f)
-    cue(SoundCue.SPLINTER)
-    val wasOpen = hero.act2.throneOpen
-    setHero(hero.copy(act2 = hero.act2.shatterSeal(seals().indexOfFirst { it.id == e.id })))
-    if (hero.act2.seals < Act2State.SEALS) {
-      events += GameEvent.Toast("The Chrysalis Seal bursts! ${hero.act2.seals} of ${Act2State.SEALS} shattered.")
-    } else if (wasOpen) {
-      events += GameEvent.Toast("The last Chrysalis Seal bursts!")
-    } else {
-      cue(SoundCue.PORTAL)
-      events += GameEvent.Banner("The Chrysalis Seals are broken!", "The archway to the Hollow Throne stands open")
+  /** Session 89: Gorrath is down: the Relic Key goes straight to the hero, as a Seal Key does. Beaten again, he has none left to give. */
+  private fun wardenFell(e: Enemy) {
+    if (hero.act2.relicKey) {
+      events += GameEvent.Toast("Gorrath falls again.")
+      return
     }
+    val wasOpen = hero.act2.throneOpen
+    setHero(hero.copy(act2 = hero.act2.takeRelicKey()))
+    float("${Act2State.RELIC_KEY}!", e.pos + Vec2(0f, -1.8f), FloatKind.GOLD, 2f)
+    effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, 2f, 0.6f)
+    cue(SoundCue.BOSS_DOWN)
+    events += GameEvent.Banner("Gorrath falls!", if (wasOpen) "The ${Act2State.RELIC_KEY} is yours" else "The ${Act2State.RELIC_KEY} is yours: the archway to the Hollow Throne will open to it")
   }
 
   /** The Hollow Throne's guards take their Void-Surge, and each standing Tendril near the hero gathers its pulse. */
@@ -2451,7 +2456,7 @@ class GameEngine(
     val next = hero.act3.acceptMews()
     if (next == hero.act3) return false
     setHero(hero.copy(act3 = next))
-    events += GameEvent.Toast("${Act3State.MEWS_NUMERAL}: ${Act3State.MEWS_TITLE}. Strike the three Sun-Standards of the Gilded Mews and defeat Ysolde.")
+    events += GameEvent.Toast("${Act3State.MEWS_NUMERAL}: ${Act3State.MEWS_TITLE}. Haul down the Great Sun-Standard of the Gilded Mews and defeat Ysolde.")
     return true
   }
 
@@ -2460,20 +2465,68 @@ class GameEngine(
     return payQuest(hero.copy(act3 = hero.act3.turnInMews()), Act3State.MEWS_GOLD, Act3State.MEWS_SHARDS, Act3State.MEWS_XP, Act3State.MEWS_ITEM_LEVEL)
   }
 
-  /** Quest XIII: strikes Sun-Standard [i] once the guard posted round it is down. */
-  fun strikeStandard(i: Int): Boolean {
-    if (i !in 0 until Act3State.STANDARDS || heroDead || hero.act3.standardStruck(i)) return false
-    val at = world.mews(GildedMews.STANDARDS[i])
+  // Session 89: Quest XIII's hold.
+
+  /** The Great Sun-Standard on its way down, while the hero holds its winch; null otherwise. */
+  var standardHold: StandardHold? = null
+    private set
+  private val holdPool: List<Enemy> get() = enemies.subList(holdStart, holdStart + StandardHold.POOL)
+  /** The falconers who have come for the standard and still stand. */
+  fun holdFoes(): List<Enemy> = holdPool.filter { it.alive }
+
+  /** Quest XIII: looses the Great Sun-Standard's winch once the yard's guard is down. From here it has to be held ([StandardHold]). */
+  fun looseWinch(): Boolean {
+    if (heroDead || hero.act3.coloursStruck || standardHold != null) return false
+    val at = world.mews(GildedMews.STANDARD)
     if (mewsGarrison().any { it.alive && it.type != EnemyType.FALCON_MARSHAL && it.home.dist(at) < GildedMews.STANDARD_GUARD }) {
-      events += GameEvent.Toast("The garrison still stands under this standard. Put them down first.")
+      events += GameEvent.Toast("The yard's guard still stands under the colours. Put them down first.")
       return false
     }
-    setHero(hero.copy(act3 = hero.act3.strikeStandard(i)))
-    cue(SoundCue.SPLINTER)
-    effects += Fx(FxKind.SMASH, at, 0f, 1.4f, 0.5f)
-    if (hero.act3.standards < Act3State.STANDARDS) events += GameEvent.Toast("The Sun-Standard comes down. ${hero.act3.standards} of ${Act3State.STANDARDS} struck.")
-    else events += GameEvent.Banner("The colours are struck!", if (hero.act3.ysoldeSlain) "The stair to the Summit stands open" else "Ysolde still holds the flying court")
+    standardHold = StandardHold(at)
+    cue(SoundCue.TRAP_CLANK)
+    events += GameEvent.Banner("Hold the winch!", "Stay by the Great Sun-Standard until the colours are down")
     return true
+  }
+
+  private fun updateHold(dt: Float) {
+    val h = standardHold ?: return
+    if (heroDead || zone != Zone.GILDED_MEWS || pos.dist(h.at) > StandardHold.LOST) {
+      endHold()
+      if (zone == Zone.GILDED_MEWS && !heroDead) events += GameEvent.Toast("The winch runs back, and the Great Sun-Standard flies again.")
+      return
+    }
+    val wasHeld = h.held
+    h.step(dt, pos, holdFoes().size)?.let { callFalconers(it) }
+    if (wasHeld && !h.held) float("The winch stops!", h.at + Vec2(0f, -2.4f), FloatKind.INFO, 1.4f)
+    if (!h.done) return
+    for (e in holdFoes()) effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, 1.2f, 0.5f)
+    endHold()
+    setHero(hero.copy(act3 = hero.act3.strikeColours()))
+    cue(SoundCue.SPLINTER)
+    effects += Fx(FxKind.SMASH, h.at, 0f, 2.2f, 0.6f)
+    events += GameEvent.Banner("The colours are struck!", if (hero.act3.summitOpen) "The stair to the Summit stands open" else "Ysolde still holds the flying court")
+  }
+
+  private fun callFalconers(w: StandardHold.Wave) {
+    val free = holdPool.filter { !it.alive }.iterator()
+    for ((type, from) in w.comers) {
+      val e = free.next()
+      e.type = type
+      e.levelBonus = GildedMews.GARRISON_BONUS
+      // They live by the mast while they are here, so none turns back half-way.
+      e.home = world.mews(GildedMews.STANDARD)
+      e.reset()
+      e.pos = world.resolve(world.mews(from), type.radius)
+      e.state = AiState.CHASE
+      effects += Fx(FxKind.DEATH_PUFF, e.pos, 0f, 1.2f, 0.5f)
+    }
+    cue(SoundCue.PORTAL)
+    if (w !== StandardHold.WAVES.first()) events += GameEvent.Toast(if (w === StandardHold.WAVES.last()) "They come from both sides: the last of them!" else "More falconers, up from the lawn!")
+  }
+
+  private fun endHold() {
+    standardHold = null
+    holdPool.forEach { if (it.alive) dormant(it) }
   }
 
   // ---- Session 65: the Sunstone Spire Summit ----
@@ -3031,13 +3084,13 @@ class GameEngine(
 
   /**
    * What the hero has done to a boss's ward stays done, through a death, a rest, a region reset and a reload: a severed Tendril (the quest's
-   * count is saved), a shattered Chrysalis Seal (Session 52) and, Session 51, every Blight-Geode once Krag's quest is won. So a boss fought again is there to be fought at once.
+   * count is saved) and, Session 51, every Blight-Geode once Krag's quest is won. So a boss fought again is there to be fought at once.
    */
   private fun keepWardsDown() {
     // Session 52: just those the hero cut, when this session saw it (the save only counts them); and their guards don't come back either.
     val cut = if (hero.act2.tendrilsDone) setOf(0, 1, 2) else severed.takeIf { it.size == hero.act2.tendrils } ?: (0 until hero.act2.tendrils).toSet()
     val down = tendrils().filterIndexed { i, _ -> i in cut } + (if (hero.act2.geodesDone) geodes() else emptyList()) +
-      seals().filterIndexed { i, _ -> hero.act2.sealBroken(i) } + (if (hero.act2.tendrilsDone) emptyList() else tendrilGuards().filter { it.guardOf in cut })
+      (if (hero.act2.tendrilsDone) emptyList() else tendrilGuards().filter { it.guardOf in cut })
     down.forEach { lay(it) }
   }
 
@@ -3049,7 +3102,7 @@ class GameEngine(
   }
 
   /**
-   * Session 88: the guards posted round every objective already seen to: a stopped Rune-Brake, a turned valve, a broken seal or geode, a lit beacon, a stilled bell, a struck standard.
+   * Session 88: the guards posted round every objective already seen to: a stopped Rune-Brake, a turned valve, a broken geode, a lit beacon, a stilled bell, the struck colours.
    * They stay down when the hero wakes from a death, so the way back leads on to what is left. A rest or a region reset brings them back to be hunted again; bosses never count.
    */
   fun clearedGuards(): List<Enemy> {
@@ -3061,11 +3114,10 @@ class GameEngine(
     }
     return round(hallsGarrison() - hrungar, RunesawHalls.BRAKES.map(world::halls), RunesawHalls.BRAKE_GUARD, a2::brakeSet) +
       round(deepResidents().filter { it.type == EnemyType.CRYSTAL_SALAMANDER }, Deepdelve.VALVES.map(world::mycelium), Deepdelve.VALVE_GUARD, a2::valveTurned) +
-      round(deepResidents(), Deepdelve.SEALS.map(world::vaults), Deepdelve.SEAL_GUARD, a2::sealBroken) +
       round(deepResidents() - krag, Deepdelve.GEODES.map(world::gallery), Deepdelve.GEODE_GUARD) { !geodes()[it].alive } +
       round(garrison() - gateCaptain, SunstoneApproach.BEACONS.map(world::spire), SunstoneApproach.BEACON_GUARD, a3::beaconLit) +
       round(belfryGarrison() - corvus, ClockworkBelfry.BELLS.map(world::belfry), ClockworkBelfry.BELL_GUARD, a3::bellStilled) +
-      round(mewsGarrison() - ysolde, GildedMews.STANDARDS.map(world::mews), GildedMews.STANDARD_GUARD, a3::standardStruck)
+      round(mewsGarrison() - ysolde, listOf(world.mews(GildedMews.STANDARD)), GildedMews.STANDARD_GUARD) { a3.coloursStruck }
   }
 
   /** A Tendril severed; the last one breaks the ward and wakes her. */
@@ -4758,7 +4810,7 @@ class GameEngine(
     mapOfChest(z)?.let { return openVisionChest(npc, it) }
     val lvl = chestLevel(z)
     val at = npc.pos + Vec2(0f, 0.9f)
-    repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-0.6f + i * 1.2f, 0.2f)) }
+    repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { i -> dropOrb(campaignOrb(z), at + Vec2(-0.6f + i * 1.2f, 0.2f)) }
     dropGold(if (huntRegionOf(z) == HuntRegion.BRIAR_HOLLOW) 8 + random.nextInt(15) else lvl * 3 + random.nextInt(lvl * 4), at + Vec2(0f, 0.5f))
     dropUnmaking(OrbCrafting.UNMAKING_CHEST, at + Vec2(-0.2f, 0.7f))
     // Session 29: a cellar's chest, with champions standing over it, is never without gear.
@@ -4792,7 +4844,7 @@ class GameEngine(
     val mf = magicFind() + CELLAR_MAGIC_FIND
     dropItem(loot.roll(itemLevel = chestItemLevel(c.zone), areaLevel = c.zone.levels.last, minRarity = Rarity.RARE, magicFind = mf), at + Vec2(-0.8f, 0.7f))
     val trial = world.isTrial(c)
-    repeat(1 + random.nextInt(2) + (if (trial) 1 else 0)) { i -> dropOrb(OrbCrafting.randomOrb(loot), at + Vec2(-1.2f + i * 0.8f, 1.4f)) }
+    repeat(1 + random.nextInt(2) + (if (trial) 1 else 0)) { i -> dropOrb(campaignOrb(c.zone), at + Vec2(-1.2f + i * 0.8f, 1.4f)) }
     dropShards(2 + lvl / 3 + random.nextInt(4), at + Vec2(1.2f, 1.2f))
     if (trial) {
       dropItem(loot.roll(itemLevel = chestItemLevel(c.zone), areaLevel = c.zone.levels.last, minRarity = Rarity.RARE, magicFind = mf + 15), at + Vec2(1.0f, -0.3f))
@@ -6013,6 +6065,7 @@ class GameEngine(
 
   private fun respawnHero() {
     deadTimer = 0f
+    endHold() // Session 89: the colours fly again
     val hub = wakeHub
     if (riftRun != null) collapseRift("The Rift collapses behind you as Oakhaven's fire calls you back.")
     if (visionRun != null) {
@@ -6083,15 +6136,6 @@ class GameEngine(
       if (time - critCalledAt >= CALLOUT_GAP) {
         critCalledAt = time
         floats += FloatingText("WARDED", e.pos + Vec2(0f, -2.6f), FloatKind.CALLOUT, 0.9f, 0f)
-      }
-      return
-    }
-    // Session 52: the Warden's seal drinks from him as fast as it is struck.
-    if (sealWarded(e)) {
-      e.hitFlash = 0.12f
-      if (time - critCalledAt >= CALLOUT_GAP) {
-        critCalledAt = time
-        floats += FloatingText("WARDED", e.pos + Vec2(0f, -2.2f), FloatKind.CALLOUT, 0.9f, 0f)
       }
       return
     }
@@ -6294,7 +6338,7 @@ class GameEngine(
           dropShards(1 + e.level / 6 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
         }
         val orbChance = (if (deep) CRYPT_ORB_CHANCE else ORB_CHANCE) * OrbCrafting.ORB_DROP_SCALE * scale
-        if (!e.isChampion && random.nextFloat() < orbChance) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.3f, -0.4f))
+        if (!e.isChampion && random.nextFloat() < orbChance) dropOrb(campaignOrb(e.type.zone), e.pos + Vec2(0.3f, -0.4f))
         if (!e.isChampion && random.nextFloat() < SET_CHANCE * scale) dropItem(loot.rollSetItem(dropLevel(e), heroClass = hero.heroClass), e.pos + Vec2(-0.3f, -0.4f))
       }
     }
@@ -6321,11 +6365,6 @@ class GameEngine(
         dropShards(3 + random.nextInt(3), e.pos)
         return
       }
-      EnemyType.AMBER_CHRYSALIS -> {
-        sealShattered(e)
-        dropShards(3 + random.nextInt(3), e.pos + Vec2(0f, 0.6f))
-        return
-      }
       EnemyType.GATE_CAPTAIN -> {
         // Session 60: Quest X's quarry; his spoils are a Named Rare's, below, and a boss's purse.
         setHero(hero.copy(act3 = hero.act3.captainFell()))
@@ -6350,7 +6389,7 @@ class GameEngine(
         dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = magicFind() + 25), e.pos + Vec2(0f, 1f))
         dropGold(600 + random.nextInt(300), e.pos + Vec2(-0.4f, 1.3f))
         dropShards(16 + random.nextInt(8), e.pos + Vec2(0.5f, -0.6f))
-        events += GameEvent.Banner("The Falcon-Marshal yields!", if (hero.act3.summitOpen) "The stair to the Summit stands open" else "Her standards still fly: ${hero.act3.standards} of ${Act3State.STANDARDS} struck")
+        events += GameEvent.Banner("The Falcon-Marshal yields!", if (hero.act3.summitOpen) "The stair to the Summit stands open" else "Her colours still fly over the jess yard")
         cue(SoundCue.BOSS_DOWN)
       }
       EnemyType.BELFRY_MASTER -> {
@@ -6466,7 +6505,7 @@ class GameEngine(
         cue(SoundCue.BOSS_DOWN)
         return
       }
-      EnemyType.ROOT_WARDEN -> events += GameEvent.Toast("Gorrath falls, and the last Chrysalis Seal dims. It can be shattered now.")
+      EnemyType.ROOT_WARDEN -> wardenFell(e)
       EnemyType.VESPERA -> {
         // Session 49: her fall raises the item-level ceiling first, so her own spoils can reach iLvl 30.
         val first = !hero.act2.vesperaSlain
@@ -6524,7 +6563,7 @@ class GameEngine(
     }
     if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
     if (random.nextFloat() < CRYPT_SHARD_CHANCE) dropShards(1 + e.level / 6 + random.nextInt(3), e.pos + Vec2(-0.4f, 0.3f))
-    if (!e.isChampion && random.nextFloat() < CRYPT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * MAIN_PATH_DROP_SCALE) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.3f, -0.4f))
+    if (!e.isChampion && random.nextFloat() < CRYPT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * MAIN_PATH_DROP_SCALE) dropOrb(campaignOrb(world.zoneAt(e.home)), e.pos + Vec2(0.3f, -0.4f))
   }
 
   /** Session 16: a slain lair boss opens its Golden Town Portal at [portalSpot], clear of the loot it just dropped. */
@@ -6577,13 +6616,13 @@ class GameEngine(
     val more = if (e.inCellar) CELLAR_DROP_SCALE else 1f
     when (e.rank) {
       MonsterRank.MAGIC -> {
-        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * more) dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(0.5f, -0.3f))
+        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * more) dropOrb(campaignOrb(world.zoneAt(e.home)), e.pos + Vec2(0.5f, -0.3f))
         dropUnmaking(OrbCrafting.UNMAKING_MAGIC, e.pos + Vec2(0f, -0.9f))
         if (random.nextFloat() < MAGIC_BASE_CHANCE * more) dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.5f, -0.3f))
         if (random.nextFloat() < MAGIC_SET_CHANCE * more) dropItem(loot.rollSetItem(dropLevel(e), heroClass = hero.heroClass), e.pos + Vec2(0f, -0.7f))
       }
       MonsterRank.RARE -> {
-        repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { dropOrb(OrbCrafting.randomOrb(loot), e.pos + Vec2(-0.5f + it, -0.5f)) }
+        repeat(OrbCrafting.scaledCount(loot, 1 + random.nextInt(2), atLeast = 1)) { dropOrb(campaignOrb(world.zoneAt(e.home)), e.pos + Vec2(-0.5f + it, -0.5f)) }
         if (OrbCrafting.trophyExalt(loot, boss = false)) dropOrb(CraftOrb.EXALT, e.pos + Vec2(0.9f, -0.6f))
         dropUnmaking(OrbCrafting.UNMAKING_RARE, e.pos + Vec2(0f, -0.9f))
         dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.7f, 0.5f))
@@ -6608,6 +6647,10 @@ class GameEngine(
     e.isChampion -> CHAMPION_RESPAWN_MIN + respawnRandom.nextFloat() * (CHAMPION_RESPAWN_MAX - CHAMPION_RESPAWN_MIN)
     else -> ENEMY_RESPAWN_MIN + respawnRandom.nextFloat() * (ENEMY_RESPAWN_MAX - ENEMY_RESPAWN_MIN)
   }
+
+  /** Session 89: an orb from a creature or chest of [z]: Acts I–III's own weights ([OrbCrafting.campaignOrb]), everyone's elsewhere. */
+  internal fun campaignOrb(z: Zone): CraftOrb =
+    if (z.isAstral || z == Zone.SHATTERED_RIFT || z == Zone.STAR_VISION || z == Zone.PROVING_GROUND) OrbCrafting.randomOrb(loot) else OrbCrafting.campaignOrb(loot)
 
   internal fun dropOrb(orb: CraftOrb, at: Vec2) {
     val drop = LootDrop(nextDropId++, at, null, orb = orb)
@@ -6815,9 +6858,25 @@ class GameEngine(
     return if ((time / PATROL_SECONDS).toInt() % 2 == 0) stretch.last() else stretch.first()
   }
 
+  /** Session 89: on to the next stop of its round, a pause there, and on again. Its home is the last stop it reached, so it can be led no further from there than anyone from a camp. */
+  private fun walkRound(e: Enemy, dt: Float, speed: Float) {
+    val stops = e.round ?: return
+    val to = stops[e.roundStop]
+    val d = to - e.pos
+    if (d.length > ROUND_REACH) {
+      e.pos += d.normalized() * (speed * Deepdelve.WARDEN_STRIDE * dt)
+      e.facing = d.angle
+      e.wanderTimer = Deepdelve.WARDEN_PAUSE
+      return
+    }
+    e.home = to
+    e.wanderTimer -= dt
+    if (e.wanderTimer <= 0f) e.roundStop = (e.roundStop + 1) % stops.size
+  }
+
   private fun stepEnemy(e: Enemy, dt: Float) {
     if (!e.alive) {
-      if (e.type == EnemyType.VOID_TENDRIL || e.type == EnemyType.AMBER_CHRYSALIS) return // Session 49: Tendrils (52: and seals) never regrow by themselves
+      if (e.type == EnemyType.VOID_TENDRIL) return // Session 49: Tendrils never regrow by themselves
       if (e.pooled) return // pooled summons only come back when called; Rift creatures die with their Rift
       // Session 9: a region's clock only runs while the hero is in it, so a town trip (to sell, salvage or
       // stash) doesn't repopulate it. Only [resetRegion], a campfire rest or a death brings everyone back.
@@ -6869,7 +6928,8 @@ class GameEngine(
     when (e.state) {
       AiState.IDLE -> {
         // Gargoyles and brass automatons stand still until something wakes them.
-        if (e.type != EnemyType.STONE_GARGOYLE && e.type != EnemyType.BRASS_AUTOMATON) {
+        if (e.round != null) walkRound(e, dt, speed)
+        else if (e.type != EnemyType.STONE_GARGOYLE && e.type != EnemyType.BRASS_AUTOMATON) {
           e.wanderTimer -= dt
           if (e.wanderTimer <= 0f) {
             e.wanderTimer = 2f + random.nextFloat() * 3f
@@ -8080,6 +8140,8 @@ class GameEngine(
     const val PATROL_REACH = 6.5f
     const val PATROL_SECONDS = 9f
     const val PATROL_PACE = 0.45f
+    /** Session 89: near enough to a stop of a round to have reached it. */
+    const val ROUND_REACH = 0.4f
     /** Session 43: a Proving Ground guard turns at each end of its landing this often. */
     const val PROVING_PATROL_SECONDS = 6f
 

@@ -169,12 +169,12 @@ enum class EnemyType(
   BROODGUARD("Glow-Queen Broodguard", 1600, 72, 2.2f, 0.68f, 8f, 1.5f, 2.0f, 0.55f, 960, 0.5f, 28, Zone.PETRIFIED_VAULTS, armour = 340),
   /** A hooded toad with a blowpipe: it keeps its distance, sidling about, and its venom darts slow whoever they hit. */
   SPORE_STALKER("Spore-Mire Stalker", 780, 54, 3.0f, 0.5f, 10f, 7.5f, 2.1f, 0.6f, 820, 0.4f, 27, Zone.PETRIFIED_VAULTS, ranged = true, armour = 90),
-  /** The Elite who keeps the third Chrysalis Seal whole: a Broodguard a head taller, always a Named Rare. */
+  /** The Elite who keeps the Vaults: a Broodguard a head taller, always a Named Rare. Session 89: he walks them ([Deepdelve.WARDEN_ROUND]) with the Relic Key. */
   ROOT_WARDEN(
     "Gorrath, the Root-Vault Warden", 2300, 80, 2.3f, 0.85f, 10f, 1.7f, 1.8f, 0.55f, 4200, 1f, 29, Zone.PETRIFIED_VAULTS, armour = 360,
     artOf = BROODGUARD, miniBoss = true,
   ),
-  /** One of the three Amber-Resin Chrysalis Seals on the archway to the Hollow Throne: rooted and harmless, it can only be shattered. */
+  /** One of the three Amber-Resin Chrysalis Seals that used to hold the archway to the Hollow Throne. Retired in Session 89 (none stands anywhere); its name stays, for saves tally kills by it. */
   AMBER_CHRYSALIS("Amber-Resin Chrysalis Seal", 1600, 0, 0f, 0.85f, 0f, 0f, 99f, 0f, 700, 0f, 28, Zone.PETRIFIED_VAULTS, armour = 100),
 
   // ---- Session 60: Act III, the Sunstone Approach (Lv 31–34) ----
@@ -193,7 +193,7 @@ enum class EnemyType(
   /** Quest XI's quarry: an armoured peregrine who weaves runs of talon-dashes with timed bell-chimes ([CorvusFight]), always a Named Rare. */
   BELFRY_MASTER(
     "Belfry Master Corvus", 4300, 84, 3.4f, 0.72f, 13f, 1.7f, 1.7f, 0.4f, 9000, 1f, 37, Zone.CLOCKWORK_BELFRY, armour = 320,
-    artOf = SUN_FALCONER, miniBoss = true, ownToughness = 2f, ownMight = 1.25f,
+    artOf = SUN_FALCONER, miniBoss = true, ownToughness = 1.17f, ownMight = 1.25f, // Session 89: 60,010 HP (it was 2×, 102,582); his blows and timings are as they were
   ),
   // ---- Session 65: the Sunstone Spire Summit (Lv 37–40): the same garrison, six levels higher, and Act III's last boss ----
   /** Quest XII's quarry ([SolariusFight]). */
@@ -396,6 +396,10 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var flankTimer = 0f
   /** Session 43: a beat this creature walks there and back while idle (the Proving Ground's guards), or null. */
   var patrolBeat: List<Vec2>? = null
+  /** Session 89: a round this creature walks while idle, stop after stop and over again, and which it is headed for (Gorrath in his Vaults), or null. Its home goes with it. */
+  var round: List<Vec2>? = null
+    set(v) { field = v; roundStop = 0 }
+  var roundStop = 0
   /** Belongs to a pool that is called up, not to the wilds: never reset, re-homed, promoted or respawned with them. */
   val pooled: Boolean get() = minion || rift || ambusher || isWanderer || proving || escortAmbusher
   /** Session 35: a Woodland Wanderer (a pool of four, away until their region's roll brings them). */
@@ -661,6 +665,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   }
 
   fun reset() {
+    round?.let { home = it.first(); roundStop = 0 }
     pos = home; hp = maxHp; state = AiState.IDLE; stunTimer = 0f; slowTimer = 0f; trailTimer = 0f; orbTimer = 2f
     pendingAttack = null; attackTimer = 0.6f; specialTimer = 4f; lungeLeft = 0f; returnTimer = 0f; calmTimer = 0f
     summonTimer = 0f; ringTimer = 0f; vortexCasts = 0; thresholdsCrossed.clear()

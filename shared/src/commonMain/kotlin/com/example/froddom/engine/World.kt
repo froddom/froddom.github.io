@@ -312,10 +312,10 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   HALLS_EXIT("Gate to the Crystal Galleries", "Return", 0.5f),
   RUNE_BRAKE("Rune-Brake", "Set", 0.8f),
   LOWER_GATE("Lower Mill Gate", "Enter", 0.6f),
-  /** The Gilded Mews: the stair behind the Belfry's crown and back, and Quest XIII's three Sun-Standards ([Npc.id] 0-2). */
+  /** The Gilded Mews: the stair behind the Belfry's crown and back, and Quest XIII's Great Sun-Standard. */
   MEWS_GATE("Falconers' Stair", "Climb", 0.6f),
   MEWS_EXIT("Stair to the Belfry", "Descend", 0.5f),
-  SUN_STANDARD("Sun-Standard", "Strike", 0.55f),
+  SUN_STANDARD("Great Sun-Standard", "Haul down", 0.7f),
 }
 
 /**
@@ -940,7 +940,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.LOWER_GATE, halls(RunesawHalls.GATE)),
     Npc(NpcKind.MEWS_GATE, belfry(ClockworkBelfry.SUMMIT_GATE)),
     Npc(NpcKind.MEWS_EXIT, mews(GildedMews.EXIT)),
-  ) + RunesawHalls.BRAKES.mapIndexed { i, b -> Npc(NpcKind.RUNE_BRAKE, halls(b), i) } + GildedMews.STANDARDS.mapIndexed { i, b -> Npc(NpcKind.SUN_STANDARD, mews(b), i) } +
+  ) + RunesawHalls.BRAKES.mapIndexed { i, b -> Npc(NpcKind.RUNE_BRAKE, halls(b), i) } + Npc(NpcKind.SUN_STANDARD, mews(GildedMews.STANDARD)) +
     ClockworkBelfry.BELLS.mapIndexed { i, b -> Npc(NpcKind.CHIME_BELL, belfry(b), i) } + SunstoneApproach.BEACONS.mapIndexed { i, b -> Npc(NpcKind.SUNSTONE_BEACON, spire(b), i) } + Deepdelve.VALVES.mapIndexed { i, v -> Npc(NpcKind.SLUICE_VALVE, mycelium(v), i) } + Waystone.entries.map { Npc(NpcKind.WAYSTONE, waystonePos(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_PORTAL, lairPortal(it), it.ordinal) } +
     Lair.entries.map { Npc(NpcKind.LAIR_EXIT, lair(it).exit, it.ordinal) } +

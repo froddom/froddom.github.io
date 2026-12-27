@@ -1,9 +1,14 @@
 package com.example.froddom
 
+import com.example.froddom.domain.Equipment
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
 import com.example.froddom.domain.HeroState
+import com.example.froddom.domain.Item
+import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.SealKey
+import com.example.froddom.domain.Slot
+import com.example.froddom.domain.Stats
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestState
 import com.example.froddom.engine.ChampionOdds
@@ -17,6 +22,12 @@ import com.example.froddom.engine.Vec2
  */
 internal fun hero(heroClass: HeroClass = HeroClass.PALADIN, level: Int = 1, keys: Boolean = true) =
   HeroState(HeroProfile.create("Tester", heroClass), level = level, sealKeys = if (keys) SealKey.entries.toSet() else emptySet())
+
+/** Session 89: the same hero with a charm of [hp] more Max HP, to stand in a fight without falling. */
+internal fun HeroState.unkillable(hp: Int = 5_000_000) =
+  copy(equipment = Equipment(mapOf(Slot.AMULET to Item(
+    1L, "Charm", Slot.AMULET, Rarity.RARE, 20, Stats(maxHp = hp), emptyList(),
+  ))))
 
 /** A hero who has finished the Briar Hollow quest (crypt open). */
 internal fun veteranHero(level: Int = 12, heroClass: HeroClass = HeroClass.PALADIN) =

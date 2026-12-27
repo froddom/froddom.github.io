@@ -283,6 +283,23 @@ object OrbCrafting {
   fun guardianRegals(loot: LootGenerator, tier: Int, empowered: Boolean): Int =
     loot.nextInt(1, 3) + (if (empowered) 1 else 0) + tier / 10
 
+  /**
+   * Session 89: a creature's, chest's or miniboss's orb in Acts I–III: Oak-Galls of Regal come 39% more often (25 in 206 against [CraftOrb.dropWeight]'s 9 in 103), so good
+   * Magic finds can be raised on the way. The share comes off Transmutation and Alteration; there are no more orbs than before. Act IV, Rifts, Visions and the Acts' bosses keep [randomOrb].
+   */
+  fun campaignOrb(loot: LootGenerator): CraftOrb {
+    var r = loot.nextInt(0, CAMPAIGN_WEIGHTS.values.sum())
+    for ((o, w) in CAMPAIGN_WEIGHTS) {
+      if (r < w) return o
+      r -= w
+    }
+    return CraftOrb.TRANSMUTATION
+  }
+
+  val CAMPAIGN_WEIGHTS: Map<CraftOrb, Int> = linkedMapOf(
+    CraftOrb.TRANSMUTATION to 92, CraftOrb.ALTERATION to 73, CraftOrb.REGAL to 25, CraftOrb.CHAOS to 10, CraftOrb.MOONSTONE to 6,
+  )
+
   /** A weighted random orb. */
   fun randomOrb(loot: LootGenerator): CraftOrb {
     var r = loot.nextInt(0, CraftOrb.entries.sumOf { it.dropWeight })

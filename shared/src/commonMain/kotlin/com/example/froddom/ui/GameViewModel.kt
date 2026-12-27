@@ -164,6 +164,8 @@ data class HudState(
   val act2: Act2State = Act2State(),
   val act3: Act3State = Act3State(),
   val act4: Act4State = Act4State(),
+  /** Session 89: the Great Sun-Standard's winch while the hero holds it. */
+  val hold: HoldHud? = null,
   val dangerGap: Int = 0,
   val blessing: ShrineKind? = null,
   val blessingSecs: Int = 0,
@@ -171,6 +173,9 @@ data class HudState(
   val causewayQuest: com.example.froddom.domain.CausewayQuestState = com.example.froddom.domain.CausewayQuestState(),
   val rift: RiftHud? = null,
 )
+
+/** Session 89: how far the winch has wound, and whether the hero stands by it. */
+data class HoldHud(val pct: Int, val held: Boolean)
 
 /** Session 13: what the top-centre tracker shows inside a Shattered Crown Rift. */
 data class RiftHud(
@@ -494,6 +499,7 @@ class GameViewModel(
       highroadQuest = h.highroadQuest,
       act2 = h.act2,
       act3 = h.act3,
+      hold = g.standardHold?.let { HoldHud((it.progress * 100).toInt(), it.held) },
       act4 = h.act4,
       dangerGap = g.dangerGap(),
       blessing = g.blessing,

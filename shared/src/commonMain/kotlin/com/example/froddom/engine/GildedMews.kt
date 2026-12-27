@@ -5,7 +5,7 @@ import com.example.froddom.domain.ActPacing
 /**
  * Session 79: Act III's mid-Act chapter, the Gilded Mews (x 0 = [World.MEWS_X], local tiles): Lv 36–38, the falconers' terraces between the Belfry's crown and the Summit
  * stair. West to east: the loft where the Belfry's stair lets out, the **jess yard**, a mews-house north of it and the weathering lawn south, and the **flying court**, where Ysolde,
- * the Falcon-Marshal, drills her birds before the last stair. One of her three Sun-Standards stands in each of the three, guarded.
+ * the Falcon-Marshal, drills her birds before the last stair. Session 89: her colours all fly from one mast, the **Great Sun-Standard** in the middle of the jess yard ([StandardHold]).
  *
  * Its garrison is the Approach's, [GARRISON_BONUS] levels higher.
  */
@@ -34,10 +34,10 @@ object GildedMews {
   /** The Summit stair, and where it lets out coming back down. */
   val SUMMIT_GATE = Vec2(90f, 22.05f)
   val SUMMIT_RETURN = Vec2(90f, 24.8f)
-  /** The three Sun-Standards: the mews-house's, the lawn's and the flying court's own. */
-  val STANDARDS: List<Vec2> = listOf(Vec2(31f, 5f), Vec2(31f, 60f), Vec2(64f, 19.4f))
-  /** A standard can't be struck while one of the garrison that lives this near it stands. */
-  const val STANDARD_GUARD = 7f
+  /** Session 89: the Great Sun-Standard, where the yard's four ways cross (three lesser ones stood in the mews-house, the lawn and the flying court until then). */
+  val STANDARD = Vec2(31f, 32f)
+  /** Its winch can't be loosed while one of the garrison that lives this near it stands: the whole yard. */
+  const val STANDARD_GUARD = 11.5f
   val YSOLDE = Vec2(66f, 31f)
 
   val PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
@@ -57,11 +57,11 @@ object GildedMews {
   val CAMPS: List<Pair<EnemyType, Vec2>> = listOf(
     // The jess yard.
     EnemyType.SUN_FALCONER to Vec2(26f, 30f), EnemyType.SUN_FALCONER to Vec2(30f, 34f), EnemyType.BELL_WARDEN to Vec2(33f, 30f), EnemyType.HIGHREACH_CROSSBOW to Vec2(38f, 24f), EnemyType.HIGHREACH_CROSSBOW to Vec2(38f, 40f),
-    // The mews-house and its standard.
+    // The mews-house.
     EnemyType.BELL_WARDEN to Vec2(31f, 8f), EnemyType.SUN_FALCONER to Vec2(27.4f, 7f), EnemyType.SUN_FALCONER to Vec2(34.6f, 7f), EnemyType.HIGHREACH_CROSSBOW to Vec2(25f, 9f),
     // The weathering lawn.
     EnemyType.BELL_WARDEN to Vec2(31f, 57f), EnemyType.SUN_FALCONER to Vec2(27f, 58f), EnemyType.HIGHREACH_CROSSBOW to Vec2(35.6f, 60f), EnemyType.HIGHREACH_CROSSBOW to Vec2(26f, 61.6f),
-    // The flying court: its standard's watch, and the wings.
+    // The flying court: the north watch, and the wings.
     EnemyType.BELL_WARDEN to Vec2(64f, 23f), EnemyType.SUN_FALCONER to Vec2(60.6f, 21.6f), EnemyType.HIGHREACH_CROSSBOW to Vec2(67.8f, 21f),
     EnemyType.SUN_FALCONER to Vec2(56f, 36f), EnemyType.BELL_WARDEN to Vec2(58f, 42f), EnemyType.HIGHREACH_CROSSBOW to Vec2(74f, 37f), EnemyType.SUN_FALCONER to Vec2(68f, 43f),
     // The stair's foot.

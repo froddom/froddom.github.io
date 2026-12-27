@@ -24,7 +24,7 @@ import com.example.froddom.domain.ActPacing
  *
  * Session 52 digs a region between those two (its box lies east of the Throne's, so nothing older moved):
  * - **The Petrified Root-Vaults** ([VAULTS_W] × [VAULTS_H], x 0 = [World.VAULTS_X]): Lv 27–29. A nave with a vault north and south and the
- *   Warden's hall east, an Amber-Resin Chrysalis Seal in each ([SEALS]), and the sealed archway to the Throne ([VAULT_THRONE_GATE]).
+ *   Warden's hall east, which Gorrath walks in turn with the Relic Key ([WARDEN_ROUND]), and the locked archway to the Throne ([VAULT_THRONE_GATE]).
  */
 object Deepdelve {
   const val HOLD_W = 30f
@@ -290,11 +290,11 @@ object Deepdelve {
     intArrayOf(11, 23, 16, 27),  // passage
     intArrayOf(16, 15, 36, 35),  // the nave
     intArrayOf(24, 11, 28, 15),  // passage north
-    intArrayOf(19, 3, 34, 11),   // the north vault (a seal)
+    intArrayOf(19, 3, 34, 11),   // the north vault 
     intArrayOf(24, 35, 28, 39),  // passage south
-    intArrayOf(19, 39, 34, 48),  // the south vault (a seal)
+    intArrayOf(19, 39, 34, 48),  // the south vault 
     intArrayOf(36, 22, 41, 28),  // passage east
-    intArrayOf(41, 13, 57, 37),  // the Warden's hall (a seal)
+    intArrayOf(41, 13, 57, 37),  // the Warden's hall 
     intArrayOf(47, 10, 51, 13),  // up to
     intArrayOf(44, 4, 54, 10),   // the Warden's hoard
     intArrayOf(57, 22, 60, 28),  // passage
@@ -303,15 +303,17 @@ object Deepdelve {
   val VAULTS_ARRIVAL = Vec2(4.6f, 25f)
   val VAULTS_EXIT = Vec2(2.2f, 25f)
   val VAULTS_WAYSTONE = Vec2(5.4f, 21.9f)
-  /** The archway to the Hollow Throne, shut until the third seal is shattered, and where stepping back out of it sets the hero down. */
+  /** The archway to the Hollow Throne, shut until the Relic Key is taken, and where stepping back out of it sets the hero down. */
   val VAULT_THRONE_GATE = Vec2(62.5f, 20.05f)
   val VAULT_THRONE_RETURN = Vec2(60.6f, 25.6f)
-  /** The three Amber-Resin Chrysalis Seals: north, south, and the Warden's own. */
-  val SEALS: List<Vec2> = listOf(Vec2(26.5f, 5.6f), Vec2(26.5f, 45f), Vec2(54f, 25f))
-  /** The seal that feeds on the Root-Vault Warden: whole while he lives. */
-  const val WARDEN_SEAL = 2
-  /** Session 88: whoever lives this near a seal (or a Blight-Geode) guards it. */
-  const val SEAL_GUARD = 7f
+  /** Session 89: Gorrath's round, from his hall through the nave to the north vault, the south vault and home again. Every leg is a straight walk on open floor (tested). */
+  val WARDEN_ROUND: List<Vec2> = listOf(
+    Vec2(50f, 25f), Vec2(38.5f, 25f), Vec2(26f, 25f), Vec2(26f, 13f), Vec2(26.5f, 7f), Vec2(26f, 13f), Vec2(26f, 25f), Vec2(26f, 37f), Vec2(26.5f, 43.6f), Vec2(26f, 37f), Vec2(26f, 25f), Vec2(38.5f, 25f),
+  )
+  /** How long he stands at a stop, and his stride (a share of his speed): about a minute and a half for the round. */
+  const val WARDEN_PAUSE = 1.2f
+  const val WARDEN_STRIDE = 0.65f
+  /** Session 88: whoever lives this near a Blight-Geode guards it. */
   const val GEODE_GUARD = 5.5f
   val VAULTS_CHESTS: List<Vec2> = listOf(Vec2(32f, 5f), Vec2(21f, 46.4f), Vec2(49f, 6f))
   val VAULTS_PROPS: List<Pair<Vec2, CavePropKind>> = listOf(
@@ -322,7 +324,7 @@ object Deepdelve {
     Vec2(32.4f, 46.4f) to CavePropKind.CRYSTAL, Vec2(20.4f, 40.6f) to CavePropKind.MUSHROOMS, Vec2(42.8f, 35.4f) to CavePropKind.CRYSTAL,
     Vec2(55.2f, 35.4f) to CavePropKind.MUSHROOMS, Vec2(45.4f, 8.6f) to CavePropKind.MINE_CART, Vec2(63.4f, 28.8f) to CavePropKind.MUSHROOMS,
   )
-  /** Two Broodguards or more before every seal with Stalkers behind them, a picket in the nave, and the Warden in his hall. */
+  /** Broodguards in every vault with Stalkers behind them, a picket in the nave, and the Warden, who sets out from his hall. */
   val VAULTS_CAMPS: List<Pair<EnemyType, Vec2>> = listOf(
     EnemyType.BROODGUARD to Vec2(24.6f, 8f), EnemyType.BROODGUARD to Vec2(28.4f, 8f), EnemyType.SPORE_STALKER to Vec2(30.4f, 6f),
     EnemyType.BROODGUARD to Vec2(26.5f, 42.4f), EnemyType.SPORE_STALKER to Vec2(22.6f, 43.6f), EnemyType.SPORE_STALKER to Vec2(30.4f, 43.6f),
