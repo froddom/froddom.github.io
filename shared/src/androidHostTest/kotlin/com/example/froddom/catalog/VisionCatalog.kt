@@ -9,8 +9,10 @@ import com.example.froddom.domain.VisionBiome
 import com.example.froddom.domain.VisionBlueprint
 import com.example.froddom.domain.VisionGuardian
 import com.example.froddom.domain.VisionHazard
+import com.example.froddom.domain.VisionRealm
 import com.example.froddom.engine.Bevel
 import com.example.froddom.engine.EnemyType
+import com.example.froddom.engine.GuardianPose
 import com.example.froddom.engine.ObstacleKind
 import com.example.froddom.engine.OrganicGen
 import com.example.froddom.engine.OrganicMap
@@ -23,6 +25,7 @@ import com.example.froddom.engine.World
 import com.example.froddom.ui.CreatureArt
 import com.example.froddom.ui.SpriteId
 import com.example.froddom.ui.SpriteManifest
+import com.example.froddom.ui.realmColor
 import com.example.froddom.ui.styleOf
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -65,15 +68,18 @@ object VisionCatalog {
       "originX" to n(World.VISION_X),
       "limits" to obj(
         "width" to "${VisionBlueprint.MAX_W}", "height" to "${VisionBlueprint.MAX_H}", "packs" to "${VisionBlueprint.MAX_PACKS}", "packSize" to "${VisionBlueprint.MAX_PACK_SIZE}",
-        "shrines" to "${VisionBlueprint.MAX_SHRINES}", "chests" to "${VisionBlueprint.MAX_CHESTS}", "body" to n(VisionBlueprint.HERO),
+        "shrines" to "${VisionBlueprint.MAX_SHRINES}", "chests" to "${VisionBlueprint.MAX_CHESTS}", "pads" to "${VisionBlueprint.MAX_PADS}", "body" to n(VisionBlueprint.HERO),
       ),
-      "tiles" to tiles(), "tilesets" to lines(VisionBiome.entries.map(::tileset), "  "), "scatter" to list(ScatterKind.entries.map { q(it.name) }),
+      "tiles" to tiles(), "tilesets" to lines(VisionBiome.entries.map(::tileset), "  "), "realms" to lines(VisionRealm.entries.map(::realm), "  "), "scatter" to list(ScatterKind.entries.map { q(it.name) }),
       "props" to lines(VisionCast.PROPS.map(::prop), "  "),
       "hazards" to lines(VisionHazard.entries.map { obj("kind" to q(it.name), "label" to q(it.label), "radius" to n(it.radius)) }, "  "),
       "shrines" to lines(ShrineKind.entries.map { obj("kind" to q(it.name), "label" to q(it.displayName), "art" to art(SpriteId.shrine(it, true))) }, "  "),
       "chest" to art(SpriteId.STASH_CHEST, "scale" to "0.8"), "ranks" to list(PackRank.entries.map { q(it.name) }),
       "creatures" to lines(VisionCast.PLACEABLE.map(::creature), "  "),
-      "guardians" to lines(VisionGuardian.entries.map { obj("type" to q(it.name), "label" to q(it.displayName), "art" to look(VisionCast.guardian(it))) }, "  "),
+      "guardians" to lines(VisionGuardian.entries.map { VisionCast.guardian(it).let { t ->
+        val poses = GuardianPose.entries.filter { p -> p.boss == t }.map { p -> art(SpriteId.boss(p)) }
+        obj("type" to q(it.name), "label" to q(it.displayName), "art" to look(t), *(if (poses.isEmpty()) emptyArray() else arrayOf("poses" to list(poses))))
+      } }, "  "),
     )
     used += listOf("sprite_pool_molten", "sprite_pool_blight", "sprite_trap_spikes_extended", "sprite_trap_cleaver")
     val frames = used.map { f -> SpriteManifest.frames.getValue(f).let { "${q(f)}: [${it.width}, ${it.height}, ${n(it.anchorX)}, ${n(it.anchorY)}, ${it.bodyHeight}]" } }
@@ -92,10 +98,17 @@ object VisionCatalog {
     val s = styleOf(b)
     return obj(
       "id" to q(b.name), "label" to q(b.displayName), "floor" to q(s.floor), "floorTint" to hex(s.floorTint), "path" to q(s.path), "pathTint" to hex(s.pathTint), "rockTint" to hex(s.rockTint),
-      "face" to q(s.face), "faceTint" to hex(s.faceTint), "mossTint" to hex(s.mossTint), "pool" to hex(s.pool), "void" to hex(s.void), "accents" to list(s.accents.map { art(it) }),
+      "face" to q(s.face), "faceTint" to hex(s.faceTint), "mossTint" to hex(s.mossTint), "pool" to hex(s.pool), "void" to hex(s.void), "realm" to q(b.realm.name),
+      *(s.deep?.let { d -> arrayOf("deep" to obj("color" to hex(d.color), "shore" to hex(d.shore), "fleck" to hex(d.fleck), "flecks" to "${d.flecks}", "waves" to "${d.waves}")) } ?: emptyArray()), "accents" to list(s.accents.map { art(it) }),
       "creatures" to list(VisionCast.creatures(b).map { q(it.name) }), "props" to list(VisionCast.kinds(b).distinct().map { q(it.name) }),
     )
   }
+
+  /** Session 99: a Vision Realm: its own tileset, light and four creatures. */
+  private fun realm(r: VisionRealm) = obj(
+    "id" to q(r.name), "label" to q(r.displayName), "flavor" to q(r.flavor), "color" to hex(realmColor(r)), "tileset" to q(r.tileset.name), "guardian" to q(r.guardian.name),
+    "creatures" to list(VisionCast.creatures(r).map { q(it.name) }),
+  )
 
   private fun look(t: EnemyType) = CreatureArt.of(t).let { art(it.sprite, "hover" to n(it.hover)) }
   private fun creature(t: EnemyType) = obj("type" to q(t.name), "label" to q(t.displayName), "art" to look(t))
@@ -146,12 +159,12 @@ object VisionCatalog {
     fun at(p: Vec2) = arrayOf("x" to x(p.x), "y" to n(p.y))
     val parts = listOf(
       "format" to q(VisionBlueprint.FORMAT), "version" to "${VisionBlueprint.VERSION}", "id" to q(v.id), "name" to q(v.name), "tier" to "${v.tier}",
-      "level" to "${StarChart.monsterLevel(v.tier)}", "shape" to q(v.shape.name), "tileset" to q(v.biome.name), "width" to "${m.w}", "height" to "${m.h}",
+      "level" to "${StarChart.monsterLevel(v.tier)}", "shape" to q(v.shape.name), "realm" to q(v.realm.name), "tileset" to q(v.biome.name), "width" to "${m.w}", "height" to "${m.h}",
       "tiles" to lines((0 until m.h).map { y -> q(row(m, y)) }, "      "), "spawn" to obj(*at(m.entrance)),
       "guardian" to obj("type" to q(v.guardian.name), *at(m.arena), "radius" to n(m.arenaRadius)),
       "packs" to lines(m.camps.map { obj(*at(it), "rank" to q(PackRank.ANY.name)) }, "      "),
       "props" to lines(VisionCast.props(v, m).map { obj("kind" to q(it.kind.name), *at(it.pos), "radius" to n(it.radius), "variant" to "${it.variant}") }, "      "),
-      "hazards" to "[]", "shrines" to "[]", "chests" to "[]", "trails" to lines(m.trails.map { t -> list(t.map { "[${x(it.x)}, ${n(it.y)}]" }) }, "      "),
+      "hazards" to "[]", "shrines" to "[]", "chests" to "[]", "pads" to list(m.pads.map { obj(*at(it.at), "link" to q(it.link)) }), "trails" to lines(m.trails.map { t -> list(t.map { "[${x(it.x)}, ${n(it.y)}]" }) }, "      "),
       "scatter" to lines(m.scatter.map { "[${q(it.kind.name)}, ${x(it.pos.x)}, ${n(it.pos.y)}, ${it.variant}, ${n(it.size)}]" }.chunked(8).map { it.joinToString(", ") }, "      "),
     )
     return parts.joinToString(",\n", "    {\n", "\n    }") { "      ${q(it.first)}: ${it.second}" }

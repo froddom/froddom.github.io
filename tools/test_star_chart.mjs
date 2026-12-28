@@ -99,7 +99,7 @@ const walk = (edition, phone) => async ({ p, check, state, tap }) => {
 };
 const SPOTS = {
   phone: { lens: [98, 438], open: [180, 755], rift: [131, 292], regal: [296, 659], gotIt: [180, 761], help: [281, 36], lens3: [98, 438], offering: i => [55 + i * 60, 552], synth: [206, 413], combine: [119, 210], attune: [300, 341], starfall: [180, 692], shelf: [140, 170] },
-  desk: { lens: [939, 306], open: [1040, 658], rift: [220, 409], regal: [1176, 523], gotIt: [640, 594], help: [1165, 55], lens3: [939, 306], offering: i => [376 + i * 96, 597], synth: [1089, 272], combine: [205, 293], attune: [1200, 168], starfall: [1040, 560], shelf: [205, 250] },
+  desk: { lens: [939, 306], open: [1040, 658], rift: [220, 409], regal: [1176, 523], gotIt: [640, 594], help: [1165, 55], lens3: [939, 306], offering: i => [376 + i * 96, 597], synth: [1089, 300], combine: [205, 293], attune: [1200, 168], starfall: [1040, 560], shelf: [205, 250] },
 };
 
 const rift = (edition, phone, name = '_8_riftstone') => async ({ p, check, state, tap }) => {

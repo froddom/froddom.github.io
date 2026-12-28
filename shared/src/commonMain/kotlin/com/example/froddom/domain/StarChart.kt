@@ -25,10 +25,56 @@ enum class VisionBiome(val displayName: String, val flavor: String) {
   STARFALL_SANCTUM("Starfall Sanctum", "Midnight marble, still warm from the fall"),
   ASTRAL_CAUSEWAY("Astral Causeway", "A road laid over nothing at all"),
   STAR_CROWN("Star-Crown Observatory", "White marble under every star there is"),
+  /** Session 99: the Vision Realms' own tilesets, with [STARFALL_SANCTUM]. Those above are for hand-laid Visions now. */
+  WHISPERING_GLADE("Whispering Glade", "Mossy ruins that lean in to listen"),
+  TIDEWORN_COAST("Tideworn Coast", "Sea-stone and wet sand, and a tide that keeps what it takes"),
+  SUNKEN_ROOT("Sunken Root-Vault", "Roots drink the dark here, and glow with it"),
+  CLOCKWORK_BELFRY("Clockwork Belfry", "Lantern-lit brass that has never once been late"),
+  SUNSTONE_SPIRE("Sunstone Spire", "Marble terraces where noon does not end");
+
+  /** Session 99: the realm a Vision in this tileset lies in, unless it says otherwise. */
+  val realm: VisionRealm get() = when (this) {
+    MOSS_HOLLOW, HIGHROAD, WHISPERING_GLADE -> VisionRealm.WHISPERING_GLADE
+    BONECRYPT, TIDEWORN_COAST -> VisionRealm.TIDEWORN_COAST
+    FUNGAL_GROTTO, CRYSTAL_GALLERY, ROOT_VAULT, SUNKEN_ROOT -> VisionRealm.SUNKEN_ROOT_VAULT
+    COPPERMILL, SUNSTONE_BELFRY, CLOCKWORK_BELFRY -> VisionRealm.CLOCKWORK_BELFRY
+    SUNSTONE_TERRACE, SPIRE_SUMMIT, SUNSTONE_SPIRE -> VisionRealm.SUNSTONE_SPIRE
+    STARFALL_SANCTUM, ASTRAL_CAUSEWAY, STAR_CROWN -> VisionRealm.STARFALL_SANCTUM
+  }
+}
+
+/**
+ * Session 99: the six realms the chart's stars open on. A realm is a Vision's ground ([tileset]), its light and air, its four creatures (`engine/VisionCast`) and
+ * the [guardian] whose home it is.
+ */
+enum class VisionRealm(val displayName: String, val flavor: String) {
+  WHISPERING_GLADE("Whispering Glade", "Mossy ruins in green and gold, and something counting your steps"),
+  TIDEWORN_COAST("Tideworn Coast", "Drowned crews still work this shore, and they are short of hands"),
+  SUNKEN_ROOT_VAULT("Sunken Root-Vault", "Glowing caverns where the spores drift up, never down"),
+  CLOCKWORK_BELFRY("Clockwork Belfry", "Brass floors that tick, and wait for you to miss a beat"),
+  SUNSTONE_SPIRE("Sunstone Spire", "Marble terraces under a noon that never moves on"),
+  STARFALL_SANCTUM("Starfall Sanctum", "Obsidian bridges over nothing, by the light of what fell");
+
+  val tileset: VisionBiome get() = when (this) {
+    WHISPERING_GLADE -> VisionBiome.WHISPERING_GLADE
+    TIDEWORN_COAST -> VisionBiome.TIDEWORN_COAST
+    SUNKEN_ROOT_VAULT -> VisionBiome.SUNKEN_ROOT
+    CLOCKWORK_BELFRY -> VisionBiome.CLOCKWORK_BELFRY
+    SUNSTONE_SPIRE -> VisionBiome.SUNSTONE_SPIRE
+    STARFALL_SANCTUM -> VisionBiome.STARFALL_SANCTUM
+  }
+  val guardian: VisionGuardian get() = when (this) {
+    WHISPERING_GLADE -> VisionGuardian.BRAMBLEHEART
+    TIDEWORN_COAST -> VisionGuardian.THALASSOR
+    SUNKEN_ROOT_VAULT -> VisionGuardian.MYCELIA
+    CLOCKWORK_BELFRY -> VisionGuardian.VESPER_IX
+    SUNSTONE_SPIRE -> VisionGuardian.PYRRHUS
+    STARFALL_SANCTUM -> VisionGuardian.NYX_VAEL
+  }
 }
 
 /** Who waits at a Vision's far end. Only bosses with a full set of poses of their own (see DESIGN_STANDARDS.md). */
-enum class VisionGuardian(val displayName: String) {
+enum class VisionGuardian(val displayName: String, /** Session 99: what is left of the name once a place is added to it. */ val shortName: String = displayName) {
   GRIMFANG("Grimfang"),
   HOLLOWBONE("Abbot Hollowbone"),
   IRONWHISKER("Foreman Ironwhisker"),
@@ -39,6 +85,13 @@ enum class VisionGuardian(val displayName: String) {
   AELIRA("Star-Seer Aelira"),
   MALAKOR("Lord Malakor"),
   AURELION("Sovereign Aurelion"),
+  // Session 99: the six realms' own.
+  BRAMBLEHEART("Thorn-Warden Brambleheart", "Brambleheart"),
+  THALASSOR("Thalassor, the Tideworn Kraken", "Thalassor"),
+  MYCELIA("Mycelia, Broodmother", "Mycelia"),
+  VESPER_IX("Grand Automaton Vesper-IX", "Vesper-IX"),
+  PYRRHUS("Sol-Archon Pyrrhus", "Pyrrhus"),
+  NYX_VAEL("Nyx-Vael, Herald of the Rift", "Nyx-Vael"),
 }
 
 /** The overall lie of a Vision's ground (how `engine/OrganicGen` lays out its hollows before it wears them natural). */
@@ -49,20 +102,22 @@ enum class VisionShape { WINDING, RING, FORK, CAVERNS, SPIRAL, ISLES }
  * makes it a constellation and not a grid. [seed] grows the Vision's layout and never changes, so a named Vision is always the same place.
  */
 class Vision(
-  val id: String, val name: String, val tier: Int, val lane: Float, biome: VisionBiome, guardian: VisionGuardian, val shape: VisionShape,
+  val id: String, val name: String, val tier: Int, val lane: Float, realm: VisionRealm, guardian: VisionGuardian, val shape: VisionShape,
   /** Session 77: laid by hand instead of grown from [seed], and then in the tileset and under the Guardian it says. */
   val blueprint: VisionBlueprint? = null,
 ) {
-  val biome: VisionBiome = blueprint?.biome ?: biome
+  /** Session 99: which of the six realms it opens on; a blueprint may name one, and else has its tileset's. */
+  val realm: VisionRealm = if (blueprint == null) realm else blueprint.realm
+  val biome: VisionBiome = blueprint?.biome ?: realm.tileset
   val guardian: VisionGuardian = blueprint?.guardian ?: guardian
   /** The same star, its Vision laid by [blueprint]. */
-  fun laid(blueprint: VisionBlueprint?): Vision = if (blueprint == null) this else Vision(id, name, tier, lane, biome, guardian, shape, blueprint)
+  fun laid(blueprint: VisionBlueprint?): Vision = if (blueprint == null) this else Vision(id, name, tier, lane, realm, guardian, shape, blueprint)
 
   /** FNV-1a of the id, written out so every platform agrees. */
   val seed: Long = id.fold(2166136261L) { h, c -> ((h xor c.code.toLong()) * 16777619L) and 0xFFFFFFFFL }
   val x: Float = tier + ((seed ushr 5) % 100 - 50) / 50f * 0.24f
   val y: Float = lane + 0.62f * sin(tier * 0.62f) + ((seed ushr 13) % 100 - 50) / 50f * 0.2f
-  val guardianName: String get() = "${guardian.displayName}, Keeper of ${if (name.startsWith("The ")) name.replaceFirst("The", "the") else name}"
+  val guardianName: String get() = "${guardian.shortName}, Keeper of ${if (name.startsWith("The ")) name.replaceFirst("The", "the") else name}"
 }
 
 /** The chart itself: every Vision and the constellation lines between them. Pure data. */
@@ -70,96 +125,96 @@ object StarChart {
   const val TIERS = 15
 
   private fun tier(tier: Int, vararg rows: Vision4): List<Vision> = rows.mapIndexed { i, r ->
-    Vision(r.id, r.name, tier, if (rows.size == 5) i.toFloat() else i + 0.5f, r.biome, r.guardian, r.shape)
+    Vision(r.id, r.name, tier, if (rows.size == 5) i.toFloat() else i + 0.5f, r.realm, r.guardian, r.shape)
   }
-  private class Vision4(val id: String, val name: String, val biome: VisionBiome, val guardian: VisionGuardian, val shape: VisionShape)
-  private fun v(id: String, name: String, biome: VisionBiome, guardian: VisionGuardian, shape: VisionShape) = Vision4(id, name, biome, guardian, shape)
+  private class Vision4(val id: String, val name: String, val realm: VisionRealm, val guardian: VisionGuardian, val shape: VisionShape)
+  private fun v(id: String, name: String, realm: VisionRealm, shape: VisionShape, guardian: VisionGuardian = realm.guardian) = Vision4(id, name, realm, guardian, shape)
 
-  /** 68 stars: five in every odd tier, four in every even one. As they are grown; [visions] has the hand-laid ones. */
+  /** 68 stars: five in every odd tier, four in every even one. Session 99: each in one of the six realms, no tier with fewer than four of them, under its realm's Guardian but for ten that keep an old one. As they are grown; [visions] has the hand-laid ones. */
   internal val grown: List<Vision> = listOf(
     tier(1,
-      v("moss_vault", "Moss-Vault", VisionBiome.MOSS_HOLLOW, VisionGuardian.GRIMFANG, VisionShape.WINDING),
-      v("old_quarry", "Old Quarry", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.CAVERNS),
-      v("pilgrims_ossuary", "Pilgrim's Ossuary", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.FORK),
-      v("thornwood_dell", "Thornwood Dell", VisionBiome.MOSS_HOLLOW, VisionGuardian.GRIMFANG, VisionShape.RING),
-      v("hedge_knights_rest", "Hedge-Knight's Rest", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.WINDING)),
+      v("moss_vault", "Moss-Vault", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.WINDING),
+      v("old_quarry", "Old Quarry", VisionRealm.CLOCKWORK_BELFRY, VisionShape.CAVERNS),
+      v("pilgrims_ossuary", "Pilgrim's Ossuary", VisionRealm.TIDEWORN_COAST, VisionShape.FORK),
+      v("thornwood_dell", "Thornwood Dell", VisionRealm.WHISPERING_GLADE, VisionShape.RING),
+      v("hedge_knights_rest", "Hedge-Knight's Rest", VisionRealm.WHISPERING_GLADE, VisionShape.WINDING)),
     tier(2,
-      v("drowned_cloister", "Drowned Cloister", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.RING),
-      v("cinder_sluice", "Cinder Sluice", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.WINDING),
-      v("briar_labyrinth", "Briar Labyrinth", VisionBiome.MOSS_HOLLOW, VisionGuardian.GRIMFANG, VisionShape.CAVERNS),
-      v("milestone_barrows", "Milestone Barrows", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.FORK)),
+      v("drowned_cloister", "Drowned Cloister", VisionRealm.TIDEWORN_COAST, VisionShape.RING),
+      v("cinder_sluice", "Cinder Sluice", VisionRealm.SUNSTONE_SPIRE, VisionShape.WINDING),
+      v("briar_labyrinth", "Briar Labyrinth", VisionRealm.WHISPERING_GLADE, VisionShape.CAVERNS),
+      v("milestone_barrows", "Milestone Barrows", VisionRealm.STARFALL_SANCTUM, VisionShape.FORK)),
     tier(3,
-      v("candlewick_crypt", "Candlewick Crypt", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.SPIRAL),
-      v("slagworks_sump", "Slagworks Sump", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.ISLES),
-      v("sporelight_grotto", "Sporelight Grotto", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.CAVERNS),
-      v("grimfangs_run", "Grimfang's Run", VisionBiome.MOSS_HOLLOW, VisionGuardian.GRIMFANG, VisionShape.FORK),
-      v("gallows_crossroads", "Gallows Crossroads", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.RING)),
+      v("candlewick_crypt", "Candlewick Crypt", VisionRealm.SUNSTONE_SPIRE, VisionShape.SPIRAL),
+      v("slagworks_sump", "Slagworks Sump", VisionRealm.CLOCKWORK_BELFRY, VisionShape.ISLES),
+      v("sporelight_grotto", "Sporelight Grotto", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.CAVERNS),
+      v("grimfangs_run", "Grimfang's Run", VisionRealm.WHISPERING_GLADE, VisionShape.FORK, VisionGuardian.GRIMFANG),
+      v("gallows_crossroads", "Gallows Crossroads", VisionRealm.STARFALL_SANCTUM, VisionShape.RING)),
     tier(4,
-      v("abbots_undercroft", "Abbot's Undercroft", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.FORK),
-      v("broken_millrace", "Broken Millrace", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.RING),
-      v("toadstool_warren", "Toadstool Warren", VisionBiome.FUNGAL_GROTTO, VisionGuardian.GRIMFANG, VisionShape.SPIRAL),
-      v("inquisitors_approach", "Inquisitor's Approach", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.WINDING)),
+      v("abbots_undercroft", "Abbot's Undercroft", VisionRealm.TIDEWORN_COAST, VisionShape.FORK, VisionGuardian.HOLLOWBONE),
+      v("broken_millrace", "Broken Millrace", VisionRealm.CLOCKWORK_BELFRY, VisionShape.RING),
+      v("toadstool_warren", "Toadstool Warren", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.SPIRAL),
+      v("inquisitors_approach", "Inquisitor's Approach", VisionRealm.SUNSTONE_SPIRE, VisionShape.WINDING, VisionGuardian.VANE)),
     tier(5,
-      v("weeping_catacomb", "Weeping Catacomb", VisionBiome.BONECRYPT, VisionGuardian.HOLLOWBONE, VisionShape.CAVERNS),
-      v("boilermans_folly", "Boilerman's Folly", VisionBiome.COPPERMILL, VisionGuardian.IRONWHISKER, VisionShape.SPIRAL),
-      v("glowcap_warrens", "Glowcap Warrens", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.WINDING),
-      v("amethyst_hollow", "Amethyst Hollow", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.ISLES),
-      v("rootbound_stair", "Rootbound Stair", VisionBiome.ROOT_VAULT, VisionGuardian.GRIMFANG, VisionShape.FORK)),
+      v("weeping_catacomb", "Weeping Catacomb", VisionRealm.TIDEWORN_COAST, VisionShape.CAVERNS),
+      v("boilermans_folly", "Boilerman's Folly", VisionRealm.CLOCKWORK_BELFRY, VisionShape.SPIRAL, VisionGuardian.IRONWHISKER),
+      v("glowcap_warrens", "Glowcap Warrens", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.WINDING),
+      v("amethyst_hollow", "Amethyst Hollow", VisionRealm.STARFALL_SANCTUM, VisionShape.ISLES),
+      v("rootbound_stair", "Rootbound Stair", VisionRealm.WHISPERING_GLADE, VisionShape.FORK)),
     tier(6,
-      v("blighted_toll_road", "Blighted Toll-Road", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.WINDING),
-      v("lantern_moth_cavern", "Lantern-Moth Cavern", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.RING),
-      v("shardfall_gallery", "Shardfall Gallery", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.FORK),
-      v("petrified_arbor", "Petrified Arbor", VisionBiome.ROOT_VAULT, VisionGuardian.HOLLOWBONE, VisionShape.CAVERNS)),
+      v("blighted_toll_road", "Blighted Toll-Road", VisionRealm.TIDEWORN_COAST, VisionShape.WINDING),
+      v("lantern_moth_cavern", "Lantern-Moth Cavern", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.RING),
+      v("shardfall_gallery", "Shardfall Gallery", VisionRealm.STARFALL_SANCTUM, VisionShape.FORK),
+      v("petrified_arbor", "Petrified Arbor", VisionRealm.WHISPERING_GLADE, VisionShape.CAVERNS)),
     tier(7,
-      v("black_thorn_court", "Black-Thorn Court", VisionBiome.HIGHROAD, VisionGuardian.VANE, VisionShape.RING),
-      v("mycelium_deeps", "Mycelium Deeps", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.ISLES),
-      v("geode_cathedral", "Geode Cathedral", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.SPIRAL),
-      v("resin_vault", "Resin Vault", VisionBiome.ROOT_VAULT, VisionGuardian.HOLLOWBONE, VisionShape.WINDING),
-      v("colossus_burrow", "Colossus Burrow", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.CAVERNS)),
+      v("black_thorn_court", "Black-Thorn Court", VisionRealm.WHISPERING_GLADE, VisionShape.RING),
+      v("mycelium_deeps", "Mycelium Deeps", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.ISLES),
+      v("geode_cathedral", "Geode Cathedral", VisionRealm.STARFALL_SANCTUM, VisionShape.SPIRAL),
+      v("resin_vault", "Resin Vault", VisionRealm.SUNSTONE_SPIRE, VisionShape.WINDING),
+      v("colossus_burrow", "Colossus Burrow", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.CAVERNS, VisionGuardian.KRAG)),
     tier(8,
-      v("sunken_spore_canal", "Sunken Spore-Canal", VisionBiome.FUNGAL_GROTTO, VisionGuardian.KRAG, VisionShape.FORK),
-      v("singing_crystal_mine", "Singing Crystal Mine", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.WINDING),
-      v("hollow_root_maze", "Hollow-Root Maze", VisionBiome.ROOT_VAULT, VisionGuardian.GRIMFANG, VisionShape.CAVERNS),
-      v("dawnlit_terrace", "Dawnlit Terrace", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.RING)),
+      v("sunken_spore_canal", "Sunken Spore-Canal", VisionRealm.TIDEWORN_COAST, VisionShape.FORK),
+      v("singing_crystal_mine", "Singing Crystal Mine", VisionRealm.CLOCKWORK_BELFRY, VisionShape.WINDING),
+      v("hollow_root_maze", "Hollow-Root Maze", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.CAVERNS),
+      v("dawnlit_terrace", "Dawnlit Terrace", VisionRealm.SUNSTONE_SPIRE, VisionShape.RING)),
     tier(9,
-      v("violet_abyss", "Violet Abyss", VisionBiome.CRYSTAL_GALLERY, VisionGuardian.KRAG, VisionShape.ISLES),
-      v("amber_root_hall", "Amber Root-Hall", VisionBiome.ROOT_VAULT, VisionGuardian.HOLLOWBONE, VisionShape.RING),
-      v("sunstone_steps", "Sunstone Steps", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.WINDING),
-      v("falconers_ledge", "Falconer's Ledge", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.FORK),
-      v("rusted_clockyard", "Rusted Clockyard", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.IRONWHISKER, VisionShape.CAVERNS)),
+      v("violet_abyss", "Violet Abyss", VisionRealm.STARFALL_SANCTUM, VisionShape.ISLES),
+      v("amber_root_hall", "Amber Root-Hall", VisionRealm.WHISPERING_GLADE, VisionShape.RING),
+      v("sunstone_steps", "Sunstone Steps", VisionRealm.SUNSTONE_SPIRE, VisionShape.WINDING),
+      v("falconers_ledge", "Falconer's Ledge", VisionRealm.TIDEWORN_COAST, VisionShape.FORK),
+      v("rusted_clockyard", "Rusted Clockyard", VisionRealm.CLOCKWORK_BELFRY, VisionShape.CAVERNS)),
     tier(10,
-      v("beacon_cliffs", "Beacon Cliffs", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.CAVERNS),
-      v("sunstone_belfry", "Sunstone Belfry", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.CORVUS, VisionShape.SPIRAL),
-      v("pendulum_halls", "Pendulum Halls", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.IRONWHISKER, VisionShape.FORK),
-      v("scorched_parapet", "Scorched Parapet", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.WINDING)),
+      v("beacon_cliffs", "Beacon Cliffs", VisionRealm.TIDEWORN_COAST, VisionShape.CAVERNS),
+      v("sunstone_belfry", "Sunstone Belfry", VisionRealm.CLOCKWORK_BELFRY, VisionShape.SPIRAL),
+      v("pendulum_halls", "Pendulum Halls", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.FORK),
+      v("scorched_parapet", "Scorched Parapet", VisionRealm.SUNSTONE_SPIRE, VisionShape.WINDING)),
     tier(11,
-      v("skyward_bridge", "Skyward Bridge", VisionBiome.SUNSTONE_TERRACE, VisionGuardian.CORVUS, VisionShape.WINDING),
-      v("bellringers_rest", "Bellringer's Rest", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.CORVUS, VisionShape.RING),
-      v("thousand_cog_nave", "Thousand-Cog Nave", VisionBiome.SUNSTONE_BELFRY, VisionGuardian.IRONWHISKER, VisionShape.ISLES),
-      v("noonday_spire", "Noonday Spire", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.SPIRAL),
-      v("gilded_aerie", "Gilded Aerie", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.CAVERNS)),
+      v("skyward_bridge", "Skyward Bridge", VisionRealm.STARFALL_SANCTUM, VisionShape.WINDING),
+      v("bellringers_rest", "Bellringer's Rest", VisionRealm.CLOCKWORK_BELFRY, VisionShape.RING, VisionGuardian.CORVUS),
+      v("thousand_cog_nave", "Thousand-Cog Nave", VisionRealm.CLOCKWORK_BELFRY, VisionShape.ISLES),
+      v("noonday_spire", "Noonday Spire", VisionRealm.SUNSTONE_SPIRE, VisionShape.SPIRAL),
+      v("gilded_aerie", "Gilded Aerie", VisionRealm.WHISPERING_GLADE, VisionShape.CAVERNS)),
     tier(12,
-      v("archons_causeway", "Archon's Causeway", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.FORK),
-      v("zenith_sanctum", "Zenith Sanctum", VisionBiome.SPIRE_SUMMIT, VisionGuardian.SOLARIUS, VisionShape.RING),
-      v("fallen_star_crater", "Fallen Star Crater", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.CAVERNS),
-      v("moonwell_cloister", "Moonwell Cloister", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.WINDING)),
+      v("archons_causeway", "Archon's Causeway", VisionRealm.SUNSTONE_SPIRE, VisionShape.FORK, VisionGuardian.SOLARIUS),
+      v("zenith_sanctum", "Zenith Sanctum", VisionRealm.WHISPERING_GLADE, VisionShape.RING),
+      v("fallen_star_crater", "Fallen Star Crater", VisionRealm.STARFALL_SANCTUM, VisionShape.CAVERNS),
+      v("moonwell_cloister", "Moonwell Cloister", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.WINDING)),
     tier(13,
-      v("starfall_sanctum", "Starfall Sanctum", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.RING),
-      v("comets_grave", "Comet's Grave", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.FORK),
-      v("astral_drift", "Astral Drift", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.ISLES),
-      v("stargazers_walk", "Stargazer's Walk", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.WINDING),
-      v("silver_orrery", "Silver Orrery", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.SPIRAL)),
+      v("starfall_sanctum", "Starfall Sanctum", VisionRealm.STARFALL_SANCTUM, VisionShape.RING),
+      v("comets_grave", "Comet's Grave", VisionRealm.STARFALL_SANCTUM, VisionShape.FORK),
+      v("astral_drift", "Astral Drift", VisionRealm.TIDEWORN_COAST, VisionShape.ISLES),
+      v("stargazers_walk", "Stargazer's Walk", VisionRealm.WHISPERING_GLADE, VisionShape.WINDING),
+      v("silver_orrery", "Silver Orrery", VisionRealm.CLOCKWORK_BELFRY, VisionShape.SPIRAL)),
     tier(14,
-      v("aeliras_mirror", "Aelira's Mirror", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.ISLES),
-      v("shattered_star_road", "Shattered Star-Road", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.FORK),
-      v("void_rift_narrows", "Void-Rift Narrows", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.CAVERNS),
-      v("constellation_court", "Constellation Court", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.RING)),
+      v("aeliras_mirror", "Aelira's Mirror", VisionRealm.STARFALL_SANCTUM, VisionShape.ISLES, VisionGuardian.AELIRA),
+      v("shattered_star_road", "Shattered Star-Road", VisionRealm.SUNSTONE_SPIRE, VisionShape.FORK),
+      v("void_rift_narrows", "Void-Rift Narrows", VisionRealm.SUNKEN_ROOT_VAULT, VisionShape.CAVERNS),
+      v("constellation_court", "Constellation Court", VisionRealm.CLOCKWORK_BELFRY, VisionShape.RING)),
     tier(15,
-      v("crown_of_night", "Crown of Night", VisionBiome.STARFALL_SANCTUM, VisionGuardian.AELIRA, VisionShape.SPIRAL),
-      v("eclipse_throne", "Eclipse Throne", VisionBiome.ASTRAL_CAUSEWAY, VisionGuardian.MALAKOR, VisionShape.RING),
-      v("star_crown_observatory", "Star-Crown Observatory", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.WINDING),
-      v("heavens_anvil", "Heaven's Anvil", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.CAVERNS),
-      v("last_horizon", "The Last Horizon", VisionBiome.STAR_CROWN, VisionGuardian.AURELION, VisionShape.ISLES)),
+      v("crown_of_night", "Crown of Night", VisionRealm.STARFALL_SANCTUM, VisionShape.SPIRAL),
+      v("eclipse_throne", "Eclipse Throne", VisionRealm.SUNSTONE_SPIRE, VisionShape.RING, VisionGuardian.MALAKOR),
+      v("star_crown_observatory", "Star-Crown Observatory", VisionRealm.STARFALL_SANCTUM, VisionShape.WINDING, VisionGuardian.AURELION),
+      v("heavens_anvil", "Heaven's Anvil", VisionRealm.CLOCKWORK_BELFRY, VisionShape.CAVERNS),
+      v("last_horizon", "The Last Horizon", VisionRealm.TIDEWORN_COAST, VisionShape.ISLES)),
   ).flatten()
   /** Session 77: every star, those with a blueprint built into the game laid by it. */
   val visions: List<Vision> = grown.map { it.laid(VisionBlueprints.of(it.id)) }
@@ -252,6 +307,12 @@ enum class StarTier(val label: String) {
   }
 }
 
+/** Session 99: what a star still wants of the hero: [badge] on every lens that leads to it, [line] on the lens's card. A star completed at Rare wants nothing. */
+enum class StarTodo(val badge: String, val line: String) {
+  UNLIT("NEW ★", "Unlit Star — Clear to light"),
+  NEEDS_RARE("★+", "Needs Rare clear for full Atlas bonus"),
+}
+
 /** Session 96: what the stars completed at Magic and Rare add to every Vision, in tenths of a percent: more loot, and larger packs. Earned by playing; there is nothing to spend. */
 data class ChartBonus(val quantityTenths: Int = 0, val packTenths: Int = 0) {
   val quantityScale: Float get() = 1f + quantityTenths / 1000f
@@ -278,6 +339,13 @@ data class ChartState(val lit: Set<String> = emptySet(), val cleared: Int = 0, v
   /** The highest tier [id] has been completed at, or null while it is dark. */
   fun tier(id: String): StarTier? = if (id in rare) StarTier.RARE else if (id in magic) StarTier.MAGIC else if (id in lit) StarTier.PLAIN else null
   fun has(id: String, t: StarTier): Boolean = (tier(id) ?: return false) >= t
+
+  /** Session 99: what is left to do at the star [id], or null once it is completed at Rare. */
+  fun todo(id: String): StarTodo? = when (tier(id)) {
+    null -> StarTodo.UNLIT
+    StarTier.RARE -> null
+    else -> StarTodo.NEEDS_RARE
+  }
 
   fun completed(v: Vision, t: StarTier): ChartState = copy(
     lit = lit + v.id, cleared = cleared + 1, magic = if (t >= StarTier.MAGIC) magic + v.id else magic, rare = if (t >= StarTier.RARE) rare + v.id else rare,

@@ -57,6 +57,7 @@ private val Silhouette = ColorFilter.tint(Color(0xFF0E0906))
 private fun kindColor(k: BestiaryKind): Color = when (k) {
   BestiaryKind.WANDERER -> StarTeal
   BestiaryKind.BOSS -> Color(0xFFFF8C1A)
+  BestiaryKind.GUARDIAN -> Color(0xFFC48CFF)
   BestiaryKind.WARDEN, BestiaryKind.GATEKEEPER -> Color(0xFFFFD23A)
   BestiaryKind.CREATURE -> Palette.Parchment
 }

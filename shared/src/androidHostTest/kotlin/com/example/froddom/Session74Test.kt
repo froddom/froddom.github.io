@@ -24,6 +24,7 @@ import com.example.froddom.domain.StarLenses
 import com.example.froddom.domain.Vision
 import com.example.froddom.domain.VisionBiome
 import com.example.froddom.domain.VisionGuardian
+import com.example.froddom.domain.VisionRealm
 import com.example.froddom.domain.VisionShape
 import com.example.froddom.engine.AiState
 import com.example.froddom.engine.Bevel
@@ -89,7 +90,9 @@ class Session74Test {
     assertEquals(68, StarChart.visions.map { it.id }.toSet().size)
     assertEquals(68, StarChart.visions.map { it.name }.toSet().size)
     assertEquals("every Vision its own ground", 68, StarChart.visions.map { it.seed }.toSet().size)
-    assertEquals(VisionBiome.entries.toSet(), StarChart.visions.map { it.biome }.toSet())
+    // Session 99: every star lies in one of six realms; the older tilesets are the map editor's.
+    assertEquals(VisionRealm.entries.toSet(), StarChart.visions.map { it.realm }.toSet())
+    assertEquals(VisionRealm.entries.map { it.tileset }.toSet(), StarChart.visions.map { it.biome }.toSet())
     assertEquals(VisionGuardian.entries.toSet(), StarChart.visions.map { it.guardian }.toSet())
     assertEquals(VisionShape.entries.toSet(), StarChart.visions.map { it.shape }.toSet())
     assertEquals("Tier 1 Moss-Vault Vision Lens", StarLenses.name(vault))

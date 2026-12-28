@@ -89,9 +89,12 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
         fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
     }
-    // Session 98: a Star-Sealed map.
+    // Session 99: a lens whose star still wants something.
+    val todo = item?.lens?.let { LocalStarChart.current?.todo(it.visionId) }
+    todo?.let { StarTodoBadge(it, Modifier.align(Alignment.TopEnd)) }
+    // Session 98: a Star-Sealed map (Session 99: at the foot of the tile where the badge needs the top).
     item?.let(com.example.froddom.domain.RiftCrests::fateOf)?.let {
-      GlyphText("★", Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp), color = Color(it.color), fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+      GlyphText("★", Modifier.align(if (todo == null) Alignment.TopStart else Alignment.BottomStart).padding(start = 4.dp, top = 2.dp, bottom = 2.dp), color = Color(it.color), fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
     }
     if (item != null) {
       Text(

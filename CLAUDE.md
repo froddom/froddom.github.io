@@ -83,13 +83,13 @@ shared/src/commonMain/kotlin/com/example/froddom/
            QuestLedger, QuestBadges, ElderDesk), VisionBlueprint, Json, Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, ActPressure, MapPressure, RunesawHalls, GildedMews, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
-           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, StarCrownObservatory, CorvusFight, SolariusFight, AeliraFight, MalakorFight, AurelionFight (+ Tempest, CloseBlow), TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
+           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, StarCrownObservatory, CorvusFight, SolariusFight, AeliraFight, MalakorFight, AurelionFight (+ Tempest, CloseBlow), VisionGuardians, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave, OrganicGen, VisionCast, BlueprintGround
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
   ui/      Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer, ZoneArt, PropArt,
            VillageArt, TrapArt, SpireArt, StarfallArt, HazardArt, Polish, Glyphs, HeroDrawer, NpcDialogs, StashViews, ItemViews, LootFilterViews, Automap, SpriteArt,
-           SpriteManifest (GENERATED), OrganicArt, CampaignGround, Platform (PlatformHost seams), theme/
+           SpriteManifest (GENERATED), OrganicArt, RealmArt, CampaignGround, Platform (PlatformHost seams), theme/
 shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, WebTextInput, DebugHook (the state() hook)
 ```
 - **`domain/` and `engine/` have zero Android or Compose imports**; commonMain has no `java.*` / `android.*`. Randomness is always an injected
@@ -260,14 +260,8 @@ after moving or adding a townsperson (their plates may not overlap); **Abbot Hol
 *(Session 96, every way out names its town, `mapHome`, both stations in the Lee, Regal on one-modifier maps and the chart's Magic and Rare completions, is at the end of `CHANGELOG.md`. Still in force: a new portal kind needs a row in `Session96Test`, a
 `plateLabel` branch and a place in `WAYS_OUT`; new boss portals are `NpcKind.airy`; use `world.riftStones` / `astrolabes`, never one position; `GameEngine.chartBonus = false` keeps the bot's Visions without the chart.)*
 
-## Session 97: the map sustain curve, Star-Offerings, three into one and the endgame guide (`Session97Test`)
-- **Odds** (`RiftCrests.mapOdds`): base × (1 + J/100) × (1 + chart) × the tier's resistance (−4.5 % a tier above Rift 5 / star 2, never under 35 %), cap last. Rift Guardian 16 % Crest (× 1.25 Empowered, cap 75), 28 % Lens (85); Vision Guardian 24 % Crest (80), 34 % Lens (85).
-  Climb: Rift 6 % + 0.22 × J (+8 Empowered, cap 45), Vision 12 % + 0.22 × J (cap 50). **A first star no longer leaves a sure lens**; Aurelion's first keys and the net (100 % Lens with no Vision cleared and no Lens held) stay. A dark star joined to the Vision weighs 3 × another dark one.
-- **`ChartState.mapBonus`**: +0.8 % a star completed Plain (Tiers 1–3), Magic (4–7) or Rare (8–15), up to +54.4 %, for Crests, Lenses and Offerings **in Rifts and Visions alike** (0 for the bot). The chart's quantity and pack bonus stays Visions-only.
-- **`StarOffering`** (`domain/StarChart.kt`; ids are saved, append only) lives in `HeroState.starOfferings`, not in the bag, and burns only in `openVision`. They are found and used up, so "no points, perks or upgrades" still holds. New random streams: `offeringRandom`.
-- **`domain/MapSynthesis.kt`**: 3 → 1 of the next tier, plainest first, the result Normal; the button asks twice when a Rare would go. A Crest on the altar is replaced by the new one.
-- **UI**: the tray lies under the sky from 760 dp wide, else in the pane (`StarChartDialog`); its hint keeps two lines so nothing moves. `EndgameGuideDialog` lies over either station, opens once (`endgameGuideSeen`, key `guide`): **a browser test seeds `guide=true`** or meets it.
-- Simulated from Aurelion on, 60 heroes, 400 maps: plain maps end at 25 stars and spend 155 on free Rifts, four-modifier ones reach 53 stars, six-modifier ones 62 within 200. `tools/test_star_chart.mjs` plays tray, guide and both syntheses (`WALK=tray|three`). Version 0.97.
+*(Session 97, the map sustain curve (`RiftCrests.mapOdds`), Star-Offerings, `MapSynthesis` and the endgame guide, is at the end of `CHANGELOG.md`. Still in force: a first star leaves no sure lens; `StarOffering` ids are saved, append only;
+**a browser test seeds `guide=true`** or meets the guide; `tools/test_star_chart.mjs` plays it all (`WALK=tray|three`) and taps by place, so mend `SPOTS` when the pane's rows move.)*
 
 ## Session 98: Attuned Stars, the Orb of Starfall and the Sundered Guard (`Session98Test`)
 - **`AttunedStars`** (`domain/StarChart.kt`): 1 / 2 / 3 lit stars at 20 / 40 / 60 lit, each × 3 in `StarLenses.weight`. `HeroState.attunedStars` has them by `StarChart.index`, the save (`attuned=`) by id. Free to change, so still nothing to spend on the chart.
@@ -276,3 +270,14 @@ after moving or adding a townsperson (their plates may not overlap); **Abbot Hol
   Odds: Vision Guardian 10 %, Rift Tiers 5–15 6 %, both × (1 + J/100); Aelira, Malakor, Aurelion 12 %. Own stream `sealRandom`. The bot never uses one.
 - **`RiftModifier.SUNDERED_GUARD`** was `LESS_RESISTANCE`, which did work (35 % off Armour, Damage Reduction and Block) though no hero has resistances. Now Armour × 0.75 and Block −10 points, Damage Reduction in full; `RiftModifier.saved` reads the old name. Its Juice is as it was.
 - **UI**: `JuiceTag` turns gold on violet from J 80 (`HIGH_JUICE`), `SealedBadge` stands where a sealed map's orbs were, the tray has `StarOffering.summary` in one line. `WALK=starfall` in `tools/test_star_chart.mjs`. Version 0.98.
+
+## Session 99: the six Vision Realms, wings and Waystone Pads, six Guardians, lens badges (`Session99Test`)
+- **`VisionRealm`** (`domain/StarChart.kt`): every star names one; `realm.tileset` is its ground (the eight older tilesets stay for blueprints), `VisionCast.creatures(realm)` its four, `realm.guardian` its own Guardian; ten stars keep an old one.
+  The 30 new `EnemyType`s are in `Zone.STAR_VISION`; the 24 creatures have a campaign creature's habits through **`RealmKin.of`** (use it, not the type, in an AI `when`).
+- **`engine/VisionGuardians.kt`** has every number and pattern of the six fights (`VisionGuardianFight`: two attacks each, `first` / `second`) and `GuardianPose`; `GameEngine.guardRealm` / `realmAttack` play them on `realmRandom`; `ui/RealmArt.kt` draws them.
+- **`OrganicGen.vision`** is 146 × 128 with 2 or 3 `wings`, joined by a causeway each **and** a pair of `WaystonePad`s, so all of it can still be walked; pads are only short cuts (a blueprint's island may be reached by pad alone). `updatePads`: 0.4 s, and never the pad you were set on until you step off.
+  `GroundStyle.deep` is the water, chasm or void between wings, repeated in the editor's `depths`.
+- **Blueprints**: optional `"realm"` and `"pads"` (`VERSION` still 1). Without a realm the tileset's old creatures come. The editor has a Realm list, a Pad marker that links pairs, and the Guardians' four poses.
+- **Lens badges**: `ChartState.todo(id)` → `StarTodo` (NEW ★, ★+, none once Rare), drawn by `ItemTile` and the lens's card from `LocalStarChart`.
+- **Chart**: names break only at spaces (`wrapAtSpaces`); under 330 dp the pane scrolls whole above Open Vision, tray first; the camera reaches stars that drift past the outer lanes (`DRIFT`).
+- The 12 sheets go through `SOFT_PAGES` in the slicer (`--only <sheet>`). Quick look in a browser: `:shared:wasmJsBrowserDevelopmentExecutableDistribution` takes half a minute, the real one five. Version 0.99.

@@ -58,6 +58,7 @@ import com.example.froddom.domain.UniquePower
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Hazard
 import com.example.froddom.engine.BogPools
+import com.example.froddom.engine.GuardianPose
 import com.example.froddom.engine.HazardKind
 import com.example.froddom.engine.Lair
 import com.example.froddom.engine.MonsterRank
@@ -315,6 +316,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     for (p in x.slag) if (cam.visible(p.pos)) drawSlagPool(p, cam.s(p.pos), u, g.time)
     for (p in x.bog) if (cam.visible(p.pos)) drawBogPool(p, cam.s(p.pos), u, g.time)
     drawVents(g, cam)
+    for (p in g.world.visionPads) if (cam.visible(p.at, 2f)) drawWaystonePad(p, cam, g.time, g.pos) // Session 99
   }
   // Session 45: warm lantern pools and mushroom glow on the cavern floor.
   if (g.zone.isDeep) drawCaveLight(g, cam, above = false)
@@ -330,7 +332,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   // A Scrap-Vortex is centred on the Foreman but reaches 12 tiles out (Session 39: a Void-Lantern Wave spans the Court), so they are drawn whenever they exist.
   drawDomes(g, cam, above = false) // Session 71
   g.standardHold?.let { drawHoldRing(it, cam, g.time) } // Session 89
-  for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || h.kind == HazardKind.VOID_WAVE || h.kind == HazardKind.STAR_BEAM || cam.visible(h.pos, 5f)) {
+  for (h in g.hazards) if (h.kind == HazardKind.SCRAP_RING || h.kind == HazardKind.VOID_WAVE || h.kind == HazardKind.STAR_BEAM || h.kind == HazardKind.BRASS_BEAM || cam.visible(h.pos, 5f)) {
     if (h.kind == HazardKind.SEISMIC_FISSURE) drawFissure(h, g.world, cam, g.time) else drawHazard(h, cam, g.time)
   }
   drawVaneWard(g, cam)
@@ -572,7 +574,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   for (p in g.projectiles) {
     val c = cam.s(p.pos)
     val src = p.source?.type
-    if (p.kind == ProjectileKind.ARBALEST_BOLT) drawArbalestBolt(c, p.vel, u) else if (p.kind == ProjectileKind.ASTRAL_BOLT) drawAstralBolt(c, p.vel, u) else if (p.kind == ProjectileKind.VENOM_DART) {
+    if (p.kind == ProjectileKind.BRIAR_THORN) drawBriarThorn(c, p.vel, u) else if (p.source?.type?.zone == Zone.STAR_VISION && p.kind != ProjectileKind.ARBALEST_BOLT) drawRealmBolt(p, c, u, g.time) else if (p.kind == ProjectileKind.ARBALEST_BOLT) drawArbalestBolt(c, p.vel, u) else if (p.kind == ProjectileKind.ASTRAL_BOLT) drawAstralBolt(c, p.vel, u) else if (p.kind == ProjectileKind.VENOM_DART) {
       // Session 52: a Stalker's dart: a short green streak of venom with a pale point.
       val back = Offset(p.vel.x, p.vel.y) / p.vel.length * (u * 0.14f)
       for (k in 1..4) drawGlow(c - back * k.toFloat(), u * (0.24f - 0.035f * k), Color(0xFF8BE04A), 0.6f - 0.11f * k)
@@ -1562,6 +1564,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   // Session 68: the heat of Krag's split shell, and the violet of Corvus's flock, from half health.
   if (e.poses.now == KragPose.ENRAGED) drawGlow(c + Offset(0f, -r * 0.9f), r * 2.3f, Color(0xFFFF7A2A), (0.34f + 0.07f * sin(e.animTime * 4f)) * e.poses.blend)
   if (e.poses.now == CorvusPose.SHADOW_FLOCK) drawGlow(c + Offset(0f, -r * 0.9f), r * 3f, Color(0xFF8A5AD8), (0.32f + 0.07f * sin(e.animTime * 4f)) * e.poses.blend)
+  if (e.poses.now is GuardianPose) drawGlow(c + Offset(0f, -r * 0.9f), r * (if (e.phaseSeen >= 2) 3.4f else 2.5f), guardianGlow(e.type), 0.28f + 0.06f * sin(e.animTime * 3f)) // Session 99
   if (e.type == EnemyType.VESPERA) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.6f, MushroomGlow, 0.32f + 0.06f * sin(e.animTime * 3f))
   // Session 52: Void-Surge: violet fire, brighter by the stack.
   if (e.surge > 0) {
@@ -1576,7 +1579,7 @@ private fun DrawScope.drawEnemy(e: Enemy, cam: Camera, hunted: Boolean = false) 
   if (e.minion && !clone && e.type != EnemyType.INQUISITOR_ACOLYTE && e.type != EnemyType.CLOCKWORK_SENTINEL && e.type != EnemyType.ASTRAL_MINION) drawOval(Color(0x449BD14A), Offset(c.x - r * 1.2f, c.y - r * 0.45f), Size(r * 2.4f, r * 0.9f))
   // Session 13: Vane's Shadow Clones: a translucent violet double wreathed in smoke.
   if (clone) drawGlow(c + Offset(0f, -r * 0.8f), r * 2.4f, Color(0xFF9B3ACF), 0.55f)
-  if (e.riftGuardian) drawCircle(Color(0x55C77DFF), r * (2.2f + 0.15f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.6f))
+  if (e.riftGuardian && e.poses.now !is GuardianPose) drawCircle(Color(0x55C77DFF), r * (2.2f + 0.15f * sin(e.animTime * 4f)), c + Offset(0f, -r * 0.6f))
   if (e.isWanderer) drawStarlightRing(c, u * sprite.heightTiles * 0.62f, u, e.animTime)
   else if (e.isElite) drawEliteRing(c, maxOf(r * 1.5f, stance * 1.2f), u, e.animTime)
   else if (e.isChampion) {
@@ -1660,7 +1663,7 @@ private fun enemySizeMul(e: Enemy): Float = when {
 
 private fun enemyTop(e: Enemy, u: Float): Float {
   // Session 66: a Sentinel's bar stays where it is as the glaive comes down. Session 68: so do Krag's and Corvus's as they change pose.
-  val look = if (e.type == EnemyType.CLOCKWORK_SENTINEL || e.type == EnemyType.KRAG || e.type == EnemyType.BELFRY_MASTER || e.type == EnemyType.STAR_SEER_AELIRA || e.type == EnemyType.LORD_MALAKOR || e.type == EnemyType.SOVEREIGN_AURELION || e.type in MinibossPoses.TYPES) CreatureArt.of(e.type) else CreatureArt.of(e)
+  val look = if (e.type == EnemyType.CLOCKWORK_SENTINEL || e.type == EnemyType.KRAG || e.type == EnemyType.BELFRY_MASTER || e.type == EnemyType.STAR_SEER_AELIRA || e.type == EnemyType.LORD_MALAKOR || e.type == EnemyType.SOVEREIGN_AURELION || e.type in MinibossPoses.TYPES || e.poses.now is GuardianPose) CreatureArt.of(e.type) else CreatureArt.of(e)
   return maxOf(u * (look.sprite.heightTiles * enemySizeMul(e) + look.hover), e.type.radius * u * 2.4f)
 }
 
@@ -2094,6 +2097,7 @@ private fun DrawScope.drawFx(kind: FxKind, c: Offset, angle: Float, r: Float, p:
         drawRect(Color(0xFF9A6A38).copy(alpha = fade), q, Size(u * 0.14f, u * 0.08f))
       }
     }
+    FxKind.TIDE -> drawTidalLash(c, angle, r, u, p, fade)
     FxKind.LANCE -> {
       // r is the beam's length on screen: a white-hot core in a golden sheath, thinning as it fades.
       val dir = Offset(cos(angle), sin(angle))
@@ -2820,6 +2824,8 @@ private fun DrawScope.drawHazard(h: Hazard, cam: Camera, time: Float) {
     HazardKind.VOID_BOLT -> drawVoidBolt(h, cam)
     HazardKind.STAR_BEAM -> drawStarBeam(h, cam) // Session 71
     HazardKind.HEAVEN_FIST -> drawHeavenFist(h, cam)
+    HazardKind.BRIAR_BURST, HazardKind.BRINE_SPOUT, HazardKind.WIND_MINE, HazardKind.SUN_PILLAR, HazardKind.RIFT_METEOR, HazardKind.SPORE_CLOUD, HazardKind.BRASS_BEAM ->
+      drawRealmHazard(h, cam, time) // Session 99
     HazardKind.ROCKFALL -> {
       val p = (h.age / h.fuse).coerceIn(0f, 1f)
       val fade = if (h.age < h.fuse) 1f else (h.timeLeft / GameEngine.BLOOM_AFTER).coerceIn(0f, 1f)

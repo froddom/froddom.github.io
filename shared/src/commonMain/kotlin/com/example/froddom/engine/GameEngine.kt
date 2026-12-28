@@ -434,6 +434,8 @@ class GameEngine(
   private val visionStart = mewsStart + GildedMews.CAMPS.size + 1
   /** Session 89: the falconers who come for the Great Sun-Standard ([StandardHold]), after the Visions' pool. */
   private val holdStart = visionStart + VISION_POOL + 1
+  /** Session 99: Mycelia's Chitin Swarmers. */
+  private val swarmStart = holdStart + StandardHold.POOL
   val enemies: List<Enemy> = world.spawns.mapIndexed { i, s -> Enemy(i, s.type, s.pos) } +
     world.eliteSlots.mapIndexed { i, slot -> Enemy(world.spawns.size + i, slot.type, world.eliteHome(slot)) } +
     List(MINION_POOL) { i -> dormant(Enemy(minionStart + i, EnemyType.BRIAR_RAT, world.lair(Lair.ROOT_DEN).bossHome)).apply { minion = true } } +
@@ -483,7 +485,8 @@ class GameEngine(
     } +
     List(StandardHold.POOL) { i ->
       dormant(Enemy(holdStart + i, EnemyType.SUN_FALCONER, world.mews(GildedMews.STANDARD))).apply { minion = true; flankSide = if (i % 2 == 0) 1f else -1f }
-    }
+    } +
+    List(VisionGuardianFight.BROOD_MOST) { i -> dormant(Enemy(swarmStart + i, EnemyType.CHITIN_SCARAB, world.visionBox.let { Vec2(it.left + 4f, 40f) })).apply { minion = true } }
   /** Session 29: the side clearings' mini-events, by region ([Npc.id]). */
   val wildEvents: List<WildEvent> = world.events.map { n -> ZoneDressing.ZONES[n.id].let { WildEvent(n, it, WildEvent.WAVES.getValue(it)) } }
   /** The automap's fog over every area visited this session, wild regions starting from what the hero's save has uncovered. */
@@ -505,6 +508,8 @@ class GameEngine(
   val riftGuardian: Enemy get() = enemies[riftStart + RIFT_POOL]
   /** Session 74: a Vision's creatures, and its Guardian. */
   private val visionPool: List<Enemy> get() = enemies.subList(visionStart, visionStart + VISION_POOL)
+  private val swarm: List<Enemy> get() = enemies.subList(swarmStart, swarmStart + VisionGuardianFight.BROOD_MOST)
+  fun liveSwarmers(): List<Enemy> = swarm.filter { it.alive }
   val visionGuardian: Enemy get() = enemies[visionStart + VISION_POOL]
   /** Combat Shrines (by [Npc.id]) prayed at since the last zone reset. */
   val usedShrines = mutableSetOf<Int>()
@@ -927,6 +932,7 @@ class GameEngine(
     updateBossPortals()
     updateRift()
     updateVision()
+    updatePads(dt)
     settleQuakes()
     settleSunlances()
     settleShades()
@@ -3476,7 +3482,8 @@ class GameEngine(
 
   /** Session 45: a Spore-Wing Bat's swoop, a Cave-Newt's flank and (Session 51) Krag's hunt. Returns true when it moved the creature itself. */
   private fun deepChase(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
-    when (e.type) {
+    if (e.type.isBoss && e.type.zone == Zone.STAR_VISION) return guardRealm(e, dt, speed, toHero, dist)
+    when (RealmKin.of(e.type)) { // Session 99: a realm's creatures have their kin's habits
       EnemyType.SUN_FALCONER, EnemyType.FALCON_MARSHAL -> return duel(e, dt, speed, toHero, dist)
       EnemyType.BELFRY_MASTER -> return weave(e, dt, speed, toHero, dist)
       EnemyType.ARCHON_SOLARIUS -> return holdCourt(e, dt, speed, toHero, dist)
@@ -5205,6 +5212,7 @@ class GameEngine(
     if (e.riftGuardian) {
       r.guardianSlain = true
       dismissVaneSummons()
+      if (vision != null) dismissSwarm()
       dropGuardianLoot(e, r, mf)
       if (vision != null) return lightStar(e, vision)
       dropLens(if (hero.chart.cleared == 0 && hero.bag.none { it.lens != null }) 1f else StarLenses.chance(StarLenses.RIFT_GUARDIAN_CHANCE, r.plan, mapBonus), r.plan, e.pos + Vec2(0f, 2.8f))
@@ -5444,6 +5452,8 @@ class GameEngine(
   private val chartRandom = Random(seed * 233 + 113)
   /** Session 98: the Orbs of Starfall. */
   private val sealRandom = Random(seed * 241 + 131)
+  /** Session 99: where a realm Guardian's bursts fall. */
+  private val realmRandom = Random(seed * 251 + 137)
 
   /** The Vision being walked. Its [map] is always the same for the same [vision]; who camps where in it is not. */
   class VisionRun(plan: RiftPlan, val vision: Vision, val map: OrganicMap) : RiftRun(
@@ -5490,13 +5500,13 @@ class GameEngine(
     val map = VisionCast.ground(vision)
     val laid = vision.blueprint // Session 77: a Vision laid by hand
     setHero(offerings.fold(hero.copy(bag = hero.bag.filterNot { it.id == itemId })) { h, o -> h.addOffering(o, -1) })
-    world.buildVision(map, vision.biome, VisionCast.props(vision, map), laid?.let { BlueprintGround.extras(it, plan.monsterLevel) } ?: VisionExtras.NONE)
+    world.buildVision(map, vision.biome, VisionCast.props(vision, map), laid?.let { BlueprintGround.extras(it, plan.monsterLevel) } ?: VisionExtras.NONE, vision.realm)
     ventTimers = FloatArray(world.visionExtras.vents.size) { it * VENT_ROLL % VENT_PERIOD }
     fogs.remove(world.visionBox)
     mapHome = Waystone.hub(zone.actTab)
     val run = VisionRun(plan, vision, map)
     visionRun = run
-    spawnPacks(visionPool, VisionCast.creatures(vision.biome), plan, map.camps, visionRandom, laid?.packs.orEmpty(), if (StarOffering.BRAMBLE_WAX in offerings) extraCamps(map) else emptyList()) { _, off -> off }
+    spawnPacks(visionPool, VisionCast.creatures(vision), plan, map.camps, visionRandom, laid?.packs.orEmpty(), if (StarOffering.BRAMBLE_WAX in offerings) extraCamps(map) else emptyList()) { _, off -> off }
     val g = visionGuardian
     sizeGuardian(g, VisionCast.guardian(vision.guardian), plan)
     g.home = world.openSpot(map.arena, g.type.radius)
@@ -5508,7 +5518,8 @@ class GameEngine(
     world.setVisionExits(world.openSpot(map.entrance + Vec2(-1.6f, 0f), 0.3f), null)
     teleport(map.entrance + Vec2(0.6f, 0f))
     effects += Fx(FxKind.RIFT_BURST, pos, 0f, 2.4f, 0.9f)
-    events += GameEvent.Banner(vision.name, "Tier ${vision.tier} · Find ${vision.guardian.displayName}")
+    events += GameEvent.Banner(vision.name, "${vision.realm.displayName}, Tier ${vision.tier} · ${vision.realm.flavor}")
+    events += GameEvent.Toast("Find ${vision.guardian.displayName}.")
     return true
   }
 
@@ -5521,6 +5532,35 @@ class GameEngine(
   }
 
   /** Half health changes how the later bosses fight. In their own halls their own rules see to it; here this does. */
+  /** Session 99: seconds until any Waystone Pad answers again, and the one the hero was set down on and has not yet left. */
+  private var padRest = 0f
+  private var padHeld: WaystonePad? = null
+  /** Pads used, for the tests and the web's debug hook. */
+  var padHops = 0
+    private set
+
+  /**
+   * Session 99: a step onto an Astral Waystone Pad, and the hero stands on its partner. Not mid-dash or mid-leap (it answers as they land), never the pad they were just set down on
+   * until they have stepped off it, and none at all for [WaystonePad.COOLDOWN] seconds. What was fought is left behind; nothing on the ground is cleared, as a warp would.
+   */
+  private fun updatePads(dt: Float) {
+    padRest = (padRest - dt).coerceAtLeast(0f)
+    val pads = world.visionPads
+    if (pads.isEmpty() || zone != Zone.STAR_VISION || heroDead) return
+    padHeld?.let { if (it.at.dist(pos) > WaystonePad.CLEAR) padHeld = null }
+    if (padRest > 0f || helpless || leaping || dashTimer > 0f) return
+    val pad = pads.firstOrNull { it != padHeld && it.at.dist(pos) <= WaystonePad.TRIGGER } ?: return
+    effects += Fx(FxKind.BLINK, pad.at, facing, 1f, 0.4f)
+    pos = world.resolve(pad.to, HERO_RADIUS)
+    trapFrom = pos
+    steady()
+    padHeld = pads.first { it.at == pad.to }
+    padRest = WaystonePad.COOLDOWN
+    padHops++
+    effects += Fx(FxKind.BLINK, pos, facing, 1.3f, 0.4f)
+    cue(SoundCue.PORTAL)
+  }
+
   private fun updateVision() {
     if (visionRun == null || heroDead) return
     val g = visionGuardian
@@ -5591,6 +5631,8 @@ class GameEngine(
       dormant(e)
     }
     dismissVaneSummons()
+    swarm.forEach(::dormant)
+    padHeld = null
     val left = world.visionBox.left
     drops.removeAll { it.pos.x >= left }
     hazards.removeAll { it.pos.x >= left }
@@ -7139,7 +7181,7 @@ class GameEngine(
         }
         e.attackTimer -= dt
         championPowers(e, dt, dist)
-        if (e.type.isBoss && e.type != EnemyType.VESPERA && e.type != EnemyType.ARCHON_SOLARIUS && e.type != EnemyType.STAR_SEER_AELIRA && e.type != EnemyType.LORD_MALAKOR && e.type != EnemyType.SOVEREIGN_AURELION) {
+        if (e.type.isBoss && e.type != EnemyType.VESPERA && e.type != EnemyType.ARCHON_SOLARIUS && e.type != EnemyType.STAR_SEER_AELIRA && e.type != EnemyType.LORD_MALAKOR && e.type != EnemyType.SOVEREIGN_AURELION && e.type.zone != Zone.STAR_VISION) {
           e.specialTimer -= dt
           val inReach = when (e.type) {
             EnemyType.ABBOT_HOLLOWBONE -> dist < Enemy.BONE_NOVA_RADIUS - 0.6f
@@ -7180,11 +7222,12 @@ class GameEngine(
       }
       AiState.LUNGING -> if (e.pendingAttack == AttackKind.BULL_CHARGE) runBullCharge(e, dt) else {
         val step = minOf(LUNGE_SPEED * dt, e.lungeLeft)
+        if (e.pendingAttack == AttackKind.BLAZING_DASH) burnBehind(e, step)
         e.pos += e.lungeDir * step
         e.lungeLeft -= step
         if (!e.lungeHit && e.pos.dist(pos) < e.type.radius + HERO_RADIUS + 0.3f) {
           e.lungeHit = true
-          if (e.pendingAttack == AttackKind.SERPENT_LUNGE) hurtHero(slam(e, AttackKind.SERPENT_LUNGE), e)
+          if (e.pendingAttack == AttackKind.SERPENT_LUNGE || e.pendingAttack == AttackKind.BLAZING_DASH) hurtHero(slam(e, e.pendingAttack!!), e)
           else if (e.pendingAttack == AttackKind.FALCON_DASH) {
             // Session 60: the dash ends in the first cut; the second follows a beat later (duel).
             e.lungeLeft = 0f
@@ -7250,6 +7293,9 @@ class GameEngine(
     if (hazards.size > MAX_HAZARDS) hazards.subList(0, hazards.size - MAX_HAZARDS).clear()
   }
 
+  private var realmBurstAt = -9f
+  private var cloudAt = -9f
+
   private fun updateHazards(dt: Float) {
     forEachSnapshot(hazards, hazardPass) { h ->
       h.timeLeft -= dt
@@ -7297,6 +7343,27 @@ class GameEngine(
           h.tick = 1f
           effects += Fx(if (h.kind == HazardKind.ROCKFALL) FxKind.BOSS_SLAM else FxKind.SHADOW_SLAM, h.pos, 0f, h.radius, 0.45f)
           if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS) hurtHero(h.damage, null, h.level)
+        }
+        // Session 99: the realm Guardians'. Bursts that lie side by side and go off together strike a hero once between them.
+        HazardKind.BRIAR_BURST, HazardKind.BRINE_SPOUT, HazardKind.WIND_MINE, HazardKind.SUN_PILLAR, HazardKind.RIFT_METEOR -> if (h.tick == 0f && h.age >= h.fuse) {
+          h.tick = 1f
+          if (!heroDead && h.pos.dist(pos) <= h.radius + HERO_RADIUS && time - realmBurstAt > BURST_GRACE) {
+            realmBurstAt = time
+            hurtHero(h.damage, null, h.level)
+          }
+        }
+        HazardKind.SPORE_CLOUD -> if (h.age >= VisionGuardianFight.CLOUD_FUSE) {
+          h.tick -= dt
+          if (h.tick <= 0f && !heroDead && h.pos.dist(pos) < h.radius) {
+            h.tick = HAZARD_TICK
+            // Two clouds are no worse than one.
+            if (time - cloudAt > HAZARD_TICK * 0.9f) { cloudAt = time; hurtHero(h.damage * HAZARD_TICK, null, h.level) }
+          }
+        }
+        HazardKind.BRASS_BEAM -> if (h.tick == 0f && !heroDead && h.age - dt < h.fuse &&
+          VisionGuardianFight.beamStrikes(h.pos, h.angle, h.way, h.age - dt, h.age, pos, HERO_RADIUS) && world.lineOfSight(h.pos, pos)) {
+          h.tick = 1f
+          hurtHero(h.damage, visionGuardian.takeIf { it.alive }, h.level)
         }
         // Session 71: the Star-Lance strikes once whoever it passes over; a dash's invulnerability slips it.
         HazardKind.STAR_BEAM -> if (h.tick == 0f && !heroDead && h.age - dt < h.fuse && AurelionFight.beamStrikes(h.pos, h.angle, h.way, h.age - dt, h.age, pos, HERO_RADIUS)) {
@@ -7353,7 +7420,7 @@ class GameEngine(
   fun inFissure(h: Hazard, p: Vec2): Boolean =
     CombatEngine.inArc(h.pos, h.angle, p, h.radius, Enemy.GEODE_SLAM_ARC, HERO_RADIUS) && world.lineOfSight(h.pos, p)
 
-  private fun basicAttack(t: EnemyType): AttackKind = if (t == EnemyType.VANE_SHADOW || t == EnemyType.VANE_MIRROR) AttackKind.WISP else when (val type = t.art) {
+  private fun basicAttack(t: EnemyType): AttackKind = if (t == EnemyType.VANE_SHADOW || t == EnemyType.VANE_MIRROR) AttackKind.WISP else when (RealmKin.of(t).art) {
     EnemyType.BRIAR_TOAD -> AttackKind.SPIT
     EnemyType.BRIAR_BOAR -> AttackKind.GORE
     EnemyType.ABBEY_RAT_KNIGHT -> AttackKind.SLASH
@@ -7372,7 +7439,8 @@ class GameEngine(
     EnemyType.SPORE_STALKER -> AttackKind.VENOM_DART
     EnemyType.STARFALL_STARGAZER -> AttackKind.ASTRAL_BOLT
     EnemyType.VOID_OWL_KNIGHT, EnemyType.ASTRAL_MINION, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR, EnemyType.SOVEREIGN_AURELION -> AttackKind.SLASH
-    EnemyType.ASTRAL_GOLEM -> AttackKind.STONE_SWIPE
+    EnemyType.ASTRAL_GOLEM, EnemyType.GEAR_SENTINEL -> AttackKind.STONE_SWIPE
+    EnemyType.BARNACLE_CORSAIR, EnemyType.ECLIPSED_KNIGHT -> AttackKind.SLASH
     else -> AttackKind.BITE
   }
 
@@ -7403,6 +7471,16 @@ class GameEngine(
       if (e.chained) e.facing = e.lanceAim else e.lanceAim = e.facing
       e.rays = SolariusFight.lances(e.chained).map { world.travel(e.pos, Vec2.fromAngle(e.facing + it), SolariusFight.LANCE_LENGTH, 0.1f) }
     }
+    // Session 99: Thalassor's second lash keeps the first one's aim too; Vesper-IX's beam is shown where it will start, and turns away from there; Pyrrhus's lane ends at a wall.
+    if (kind == AttackKind.TIDAL_LASH) {
+      if (e.chained) e.facing = e.lanceAim else e.lanceAim = e.facing
+      e.rays = VisionGuardianFight.lashes(e.chained).map { world.travel(e.pos, Vec2.fromAngle(e.facing + it), VisionGuardianFight.LASH_LENGTH, 0.1f) }
+    }
+    if (kind == AttackKind.BRASS_BEAM) {
+      e.lanceAim = e.facing + e.flankSide * VisionGuardianFight.BEAM_LEAD
+      e.rays = listOf(world.travel(e.pos, Vec2.fromAngle(e.lanceAim), VisionGuardianFight.BEAM_LENGTH, 0.1f))
+    }
+    if (kind == AttackKind.BLAZING_DASH) e.pendingTarget = world.travel(e.pos, Vec2.fromAngle(e.facing), VisionGuardianFight.DASH_LENGTH, e.type.radius)
     if (kind == AttackKind.FALCON_DASH || kind == AttackKind.ARBALEST_BOLT) {
       val bolt = kind == AttackKind.ARBALEST_BOLT
       e.pendingTarget = world.travel(e.pos, Vec2.fromAngle(e.facing), if (bolt) Enemy.BOLT_LANE else Enemy.FALCON_DASH_LENGTH, if (bolt) 0.1f else e.type.radius)
@@ -7732,8 +7810,157 @@ class GameEngine(
         e.lungeHit = false
         e.flankSide = -e.flankSide
       }
-      null -> Unit
+      in VisionGuardianFight.ATTACKS -> realmAttack(e, kind!!)
+      else -> Unit
     }
+  }
+
+  // ---- Session 99: the realm Guardians ([VisionGuardianFight] has every number) ----
+
+  /** A realm Guardian, free to act: its next great attack once it has rested, a blow at whoever stands too near, and otherwise it closes in and sidles round. */
+  private fun guardRealm(e: Enemy, dt: Float, speed: Float, toHero: Vec2, dist: Float): Boolean {
+    if (e.secondCut > 0f) { e.secondCut = (e.secondCut - dt).coerceAtLeast(0f); return true } // it stands while its beam turns
+    if (e.attackTimer <= 0f && world.lineOfSight(e.pos, pos)) {
+      e.chained = false
+      startWindup(e, VisionGuardianFight.next(e.type, e.beat++, e.phaseSeen >= 2, liveSwarmers().size))
+      return true
+    }
+    closeBlow(e, dist)
+    val ahead = toHero.normalized()
+    if (dist > VisionGuardianFight.STAND) { e.pos += ahead * (speed * dt); return true }
+    val side = Vec2(-ahead.y, ahead.x) * e.flankSide
+    if (!world.walkableFor(e, e.pos + side * 0.3f)) e.flankSide = -e.flankSide
+    e.pos += side * (speed * 0.35f * dt)
+    return true
+  }
+
+  private fun restRealm(e: Enemy) { e.attackTimer = VisionGuardianFight.breather(e.phaseSeen >= 2) * e.cooldownMultiplier }
+
+  /** Lays [bursts] of [kind], each [radius] wide and as hard as [attack], along clear ground from [from]: never through a wall or over the water. */
+  private fun burst(e: Enemy, attack: AttackKind, kind: HazardKind, radius: Float, from: Vec2, bursts: List<VisionGuardianFight.Burst>) {
+    for (b in bursts) {
+      val way = b.at - from
+      val at = if (way.length < 0.1f) from else world.travel(from, way.normalized(), way.length, 0.1f)
+      hazards += Hazard(kind, at, radius, b.fuse + BLOOM_AFTER, slam(e, attack), e.level)
+    }
+  }
+
+  private fun realmAttack(e: Enemy, kind: AttackKind) {
+    val late = e.phaseSeen >= 2
+    val heading = if (walking) Vec2.fromAngle(facing) else Vec2.ZERO
+    val turn = realmRandom.nextFloat() * 2f * PI.toFloat()
+    restRealm(e)
+    when (kind) {
+      AttackKind.THORN_VOLLEY -> {
+        cue(SoundCue.SWING)
+        for (i in 0 until VisionGuardianFight.VOLLEY) {
+          val d = Vec2.fromAngle(e.facing + VisionGuardianFight.VOLLEY_ARC * (i / (VisionGuardianFight.VOLLEY - 1f) - 0.5f))
+          projectiles += Projectile(e.pos + d * 1.1f, d * VisionGuardianFight.VOLLEY_SPEED, 13f, 0.24f, e.damage * VisionGuardianFight.VOLLEY_HIT, fromHero = false, source = e, kind = ProjectileKind.BRIAR_THORN)
+        }
+      }
+      AttackKind.BRIAR_RING -> {
+        cue(SoundCue.SPLINTER)
+        // Only where there is ground for it: a thorn that would come up in the wall does not come up at the foot of it.
+        for (b in VisionGuardianFight.briars(e.pos, turn)) if (!world.isSolidAt(b.at) && world.lineOfSight(e.pos, b.at))
+          hazards += Hazard(HazardKind.BRIAR_BURST, b.at, VisionGuardianFight.THORN_RADIUS, b.fuse + BLOOM_AFTER, slam(e, kind), e.level)
+      }
+      AttackKind.TIDAL_LASH -> {
+        cue(SoundCue.SWING)
+        for (end in e.rays) effects += Fx(FxKind.TIDE, e.pos, (end - e.pos).angle, e.pos.dist(end), 0.5f)
+        if (e.rays.any { VisionGuardianFight.lashStrikes(e.pos, it, pos, HERO_RADIUS) }) hurtHero(slam(e, kind), e)
+        if (!e.chained && !heroDead) { e.chained = true; startWindup(e, AttackKind.TIDAL_LASH) } else e.chained = false
+      }
+      AttackKind.BRINE_GEYSER -> {
+        cue(SoundCue.SPELL)
+        burst(e, kind, HazardKind.BRINE_SPOUT, VisionGuardianFight.GEYSER_RADIUS, pos, VisionGuardianFight.geysers(pos, heading, turn, late))
+      }
+      AttackKind.SPORE_MORTAR -> {
+        cue(SoundCue.SPELL)
+        for (aim in VisionGuardianFight.mortars(pos, heading, turn, late)) {
+          val way = aim - pos
+          val at = if (way.length < 0.1f) pos else world.travel(pos, way.normalized(), way.length, 0.1f)
+          hazards += Hazard(
+            HazardKind.SPORE_CLOUD, at, VisionGuardianFight.CLOUD_RADIUS, VisionGuardianFight.CLOUD_FUSE + VisionGuardianFight.CLOUD_SECONDS,
+            CombatEngine.referenceHeroHp(e.level) * VisionGuardianFight.CLOUD_SHARE * e.might, e.level,
+          )
+        }
+      }
+      AttackKind.BROOD_CALL -> callSwarm(e)
+      AttackKind.BRASS_BEAM -> {
+        cue(SoundCue.SPELL)
+        val way = e.flankSide
+        hazards += Hazard(
+          HazardKind.BRASS_BEAM, e.pos, VisionGuardianFight.BEAM_LENGTH, VisionGuardianFight.BEAM_SWEEP + BLOOM_AFTER, slam(e, kind), e.level, e.lanceAim, way = way,
+        )
+        e.flankSide = -way
+        e.secondCut = VisionGuardianFight.BEAM_SWEEP
+      }
+      AttackKind.WINDUP_MINES -> {
+        cue(SoundCue.TRAP_CLICK)
+        burst(e, kind, HazardKind.WIND_MINE, VisionGuardianFight.MINE_RADIUS, e.pos, VisionGuardianFight.mines(e.pos, pos, turn))
+      }
+      AttackKind.SOLAR_PILLARS -> {
+        cue(SoundCue.SPELL)
+        burst(e, kind, HazardKind.SUN_PILLAR, VisionGuardianFight.PILLAR_RADIUS, pos, VisionGuardianFight.pillars(pos, heading, turn, late))
+      }
+      AttackKind.BLAZING_DASH -> {
+        cue(SoundCue.SWING)
+        e.state = AiState.LUNGING
+        e.pendingAttack = AttackKind.BLAZING_DASH
+        val lane = e.pendingTarget - e.pos
+        e.lungeDir = lane.normalized().let { if (it == Vec2.ZERO) Vec2.fromAngle(e.facing) else it }
+        e.lungeLeft = lane.length
+        e.lungeHit = false
+        e.trailTimer = 0f
+        effects += Fx(FxKind.DASH, e.pos, e.lungeDir.angle, 1.4f, 0.35f)
+      }
+      AttackKind.VOID_NOVA -> {
+        effects += Fx(FxKind.SHADOW_SLAM, e.pos, 0f, VisionGuardianFight.NOVA_OUTER, 0.55f)
+        cue(SoundCue.SPLINTER)
+        if (VisionGuardianFight.novaStrikes(e.pos.dist(pos), HERO_RADIUS) && world.lineOfSight(e.pos, pos)) hurtHero(slam(e, kind), e)
+      }
+      AttackKind.STARFALL_METEORS -> {
+        cue(SoundCue.SPELL)
+        burst(e, kind, HazardKind.RIFT_METEOR, VisionGuardianFight.METEOR_RADIUS, pos, VisionGuardianFight.meteors(pos, turn, late))
+      }
+      else -> Unit
+    }
+  }
+
+  /** Pyrrhus's dash leaves fire down its lane, a patch every [VisionGuardianFight.FIRE_STEP] tiles. */
+  private fun burnBehind(e: Enemy, step: Float) {
+    e.trailTimer -= step
+    if (e.trailTimer > 0f) return
+    e.trailTimer = VisionGuardianFight.FIRE_STEP
+    hazards += Hazard(
+      HazardKind.FLAME_TRAIL, e.pos, VisionGuardianFight.FIRE_RADIUS, VisionGuardianFight.FIRE_SECONDS, CombatEngine.referenceHeroHp(e.level) * VisionGuardianFight.FIRE_SHARE * e.might, e.level,
+    )
+  }
+
+  /** Mycelia's Brood Call: up to [VisionGuardianFight.BROOD] Chitin Swarmers dig out round her. They are summons: no loot, and gone with her. */
+  private fun callSwarm(e: Enemy) {
+    cue(SoundCue.PORTAL)
+    float("The brood wakes!", e.pos + Vec2(0f, -3f), FloatKind.INFO, 1.5f)
+    val up = liveSwarmers().size
+    swarm.filterNot { it.alive }.take(minOf(VisionGuardianFight.BROOD, VisionGuardianFight.BROOD_MOST - up)).forEachIndexed { i, m ->
+      m.home = world.openSpot(world.travel(e.pos, Vec2.fromAngle(e.facing + 1.2f + i * 1.9f), 2.8f, m.type.radius), m.type.radius)
+      m.riftLevel = e.riftLevel
+      m.pressure = e.pressure
+      m.riftHpMul = RIFT_REF_HP / m.type.baseHp
+      m.riftDamageMul = e.riftDamageMul * e.type.baseDamage / m.type.baseDamage
+      m.riftSpeedMul = e.riftSpeedMul
+      m.hpShare = VisionGuardianFight.BROOD_HP
+      m.blowShare = VisionGuardianFight.BROOD_BLOW
+      m.reset()
+      m.promote(MonsterRank.NORMAL, emptyList(), "Chitin Swarmer")
+      m.state = AiState.CHASE
+      effects += Fx(FxKind.DEATH_PUFF, m.pos, 0f, 1.2f, 0.5f)
+    }
+  }
+
+  private fun dismissSwarm() = liveSwarmers().forEach {
+    effects += Fx(FxKind.DEATH_PUFF, it.pos, 0f, 0.9f, 0.4f)
+    dormant(it)
   }
 
   private fun restSolarius(e: Enemy) { e.attackTimer = (if (e.phaseSeen >= 2) SolariusFight.BREATHER_HURT else SolariusFight.BREATHER) * e.cooldownMultiplier }
@@ -8294,6 +8521,8 @@ class GameEngine(
     const val RIFT_SURPLUS = 56
     /** Session 74: enough for [OrganicGen.MAX_CAMPS] packs of 5, half as large again. */
     const val VISION_POOL = 150
+    /** Session 99: seconds between two bursts of a realm Guardian's that can both strike. */
+    private const val BURST_GRACE = 0.18f
     /** Session 77: from one burst of a blueprint's vent to its next, and how long after it the next vent along opens. */
     const val VENT_PERIOD = 5.4f
     const val VENT_ROLL = 1.7f

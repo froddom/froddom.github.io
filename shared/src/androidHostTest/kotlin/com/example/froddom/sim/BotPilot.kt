@@ -17,6 +17,7 @@ import com.example.froddom.engine.ScrapVortex
 import com.example.froddom.engine.Telegraph
 import com.example.froddom.engine.Tempest
 import com.example.froddom.engine.Vec2
+import com.example.froddom.engine.VisionGuardianFight
 import com.example.froddom.engine.VoidWave
 import java.util.IdentityHashMap
 import kotlin.math.PI
@@ -131,6 +132,15 @@ class BotPilot(val g: GameEngine, private val random: Random, private val skill:
       HazardKind.BONE_RING -> blast(GameEngine.RING_FUSE)
       HazardKind.JUDGMENT_CIRCLE -> blast(GameEngine.CIRCLE_FUSE)
       HazardKind.SPORE_BLOOM, HazardKind.ROCKFALL, HazardKind.VOID_PULSE, HazardKind.STARFALL, HazardKind.ASTRAL_WELL, HazardKind.VOID_BOLT, HazardKind.HEAVEN_FIST -> blast(h.fuse)
+      // Session 99: the realm Guardians'.
+      HazardKind.BRIAR_BURST, HazardKind.BRINE_SPOUT, HazardKind.WIND_MINE, HazardKind.SUN_PILLAR, HazardKind.RIFT_METEOR -> blast(h.fuse)
+      HazardKind.SPORE_CLOUD -> Threat { p, tau ->
+        (h.radius + 0.5f - p.dist(h.pos)).let { if (it <= 0f) 0f else (2f + it) * (if (h.age + tau >= VisionGuardianFight.CLOUD_FUSE - 0.12f) 1f else 0.25f) }
+      }
+      HazardKind.BRASS_BEAM -> if (h.tick != 0f || h.age >= h.fuse) null else Threat { p, tau ->
+        val at = h.age + tau
+        if (at - 0.15f < h.fuse && VisionGuardianFight.beamStrikes(h.pos, h.angle, h.way, at - 0.15f, at + 0.2f, p, 0.6f)) 9f else 0f
+      }
       // Session 71: the Star-Lance is where it will be, not where it is.
       HazardKind.STAR_BEAM -> if (h.age >= h.fuse) null else Threat { p, tau ->
         if (h.age + tau - 0.15f < h.fuse && AurelionFight.beamStrikes(h.pos, h.angle, h.way, h.age + tau - 0.15f, h.age + tau + 0.2f, p, 0.6f)) 9f else 0f

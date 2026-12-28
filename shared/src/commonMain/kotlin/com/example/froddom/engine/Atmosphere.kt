@@ -1,5 +1,6 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.VisionRealm
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -10,10 +11,15 @@ import kotlin.math.sin
 enum class AirMood { NONE, FIREFLIES, DUST, EMBER_DUST,
   /** Session 49: the caverns' slow bioluminescent dust. */
   GLOW_DUST,
+  /** Session 99: the six Vision Realms': pollen and leaves, sea-spray, spores, rising sparks, motes of sun, falling starlight. */
+  GLADE, SEA_SPRAY, SPORES, SPARKS, SUN_MOTES, STARLIGHT,
 }
 
 /** The looks of one drifting mote (see [Atmosphere.forEachMote]). */
-enum class MoteKind { FIREFLY, POLLEN, DUST, EMBER, SPORE }
+enum class MoteKind { FIREFLY, POLLEN, DUST, EMBER, SPORE,
+  /** Session 99: a leaf on the wind, a fleck of spray, a mote of sun, and a streak of starlight. */
+  LEAF, SPRAY, SUN_MOTE, STAR_STREAK,
+}
 
 /**
  * Session 26: ambient motes, stateless and allocation-free. The world is split into [CELL]-tile cells holding at most one
@@ -30,6 +36,16 @@ object Atmosphere {
     Zone.KINGS_HIGHROAD, Zone.INQUISITORS_COURT, Zone.SHATTERED_RIFT, Zone.STAR_VISION, Zone.PROVING_GROUND, Zone.SUNSTONE_APPROACH, Zone.CLOCKWORK_BELFRY, Zone.SUNSTONE_SUMMIT, Zone.GILDED_MEWS, Zone.STARFALL_SANCTUM, Zone.ASTRAL_CAUSEWAY, Zone.STAR_CROWN_OBSERVATORY -> AirMood.NONE
     // Session 49: faintly glowing dust drifts through all of Act II's caverns.
     Zone.DEEPDELVE_HOLD, Zone.FUNGAL_WILDS, Zone.CRYSTAL_GALLERIES, Zone.SUNKEN_MYCELIUM, Zone.HOLLOW_THRONE, Zone.PETRIFIED_VAULTS, Zone.RUNESAW_HALLS -> AirMood.GLOW_DUST
+  }
+
+  /** Session 99: a Vision's air is its realm's. */
+  fun moodOf(r: VisionRealm): AirMood = when (r) {
+    VisionRealm.WHISPERING_GLADE -> AirMood.GLADE
+    VisionRealm.TIDEWORN_COAST -> AirMood.SEA_SPRAY
+    VisionRealm.SUNKEN_ROOT_VAULT -> AirMood.SPORES
+    VisionRealm.CLOCKWORK_BELFRY -> AirMood.SPARKS
+    VisionRealm.SUNSTONE_SPIRE -> AirMood.SUN_MOTES
+    VisionRealm.STARFALL_SANCTUM -> AirMood.STARLIGHT
   }
 
   /** Calls [draw] with (kind, world x, world y, brightness 0..1) for every lit mote over the given world rectangle. */
@@ -64,12 +80,18 @@ object Atmosphere {
       AirMood.DUST -> if (roll < 6) MoteKind.DUST else null
       AirMood.GLOW_DUST -> if (roll < 4) MoteKind.SPORE else if (roll < 6) MoteKind.DUST else null
       AirMood.EMBER_DUST -> if (roll < 4) MoteKind.DUST else if (roll < 6) MoteKind.EMBER else null
+      AirMood.GLADE -> if (roll < 3) MoteKind.POLLEN else if (roll < 5) MoteKind.LEAF else if (roll < 6) MoteKind.FIREFLY else null
+      AirMood.SEA_SPRAY -> if (roll < 6) MoteKind.SPRAY else null
+      AirMood.SPORES -> if (roll < 7) MoteKind.SPORE else null
+      AirMood.SPARKS -> if (roll < 5) MoteKind.EMBER else if (roll < 6) MoteKind.DUST else null
+      AirMood.SUN_MOTES -> if (roll < 6) MoteKind.SUN_MOTE else null
+      AirMood.STARLIGHT -> if (roll < 5) MoteKind.STAR_STREAK else null
     }
   }
 
   /** 0..1 through a drifting mote's life; it fades in and out at the ends, so the wrap never shows. */
   private fun life(kind: MoteKind, h: Int, time: Float): Float {
-    val rate = if (kind == MoteKind.EMBER) 0.22f else 0.09f
+    val rate = when (kind) { MoteKind.EMBER -> 0.22f; MoteKind.STAR_STREAK -> 0.34f; MoteKind.SPRAY -> 0.16f; MoteKind.LEAF -> 0.12f; else -> 0.09f }
     val t = time * rate * (0.7f + 0.6f * unit(h, 1)) + unit(h, 2)
     return t - floor(t)
   }
@@ -87,6 +109,8 @@ object Atmosphere {
     val base = (ix + unit(h, 0)) * CELL
     val phase = unit(h, 3) * 2f * PI.toFloat()
     return if (kind == MoteKind.FIREFLY) base + 0.8f * sin(time * 0.43f + phase) + 0.25f * sin(time * 1.3f + phase * 2f)
+    else if (kind == MoteKind.LEAF || kind == MoteKind.SPRAY) base + 3.4f * (life(kind, h, time) - 0.5f) + 0.3f * sin(time * 1.4f + phase) // on the wind
+    else if (kind == MoteKind.STAR_STREAK) base - 1.1f * life(kind, h, time) // down and to the left ([STREAK])
     else base + 1.6f * (life(kind, h, time) - 0.5f) + 0.15f * sin(time * 0.9f + phase)
   }
 
@@ -99,6 +123,10 @@ object Atmosphere {
       MoteKind.POLLEN -> base + 0.2f * sin(time * 0.7f + phase)
       MoteKind.SPORE -> base - 0.9f * (life(kind, h, time) - 0.5f) + 0.12f * sin(time * 0.6f + phase) // spores lift, slowly
       MoteKind.DUST -> base + 0.7f * (life(kind, h, time) - 0.5f) // dust settles
+      MoteKind.LEAF -> base + 1.6f * (life(kind, h, time) - 0.5f) + 0.25f * sin(time * 1.9f + phase)
+      MoteKind.SPRAY -> base - 0.8f * sin(life(kind, h, time) * PI.toFloat()) + 0.4f * life(kind, h, time) // thrown up, and down again
+      MoteKind.SUN_MOTE -> base - 1.1f * (life(kind, h, time) - 0.5f) + 0.15f * sin(time * 0.5f + phase)
+      MoteKind.STAR_STREAK -> base + 3.6f * (life(kind, h, time) - 0.5f)
     }
   }
 

@@ -23,6 +23,8 @@ import com.example.froddom.engine.SpriteFrame
 import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.StrikeArc
 import com.example.froddom.engine.Vec2
+import com.example.froddom.engine.Zone
+import androidx.compose.ui.graphics.drawscope.rotate
 import com.example.froddom.ui.theme.Palette
 import kotlin.math.PI
 import kotlin.math.cos
@@ -98,7 +100,7 @@ internal fun DrawScope.drawAtmosphere(g: GameEngine, cam: Camera) {
   val halfH = cam.height / u / 2f
   val indoors = g.zone.underground
   Atmosphere.forEachMote(
-    Atmosphere.moodOf(g.zone), cam.center.x - halfW, cam.center.y - halfH, cam.center.x + halfW, cam.center.y + halfH, g.time,
+    g.world.visionRealm?.takeIf { g.zone == Zone.STAR_VISION }?.let(Atmosphere::moodOf) ?: Atmosphere.moodOf(g.zone), cam.center.x - halfW, cam.center.y - halfH, cam.center.x + halfW, cam.center.y + halfH, g.time,
   ) { kind, x, y, glow ->
     // No dust hanging in solid rock.
     if (!indoors || !g.world.isSolidAt(Vec2(x, y))) {
@@ -117,6 +119,21 @@ internal fun DrawScope.drawAtmosphere(g: GameEngine, cam: Camera) {
         MoteKind.EMBER -> {
           drawGlow(p, u * 0.22f, EmberTint, 0.5f * glow)
           drawCircle(Color(0xFFFFD08A), u * 0.035f, p, alpha = glow)
+        }
+        // Session 99: the Vision Realms'.
+        MoteKind.LEAF -> rotate((x * 37f + g.time * 50f) % 360f, pivot = p) {
+          drawOval(if ((x.toInt() + y.toInt()) % 3 == 0) Color(0xFFD9B54A) else Color(0xFF86A84A), Offset(p.x - u * 0.09f, p.y - u * 0.035f), Size(u * 0.18f, u * 0.07f), alpha = 0.8f * glow)
+        }
+        MoteKind.SPRAY -> {
+          drawGlow(p, u * 0.14f, Color(0xFFBFF2EC), 0.35f * glow)
+          drawCircle(Color(0xFFEFFFFD), u * 0.026f, p, alpha = 0.8f * glow)
+        }
+        MoteKind.SUN_MOTE -> {
+          drawGlow(p, u * 0.24f, Color(0xFFFFD070), 0.42f * glow)
+          drawCircle(Color(0xFFFFF4CC), u * 0.03f, p, alpha = 0.9f * glow)
+        }
+        MoteKind.STAR_STREAK -> {
+          for (k in 0..4) drawGlow(p + Offset(u * 0.055f * k, -u * 0.18f * k), u * (0.13f - 0.018f * k), if (k == 0) Color(0xFFF2F4FF) else Color(0xFFAE9CFF), (0.75f - 0.13f * k) * glow)
         }
       }
     }

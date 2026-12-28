@@ -156,7 +156,10 @@ private fun snapshot(vm: GameViewModel): String {
       "\"lenses\":[${g.hero.bag.mapNotNull { i -> i.lens?.let { l -> "{\"vision\":${quote(l.visionId)},\"tier\":${l.vision.tier},\"fate\":${l.fate?.let { quote(it.name) } ?: "null"},\"rarity\":${quote(i.rarity.name)},\"mods\":[${l.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
       "\"vision\":" + (g.visionRun?.let { r ->
         "{\"id\":${quote(r.vision.id)},\"name\":${quote(r.vision.name)},\"tier\":${r.plan.tier},\"foes\":${g.enemies.count { it.vision && it.alive }},\"slain\":${r.guardianSlain}," +
-          "\"guardian\":${quote(g.visionGuardian.type.name)},\"arena\":{\"x\":${r.map.arena.x},\"y\":${r.map.arena.y}},\"trails\":${r.map.trails.size},\"blueprint\":${r.vision.blueprint != null}}"
+          "\"guardian\":${quote(g.visionGuardian.type.name)},\"arena\":{\"x\":${r.map.arena.x},\"y\":${r.map.arena.y}},\"trails\":${r.map.trails.size},\"blueprint\":${r.vision.blueprint != null}," +
+          // Session 99: its realm, wings and Waystone Pads.
+          "\"realm\":${quote(r.vision.realm.name)},\"wings\":${r.map.wings.size},\"padHops\":${g.padHops}," +
+          "\"pads\":[${g.world.visionPads.joinToString(",") { "{\"link\":${quote(it.link)},\"x\":${it.at.x},\"y\":${it.at.y},\"toX\":${it.to.x},\"toY\":${it.to.y},\"screen\":${scr(it.at.x, it.at.y)}}" }}]}"
       } ?: "null"),
       "\"uniques\":[${g.hero.bag.mapNotNull { i -> i.unique?.let { "{\"name\":${quote(i.name)},\"iLvl\":${i.itemLevel}}" } }.joinToString(",")}]",
       "\"snares\":${g.snares.size}",

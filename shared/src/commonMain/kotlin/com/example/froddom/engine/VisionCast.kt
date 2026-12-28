@@ -3,6 +3,7 @@ package com.example.froddom.engine
 import com.example.froddom.domain.Vision
 import com.example.froddom.domain.VisionBiome
 import com.example.froddom.domain.VisionGuardian
+import com.example.froddom.domain.VisionRealm
 import kotlin.random.Random
 
 /** Session 74: who and what fills a Vision: its biome's campaign creatures, its Guardian, and the solid props against its walls. */
@@ -19,7 +20,21 @@ object VisionCast {
     VisionBiome.SUNSTONE_BELFRY -> listOf(EnemyType.CLOCKWORK_SENTINEL, EnemyType.HIGHREACH_CROSSBOW, EnemyType.BELL_WARDEN)
     VisionBiome.SPIRE_SUMMIT -> listOf(EnemyType.SUN_FALCONER, EnemyType.HIGHREACH_CROSSBOW, EnemyType.CLOCKWORK_SENTINEL)
     VisionBiome.STARFALL_SANCTUM, VisionBiome.ASTRAL_CAUSEWAY, VisionBiome.STAR_CROWN -> listOf(EnemyType.STARFALL_STARGAZER, EnemyType.VOID_OWL_KNIGHT, EnemyType.ASTRAL_GOLEM)
+    VisionBiome.WHISPERING_GLADE, VisionBiome.TIDEWORN_COAST, VisionBiome.SUNKEN_ROOT, VisionBiome.CLOCKWORK_BELFRY, VisionBiome.SUNSTONE_SPIRE -> creatures(b.realm)
   }
+
+  /** Session 99: a realm's own four, in the order of their sheet. */
+  fun creatures(r: VisionRealm): List<EnemyType> = when (r) {
+    VisionRealm.WHISPERING_GLADE -> listOf(EnemyType.BRIAR_WOLF, EnemyType.THORN_SPRITE, EnemyType.GLADE_HEDGE_KNIGHT, EnemyType.SAPLING_TREANT)
+    VisionRealm.TIDEWORN_COAST -> listOf(EnemyType.BARNACLE_CORSAIR, EnemyType.SALT_WRAITH, EnemyType.ANCHOR_BRUTE, EnemyType.TIDE_GUNNER)
+    VisionRealm.SUNKEN_ROOT_VAULT -> listOf(EnemyType.CHITIN_SCARAB, EnemyType.SPORE_WEAVER, EnemyType.ROOT_CRAWLER, EnemyType.CAVERN_GOLEM)
+    VisionRealm.CLOCKWORK_BELFRY -> listOf(EnemyType.CLOCKWORK_HOUND, EnemyType.RUNE_AUTOMATON, EnemyType.GEAR_SENTINEL, EnemyType.STEAM_JUGGERNAUT)
+    VisionRealm.SUNSTONE_SPIRE -> listOf(EnemyType.SUN_ACOLYTE, EnemyType.EMBER_DRAKE, EnemyType.DAWN_BLADE, EnemyType.RADIANT_CONSTRUCT)
+    VisionRealm.STARFALL_SANCTUM -> listOf(EnemyType.VOID_STALKER, EnemyType.STAR_WRAITH, EnemyType.ECLIPSED_KNIGHT, EnemyType.ASTRAL_TITAN)
+  }
+
+  /** What [v]'s packs are drawn from where its blueprint names nobody: its realm's four, or the tileset's old garrison in a blueprint from before there were realms. */
+  fun creatures(v: Vision): List<EnemyType> = if (v.blueprint?.ownRealm == false) creatures(v.biome) else creatures(v.realm)
 
   fun guardian(g: VisionGuardian): EnemyType = when (g) {
     VisionGuardian.GRIMFANG -> EnemyType.GRIMFANG
@@ -32,15 +47,21 @@ object VisionCast {
     VisionGuardian.AELIRA -> EnemyType.STAR_SEER_AELIRA
     VisionGuardian.MALAKOR -> EnemyType.LORD_MALAKOR
     VisionGuardian.AURELION -> EnemyType.SOVEREIGN_AURELION
+    VisionGuardian.BRAMBLEHEART -> EnemyType.BRAMBLEHEART
+    VisionGuardian.THALASSOR -> EnemyType.THALASSOR
+    VisionGuardian.MYCELIA -> EnemyType.MYCELIA
+    VisionGuardian.VESPER_IX -> EnemyType.VESPER_IX
+    VisionGuardian.PYRRHUS -> EnemyType.PYRRHUS
+    VisionGuardian.NYX_VAEL -> EnemyType.NYX_VAEL
   }
 
   /** Session 77: the creatures a blueprint may camp in any Vision: every biome's, and the Briar's toads and boars. */
-  val PLACEABLE: List<EnemyType> = (VisionBiome.entries.flatMap { creatures(it) } + EnemyType.BRIAR_TOAD + EnemyType.BRIAR_BOAR).distinct()
+  val PLACEABLE: List<EnemyType> = (VisionBiome.entries.flatMap { creatures(it) } + VisionRealm.entries.flatMap { creatures(it) } + EnemyType.BRIAR_TOAD + EnemyType.BRIAR_BOAR).distinct()
   /** And the solid props it may stand there: all but the Star-Crown Throne, which is drawn only in its own hall. */
   val PROPS: List<ObstacleKind> = ObstacleKind.entries - ObstacleKind.STAR_THRONE - ObstacleKind.SUN_POST
 
   /** The bosses that fight differently from half health on ([Enemy.phaseSeen]). */
-  val TWO_PHASED = setOf(EnemyType.ARCHON_SOLARIUS, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR, EnemyType.SOVEREIGN_AURELION)
+  val TWO_PHASED = setOf(EnemyType.ARCHON_SOLARIUS, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR, EnemyType.SOVEREIGN_AURELION) + VisionGuardianFight.TYPES
 
   internal fun kinds(b: VisionBiome): List<ObstacleKind> = when (b) {
     VisionBiome.MOSS_HOLLOW -> listOf(ObstacleKind.BUSH, ObstacleKind.BUSH, ObstacleKind.ROCK, ObstacleKind.BROKEN_COLUMN)
@@ -53,6 +74,11 @@ object VisionCast {
     VisionBiome.SUNSTONE_TERRACE, VisionBiome.SPIRE_SUMMIT -> listOf(ObstacleKind.BROKEN_COLUMN, ObstacleKind.RUBBLE, ObstacleKind.LANTERN)
     VisionBiome.SUNSTONE_BELFRY -> listOf(ObstacleKind.COG_HEAP, ObstacleKind.LANTERN, ObstacleKind.BROKEN_COLUMN)
     VisionBiome.STARFALL_SANCTUM, VisionBiome.ASTRAL_CAUSEWAY, VisionBiome.STAR_CROWN -> listOf(ObstacleKind.STAR_CRYSTAL, ObstacleKind.STAR_CRYSTAL, ObstacleKind.BROKEN_COLUMN, ObstacleKind.LANTERN)
+    VisionBiome.WHISPERING_GLADE -> listOf(ObstacleKind.BUSH, ObstacleKind.BUSH, ObstacleKind.BROKEN_COLUMN, ObstacleKind.ROCK, ObstacleKind.LANTERN)
+    VisionBiome.TIDEWORN_COAST -> listOf(ObstacleKind.ROCK, ObstacleKind.ROCK, ObstacleKind.RUBBLE, ObstacleKind.GRAVESTONE, ObstacleKind.LANTERN)
+    VisionBiome.SUNKEN_ROOT -> listOf(ObstacleKind.CAVE_MUSHROOMS, ObstacleKind.CAVE_MUSHROOMS, ObstacleKind.CAVE_CRYSTAL, ObstacleKind.RUBBLE)
+    VisionBiome.CLOCKWORK_BELFRY -> listOf(ObstacleKind.COG_HEAP, ObstacleKind.COG_HEAP, ObstacleKind.LANTERN, ObstacleKind.BROKEN_COLUMN)
+    VisionBiome.SUNSTONE_SPIRE -> listOf(ObstacleKind.BROKEN_COLUMN, ObstacleKind.BROKEN_COLUMN, ObstacleKind.LANTERN, ObstacleKind.RUBBLE)
   }
 
   /** The ground of [v]: its blueprint's, or what grows from its seed. */

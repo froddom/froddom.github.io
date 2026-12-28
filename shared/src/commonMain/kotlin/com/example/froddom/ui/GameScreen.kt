@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -191,21 +192,24 @@ fun GameScreen(vm: GameViewModel) {
       }
     }
 
-    when (state.modal) {
-      Modal.DRAWER -> HeroDrawer(vm, state.drawerTab)
-      Modal.ELDER -> ElderDialog(vm)
-      Modal.MERCHANT -> MerchantDialog(vm)
-      Modal.STASH -> StashDialog(vm)
-      Modal.BLACKSMITH -> BlacksmithDialog(vm)
-      Modal.WAYSTONE -> WaystoneDialog(vm)
-      Modal.RIFT -> RiftDialog(vm)
-      Modal.STAR_CHART -> StarChartDialog(vm)
-      Modal.LOOT_FILTER -> LootFilterDialog(vm)
-      Modal.PIP -> PipDialog(vm)
-      Modal.JUNIPER -> JuniperDialog(vm)
-      Modal.ASTRONOMER -> AstronomerDialog(vm)
-      Modal.SUN_LIFT -> SunLiftDialog(vm)
-      Modal.NONE -> Unit
+    vm.heroVersion // a completed star, and the lenses' badges are drawn again
+    CompositionLocalProvider(LocalStarChart provides engine.hero.chart) {
+      when (state.modal) {
+        Modal.DRAWER -> HeroDrawer(vm, state.drawerTab)
+        Modal.ELDER -> ElderDialog(vm)
+        Modal.MERCHANT -> MerchantDialog(vm)
+        Modal.STASH -> StashDialog(vm)
+        Modal.BLACKSMITH -> BlacksmithDialog(vm)
+        Modal.WAYSTONE -> WaystoneDialog(vm)
+        Modal.RIFT -> RiftDialog(vm)
+        Modal.STAR_CHART -> StarChartDialog(vm)
+        Modal.LOOT_FILTER -> LootFilterDialog(vm)
+        Modal.PIP -> PipDialog(vm)
+        Modal.JUNIPER -> JuniperDialog(vm)
+        Modal.ASTRONOMER -> AstronomerDialog(vm)
+        Modal.SUN_LIFT -> SunLiftDialog(vm)
+        Modal.NONE -> Unit
+      }
     }
     if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(

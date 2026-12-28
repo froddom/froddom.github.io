@@ -39,6 +39,8 @@ import com.example.froddom.engine.VesperaPose
 import com.example.froddom.engine.VesperPose
 import com.example.froddom.engine.HrungarPose
 import com.example.froddom.engine.GorrathPose
+import com.example.froddom.engine.GuardianStance
+import com.example.froddom.engine.GuardianPose
 import com.example.froddom.engine.AurekPose
 import com.example.froddom.engine.YsoldePose
 import com.example.froddom.engine.sentinelStrikes
@@ -309,6 +311,55 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   YSOLDE_TWIN_CUT("sprite_miniboss_ysolde_attack", 1.866f, single = true),
   YSOLDE_FALCON_CALL("sprite_miniboss_ysolde_cast", 2.042f, single = true),
   YSOLDE_SUNLIT("sprite_miniboss_ysolde_phase2", 1.973f, single = true),
+  // Session 99: the six Vision Guardians, each pose at the height that keeps its body one size (measured on the sheet), and their realms' creatures.
+  GUARDIAN_BRAMBLEHEART("sprite_guardian_brambleheart", 2.15f, single = true),
+  GUARDIAN_BRAMBLEHEART_ATTACK("sprite_guardian_brambleheart_attack", 1.971f, single = true),
+  GUARDIAN_BRAMBLEHEART_SLAM("sprite_guardian_brambleheart_slam", 2.104f, single = true),
+  GUARDIAN_BRAMBLEHEART_HURT("sprite_guardian_brambleheart_hurt", 2.069f, single = true),
+  GUARDIAN_THALASSOR("sprite_guardian_thalassor", 1.75f, single = true),
+  GUARDIAN_THALASSOR_ATTACK("sprite_guardian_thalassor_attack", 1.944f, single = true),
+  GUARDIAN_THALASSOR_SLAM("sprite_guardian_thalassor_slam", 1.903f, single = true),
+  GUARDIAN_THALASSOR_HURT("sprite_guardian_thalassor_hurt", 1.75f, single = true),
+  GUARDIAN_MYCELIA("sprite_guardian_mycelia", 1.75f, single = true),
+  GUARDIAN_MYCELIA_ATTACK("sprite_guardian_mycelia_attack", 1.96f, single = true),
+  GUARDIAN_MYCELIA_SLAM("sprite_guardian_mycelia_slam", 1.948f, single = true),
+  GUARDIAN_MYCELIA_HURT("sprite_guardian_mycelia_hurt", 1.812f, single = true),
+  GUARDIAN_VESPER_IX("sprite_guardian_vesper_ix", 2.1f, single = true),
+  GUARDIAN_VESPER_IX_ATTACK("sprite_guardian_vesper_ix_attack", 2.187f, single = true),
+  GUARDIAN_VESPER_IX_SLAM("sprite_guardian_vesper_ix_slam", 2.06f, single = true),
+  GUARDIAN_VESPER_IX_HURT("sprite_guardian_vesper_ix_hurt", 2.181f, single = true),
+  GUARDIAN_PYRRHUS("sprite_guardian_pyrrhus", 2.15f, single = true),
+  GUARDIAN_PYRRHUS_ATTACK("sprite_guardian_pyrrhus_attack", 1.871f, single = true),
+  GUARDIAN_PYRRHUS_SLAM("sprite_guardian_pyrrhus_slam", 2.167f, single = true),
+  GUARDIAN_PYRRHUS_HURT("sprite_guardian_pyrrhus_hurt", 1.779f, single = true),
+  GUARDIAN_NYX_VAEL("sprite_guardian_nyx_vael", 2.1f, single = true),
+  GUARDIAN_NYX_VAEL_ATTACK("sprite_guardian_nyx_vael_attack", 2.298f, single = true),
+  GUARDIAN_NYX_VAEL_SLAM("sprite_guardian_nyx_vael_slam", 2.057f, single = true),
+  GUARDIAN_NYX_VAEL_HURT("sprite_guardian_nyx_vael_hurt", 2.106f, single = true),
+  REALM_BRIAR_WOLF("sprite_realm_briar_wolf", 1.3f, single = true),
+  REALM_THORN_SPRITE("sprite_realm_thorn_sprite", 1.5f, single = true),
+  REALM_BRIAR_HEDGE_KNIGHT("sprite_realm_briar_hedge_knight", 1.75f, single = true),
+  REALM_SAPLING_TREANT("sprite_realm_sapling_treant", 2.2f, single = true),
+  REALM_BARNACLE_CORSAIR("sprite_realm_barnacle_corsair", 1.7f, single = true),
+  REALM_SALT_WRAITH("sprite_realm_salt_wraith", 1.65f, single = true),
+  REALM_ANCHOR_BRUTE("sprite_realm_anchor_brute", 2.05f, single = true),
+  REALM_TIDE_GUNNER("sprite_realm_tide_gunner", 1.65f, single = true),
+  REALM_CHITIN_SCARAB("sprite_realm_chitin_scarab", 1.15f, single = true),
+  REALM_SPORE_WEAVER("sprite_realm_spore_weaver", 1.6f, single = true),
+  REALM_ROOT_CRAWLER("sprite_realm_root_crawler", 1.2f, single = true),
+  REALM_CAVERN_GOLEM("sprite_realm_cavern_golem", 2.1f, single = true),
+  REALM_CLOCKWORK_HOUND("sprite_realm_clockwork_hound", 1.4f, single = true),
+  REALM_RUNE_AUTOMATON("sprite_realm_rune_automaton", 1.7f, single = true),
+  REALM_GEAR_SENTINEL("sprite_realm_gear_sentinel", 1.85f, single = true),
+  REALM_STEAM_JUGGERNAUT("sprite_realm_steam_juggernaut", 2.15f, single = true),
+  REALM_SUN_ACOLYTE("sprite_realm_sun_acolyte", 1.65f, single = true),
+  REALM_EMBER_DRAKE("sprite_realm_ember_drake", 1.6f, single = true),
+  REALM_DAWN_BLADE("sprite_realm_dawn_blade", 1.75f, single = true),
+  REALM_SUN_CONSTRUCT("sprite_realm_sun_construct", 2.2f, single = true),
+  REALM_VOID_STALKER("sprite_realm_void_stalker", 1.25f, single = true),
+  REALM_STAR_WRAITH("sprite_realm_star_wraith", 1.65f, single = true),
+  REALM_ECLIPSED_KNIGHT("sprite_realm_eclipsed_knight", 1.8f, single = true),
+  REALM_ASTRAL_TITAN("sprite_realm_astral_titan", 2.15f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -378,8 +429,20 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
       VesperaPose.LUNGE -> VESPERA_LUNGE
     }
 
+    /** Session 99: one of the six Vision Guardians, standing, at either of its attacks, or badly hurt. */
+    private fun realmGuardian(p: GuardianPose): SpriteId = when (p.boss) {
+      EnemyType.BRAMBLEHEART -> when (p.stance) { GuardianStance.IDLE -> GUARDIAN_BRAMBLEHEART; GuardianStance.ATTACK -> GUARDIAN_BRAMBLEHEART_ATTACK; GuardianStance.SLAM -> GUARDIAN_BRAMBLEHEART_SLAM; GuardianStance.HURT -> GUARDIAN_BRAMBLEHEART_HURT }
+      EnemyType.THALASSOR -> when (p.stance) { GuardianStance.IDLE -> GUARDIAN_THALASSOR; GuardianStance.ATTACK -> GUARDIAN_THALASSOR_ATTACK; GuardianStance.SLAM -> GUARDIAN_THALASSOR_SLAM; GuardianStance.HURT -> GUARDIAN_THALASSOR_HURT }
+      EnemyType.MYCELIA -> when (p.stance) { GuardianStance.IDLE -> GUARDIAN_MYCELIA; GuardianStance.ATTACK -> GUARDIAN_MYCELIA_ATTACK; GuardianStance.SLAM -> GUARDIAN_MYCELIA_SLAM; GuardianStance.HURT -> GUARDIAN_MYCELIA_HURT }
+      EnemyType.VESPER_IX -> when (p.stance) { GuardianStance.IDLE -> GUARDIAN_VESPER_IX; GuardianStance.ATTACK -> GUARDIAN_VESPER_IX_ATTACK; GuardianStance.SLAM -> GUARDIAN_VESPER_IX_SLAM; GuardianStance.HURT -> GUARDIAN_VESPER_IX_HURT }
+      EnemyType.PYRRHUS -> when (p.stance) { GuardianStance.IDLE -> GUARDIAN_PYRRHUS; GuardianStance.ATTACK -> GUARDIAN_PYRRHUS_ATTACK; GuardianStance.SLAM -> GUARDIAN_PYRRHUS_SLAM; GuardianStance.HURT -> GUARDIAN_PYRRHUS_HURT }
+      EnemyType.NYX_VAEL -> when (p.stance) { GuardianStance.IDLE -> GUARDIAN_NYX_VAEL; GuardianStance.ATTACK -> GUARDIAN_NYX_VAEL_ATTACK; GuardianStance.SLAM -> GUARDIAN_NYX_VAEL_SLAM; GuardianStance.HURT -> GUARDIAN_NYX_VAEL_HURT }
+      else -> error("${p.boss} is no realm's Guardian")
+    }
+
     /** Session 68: the sprite of a many-posed boss's [pose]. */
     fun boss(pose: BossPose): SpriteId = when (pose) {
+      is GuardianPose -> realmGuardian(pose)
       is SolariusPose -> solarius(pose)
       is KragPose -> when (pose) {
         KragPose.IDLE -> KRAG
@@ -539,12 +602,43 @@ object CreatureArt {
     EnemyType.STAR_SEER_AELIRA to CreatureLook(SpriteId.AELIRA),
     EnemyType.LORD_MALAKOR to CreatureLook(SpriteId.MALAKOR), // Session 70
     EnemyType.SOVEREIGN_AURELION to CreatureLook(SpriteId.AURELION), // Session 71
+    // Session 99: the six Vision Realms.
+    EnemyType.BRIAR_WOLF to CreatureLook(SpriteId.REALM_BRIAR_WOLF),
+    EnemyType.THORN_SPRITE to CreatureLook(SpriteId.REALM_THORN_SPRITE, hover = 0.12f),
+    EnemyType.GLADE_HEDGE_KNIGHT to CreatureLook(SpriteId.REALM_BRIAR_HEDGE_KNIGHT),
+    EnemyType.SAPLING_TREANT to CreatureLook(SpriteId.REALM_SAPLING_TREANT),
+    EnemyType.BARNACLE_CORSAIR to CreatureLook(SpriteId.REALM_BARNACLE_CORSAIR),
+    EnemyType.SALT_WRAITH to CreatureLook(SpriteId.REALM_SALT_WRAITH, hover = 0.15f),
+    EnemyType.ANCHOR_BRUTE to CreatureLook(SpriteId.REALM_ANCHOR_BRUTE),
+    EnemyType.TIDE_GUNNER to CreatureLook(SpriteId.REALM_TIDE_GUNNER),
+    EnemyType.CHITIN_SCARAB to CreatureLook(SpriteId.REALM_CHITIN_SCARAB),
+    EnemyType.SPORE_WEAVER to CreatureLook(SpriteId.REALM_SPORE_WEAVER),
+    EnemyType.ROOT_CRAWLER to CreatureLook(SpriteId.REALM_ROOT_CRAWLER),
+    EnemyType.CAVERN_GOLEM to CreatureLook(SpriteId.REALM_CAVERN_GOLEM),
+    EnemyType.CLOCKWORK_HOUND to CreatureLook(SpriteId.REALM_CLOCKWORK_HOUND),
+    EnemyType.RUNE_AUTOMATON to CreatureLook(SpriteId.REALM_RUNE_AUTOMATON),
+    EnemyType.GEAR_SENTINEL to CreatureLook(SpriteId.REALM_GEAR_SENTINEL),
+    EnemyType.STEAM_JUGGERNAUT to CreatureLook(SpriteId.REALM_STEAM_JUGGERNAUT),
+    EnemyType.SUN_ACOLYTE to CreatureLook(SpriteId.REALM_SUN_ACOLYTE),
+    EnemyType.EMBER_DRAKE to CreatureLook(SpriteId.REALM_EMBER_DRAKE, hover = 0.2f),
+    EnemyType.DAWN_BLADE to CreatureLook(SpriteId.REALM_DAWN_BLADE),
+    EnemyType.RADIANT_CONSTRUCT to CreatureLook(SpriteId.REALM_SUN_CONSTRUCT),
+    EnemyType.VOID_STALKER to CreatureLook(SpriteId.REALM_VOID_STALKER),
+    EnemyType.STAR_WRAITH to CreatureLook(SpriteId.REALM_STAR_WRAITH, hover = 0.18f),
+    EnemyType.ECLIPSED_KNIGHT to CreatureLook(SpriteId.REALM_ECLIPSED_KNIGHT),
+    EnemyType.ASTRAL_TITAN to CreatureLook(SpriteId.REALM_ASTRAL_TITAN),
+    EnemyType.BRAMBLEHEART to CreatureLook(SpriteId.GUARDIAN_BRAMBLEHEART),
+    EnemyType.THALASSOR to CreatureLook(SpriteId.GUARDIAN_THALASSOR),
+    EnemyType.MYCELIA to CreatureLook(SpriteId.GUARDIAN_MYCELIA),
+    EnemyType.VESPER_IX to CreatureLook(SpriteId.GUARDIAN_VESPER_IX),
+    EnemyType.PYRRHUS to CreatureLook(SpriteId.GUARDIAN_PYRRHUS),
+    EnemyType.NYX_VAEL to CreatureLook(SpriteId.GUARDIAN_NYX_VAEL),
   )
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }
   /** Session 66: the bosses that have their poses on a sheet (Session 68: Krag and Corvus too). */
   private val posedLooks: Map<BossPose, CreatureLook> =
     (SolariusPose.entries + KragPose.entries + CorvusPose.entries + AeliraPose.entries + MalakorPose.entries + AurelionPose.entries +
-      VesperPose.entries + HrungarPose.entries + GorrathPose.entries + AurekPose.entries + YsoldePose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
+      VesperPose.entries + HrungarPose.entries + GorrathPose.entries + AurekPose.entries + YsoldePose.entries + GuardianPose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
   private val SentinelStrike = CreatureLook(SpriteId.SENTINEL_STRIKE)
 
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */

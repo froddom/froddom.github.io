@@ -5,6 +5,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -23,7 +24,10 @@ class OrganicMap(
   val originX: Int, val w: Int, val h: Int, private val floor: BooleanArray, private val bevels: Array<Bevel>,
   val entrance: Vec2, val arena: Vec2, val arenaRadius: Float,
   val camps: List<Vec2>, val nooks: List<Vec2>, val scatter: List<Scatter>, val trails: List<List<Vec2>>,
+  /** Session 99: the boxes a grown Vision's wings of land lie in (a Rift's and a blueprint's have none), and its Astral Waystone Pads. */
+  val wings: List<Area> = emptyList(), val pads: List<WaystonePad> = emptyList(),
 ) {
+  internal fun withWings(wings: List<Area>, pads: List<WaystonePad>) = OrganicMap(originX, w, h, floor, bevels, entrance, arena, arenaRadius, camps, nooks, scatter, trails, wings, pads)
   fun isFloor(ix: Int, iy: Int): Boolean = ix - originX in 0 until w && iy in 0 until h && floor[iy * w + ix - originX]
   fun bevel(ix: Int, iy: Int): Bevel = if (isFloor(ix, iy)) bevels[iy * w + ix - originX] else Bevel.NONE
   val floorTiles: Int get() = floor.count { it }
@@ -37,8 +41,9 @@ class OrganicMap(
  * Every step keeps the walkways' own core open, so entrance, hollows and arena always join, by ground at least 3 tiles across.
  */
 object OrganicGen {
-  const val W = 104
-  const val H = 92
+  /** Session 99: 40% wider and taller than Session 74's 104 × 92, for more than one wing of land. */
+  const val W = 146
+  const val H = 128
   const val ARENA_RADIUS = 8.5f
   /** Rock left round the box's edge. */
   private const val MARGIN = 3
@@ -57,82 +62,114 @@ object OrganicGen {
   // Visions
   // =====================================================================================
 
+  /** Session 99: rock, water or nothing at all, never less than this many tiles of it, between one wing of a Vision and the next. */
+  private const val SEA = 9f
+
+  private class Wing(val x: Float, val y: Float, val w: Float, val h: Float) {
+    val right get() = x + w
+    val bottom get() = y + h
+  }
+
+  /**
+   * Session 99: a Vision is an expedition over two or three wings of land. The first, with the entrance, has the [shape]; the Guardian's hall lies in the last. Wings are
+   * joined by one narrow bridge of land each, and by [WaystonePad]s, which lead from well inside one to well inside the next, and out to a blind end of the first.
+   */
   fun vision(seed: Long, shape: VisionShape, originX: Int): OrganicMap {
     val rnd = Random(seed)
+    val three = shape == VisionShape.ISLES || rnd.nextInt(5) < 2
+    // Beside the first wing, or below it; then the whole of it may be turned about.
+    val beside = rnd.nextBoolean()
+    val wings = mutableListOf(if (beside) Wing(0f, 0f, 88f, H.toFloat()) else Wing(0f, 0f, W.toFloat(), 76f))
+    if (beside) wings[0].right.plus(SEA).let { x ->
+      val half = (H - SEA) / 2f
+      if (three) { wings += Wing(x, 0f, W - x, half); wings += Wing(x, half + SEA, W - x, half) } else wings += Wing(x, 0f, W - x, H.toFloat())
+    } else wings[0].bottom.plus(SEA).let { y ->
+      val half = (W - SEA) / 2f
+      if (three) { wings += Wing(0f, y, half, H - y); wings += Wing(half + SEA, y, half, H - y) } else wings += Wing(0f, y, W.toFloat(), H - y)
+    }
     val hollows = mutableListOf<Hollow>()
+    val wingOf = mutableListOf<Int>()
     val links = mutableListOf<Pair<Int, Int>>()
-    fun hollow(x: Float, y: Float, r: Float = 4.2f + rnd.nextFloat() * 2.6f): Int {
-      hollows += Hollow(Vec2(x.coerceIn(11f, W - 11f), y.coerceIn(10f, H - 10f)), r * (0.9f + rnd.nextFloat() * 0.35f), r)
-      return hollows.lastIndex
+    var wing = 0
+    /** A hollow at ([x], [y]) of the wing being laid out. */
+    fun hollow(x: Float, y: Float, r: Float = 4.2f + rnd.nextFloat() * 2.6f): Int = wings[wing].let { b ->
+      val room = maxOf(10.5f, r * 1.32f)
+      hollows += Hollow(Vec2(b.x + x.coerceIn(room, b.w - room), b.y + y.coerceIn(room, b.h - room)), r * (0.9f + rnd.nextFloat() * 0.35f), r)
+      wingOf += wing
+      hollows.lastIndex
     }
     fun jitter(n: Float) = (rnd.nextFloat() * 2f - 1f) * n
     fun join(a: Int, b: Int) { if (a != b && (a to b) !in links && (b to a) !in links) links += a to b }
     /** A blind branch off hollow [from]. */
-    fun spur(from: Int, len: Float) {
-      val a = hollows[from].at
+    fun spur(from: Int, len: Float): Int {
+      val b = wings[wing]
+      val a = hollows[from].at - Vec2(b.x, b.y)
       val tries = List(14) { a + Vec2.fromAngle(rnd.nextFloat() * 6.2832f, len) }
-      val to = tries.maxBy { t -> hollows.minOf { it.at.dist(t) } - (if (t.x < 11f || t.y < 10f || t.x > W - 11f || t.y > H - 10f) 30f else 0f) }
-      join(from, hollow(to.x, to.y, 3.4f + rnd.nextFloat() * 1.6f))
+      val to = tries.maxBy { t -> hollows.minOf { (it.at - Vec2(b.x, b.y)).dist(t) } - (if (t.x < 11f || t.y < 10f || t.x > b.w - 11f || t.y > b.h - 10f) 30f else 0f) }
+      return hollow(to.x, to.y, 3.4f + rnd.nextFloat() * 1.6f).also { join(from, it) }
     }
-    val arena: Int
+    val bw = wings[0].w
+    val bh = wings[0].h
+    /** The blind end a pad leads out to. */
+    val isle: Int
     when (shape) {
       VisionShape.WINDING -> {
         val phase = rnd.nextFloat() * 6.2832f
         val turns = 1.3f + rnd.nextFloat() * 0.6f
         val n = 8
-        for (i in 0 until n) hollow(10f + i * (W - 24f) / n + jitter(2f), H / 2f + (H * 0.33f) * sin(phase + i * turns * 6.2832f / n) + jitter(4f))
-        arena = hollow(W - 14f, H / 2f + jitter(24f), ARENA_RADIUS)
+        for (i in 0 until n) hollow(10f + i * (bw - 24f) / n + jitter(2f), bh / 2f + (bh * 0.33f) * sin(phase + i * turns * 6.2832f / n) + jitter(4f))
+        hollow(bw - 14f, bh / 2f + jitter(bh * 0.26f), 6.6f)
         for (i in 0 until n) join(i, i + 1)
         val k = 1 + rnd.nextInt(3)
         join(k, k + 2 + rnd.nextInt(2))
-        spur(3 + rnd.nextInt(2), 19f); spur(5 + rnd.nextInt(2), 17f)
+        isle = spur(3 + rnd.nextInt(2), 19f); spur(5 + rnd.nextInt(2), 17f)
       }
       VisionShape.RING -> {
         val n = 9
         val turn = PI.toFloat() + jitter(0.4f)
-        for (i in 0 until n) (turn + i * 6.2832f / n + jitter(0.13f)).let { a -> hollow(W / 2f + cos(a) * W * (0.39f + jitter(0.03f)), H / 2f + sin(a) * H * (0.38f + jitter(0.03f))) }
+        for (i in 0 until n) (turn + i * 6.2832f / n + jitter(0.13f)).let { a -> hollow(bw / 2f + cos(a) * bw * (0.39f + jitter(0.03f)), bh / 2f + sin(a) * bh * (0.38f + jitter(0.03f))) }
         for (i in 0 until n) join(i, (i + 1) % n)
         links.removeAt(1 + rnd.nextInt(2)) // one gap in the ring, near the entrance: a horseshoe on one side
-        arena = hollow(W / 2f + jitter(4f), H / 2f + jitter(4f), ARENA_RADIUS)
-        join(n / 2 + rnd.nextInt(2), arena)
+        isle = hollow(bw / 2f + jitter(4f), bh / 2f + jitter(4f), 6.8f)
+        join(n / 2 + rnd.nextInt(2), isle)
         spur(2, 14f); spur(n - 2, 13f)
       }
       VisionShape.FORK -> {
-        val y0 = H / 2f + jitter(12f)
+        val y0 = bh / 2f + jitter(12f)
+        val stride = (bw - 38f) / 4f
         hollow(11f, y0)
         val split = hollow(25f + jitter(2f), y0 + jitter(6f), 6f)
         join(0, split)
-        arena = hollow(W - 14f, H / 2f + jitter(20f), ARENA_RADIUS)
+        val meet = hollow(bw - 14f, bh / 2f + jitter(bh * 0.2f), 6.6f)
         val rows = listOf(0.15f, 0.5f, 0.84f).shuffled(rnd)
         val ends = rows.mapIndexed { r, row ->
           var last = split
           val steps = if (r == 2) 2 else 3
           for (s in 1..steps) {
-            val h = hollow(25f + s * 16.5f + jitter(3f), H * row + jitter(5f))
+            val h = hollow(25f + s * stride + jitter(3f), bh * row + jitter(5f))
             join(last, h)
             last = h
           }
           last
         }
-        join(ends[0], arena); join(ends[1], arena) // the third road ends blind
+        join(ends[0], meet); join(ends[1], meet) // the third road ends blind
         join(ends[2], ends[rnd.nextInt(2)] - 1)
+        isle = ends[2]
         spur(ends[0] - 1, 14f)
       }
       VisionShape.CAVERNS, VisionShape.ISLES -> {
         val isles = shape == VisionShape.ISLES
-        val cols = if (isles) 5 else 4
-        val rows = if (isles) 4 else 3
+        val cols = ((bw - 26f) / (if (isles) 19f else 26f)).roundToInt().coerceAtLeast(2) + 1
+        val rows = ((bh - 24f) / (if (isles) 19f else 26f)).roundToInt().coerceAtLeast(2) + 1
         val cells = (0 until cols * rows).map { c -> c % cols to c / cols }
         val row = rnd.nextInt(rows)
-        val goal = (rows - 1 - row).let { if (it == row) (row + 1) % rows else it }
         val at = LinkedHashMap<Pair<Int, Int>, Int>()
         for (c in listOf(0 to row) + (cells - (0 to row)).shuffled(rnd)) {
-          if (c != 0 to row && c != cols - 1 to goal && rnd.nextFloat() < (if (isles) 0.12f else 0.1f)) continue
-          val x = 11f + (c.first + 0.5f * (c.second % 2) * 0.6f) * (W - 26f) / (cols - 1)
-          val y = 12f + c.second * (H - 26f) / (rows - 1)
-          at[c] = if (c == cols - 1 to goal) hollow(W - 14f, y, ARENA_RADIUS) else hollow(x + jitter(4.5f), y + jitter(5f), if (isles) 3.6f + rnd.nextFloat() * 1.6f else 4.6f + rnd.nextFloat() * 3f)
+          if (c != 0 to row && (rnd.nextFloat() < (if (isles) 0.12f else 0.1f) || at.size >= FIRST_WING)) continue
+          val x = 11f + (c.first + 0.5f * (c.second % 2) * 0.6f) * (bw - 26f) / (cols - 1)
+          val y = 12f + c.second * (bh - 26f) / (rows - 1)
+          at[c] = hollow(x + jitter(4.5f), y + jitter(5f), if (isles) 3.6f + rnd.nextFloat() * 1.6f else 4.6f + rnd.nextFloat() * 3f)
         }
-        arena = at.getValue(cols - 1 to goal)
         // A random spanning tree over what is left, then a few loops.
         val near = at.entries.flatMap { (c, i) -> listOf(1 to 0, 0 to 1, 1 to 1, 1 to -1).mapNotNull { (dx, dy) -> at[c.first + dx to c.second + dy]?.let { i to it } } }
           .sortedBy { (a, b) -> hollows[a].at.dist(hollows[b].at) * (0.6f + rnd.nextFloat() * 0.8f) }
@@ -140,7 +177,7 @@ object OrganicGen {
         fun root(i: Int): Int { var r = i; while (group[r] != r) r = group[r]; return r }
         for ((a, b) in near) {
           if (root(a) != root(b)) { group[root(a)] = root(b); join(a, b) }
-          else if (a != arena && b != arena && rnd.nextFloat() < (if (isles) 0.3f else 0.14f)) join(a, b)
+          else if (rnd.nextFloat() < (if (isles) 0.3f else 0.14f)) join(a, b)
         }
         // Whatever the gaps cut off joins its nearest neighbour.
         for (i in hollows.indices) if (root(i) != root(0)) {
@@ -148,6 +185,7 @@ object OrganicGen {
           group[root(i)] = root(b)
           join(i, b)
         }
+        isle = hollows.indices.drop(1).minWith(compareBy({ i -> links.count { it.first == i || it.second == i } }, { -hollows[it].at.dist(hollows[0].at) }))
       }
       VisionShape.SPIRAL -> {
         val way = if (rnd.nextBoolean()) 1f else -1f
@@ -157,15 +195,91 @@ object OrganicGen {
           val t = i / n.toFloat()
           val a = start + way * t * 1.75f * 6.2832f
           val r = 1f - t * 0.86f
-          hollow(W / 2f + cos(a) * W * 0.40f * r + jitter(2f), H / 2f + sin(a) * H * 0.40f * r + jitter(2f), 3.6f + rnd.nextFloat() * 2f)
+          hollow(bw / 2f + cos(a) * bw * 0.40f * r + jitter(2f), bh / 2f + sin(a) * bh * 0.40f * r + jitter(2f), 3.6f + rnd.nextFloat() * 2f)
         }
-        arena = hollow(W / 2f + jitter(3f), H / 2f + jitter(3f), ARENA_RADIUS)
+        isle = hollow(bw / 2f + jitter(3f), bh / 2f + jitter(3f), 6.4f)
         for (i in 0 until n) join(i, i + 1)
         spur(2, 13f); spur(4, 12f)
       }
     }
-    val paths = links.map { (a, b) -> meander(rnd, hollows[a].at, hollows[b].at) }
-    return wear(rnd, originX, W, H, MARGIN, hollows, paths, entrance = 0, arena = arena, pillars = true)
+    // The other wings: a string of hollows down each one's length, first to one side and then the other, with a loop where there is room for one.
+    val chains = mutableListOf<List<Int>>()
+    for (k in 1 until wings.size) {
+      wing = k
+      val b = wings[k]
+      val tall = b.h > b.w
+      val long = if (tall) b.h else b.w
+      val wide = if (tall) b.w else b.h
+      val n = ((long - 22f) / 21f).roundToInt().coerceIn(2, 5) + 1
+      val lean = if (rnd.nextBoolean()) 1f else -1f
+      val chain = List(n) { i ->
+        val along = 11f + i * (long - 22f) / (n - 1) + jitter(2.5f)
+        val across = wide / 2f + lean * (if (i % 2 == 0) 1f else -1f) * (wide / 2f - 11f) * (0.45f + rnd.nextFloat() * 0.4f)
+        if (tall) hollow(across, along) else hollow(along, across)
+      }
+      for (i in 1 until n) join(chain[i - 1], chain[i])
+      if (n > 3) (rnd.nextInt(n - 2)).let { join(chain[it], chain[it + 2]) }
+      chains += chain
+    }
+    // One bridge from each wing to the next, where they lie nearest; never from the entrance, or the hall a pad leads out to.
+    val bridges = mutableListOf<Pair<Int, Int>>()
+    for (k in 1 until wings.size) {
+      val from = hollows.indices.filter { wingOf[it] == k - 1 && it != 0 && it != isle }
+      bridges += from.flatMap { a -> chains[k - 1].map { a to it } }.minBy { (a, b) -> hollows[a].at.dist(hollows[b].at) }
+    }
+    // The Guardian's hall is the end of the last wing farther from its bridge.
+    val landing = bridges.last().second
+    val arena = listOf(chains.last().first(), chains.last().last()).maxBy { hollows[it].at.dist(hollows[landing].at) }
+    wings.last().let { b ->
+      val at = hollows[arena].at
+      hollows[arena] = Hollow(Vec2(at.x.coerceIn(b.x + 13f, b.right - 13f), at.y.coerceIn(b.y + 13f, b.bottom - 13f)), ARENA_RADIUS * (0.95f + rnd.nextFloat() * 0.15f), ARENA_RADIUS)
+    }
+    val flipX = rnd.nextBoolean()
+    val flipY = rnd.nextBoolean()
+    if (flipX || flipY) for (i in hollows.indices) hollows[i] = hollows[i].let { o -> Hollow(Vec2(if (flipX) W - o.at.x else o.at.x, if (flipY) H - o.at.y else o.at.y), o.rx, o.ry) }
+    val lands = wings.map { b -> (if (flipX) W - b.right else b.x).let { x -> (if (flipY) H - b.bottom else b.y).let { y -> Area(x, y, x + b.w, y + b.h) } } }
+    val paths = links.map { (a, b) -> meander(rnd, hollows[a].at, hollows[b].at, lands[wingOf[a]]) } + bridges.map { (a, b) -> bridge(rnd, hollows[a].at, hollows[b].at) }
+    val map = wear(rnd, originX, W, H, MARGIN, hollows, paths, entrance = 0, arena = arena, pillars = true)
+    return map.withWings(lands.map { Area(originX + it.left, it.top, originX + it.right, it.bottom) }, pads(map, hollows, wingOf, bridges, isle, arena))
+  }
+
+  /** The most hollows a first wing of caverns has, so that the packs reach the others. */
+  private const val FIRST_WING = 12
+
+  /** Two pads for every bridge, each as deep in its own wing as may be, and two for the blind end [isle], whose other lies in the second wing. */
+  private fun pads(m: OrganicMap, hollows: List<Hollow>, wingOf: List<Int>, bridges: List<Pair<Int, Int>>, isle: Int, arena: Int): List<WaystonePad> {
+    val taken = mutableListOf<Vec2>()
+    fun out(v: Vec2) = Vec2(m.originX + v.x, v.y)
+    /** Open ground in or by hollow [i], a step off its middle, where a pack may camp. */
+    fun stand(i: Int): Vec2? {
+      val c = out(hollows[i].at)
+      return (0 until 160).map { k -> c + Vec2.fromAngle(k * 2.4f, 1.8f + 0.045f * k) }.map { Vec2(floor(it.x) + 0.5f, floor(it.y) + 0.5f) }.firstOrNull { p ->
+        (-1..1).all { dy -> (-1..1).all { dx -> m.isFloor(floor(p.x).toInt() + dx, floor(p.y).toInt() + dy) } } && m.nooks.none { it.dist(p) < 1.9f } &&
+          p.dist(m.entrance) > 6f && p.dist(m.arena) > m.arenaRadius + 4f && taken.none { it.dist(p) < 6f }
+      }
+    }
+    fun best(wing: Int, from: Int, not: Set<Int>): Vec2? =
+      hollows.indices.filter { wingOf[it] == wing && it != arena && it !in not }.sortedByDescending { hollows[it].at.dist(hollows[from].at) }.firstNotNullOfOrNull(::stand)?.also { taken += it }
+    val out = mutableListOf<WaystonePad>()
+    // The first wing's own pad stands near the way in: whoever knows the place need not walk all of it again.
+    for ((k, bridge) in bridges.withIndex()) {
+      val a = (if (k == 0) best(0, bridge.first, setOf(0, isle)) else best(k, bridge.first, emptySet())) ?: continue
+      val b = best(k + 1, bridge.second, emptySet()) ?: continue
+      out += WaystonePad.pair(a, b, "${'A' + k}")
+    }
+    val a = stand(isle)?.also { taken += it }
+    val b = a?.let { best(1, bridges[0].second, emptySet()) }
+    if (a != null && b != null) out += WaystonePad.pair(a, b, "${'A' + bridges.size}")
+    return out
+  }
+
+  /** Session 99: the bare neck of land between two wings: as narrow as a walkway gets, and all but straight. */
+  private fun bridge(rnd: Random, a: Vec2, b: Vec2): List<Step> {
+    val len = a.dist(b)
+    val side = Vec2(-(b.y - a.y), b.x - a.x) * (1f / len.coerceAtLeast(1f))
+    val sway = (if (rnd.nextBoolean()) 1f else -1f) * (0.8f + rnd.nextFloat() * 0.8f)
+    val n = (len * 2f).toInt().coerceAtLeast(2)
+    return List(n + 1) { i -> (i / n.toFloat()).let { t -> Step(a + (b - a) * t + side * (sway * sin(t * 6.2832f)), MIN_HALF) } }
   }
 
   // =====================================================================================
@@ -196,7 +310,7 @@ object OrganicGen {
   private class Step(val at: Vec2, val half: Float)
 
   /** A walkway from [a] to [b]: a bow to one side, a slower sway on top, its width swelling and pinching. */
-  private fun meander(rnd: Random, a: Vec2, b: Vec2): List<Step> {
+  private fun meander(rnd: Random, a: Vec2, b: Vec2, land: Area): List<Step> {
     val len = a.dist(b)
     val side = Vec2(-(b.y - a.y), b.x - a.x) * (1f / len.coerceAtLeast(1f))
     val bow = (if (rnd.nextBoolean()) 1f else -1f) * len * (0.10f + rnd.nextFloat() * 0.16f)
@@ -210,7 +324,7 @@ object OrganicGen {
       val arch = 4f * t * (1f - t)
       val p = a + (b - a) * t + side * (bow * arch + sway * sin(phase + t * waves * 6.2832f) * arch.coerceAtMost(1f))
       val k = 0.5f + 0.5f * sin(swell + t * waves * 4.1f)
-      Step(Vec2(p.x.coerceIn(6f, W - 6f), p.y.coerceIn(6f, H - 6f)), MIN_HALF + (MAX_HALF - MIN_HALF) * k * k)
+      Step(Vec2(p.x.coerceIn(land.left + 6f, land.right - 6f), p.y.coerceIn(land.top + 6f, land.bottom - 6f)), MIN_HALF + (MAX_HALF - MIN_HALF) * k * k)
     }
   }
 

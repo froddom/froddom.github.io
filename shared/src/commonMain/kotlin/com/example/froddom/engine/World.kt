@@ -6,6 +6,7 @@ import com.example.froddom.domain.RiftBiome
 import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.VisionBiome
+import com.example.froddom.domain.VisionRealm
 import com.example.froddom.domain.Waystone
 import kotlin.math.PI
 import kotlin.math.abs
@@ -799,6 +800,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   /** Session 74: the open Vision's ground and tileset. */
   var visionMap: OrganicMap? = null
     private set
+  /** Session 99: and its realm, whose light and air it has. */
+  var visionRealm: VisionRealm? = null
+    private set
   var visionBiome: VisionBiome? = null
     private set
   private var visionProps: List<Obstacle> = emptyList()
@@ -808,7 +812,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     private set
 
   /** Lays [map] in the Vision box with [props] standing on it; nulls make it rock again. */
-  fun buildVision(map: OrganicMap?, biome: VisionBiome?, props: List<Obstacle> = emptyList(), extras: VisionExtras = VisionExtras.NONE) {
+  fun buildVision(map: OrganicMap?, biome: VisionBiome?, props: List<Obstacle> = emptyList(), extras: VisionExtras = VisionExtras.NONE, realm: VisionRealm? = biome?.realm) {
     for (x in VISION_X.toInt() until (VISION_X + OrganicGen.W).toInt()) {
       val col = dungeonFloor[x - BRIAR_WIDTH.toInt()]
       for (y in col.indices) col[y] = map?.isFloor(x, y) == true
@@ -816,6 +820,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     groundVersion++
     visionMap = map
     visionBiome = biome
+    visionRealm = realm
     visionProps = props
     if (extras.traps.isNotEmpty() || visionExtras.traps.isNotEmpty()) trapCache = null
     visionExtras = extras
@@ -827,6 +832,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     visionExits = listOfNotNull(entrance?.let { Npc(NpcKind.VISION_EXIT, it, 0) }, victory?.let { Npc(NpcKind.VISION_EXIT, it, 1) })
     rebuildNpcs()
   }
+
+  /** Session 99: the open Vision's Astral Waystone Pads. */
+  val visionPads: List<WaystonePad> get() = visionMap?.pads.orEmpty()
 
   /** The worn ground whose box holds column [ix], if any is laid there. */
   fun organicAt(ix: Int): OrganicMap? = if (ix >= VISION_X.toInt()) visionMap else if (ix >= RIFT_X.toInt() && ix < (RIFT_X + RIFT_W).toInt()) riftMap else null

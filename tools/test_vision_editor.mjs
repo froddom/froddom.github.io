@@ -28,7 +28,7 @@ let bad = [];
 for (const id of ids) { await p.selectOption('#vision', id); s = await state(); if (s.map.id !== id || s.faults.length || !s.map.packs.length) bad.push(`${id}: ${s.faults}`); }
 check(!bad.length, `all 68 open, each with packs, and its Guardian within reach ${bad.join(' | ')}`);
 await p.selectOption('#vision', ids[40]); await settle(); s = await state();
-const [a, b] = [await on(0, 0), await on(104, 92)], box = await p.locator('#map').boundingBox();
+const [a, b] = [await on(0, 0), await on(146, 128)], box = await p.locator('#map').boundingBox();
 check(a[0] >= box.x && a[1] >= box.y && b[0] <= box.x + box.width && b[1] <= box.y + box.height, 'the whole map is in view');
 await shot('vision');
 for (const l of ['grid', 'path']) await p.check(`[data-layer="${l}"]`);
@@ -76,7 +76,7 @@ await p.selectOption('#target', 'moss_vault');
 const [file] = await Promise.all([p.waitForEvent('download'), p.click('#export')]);
 const dir = process.argv[2] ?? fs.mkdtempSync(path.join(os.tmpdir(), 'vision-')), out = path.join(dir, file.suggestedFilename());
 await file.saveAs(out); const json = JSON.parse(fs.readFileSync(out, 'utf8'));
-check(file.suggestedFilename() === 'moss_vault.json' && json.format === 'froddom-vision-blueprint' && json.tiles.length === 92 && json.packs.length === 2, `it exports ${out}`);
+check(file.suggestedFilename() === 'moss_vault.json' && json.format === 'froddom-vision-blueprint' && json.tiles.length === 128 && json.packs.length === 2, `it exports ${out}`);
 const before = (await state()).map;
 await p.selectOption('#vision', 'old_quarry'); await p.setInputFiles('#file', out);
 await p.waitForFunction(() => visionEditor.state().map.id === 'moss_vault');
@@ -85,6 +85,40 @@ const packs = m => m.packs.map(k => [k.x, k.y, k.rank, k.size, k.creatures].join
 check(packs((await state()).map) === packs(before), 'with the same packs');
 fs.writeFileSync(path.join(dir, 'broken.txt'), '{"format": "something else"}'); await p.setInputFiles('#file', path.join(dir, 'broken.txt')); await p.waitForTimeout(200);
 check(/not a Vision blueprint/.test(await p.textContent('#toast')) && (await state()).map.id === 'moss_vault', 'something else is refused, and says so'); fs.rmSync(path.join(dir, 'broken.txt'));
+// 5. Session 99: realms, Waystone Pads, the new creatures and Guardians; and a file from before there were any.
+await p.selectOption('#vision', 'moss_vault'); s = await state();
+check(s.map.realm && s.map.pads.length >= 2 && s.map.pads.length % 2 === 0, `a grown Vision shows its realm and pads: ${s.map.realm}, ${s.map.pads.length}`);
+await p.click('#blank');
+const realms = (await p.$$eval('#realm option', o => o.map(e => e.value))).filter(Boolean); check(realms.length === 6, `${realms.length} realms on the list`);
+await p.locator('#size').fill('9'); await pick('tile:.'); await drag([20, 20], [50, 20]); await drag([90, 90], [120, 90]);
+await pick('spawn:SPAWN'); await click(20.5, 20.5); await pick('guardian:GUARDIAN'); await click(110.5, 90.5);
+check((await state()).faults.some(f => /guardian can't be reached/.test(f)), 'an island with no way to it is a fault');
+await pick('pad:PAD'); await click(45.5, 20.5); s = await state();
+check(s.map.pads.length === 1 && s.faults.some(f => /a link is a pair/.test(f)), 'so is a pad alone');
+await click(92.5, 90.5); s = await state();
+check(s.map.pads.length === 2 && s.map.pads[0].link === s.map.pads[1].link && !s.faults.length, `its partner is linked, and the island is in reach ${s.faults}`);
+check(/Leads to the pad at 45.5, 20.5/.test(await p.textContent('#mate')), 'the inspector names the partner');
+await p.fill('#inspector input[aria-label=link]', 'Z'); await p.keyboard.press('Tab'); s = await state(); check(s.faults.some(f => /"Z": 1 of them/.test(f)), 'a link changed is a pair broken');
+await p.click('#undo'); check(!(await state()).faults.length, 'and undone');
+for (const r of realms) { await p.selectOption('#realm', r); s = await state(); if (s.map.realm !== r) check(false, `${r} is not set`); await shot(`realm-${r}`); }
+await tool('select'); await click(110.5, 90.5);
+const who = p.locator('#inspector select').first(), all = await who.locator('option').evaluateAll(o => o.map(e => e.value)), six = ['BRAMBLEHEART', 'THALASSOR', 'MYCELIA', 'VESPER_IX', 'PYRRHUS', 'NYX_VAEL'];
+check(six.every(b => all.includes(b)), 'the six realm Guardians can be chosen');
+for (const b of six) { await p.locator('#inspector select').first().selectOption(b); if (await p.locator('#inspector .pic').count() !== 4) check(false, `${b} shows no four poses`); }
+await shot('guardian');
+await pick('pack:ANY'); const kinds = await p.$$eval('#left .checks label', l => l.map(e => e.textContent)); check(kinds.length >= 48, `${kinds.length} creatures to tick`);
+for (const c of ['Tide-Gunner', 'Astral Titan']) await p.locator('#left .checks label', { hasText: c }).locator('input').check();
+await click(30.5, 20.5); s = await state(); check(s.map.packs[0].creatures.join() === 'TIDE_GUNNER,ASTRAL_TITAN', `a pack of the new creatures: ${s.map.packs[0].creatures}`);
+await p.selectOption('#target', 'old_quarry');
+const [f2] = await Promise.all([p.waitForEvent('download'), p.click('#export')]); const out2 = path.join(dir, f2.suggestedFilename()); await f2.saveAs(out2);
+const j2 = JSON.parse(fs.readFileSync(out2, 'utf8')); check(j2.realm === realms.at(-1) && j2.pads.length === 2 && j2.pads[0].link === j2.pads[1].link, 'realm and pads are in the file');
+await p.selectOption('#vision', 'moss_vault'); await p.setInputFiles('#file', out2); await p.waitForFunction(() => visionEditor.state().map.id === 'old_quarry');
+check(await p.evaluate(() => visionEditor.exportText()) === fs.readFileSync(out2, 'utf8'), 'and come back as they were');
+const old = { format: 'froddom-vision-blueprint', version: 1, id: 'moss_vault', tileset: 'COPPERMILL', width: 104, height: 92, tiles: Array.from({ length: 92 }, (_, y) => y > 5 && y < 15 ? '#' + '.'.repeat(102) + '#' : '#'.repeat(104)), spawn: { x: 5.5, y: 10.5 }, guardian: { type: 'KRAG', x: 90.5, y: 10.5 }, packs: [{ x: 40.5, y: 10.5 }] };
+const oldFile = path.join(dir, 'old.json'); fs.writeFileSync(oldFile, JSON.stringify(old)); await p.setInputFiles('#file', oldFile); await p.waitForFunction(() => visionEditor.state().map.tileset === 'COPPERMILL'); s = await state();
+const again = JSON.parse(await p.evaluate(() => visionEditor.exportText())); fs.rmSync(oldFile);
+check(s.map.realm === null && !s.map.pads.length && !s.faults.length && !('realm' in again) && !('pads' in again), 'a 104 x 92 file without realm or pads opens sound, and is saved without them');
+await shot('old');
 check(errors.length === 0, `zero console errors ${errors.join(' | ')}`);
 await browser.close();
 console.log(failed ? `${failed} checks failed` : 'All checks passed');

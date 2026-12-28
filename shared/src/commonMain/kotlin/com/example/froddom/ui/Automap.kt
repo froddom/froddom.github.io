@@ -175,6 +175,14 @@ private fun DrawScope.drawAutomap(g: GameEngine, pic: AutomapPicture, box: Rect,
       val p = at(n.pos)
       if (box.inflate(icon).contains(p)) drawLandmark(g, n, p, icon)
     }
+    // Session 99: a Vision's Waystone Pads, each pair in its own light.
+    for (w in g.world.visionPads) if (g.world.areaAt(w.at) == fog.area && fog.seenAt(w.at)) at(w.at).let { p ->
+      if (box.inflate(icon).contains(p)) {
+        drawCircle(Palette.Ink, icon * 1.5f, p)
+        drawCircle(padColor(w.link), icon * 1.1f, p, style = Stroke(icon * 0.5f))
+        drawCircle(Color.White, icon * 0.24f, p)
+      }
+    }
     // Session 89: Gorrath, wherever his round has taken him, for as long as he has the Relic Key.
     relicKeyAt(g)?.let { drawKeyMark(at(it), icon * 1.2f) }
     if (!g.heroDead) drawHeroArrow(at(g.pos), icon * 1.25f, g.facing)

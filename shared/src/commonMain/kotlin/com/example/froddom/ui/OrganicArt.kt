@@ -41,7 +41,12 @@ import kotlin.math.roundToInt
 internal class GroundStyle(
   val floor: String, val floorTint: Color, val path: String, val pathTint: Color, val rockTint: Color, val face: String, val faceTint: Color,
   val mossTint: Color, val accents: List<SpriteId>, val pool: Color, val void: Color,
+  /** Session 99: what lies between the wings of land in place of solid rock, or null. */
+  val deep: Deep? = null,
 )
+
+/** Session 99: the open deep round a realm's islands: its [color], the light along the shore, and [flecks] of light on it (long ones lie flat, as waves do). */
+internal class Deep(val color: Color, val shore: Color, val fleck: Color, val flecks: Int, val waves: Boolean = false)
 
 private const val FLAGS = "ground_flags"
 private const val COBBLES = "ground_cobbles"
@@ -63,9 +68,32 @@ internal fun styleOf(b: VisionBiome): GroundStyle = when (b) {
   VisionBiome.SUNSTONE_TERRACE -> GroundStyle(FLAGS, Color(0xFFD8C190), MARBLE, Color(0xFFF2DEB0), Color(0xFFBC9A64), BRICK, Color(0xFFDDB878), Color(0xFFF0F0B8), listOf(SpriteId.RUBBLE), Color(0xFFFFE2A0), Color(0xFF3A2A16))
   VisionBiome.SUNSTONE_BELFRY -> GroundStyle(COBBLES, Color(0xFFCBAA74), FLAGS, Color(0xFFE2C08A), Color(0xFFA47C48), BRICK, Color(0xFFCC9A58), Color(0xFFE0DCA0), listOf(SpriteId.RUBBLE), Color(0xFFFFD080), Color(0xFF2C1D0E))
   VisionBiome.SPIRE_SUMMIT -> GroundStyle(MARBLE, Color(0xFFD9C49C), FLAGS, Color(0xFFEBD6A6), Color(0xFFC0A270), BRICK, Color(0xFFE8C684), Color(0xFFF0F0C0), listOf(SpriteId.RUBBLE), Color(0xFFFFF0C0), Color(0xFF3A2C18))
-  VisionBiome.STARFALL_SANCTUM -> GroundStyle(FLAGS, Color(0xFF7F86C6), MARBLE, Color(0xFF8F98D8), Color(0xFF6168A8), BRICK, Color(0xFF8088CC), Color(0xFFA8C8FF), listOf(SpriteId.STAR_CRYSTAL), Color(0xFF9CC4FF), Color(0xFF0D0F2A))
+  VisionBiome.STARFALL_SANCTUM -> GroundStyle(
+    FLAGS, Color(0xFF6A66A6), MARBLE, Color(0xFF8A84D0), Color(0xFF4C4884), BRICK, Color(0xFF6E68B4), Color(0xFFA8C8FF), listOf(SpriteId.STAR_CRYSTAL), Color(0xFF9C8CFF), Color(0xFF0C0A20),
+    Deep(Color(0xFF0A081C), Color(0xFF8E7CFF), Color(0xFFDCE4FF), 9),
+  )
   VisionBiome.ASTRAL_CAUSEWAY -> GroundStyle(COBBLES, Color(0xFF7D78B8), FLAGS, Color(0xFF938ACC), Color(0xFF6A5CA0), ROUGH, Color(0xFF8676C4), Color(0xFFB8B0FF), listOf(SpriteId.STAR_CRYSTAL, SpriteId.RUBBLE), Color(0xFFA98BFF), Color(0xFF110C28))
   VisionBiome.STAR_CROWN -> GroundStyle(MARBLE, Color(0xFF8D97BC), FLAGS, Color(0xFFC2AE86), Color(0xFF7480AC), BRICK, Color(0xFFA6B0D6), Color(0xFFB8D0F0), listOf(SpriteId.STAR_CRYSTAL), Color(0xFFF2D592), Color(0xFF10142E))
+  VisionBiome.WHISPERING_GLADE -> GroundStyle(
+    EARTH, Color(0xFF8FAE5A), FLAGS, Color(0xFFC8C89A), Color(0xFF71935A), ROUGH, Color(0xFF94A472), Color(0xFFFFFFFF), listOf(SpriteId.HEDGE_BUSH, SpriteId.RUBBLE), Color(0xFFE6E07A), Color(0xFF14210F),
+    Deep(Color(0xFF152A16), Color(0xFFB8D070), Color(0xFFD8E88A), 4),
+  )
+  VisionBiome.TIDEWORN_COAST -> GroundStyle(
+    EARTH, Color(0xFFD6C294), FLAGS, Color(0xFFB9C6C0), Color(0xFF8FA6A4), ROUGH, Color(0xFFA9BAB2), Color(0xFF8FD8B8), listOf(SpriteId.RUBBLE), Color(0xFF8FE8E0), Color(0xFF0E2C34),
+    Deep(Color(0xFF17505C), Color(0xFFC8F4EE), Color(0xFF9FE4E0), 5, waves = true),
+  )
+  VisionBiome.SUNKEN_ROOT -> GroundStyle(
+    EARTH, Color(0xFF7C86A8), EARTH, Color(0xFFA6A0C4), Color(0xFF5E6A96), ROUGH, Color(0xFF7884B4), Color(0xFF8CF0DC), listOf(SpriteId.GLOW_MUSHROOMS), Color(0xFF5FE8D8), Color(0xFF0E1230),
+    Deep(Color(0xFF0D1030), Color(0xFF52D8D0), Color(0xFF7CF0E0), 6),
+  )
+  VisionBiome.CLOCKWORK_BELFRY -> GroundStyle(
+    COBBLES, Color(0xFFC48C5C), FLAGS, Color(0xFFE8B878), Color(0xFF96683F), BRICK, Color(0xFFC88448), Color(0xFFE0D0A0), listOf(SpriteId.RUBBLE), Color(0xFFFFC060), Color(0xFF1E120A),
+    Deep(Color(0xFF1A0F09), Color(0xFFE89848), Color(0xFFFFB860), 4),
+  )
+  VisionBiome.SUNSTONE_SPIRE -> GroundStyle(
+    MARBLE, Color(0xFFE8CE9A), MARBLE, Color(0xFFFFE8B8), Color(0xFFC89A62), BRICK, Color(0xFFE8AC68), Color(0xFFF4F0B8), listOf(SpriteId.RUBBLE), Color(0xFFFFDC90), Color(0xFF3C1A10),
+    Deep(Color(0xFF441A10), Color(0xFFFFD070), Color(0xFFFFE4A0), 5),
+  )
 }
 
 /** The Rifts: the campaign's stone, bruised violet. */
@@ -198,8 +226,9 @@ internal object OrganicGround {
       c.drawRect(box, texture(images, ROCK, s.rockTint))
       fill.color = s.void.copy(alpha = 0.62f)
       c.drawRect(box, fill)
+      s.deep?.let { d -> depths(c, d, box, x0, y0, n, u, texture(images, ROCK, s.rockTint), outline) }
       c.save()
-      for ((w, a) in listOf(5.2f to 0.10f, 3.8f to 0.12f, 2.6f to 0.16f, 1.5f to 0.18f)) {
+      if (s.deep == null) for ((w, a) in listOf(5.2f to 0.10f, 3.8f to 0.12f, 2.6f to 0.16f, 1.5f to 0.18f)) {
         val t = texture(images, ROCK, s.rockTint, a * 1.6f)
         t.style = PaintingStyle.Stroke
         t.strokeWidth = w * u
@@ -314,6 +343,37 @@ internal object OrganicGround {
       c.stroke(rims, Color(0xD0120C0E), u * 0.17f)
       c.stroke(rims, s.faceTint.copy(alpha = 0.85f), u * 0.055f)
       return out
+    }
+
+    /** Session 99: a realm's open deep: its colour with a breath of the rock's grain in it, flecks of light, a pale line where it meets the land, and the land's own stone shore. */
+    private fun depths(c: Canvas, d: Deep, box: Rect, x0: Int, y0: Int, n: Int, u: Float, rock: Paint, outline: Path) {
+      fill.color = d.color.copy(alpha = 0.9f)
+      c.drawRect(box, fill)
+      for (gy in floorDiv(y0 - 3, 3)..floorDiv(y0 + n + 3, 3)) for (gx in floorDiv(x0 - 3, 3)..floorDiv(x0 + n + 3, 3)) {
+        for (k in 0 until d.flecks) {
+          val h = mix(gx * 13 + k * 7, gy * 11 - k * 5)
+          val at = Offset((gx * 3 + h % 300 / 100f) * u, (gy * 3 + (h ushr 9) % 300 / 100f) * u)
+          fill.color = d.fleck.copy(alpha = 0.08f + (h ushr 18) % 40 / 100f * (if (d.waves) 0.5f else 1f))
+          val r = u * (0.015f + (h ushr 5) % 30 / 1000f)
+          if (d.waves) c.drawOval(Rect(at.x - r * 11f, at.y - r * 0.8f, at.x + r * 11f, at.y + r * 0.8f), fill) else c.drawCircle(at, r, fill)
+        }
+      }
+      // The shore: light spilling out over the deep, then the stone the land stands on.
+      for ((w, a) in listOf(6.4f to 0.05f, 5.2f to 0.07f, 4.3f to 0.10f)) c.stroke(outline, d.shore.copy(alpha = a), w * u)
+      c.stroke(outline, d.shore.copy(alpha = 0.42f), 3.5f * u)
+      c.stroke(outline, d.color, 3.32f * u)
+      rock.style = PaintingStyle.Stroke
+      rock.strokeJoin = StrokeJoin.Round
+      rock.strokeCap = StrokeCap.Round
+      for ((w, a) in listOf(3.1f to 0.55f, 2.6f to 1f)) {
+        rock.alpha = a
+        rock.strokeWidth = w * u
+        c.drawPath(outline, rock)
+      }
+      rock.alpha = 1f
+      rock.style = PaintingStyle.Fill
+      c.stroke(outline, Color.Black.copy(alpha = 0.16f), 2.6f * u)
+      c.stroke(outline, Color.Black.copy(alpha = 0.14f), 1.7f * u)
     }
 
     private fun Color.shaded(k: Float) = Color(red * k, green * k, blue * k, alpha)

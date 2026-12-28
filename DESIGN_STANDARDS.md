@@ -27,7 +27,7 @@ Permanent rules for content and art. They hold for every session; architecture, 
 Froddom has **two separate, mutually feeding endgames**, and they stay separate:
 
 1. **Rifts**, opened with **Rift Crests** at the **Rift Stone**: fast runs, random every time, dropping Crown-Runes and **Star-Lenses**. The Rift Stone gets no tabs, added modifiers or point-spending trees.
-2. **The Star Chart & Visions**, opened with **Star-Lenses** at the **Starlight Astrolabe**: fixed, organic layouts mirroring the campaign's biomes across Tiers 1–15, dropping Rift Crests. A Guardian's fall lights its star and
+2. **The Star Chart & Visions**, opened with **Star-Lenses** at the **Starlight Astrolabe**: fixed, organic layouts in six **Vision Realms** (Session 99: the Whispering Glade, the Tideworn Coast, the Sunken Root-Vault, the Clockwork Belfry, the Sunstone Spire and the Starfall Sanctum), at least four of them in every tier, dropping Rift Crests. A Guardian's fall lights its star and
    opens the stars linked to it. The chart has no point-spending or upgrade tree.
    Session 96: a star remembers the best lens it was completed with (Plain, Magic, Rare), and those completions add a little to every Vision's loot and packs: earned by playing, with nothing to spend.
 
@@ -35,12 +35,15 @@ Both stations stand in Oakhaven Watch and in the Astronomer's Lee, well apart in
 
 Rift Tiers 1–4 (Lv 38–42) are free and open at the end of Act III; Tiers 5–15 (Lv 43–54) and the whole Star Chart (Lv 45–55) wait for the end of Act IV, so the endgame never runs ahead of the campaign (Session 75).
 
-A named Vision is always the same place: its id (and so its layout), biome and Guardian are permanent. The one exception is a hand-laid blueprint (Session 77, `tools/vision_editor.html`), which replaces it on purpose.
+A named Vision is always the same place: its id (and so its layout), realm and Guardian are permanent (as Session 99 set them, when the chart got its realms). The one exception is a hand-laid blueprint (Session 77, `tools/vision_editor.html`), which replaces it on purpose.
 
 ## Dungeon ground
 
 Visions, Rifts and any new generated dungeon use `OrganicGen`: no bare rectangles or straight grid halls. Walkways bend and are 3–6 tiles wide, walls are bevelled at 45°, stone islands stand in the wider hollows, and the ground
 along the walls carries scatter that suits the biome. Every layout must be all one piece and walkable from the entrance to the boss (tested).
+
+Session 99: a Vision is two or three wings of land in its realm's open deep (water, chasm, shaft or void), each joined to the next by a causeway and by a pair of Astral Waystone Pads. A pad is only ever a short cut in a grown
+Vision: everything can also be walked to. Each realm has its own ground, light, air, four creatures and one Guardian with four poses and two told attacks, and nothing of one realm's roster stands in another's.
 
 ## Sets
 

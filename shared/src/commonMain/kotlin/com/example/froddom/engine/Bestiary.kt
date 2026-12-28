@@ -22,22 +22,32 @@ enum class BestiaryChapter(val title: String) {
   STAR_ROAD("The Astral Causeway"),
   /** Session 71: and its end. */
   STAR_CROWN("The Star-Crown Observatory"),
+  /** Session 99: the six realms of the Star Chart. */
+  VISION_GLADE("Visions: Whispering Glade"),
+  VISION_COAST("Visions: Tideworn Coast"),
+  VISION_ROOT_VAULT("Visions: Sunken Root-Vault"),
+  VISION_BELFRY("Visions: Clockwork Belfry"),
+  VISION_SUN_TERRACES("Visions: Sunstone Spire"),
+  VISION_STAR_BRIDGES("Visions: Starfall Sanctum"),
 }
 
 /** What an entry is, for its badge. */
-enum class BestiaryKind(val label: String) { CREATURE("Creature"), WARDEN("Wing Warden"), GATEKEEPER("Gatekeeper"), BOSS("Boss"), WANDERER("Woodland Wanderer") }
+enum class BestiaryKind(val label: String) { CREATURE("Creature"), WARDEN("Wing Warden"), GATEKEEPER("Gatekeeper"), BOSS("Boss"), WANDERER("Woodland Wanderer"),
+  /** Session 99: one of the six who keep the Vision Realms. */
+  GUARDIAN("Vision Guardian"),
+}
 
 /** One page of the Bestiary: [type], the [chapter] it is in, what it alone gives up ([drop]) and a lore note. */
 class BestiaryEntry(val type: EnemyType, val chapter: BestiaryChapter, val drop: String, val lore: String) {
   val kind: BestiaryKind get() = when {
     type.isWanderer -> BestiaryKind.WANDERER
-    type.isBoss -> BestiaryKind.BOSS
+    type.isBoss -> if (type.zone == Zone.STAR_VISION) BestiaryKind.GUARDIAN else BestiaryKind.BOSS
     type.isWarden -> BestiaryKind.WARDEN
     type.miniBoss -> BestiaryKind.GATEKEEPER
     else -> BestiaryKind.CREATURE
   }
   /** Where it is met (a boss: its lair). */
-  val region: String get() = (Lair.entries.firstOrNull { it.bossType == type }?.zone ?: type.zone).displayName
+  val region: String get() = if (type.zone == Zone.STAR_VISION) chapter.title.substringAfter(": ") else (Lair.entries.firstOrNull { it.bossType == type }?.zone ?: type.zone).displayName
 }
 
 /**
@@ -157,6 +167,55 @@ object Bestiary {
     boss(
       EnemyType.SOVEREIGN_AURELION, BestiaryChapter.STAR_CROWN, "Items up to iLvl 50, a crown, Rift Tiers 5–15 and the Star Chart",
       "He wove the heavens, and grew tired of being looked at. When both hands go up, let him be and walk. Twice he will pull the whole sky down, and there is one gold dome in it, and it will not wait for you. Do not fight him then. Only be there when it is over.",
+    ),
+    // Session 99: the Vision Realms.
+    creature(EnemyType.BRIAR_WOLF, BestiaryChapter.VISION_GLADE, "It runs with its head low and its thorns laid flat, and it is always beside you before it is on you. Watch the shoulder it favours."),
+    creature(EnemyType.THORN_SPRITE, BestiaryChapter.VISION_GLADE, "No bigger than a grudge and just as sharp. It will not stand and quarrel; it will stand well off, and spit briars at your ankles."),
+    creature(EnemyType.GLADE_HEDGE_KNIGHT, BestiaryChapter.VISION_GLADE, "They stood sentry until the hedge grew through the armour, and saw no reason to stop. When the shield goes back, step round it."),
+    creature(EnemyType.SAPLING_TREANT, BestiaryChapter.VISION_GLADE, "Barely two hundred years old, and tired of being leaned on. Both fists go up long before they come down. Use the time."),
+    boss(
+      EnemyType.BRAMBLEHEART, BestiaryChapter.VISION_GLADE, "Rift Crests, Star-Lenses and a lit star",
+      "The Glade grew itself a warden, and gave him everything but a gate. When he spreads his hand, thorns follow it; be beside him then. When he strikes the ground the briars come up in rings, one after another: let the first go off, and step in where it was.",
+    ),
+    creature(EnemyType.BARNACLE_CORSAIR, BestiaryChapter.VISION_COAST, "He went down with his cutlass in his hand and has not put it down since. The barnacles are on nobody's side."),
+    creature(EnemyType.SALT_WRAITH, BestiaryChapter.VISION_COAST, "All that is left of a boarding party that would not wait for the boat. Corner it and it is only spray, and then it is behind you."),
+    creature(EnemyType.ANCHOR_BRUTE, BestiaryChapter.VISION_COAST, "The crew needed an anchor carried ashore, and nobody ever told him he could set it down. The ground jumps when he tries."),
+    creature(EnemyType.TIDE_GUNNER, BestiaryChapter.VISION_COAST, "Her powder has been wet for ninety years and still goes off. She draws her line in the air first: do not be on the end of it."),
+    boss(
+      EnemyType.THALASSOR, BestiaryChapter.VISION_COAST, "Rift Crests, Star-Lenses and a lit star",
+      "The tide goes out, and he does not go with it. He lashes the shore in lanes, and then he lashes the places between them, so step once and step back. If the sand turns wet under you, it is already too late to be curious.",
+    ),
+    creature(EnemyType.CHITIN_SCARAB, BestiaryChapter.VISION_ROOT_VAULT, "They polish one another's shells in the dark, very politely, and eat whatever has wandered in while they were at it."),
+    creature(EnemyType.SPORE_WEAVER, BestiaryChapter.VISION_ROOT_VAULT, "It spins its webs out of what it breathes. Keep moving, or your legs will start to feel as if they belong to somebody slower."),
+    creature(EnemyType.ROOT_CRAWLER, BestiaryChapter.VISION_ROOT_VAULT, "It was a root that got hungry. It goes round you, never at you, and then it goes at you after all."),
+    creature(EnemyType.CAVERN_GOLEM, BestiaryChapter.VISION_ROOT_VAULT, "A mushroom ring grew on a boulder, and between them they learned to walk. It cannot be pushed, and it cannot be hurried."),
+    boss(
+      EnemyType.MYCELIA, BestiaryChapter.VISION_ROOT_VAULT, "Rift Crests, Star-Lenses and a lit star",
+      "Everything in the Vault is some child of hers. Her spores fall where you were going and stay there, so save yourself some clean floor. Hurt her badly and she calls the little ones, and they always come.",
+    ),
+    creature(EnemyType.CLOCKWORK_HOUND, BestiaryChapter.VISION_BELFRY, "Wound to fetch, and never told what. It circles while the spring tightens. When the ticking stops, jump."),
+    creature(EnemyType.RUNE_AUTOMATON, BestiaryChapter.VISION_BELFRY, "Somebody taught it to write and then ran out of paper. Now it writes on the air, in small hot letters, and throws them."),
+    creature(EnemyType.GEAR_SENTINEL, BestiaryChapter.VISION_BELFRY, "It guards the third stair, the second landing and the memory of a door. The great arm takes a moment to come round."),
+    creature(EnemyType.STEAM_JUGGERNAUT, BestiaryChapter.VISION_BELFRY, "A boiler with opinions. Its hammer rings the whole floor like a bell, so when it lifts that arm, be four paces off."),
+    boss(
+      EnemyType.VESPER_IX, BestiaryChapter.VISION_BELFRY, "Rift Crests, Star-Lenses and a lit star",
+      "The ninth to be built, and the first that did not need winding. It shows you where the beam begins and it never turns back on itself: walk ahead of it, or get close and go round. Leave the ticking things alone.",
+    ),
+    creature(EnemyType.SUN_ACOLYTE, BestiaryChapter.VISION_SUN_TERRACES, "They took a vow never to sit in the shade. Their prayers arrive quickly, and all of them are on fire."),
+    creature(EnemyType.EMBER_DRAKE, BestiaryChapter.VISION_SUN_TERRACES, "It nests in braziers and is vain about its wings. The cough comes first and the flame straight after."),
+    creature(EnemyType.DAWN_BLADE, BestiaryChapter.VISION_SUN_TERRACES, "First into the light every morning, and they will tell you so. Let the shield come forward, and answer from the side."),
+    creature(EnemyType.RADIANT_CONSTRUCT, BestiaryChapter.VISION_SUN_TERRACES, "Built to hold up the noon, and it has got rather used to being thanked. Its fists fall together. Stand anywhere else."),
+    boss(
+      EnemyType.PYRRHUS, BestiaryChapter.VISION_SUN_TERRACES, "Rift Crests, Star-Lenses and a lit star",
+      "He asked the sun to follow him, and it has very little choice. Pillars fall where you stand and then where you mean to. When the spear comes level, be off the line, and do not go back to it until it has stopped burning.",
+    ),
+    creature(EnemyType.VOID_STALKER, BestiaryChapter.VISION_STAR_BRIDGES, "You will see one of its eyes. It comes from the side the other one is on, fast, and all at once."),
+    creature(EnemyType.STAR_WRAITH, BestiaryChapter.VISION_STAR_BRIDGES, "A star's last thought, still looking for somebody to have it. It aims well, and it will not be cornered."),
+    creature(EnemyType.ECLIPSED_KNIGHT, BestiaryChapter.VISION_STAR_BRIDGES, "They swore to stand between the sun and the dark, and stood there too long. The blade is very cold, and quite patient."),
+    creature(EnemyType.ASTRAL_TITAN, BestiaryChapter.VISION_STAR_BRIDGES, "It carried a corner of the sky, and has not been told that the sky came down. Get away from its feet when it remembers."),
+    boss(
+      EnemyType.NYX_VAEL, BestiaryChapter.VISION_STAR_BRIDGES, "Rift Crests, Star-Lenses and a lit star",
+      "She goes ahead of something, and will not say what. When the ring opens round her, stand at her feet or stand far off. When the sky starts to fall it falls in a line, so go across it and never along it.",
     ),
   )
 

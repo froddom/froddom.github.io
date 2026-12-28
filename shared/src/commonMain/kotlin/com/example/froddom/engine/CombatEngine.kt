@@ -93,6 +93,16 @@ object CombatEngine {
     // Session 71: Aurelion's.
     AttackKind.HEAVEN_TOUCH -> 0.74f
     AttackKind.STAR_LANCE -> 0.66f
+    // Session 99: the realm Guardians'. What comes in numbers is lighter; Brambleheart's thorns fly for a share of his plain damage.
+    AttackKind.BRIAR_RING -> 0.50f
+    AttackKind.TIDAL_LASH -> 0.62f
+    AttackKind.BRINE_GEYSER -> 0.52f
+    AttackKind.BRASS_BEAM -> 0.64f
+    AttackKind.WINDUP_MINES -> 0.52f
+    AttackKind.SOLAR_PILLARS -> 0.50f
+    AttackKind.BLAZING_DASH -> 0.62f
+    AttackKind.VOID_NOVA -> 0.82f
+    AttackKind.STARFALL_METEORS -> 0.48f
     else -> null
   }
 

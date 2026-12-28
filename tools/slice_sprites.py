@@ -52,6 +52,7 @@ import argparse
 import colorsys
 import sys
 from collections import deque
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -569,6 +570,43 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   ]),
   "smithy_anvil": (1, 1, 144, "rim",[Prop("sprite_smithy_anvil", feet_x=0.56, feet_y=0.9, limit=144)]),
   "smithy_furnace": (1, 1, 176, "rim", [Prop("sprite_smithy_furnace", feet_x=0.52, feet_y=0.9, smoke=(400, 0, 760, 158), ground=0.74, limit=176)]),
+  # Session 99: the six Vision Realms' Guardians (idle, two attacks, hurt) and their creatures, each frame as large as its limit allows (SpriteArt keeps the poses one size).
+  "brambleheart_boss_sheet": (2, 2, 256, "rim", [
+    Prop("sprite_guardian_brambleheart", feet=(290, 395), limit=256), Prop("sprite_guardian_brambleheart_attack", feet=(190, 392), limit=256), Prop("sprite_guardian_brambleheart_slam", feet=(300, 385), limit=256), Prop("sprite_guardian_brambleheart_hurt", feet=(270, 385), limit=256),
+  ]),
+  "thalassor_kraken_sheet": (2, 2, 256, "rim", [
+    Prop("sprite_guardian_thalassor", feet=(290, 370), limit=256), Prop("sprite_guardian_thalassor_attack", feet=(290, 370), limit=256), Prop("sprite_guardian_thalassor_slam", feet=(290, 370), limit=256), Prop("sprite_guardian_thalassor_hurt", feet=(290, 370), limit=256),
+  ]),
+  "mycelia_boss_sheet": (2, 2, 256, "rim", [
+    Prop("sprite_guardian_mycelia", feet=(300, 375), limit=256), Prop("sprite_guardian_mycelia_attack", feet=(350, 375), limit=256), Prop("sprite_guardian_mycelia_slam", feet=(310, 375), limit=256), Prop("sprite_guardian_mycelia_hurt", feet=(290, 360), limit=256),
+  ]),
+  "vesper_ix_boss_sheet": (2, 2, 256, "rim", [
+    Prop("sprite_guardian_vesper_ix", feet=(280, 397), limit=256), Prop("sprite_guardian_vesper_ix_attack", feet=(255, 385), limit=256), Prop("sprite_guardian_vesper_ix_slam", feet=(290, 365), limit=256), Prop("sprite_guardian_vesper_ix_hurt", feet=(270, 385), limit=256),
+  ]),
+  "pyrrhus_boss_sheet": (2, 2, 256, "rim", [
+    Prop("sprite_guardian_pyrrhus", feet=(290, 395), limit=256), Prop("sprite_guardian_pyrrhus_attack", feet=(215, 375), limit=256), Prop("sprite_guardian_pyrrhus_slam", feet=(290, 385), limit=256), Prop("sprite_guardian_pyrrhus_hurt", feet=(285, 368), limit=256),
+  ]),
+  "nyx_vael_boss_sheet": (2, 2, 256, "rim", [
+    Prop("sprite_guardian_nyx_vael", feet=(285, 395), limit=256), Prop("sprite_guardian_nyx_vael_attack", feet=(290, 392), limit=256), Prop("sprite_guardian_nyx_vael_slam", feet=(290, 385), limit=256), Prop("sprite_guardian_nyx_vael_hurt", feet=(285, 390), limit=256),
+  ]),
+  "whispering_glade_enemies_sheet": (2, 2, 160, "rim", [
+    Prop("sprite_realm_briar_wolf", feet=(240, 365), limit=160), Prop("sprite_realm_thorn_sprite", feet=(290, 395), limit=160), Prop("sprite_realm_briar_hedge_knight", feet=(305, 375), limit=160), Prop("sprite_realm_sapling_treant", feet=(290, 395), limit=160),
+  ]),
+  "tideworn_pirates_sheet": (2, 2, 160, "rim", [
+    Prop("sprite_realm_barnacle_corsair", feet=(290, 390), limit=160), Prop("sprite_realm_salt_wraith", feet=(310, 392), limit=160), Prop("sprite_realm_anchor_brute", feet=(340, 390), limit=160), Prop("sprite_realm_tide_gunner", feet=(290, 388), limit=160),
+  ]),
+  "sunken_root_enemies_sheet": (2, 2, 160, "rim", [
+    Prop("sprite_realm_chitin_scarab", feet=(300, 375), limit=160), Prop("sprite_realm_spore_weaver", feet=(300, 385), limit=160), Prop("sprite_realm_root_crawler", feet=(290, 350), limit=160), Prop("sprite_realm_cavern_golem", feet=(300, 388), limit=160),
+  ]),
+  "clockwork_belfry_enemies_sheet": (2, 2, 160, "rim", [
+    Prop("sprite_realm_clockwork_hound", feet=(260, 365), limit=160), Prop("sprite_realm_rune_automaton", feet=(290, 370), limit=160), Prop("sprite_realm_gear_sentinel", feet=(290, 375), limit=160), Prop("sprite_realm_steam_juggernaut", feet=(300, 392), limit=160),
+  ]),
+  "sunstone_spire_enemies_sheet": (2, 2, 160, "rim", [
+    Prop("sprite_realm_sun_acolyte", feet=(300, 385), limit=160), Prop("sprite_realm_ember_drake", feet=(290, 350), limit=160, flip=True), Prop("sprite_realm_dawn_blade", feet=(300, 370), limit=160), Prop("sprite_realm_sun_construct", feet=(285, 390), limit=160),
+  ]),
+  "starfall_sanctum_enemies_sheet": (2, 2, 160, "rim", [
+    Prop("sprite_realm_void_stalker", feet=(300, 370), limit=160), Prop("sprite_realm_star_wraith", feet=(300, 385), limit=160), Prop("sprite_realm_eclipsed_knight", feet=(310, 385), limit=160), Prop("sprite_realm_astral_titan", feet=(290, 385), limit=160),
+  ]),
 }
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
@@ -608,6 +646,11 @@ WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   "sheet_rift_crests_13_15": ((239, 379, 13), (653, 358, 12), (661, 360, 8), (1100, 372, 34), (1093, 256, 20)),
 }
 # Session 68: white pages whose smoke, dust and speed lines are painted as grey fades into the page: they become translucent smoke (see key_white).
+# Session 99: pages whose light, smoke and spray fade into the white in every colour at once (key_soft). The numbers: discs (x, y, radius) of white paint that is no page.
+SOFT_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {s: () for s in (
+  "brambleheart_boss_sheet", "thalassor_kraken_sheet", "mycelia_boss_sheet", "vesper_ix_boss_sheet", "pyrrhus_boss_sheet", "nyx_vael_boss_sheet", "whispering_glade_enemies_sheet",
+  "tideworn_pirates_sheet", "sunken_root_enemies_sheet", "clockwork_belfry_enemies_sheet", "sunstone_spire_enemies_sheet", "starfall_sanctum_enemies_sheet",
+)}
 SMOKY_PAGES = {"sheet_krag", "sheet_corvus", "sheet_hrungar"}
 # Session 80: white pages with near-white grain and faint shadows on them (see key_white's thin).
 THIN_PAGES = {"sheet_vesper", "sheet_hrungar", "sheet_gorrath", "sheet_aurek", "sheet_ysolde"}
@@ -1289,6 +1332,95 @@ def key_painted(img: Image.Image, regions: tuple[tuple[int, tuple[tuple[int, int
   return res
 
 
+SOFT_REACH_IN = 0.7  # Session 99: how solid a fade may get, followed in from the page, before it counts as paint
+SOFT_BACK = 0.1  # and how much paler than what lies before it the next pixel may be
+SOFT_INK = 120  # ink has every channel below this
+SOFT_BODY = 1.9  # how much more solid than it is dark light and smoke are
+SOFT_BORDER = 10  # px over which light that runs off its grid cell fades out
+
+
+def key_soft(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = ()) -> Image.Image:
+  """
+  Session 99: cuts art off a white page by taking exactly the white out of whatever lies between page and paint: a pixel followed inwards from the page is as solid as its darkest
+  channel is dark (light and smoke more so), in the colour that leaves. So glows, smoke, spray and the ink's soft edge all come off alike, and stand on any ground.
+  """
+  w, h = img.size
+  px = pixels(img.convert("RGB"))
+  near = lambda i: [j for j in (i - 1 if i % w else -1, i + 1 if i % w < w - 1 else -1, i - w, i + w if i + w < w * h else -1) if j >= 0]
+  white = [min(c) > 247 for c in px]
+  page = bytearray(w * h)
+
+  def fill(start) -> list[int]:
+    q, got = deque(i for i in start if white[i] and not page[i]), []
+    for i in q:
+      page[i] = 1
+    while q:
+      i = q.popleft()
+      got.append(i)
+      for j in near(i):
+        if white[j] and not page[j]:
+          page[j] = 1
+          q.append(j)
+    return got
+
+  fill([*range(w), *range(w * (h - 1), w * h), *range(0, w * h, w), *range(w - 1, w * h, w)])
+  for i in range(w * h):
+    if white[i] and not page[i]:
+      patch = fill([i])
+      x, y = sum(j % w for j in patch) / len(patch), sum(j // w for j in patch) / len(patch)
+      if len(patch) < SOFT_POCKET or any((x - a) ** 2 + (y - b) ** 2 < r * r for a, b, r in keep):
+        for j in patch:
+          page[j] = 2
+  light = [1 - min(c) / 255 for c in px]
+  out = [(*c, 255) for c in px]
+  # How far each pixel is from dark ink: against ink a pale pixel is its soft edge, away from it light or smoke, which keeps more body or it goes black and olive.
+  far = [0 if max(c) < SOFT_INK else 9 for c in px]
+  for order, back in ((range(w * h), (-1, -w)), (range(w * h - 1, -1, -1), (1, w))):
+    for i in order:
+      far[i] = min([far[i], *(far[i + d] + 1 for d in back if 0 <= i + d < w * h)])
+  seen = bytearray(w * h)
+  peak = [0.0] * (w * h)
+
+  def soften(start: list[int]) -> None:
+    q = deque(start)
+    for i in start:
+      seen[i] = 1
+    while q:
+      i = q.popleft()
+      peak[i] = max(peak[i], light[i])
+      a = min(1.0, light[i] * (1 + (SOFT_BODY - 1) * max(0, min(1, (far[i] - 1) / 4))))
+      out[i] = (0, 0, 0, 0) if page[i] == 1 or light[i] < 0.02 else (*(max(0, min(255, round((c - 255 * (1 - a)) / a))) for c in px[i]), round(255 * a))
+      for j in near(i):
+        if not seen[j] and page[j] != 2 and light[j] < SOFT_REACH_IN and light[j] >= peak[i] - SOFT_BACK:
+          seen[j] = 1
+          peak[j] = peak[i]
+          q.append(j)
+
+  soften([i for i in range(w * h) if page[i] == 1])
+  # What is left of the page: small pale patches caught between twigs, that lie against its soft edge.
+  pale = bytes(255 if not seen[i] and light[i] < 0.16 and max(px[i]) - min(px[i]) < 14 else 0 for i in range(w * h))
+  specks = [k for k in components(pale, w, h) if len(k) < SOFT_SPECK and any(seen[j] and out[j][3] < 200 for i in k for j in near(i))]
+  for i in (i for k in specks for i in k):
+    page[i] = 1
+  soften([i for k in specks for i in k])
+  res = Image.new("RGBA", (w, h))
+  res.putdata(out)
+  return res
+
+
+SOFT_SPECK = 240  # px: a larger pale patch is paint
+SOFT_POCKET = 9  # px: a smaller closed-in patch of white is a glint or an eye
+
+
+def fade_border(cell: Image.Image) -> Image.Image:
+  """Lets what runs off the cell fade out over its last few px."""
+  w, h = cell.size
+  ramp = lambda n: bytes(max(0, min(255, round(255 * (min(i, n - 1 - i) - 3) / SOFT_BORDER))) for i in range(n))
+  mask = ImageChops.darker(Image.frombytes("L", (w, 1), ramp(w)).resize((w, h)), Image.frombytes("L", (1, h), ramp(h)).resize((w, h)))
+  cell.putalpha(ImageChops.multiply(cell.getchannel("A"), mask))
+  return cell
+
+
 def raw_path(sheet: str, folder: Path = RAW) -> Path:
   """Session 70: [sheet]'s file, whichever kind of picture it is (its .png where there is none, for the "missing" message)."""
   return next((p for ext in ("png", "jpg", "jpeg", "webp") if (p := folder / f"{sheet}.{ext}").exists()), folder / f"{sheet}.png")
@@ -1300,7 +1432,8 @@ def slice_props(path: Path) -> list[Frame]:
   raw = Image.open(path).convert("RGB")
   white = path.stem in WHITE_PAGES
   painted = PAINTED_WHITE.get(path.stem)
-  pages = {despill: key_painted(raw, painted, WHITE_GAPS.get(path.stem, ())) if painted is not None else key_white(raw, WHITE_PAGES[path.stem], path.stem in SMOKY_PAGES, WHITE_GAPS.get(path.stem, ()), STARLIT_PAGES.get(path.stem, ()), STARLIT_HUES.get(path.stem), path.stem in THIN_PAGES) if white else key_out(raw, despill)}
+  soft = path.stem in SOFT_PAGES
+  pages = {despill: key_soft(raw, SOFT_PAGES[path.stem]) if soft else key_painted(raw, painted, WHITE_GAPS.get(path.stem, ())) if painted is not None else key_white(raw, WHITE_PAGES[path.stem], path.stem in SMOKY_PAGES, WHITE_GAPS.get(path.stem, ()), STARLIT_PAGES.get(path.stem, ()), STARLIT_HUES.get(path.stem), path.stem in THIN_PAGES) if white else key_out(raw, despill)}
   for p in cells:
     if p.despill and p.despill not in pages:
       pages[p.despill] = key_out(raw, p.despill)
@@ -1313,6 +1446,8 @@ def slice_props(path: Path) -> list[Frame]:
     c, r = n % cols, n // cols
     box = prop.box or (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
     cell = pages[prop.despill or despill].crop(box)
+    if soft:
+      cell = fade_border(cell)
     if prop.fire is not None:
       top = round(cell.height * prop.fire)
       cell.paste(warm_glow(cell.crop((0, 0, cell.width, top))), (0, 0))
@@ -1343,6 +1478,9 @@ def slice_props(path: Path) -> list[Frame]:
     kept = [k for k in components(alpha, cell.width, cell.height) if len(k) >= MIN_SATELLITE_PX]
     if not kept:
       raise SystemExit(f"{path.name}: cell {n} is empty")
+    if soft:  # Session 99: a neighbour's claw or steam reaching into this cell
+      stray = lambda b: b[0] < 14 or b[1] < 14 or b[2] > cell.width - 14 or b[3] > cell.height - 14
+      kept = kept[:1] + [k for k in kept[1:] if not stray(bbox(k, cell.width))]
     if prop.haze or prop.crop_top or prop.erase:
       kept = kept[:1]  # components come largest first
     mask = bytearray(cell.width * cell.height)
@@ -1596,12 +1734,14 @@ def main() -> int:
       keys[f.name] = (255, 0, 255) if key[1] < 128 else (0, 255, 0)
     print(f"{sheet}: {len(got)} frames")
     frames.extend(got)
-  for sheet in args.only or PROP_SHEETS:
-    path = raw_path(sheet)
-    if not path.exists():
+  paths = {sheet: raw_path(sheet) for sheet in args.only or PROP_SHEETS}
+  with ProcessPoolExecutor(max_workers=4) as pool:  # Session 99: four sheets at a time
+    cut = {sheet: pool.submit(slice_props, path) for sheet, path in paths.items() if path.exists()}
+  for sheet, path in paths.items():
+    if sheet not in cut:
       print(f"skip {sheet}: {path} is missing", file=sys.stderr)
       continue
-    got = slice_props(path)
+    got = cut[sheet].result()
     for f in got:
       keys[f.name] = (255, 0, 255)
     print(f"{sheet}: {len(got)} props")

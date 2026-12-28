@@ -234,13 +234,51 @@ enum class EnemyType(
     "Ysolde, the Falcon-Marshal", 4200, 80, 3.9f, 0.6f, 12f, 1.6f, 1.3f, 0.35f, 9000, 1f, 38, Zone.GILDED_MEWS, armour = 300,
     artOf = SUN_FALCONER, miniBoss = true, ownToughness = 2f, ownMight = 1.2f,
   ),
+  // ---- Session 99: the six Vision Realms: four creatures each and a Guardian. They are found in Visions only, which size them by tier, so only their proportions count here. ----
+  /** The Whispering Glade. */
+  BRIAR_WOLF("Briar-Wolf", 520, 50, 3.9f, 0.5f, 9.5f, 1.35f, 1.5f, 0.38f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 60),
+  THORN_SPRITE("Thorn-Sprite", 360, 46, 3.1f, 0.4f, 10f, 7.5f, 2.0f, 0.55f, 480, 0.4f, 20, Zone.STAR_VISION, ranged = true, armour = 40),
+  GLADE_HEDGE_KNIGHT("Hedge-Knight", 860, 60, 2.6f, 0.56f, 8.5f, 1.5f, 1.8f, 0.5f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 210),
+  SAPLING_TREANT("Sapling-Treant", 1450, 76, 1.7f, 0.78f, 8f, 1.8f, 2.3f, 0.65f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 260),
+  /** The Tideworn Coast. */
+  BARNACLE_CORSAIR("Barnacle-Corsair", 640, 54, 3.2f, 0.52f, 8.5f, 1.35f, 1.4f, 0.4f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 110),
+  SALT_WRAITH("Salt-Wraith Buccaneer", 470, 52, 2.9f, 0.5f, 11.5f, 9f, 2.0f, 0.6f, 480, 0.4f, 20, Zone.STAR_VISION, ranged = true, armour = 60),
+  ANCHOR_BRUTE("Anchor-Brute", 1500, 78, 1.8f, 0.8f, 8f, 1.9f, 2.4f, 0.7f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 250),
+  TIDE_GUNNER("Tide-Gunner", 520, 56, 2.7f, 0.5f, 11.5f, 9f, 2.5f, 0.9f, 480, 0.4f, 20, Zone.STAR_VISION, ranged = true, armour = 80),
+  /** The Sunken Root-Vault. */
+  CHITIN_SCARAB("Chitin Scarab", 560, 48, 3.1f, 0.5f, 8f, 1.2f, 1.3f, 0.4f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 170),
+  SPORE_WEAVER("Spore-Weaver", 430, 46, 2.9f, 0.5f, 10f, 7.5f, 2.1f, 0.6f, 480, 0.4f, 20, Zone.STAR_VISION, ranged = true, armour = 50),
+  ROOT_CRAWLER("Root-Crawler", 600, 52, 3.6f, 0.5f, 9f, 1.3f, 1.6f, 0.4f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 90),
+  CAVERN_GOLEM("Mycelial Cavern-Golem", 1550, 76, 1.6f, 0.82f, 8f, 1.8f, 2.4f, 0.7f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 280),
+  /** The Clockwork Belfry. */
+  CLOCKWORK_HOUND("Clockwork Hound", 540, 50, 4.0f, 0.48f, 9.5f, 1.35f, 1.5f, 0.36f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 120),
+  RUNE_AUTOMATON("Rune-Automaton", 620, 52, 2.4f, 0.52f, 10f, 7f, 2.0f, 0.55f, 480, 0.4f, 20, Zone.STAR_VISION, ranged = true, armour = 150),
+  GEAR_SENTINEL("Gear-Sentinel", 900, 62, 2.4f, 0.62f, 8.5f, 1.6f, 1.9f, 0.6f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 240),
+  STEAM_JUGGERNAUT("Steam-Juggernaut", 1600, 80, 1.7f, 0.82f, 8f, 1.8f, 2.3f, 0.65f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 330),
+  /** The Sunstone Spire. */
+  SUN_ACOLYTE("Sun-Acolyte", 440, 52, 2.7f, 0.46f, 10f, 7.2f, 2.0f, 0.55f, 480, 0.4f, 20, Zone.STAR_VISION, ranged = true, armour = 50),
+  EMBER_DRAKE("Ember-Drake", 580, 56, 3.0f, 0.56f, 10f, 6.6f, 2.1f, 0.5f, 480, 0.4f, 20, Zone.STAR_VISION, ranged = true, armour = 90),
+  DAWN_BLADE("Dawn-Blade", 820, 60, 2.9f, 0.54f, 8.5f, 1.5f, 1.7f, 0.45f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 200),
+  RADIANT_CONSTRUCT("Radiant Sun-Construct", 1550, 78, 1.7f, 0.82f, 8f, 1.8f, 2.3f, 0.65f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 300),
+  /** The Starfall Sanctum. */
+  VOID_STALKER("Void-Stalker", 560, 54, 4.0f, 0.5f, 10f, 1.4f, 1.4f, 0.35f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 80),
+  STAR_WRAITH("Star-Wraith", 460, 54, 2.9f, 0.5f, 12f, 9.5f, 1.9f, 0.6f, 480, 0.4f, 20, Zone.STAR_VISION, ranged = true, armour = 60),
+  ECLIPSED_KNIGHT("Eclipsed Knight", 900, 64, 2.8f, 0.56f, 9f, 1.5f, 1.7f, 0.5f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 230),
+  ASTRAL_TITAN("Astral Titan", 1700, 82, 1.7f, 0.84f, 8f, 1.9f, 2.4f, 0.7f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 320),
+  /** The realms' Guardians ([VisionGuardianFight]). */
+  BRAMBLEHEART("Thorn-Warden Brambleheart", 9000, 70, 2.7f, 1.0f, 16f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 260),
+  THALASSOR("Thalassor, the Tideworn Kraken", 9000, 70, 2.5f, 1.1f, 16f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 260),
+  MYCELIA("Mycelia, Broodmother", 9000, 70, 2.4f, 1.1f, 16f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 260),
+  VESPER_IX("Grand Automaton Vesper-IX", 9000, 70, 2.6f, 1.0f, 16f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 260),
+  PYRRHUS("Sol-Archon Pyrrhus", 9000, 70, 3.0f, 0.95f, 16f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 260),
+  NYX_VAEL("Nyx-Vael, Herald of the Rift", 9000, 70, 3.0f, 0.95f, 16f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 260),
   ;
 
   /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
   val isTotem: Boolean get() = this == BLIGHT_GEODE || this == VOID_TENDRIL || this == AMBER_CHRYSALIS
 
   /** Session 60: too heavy for any blow, pull or flare of the hero's to move. */
-  val immovable: Boolean get() = art == BELL_WARDEN || this == ASTRAL_GOLEM || this == LAST_SMELTER
+  val immovable: Boolean get() = art == BELL_WARDEN || this == ASTRAL_GOLEM || this == LAST_SMELTER || RealmKin.of(this).let { it == ASTRAL_GOLEM || it == BELL_WARDEN }
 
   /** Effective Max HP: the table value on the Session 8 level curve. */
   /** [ownToughness] and [ownMight] under its Act's [ActPressure] (Session 79). */
@@ -292,6 +330,8 @@ enum class AttackKind {
   VOID_CLEAVE, ASTRAL_RIFT, VOID_LIGHTNING,
   /** Session 71: Aurelion's overhead slam, and the beam he sweeps. */
   HEAVEN_TOUCH, STAR_LANCE,
+  /** Session 99: the six realm Guardians' two each ([VisionGuardianFight]): Brambleheart, Thalassor, Mycelia, Vesper-IX, Pyrrhus, Nyx-Vael. */
+  THORN_VOLLEY, BRIAR_RING, TIDAL_LASH, BRINE_GEYSER, SPORE_MORTAR, BROOD_CALL, BRASS_BEAM, WINDUP_MINES, SOLAR_PILLARS, BLAZING_DASH, VOID_NOVA, STARFALL_METEORS,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -448,7 +488,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   /** Session 60: seconds to a Falconer's next dive, and to the second cut of the pair it is in the middle of (0: none). */
   var diveTimer = firstDive()
   /** Session 69: a Stargazer (whose blink this times) is ready to be gone from the start. */
-  private fun firstDive(): Float = if (type == EnemyType.STARFALL_STARGAZER) 0f else DIVE_FIRST
+  private fun firstDive(): Float = if (RealmKin.of(type) == EnemyType.STARFALL_STARGAZER) 0f else DIVE_FIRST
   var secondCut = 0f
   var springTimer = 0f
   /** Session 61: Corvus is past the first dash of his run (it winds up faster). */
@@ -605,6 +645,11 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.HEAVEN_TOUCH -> Telegraph.Circle(pendingTarget, AurelionFight.TOUCH_RADIUS, p)
       AttackKind.STAR_LANCE -> Telegraph.Arc(pos, facing, AurelionFight.LANCE_LENGTH, AurelionFight.LANCE_ARC, p)
       AttackKind.STAR_QUAKE -> Telegraph.Circle(pos, QUAKE_RADIUS, p)
+      AttackKind.THORN_VOLLEY -> Telegraph.Arc(pos, facing, VisionGuardianFight.VOLLEY_SHOWN, VisionGuardianFight.VOLLEY_ARC, p)
+      AttackKind.TIDAL_LASH -> Telegraph.Rays(pos, rays, VisionGuardianFight.LASH_WIDTH, p)
+      AttackKind.BRASS_BEAM -> Telegraph.Rays(pos, rays, VisionGuardianFight.BEAM_WIDTH, p)
+      AttackKind.BLAZING_DASH -> Telegraph.Line(pos, pendingTarget, VisionGuardianFight.DASH_WIDTH, p)
+      AttackKind.VOID_NOVA -> Telegraph.Ring(pos, VisionGuardianFight.NOVA_INNER, VisionGuardianFight.NOVA_OUTER, p)
       AttackKind.SUN_DIVE -> Telegraph.Circle(pendingTarget, SUN_DIVE_RADIUS, p)
       AttackKind.BELL_SHOCKWAVE -> Telegraph.Circle(pos, BELL_RADIUS, p)
       AttackKind.ARBALEST_BOLT -> Telegraph.Line(pos, pendingTarget, BOLT_LANE_WIDTH, p)
@@ -662,6 +707,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.HEAVEN_TOUCH -> return AurelionFight.TOUCH_WINDUP
       AttackKind.STAR_LANCE -> return AurelionFight.LANCE_WINDUP
       AttackKind.STAR_QUAKE -> return QUAKE_WINDUP
+      in VisionGuardianFight.ATTACKS -> return if (pendingAttack == AttackKind.TIDAL_LASH && chained) VisionGuardianFight.SECOND_LASH else VisionGuardianFight.windup(pendingAttack!!)
       AttackKind.SHIELD_SLAM -> return SHIELD_SLAM_WINDUP // always readable, surging or not
       else -> type.windup
     }
@@ -786,6 +832,8 @@ enum class ProjectileKind { NORMAL, CRESCENT, SHADOW, THORN_KNIFE, SHOCKWAVE,
   ARBALEST_BOLT,
   /** Session 69: a Starfall Stargazer's bolt of starlight. */
   ASTRAL_BOLT,
+  /** Session 99: one thorn of Brambleheart's volley. */
+  BRIAR_THORN,
 }
 
 /**
@@ -846,6 +894,7 @@ sealed interface BossPose {
       EnemyType.ROOT_WARDEN -> GorrathPose.IDLE
       EnemyType.GATE_CAPTAIN -> AurekPose.IDLE
       EnemyType.FALCON_MARSHAL -> YsoldePose.IDLE
+      in VisionGuardianFight.TYPES -> GuardianPose.of(t)
       else -> null
     }
 
@@ -861,7 +910,7 @@ sealed interface BossPose {
       EnemyType.ROOT_WARDEN -> GorrathPose.of(e)
       EnemyType.GATE_CAPTAIN -> AurekPose.of(e)
       EnemyType.FALCON_MARSHAL -> YsoldePose.of(e)
-      else -> null
+      else -> if (e.type.isBoss && e.type.zone == Zone.STAR_VISION) GuardianPose.of(e) else null
     }
   }
 }
@@ -1046,6 +1095,8 @@ enum class FxKind {
   RAM_DUST,
   // Session 67: the Daybreak Staff's sunlance, the Clockwork Shade waiting and then striking, and the Dawnplate's Last Light.
   SUNLANCE, SHADE_WAIT, SHADE_STRIKE, LAST_LIGHT,
+  // Session 99: one lane of Thalassor's Tidal Lash ([Fx.radius] = its length).
+  TIDE,
 }
 
 /** A short-lived visual effect; the renderer draws it from [kind], [progress] and the geometry. */
@@ -1147,6 +1198,11 @@ enum class HazardKind {
   VOID_FISSURE, VOID_RIFT, VOID_BOLT,
   /** Session 71: Aurelion's Star-Lance crossing its half-moon ([Hazard.angle] where it began, [Hazard.way] which way it turns), and a fist of the heavens about to land on the Sanctuary Dome. */
   STAR_BEAM, HEAVEN_FIST,
+  /**
+   * Session 99: the realm Guardians' ([VisionGuardianFight]). Five burst once after [Hazard.fuse] seconds: thorns out of the ground, a geyser, a mine, a pillar of sun, a meteor.
+   * A spore pod lands after [VisionGuardianFight.CLOUD_FUSE] seconds and hangs as a cloud; the Brass Beam turns from [Hazard.angle] towards [Hazard.way].
+   */
+  BRIAR_BURST, BRINE_SPOUT, WIND_MINE, SUN_PILLAR, RIFT_METEOR, SPORE_CLOUD, BRASS_BEAM,
 }
 
 /**

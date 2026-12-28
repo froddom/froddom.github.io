@@ -38,7 +38,12 @@ class VisionBlueprint(
   val id: String, val biome: VisionBiome, val guardian: VisionGuardian, val width: Int, val height: Int, val tiles: List<String>,
   val spawn: Spot, val arena: Spot, val arenaRadius: Float, val packs: List<Pack>, val props: List<Prop>, val scatter: List<Bit>,
   val trails: List<List<Spot>>, val hazards: List<Ground>, val shrines: List<Shrine>, val chests: List<Spot>,
+  /** Session 99: the realm it says it lies in (its creatures, light and air), else its tileset's; and its Waystone Pads. Both may be left out, as in every older file. */
+  realm: VisionRealm? = null, val pads: List<Pad> = emptyList(),
 ) {
+  val realm: VisionRealm = realm ?: biome.realm
+  /** Did it name its own realm? Then its packs are that realm's creatures too. */
+  val ownRealm: Boolean = realm != null
   data class Spot(val x: Float, val y: Float)
   /** [creatures] and [size] are the Vision's own (its biome's, 3–5) when left out. */
   data class Pack(val at: Spot, val rank: PackRank = PackRank.ANY, val creatures: List<EnemyType> = emptyList(), val size: Int? = null)
@@ -46,6 +51,8 @@ class VisionBlueprint(
   data class Bit(val kind: ScatterKind, val at: Spot, val variant: Int, val size: Float)
   data class Ground(val kind: VisionHazard, val at: Spot, val radius: Float, val angle: Float)
   data class Shrine(val kind: ShrineKind, val at: Spot)
+  /** Session 99: one Astral Waystone Pad. The two with the same [link] lead to each other. */
+  data class Pad(val at: Spot, val link: String)
 
   private fun raw(x: Int, y: Int): Char = tiles.getOrNull(y)?.getOrNull(x) ?: ROCK
   /** Is the tile open ground? The rim of the Vision box never is, whatever was painted there. */
@@ -72,14 +79,19 @@ class VisionBlueprint(
     if (!isFloor(sx, sy)) return seen
     val queue = ArrayDeque(listOf(sy * MAX_W + sx))
     seen[queue.first()] = true
+    // Session 99: a pad takes the hero on to its partner's tile.
+    fun tile(s: Spot) = floor(s.y).toInt() * MAX_W + floor(s.x).toInt()
+    val hops = pads.filter { isFloor(floor(it.at.x).toInt(), floor(it.at.y).toInt()) }.groupBy { it.link }.values.filter { it.size == 2 }
+      .flatMap { (a, b) -> listOf(tile(a.at) to tile(b.at), tile(b.at) to tile(a.at)) }.toMap()
     while (queue.isNotEmpty()) {
       val t = queue.removeFirst()
+      hops[t]?.let { n -> if (!seen[n]) { seen[n] = true; queue += n } }
       for (n in intArrayOf(t - 1, t + 1, t - MAX_W, t + MAX_W)) if (open[n] && !seen[n]) { seen[n] = true; queue += n } // the rim is rock: never out of the grid
     }
     return seen
   }
 
-  /** What keeps this from being played: anything standing in rock, or that the hero can't walk to from the spawn, the Guardian first of all. */
+  /** What keeps this from being played: anything standing in rock, or that the hero can't get to from the spawn (on foot, or Session 99: by Waystone Pad), the Guardian first of all. */
   private fun faults(): List<String> = buildList {
     if (!isFloor(floor(spawn.x).toInt(), floor(spawn.y).toInt())) { add("The spawn is in rock."); return@buildList }
     val seen = reach()
@@ -93,6 +105,8 @@ class VisionBlueprint(
     packs.forEachIndexed { i, p -> check(p.at, "Pack ${i + 1}") }
     shrines.forEachIndexed { i, p -> check(p.at, "Shrine ${i + 1}") }
     chests.forEachIndexed { i, p -> check(p, "Chest ${i + 1}") }
+    pads.forEachIndexed { i, p -> check(p.at, "Waystone Pad ${i + 1}") }
+    for ((link, two) in pads.groupBy { it.link }) if (two.size != 2) add("Waystone Pads \"$link\": ${two.size} of them, and a link is a pair.")
   }
 
   /** The blueprint, or what is wrong with it. */
@@ -102,12 +116,13 @@ class VisionBlueprint(
     const val FORMAT = "froddom-vision-blueprint"
     const val VERSION = 1
     /** The Vision box ([com.example.froddom.engine.OrganicGen.W] × H): a smaller map is padded with rock. */
-    const val MAX_W = 104
-    const val MAX_H = 92
+    const val MAX_W = 146
+    const val MAX_H = 128
     const val MAX_PACKS = 20
     const val MAX_PACK_SIZE = 7
     const val MAX_SHRINES = 6
     const val MAX_CHESTS = 12
+    const val MAX_PADS = 16
     /** The room a hero's body needs beside a prop. */
     internal const val HERO = 0.38f
     const val ROCK = '#'
@@ -189,10 +204,18 @@ class VisionBlueprint(
       if (shrines.size > MAX_SHRINES) errors += "${shrines.size} shrines: the most is $MAX_SHRINES."
       val chests = each("chests").mapIndexedNotNull { i, m -> spot(m, "Chest ${i + 1}") }
       if (chests.size > MAX_CHESTS) errors += "${chests.size} chests: the most is $MAX_CHESTS."
+      // Session 99: neither is in an older file.
+      val realm = root["realm"]?.let { r -> pick(VisionRealm.entries, r, "The realm") }
+      val pads = each("pads").mapIndexedNotNull { i, m ->
+        val link = m["link"] as? String
+        if (link.isNullOrEmpty()) errors += "Waystone Pad ${i + 1} has no link."
+        spot(m, "Waystone Pad ${i + 1}")?.let { at -> link?.let { Pad(at, it) } }
+      }
+      if (pads.size > MAX_PADS) errors += "${pads.size} Waystone Pads: the most is $MAX_PADS."
       if (errors.isNotEmpty()) return Read(null, errors)
       val laid = VisionBlueprint(
         id, biome!!, guardian!!, w, tiles.size, tiles, spawn!!, arena!!, (num(boss!!, "radius") ?: 8.5f).coerceIn(4f, 14f), packs, props, scatter, trails,
-        hazards, shrines, chests,
+        hazards, shrines, chests, realm, pads,
       )
       return laid.faults().let { Read(laid.takeIf { _ -> it.isEmpty() }, it) }
     }

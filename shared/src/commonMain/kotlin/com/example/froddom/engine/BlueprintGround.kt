@@ -36,6 +36,7 @@ object BlueprintGround {
       Array(w * h) { i -> b.rockCorner(i % w, i / w)?.let { (dx, dy) -> Bevel.entries.first { it.rockX == dx && it.rockY == dy } } ?: Bevel.NONE },
       at(b.spawn), at(b.arena), b.arenaRadius, b.packs.map { at(it.at) }, emptyList(), b.scatter.map { Scatter(at(it.at), it.kind, it.variant, it.size) },
       b.trails.map { t -> t.map(::at) },
+      pads = b.pads.groupBy { it.link }.flatMap { (link, two) -> WaystonePad.pair(at(two[0].at), at(two[1].at), link) },
     )
   }
 
