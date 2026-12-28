@@ -1965,3 +1965,13 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `ONLY=town` and `ONLY=news` in `tools/test_mobile_web.mjs` play both in the browser.
 - **Balance report** of v0.95 (15 campaigns of all 12 builds, the first with the Endgame Masteries; no stat, monster or drop rate changed this session): Aurelion won 93 % of attempts, Quest XIII held at the first try 91 %. Tier 15 after 0 / 15 / 40 farmed maps: plain Visions
   1 / 70 / 93 %, Rare 0 / 46 / 75 %, plain Rifts 58 / 99 / 100 %, Rare 31 / 94 / 98 %. Version 0.95.
+
+## Session 96: every way out says where it goes, and the Lee has both stations (`Session96Test`)
+- **Portals**: `Session96Test` holds the table of every way out and where it must lead; a new portal kind needs a row there, a `plateLabel` branch and a place in `WAYS_OUT` (`WorldRenderer.kt`). Plates read "X — Place"; one that would lie under the HUD or off the top hangs
+  below its portal. New: the Star-Crown's arch (to the Lee) and the Summit's (to the Hearth Outpost) open once their master falls, and Krag, Vespera, Corvus, Aelira and Malakor leave a golden portal to their Act's hub (`GameEngine.updateBossPortals`; gone when they are back).
+- Those new portals are `NpcKind.airy`: **nothing is pushed off them**, because any body beside a boss's loot shifts every seeded campaign (it did, by a sixth of a tile). `balanceSim` stays v0.95's.
+- **`mapHome`**: a Rift or a Vision leads back to the town it was opened in, by its portal, a death or a reload alike. Oakhaven's Astrolabe is in the north-west corner now, far from the Rift Stone; the **Astronomer's Lee**, four rows deeper to the north, has one of each (id 5).
+  Use `world.riftStones` / `astrolabes`, never one position.
+- **Regal** takes any Magic map, of one modifier or two, Crests as well. **`ChartState.magic` / `rare`**: a star's best completion, `chart=n;lit;star:M|R`, additive; a Rare one counts as Magic and stars lit before are Plain. All 68 Rare come to +13.6 % quantity and
+  +6.8 % packs, **in Visions only**; it is earned, never spent. `GameEngine.chartBonus = false` keeps the balance bot's Visions without it.
+- The Star Chart's pane pins its head and its orbs; only the middle scrolls, and a six-modifier lens fits without it at 1280 × 720. `tools/test_star_chart.mjs` plays it (`regal`: in the Lee). On an upright phone a banner sets a long title smaller; a toast has two lines, about 80 letters. Lyra, the Elder and the banner say that Aurelion's fall opens Rift Tiers 5–15 and the Visions, and where. Version 0.96.

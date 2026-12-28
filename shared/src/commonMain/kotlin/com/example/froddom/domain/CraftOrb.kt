@@ -3,7 +3,7 @@ package com.example.froddom.domain
 import kotlin.random.Random
 
 /**
- * The seven Woodland Crafting Orbs (PoE-style currency). Dropped by creatures (champions most of
+ * The eight Woodland Crafting Orbs (PoE-style currency). Dropped by creatures (champions most of
  * all), found in treasure chests, or bought from Garrick for Forge Shards ([shardPrice]).
  * [dropWeight] is the relative chance of each orb when one drops (out of 100). Session 5 scarcity
  * curve: Transmutation and Alteration stay plentiful for rolling Magic bases, Regal is uncommon, Chaos
@@ -33,6 +33,8 @@ enum class CraftOrb(
    * crates never drop it: elites, chests, bosses and Rifts roll for it on their own ([OrbCrafting.UNMAKING_RARE] and the others).
    */
   UNMAKING("Orb of Unmaking", "❂", 0xFFFF7A86, "Removes 1 random affix from a Magic or Rare item.", 40, 0),
+  /** Session 98: the last thing ever done to a Rare map ([Starfall]). Only from Guardians of Tiers 5–15 and Visions and the last bosses of Act IV; no use on gear or runes. */
+  STARFALL("Orb of Starfall", "✷", 0xFFFFB347, "Star-Seals a Rare Rift Crest or Star-Lens: one of four fates, and no orb works on it again.", 0, 0),
   ;
 
   /** Session 55: Garrick trades shards for every orb but the Exalt, which is only ever found. */
@@ -120,6 +122,7 @@ object OrbCrafting {
     CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) items." else null
     CraftOrb.REGAL -> if (item.rarity != Rarity.MAGIC) "Regal only upgrades Magic (blue) items." else null
     CraftOrb.CHAOS -> if (item.rarity != Rarity.RARE) "Chaos only rerolls Rare (yellow) items." else null
+    CraftOrb.STARFALL -> NOT_A_MAP
     CraftOrb.EXALT -> when {
       item.rarity != Rarity.RARE -> "Exalts only work on Rare (yellow) items."
       item.affixes.size >= rareCap(item) -> "No open affix slots (Rare ${if (item.rune != null) "runes" else "items"} hold ${rareCap(item)})."
@@ -131,6 +134,7 @@ object OrbCrafting {
   private fun rareCap(item: Item): Int = if (item.rune != null) CrownRunes.RARE_AFFIXES else Rarity.RARE.affixCap
 
   const val HANDCRAFTED = "Relics keep their handcrafted affixes: only a Moonstone or Tempering can improve them."
+  const val NOT_A_MAP = "Starfall seals only Rare Rift Crests and Star-Lenses."
   /** Session 75: no orb at all works on a Set piece. */
   const val SET_PIECE = "Set items can't be worked with orbs: only Garrick's Tempering can improve them."
 
@@ -138,9 +142,10 @@ object OrbCrafting {
   fun blocker(orb: CraftOrb, item: Item, hero: HeroState): String? =
     restriction(orb, item) ?: if (hero.orbs[orb] <= 0) "You have no ${orb.displayName}." else null
 
-  /** The crafted item (no checks; call [restriction] first). */
-  fun apply(orb: CraftOrb, item: Item, loot: LootGenerator): Item {
+  /** The crafted item (no checks; call [restriction] first). A Starfall on a lens goes by [hero]'s Star Chart. */
+  fun apply(orb: CraftOrb, item: Item, loot: LootGenerator, hero: HeroState? = null): Item {
     item.rune?.let { return CrownRunes.crafted(orb, item, it, loot) }
+    if (item.isMap && orb == CraftOrb.STARFALL) return if (hero == null) item else Starfall.strike(item, hero, Random(loot.nextInt(0, Int.MAX_VALUE)))
     if (item.isMap) return RiftCrests.crafted(orb, item, Random(loot.nextInt(0, Int.MAX_VALUE)))
     val kind = LootGenerator.baseOf(item)
     val base = kind?.name ?: item.baseName.ifEmpty { item.name }
@@ -167,6 +172,7 @@ object OrbCrafting {
         item.copy(affixes = item.affixes + loot.rollAffix(type, item.itemLevel, Rarity.RARE))
       }
       CraftOrb.MOONSTONE -> refine(item, loot)
+      CraftOrb.STARFALL -> item
       CraftOrb.UNMAKING -> {
         val gone = loot.nextInt(0, item.affixes.size)
         val left = item.affixes.filterIndexed { i, _ -> i != gone }
@@ -188,7 +194,7 @@ object OrbCrafting {
     val item = hero.findItem(itemId) ?: return ForgeResult.Failure("That item is gone.")
     blocker(orb, item, hero)?.let { return ForgeResult.Failure(it) }
     // Session 55: a Rift Crest is used up when it is played, so working it costs only the orb.
-    if (item.isMap) return apply(orb, item, loot).let { ForgeResult.Success(hero.replaceItem(it).copy(orbs = hero.orbs.spend(orb)!!), it) }
+    if (item.isMap) return apply(orb, item, loot, hero).let { ForgeResult.Success(hero.replaceItem(it).copy(orbs = hero.orbs.spend(orb)!!), it) }
     val spend = ForgingPotential.roll(loot::nextFloat, loot::nextInt, ForgingPotential.weightOf(orb))
     val made = ForgingPotential.pay(apply(orb, item, loot), spend)
     val next = hero.replaceItem(made).copy(orbs = hero.orbs.spend(orb)!!)

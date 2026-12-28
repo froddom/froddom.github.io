@@ -752,7 +752,7 @@ private fun ColumnScope.RuneBench(vm: GameViewModel, hero: HeroState, selected: 
       )
     }
     // Orbs work a rune as they do gear. (A rune is never Normal, so Transmutation has no use here.)
-    CraftOrb.entries.filter { it != CraftOrb.TRANSMUTATION }.forEach { orb ->
+    CraftOrb.entries.filter { it != CraftOrb.TRANSMUTATION && it != CraftOrb.STARFALL }.forEach { orb ->
       OrbCard(orb, rune, hero, onUse = { if (rune != null) vm.craftOrb(rune, orb) }, onBuy = { vm.buyOrb(orb) }, empty = "Slot a Crown-Rune first.")
     }
   }
@@ -837,6 +837,8 @@ private fun OrbCard(orb: CraftOrb, item: Item?, hero: HeroState, onUse: () -> Un
   val shape = RoundedCornerShape(9.dp)
   val blocker = if (item == null) empty else OrbCrafting.blocker(orb, item, hero)
   val color = Color(orb.color)
+  var armed by remember(item) { mutableStateOf(false) } // Session 98: a seal is for good, so a Starfall asks first
+  val asks = orb == CraftOrb.STARFALL
   Column(
     Modifier.fillMaxWidth().clip(shape).background(Color(0xFF3A2814)).border(1.5.dp, if (blocker == null) color else Color(0xFF6B5A40), shape)
       .padding(horizontal = 7.dp, vertical = 4.dp),
@@ -854,7 +856,7 @@ private fun OrbCard(orb: CraftOrb, item: Item?, hero: HeroState, onUse: () -> Un
         lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
       )
       Spacer(Modifier.width(4.dp))
-      SmallButton("Use", onUse, enabled = blocker == null, primary = true)
+      SmallButton(if (asks && armed) "Sure?" else "Use", { if (asks && !armed) armed = true else { armed = false; onUse() } }, enabled = blocker == null, primary = true)
       if (orb.forSale) {
         Spacer(Modifier.width(4.dp))
         SmallButton("◆${orb.shardPrice}", onBuy, enabled = hero.forgeShards >= orb.shardPrice)
@@ -917,7 +919,7 @@ fun RiftDialog(vm: GameViewModel) {
           Text(
             if (Rifts.pastGate(hero)) Rifts.pastGateHint
             else "Fill the Rift's bar to call its Guardian, and slay it.", color = Color(0xFFCFC0E0),
-            fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, // Session 98: two on an upright phone
           )
         }
         Spacer(Modifier.width(8.dp))
@@ -926,7 +928,7 @@ fun RiftDialog(vm: GameViewModel) {
         CloseButton(vm::closeModal)
       }
       Spacer(Modifier.height(6.dp))
-      LedgerMasteryBanner(hero)
+      LedgerMasteryBanner(hero, short = !wide)
       // Session 55: past the gate the header says it all, and the altar needs the room.
       if (!Rifts.pastGate(hero)) {
         Spacer(Modifier.height(4.dp))
@@ -973,7 +975,7 @@ fun RiftDialog(vm: GameViewModel) {
 
 /** Session 15: the persistent Rift Mastery Bonus, at the top of the Rift Stone screen. */
 @Composable
-private fun LedgerMasteryBanner(hero: HeroState) {
+private fun LedgerMasteryBanner(hero: HeroState, short: Boolean) {
   val done = hero.rift.ledgerComplete.size
   val pct = Rifts.masteryBonusPct(hero)
   Row(
@@ -984,13 +986,13 @@ private fun LedgerMasteryBanner(hero: HeroState) {
     GlyphText("✦", color = Palette.Gold, fontSize = 15.sp, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(6.dp))
     Text(
-      "Rift Mastery Bonus: +$pct% Rift Loot & Shard Quantity", color = Palette.Gold, fontFamily = MedievalFont,
+      if (short) "Mastery: +$pct% Loot & Shards" else "Rift Mastery Bonus: +$pct% Rift Loot & Shard Quantity", color = Palette.Gold, fontFamily = MedievalFont,
       fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f),
     )
     Spacer(Modifier.width(6.dp))
     Text(
-      "$done tier${if (done == 1) "" else "s"} complete · +${Rifts.MASTERY_BONUS_PER_TIER}% each", color = Color(0xFFCFC0E0),
+      if (short) "$done × ${Rifts.MASTERY_BONUS_PER_TIER}%" else "$done tier${if (done == 1) "" else "s"} complete · +${Rifts.MASTERY_BONUS_PER_TIER}% each", color = Color(0xFFCFC0E0),
       fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
     )
   }
@@ -1025,16 +1027,19 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
   Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2238)).padding(horizontal = 10.dp, vertical = 6.dp),
   ) {
-    Text(
-      plan.biome.displayName, color = violet, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
-      lineHeight = 17.sp, maxLines = 1, softWrap = false,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        plan.biome.displayName, color = violet, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp,
+        lineHeight = 17.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
+      )
+      plan.crest?.fate?.let { SealedTag(it) }
+    }
     Text(
       plan.biome.flavor, color = Color(0xFFCFC0E0), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
       overflow = TextOverflow.Ellipsis,
     )
     Spacer(Modifier.height(4.dp))
-    if (crest != null) CrestModifiers(plan.modifiers, plan.juice)
+    if (crest != null) CrestModifiers(plan.modifiers, plan.juice, power = plan.power)
     else plan.modifiers.forEach { m ->
       GlyphText(
         "◆ ${m.label}", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
@@ -1043,7 +1048,7 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
     }
     GlyphText(
       "Empower (◆${Rifts.EMPOWER_COST}): +1 modifier, better Relic & orb odds, ticks both Ledger boxes.", color = Color(0xFFB8A8D0),
-      fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      fontSize = 10.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
     )
     // Session 50: say so before a hero who has outgrown the tier goes in for the XP.
     val kept = Progression.levelGapXp(plan.monsterLevel, hero.level)

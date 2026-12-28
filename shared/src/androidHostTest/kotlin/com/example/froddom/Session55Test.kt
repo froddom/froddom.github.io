@@ -174,11 +174,12 @@ class Session55Test {
     assertTrue(mended(emptyList()).let { it.first > 0f && it.second > 0f })
   }
 
-  @Test fun resistancesCountAThirdLess() {
+  @Test fun aSunderedGuardLetsMoreThrough() {
     val armour = LootGenerator(Random(1)).roll(20, Rarity.RARE, slot = Slot.CHEST).copy(implicit = Stats(armour = 600, damageReductionPct = 20), affixes = emptyList())
     val h = champion().let { it.copy(equipment = it.equipment.equip(armour).first) }
     fun taken(mods: List<RiftModifier>) = inRift(6, mods, h).let { g -> val b = g.hp; g.hurtHero(200f, null); b - g.hp }
-    assertTrue(taken(listOf(RiftModifier.LESS_RESISTANCE)) > taken(emptyList()) * 1.2f)
+    // Session 98: it was "-35% All Player Resistances", which took from Damage Reduction as well; Session98Test has the exact numbers.
+    assertTrue(taken(listOf(RiftModifier.SUNDERED_GUARD)) > taken(emptyList()) * 1.05f)
   }
 
   @Test fun theFallenLeaveSporeMinesThatBurst() {

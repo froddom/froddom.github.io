@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -70,6 +71,7 @@ import com.example.froddom.domain.RiftJuice
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.StarChart
 import com.example.froddom.domain.ChartBonus
+import com.example.froddom.domain.AttunedStars
 import com.example.froddom.domain.MapSynthesis
 import com.example.froddom.domain.StarLens
 import com.example.froddom.domain.StarOffering
@@ -226,17 +228,21 @@ fun StarChartDialog(vm: GameViewModel) {
           SkyCanvas(hero, starId, ::look, { camera = it }, { canvas = it }) { choose(it) }
         }
       }
+      // Session 98: a tap on an attuned star turns the chart to it.
+      val attuned: @Composable (Boolean) -> Unit = { names -> AttunedBar(hero, names) { v -> choose(v); camera = look().copy(x = v.x, y = v.y) } }
       val pane: @Composable (Boolean, Modifier) -> Unit = { withTray, m -> StarPane(vm, hero, star, lens, { choose(it.lens!!.vision, it); camera = look().copy(x = it.lens.vision.x, y = it.lens.vision.y) }, withTray, m) }
       BoxWithConstraints(Modifier.weight(1f)) {
         val high = maxHeight
         val wide = maxWidth
         if (high > wide) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          attuned(false)
           sky(Modifier.weight(1f).fillMaxWidth())
-          pane(true, Modifier.height(if (high > 640.dp) 470.dp else 340.dp).fillMaxWidth())
+          pane(true, Modifier.height(if (high > 640.dp) 496.dp else 340.dp).fillMaxWidth())
         } else Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           // Session 97: the tray lies under the sky where that is wide enough, else in the pane.
           val strip = wide >= 760.dp
           Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            attuned(strip)
             sky(Modifier.weight(1f).fillMaxWidth())
             if (strip) OfferingTray(hero, lens, vm.trayOf(hero), strip = true, onToggle = vm::toggleOffering)
           }
@@ -257,6 +263,59 @@ private fun ChartLines(hero: HeroState, upright: Boolean) {
   line("${chart.lit.size} of ${StarChart.visions.size} stars lit" + if (upright) " · $maps" else " · A lens opens its Vision; the Guardian's fall lights the star and the ways on.", if (upright && chart.mapStars > 0) StarGold else Moon)
   if (upright) line(if (chart.magic.isEmpty()) "$worked." else "In Visions: $worked", if (chart.magic.isEmpty()) Moon else StarGold)
   else line("Bonus: $maps · $worked", if (chart.mapStars > 0 || chart.magic.isNotEmpty()) StarGold else Moon)
+}
+
+/**
+ * Session 98: the Attuned Stars: how many of the open slots are taken, a medal for each of the three (lit in its star's colour, empty, or locked) and what opens the next. [names] are written
+ * beside the medals where there is room for them.
+ */
+@Composable
+private fun AttunedBar(hero: HeroState, names: Boolean, onPick: (Vision) -> Unit) {
+  val slots = AttunedStars.slots(hero.chart)
+  val stars = AttunedStars.of(hero)
+  val shape = RoundedCornerShape(8.dp)
+  Row(
+    Modifier.fillMaxWidth().height(28.dp).clip(shape).background(Color(0xFF141A3C)).border(1.dp, if (stars.isEmpty()) Color(0xFF3C4A8A) else StarGold.copy(alpha = 0.7f), shape).padding(horizontal = 8.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text("Attuned Stars ${stars.size}/$slots", color = StarGold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    AttunedStars.UNLOCKED_AT.indices.forEach { i ->
+      val v = stars.getOrNull(i)
+      Row(
+        Modifier.clip(shape).clickable(enabled = v != null) { v?.let(onPick) }.padding(horizontal = 2.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+          if (i >= slots) GlyphIcon(Glyph.LOCK, Faint, 11.dp)
+          else Canvas(Modifier.fillMaxSize()) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            if (v != null) { drawGlow(c, size.minDimension * 0.6f, biomeColor(v.biome), 0.9f); drawCircle(Color.White, size.minDimension * 0.14f, c) }
+            drawCircle(if (v != null) StarGold else Faint, size.minDimension * 0.4f, c, style = Stroke((if (v != null) 1.8f else 1.2f).dp.toPx()))
+          }
+        }
+        if (names && v != null) Text(v.name, color = Color.White, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+      }
+    }
+    Spacer(Modifier.weight(1f))
+    AttunedStars.nextAt(hero.chart)?.let { Text(if (slots == 0) "First slot at $it stars" else "Next slot at $it stars", color = Moon, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false) }
+  }
+}
+
+/** Session 98: makes the chosen star an attuned one, or lets it go. What stands in the way is on the button: toasts lie under this dialog. */
+@Composable
+private fun AttuneButton(hero: HeroState, v: Vision, onToggle: () -> Unit) {
+  val on = AttunedStars.has(hero, v)
+  val free = AttunedStars.blocker(hero, v) == null
+  val shape = RoundedCornerShape(8.dp)
+  Box(
+    Modifier.height(30.dp).clip(shape).background(if (on) Color(0xFF5A4410) else if (free) Color(0xFF26306A) else Color(0xFF1A1F40)).border(1.5.dp, if (on || free) StarGold else Color(0xFF444C78), shape)
+      .clickable(enabled = on || free, onClick = onToggle).padding(horizontal = 9.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    GlyphText(
+      if (on) "★ Attuned" else if (free) "Attune Star" else if (AttunedStars.slots(hero.chart) == 0) "Attune at ${AttunedStars.UNLOCKED_AT.first()}" else "Slots full", color = if (on || free) StarGold else Faint, fontSize = 11.sp, lineHeight = 13.sp,
+      fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+    )
+  }
 }
 
 @Composable
@@ -333,7 +392,7 @@ private fun DrawScope.drawSky(hero: HeroState, selected: String, map: ChartLayou
   val held = hero.bag.mapNotNull { it.lens?.visionId }.toSet()
   val r = map.radius()
   val shown = StarChart.visions.filter { v -> map.at(v).let { it.x > -r * 5 && it.x < size.width + r * 5 && it.y > -r * 5 && it.y < size.height + r * 5 } }
-  for (v in shown) drawStar(v, map.at(v), r, hero.chart.tier(v.id), StarChart.open(hero.chart, v), v.id == selected, v.id in held, time)
+  for (v in shown) drawStar(v, map.at(v), r, hero.chart.tier(v.id), StarChart.open(hero.chart, v), v.id == selected, v.id in held, AttunedStars.has(hero, v), time)
   for (v in shown) if (map.named || v.id == selected) {
     val p = map.at(v)
     val open = StarChart.open(hero.chart, v)
@@ -353,7 +412,7 @@ private fun DrawScope.drawSky(hero: HeroState, selected: String, map: ChartLayou
 
 private fun wrap(v: Float, room: Float): Float = (v % room).let { if (it < 0f) it + room else it }
 
-private fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, won: StarTier?, open: Boolean, selected: Boolean, held: Boolean, time: Float) {
+private fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, won: StarTier?, open: Boolean, selected: Boolean, held: Boolean, attuned: Boolean, time: Float) {
   val lit = won != null
   val hue = biomeColor(v.biome)
   val beat = 0.5f + 0.5f * sin(time * 2.2f + v.tier * 0.7f + v.lane)
@@ -374,6 +433,19 @@ private fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, won: StarTier?, o
     val p = c + Offset(r * kotlin.math.cos(a), r * sin(a))
     drawCircle(Color(0xFF070A20), r * 0.27f, p)
     if (won >= t) drawCircle(tierColor(t), r * 0.19f, p) else drawCircle(tierColor(t).copy(alpha = 0.4f), r * 0.16f, p, style = Stroke(r * 0.06f))
+  }
+  // Session 98: the halo of an attuned star: a gold ring in starlight, with four sparks going round it.
+  if (attuned) {
+    val ring = r * 1.95f
+    drawGlow(c, r * 3.4f, Moon, 0.4f + 0.16f * beat)
+    drawCircle(Moon.copy(alpha = 0.55f), ring + r * 0.16f, c, style = Stroke(r * 0.07f))
+    drawCircle(StarGold, ring, c, style = Stroke(r * 0.15f))
+    for (k in 0 until 4) {
+      val a = time * 0.6f + k * 1.5708f
+      val p = c + Offset(ring * kotlin.math.cos(a), ring * sin(a))
+      drawGlow(p, r * 0.6f, StarGold, 0.95f)
+      drawCircle(Color.White, r * 0.13f, p)
+    }
   }
   if (held) drawLensIcon(c + Offset(r * 0.95f, -r * 0.95f), r * 1.35f)
   if (selected) drawCircle(Color.White, r * (1.42f + 0.08f * beat), c, style = Stroke(1.8f.dp.toPx()))
@@ -414,19 +486,24 @@ private fun TierPips(hero: HeroState, v: Vision, lens: Item?) = Row(Modifier.pad
 private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?, onLens: (Item) -> Unit, withTray: Boolean, modifier: Modifier) {
   val lit = v.id in hero.chart.lit
   val shape = RoundedCornerShape(10.dp)
-  val head: @Composable () -> Unit = {
+  val head: @Composable (Boolean) -> Unit = { tight ->
     Text(v.name, color = if (lit) StarGold else Color.White, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 21.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-    Text(
-      "Tier ${v.tier} · Monsters Lv ${StarChart.monsterLevel(v.tier)} · " + (if (lit) "star lit" else if (StarChart.open(hero.chart, v)) "star dark" else "no way there yet"),
-      color = if (lit) StarGold else Moon, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-    )
     Row {
-      Text(v.biome.displayName, color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+      Text(
+        "Tier ${v.tier} · Foes Lv ${StarChart.monsterLevel(v.tier)}" + if (tight) "" else if (lit) " · star lit" else if (StarChart.open(hero.chart, v)) " · star dark" else " · no way yet",
+        color = if (lit) StarGold else Moon, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+      )
       // Session 97: the completion that makes this star count for the map drops.
       val need = StarTier.forMaps(v.tier)
-      GlyphText(if (hero.chart.has(v.id, need)) "✓ +0.8% Maps" else "${need.label}: +0.8% Maps", color = if (hero.chart.has(v.id, need)) StarGold else tierColor(need), fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
+      GlyphText(if (hero.chart.has(v.id, need)) "✓ +0.8% Maps" else "${need.label}: +0.8% Maps", color = if (hero.chart.has(v.id, need)) StarGold else tierColor(need), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
     }
-    Text("Guardian: ${v.guardian.displayName}", color = Color(0xFFFFB09A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        Text(v.biome.displayName, color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Text((if (tight) "" else "Guardian: ") + v.guardian.displayName, color = Color(0xFFFFB09A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      }
+      if (lit) AttuneButton(hero, v) { vm.toggleAttuned(v) }
+    }
     TierPips(hero, v, lens)
   }
   val tray = vm.trayOf(hero)
@@ -443,17 +520,18 @@ private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?,
       } else {
         Text(lens.name, color = Color(lens.rarity.color), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
         // The summary by the button says what they pay with everything else; only the Crown-Runes are said here.
-        lens.lens!!.let { l -> if (l.mods.isEmpty()) LensModifiers(l, details = false) else { CrestModifiers(l.mods, RiftJuice()); Text("+${l.juice.runes}% Crown-Runes", color = Palette.Gold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false) } }
+        lens.lens!!.let { l -> if (l.mods.isEmpty()) LensModifiers(l, details = false) else { CrestModifiers(l.mods, RiftJuice(), power = l.fate?.power ?: 1f); Text("+${l.juice.runes}% Crown-Runes", color = Palette.Gold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false) } }
       }
   }
-  val orbs: @Composable () -> Unit = { if (lens != null) CrestOrbs(lens, hero) { vm.craftOrb(lens, it) } }
+  val orbs: @Composable () -> Unit = { if (lens != null) CrestOrbs(lens, hero) { orb -> vm.craftOrb(lens, orb)?.let { if (it.lens!!.visionId != v.id) onLens(it) } } }
   BoxWithConstraints(modifier.clip(shape).background(PaneBlue).border(1.5.dp, Color(0xFF3C4A8A), shape).padding(horizontal = 12.dp, vertical = 10.dp)) {
    // Session 97: a phone on its side has room to pin the summary and the button alone.
    val low = maxHeight < 330.dp
+   val tight = maxWidth < 260.dp
    Column(Modifier.fillMaxSize()) {
-    if (!low) { head(); Rule() }
+    if (!low) { head(tight); Rule() }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-      if (low) { head(); Rule(); Spacer(Modifier.height(6.dp)) }
+      if (low) { head(tight); Rule(); Spacer(Modifier.height(6.dp)) }
       middle()
       if (low) { Spacer(Modifier.height(6.dp)); orbs() }
     }
@@ -489,10 +567,10 @@ private fun OfferingTray(hero: HeroState, lens: Item?, tray: Set<StarOffering>, 
   Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF0C1028)).border(1.dp, Color(0xFFB08A46), shape).padding(horizontal = 6.dp, vertical = 4.dp)) {
     Text("Astrolabe Tray", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
     val sockets: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-      Socket(lens?.let { Color(it.rarity.color) } ?: Faint, lens != null, null) { if (lens != null) LensIcon(Modifier.size(34.dp)) else SocketHint("Lens") }
+      Socket(lens?.let { Color(it.rarity.color) } ?: Faint, lens != null) { if (lens != null) LensIcon(Modifier.size(34.dp)) else SocketHint("Lens") }
       Text("+", color = Faint, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
       for (i in 0 until StarOffering.SOCKETS) tray.elementAtOrNull(i).let { o ->
-        Socket(o?.let { Color(it.color) } ?: Faint, o != null, o?.let { { told = it; onToggle(it) } }) { if (o != null) OfferingIcon(o, Modifier.size(34.dp)) else SocketHint("Empty") }
+        Socket(o?.let { Color(it.color) } ?: Faint, o != null, glows = o != null, onClick = o?.let { { told = it; onToggle(it) } }) { if (o != null) OfferingIcon(o, Modifier.size(34.dp)) else SocketHint("Empty") }
       }
     } }
     val pouch: @Composable (Modifier) -> Unit = { m -> Row(m, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -500,7 +578,7 @@ private fun OfferingTray(hero: HeroState, lens: Item?, tray: Set<StarOffering>, 
         val n = hero.offerings(o)
         val tile = RoundedCornerShape(7.dp)
         Row(
-          Modifier.weight(1f).clip(tile).background(if (o in tray) Color(0xFF33407E) else Color(0xFF1A2148)).border(if (o == told) 1.5.dp else 1.dp, if (o in tray) StarGold else Color(o.color).copy(alpha = if (n > 0) 0.7f else 0.25f), tile)
+          Modifier.weight(1f).then(if (o in tray) Modifier.halo(Color(o.color)) else Modifier).clip(tile).background(if (o in tray) Color(0xFF33407E) else Color(0xFF1A2148)).border(if (o == told || o in tray) 2.dp else 1.dp, if (o in tray) StarGold else Color(o.color).copy(alpha = if (n > 0) 0.7f else 0.25f), tile)
             .clickable { told = o; onToggle(o) }.padding(vertical = 3.dp),
           horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -511,6 +589,13 @@ private fun OfferingTray(hero: HeroState, lens: Item?, tray: Set<StarOffering>, 
     } }
     if (strip) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { sockets(); pouch(Modifier.weight(1f)) }
     else { Spacer(Modifier.height(3.dp)); sockets(); pouch(Modifier.fillMaxWidth().padding(top = 5.dp)) }
+    // Session 98: what the ones that are set come to. The line is there without them too, so nothing moves.
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 5.dp)) {
+      Text(
+        StarOffering.summary(tray, short = maxWidth < 520.dp).ifEmpty { "No Star-Offering set" }, color = if (tray.isEmpty()) Faint else StarGold, fontSize = if (maxWidth < 260.dp) 10.sp else if (maxWidth < 520.dp) 10.5.sp else 12.sp, lineHeight = 14.sp,
+        fontWeight = FontWeight.Black, maxLines = if (maxWidth < 260.dp) 2 else 1, overflow = TextOverflow.Ellipsis,
+      )
+    }
     val o = told
     Text(
       when {
@@ -518,14 +603,17 @@ private fun OfferingTray(hero: HeroState, lens: Item?, tray: Set<StarOffering>, 
         hero.offerings(o) > 0 && o !in tray && tray.size >= StarOffering.SOCKETS -> "The tray is full: take one out to set the ${o.displayName}."
         else -> "${o.displayName}: ${o.effect}." + if (hero.offerings(o) > 0) "" else " You have none."
       },
-      color = if (o == null) Moon else Color(o.color), fontSize = 11.sp, lineHeight = 13.sp, minLines = 2, modifier = Modifier.padding(top = 4.dp),
+      color = if (o == null) Moon else Color(o.color), fontSize = 11.sp, lineHeight = 13.sp, minLines = 2, modifier = Modifier.padding(top = 2.dp),
     )
   }
 }
 
+/** Session 98: a soft light in [color] round something set in the tray. */
+private fun Modifier.halo(color: Color): Modifier = drawBehind { drawGlowOval(Offset(size.width / 2f, size.height / 2f), size.width * 0.72f, size.height * 0.95f, color, 0.85f) }
+
 @Composable
-private fun Socket(color: Color, filled: Boolean, onClick: (() -> Unit)?, content: @Composable () -> Unit) = Box(
-  Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)).background(if (filled) Color(0xFF26306A) else Color(0xFF080B1E)).border(if (filled) 2.dp else 1.dp, color, RoundedCornerShape(9.dp))
+private fun Socket(color: Color, filled: Boolean, glows: Boolean = false, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) = Box(
+  Modifier.size(42.dp).then(if (glows) Modifier.halo(color) else Modifier).clip(RoundedCornerShape(9.dp)).background(if (filled) Color(0xFF26306A) else Color(0xFF080B1E)).border(if (filled) 2.dp else 1.dp, color, RoundedCornerShape(9.dp))
     .clickable(enabled = onClick != null) { onClick?.invoke() },
   contentAlignment = Alignment.Center,
 ) { content() }
@@ -537,8 +625,11 @@ private fun SocketHint(text: String) = Text(text, color = Faint, fontSize = 9.sp
 @Composable
 private fun SummaryLines(s: VisionSummary) {
   fun pct(v: Float) = (v * 10).roundToInt().let { if (it % 10 == 0) "+${it / 10}%" else "+${it / 10}.${it % 10}%" }
-  for (line in listOf("${pct(s.packSize)} Pack Size · ${pct(s.quantity)} Item Quantity", "+${s.rarity}% Loot Rarity · +${s.mapJuice}% Map Juice (J)"))
-    Text(line, color = StarGold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+  Text("${pct(s.packSize)} Pack Size · ${pct(s.quantity)} Item Quantity", color = StarGold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text("+${s.rarity}% Loot Rarity", color = StarGold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    JuiceTag(s.mapJuice)
+  }
 }
 
 /** A hairline between the pane's fixed ends and what scrolls between them. */
@@ -564,7 +655,7 @@ private fun LensShelf(hero: HeroState, inserted: Long?, onPick: (Item) -> Unit, 
 
 @Composable
 private fun LensModifiers(lens: StarLens, details: Boolean) {
-  if (lens.mods.isEmpty()) Text("No modifiers: a plain Vision, plain rewards.", color = Moon, fontSize = 12.sp, lineHeight = 14.sp) else CrestModifiers(lens.mods, lens.juice, details)
+  if (lens.mods.isEmpty()) Text("No modifiers: a plain Vision, plain rewards.", color = Moon, fontSize = 12.sp, lineHeight = 14.sp) else CrestModifiers(lens.mods, lens.juice, details, lens.fate?.power ?: 1f)
 }
 
 /** A Star-Lens's card, in the bag and on the ground. */
@@ -580,10 +671,11 @@ fun LensDetail(item: Item, lens: StarLens, modifier: Modifier = Modifier) {
       }
     }
     Text("${v.biome.displayName} · Guardian: ${v.guardian.displayName}", color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)
+    lens.fate?.let { SealedBadge(it, Modifier.padding(top = 4.dp)) }
     Spacer(Modifier.height(4.dp))
     LensModifiers(lens, details = true)
     if (lens.mods.isNotEmpty()) Text(
-      "Modifiers ${lens.mods.size}/${if (item.rarity == Rarity.RARE) RiftCrests.MAX_MODS else 2}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+      "Modifiers ${lens.mods.size}/${if (item.rarity == Rarity.RARE) RiftCrests.cap(lens.fate) else 2}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
     )
     Spacer(Modifier.height(4.dp))
     Text("Set it on the Star Chart, at the Starlight Astrolabe in Oakhaven Watch or the Astronomer's Lee. It is used up when the Vision opens.", color = Moon, fontSize = 11.sp, lineHeight = 14.sp, fontStyle = FontStyle.Italic)

@@ -23,6 +23,9 @@ import com.example.froddom.domain.ChartBonus
 import com.example.froddom.domain.StarChart
 import com.example.froddom.domain.StarTier
 import com.example.froddom.domain.StarLenses
+import com.example.froddom.domain.AttunedStars
+import com.example.froddom.domain.Starfall
+import com.example.froddom.domain.StarfallFate
 import com.example.froddom.domain.StarOffering
 import com.example.froddom.domain.MapSynthesis
 import com.example.froddom.domain.StoryAct
@@ -946,7 +949,7 @@ class GameEngine(
     val spikes = if (trapSlowTimer > 0f) Traps.SPIKE_SLOW else 1f
     return CombatEngine.moveSpeed(hero.heroClass.moveSpeed, stats.moveSpeedPct + haste) * chill * spikes * (if (cloneSlowTimer > 0f) CLONE_SLOW else 1f) *
       (if (toxinTimer > 0f) TOXIN_SLOW else if (pulseSlowTimer > 0f) PULSE_SLOW else 1f) *
-      (if (cursed(RiftModifier.TEMPORAL_CHAINS)) RiftModifier.CHAINS_SCALE else 1f)
+      curse(RiftModifier.TEMPORAL_CHAINS, RiftModifier.CHAINS_SCALE)
   }
 
   /** [amount] while the hero carries [kind]'s blessing, else 0. */
@@ -1106,6 +1109,9 @@ class GameEngine(
 
   /** Session 55: is the hero inside a Rift whose Crest (Session 74: or a Vision whose Star-Lens) carries [m]? */
   fun cursed(m: RiftModifier): Boolean = openMap?.plan?.has(m) == true
+  /** Session 98: the multiplier of [m] in here ([RiftPlan.mult]), 1 without it. */
+  private fun curse(m: RiftModifier, scale: Float): Float = openMap?.plan?.mult(m, scale) ?: 1f
+  private val mapPower: Float get() = openMap?.plan?.power ?: 1f
 
   private fun regen(dt: Float) {
     if (cursed(RiftModifier.NO_REGEN)) return
@@ -1166,7 +1172,7 @@ class GameEngine(
       // Session 13: Cooldown Reduction (Harlequin's Nightcap) shortens the skills, never the basic attack.
       // Session 64: Judgment Lance is cast at the pace of the Paladin's sword arm, so Attack Speed shortens its wait as well.
       else -> (if (skill == Skill.JUDGMENT_LANCE) CombatEngine.attackInterval(skill.cooldown, stats.attackSpeedPct + blessed(ShrineKind.HASTE, Blessing.HASTE_PCT) + windHaste()) else skill.cooldown) * (1f - stats.cooldownReductionPct.coerceIn(0, MAX_COOLDOWN_REDUCTION) / 100f)
-    } / (if (cursed(RiftModifier.TEMPORAL_CHAINS)) RiftModifier.CHAINS_SCALE else 1f)
+    } / curse(RiftModifier.TEMPORAL_CHAINS, RiftModifier.CHAINS_SCALE)
     cooldowns[slot.ordinal] = cd
     cooldownTotals[slot.ordinal] = cd
     sinceAction = 0f
@@ -5052,7 +5058,7 @@ class GameEngine(
     effects += Fx(FxKind.RIFT_BURST, pos, 0f, 2.4f, 0.9f)
     events += GameEvent.Banner(
       "Rift Tier ${plan.tier} · ${plan.biome.displayName}",
-      (if (plan.empowered) "Empowered · " else "") + plan.modifiers.joinToString(" · ") { if (plan.crest == null) it.label else it.short }.ifEmpty { "No modifiers" },
+      (if (plan.empowered) "Empowered · " else "") + plan.modifiers.joinToString(" · ") { if (plan.crest == null) it.label else it.shortAt(plan.power) }.ifEmpty { "No modifiers" },
     )
     return true
   }
@@ -5091,10 +5097,10 @@ class GameEngine(
    */
   private fun spawnPacks(pool: List<Enemy>, types: List<EnemyType>, plan: RiftPlan, camps: List<Vec2>, rolls: Random, orders: List<VisionBlueprint.Pack> = emptyList(), extra: List<Vec2> = emptyList(), hold: (Int, Vec2) -> Vec2): Int {
     pool.forEach { it.promote(MonsterRank.NORMAL); dormant(it) }
-    fun hpMul(types: List<EnemyType>) = RIFT_REF_HP / types.map { it.baseHp }.average().toFloat() * (if (plan.has(RiftModifier.MONSTER_LIFE)) RiftModifier.LIFE_MULT else 1f)
+    fun hpMul(types: List<EnemyType>) = RIFT_REF_HP / types.map { it.baseHp }.average().toFloat() * plan.mult(RiftModifier.MONSTER_LIFE, RiftModifier.LIFE_MULT)
     fun dmgMul(types: List<EnemyType>) = RIFT_REF_DAMAGE / types.map { it.baseDamage }.average().toFloat() *
-      (if (plan.has(RiftModifier.MONSTER_DAMAGE)) RiftModifier.DAMAGE_MULT else 1f)
-    val speed = if (plan.has(RiftModifier.MONSTER_SPEED)) RiftModifier.SPEED_MULT else 1f
+      plan.mult(RiftModifier.MONSTER_DAMAGE, RiftModifier.DAMAGE_MULT)
+    val speed = plan.mult(RiftModifier.MONSTER_SPEED, RiftModifier.SPEED_MULT)
     val extraMod = if (plan.has(RiftModifier.CHAMPION_MODS)) 1 else 0
     val pressure = MapPressure.of(plan)
     var next = 0
@@ -5182,10 +5188,10 @@ class GameEngine(
     g.type = type
     g.riftLevel = plan.monsterLevel
     g.pressure = MapPressure.of(plan)
-    val life = if (plan.has(RiftModifier.MONSTER_LIFE)) RiftModifier.LIFE_MULT else 1f
+    val life = plan.mult(RiftModifier.MONSTER_LIFE, RiftModifier.LIFE_MULT)
     g.riftHpMul = RIFT_GUARDIAN_HP / type.baseHp * (1f + RIFT_GUARDIAN_TIER_HP * (plan.tier - 1)) * life
-    g.riftDamageMul = RIFT_GUARDIAN_DAMAGE / type.baseDamage * (if (plan.has(RiftModifier.MONSTER_DAMAGE)) RiftModifier.DAMAGE_MULT else 1f)
-    g.riftSpeedMul = if (plan.has(RiftModifier.MONSTER_SPEED)) RiftModifier.SPEED_MULT else 1f
+    g.riftDamageMul = RIFT_GUARDIAN_DAMAGE / type.baseDamage * plan.mult(RiftModifier.MONSTER_DAMAGE, RiftModifier.DAMAGE_MULT)
+    g.riftSpeedMul = plan.mult(RiftModifier.MONSTER_SPEED, RiftModifier.SPEED_MULT)
   }
 
   /** A Rift creature (Session 74: or a Vision's) falls: progress, XP, loot at the Rift's item level, and (the Guardian) the Rift's prize. */
@@ -5328,6 +5334,12 @@ class GameEngine(
     dropOffering(StarOffering.guardianChance(r.plan, mapBonus), at + Vec2(-1.9f, -1.0f))
     if (StarOffering.GILDED_ACORN in r.plan.offerings) dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(0f, -1.9f))
     if (StarOffering.STARLIGHT_COMPASS in r.plan.offerings) dropOrb(OrbCrafting.boostedOrb(loot), at + Vec2(-2.1f, 1.0f))
+    dropStarfall(Starfall.guardianChance(r.plan), at + Vec2(1.2f, -1.6f))
+  }
+
+  /** Session 98: an Orb of Starfall at [chance], on its own stream; none before the Astrolabe wakes. */
+  private fun dropStarfall(chance: Float, at: Vec2) {
+    if (StarChart.awake(hero) && sealRandom.nextFloat() < chance) dropOrb(CraftOrb.STARFALL, at)
   }
 
   /** Session 54: [e]'s Crown-Rune, at [chance]: rolled on its own stream after everything else, on the boss curve under the usual ceilings. */
@@ -5430,6 +5442,8 @@ class GameEngine(
   val mapBonus: Float get() = if (chartBonus) hero.chart.mapBonus else 0f
   private val offeringRandom = Random(seed * 239 + 127)
   private val chartRandom = Random(seed * 233 + 113)
+  /** Session 98: the Orbs of Starfall. */
+  private val sealRandom = Random(seed * 241 + 131)
 
   /** The Vision being walked. Its [map] is always the same for the same [vision]; who camps where in it is not. */
   class VisionRun(plan: RiftPlan, val vision: Vision, val map: OrganicMap) : RiftRun(
@@ -5464,6 +5478,9 @@ class GameEngine(
     cue(SoundCue.LOOT)
     return made
   }
+
+  /** Session 98: attunes the lit star [v], or lets it go: false if there is no slot for it ([AttunedStars.blocker]). */
+  fun toggleAttuned(v: Vision): Boolean = AttunedStars.toggled(hero, v)?.let { setHero(it); true } ?: false
 
   /** Uses up the Star-Lens [itemId] and one of each of the [offerings] in the tray, and steps the hero into [vision]. */
   fun openVision(vision: Vision, itemId: Long, offerings: Set<StarOffering> = emptySet()): Boolean {
@@ -6059,8 +6076,8 @@ class GameEngine(
   fun hurtHero(rawHit: Float, source: Enemy?, level: Int = source?.level ?: 0, pierce: Boolean = false): Boolean {
     if (heroDead) return false
     // Session 55: a Crest's creatures may crit.
-    val crit = source != null && cursed(RiftModifier.MONSTER_CRIT) && crestRandom.nextFloat() < RiftModifier.CRIT_CHANCE
-    val raw = rawHit * CombatEngine.gapDamageTaken(level, hero.level) * blightOf(source) * (if (crit) RiftModifier.CRIT_MULT else 1f)
+    val crit = source != null && cursed(RiftModifier.MONSTER_CRIT) && crestRandom.nextFloat() < RiftModifier.CRIT_CHANCE * mapPower
+    val raw = rawHit * CombatEngine.gapDamageTaken(level, hero.level) * blightOf(source) * (if (crit) curse(RiftModifier.MONSTER_CRIT, RiftModifier.CRIT_MULT) else 1f)
     // Session 42: a trap's strike ([pierce]) lands through a movement skill's invulnerability.
     if (invulnTimer > 0f && !pierce) {
       float("DODGE", pos + Vec2(0f, -0.5f), FloatKind.DODGE)
@@ -6078,7 +6095,7 @@ class GameEngine(
     sinceCombat = 0f
     hurtFlash = SpriteAnimation.FLASH_TIME
     from(Origin.BLOWS_TAKEN) { gainRage(RAGE_ON_HURT + (RAGE_HURT_SCALE * raw / stats.maxHp.coerceAtLeast(1)).coerceAtMost(RAGE_HURT_CAP)) }
-    if (stats.blockChance > 0 && random.nextInt(100) < weakened(stats.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK))) {
+    if (stats.blockChance > 0 && random.nextInt(100) < sunderedBlock(stats.blockChance.coerceAtMost(CombatEngine.MAX_BLOCK))) {
       float("BLOCKED", pos + Vec2(0f, -0.5f), FloatKind.SHIELD)
       logBlow(source, BlowEnd.BLOCKED, raw)
       sporePulse()
@@ -6088,12 +6105,12 @@ class GameEngine(
       }
       return true
     }
-    var dmg = CombatEngine.mitigate(raw, weakened(stats.armour))
+    var dmg = CombatEngine.mitigate(raw, sunderedArmour())
     if (hero.has(Keystone.IRON_STUFFING)) dmg *= Keystone.IRON_DAMAGE_TAKEN
     if (hero.has(Keystone.IRONCLAD_BASTION)) dmg *= Keystone.BASTION_DAMAGE_TAKEN
     if (hero.has(Keystone.BLOODTHIRSTY_VANGUARD)) dmg *= Keystone.VANGUARD_DAMAGE_TAKEN
     // Session 13: Damage Reduction (Harlequin's Nightcap, String of Whiskers), capped.
-    if (stats.damageReductionPct > 0) dmg *= 1f - weakened(stats.damageReductionPct.coerceAtMost(MAX_DAMAGE_REDUCTION)) / 100f
+    if (stats.damageReductionPct > 0) dmg *= 1f - stats.damageReductionPct.coerceAtMost(MAX_DAMAGE_REDUCTION) / 100f
     if (inDome()) dmg *= 1f - UniqueMight.domePct(mightOf(UniquePower.SANCTUARY_DOME)) / 100f // Session 71
     if (source != null && source.has(MonsterMod.CHILLING) && !hero.has(Keystone.IRON_STUFFING)) {
       if (chillTimer <= 0f) float("Chilled", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
@@ -6136,8 +6153,10 @@ class GameEngine(
     log.blow(Blow(threat ?: source?.let { it.pendingAttack ?: it.lastAttack }?.name ?: Origin.OTHER, source, end, raw, taken, absorbed))
   }
 
-  /** Session 55: one of the hero's defences, in a Rift with "-35% All Player Resistances". */
-  private fun weakened(defence: Int): Int = if (cursed(RiftModifier.LESS_RESISTANCE)) (defence * RiftModifier.RESISTANCE_SCALE).roundToInt() else defence
+  /** Session 98: the hero's armour and Block Chance as they count in here: less on a map with a Sundered Guard. */
+  private fun sunderedArmour(): Int = if (cursed(RiftModifier.SUNDERED_GUARD)) (stats.armour * curse(RiftModifier.SUNDERED_GUARD, RiftModifier.SUNDERED_ARMOUR)).roundToInt() else stats.armour
+  private fun sunderedBlock(chance: Int): Int =
+    if (cursed(RiftModifier.SUNDERED_GUARD)) (chance - StarfallFate.scaled(RiftModifier.SUNDERED_BLOCK, mapPower)).coerceAtLeast(0) else chance
 
   /** Session 55: physical damage the Rift's creatures have thrown back since the last step ([RiftModifier.REFLECT_PHYSICAL]). */
   private var reflected = 0f
@@ -6150,7 +6169,7 @@ class GameEngine(
     val raw = reflected
     reflected = 0f
     if (raw <= 0f || heroDead || !cursed(RiftModifier.REFLECT_PHYSICAL)) return
-    var dmg = CombatEngine.mitigate(raw, weakened(stats.armour)).coerceAtMost(stats.maxHp * RiftModifier.REFLECT_CAP)
+    var dmg = CombatEngine.mitigate(raw, sunderedArmour()).coerceAtMost(stats.maxHp * RiftModifier.REFLECT_CAP)
     val absorbed = minOf(shield, dmg)
     shield -= absorbed
     dmg -= absorbed
@@ -6290,7 +6309,7 @@ class GameEngine(
     // Session 39: Vane's Blight-Shield Ward halves every hit and holds him at 65% until the Acolytes fall.
     val amount = CombatEngine.mitigate(hit.amount * CombatEngine.gapDamageDealt(e.level, hero.level), e.type.armour) * (if (e.wardUp) WARD_DAMAGE_TAKEN else 1f) *
       (if (shielded) SHIELD_LEAK else 1f) * (if (e.storming) AurelionFight.TEMPEST_WARD else 1f)
-    if (e.rift && !venom && !hero.heroClass.isCaster && cursed(RiftModifier.REFLECT_PHYSICAL)) reflected += minOf(amount, e.hp) * RiftModifier.REFLECT_SHARE
+    if (e.rift && !venom && !hero.heroClass.isCaster && cursed(RiftModifier.REFLECT_PHYSICAL)) reflected += minOf(amount, e.hp) * RiftModifier.REFLECT_SHARE * mapPower
     val before = e.hp
     e.hp -= amount
     if (e.wardUp) e.hp = e.hp.coerceAtLeast(e.maxHp * VANE_PHASE_2)
@@ -6590,6 +6609,7 @@ class GameEngine(
         dropBossUnique(e, AELIRA_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
         dropOffering(StarOffering.BOSS_CHANCE, e.pos + Vec2(0f, -2f))
         dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
+        dropStarfall(Starfall.BOSS_CHANCE, e.pos + Vec2(1.2f, -1.6f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("Star-Seer Aelira falls!", "The fragments are yours. Bring them to Astronomer Lyra in the Lee")
         else GameEvent.Banner("Star-Seer Aelira falls again!", "The sky over the Sanctum is quiet")
@@ -6615,6 +6635,7 @@ class GameEngine(
         dropBossUnique(e, MALAKOR_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
         dropOffering(StarOffering.BOSS_CHANCE, e.pos + Vec2(0f, -2f))
         dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
+        dropStarfall(Starfall.BOSS_CHANCE, e.pos + Vec2(1.2f, -1.6f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("Lord Malakor falls!", "The Star-Road has no Warden. Bring word to Astronomer Lyra in the Lee")
         else GameEvent.Banner("Lord Malakor falls again!", "The altar stands empty")
@@ -6645,6 +6666,7 @@ class GameEngine(
           dropCrest(RiftCrests.AURELION_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aurelionTier(crestRandom) }
           dropOffering(StarOffering.BOSS_CHANCE, e.pos + Vec2(0f, -2f))
         }
+        dropStarfall(Starfall.BOSS_CHANCE, e.pos + Vec2(1.2f, -1.6f))
         dropBossUnique(e, AURELION_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
         dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
         events += GameEvent.BossSlain(e.type)

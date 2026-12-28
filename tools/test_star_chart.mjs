@@ -98,8 +98,8 @@ const walk = (edition, phone) => async ({ p, check, state, tap }) => {
   check(h.hp > 0, `walked to ${h.x.toFixed(1)}, ${h.y.toFixed(1)}`);
 };
 const SPOTS = {
-  phone: { lens: [98, 464], open: [180, 755], rift: [131, 292], regal: [296, 659], gotIt: [180, 761], help: [281, 36], lens3: [98, 464], offering: i => [55 + i * 60, 578], synth: [206, 439], combine: [119, 210] },
-  desk: { lens: [939, 306], open: [1040, 658], rift: [220, 409], regal: [1176, 523], gotIt: [640, 568], help: [1165, 55], lens3: [939, 306], offering: i => [376 + i * 96, 638], synth: [1089, 272], combine: [205, 293] },
+  phone: { lens: [98, 438], open: [180, 755], rift: [131, 292], regal: [296, 659], gotIt: [180, 761], help: [281, 36], lens3: [98, 438], offering: i => [55 + i * 60, 552], synth: [206, 413], combine: [119, 210], attune: [300, 341], starfall: [180, 692], shelf: [140, 170] },
+  desk: { lens: [939, 306], open: [1040, 658], rift: [220, 409], regal: [1176, 523], gotIt: [640, 594], help: [1165, 55], lens3: [939, 306], offering: i => [376 + i * 96, 597], synth: [1089, 272], combine: [205, 293], attune: [1200, 168], starfall: [1040, 560], shelf: [205, 250] },
 };
 
 const rift = (edition, phone, name = '_8_riftstone') => async ({ p, check, state, tap }) => {
@@ -186,13 +186,41 @@ const three = (edition, phone) => async g => {
   s = await state(); check(s.crests.map(c => c.tier).sort().join() === '15,8' && s.crests.find(c => c.tier === 8).rarity === 'NORMAL', `three Tier 7 Crests are one of Tier 8: ${s.crests.map(c => c.tier)}`);
   await shot(p, tag + '_22_combined');
 };
+// Session 98: a star attuned and let go, the bar's medal, a Starfall on the lens and another on the Crest in the altar. Positions come from SPOTS; what happened, from the hook.
+const starfall = (edition, phone) => async g => {
+  const { p, check, state, tap } = g, tag = `${edition}_${phone ? 'phone' : 'desk'}`, at = SPOTS[phone ? 'phone' : 'desk'];
+  await walkTo({ p, state }, 'ASTROLABE'); await p.waitForTimeout(500);
+  let s = await state(); check(s.chart.slots === 2 && s.chart.attuned.join() === 'old_quarry', `two slots, one taken: ${s.chart.attuned}`);
+  await tap(...at.lens); await shot(p, tag + '_23_attune');
+  await tap(...at.attune);
+  s = await state(); check(s.chart.attuned.join() === 'old_quarry,moss_vault', `attuned: ${s.chart.attuned}`);
+  await shot(p, tag + '_24_attuned');
+  await tap(...at.attune); s = await state(); check(s.chart.attuned.join() === 'old_quarry', 'let go again');
+  await tap(...at.attune); await tap(...at.offering(1), 350); await tap(...at.offering(3), 350); await tap(...at.offering(4), 350);
+  await tap(...at.starfall); s = await state(); check(s.lenses.every(l => l.fate === null), 'the Starfall asks first'); await shot(p, tag + '_25_sure');
+  await tap(...at.starfall); s = await state();
+  const l = s.lenses.find(l => l.fate); check(l && s.orbs.STARFALL === 2, `sealed: ${l?.fate}, Tier ${l?.tier}, ${l?.mods.length} modifiers`);
+  await shot(p, tag + '_26_sealed');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+  await rift(edition, phone, '_27_sealed_crest')(g);
+  await tap(...at.shelf); await shot(p, tag + '_28_altar');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+  await p.keyboard.press('i'); await p.waitForTimeout(900); await shot(p, tag + '_29_pack');
+};
+const starry = (stars => h => h.replace(/chart=.*/, `chart=45;${stars.join()};old_quarry:M\nattuned=old_quarry\nofferings=BRAMBLE_WAX:2,GILDED_ACORN:1,SUNSTONE_PRISM:3,OWL_INCENSE:1,STARLIGHT_COMPASS:1`)
+  .replace('UNMAKING:3', 'UNMAKING:3,STARFALL:3')
+  + `item=bag;66;RIFT_CREST;RARE;50;Rift Crest (Tier 15);${zeros};;Rift Crest (Tier 15);0;0;0;15:REFLECT_PHYSICAL.NO_REGEN.LESS_RESISTANCE.SPORE_MINES.MONSTER_CRIT.TEMPORAL_CHAINS.PACK_SIZE.MONSTER_SPEED:SUPERNOVA\n`)(
+  ['moss_vault', 'old_quarry', 'pilgrims_ossuary', 'thornwood_dell', 'hedge_knights_rest', 'drowned_cloister', 'cinder_sluice', 'briar_labyrinth', 'milestone_barrows', 'candlewick_crypt', 'slagworks_sump', 'sporelight_grotto',
+    'grimfangs_run', 'gallows_crossroads', 'abbots_undercroft', 'broken_millrace', 'toadstool_warren', 'inquisitors_approach', 'weeping_catacomb', 'boilermans_folly', 'glowcap_warrens', 'amethyst_hollow', 'rootbound_stair',
+    'blighted_toll_road', 'lantern_moth_cavern', 'shardfall_gallery', 'petrified_arbor', 'black_thorn_court', 'mycelium_deeps', 'geode_cathedral', 'resin_vault', 'colossus_burrow', 'sunken_spore_canal', 'singing_crystal_mine',
+    'hollow_root_maze', 'dawnlit_terrace', 'violet_abyss', 'amber_root_hall', 'sunstone_steps', 'falconers_ledge']);
 const unread = h => h.replace('guide=true\n', 'offerings=BRAMBLE_WAX:2,GILDED_ACORN:1,SUNSTONE_PRISM:3,STARLIGHT_COMPASS:1\n');
 const lensLine = (id, star, name) => `item=bag;${id};STAR_LENS;NORMAL;45;Tier 1 ${name} Vision Lens;${zeros};;Tier 1 ${name} Vision Lens;0;0;0;${star}:\n`;
 const crestLine = (id, mods) => `item=bag;${id};RIFT_CREST;${mods ? 'RARE' : 'NORMAL'};45;Rift Crest (Tier 7);${zeros};;Rift Crest (Tier 7);0;0;0;7:${mods}\n`;
 const spares = h => h + lensLine(60, 'old_quarry', 'Old Quarry') + lensLine(61, 'old_quarry', 'Old Quarry') + crestLine(62, '') + crestLine(63, '') + crestLine(64, 'MONSTER_LIFE.MONSTER_DAMAGE.MONSTER_SPEED.NO_REGEN');
 
 const inLee = h => h.replace('resume=OAKHAVEN', 'resume=STARFALL_SANCTUM').replace(/chart=.*/, '$&;old_quarry:M').replace('STAR_LENS;RARE', 'STAR_LENS;MAGIC').replace('moss_vault:MONSTER_LIFE.MONSTER_DAMAGE.MONSTER_SPEED.NO_REGEN', 'moss_vault:MONSTER_LIFE');
-const queue = ['wasm', 'js'].filter(e => e.includes(process.env.ONLY ?? '')).flatMap(e => [true, false].flatMap(phone => [[e, phone, 5000, 'chart', walk(e, phone)], [e, phone, 5000, 'rift', rift(e, phone)], [e, phone, 5000, 'gates', gates(e, phone), false], [e, phone, 5000, 'shut', shut(e, phone), false], [e, phone, 5000, 'regal', regal(e, phone), true, inLee], [e, phone, 5000, 'tray', tray(e, phone), true, unread], [e, phone, 5000, 'three', three(e, phone), true, spares]]))
+const queue = ['wasm', 'js'].filter(e => e.includes(process.env.ONLY ?? '')).flatMap(e => [true, false].flatMap(phone => [[e, phone, 5000, 'chart', walk(e, phone)], [e, phone, 5000, 'rift', rift(e, phone)], [e, phone, 5000, 'gates', gates(e, phone), false], [e, phone, 5000, 'shut', shut(e, phone), false], [e, phone, 5000, 'regal', regal(e, phone), true, inLee], [e, phone, 5000, 'tray', tray(e, phone), true, unread], [e, phone, 5000, 'three', three(e, phone), true, spares], [e, phone, 5000, 'starfall', starfall(e, phone), true, starry]]))
   .filter(q => q[3].includes(process.env.WALK ?? ''));
 await Promise.all([1, 2].map(async () => { for (let r; (r = queue.shift());) await play(...r); })); // two pages at once: more starve each other
 await browser.close(); server.close();

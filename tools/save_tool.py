@@ -44,7 +44,7 @@ MAX_AMOUNT = 1_000_000_000  # the game reads these as 32-bit integers
 CLASSES = {
     "PALADIN": "Ginger Cat Paladin", "WARLOCK": "Mole Warlock", "TEDDY_GUARDIAN": "Teddy Bear Guardian", "WEASEL_SKIRMISHER": "Weasel Skirmisher",
 }
-ORBS = ["TRANSMUTATION", "ALTERATION", "REGAL", "CHAOS", "EXALT", "MOONSTONE", "UNMAKING"]
+ORBS = ["TRANSMUTATION", "ALTERATION", "REGAL", "CHAOS", "EXALT", "MOONSTONE", "UNMAKING", "STARFALL"]
 # Session 94: the Endgame Masteries, three a class, of eight ranks; the ring's other Capstones have three.
 MASTERIES = {c + str(n) for c in ("cat", "mole", "weasel", "bear") for n in (1, 2, 3)}
 KEYSTONES = {
@@ -489,6 +489,10 @@ def describe(slot, hero):
     # Session 96: "star:M" or "star:R", the best lens a star was completed with (a Rare one counts as Magic too).
     best = [s.rpartition(":")[2] for s in chart[2].split(",") if s]
     out.append("  Star Chart   %s" % (count(len(lit), "star") + " lit" if lit else "none lit") + (", %d Magic and %d Rare completions" % (len(best), best.count("R")) if best else ""))
+    # Session 98: the Attuned Stars, by id.
+    attuned = hero.ids("attuned")
+    if attuned:
+        out.append("  Attuned      %s" % ", ".join(s.replace("_", " ").title() for s in attuned))
     # Session 97: the pouch of Star-Offerings, "BRAMBLE_WAX:2,OWL_INCENSE:1".
     held = [e.partition(":") for e in hero.ids("offerings")]
     out.append("  Offerings    %s" % (", ".join("%s %s" % (k.replace("_", " ").title(), n) for k, _, n in held) or "none"))

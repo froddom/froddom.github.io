@@ -138,7 +138,7 @@ class OrbCraftingTest {
     assertEquals(pouch, OrbPouch.decode(pouch.encode()))
     assertEquals(OrbPouch(), OrbPouch.decode("junk,CHAOS:x,NOPE:3"))
     val rolls = List(3000) { OrbCrafting.randomOrb(gen) }.groupingBy { it }.eachCount()
-    assertEquals(CraftOrb.entries.toSet() - CraftOrb.UNMAKING - CraftOrb.EXALT, rolls.keys) // Sessions 38 and 55: those two are never common drops
+    assertEquals(CraftOrb.entries.toSet() - CraftOrb.UNMAKING - CraftOrb.EXALT - CraftOrb.STARFALL, rolls.keys) // Sessions 38, 55 and 98: those three are never common drops
     assertTrue("transmutes are common, Chaos scarce: $rolls", rolls.getValue(CraftOrb.TRANSMUTATION) > 3 * rolls.getValue(CraftOrb.CHAOS))
   }
 }

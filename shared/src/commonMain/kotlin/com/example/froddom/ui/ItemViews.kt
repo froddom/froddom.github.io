@@ -89,6 +89,10 @@ fun ItemTile(item: Item?, slot: Slot?, selected: Boolean, size: Dp, onClick: () 
         fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
       )
     }
+    // Session 98: a Star-Sealed map.
+    item?.let(com.example.froddom.domain.RiftCrests::fateOf)?.let {
+      GlyphText("★", Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp), color = Color(it.color), fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    }
     if (item != null) {
       Text(
         crest?.let { "T${it.tier}" } ?: item.lens?.let { "T${it.vision.tier}" } ?: "${item.itemLevel}", Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), color = frame, fontSize = 9.sp,
@@ -389,7 +393,7 @@ data class Material(val orb: CraftOrb?) {
 fun MaterialGrid(hero: HeroState, picked: Material?, onPick: (Material) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
   val shape = RoundedCornerShape(7.dp)
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)) {
-    Material.ALL.chunked(4).forEach { row ->
+    Material.ALL.chunked(5).forEach { row ->
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         row.forEach { m ->
           val n = m.count(hero)
@@ -401,15 +405,16 @@ fun MaterialGrid(hero: HeroState, picked: Material?, onPick: (Material) -> Unit,
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
           ) {
             GlyphText(
-              m.orb?.icon ?: "◆", color = m.color.copy(alpha = if (held) 1f else 0.5f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
+              m.orb?.icon ?: "◆", color = m.color.copy(alpha = if (held) 1f else 0.5f), fontSize = if (n > 99) 10.sp else 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false,
             )
-            Spacer(Modifier.width(2.dp))
+            Spacer(Modifier.width(if (n > 99) 1.dp else 2.dp))
             Text(
               if (n > 999) "999+" else "$n", color = if (held) Palette.Parchment else Palette.ParchmentDark, fontSize = if (n > 99) 9.sp else 12.sp, lineHeight = 15.sp,
               fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
             )
           }
         }
+        repeat(5 - row.size) { Spacer(Modifier.weight(1f)) } // Session 98: nine of them, in pills of one width
       }
     }
   }
@@ -428,6 +433,7 @@ fun MaterialDetail(m: Material, hero: HeroState) {
   GlyphText(
     when {
       m.orb == null -> "Salvage gear for more, or gather them in the wilds."
+      m.orb == CraftOrb.STARFALL -> "Used at the Rift Stone, the Astrolabe or Garrick's Orb Bench. Never for sale: Guardians of Visions and of Rift Tiers 5–15 leave them, and Aelira, Malakor and Aurelion."
       m.orb.forSale -> "Used at Garrick's Orb Bench. He sells one for ◆${m.orb.shardPrice}."
       else -> "Used at Garrick's Orb Bench. Never for sale, only found."
     },

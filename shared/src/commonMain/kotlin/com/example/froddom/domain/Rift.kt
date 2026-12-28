@@ -35,19 +35,31 @@ enum class RiftModifier(val label: String, val short: String, val pays: RiftJuic
   // ---- Session 55: only on Crests ----
   REFLECT_PHYSICAL("Monsters Reflect 18% Physical Damage", "Reflect 18%", RiftJuice(20, 8, 28, 22), brutal = true, "Every weapon blow bites back; a Warlock's spells do not"),
   NO_REGEN("Players Cannot Regenerate Health or Mana", "No Regen", RiftJuice(22, 9, 30, 24), brutal = true, "The flask and Life on Hit still work"),
-  LESS_RESISTANCE("-35% All Player Resistances", "-35% Resist", RiftJuice(18, 8, 26, 20), brutal = true, "Armour, Damage Reduction and Block count 35% less"),
+  /** Session 98: was LESS_RESISTANCE ("-35% All Player Resistances", in truth 35% off Armour, Damage Reduction and Block); maps saved with that name have this one now ([saved]). */
+  SUNDERED_GUARD("Sundered Guard (-25% Armour & -10% Block)", "Sundered Guard", RiftJuice(18, 8, 26, 20), brutal = true, "Your Armour counts 25% less, and your Block Chance is 10 points lower"),
   SPORE_MINES("Volatile Spore-Mines Erupt on Enemy Death", "Spore-Mines", RiftJuice(16, 8, 22, 18), brutal = true, "Step off the fallen before they burst"),
   MONSTER_CRIT("Monsters Have +45% Critical Strike Chance & Multiplier", "+45% Mob Crit", RiftJuice(18, 8, 26, 20), brutal = true, "Nearly every other blow lands for 45% more"),
   TEMPORAL_CHAINS("Temporal Chains (Players Slowed by 20%)", "Chains -20%", RiftJuice(16, 7, 22, 18), brutal = true, "Movement, attacks and cooldowns"),
   ;
 
+  /** Session 98: [label], [short] and [detail] with their numbers [power] times as high, as on a Tier 15 map a Celestial Ascension has struck. One more champion modifier stays one. */
+  fun labelAt(power: Float): String = at(label, power)
+  fun shortAt(power: Float): String = if (this == CHAMPION_MODS) short else at(short, power)
+  fun detailAt(power: Float): String = at(detail, power)
+  private fun at(text: String, power: Float): String = if (power == 1f) text else NUMBER.replace(text) { StarfallFate.scaled(it.value.toInt(), power).toString() }
+
   companion object {
+    private val NUMBER = Regex("\\d+")
     /** The ones any Rift can roll, in their Session 13 order. */
     val PLAIN: List<RiftModifier> = entries.filter { !it.brutal }
     const val REFLECT_SHARE = 0.18f
     /** The most of the hero's Max HP one moment's reflected blows can take. */
     const val REFLECT_CAP = 0.25f
-    const val RESISTANCE_SCALE = 0.65f
+    const val SUNDERED_ARMOUR = 0.75f
+    /** Points off Block Chance, after its cap. */
+    const val SUNDERED_BLOCK = 10
+    /** The modifier a map was saved with, by its name now or before; null if there is none such. */
+    fun saved(name: String): RiftModifier? = if (name == "LESS_RESISTANCE") SUNDERED_GUARD else entries.firstOrNull { it.name == name }
     const val CRIT_CHANCE = 0.45f
     const val CRIT_MULT = 1.45f
     const val CHAINS_SCALE = 0.8f
@@ -87,10 +99,14 @@ data class RiftPlan(
   }
   /** Session 97: Map Juice, "J": how much likelier a Crest or a Star-Lens is in here, in percent. */
   val mapJuice: Int get() = juice.crests + offerings.sumOf { it.mapJuice }
+  /** Session 98: what a Celestial Ascension at Tier 15 multiplies its modifiers' numbers by; 1 on every other map. */
+  val power: Float get() = (crest?.fate ?: lens?.fate)?.power ?: 1f
+  /** Session 98: [scale], the multiplier of [m] (1.3 for +30%, 0.8 for -20%), at this map's [power]; 1 without [m]. */
+  fun mult(m: RiftModifier, scale: Float): Float = if (!has(m)) 1f else if (power == 1f) scale else 1f + (scale - 1f) * power
   /** Session 97: how much larger the packs are, in percent, before the Star Chart's own few. */
-  val packPct: Int get() = (if (has(RiftModifier.PACK_SIZE)) RiftModifier.PACK_SIZE_PCT else 0) + juice.packSize
+  val packPct: Int get() = (if (has(RiftModifier.PACK_SIZE)) StarfallFate.scaled(RiftModifier.PACK_SIZE_PCT, power) else 0) + juice.packSize
   /** Session 97: the loot rarity (magic find) of the modifiers and offerings. */
-  val lootRarity: Int get() = (if (has(RiftModifier.LOOT_RARITY)) RiftModifier.LOOT_MAGIC_FIND else 0) + offerings.sumOf { it.rarity }
+  val lootRarity: Int get() = (if (has(RiftModifier.LOOT_RARITY)) StarfallFate.scaled(RiftModifier.LOOT_MAGIC_FIND, power) else 0) + offerings.sumOf { it.rarity }
   fun has(m: RiftModifier): Boolean = m in modifiers
   /** Creature level. Session 75: a Vision has its own ladder ([StarChart.monsterLevel]). */
   val monsterLevel: Int get() = if (lens != null) StarChart.monsterLevel(tier) else Rifts.monsterLevel(tier)

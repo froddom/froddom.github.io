@@ -512,7 +512,7 @@ class GameViewModel(
       causewayQuest = h.causewayQuest,
       rift = g.riftRun?.let { r ->
         RiftHud(
-          r.plan.tier, r.plan.biome.displayName, r.plan.modifiers.joinToString(" · ") { it.short }.ifEmpty { "No modifiers" }, r.plan.empowered,
+          r.plan.tier, r.plan.biome.displayName, r.plan.modifiers.joinToString(" · ") { it.shortAt(r.plan.power) }.ifEmpty { "No modifiers" }, r.plan.empowered,
           r.progressPct, r.guardianSpawned && !r.guardianSlain, r.guardianSlain,
         )
       } ?: g.visionRun?.let { r ->
@@ -1079,6 +1079,9 @@ class GameViewModel(
   fun combineCrests(tier: Int): Item? = engine?.combineCrests(tier).also { heroVersion++ }
   fun synthesizeLens(tier: Int): Item? = engine?.synthesizeLens(tier).also { heroVersion++ }
 
+  /** Session 98: attunes a lit star of the chart, or lets it go. */
+  fun toggleAttuned(v: com.example.froddom.domain.Vision) { if (engine?.toggleAttuned(v) == true) { heroVersion++; saveNow() } }
+
   fun openRift(empower: Boolean) {
     val g = engine ?: return
     if (g.openRift(empower)) {
@@ -1118,7 +1121,7 @@ class GameViewModel(
   /** Slams one Crafting Orb into [item] at the Orb Bench; returns the crafted item on success. */
   fun craftOrb(item: Item, orb: CraftOrb): Item? = when (val r = engine?.craftOrb(item, orb)) {
     is ForgeResult.Success -> {
-      toast("${orb.displayName}: ${r.item.name}", r.item.rarity.color)
+      toast("${orb.displayName}: " + (com.example.froddom.domain.RiftCrests.fateOf(r.item)?.label ?: r.item.name), r.item.rarity.color)
       potentialToast(r)
       r.item
     }

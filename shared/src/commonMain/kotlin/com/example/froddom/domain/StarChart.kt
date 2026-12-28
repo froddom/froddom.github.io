@@ -9,7 +9,7 @@ import kotlin.random.Random
  * Rift Stone with a [RiftCrest], a Vision is a *fixed place*: its name, tileset, winding layout and Guardian never change, and it is opened at the
  * Starlight Astrolabe with a [StarLens] made for it. Felling its Guardian lights its star, which opens the stars it is joined to. There is
  * nothing to buy or spend on the chart, and there must never be: **no points, no upgrades**. The two feed each other: Rifts drop Star-Lenses,
- * Visions drop Rift Crests. Session 97: up to three [StarOffering]s, found and used up like the lens itself, sweeten one Vision.
+ * Visions drop Rift Crests. Session 98: a hero who has lit enough of it may attune up to three lit stars, whose lenses turn up more often ([AttunedStars]). Session 97: up to three [StarOffering]s, found and used up like the lens itself, sweeten one Vision.
  */
 enum class VisionBiome(val displayName: String, val flavor: String) {
   MOSS_HOLLOW("Briar Hollow", "Root and moss, and something that hunts between them"),
@@ -188,6 +188,9 @@ object StarChart {
 
   private val neighbours: Map<String, List<Vision>> =
     visions.associate { v -> v.id to links.mapNotNull { (a, b) -> if (a == v.id) byId[b] else if (b == v.id) byId[a] else null } }
+  private val places: Map<String, Int> = visions.withIndex().associate { (i, v) -> v.id to i }
+  /** Session 98: where [v] stands in [visions], which is how [HeroState.attunedStars] names it. Saves go by its id. */
+  fun index(v: Vision): Int = places.getValue(v.id)
   /** The stars joined to [v] by a line. */
   fun linked(v: Vision): List<Vision> = neighbours.getValue(v.id)
 
@@ -307,18 +310,52 @@ data class ChartState(val lit: Set<String> = emptySet(), val cleared: Int = 0, v
   }
 }
 
-/** Session 74: what a Star-Lens carries: the one Vision it shows, and its modifiers. Saved on the [Item] as `vision_id:MOD.MOD`. */
-data class StarLens(val visionId: String, val mods: List<RiftModifier> = emptyList()) {
+/**
+ * Session 98: the Attuned Stars: up to three lit stars a hero favours, whose lenses are then found more often ([StarLenses.weight]). [HeroState.attunedStars] has them by their
+ * [StarChart.index], in the order they were picked; they can be changed at will and cost nothing. Pure.
+ */
+object AttunedStars {
+  /** The numbers of lit stars that open the slots. */
+  val UNLOCKED_AT = listOf(20, 40, 60)
+  fun slots(chart: ChartState): Int = UNLOCKED_AT.count { chart.lit.size >= it }
+  /** What opens the next slot, or null with all of them open. */
+  fun nextAt(chart: ChartState): Int? = UNLOCKED_AT.firstOrNull { chart.lit.size < it }
+  fun of(h: HeroState): List<Vision> = h.attunedStars.map { StarChart.visions[it] }
+  fun has(h: HeroState, v: Vision): Boolean = StarChart.index(v) in h.attunedStars
+
+  /** Why [v] can't be attuned (one that is can always be let go), or null if it can. */
+  fun blocker(h: HeroState, v: Vision): String? = when {
+    has(h, v) -> null
+    v.id !in h.chart.lit -> "Only a lit star can be attuned."
+    h.attunedStars.size < slots(h.chart) -> null
+    slots(h.chart) == 0 -> "The first slot opens at ${UNLOCKED_AT.first()} lit stars."
+    else -> "Every slot is taken: let another star go first."
+  }
+  /** [h] with [v] attuned, or let go if it was; null if it can't be. */
+  fun toggled(h: HeroState, v: Vision): HeroState? =
+    if (blocker(h, v) != null) null else StarChart.index(v).let { h.copy(attunedStars = if (it in h.attunedStars) h.attunedStars - it else h.attunedStars + it) }
+
+  /** By id, so a star added to the chart later moves nobody's. */
+  fun encode(stars: List<Int>): String = stars.joinToString(",") { StarChart.visions[it].id }
+  fun decode(s: String?, chart: ChartState): List<Int> =
+    s.orEmpty().split(',').filter { it in chart.lit }.mapNotNull { StarChart.vision(it) }.map { StarChart.index(it) }.distinct().take(slots(chart))
+}
+
+/** Session 74: what a Star-Lens carries: the one Vision it shows, and its modifiers. Saved on the [Item] as `vision_id:MOD.MOD`, and (Session 98) `vision_id:MOD.MOD:FATE` once Star-Sealed. */
+data class StarLens(val visionId: String, val mods: List<RiftModifier> = emptyList(), val fate: StarfallFate? = null) {
   val vision: Vision get() = StarChart.vision(visionId)!!
-  val juice: RiftJuice get() = RiftJuice.of(mods)
-  fun encode(): String = "$visionId:${mods.joinToString(".") { it.name }}"
+  val juice: RiftJuice get() = fate?.juice(mods) ?: RiftJuice.of(mods)
+  val starSealed: Boolean get() = fate != null
+  fun encode(): String = "$visionId:${mods.joinToString(".") { it.name }}" + (fate?.let { ":${it.name}" } ?: "")
 
   companion object {
     /** Unknown and repeated modifiers are skipped; a Vision that isn't on the chart is null. */
     fun decode(s: String?): StarLens? {
       val v = StarChart.vision(s?.substringBefore(':')) ?: return null
-      val mods = s!!.substringAfter(':', "").split('.').mapNotNull { n -> RiftModifier.entries.firstOrNull { it.name == n } }
-      return StarLens(v.id, mods.distinct().take(RiftCrests.MAX_MODS))
+      val parts = s!!.split(':')
+      val fate = StarfallFate.of(parts.getOrNull(2))
+      val mods = parts.getOrElse(1) { "" }.split('.').mapNotNull { n -> RiftModifier.saved(n) }
+      return StarLens(v.id, mods.distinct().take(RiftCrests.cap(fate)), fate)
     }
   }
 }
@@ -365,8 +402,11 @@ object StarLenses {
   /** Session 97: a star still dark is this much likelier to be shown than one already lit, and one that is joined to the Vision being walked as much again. */
   const val DARK_WEIGHT = 3
   const val JOINED_WEIGHT = 3
+  /** Session 98: and one the hero has attuned this much likelier, on top of all that. */
+  const val ATTUNED_WEIGHT = 3
   fun weight(h: HeroState, v: Vision, inside: Vision?): Int =
-    if (v.id in h.chart.lit) 1 else if (inside != null && StarChart.linked(inside).any { it.id == v.id }) DARK_WEIGHT * JOINED_WEIGHT else DARK_WEIGHT
+    (if (v.id in h.chart.lit) 1 else if (inside != null && StarChart.linked(inside).any { it.id == v.id }) DARK_WEIGHT * JOINED_WEIGHT else DARK_WEIGHT) *
+      (if (AttunedStars.has(h, v)) ATTUNED_WEIGHT else 1)
 
   /**
    * Which Vision a lens found at [tier] shows: of that tier, never past what the hero's lit stars lead to ([StarChart.reach]), and always a star they can open
@@ -432,6 +472,16 @@ enum class StarOffering(
       var r = random.nextInt(entries.sumOf { it.weight })
       return entries.first { r -= it.weight; r < 0 }
     }
+
+    /** Session 98: what the [burned] ones add to a Vision, in one line, [short] where there is little room; empty without any. */
+    fun summary(burned: Set<StarOffering>, short: Boolean = false): String = listOfNotNull(
+      burned.sumOf { it.packSize }.takeIf { it > 0 }?.let { "+$it% " + if (short) "Packs" else "Pack Size" },
+      burned.sumOf { it.quantity }.takeIf { it > 0 }?.let { "+$it% " + if (short) "Items" else "Item Quantity" },
+      burned.sumOf { it.rarity }.takeIf { it > 0 }?.let { "+$it% " + if (short) "Rarity" else "Loot Rarity" },
+      burned.sumOf { it.mapJuice }.takeIf { it > 0 }?.let { "+$it% " + if (short) "J" else "Map Juice (J)" },
+      if (OWL_INCENSE in burned) (if (short) "2× Rune/Set" else "2× Crown-Rune/Set") else null,
+      if (STARLIGHT_COMPASS in burned) (if (short) "Extra Lens" else "Extra Guardian Lens") else null,
+    ).joinToString(" · ")
 
     /** "BRAMBLE_WAX:2,OWL_INCENSE:1" */
     fun encode(m: Map<StarOffering, Int>): String = entries.filter { (m[it] ?: 0) > 0 }.joinToString(",") { "${it.name}:${m[it]}" }

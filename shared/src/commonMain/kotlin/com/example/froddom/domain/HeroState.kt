@@ -59,6 +59,8 @@ data class HeroState(
   /** Session 97: the pouch of Star-Offerings, and whether the endgame guide has shown itself once. */
   val starOfferings: Map<StarOffering, Int> = emptyMap(),
   val endgameGuideSeen: Boolean = false,
+  /** Session 98: the stars of the chart the hero has attuned ([AttunedStars]). */
+  val attunedStars: List<Int> = emptyList(),
 ) {
   fun offerings(o: StarOffering): Int = starOfferings[o] ?: 0
   /** Session 97: [n] more (or fewer) of [o] in the pouch. */

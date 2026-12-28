@@ -4,14 +4,14 @@ import kotlin.random.Random
 
 /**
  * Session 97: three maps of a tier make one of the next, always: Rift Crests at the Rift Stone, Star-Lenses at the Starlight Astrolabe. What was worked into the three is lost, so
- * the plainest go first, and what comes out is Normal. Only the bag counts, not the stash. Pure.
+ * the plainest go first (Star-Sealed ones last), and what comes out is Normal. Only the bag counts, not the stash. Pure.
  */
 object MapSynthesis {
   const val COST = 3
   val CREST_TIERS = RiftCrests.TIERS.first until RiftCrests.TIERS.last
   val LENS_TIERS = 1 until StarChart.TIERS
 
-  private val plainestFirst = compareBy<Item>({ it.rarity }, { (it.crest?.mods ?: it.lens?.mods).orEmpty().size })
+  private val plainestFirst = compareBy<Item>({ RiftCrests.fateOf(it) != null }, { it.rarity }, { (it.crest?.mods ?: it.lens?.mods).orEmpty().size })
   private fun spent(all: List<Item>): List<Item>? = if (all.size < COST) null else all.sortedWith(plainestFirst).take(COST)
 
   /** The [COST] Crests of [tier] that would be used up, or null if there are too few or no tier above. */

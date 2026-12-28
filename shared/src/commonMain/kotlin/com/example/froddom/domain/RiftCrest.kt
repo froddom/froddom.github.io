@@ -2,19 +2,22 @@ package com.example.froddom.domain
 
 import kotlin.random.Random
 
-/** Session 55: what a Rift Crest carries: the Rift Tier it opens and its modifiers. Saved on the [Item] as `tier:MOD.MOD`. */
-data class RiftCrest(val tier: Int, val mods: List<RiftModifier> = emptyList()) {
-  val juice: RiftJuice get() = RiftJuice.of(mods)
+/** Session 55: what a Rift Crest carries: the Rift Tier it opens and its modifiers. Saved on the [Item] as `tier:MOD.MOD`, and (Session 98) `tier:MOD.MOD:FATE` once Star-Sealed. */
+data class RiftCrest(val tier: Int, val mods: List<RiftModifier> = emptyList(), val fate: StarfallFate? = null) {
+  val juice: RiftJuice get() = fate?.juice(mods) ?: RiftJuice.of(mods)
+  /** Session 98: an Orb of Starfall has struck it, so no orb works on it any more. */
+  val starSealed: Boolean get() = fate != null
 
-  fun encode(): String = "$tier:${mods.joinToString(".") { it.name }}"
+  fun encode(): String = "$tier:${mods.joinToString(".") { it.name }}" + (fate?.let { ":${it.name}" } ?: "")
 
   companion object {
     /** Unknown and repeated modifiers are skipped; a tier no Crest has is null. */
     fun decode(s: String?): RiftCrest? {
       val tier = s?.substringBefore(':')?.toIntOrNull()?.takeIf { it in RiftCrests.TIERS } ?: return null
-      // Session 73: a third field is v0.72's rolled modifiers, which are gone.
-      val mods = s.split(':').getOrElse(1) { "" }.split('.').mapNotNull { n -> RiftModifier.entries.firstOrNull { it.name == n } }
-      return RiftCrest(tier, mods.distinct().take(RiftCrests.MAX_MODS))
+      // Session 73: a third field that names no fate is v0.72's rolled modifiers, which are gone.
+      val fate = StarfallFate.of(s.split(':').getOrNull(2))
+      val mods = s.split(':').getOrElse(1) { "" }.split('.').mapNotNull { n -> RiftModifier.saved(n) }
+      return RiftCrest(tier, mods.distinct().take(RiftCrests.cap(fate)), fate)
     }
   }
 }
@@ -43,6 +46,8 @@ data class RiftJuice(val quantity: Int = 0, val packSize: Int = 0, val runes: In
 object RiftCrests {
   val TIERS = Rifts.GATE_TIER + 1..Rifts.STARFALL_TIER
   const val MAX_MODS = 6
+  /** Session 98: how many modifiers a map with [fate] can have: eight after a Supernova Surge. */
+  fun cap(fate: StarfallFate?): Int = if (fate == StarfallFate.SUPERNOVA) Starfall.MAX_MODS else MAX_MODS
   /** How many modifiers a Rare Crest drops with, or gets from a Thistle of Chaos: 4 (65%), 5 (27%) or 6 (8%). A Regal's has 2 or 3. */
   const val MIN_RARE_MODS = 4
   private val RARE_COUNTS = intArrayOf(65, 27, 8)
@@ -182,8 +187,10 @@ object RiftCrests {
     CraftOrb.EXALT -> "Adds a dangerous, high-reward modifier (up to $MAX_MODS)."
     CraftOrb.MOONSTONE -> "No use on a map."
     CraftOrb.UNMAKING -> "Strikes 1 random modifier off a Rare one."
+    CraftOrb.STARFALL -> "Seals a Rare one for good: a surge, a tier, a little Juice, or the Void."
   }
 
+  fun fateOf(item: Item): StarfallFate? = item.crest?.fate ?: item.lens?.fate
   private fun modsOf(item: Item): List<RiftModifier>? = item.crest?.mods ?: item.lens?.mods
 
   /** Why [orb] can't be used on the Crest or (Session 74) Star-Lens [item], or null if it can. */
@@ -191,6 +198,7 @@ object RiftCrests {
     val mods = modsOf(item) ?: return "That is no map."
     val it = if (item.lens != null) "Lens" else "Crest"
     val rare = item.rarity == Rarity.RARE
+    if (fateOf(item) != null) return "★ Star-Sealed: no orb works on this $it any more."
     return when (orb) {
       CraftOrb.TRANSMUTATION -> if (item.rarity != Rarity.NORMAL) "Transmutation needs a Normal (white) $it." else null
       CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) ${it}s." else null
@@ -200,10 +208,11 @@ object RiftCrests {
       CraftOrb.EXALT -> if (!rare) "Exalts only work on Rare (yellow) ${it}s." else if (mods.size >= MAX_MODS) "This $it is full ($MAX_MODS modifiers)." else null
       CraftOrb.MOONSTONE -> "A $it's modifiers have no values to refine."
       CraftOrb.UNMAKING -> if (!rare || mods.size < 2) "Unmaking needs a Rare $it with a modifier to spare." else null
+      CraftOrb.STARFALL -> if (!rare) "Starfall only seals Rare (yellow) ${it}s." else null
     }
   }
 
-  /** The worked Crest (no checks; call [restriction] first). Its tier never changes. */
+  /** The worked Crest (no checks; call [restriction] first). Its tier never changes. An Orb of Starfall is [Starfall]'s. */
   fun crafted(orb: CraftOrb, item: Item, random: Random): Item {
     val old = modsOf(item) ?: return item
     fun with(rarity: Rarity, mods: List<RiftModifier>) = item.copy(rarity = rarity, crest = item.crest?.copy(mods = mods), lens = item.lens?.copy(mods = mods))
@@ -216,7 +225,7 @@ object RiftCrests {
         val open = RiftModifier.entries.filter { it !in old }
         with(Rarity.RARE, old + open.filter { it.brutal }.ifEmpty { open }.random(random))
       }
-      CraftOrb.MOONSTONE -> item
+      CraftOrb.MOONSTONE, CraftOrb.STARFALL -> item
       CraftOrb.UNMAKING -> with(Rarity.RARE, old - old.random(random))
     }
   }

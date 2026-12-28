@@ -141,7 +141,7 @@ private fun snapshot(vm: GameViewModel): String {
           "\"mods\":[${p?.modifiers.orEmpty().joinToString(",") { quote(it.name) }}],\"quantity\":${p?.juice?.quantity ?: 0},\"packSize\":${p?.juice?.packSize ?: 0}," +
           "\"foes\":${g.enemies.count { it.rift && !it.vision && it.alive }}}"
       },
-      "\"crests\":[${g.hero.bag.mapNotNull { i -> i.crest?.let { c -> "{\"tier\":${c.tier},\"rarity\":${quote(i.rarity.name)},\"mods\":[${c.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
+      "\"crests\":[${g.hero.bag.mapNotNull { i -> i.crest?.let { c -> "{\"tier\":${c.tier},\"fate\":${c.fate?.let { quote(it.name) } ?: "null"},\"rarity\":${quote(i.rarity.name)},\"mods\":[${c.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
       // Session 76: the stash tabs, the one on show and what lies in each.
       "\"stash\":{\"tab\":${quote(vm.stashTab.name)},\"tabs\":[${com.example.froddom.domain.StashTab.entries.joinToString(",") { t ->
         "{\"name\":${quote(t.name)},\"open\":${t.open(g.hero)},\"items\":[${(if (t.personal) t.items(g.hero) else g.stash.items).joinToString(",") { quote(it.name) }}]}"
@@ -151,9 +151,9 @@ private fun snapshot(vm: GameViewModel): String {
       "\"tray\":[${vm.trayOf(g.hero).joinToString(",") { quote(it.name) }}],\"burned\":[${g.visionRun?.plan?.offerings.orEmpty().joinToString(",") { quote(it.name) }}],\"guide\":{\"open\":${vm.guideOpen},\"seen\":${g.hero.endgameGuideSeen}}",
       // Session 74: the Star Chart, the bagged Star-Lenses, and the Vision being walked.
       "\"chart\":{\"stars\":${com.example.froddom.domain.StarChart.visions.size},\"cleared\":${g.hero.chart.cleared},\"lit\":[${g.hero.chart.lit.sorted().joinToString(",") { quote(it) }}]," +
-        "\"magic\":[${g.hero.chart.magic.sorted().joinToString(",") { quote(it) }}],\"rare\":[${g.hero.chart.rare.sorted().joinToString(",") { quote(it) }}],\"bonus\":${quote(g.starBonus.line)},\"maps\":${quote(g.hero.chart.mapLine)}," +
+        "\"magic\":[${g.hero.chart.magic.sorted().joinToString(",") { quote(it) }}],\"rare\":[${g.hero.chart.rare.sorted().joinToString(",") { quote(it) }}],\"bonus\":${quote(g.starBonus.line)},\"maps\":${quote(g.hero.chart.mapLine)},\"slots\":${com.example.froddom.domain.AttunedStars.slots(g.hero.chart)},\"attuned\":[${com.example.froddom.domain.AttunedStars.of(g.hero).joinToString(",") { quote(it.id) }}]," +
         "\"open\":[${com.example.froddom.domain.StarChart.visions.filter { com.example.froddom.domain.StarChart.open(g.hero.chart, it) }.joinToString(",") { quote(it.id) }}]}",
-      "\"lenses\":[${g.hero.bag.mapNotNull { i -> i.lens?.let { l -> "{\"vision\":${quote(l.visionId)},\"tier\":${l.vision.tier},\"rarity\":${quote(i.rarity.name)},\"mods\":[${l.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
+      "\"lenses\":[${g.hero.bag.mapNotNull { i -> i.lens?.let { l -> "{\"vision\":${quote(l.visionId)},\"tier\":${l.vision.tier},\"fate\":${l.fate?.let { quote(it.name) } ?: "null"},\"rarity\":${quote(i.rarity.name)},\"mods\":[${l.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
       "\"vision\":" + (g.visionRun?.let { r ->
         "{\"id\":${quote(r.vision.id)},\"name\":${quote(r.vision.name)},\"tier\":${r.plan.tier},\"foes\":${g.enemies.count { it.vision && it.alive }},\"slain\":${r.guardianSlain}," +
           "\"guardian\":${quote(g.visionGuardian.type.name)},\"arena\":{\"x\":${r.map.arena.x},\"y\":${r.map.arena.y}},\"trails\":${r.map.trails.size},\"blueprint\":${r.vision.blueprint != null}}"

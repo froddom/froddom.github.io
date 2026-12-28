@@ -62,6 +62,7 @@ internal val GuideCards: List<GuideCard> = listOf(
       "Orbs add modifiers to a Crest or a Star-Lens. The more, and the deadlier, the better it pays.",
       "Map Juice (J) is the share that goes to maps: how likely the Guardian is to leave a Crest or a Lens, and how often it is a tier higher.",
       "Plain maps run dry, and high tiers yield fewer maps. Work a map before you open it.",
+      "An Orb of Starfall seals a Rare map for good: more modifiers, a higher tier, more Juice, or the Void.",
     ),
   ),
   GuideCard(
@@ -70,6 +71,7 @@ internal val GuideCards: List<GuideCard> = listOf(
       "Lenses found in a Vision favour the dark stars joined to it.",
       "A star adds +0.8% Map Drops, in Rifts too, once completed Plain in Tiers 1–3, Magic in 4–7 or Rare in 8–15.",
       "All ${StarChart.visions.size} stars come to +54.4%: that is what keeps the top tiers supplied.",
+      "At 20, 40 and 60 lit stars you may attune one more of them. Lenses show an attuned star three times as often.",
     ),
   ),
   GuideCard(

@@ -130,6 +130,7 @@ object CrownRunes {
       CraftOrb.REGAL, CraftOrb.EXALT -> item.copy(rarity = Rarity.RARE, affixes = oneMore())
       CraftOrb.CHAOS -> item.copy(affixes = affixes(rune, RARE_AFFIXES, item.itemLevel, Rarity.RARE, random))
       CraftOrb.MOONSTONE -> OrbCrafting.refine(item, loot)
+      CraftOrb.STARFALL -> item
       CraftOrb.UNMAKING -> item.copy(affixes = item.affixes - item.affixes[random.nextInt(item.affixes.size)])
     }
   }

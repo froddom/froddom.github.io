@@ -1116,8 +1116,8 @@ class LootDrop(
   /** Gold, shards, orbs and quest tokens are vacuumed up; gear waits for the Loot button. */
   val isCurrency: Boolean get() = item == null
 
-  /** Session 55: a jackpot, shown by a golden-crimson pillar, a name plate and a chime: a Starlight Exalt, a Crown-Rune, a Rift Crest, a Star-Lens, (Session 97) a Star-Offering or (Session 56) any Unique. */
-  val isChase: Boolean get() = orb == CraftOrb.EXALT || item?.rune != null || item?.isMap == true || offering != null || item?.rarity == Rarity.RELIC
+  /** Session 55: a jackpot, shown by a golden-crimson pillar, a name plate and a chime: a Starlight Exalt, (Session 98) an Orb of Starfall, a Crown-Rune, a Rift Crest, a Star-Lens, (Session 97) a Star-Offering or (Session 56) any Unique. */
+  val isChase: Boolean get() = orb == CraftOrb.EXALT || orb == CraftOrb.STARFALL || item?.rune != null || item?.isMap == true || offering != null || item?.rarity == Rarity.RELIC
   val chaseName: String get() = item?.name ?: orb?.displayName ?: offering?.displayName.orEmpty()
   /** The colour of its name plate: the item's rarity, or the Exalt's own. */
   val chaseColor: Long get() = item?.rarity?.color ?: orb?.color ?: offering?.color ?: 0xFFFFFFFF

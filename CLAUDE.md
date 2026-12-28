@@ -257,15 +257,8 @@ order lives in `domain/BuildGuide.kt`** for the game and the bot alike; 10 campa
 *(Session 95, the four towns (`World.isTown`, `inTown`) and `domain/Unlock.kt`'s two announcements, is at the end of `CHANGELOG.md`. Still in force: use `inTown` for a town's rules and `inHaven` for safety; run `Session95Test`
 after moving or adding a townsperson (their plates may not overlap); **Abbot Hollowbone and Act I open no Rift**. v0.95's balance report is the committed one.)*
 
-## Session 96: every way out says where it goes, and the Lee has both stations (`Session96Test`)
-- **Portals**: `Session96Test` holds the table of every way out and where it must lead; a new portal kind needs a row there, a `plateLabel` branch and a place in `WAYS_OUT` (`WorldRenderer.kt`). Plates read "X — Place"; one that would lie under the HUD or off the top hangs
-  below its portal. New: the Star-Crown's arch (to the Lee) and the Summit's (to the Hearth Outpost) open once their master falls, and Krag, Vespera, Corvus, Aelira and Malakor leave a golden portal to their Act's hub (`GameEngine.updateBossPortals`; gone when they are back).
-- Those new portals are `NpcKind.airy`: **nothing is pushed off them**, because any body beside a boss's loot shifts every seeded campaign (it did, by a sixth of a tile). `balanceSim` stays v0.95's.
-- **`mapHome`**: a Rift or a Vision leads back to the town it was opened in, by its portal, a death or a reload alike. Oakhaven's Astrolabe is in the north-west corner now, far from the Rift Stone; the **Astronomer's Lee**, four rows deeper to the north, has one of each (id 5).
-  Use `world.riftStones` / `astrolabes`, never one position.
-- **Regal** takes any Magic map, of one modifier or two, Crests as well. **`ChartState.magic` / `rare`**: a star's best completion, `chart=n;lit;star:M|R`, additive; a Rare one counts as Magic and stars lit before are Plain. All 68 Rare come to +13.6 % quantity and
-  +6.8 % packs, **in Visions only**; it is earned, never spent. `GameEngine.chartBonus = false` keeps the balance bot's Visions without it.
-- The Star Chart's pane pins its head and its orbs; only the middle scrolls, and a six-modifier lens fits without it at 1280 × 720. `tools/test_star_chart.mjs` plays it (`regal`: in the Lee). On an upright phone a banner sets a long title smaller; a toast has two lines, about 80 letters. Lyra, the Elder and the banner say that Aurelion's fall opens Rift Tiers 5–15 and the Visions, and where. Version 0.96.
+*(Session 96, every way out names its town, `mapHome`, both stations in the Lee, Regal on one-modifier maps and the chart's Magic and Rare completions, is at the end of `CHANGELOG.md`. Still in force: a new portal kind needs a row in `Session96Test`, a
+`plateLabel` branch and a place in `WAYS_OUT`; new boss portals are `NpcKind.airy`; use `world.riftStones` / `astrolabes`, never one position; `GameEngine.chartBonus = false` keeps the bot's Visions without the chart.)*
 
 ## Session 97: the map sustain curve, Star-Offerings, three into one and the endgame guide (`Session97Test`)
 - **Odds** (`RiftCrests.mapOdds`): base × (1 + J/100) × (1 + chart) × the tier's resistance (−4.5 % a tier above Rift 5 / star 2, never under 35 %), cap last. Rift Guardian 16 % Crest (× 1.25 Empowered, cap 75), 28 % Lens (85); Vision Guardian 24 % Crest (80), 34 % Lens (85).
@@ -275,3 +268,11 @@ after moving or adding a townsperson (their plates may not overlap); **Abbot Hol
 - **`domain/MapSynthesis.kt`**: 3 → 1 of the next tier, plainest first, the result Normal; the button asks twice when a Rare would go. A Crest on the altar is replaced by the new one.
 - **UI**: the tray lies under the sky from 760 dp wide, else in the pane (`StarChartDialog`); its hint keeps two lines so nothing moves. `EndgameGuideDialog` lies over either station, opens once (`endgameGuideSeen`, key `guide`): **a browser test seeds `guide=true`** or meets it.
 - Simulated from Aurelion on, 60 heroes, 400 maps: plain maps end at 25 stars and spend 155 on free Rifts, four-modifier ones reach 53 stars, six-modifier ones 62 within 200. `tools/test_star_chart.mjs` plays tray, guide and both syntheses (`WALK=tray|three`). Version 0.97.
+
+## Session 98: Attuned Stars, the Orb of Starfall and the Sundered Guard (`Session98Test`)
+- **`AttunedStars`** (`domain/StarChart.kt`): 1 / 2 / 3 lit stars at 20 / 40 / 60 lit, each × 3 in `StarLenses.weight`. `HeroState.attunedStars` has them by `StarChart.index`, the save (`attuned=`) by id. Free to change, so still nothing to spend on the chart.
+- **`CraftOrb.STARFALL`** (`domain/Starfall.kt`), on Rare maps only: Supernova 25 % (+2 modifiers, so up to 8; +30 J, +25 quantity), Ascension 25 % (+1 tier; at Tier 15 `ZENITH`, new modifiers), Unchanged 30 % (+15 J), Void-Fracture 20 % (6, ≥ 3 brutal, J × 2). The map's
+  `fate` (saved as a third field, `15:MODS:SUPERNOVA`; append only) makes it `starSealed`. `ZENITH` has `RiftPlan.power` 1.25: **read a modifier's number through `plan.mult` / `curse` / `labelAt`**, never its constant alone. An ascended lens shows another star.
+  Odds: Vision Guardian 10 %, Rift Tiers 5–15 6 %, both × (1 + J/100); Aelira, Malakor, Aurelion 12 %. Own stream `sealRandom`. The bot never uses one.
+- **`RiftModifier.SUNDERED_GUARD`** was `LESS_RESISTANCE`, which did work (35 % off Armour, Damage Reduction and Block) though no hero has resistances. Now Armour × 0.75 and Block −10 points, Damage Reduction in full; `RiftModifier.saved` reads the old name. Its Juice is as it was.
+- **UI**: `JuiceTag` turns gold on violet from J 80 (`HIGH_JUICE`), `SealedBadge` stands where a sealed map's orbs were, the tray has `StarOffering.summary` in one line. `WALK=starfall` in `tools/test_star_chart.mjs`. Version 0.98.

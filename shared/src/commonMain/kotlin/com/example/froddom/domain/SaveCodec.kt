@@ -58,6 +58,7 @@ object SaveCodec {
     if (s.chart != ChartState()) appendLine("chart=${s.chart.encode()}")
     if (s.starOfferings.isNotEmpty()) appendLine("offerings=${StarOffering.encode(s.starOfferings)}")
     if (s.endgameGuideSeen) appendLine("guide=true")
+    if (s.attunedStars.isNotEmpty()) appendLine("attuned=${AttunedStars.encode(s.attunedStars)}")
     appendLine("filters=${s.lootFilter.encode()}")
     appendLine("act2=${s.act2.encode()}")
     appendLine("act3=${s.act3.encode()}")
@@ -139,6 +140,7 @@ object SaveCodec {
       stash = stash,
       starOfferings = StarOffering.decode(kv["offerings"]),
       endgameGuideSeen = kv["guide"] == "true",
+      attunedStars = AttunedStars.decode(kv["attuned"], ChartState.decode(kv["chart"])),
       heralds = Unlock.decode(kv["heralds"], RiftState.decode(kv["rift"]), ChartState.decode(kv["chart"])),
     )
     hero.copy(flask = flask.copy(charges = minOf(flask.charges, hero.maxFlask)))
