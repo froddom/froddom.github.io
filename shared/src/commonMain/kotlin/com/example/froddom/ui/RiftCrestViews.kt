@@ -73,7 +73,7 @@ fun CrestDetail(item: Item, crest: RiftCrest, modifier: Modifier = Modifier) {
     }
     Spacer(Modifier.height(4.dp))
     Text(
-      "Set it in the Rift Stone's altar in Oakhaven Watch. It is used up when the Rift opens.", color = Color(0xFFE6C8FF), fontSize = 11.sp, lineHeight = 14.sp,
+      "Set it in the Rift Stone's altar, in Oakhaven Watch or the Astronomer's Lee. It is used up when the Rift opens.", color = Color(0xFFE6C8FF), fontSize = 11.sp, lineHeight = 14.sp,
       fontStyle = FontStyle.Italic,
     )
   }

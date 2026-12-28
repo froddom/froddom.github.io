@@ -22,12 +22,12 @@ act2=true,true,COMPLETE,3,COMPLETE,3,true,NOT_STARTED,0,COMPLETE,0,true,false,fa
 act4=true,COMPLETE,true,true,COMPLETE,true,true,${aurelion ? 'COMPLETE,true' : 'ACTIVE,false'}\nresume=OAKHAVEN\norbs=ALTERATION:9,REGAL:9,CHAOS:9,EXALT:2,TRANSMUTATION:9,UNMAKING:3\nchart=9;moss_vault,drowned_cloister,candlewick_crypt,old_quarry\nitem=bag;50;RIFT_CREST;NORMAL;50;Rift Crest (Tier 15);${zeros};;Rift Crest (Tier 15);0;0;0;15:\nitem=bag;51;STAR_LENS;RARE;27;Tier 1 Moss-Vault Vision Lens;${zeros};;Tier 1 Moss-Vault Vision Lens;0;0;0;moss_vault:MONSTER_LIFE.MONSTER_DAMAGE.MONSTER_SPEED.NO_REGEN\nitem=bag;52;STAR_LENS;NORMAL;50;Tier 13 Astral Drift Vision Lens;${zeros};;Tier 13 Astral Drift Vision Lens;0;0;0;astral_drift:\nitem=worn;53;RING;RARE;50;Proof;${strong};;Gold Signet;0;0;0\n${setPiece(54, 'BOOTS', 'Dawnguard Greaves', 'Ironroot Sabatons')}${setPiece(55, 'HEAD', 'Dawnguard Visor', 'Full Visor')}`;
 let failed = 0;
 
-async function play(edition, phone, gold, name, steps, aurelion = true) {
+async function play(edition, phone, gold, name, steps, aurelion = true, edit = h => h) {
   const label = `${name} ${edition} ${phone ? '360x800 touch' : '1280x720 mouse'}`;
   const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}: ${what}`); };
   const ctx = await browser.newContext(phone ? { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } });
   try {
-    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero(gold, aurelion) }));
+    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: edit(hero(gold, aurelion)) }));
     const p = await ctx.newPage(), errors = [];
     p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
     await p.goto(`http://127.0.0.1:${server.address().port}/?edition=${edition}`);
@@ -41,7 +41,7 @@ async function play(edition, phone, gold, name, steps, aurelion = true) {
       const [x, y] = await p.evaluate(() => { const r = document.querySelector('#rotate button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
       await g.tap(x, y);
     }
-    for (let i = 0; i < 6 && (await g.state()).screen !== 'GAME'; i++) await g.tap(...(phone ? [44, 398] : [190, 358]), 2500);
+    for (let i = 0; i < 6 && (await g.state()).screen !== 'GAME'; i++) await g.tap(...(phone ? [80, 327] : [190, 358]), 2500);
     check((await g.state()).screen === 'GAME', 'in the game');
     await steps(g);
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, label.replace(/ /g, '_') + '.png') });
@@ -53,17 +53,24 @@ async function play(edition, phone, gold, name, steps, aurelion = true) {
 const shot = async (p, name) => { if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }); };
 const until = async (p, f, ms = 20000) => { try { await p.waitForFunction(f, null, { timeout: ms }); return true; } catch { return false; } };
 
+/** Session 96: walks to the nearest [kind] (there is one in Oakhaven and one in the Astronomer's Lee), round what stands in between, until its dialog is up (or, with [near], until it can be used). */
+const walkTo = async ({ p, state }, kind, near = false) => {
+  let last = null, side = 1;
+  for (let i = 0; i < 18 && (await state()).modal === 'NONE'; i++) {
+    const s = await state(), at = s.hero.screen, { width, height } = p.viewportSize();
+    const to = s.npcs.filter(n => n.kind === kind).map(n => n.screen).sort((a, b) => Math.hypot(a[0] - at[0], a[1] - at[1]) - Math.hypot(b[0] - at[0], b[1] - at[1]))[0];
+    const dx = to[0] - at[0], dy = to[1] - at[1], far = Math.hypot(dx, dy);
+    if (near && far < 1.8 * s.unit) return;
+    if (last && Math.hypot(s.hero.x - last.x, s.hero.y - last.y) < 0.1) {
+      await p.mouse.click(at[0] - side * dy / far * 3 * s.unit, at[1] + side * dx / far * 3 * s.unit); side = -side; last = null; await p.waitForTimeout(900); continue;
+    }
+    const part = Math.min(1, (height - 160 - at[1]) / Math.max(dy, 1), (dx < 0 ? at[0] - 12 : width - 12 - at[0]) / Math.max(Math.abs(dx), 1));
+    last = s.hero; await p.mouse.click(at[0] + dx * part, at[1] + dy * part); await p.waitForTimeout(1200);
+  }
+};
 const walk = (edition, phone) => async ({ p, check, state, tap }) => {
   const tag = `${edition}_${phone ? 'phone' : 'desk'}`;
-  const use = async kind => {
-    for (let i = 0; i < 5 && (await state()).modal === 'NONE'; i++) {
-      const n = (await state()).npcs.find(n => n.kind === kind);
-      await tap(n.screen[0], n.screen[1] - 6, 2500);
-      if (phone && (await state()).modal === 'NONE') await p.keyboard.press('e');
-      await p.waitForTimeout(400);
-    }
-    return (await state()).modal;
-  };
+  const use = async kind => { await walkTo({ p, state }, kind); return (await state()).modal; };
   await shot(p, tag + '_1_town');
   check(await use('ASTROLABE') === 'STAR_CHART', 'the Astrolabe opens the Star Chart');
   await p.waitForTimeout(500);
@@ -90,16 +97,13 @@ const walk = (edition, phone) => async ({ p, check, state, tap }) => {
   const h = (await state()).hero;
   check(h.hp > 0, `walked to ${h.x.toFixed(1)}, ${h.y.toFixed(1)}`);
 };
-const SPOTS = { phone: { lens: [94, 548], open: [180, 758], rift: [131, 292] }, desk: { lens: [933, 267], open: [1040, 661], rift: [220, 409] } };
+const SPOTS = { phone: { lens: [94, 548], open: [180, 758], rift: [131, 292], regal: [300, 680] }, desk: { lens: [933, 267], open: [1040, 661], rift: [220, 409], regal: [1176, 566] } };
 
 const rift = (edition, phone, name = '_8_riftstone') => async ({ p, check, state, tap }) => {
   const tag = `${edition}_${phone ? 'phone' : 'desk'}`;
-  for (let i = 0; i < 6 && (await state()).modal === 'NONE'; i++) {
-    const n = (await state()).npcs.find(n => n.kind === 'RIFT_STONE');
-    await tap(Math.min(n.screen[0], (phone ? 360 : 1280) - 8), n.screen[1] - 10, 2500);
-    if ((await state()).modal === 'NONE') await p.keyboard.press('e');
-    await p.waitForTimeout(400);
-  }
+  for (const k of ['ArrowDown', 'ArrowRight']) await p.keyboard.down(k); // round the waystone
+  await p.waitForTimeout(900); for (const k of ['ArrowDown', 'ArrowRight']) await p.keyboard.up(k);
+  await walkTo({ p, state }, 'RIFT_STONE');
   check((await state()).modal === 'RIFT', 'the Rift Stone opens');
   await p.waitForTimeout(500);
   await shot(p, tag + name);
@@ -112,20 +116,38 @@ const gates = (edition, phone) => async g => {
   await tap(...(phone ? SPOTS.phone.rift : SPOTS.desk.rift), 1500);
   const s = await state();
   check(s.zone === 'SHATTERED_RIFT', `in a free Rift: ${s.zone}`);
-  check(s.foes.length > 0 && s.foes.every(f => f.level === 42), `its creatures are Lv ${[...new Set(s.foes.map(f => f.level))]}`);
+  // `foes` lists only those within 14 tiles, and a Rift's first camp may lie farther off; `rift.foes` counts them all.
+  check(s.rift?.foes > 0 && s.foes.every(f => f.level === 42), `${s.rift?.foes} creatures, those near Lv ${[...new Set(s.foes.map(f => f.level))]}`);
   await shot(p, tag + '_10_free_rift');
 };
 const shut = (edition, phone) => async ({ p, check, state, tap }) => {
-  for (let i = 0; i < 3; i++) { const n = (await state()).npcs.find(n => n.kind === 'ASTROLABE'); await tap(n.screen[0], n.screen[1] - 6, 2500); await p.keyboard.press('e'); await p.waitForTimeout(300); }
+  await walkTo({ p, state }, 'ASTROLABE', true); await p.waitForTimeout(500);
+  await p.keyboard.press('e'); await p.waitForTimeout(500);
   await shot(p, `${edition}_${phone ? 'phone' : 'desk'}_11_dark_astrolabe`);
-  check((await state()).modal === 'NONE', 'the Astrolabe is dark');
+  check((await state()).modal !== 'STAR_CHART', 'the Astrolabe is dark');
+  if ((await state()).modal !== 'NONE') { await p.keyboard.press('Escape'); await p.waitForTimeout(700); } // the Elder stands close by and may have answered
   await p.keyboard.press('i'); await p.waitForTimeout(900);
   await shot(p, `${edition}_${phone ? 'phone' : 'desk'}_12_bag`);
   await tap(...(phone ? [47, 200] : [69, 253]));
   await shot(p, `${edition}_${phone ? 'phone' : 'desk'}_13_set`);
 };
 
-const queue = ['wasm', 'js'].filter(e => e.includes(process.env.ONLY ?? '')).flatMap(e => [true, false].flatMap(phone => [[e, phone, 5000, 'chart', walk(e, phone)], [e, phone, 5000, 'rift', rift(e, phone)], [e, phone, 5000, 'gates', gates(e, phone), false], [e, phone, 5000, 'shut', shut(e, phone), false]]));
+// Session 96: in the Astronomer's Lee, a Magic lens of one modifier: the Regal makes it Rare and keeps the modifier; the star's completions are shown; the portal opens from there.
+const regal = (edition, phone) => async ({ p, check, state, tap }) => {
+  const tag = `${edition}_${phone ? 'phone' : 'desk'}`;
+  const s = await state(); check(['RIFT_STONE', 'ASTROLABE'].every(k => s.npcs.some(n => n.kind === k)), 'both stations stand in the Lee');
+  await walkTo({ p, state }, 'ASTROLABE'); await p.waitForTimeout(500);
+  const a = await state(); check(a.modal === 'STAR_CHART' && a.chart.magic[0] === 'old_quarry' && a.chart.bonus.startsWith('+0.1%'), `the chart is open in the Lee; ${a.chart.bonus}`);
+  await tap(...(phone ? SPOTS.phone.lens : SPOTS.desk.lens)); await shot(p, tag + '_14_magic');
+  await tap(...(phone ? SPOTS.phone.regal : SPOTS.desk.regal)); await shot(p, tag + '_15_regal');
+  const l = (await state()).lenses.find(l => l.vision === 'moss_vault');
+  check(l.rarity === 'RARE' && l.mods.length === 2 && l.mods.includes('MONSTER_LIFE'), `one modifier and a Regal: ${l.rarity} ${l.mods}`);
+  await tap(...(phone ? SPOTS.phone.open : SPOTS.desk.open), 1500);
+  check((await state()).vision?.id === 'moss_vault', 'in the Vision');
+};
+
+const inLee = h => h.replace('resume=OAKHAVEN', 'resume=STARFALL_SANCTUM').replace(/chart=.*/, '$&;old_quarry:M').replace('STAR_LENS;RARE', 'STAR_LENS;MAGIC').replace('moss_vault:MONSTER_LIFE.MONSTER_DAMAGE.MONSTER_SPEED.NO_REGEN', 'moss_vault:MONSTER_LIFE');
+const queue = ['wasm', 'js'].filter(e => e.includes(process.env.ONLY ?? '')).flatMap(e => [true, false].flatMap(phone => [[e, phone, 5000, 'chart', walk(e, phone)], [e, phone, 5000, 'rift', rift(e, phone)], [e, phone, 5000, 'gates', gates(e, phone), false], [e, phone, 5000, 'shut', shut(e, phone), false], [e, phone, 5000, 'regal', regal(e, phone), true, inLee]]));
 await Promise.all([1, 2].map(async () => { for (let r; (r = queue.shift());) await play(...r); })); // two pages at once: more starve each other
 await browser.close(); server.close();
 console.log(failed ? `${failed} checks failed` : 'All checks passed');

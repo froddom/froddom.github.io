@@ -7,11 +7,12 @@ package com.example.froddom.domain
 enum class Unlock(val title: String, val line: String, val toast: String, val color: Long) {
   RIFTS(
     "Rifts are open!", "Rift Tiers 1–${Rifts.GATE_TIER} wait at the Rift Stone in Oakhaven Watch",
-    "The Rift Stone stands in the north-east corner of Oakhaven Watch, past the waystone.", 0xFFD9A8FF,
+    "The Rift Stone: north-east in Oakhaven Watch, and in the Astronomer's Lee.", 0xFFD9A8FF,
   ),
   VISIONS(
-    "Visions are open!", "The Star Chart turns at the Starlight Astrolabe in Oakhaven Watch",
-    "A Star-Lens opens a Vision on the Star Chart. Rift Tiers ${Rifts.GATE_TIER + 1}–${Rifts.STARFALL_TIER} take Rift Crests.", 0xFF9CC4FF,
+    // Session 96: both of what Aurelion's fall opens, and both places it is found.
+    "Visions and Rift Tiers ${Rifts.GATE_TIER + 1}–${Rifts.STARFALL_TIER} are open!", "The Star Chart and higher Rifts, in Oakhaven Watch and the Astronomer's Lee",
+    "Rift Stone and Astrolabe: both in Oakhaven Watch, and in the Astronomer's Lee.", 0xFF9CC4FF,
   );
 
   fun open(h: HeroState): Boolean = when (this) {

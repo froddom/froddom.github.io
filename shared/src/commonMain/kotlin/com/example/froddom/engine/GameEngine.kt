@@ -19,7 +19,9 @@ import com.example.froddom.domain.BlightedHunt
 import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.HuntRegion
 import com.example.froddom.domain.ResetArea
+import com.example.froddom.domain.ChartBonus
 import com.example.froddom.domain.StarChart
+import com.example.froddom.domain.StarTier
 import com.example.froddom.domain.StarLenses
 import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.PackRank
@@ -917,6 +919,7 @@ class GameEngine(
     attuneNearbyWaystones()
     updateLairs()
     updateHeroPortal()
+    updateBossPortals()
     updateRift()
     updateVision()
     settleQuakes()
@@ -1067,7 +1070,7 @@ class GameEngine(
 
   /** Session 60: keeps the hub this hero would wake in (its Act's, [Waystone.hub]) in step with the Act they are in. */
   private fun rememberHub() {
-    val hub = Waystone.hub(zone.actTab)
+    val hub = wakeHub
     if (hero.resumeAt != hub) setHero(hero.copy(resumeAt = hub))
     // Whoever stands up here has ascended, whichever way they came (the tester's waystones answer without the lift).
     if (zone.isSpire && !hero.act3.ascended) setHero(hero.copy(act3 = hero.act3.ascend()))
@@ -1846,6 +1849,7 @@ class GameEngine(
       it.pos.dist(pos) < world.promptReach(it) && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&
         !(it.kind == NpcKind.PIP && !pipAtHome()) && !(it.kind == NpcKind.SLUICE_VALVE && hero.act2.valveTurned(it.id)) &&
         !(it.kind == NpcKind.SUNSTONE_BEACON && hero.act3.beaconLit(it.id)) && !(it.kind == NpcKind.CHIME_BELL && hero.act3.bellStilled(it.id)) &&
+        !(it.kind in THRONE_PORTALS && !throneOpen(it.kind)) &&
         !(it.kind == NpcKind.SUN_STANDARD && (hero.act3.coloursStruck || standardHold != null)) &&
         eventOf(it)?.let { e -> e.stage == EventStage.ACTIVE || e.stage == EventStage.LOOTED } != true
     }
@@ -1854,10 +1858,10 @@ class GameEngine(
       when {
         eventOf(it)?.stage == EventStage.CLEARED -> Interaction.WithNpc(it, "Open")
         // Session 49; Session 88: each Act's own hub.
-        it.kind == NpcKind.FIELD_PORTAL && zone.isLateAct -> Interaction.WithNpc(
-          it,
-          when (world.heroPortalHub) { Waystone.SUNSTONE_APPROACH -> "To the Outpost"; Waystone.STARFALL_SANCTUM -> "To the Lee"; else -> "To the Hold" },
-        )
+        it.kind == NpcKind.FIELD_PORTAL && zone.isLateAct -> Interaction.WithNpc(it, hubPrompt(world.heroPortalHub))
+        // Session 96: every way home says which town it leads to.
+        it.kind == NpcKind.TOWN_PORTAL || it.kind == NpcKind.BOSS_PORTAL || it.kind in THRONE_PORTALS -> Interaction.WithNpc(it, hubPrompt(Waystone.hub(zone.actTab)))
+        (it.kind == NpcKind.RIFT_EXIT || it.kind == NpcKind.VISION_EXIT) && it.id == 1 -> Interaction.WithNpc(it, hubPrompt(mapHome))
         it.kind == NpcKind.STAR_ROAD && hero.act4.sanctumCleared -> Interaction.WithNpc(it, "Enter") // Session 70
         it.kind == NpcKind.STAR_GATE && hero.act4.roadCleared -> Interaction.WithNpc(it, "Enter") // Session 71
         // Session 95: what each endgame's station is for, and whether it is open yet.
@@ -1880,6 +1884,7 @@ class GameEngine(
         NpcKind.LAIR_PORTAL -> enterLair(i.npc.lair!!)
         NpcKind.LAIR_EXIT -> leaveLair(i.npc.lair!!)
         NpcKind.TOWN_PORTAL -> takeTownPortal(i.npc.lair!!)
+        NpcKind.BOSS_PORTAL, NpcKind.SUMMIT_PORTAL, NpcKind.OBSERVATORY_PORTAL -> takeBossPortal(i.npc)
         NpcKind.FIELD_PORTAL -> takeFieldPortal()
         NpcKind.RETURN_PORTAL -> takeReturnPortal()
         NpcKind.FOUNDRY_GATE -> enterFoundry()
@@ -3968,6 +3973,44 @@ class GameEngine(
     return true
   }
 
+  // ---- Session 96: the ways home from Acts II-IV's bosses, each to its own Act's town ----
+
+  /** The bosses who leave a golden portal where they fall. Solarius and Aurelion have their thrones' arches instead. */
+  private val portalBosses: List<Enemy> by lazy { listOf(krag, vespera, corvus, aelira, malakor) }
+  private val bossPortals = LinkedHashMap<Int, Vec2>()
+
+  /** Opens a golden portal by each of them as they fall, and closes it when they are back (a respawn, a rest, a reset or the hero's own death). */
+  private fun updateBossPortals() {
+    var changed = false
+    for (b in portalBosses) {
+      if (b.alive) { if (bossPortals.remove(b.id) != null) changed = true }
+      else if (b.id !in bossPortals && zone == world.zoneAt(b.pos)) {
+        bossPortals[b.id] = portalSpot(b.pos)
+        changed = true
+        events += GameEvent.Toast("A golden portal opens, to ${hubName(Waystone.hub(zone.actTab))}.")
+      }
+    }
+    if (changed) world.setBossPortals(bossPortals.values.toList())
+  }
+
+  /** Is the arch of this throne ([NpcKind.SUMMIT_PORTAL], [NpcKind.OBSERVATORY_PORTAL]) a way home? For good, once its master has fallen; they may be back on their dais. */
+  fun throneOpen(kind: NpcKind): Boolean = if (kind == NpcKind.SUMMIT_PORTAL) hero.act3.solariusSlain else kind == NpcKind.OBSERVATORY_PORTAL && hero.act4.aurelionSlain
+  /** Its master is up and fighting: the arch is dark until it is settled. */
+  fun throneBarred(kind: NpcKind): Boolean = (if (kind == NpcKind.SUMMIT_PORTAL) solarius else aurelion).let { it.alive && it.state != AiState.IDLE }
+
+  /** Through a fallen boss's portal or a throne's arch, to the town of the Act it stands in. As from Act I's lairs, a Return Portal there leads back. */
+  fun takeBossPortal(n: Npc): Boolean {
+    if (heroDead || n.pos.dist(pos) > TALK_RADIUS + 0.3f) return false
+    if (n.kind in THRONE_PORTALS) {
+      if (!throneOpen(n.kind)) return false
+      if (throneBarred(n.kind)) { events += GameEvent.Toast("The arch is dark while the fight is on."); return false }
+    }
+    world.setHeroPortal(null, pos)
+    teleport(world.hubPortalArrival)
+    events += GameEvent.Toast("The portal carries you to $portalHub. The Return Portal by the waystone leads back.")
+    return true
+  }
+
   // =====================================================================================
   // Session 30: the hero's own Town Portal, open both ways (Diablo II)
   // =====================================================================================
@@ -4014,12 +4057,11 @@ class GameEngine(
   }
 
   /** Session 88: where the hero's portal leads: the hub of the Act it was cast in ([World.heroPortalHub]). */
-  val portalHub: String get() = when (world.heroPortalHub) {
-    Waystone.DEEPDELVE -> Zone.DEEPDELVE_HOLD.displayName
-    Waystone.SUNSTONE_APPROACH -> "the Hearth Outpost"
-    Waystone.STARFALL_SANCTUM -> "the Astronomer's Lee"
-    else -> Zone.OAKHAVEN_WATCH.displayName
-  }
+  val portalHub: String get() = hubName(world.heroPortalHub)
+
+  /** Session 96: the town whose Rift Stone or Astrolabe opened the map the hero is in: every way out of it, death too, leads back there. */
+  var mapHome: Waystone = Waystone.OAKHAVEN
+    private set
 
   /** Home through the hero's own portal. The Return Portal leads to wherever they stood on stepping in. */
   fun takeFieldPortal(): Boolean {
@@ -4957,7 +4999,7 @@ class GameEngine(
     return true
   }
 
-  fun nearRiftStone(): Boolean = world.riftStone.dist(pos) < TALK_RADIUS + 0.3f
+  fun nearRiftStone(): Boolean = world.riftStones.any { it.dist(pos) < TALK_RADIUS + 0.3f }
 
   /**
    * Opens the offered Rift (optionally Empowered for [Rifts.EMPOWER_COST] shards: one more modifier, better Relic
@@ -4967,7 +5009,7 @@ class GameEngine(
   fun openRift(empower: Boolean = false): Boolean {
     if (heroDead || riftRun != null) return false
     if (!nearRiftStone()) {
-      events += GameEvent.Toast("Stand by the Rift Stone in Oakhaven Watch to open a Rift.")
+      events += GameEvent.Toast("Stand by a Rift Stone to open a Rift, in Oakhaven Watch or the Astronomer's Lee.")
       return false
     }
     var offer = riftPlan ?: planRift(Rifts.defaultTier(hero))
@@ -4990,6 +5032,7 @@ class GameEngine(
     world.buildRift(layout.rooms, plan.biome, OrganicGen.rift(layout, plan.seed, World.RIFT_X.toInt(), World.RIFT_W.toInt(), World.CLASSIC_H.toInt()))
     fogs.remove(world.riftBox)
     val goal = spawnRiftPacks(plan, layout)
+    mapHome = Waystone.hub(zone.actTab)
     riftRun = RiftRun(plan, layout, goal)
     riftPlan = null
     world.setRiftExits(layout.entrance + Vec2(-1.8f, 0f), null)
@@ -5050,7 +5093,9 @@ class GameEngine(
       val dmgMul = dmgMul(kinds)
       val base = (3 + rolls.nextInt(3)).let { order?.size ?: it }
       val more = (if (plan.has(RiftModifier.PACK_SIZE)) RiftModifier.PACK_SIZE_PCT else 0) + plan.juice.packSize
-      val size = if (more > 0) (base * (100 + more) / 100f).roundToInt() else base
+      // Session 96: the Star Chart's own few percent are a chance at one more creature, for rounding would swallow them.
+      val stars = if (plan.lens != null) starBonus.packPct else 0f
+      val size = (if (more > 0) (base * (100 + more) / 100f).roundToInt() else base) + (if (stars > 0f && chartRandom.nextFloat() < base * stars / 100f) 1 else 0)
       val roll = rolls.nextFloat()
       val rank = order?.rank ?: PackRank.ANY
       val rare = if (rank == PackRank.ANY) roll < RIFT_RARE_PACK else rank == PackRank.RARE
@@ -5155,7 +5200,8 @@ class GameEngine(
     }
     r.points += e.riftPoints
     val juice = r.plan.juice
-    val qty = (if (vision != null) 1f else Rifts.masteryQuantity(hero)) * juice.quantityScale
+    val qty = (if (vision != null) starBonus.quantityScale else Rifts.masteryQuantity(hero)) * juice.quantityScale
+    val orbs = if (vision != null) starBonus.quantityScale else 1f // Session 96
     if (r.plan.has(RiftModifier.SPORE_MINES)) {
       hazards += Hazard(
         HazardKind.SPORE_BLOOM, e.pos, MINE_RADIUS, MINE_FUSE + BLOOM_AFTER, CombatEngine.referenceHeroHp(e.level) * RiftModifier.MINE_SHARE, e.level,
@@ -5176,7 +5222,7 @@ class GameEngine(
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.MAGIC -> {
-        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock * juice.quantityScale) riftOrb(r, e.pos + Vec2(0.5f, -0.3f), champion = true)
+        if (random.nextFloat() < MAGIC_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock * juice.quantityScale * orbs) riftOrb(r, e.pos + Vec2(0.5f, -0.3f), champion = true)
         dropUnmaking(OrbCrafting.UNMAKING_MAGIC * stock, e.pos + Vec2(0f, -0.9f))
         if (random.nextFloat() < MAGIC_BASE_CHANCE * qty) dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.5f, -0.3f))
         dropSet(e, setChance(RIFT_MAGIC_SET_CHANCE, r.plan), e.pos + Vec2(0f, 0.7f))
@@ -5185,7 +5231,7 @@ class GameEngine(
         if (random.nextFloat() < e.type.lootChance * LootGenerator.CREATURE_DROP_RATE * RIFT_DROP_BONUS * qty * itemQuantity()) {
           dropItem(spoils(e, magicFind = mf), e.pos)
         }
-        if (random.nextFloat() < RIFT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock * juice.quantityScale) riftOrb(r, e.pos + Vec2(0.3f, -0.4f))
+        if (random.nextFloat() < RIFT_ORB_CHANCE * OrbCrafting.ORB_DROP_SCALE * stock * juice.quantityScale * orbs) riftOrb(r, e.pos + Vec2(0.3f, -0.4f))
       }
     }
     if (random.nextFloat() < 0.5f) dropGold(e.level + random.nextInt(e.level * 2), e.pos + Vec2(0.4f, 0.3f))
@@ -5232,7 +5278,7 @@ class GameEngine(
     val emp = r.plan.empowered
     val at = e.pos
     val vision = r is VisionRun
-    val qty = (if (vision) 1f else Rifts.masteryQuantity(hero)) * r.plan.juice.quantityScale
+    val qty = (if (vision) starBonus.quantityScale else Rifts.masteryQuantity(hero)) * r.plan.juice.quantityScale
     dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(-0.8f, 0.2f))
     dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = 20 + mf), at + Vec2(0.8f, 0.3f))
     if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(spoils(e, minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
@@ -5303,16 +5349,16 @@ class GameEngine(
 
   /**
    * The Rift's portals: the entrance one abandons an unfinished Rift (its floor loot is lost); after the Guardian
-   * falls, either portal takes the hero home to Oakhaven Watch and the Rift seals.
+   * falls, either portal takes the hero home to the town they opened it from ([mapHome]) and the Rift seals.
    */
   fun leaveRift(victoryPortal: Boolean): Boolean {
     val r = riftRun ?: return false
     if (heroDead) return false
-    val home = world.waystoneArrival(Waystone.OAKHAVEN)
+    val home = world.waystoneArrival(mapHome)
     val done = r.guardianSlain
     teleport(home) // collapses the Rift (see teleport)
     events += GameEvent.Toast(
-      if (done || victoryPortal) "The portal carries you home. Behind you the Rift folds shut, its shard-light spent."
+      if (done || victoryPortal) "The portal carries you to ${hubName(mapHome)}. Behind you the Rift folds shut, its shard-light spent."
       else "You step back out. Unfinished, the Rift collapses behind you (anything left on its floor is lost).",
     )
     return true
@@ -5345,6 +5391,11 @@ class GameEngine(
   // Session 74: Visions (the Star Chart's fixed places, opened with a Star-Lens at the Starlight Astrolabe)
   // =====================================================================================
 
+  /** Session 96: what the stars this hero has completed at Magic and Rare add to every Vision. The balance bot leaves it out ([chartBonus]), so its figures stay comparable. */
+  val starBonus: ChartBonus get() = if (chartBonus) hero.chart.bonus else ChartBonus()
+  internal var chartBonus = true
+  private val chartRandom = Random(seed * 233 + 113)
+
   /** The Vision being walked. Its [map] is always the same for the same [vision]; who camps where in it is not. */
   class VisionRun(plan: RiftPlan, val vision: Vision, val map: OrganicMap) : RiftRun(
     // Its hall is the one "chamber" a Guardian's own tricks look for.
@@ -5358,12 +5409,12 @@ class GameEngine(
   /** The open map creature [e] belongs to. */
   private fun mapOf(e: Enemy): RiftRun? = if (e.vision) visionRun else if (e.rift) riftRun else null
 
-  fun nearAstrolabe(): Boolean = world.astrolabe.dist(pos) < TALK_RADIUS + 0.3f
+  fun nearAstrolabe(): Boolean = world.astrolabes.any { it.dist(pos) < TALK_RADIUS + 0.3f }
 
   /** Why the Star-Lens [itemId] can't open [vision] now, or null if it can. */
   fun visionBlocker(vision: Vision, itemId: Long?): String? = when {
     heroDead || visionRun != null -> "Not now."
-    !nearAstrolabe() -> "Stand by the Starlight Astrolabe in Oakhaven Watch to open a Vision."
+    !nearAstrolabe() -> "Stand by a Starlight Astrolabe to open a Vision, in Oakhaven Watch or the Astronomer's Lee."
     else -> StarChart.blocker(hero, vision, hero.bag.firstOrNull { it.id == itemId })
   }
 
@@ -5378,6 +5429,7 @@ class GameEngine(
     world.buildVision(map, vision.biome, VisionCast.props(vision, map), laid?.let { BlueprintGround.extras(it, plan.monsterLevel) } ?: VisionExtras.NONE)
     ventTimers = FloatArray(world.visionExtras.vents.size) { it * VENT_ROLL % VENT_PERIOD }
     fogs.remove(world.visionBox)
+    mapHome = Waystone.hub(zone.actTab)
     val run = VisionRun(plan, vision, map)
     visionRun = run
     spawnPacks(visionPool, VisionCast.creatures(vision.biome), plan, map.camps, visionRandom, laid?.packs.orEmpty()) { _, off -> off }
@@ -5411,7 +5463,10 @@ class GameEngine(
   private fun lightStar(e: Enemy, r: VisionRun) {
     val opened = StarChart.opens(hero.chart, r.vision)
     val first = r.vision.id !in hero.chart.lit
-    setHero(StarChart.light(hero, r.vision))
+    val done = StarTier.of(r.plan.lensRarity)
+    val better = !hero.chart.has(r.vision.id, done)
+    setHero(StarChart.light(hero, r.vision, r.plan.lensRarity))
+    if (better && done != StarTier.PLAIN) events += GameEvent.Starlight("${r.vision.name} completed at ${done.label}. Every Vision now has ${hero.chart.bonus.line}.")
     val ways = opened.filter { it.tier <= StarChart.reach(hero) }
     if (ways.isNotEmpty()) dropItem(StarLenses.rollDrop(ways.random(visionRandom), loot.reserveId(), visionRandom), e.pos + Vec2(0f, 2.8f))
     else dropLens(StarLenses.chance(StarLenses.VISION_GUARDIAN_CHANCE, r.plan), r.plan.tier + 1, e.pos + Vec2(0f, 2.8f))
@@ -5445,12 +5500,12 @@ class GameEngine(
   /** Tests: every star of the chart is lit. */
   internal fun lightAllStars() = setHero(hero.copy(chart = hero.chart.copy(lit = StarChart.visions.mapTo(HashSet()) { it.id })))
 
-  /** Out by either portal: home to the Astrolabe's square. The Vision folds away; its star stays lit if its Guardian fell. */
+  /** Out by either portal: home to the town of the Astrolabe that opened it ([mapHome]). The Vision folds away; its star stays lit if its Guardian fell. */
   fun leaveVision(): Boolean {
     val r = visionRun ?: return false
     if (heroDead) return false
-    teleport(world.waystoneArrival(Waystone.OAKHAVEN)) // folds the Vision away (see teleport)
-    events += GameEvent.Toast(if (r.guardianSlain) "The portal carries you home." else "You step back out. The lens is spent, and ${r.vision.name}'s star stays dark.")
+    teleport(world.waystoneArrival(mapHome)) // folds the Vision away (see teleport)
+    events += GameEvent.Toast(if (r.guardianSlain) "The portal carries you to ${hubName(mapHome)}." else "You step back out. The lens is spent, and ${r.vision.name}'s star stays dark.")
     return true
   }
 
@@ -6091,14 +6146,14 @@ class GameEngine(
     }
   }
 
-  /** Session 61: where a hero who falls here wakes: their Act's hub, as a saved game does ([Waystone.hub]). From a Rift or the Proving Ground, Oakhaven. */
-  val wakeHub: Waystone get() = Waystone.hub(zone.actTab)
+  /** Session 61: where a hero who falls here wakes: their Act's hub, as a saved game does ([Waystone.hub]). From the Proving Ground, Oakhaven; from a Rift or a Vision, [mapHome]. */
+  val wakeHub: Waystone get() = if (zone == Zone.SHATTERED_RIFT || zone == Zone.STAR_VISION) mapHome else Waystone.hub(zone.actTab)
 
   private fun respawnHero() {
     deadTimer = 0f
     endHold() // Session 89: the colours fly again
     val hub = wakeHub
-    if (riftRun != null) collapseRift("The Rift collapses behind you as Oakhaven's fire calls you back.")
+    if (riftRun != null) collapseRift("The Rift collapses behind you, and you wake in ${hubName(hub)}.")
     if (visionRun != null) {
       collapseVision()
       events += GameEvent.Toast("The Vision fades. Its star stays dark.")
@@ -7888,6 +7943,21 @@ class GameEngine(
     /** Session 8 Auto-Currency Magnet: currency within this many tiles drifts to the hero, this fast. */
     const val MAGNET_RADIUS = 3.6f
     const val MAGNET_SPEED = 7f
+    /** Session 96: the two thrones' arches. */
+    val THRONE_PORTALS = setOf(NpcKind.SUMMIT_PORTAL, NpcKind.OBSERVATORY_PORTAL)
+    /** Session 96: a town by its waystone ([Waystone.hub]), as it reads in a sentence, and on the button that leads there. */
+    fun hubName(w: Waystone): String = when (w) {
+      Waystone.DEEPDELVE -> Zone.DEEPDELVE_HOLD.displayName
+      Waystone.SUNSTONE_APPROACH -> "the Hearth Outpost"
+      Waystone.STARFALL_SANCTUM -> "the Astronomer's Lee"
+      else -> Zone.OAKHAVEN_WATCH.displayName
+    }
+    fun hubPrompt(w: Waystone): String = when (w) {
+      Waystone.DEEPDELVE -> "To the Hold"
+      Waystone.SUNSTONE_APPROACH -> "To the Outpost"
+      Waystone.STARFALL_SANCTUM -> "To the Lee"
+      else -> "To Oakhaven"
+    }
     const val TALK_RADIUS = 2.4f
     /** Session 64: the same in Oakhaven's square, where the stations stand close: no spot is in reach of two ([World.promptReach]). */
     const val TOWN_TALK_RADIUS = 1.9f

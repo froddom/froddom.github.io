@@ -219,25 +219,73 @@ object StarChart {
   /** The run [item] opens. Its seed is the Vision's own, never rolled. */
   fun plan(item: Item, ceiling: Int): RiftPlan? {
     val lens = item.lens ?: return null
-    return RiftPlan(lens.vision.tier, RiftBiome.THORNWILD, lens.mods, lens.vision.seed, itemCeiling = ceiling, lens = lens)
+    return RiftPlan(lens.vision.tier, RiftBiome.THORNWILD, lens.mods, lens.vision.seed, itemCeiling = ceiling, lens = lens, lensRarity = item.rarity)
   }
 
-  /** [h] with [v]'s star lit (and one more Vision cleared). */
-  fun light(h: HeroState, v: Vision): HeroState = h.copy(chart = h.chart.copy(lit = h.chart.lit + v.id, cleared = h.chart.cleared + 1))
+  /** [h] with [v]'s star lit (and one more Vision cleared), and what a lens of [rarity] completes ([StarTier]). */
+  fun light(h: HeroState, v: Vision, rarity: Rarity = Rarity.NORMAL): HeroState = h.copy(chart = h.chart.completed(v, StarTier.of(rarity)))
 
   /** The stars that lighting [v] would open for the first time. */
   fun opens(chart: ChartState, v: Vision): List<Vision> = if (v.id in chart.lit) emptyList() else linked(v).filter { !open(chart, it) }
 }
 
-/** What a hero has done on the Star Chart: the stars lit, and how many Visions they have cleared in all. Nothing else: there is nothing to spend. */
-data class ChartState(val lit: Set<String> = emptySet(), val cleared: Int = 0) {
-  fun encode(): String = "$cleared;${lit.sorted().joinToString(",")}"
+/**
+ * Session 96: how a star has been completed, by the rarity of the lens that opened its Vision. A higher one counts for those below it, so a star's three pips fill
+ * from the left: a Rare lens completes all three at once.
+ */
+enum class StarTier(val label: String) {
+  PLAIN("Plain"), MAGIC("Magic"), RARE("Rare");
+
+  companion object {
+    fun of(r: Rarity): StarTier = if (r == Rarity.NORMAL) PLAIN else if (r == Rarity.MAGIC) MAGIC else RARE
+  }
+}
+
+/** Session 96: what the stars completed at Magic and Rare add to every Vision, in tenths of a percent: more loot, and larger packs. Earned by playing; there is nothing to spend. */
+data class ChartBonus(val quantityTenths: Int = 0, val packTenths: Int = 0) {
+  val quantityScale: Float get() = 1f + quantityTenths / 1000f
+  val packPct: Float get() = packTenths / 10f
+  /** "+1.4% Items · +0.6% Packs". */
+  val line: String get() = "+${pct(quantityTenths)}% Items" + if (packTenths > 0) " · +${pct(packTenths)}% Packs" else ""
+  private fun pct(tenths: Int) = "${tenths / 10}.${tenths % 10}"
+
+  companion object {
+    /** Tenths of a percent a star: all 68 at Rare come to +13.6% Item Quantity and +6.8% Pack Size. */
+    const val MAGIC_QUANTITY = 1
+    const val RARE_QUANTITY = 1
+    const val RARE_PACK = 1
+  }
+}
+
+/**
+ * What a hero has done on the Star Chart: the stars [lit], how many Visions they have [cleared] in all, and (Session 96) the stars completed with a Magic or better lens and
+ * with a Rare one. Nothing else: there is nothing to spend.
+ */
+data class ChartState(val lit: Set<String> = emptySet(), val cleared: Int = 0, val magic: Set<String> = emptySet(), val rare: Set<String> = emptySet()) {
+  /** The highest tier [id] has been completed at, or null while it is dark. */
+  fun tier(id: String): StarTier? = if (id in rare) StarTier.RARE else if (id in magic) StarTier.MAGIC else if (id in lit) StarTier.PLAIN else null
+  fun has(id: String, t: StarTier): Boolean = (tier(id) ?: return false) >= t
+
+  fun completed(v: Vision, t: StarTier): ChartState = copy(
+    lit = lit + v.id, cleared = cleared + 1, magic = if (t >= StarTier.MAGIC) magic + v.id else magic, rare = if (t >= StarTier.RARE) rare + v.id else rare,
+  )
+
+  val bonus: ChartBonus get() = ChartBonus(magic.size * ChartBonus.MAGIC_QUANTITY + rare.size * ChartBonus.RARE_QUANTITY, rare.size * ChartBonus.RARE_PACK)
+
+  /** The last field is written only by a hero with a Magic or Rare completion: a letter a star, `moss_vault:M`. */
+  fun encode(): String = "$cleared;${lit.sorted().joinToString(",")}" +
+    (if (magic.isEmpty() && rare.isEmpty()) "" else ";" + (magic + rare).sorted().joinToString(",") { "$it:${if (it in rare) "R" else "M"}" })
 
   companion object {
     fun decode(s: String?): ChartState {
       if (s == null) return ChartState()
-      val lit = s.substringAfter(';', "").split(',').filter { StarChart.vision(it) != null }.toSet()
-      return ChartState(lit, maxOf(s.substringBefore(';').toIntOrNull() ?: 0, lit.size))
+      val fields = s.split(';')
+      // A star lit before Session 96 was completed at Plain, whatever its lens was: nobody wrote that down.
+      val worked = fields.getOrElse(2) { "" }.split(',').filter { StarChart.vision(it.substringBefore(':')) != null }
+      val rare = worked.filter { it.endsWith(":R") }.map { it.substringBefore(':') }.toSet()
+      val magic = worked.filter { it.endsWith(":M") }.map { it.substringBefore(':') }.toSet() + rare
+      val lit = fields.getOrElse(1) { "" }.split(',').filter { StarChart.vision(it) != null }.toSet() + magic
+      return ChartState(lit, maxOf(fields[0].toIntOrNull() ?: 0, lit.size), magic, rare)
     }
   }
 }

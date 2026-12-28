@@ -237,6 +237,7 @@ class CampaignBot(
   /** Session 82: a Vision with a Star-Lens of [mods]: [CLEAR_SHARE] of its creatures, nearest first, then its Guardian in its hall. */
   private fun visionOnce(v: Vision, mods: List<RiftModifier>): Visit {
     rest()
+    g.chartBonus = false // Session 96: a farmed chart would lift these figures over the older reports'
     place(g.world.astrolabe + Vec2(0f, 1f))
     must("the Vision of ${v.name}") { g.openVision(v, g.giveLens(v, mods).id) }
     val run = g.visionRun!!

@@ -68,6 +68,7 @@ import com.example.froddom.domain.RiftCrests
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.StarChart
 import com.example.froddom.domain.StarLens
+import com.example.froddom.domain.StarTier
 import com.example.froddom.domain.Vision
 import com.example.froddom.domain.VisionBiome
 import com.example.froddom.ui.theme.MedievalFont
@@ -202,8 +203,13 @@ fun StarChartDialog(vm: GameViewModel) {
         Column(Modifier.weight(1f)) {
           Text("The Star Chart", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 19.sp, lineHeight = 21.sp, maxLines = 1, softWrap = false)
           Text(
-            "${hero.chart.lit.size} of ${StarChart.visions.size} stars lit · A lens opens its Vision; the Guardian's fall lights the star and the ways on.",
+            "${hero.chart.lit.size} of ${StarChart.visions.size} stars lit" + if (canvas.width / density < NARROW_MODAL.value) "" else " · A lens opens its Vision; the Guardian's fall lights the star and the ways on.",
             color = Moon, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+          )
+          // What the completions add to every Vision.
+          Text(
+            if (hero.chart.magic.isEmpty()) "Magic and Rare completions earn a bonus." else "Bonus: ${hero.chart.bonus.line}",
+            color = if (hero.chart.magic.isEmpty()) Moon else StarGold, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
         }
         ZoomButton("−") { zoomBy(1f / 1.4f) }
@@ -224,7 +230,7 @@ fun StarChartDialog(vm: GameViewModel) {
         val wide = maxWidth
         if (high > wide) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           sky(Modifier.weight(1f).fillMaxWidth())
-          pane(Modifier.height(if (high > 640.dp) 384.dp else 280.dp).fillMaxWidth())
+          pane(Modifier.height(if (high > 640.dp) 452.dp else 340.dp).fillMaxWidth())
         } else Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           sky(Modifier.weight(1f).fillMaxHeight())
           pane(Modifier.width(if (wide < 760.dp) 250.dp else 310.dp).fillMaxHeight())
@@ -308,7 +314,7 @@ private fun DrawScope.drawSky(hero: HeroState, selected: String, map: ChartLayou
   val held = hero.bag.mapNotNull { it.lens?.visionId }.toSet()
   val r = map.radius()
   val shown = StarChart.visions.filter { v -> map.at(v).let { it.x > -r * 5 && it.x < size.width + r * 5 && it.y > -r * 5 && it.y < size.height + r * 5 } }
-  for (v in shown) drawStar(v, map.at(v), r, v.id in lit, StarChart.open(hero.chart, v), v.id == selected, v.id in held, time)
+  for (v in shown) drawStar(v, map.at(v), r, hero.chart.tier(v.id), StarChart.open(hero.chart, v), v.id == selected, v.id in held, time)
   for (v in shown) if (map.named || v.id == selected) {
     val p = map.at(v)
     val open = StarChart.open(hero.chart, v)
@@ -328,7 +334,8 @@ private fun DrawScope.drawSky(hero: HeroState, selected: String, map: ChartLayou
 
 private fun wrap(v: Float, room: Float): Float = (v % room).let { if (it < 0f) it + room else it }
 
-private fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, lit: Boolean, open: Boolean, selected: Boolean, held: Boolean, time: Float) {
+private fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, won: StarTier?, open: Boolean, selected: Boolean, held: Boolean, time: Float) {
+  val lit = won != null
   val hue = biomeColor(v.biome)
   val beat = 0.5f + 0.5f * sin(time * 2.2f + v.tier * 0.7f + v.lane)
   if (lit) drawGlow(c, r * 3.1f, StarGold, 0.62f + 0.12f * beat) else if (open) drawGlow(c, r * (2.3f + 0.4f * beat), hue, 0.42f + 0.16f * beat)
@@ -342,51 +349,96 @@ private fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, lit: Boolean, ope
     drawGlow(c, r * 0.8f, hue, if (open) 0.9f else 0.35f)
     drawCircle(if (open) Color.White.copy(alpha = 0.85f) else hue.copy(alpha = 0.5f), r * 0.17f, c)
   }
+  // Session 96: how it has been completed, as three pips along the foot of its ring.
+  if (won != null) for (t in StarTier.entries) {
+    val a = 1.5708f + (1 - t.ordinal) * 0.62f
+    val p = c + Offset(r * kotlin.math.cos(a), r * sin(a))
+    drawCircle(Color(0xFF070A20), r * 0.27f, p)
+    if (won >= t) drawCircle(tierColor(t), r * 0.19f, p) else drawCircle(tierColor(t).copy(alpha = 0.4f), r * 0.16f, p, style = Stroke(r * 0.06f))
+  }
   if (held) drawLensIcon(c + Offset(r * 0.95f, -r * 0.95f), r * 1.35f)
   if (selected) drawCircle(Color.White, r * (1.42f + 0.08f * beat), c, style = Stroke(1.8f.dp.toPx()))
 }
 
 // ---- the pane ----
 
+/** The colour of a completion: the rarity of the lens that made it. */
+private fun tierColor(t: StarTier): Color = when (t) {
+  StarTier.PLAIN -> Color(0xFFF1EBDD)
+  StarTier.MAGIC -> Color(0xFF7FA8FF)
+  StarTier.RARE -> Color(0xFFFFE14D)
+}
+
+/** Session 96: the three completions of a star: filled once won, an outline until then. */
+@Composable
+private fun TierPips(hero: HeroState, v: Vision, lens: Item?) = Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+  StarTier.entries.forEach { t ->
+    val done = hero.chart.has(v.id, t)
+    val color = tierColor(t)
+    val shape = RoundedCornerShape(7.dp)
+    Box(Modifier.clip(shape).background(if (done) color else Color(0xFF0C1028)).border(1.dp, if (done) color else color.copy(alpha = 0.45f), shape).padding(horizontal = 9.dp, vertical = 2.dp)) {
+      Text(t.label, color = if (done) Color(0xFF10142E) else color.copy(alpha = 0.6f), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    }
+  }
+  // What the lens that is set would win.
+  val worth = lens?.let { StarTier.of(it.rarity) }
+  if (worth != null && !hero.chart.has(v.id, worth)) Text(
+    "This lens: ${worth.label}", color = tierColor(worth), fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+  )
+}
+
+/**
+ * The chosen star. Session 96: its name, its completions and its Guardian stay at the top and the orbs and the button at the bottom; only what lies between them, the lenses and
+ * their modifiers, scrolls, and only where the screen is too low for it, so nothing is ever cut in half behind the button.
+ */
 @Composable
 private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?, onLens: (Item) -> Unit, modifier: Modifier) {
   val lit = v.id in hero.chart.lit
   val shape = RoundedCornerShape(10.dp)
-  Column(modifier.clip(shape).background(PaneBlue).border(1.5.dp, Color(0xFF3C4A8A), shape).padding(8.dp)) {
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-      Text(v.name, color = if (lit) StarGold else Color.White, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-      Text(
-        "Tier ${v.tier} · Monsters Lv ${StarChart.monsterLevel(v.tier)} · " + (if (lit) "star lit" else if (StarChart.open(hero.chart, v)) "star dark" else "no way there yet"),
-        color = if (lit) StarGold else Moon, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-      )
-      Text(v.biome.displayName, color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-      Text("Guardian: ${v.guardian.displayName}", color = Color(0xFFFFB09A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-      Text(v.biome.flavor, color = Faint, fontSize = 11.sp, lineHeight = 13.sp, fontStyle = FontStyle.Italic)
-      Spacer(Modifier.height(5.dp))
+  Column(modifier.clip(shape).background(PaneBlue).border(1.5.dp, Color(0xFF3C4A8A), shape).padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Text(v.name, color = if (lit) StarGold else Color.White, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 21.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Text(
+      "Tier ${v.tier} · Monsters Lv ${StarChart.monsterLevel(v.tier)} · " + (if (lit) "star lit" else if (StarChart.open(hero.chart, v)) "star dark" else "no way there yet"),
+      color = if (lit) StarGold else Moon, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+    )
+    Text(v.biome.displayName, color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Text("Guardian: ${v.guardian.displayName}", color = Color(0xFFFFB09A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    TierPips(hero, v, lens)
+    Rule()
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
       LensShelf(hero, lens?.id, onLens)
-      Spacer(Modifier.height(5.dp))
-      if (lens == null) Text("Needs a ${com.example.froddom.domain.StarLenses.name(v)}.", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 14.sp)
-      else {
-        Text(lens.name, color = Color(lens.rarity.color), fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Spacer(Modifier.height(6.dp))
+      if (lens == null) {
+        Text("Needs a ${com.example.froddom.domain.StarLenses.name(v)}.", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp)
+        Text(v.biome.flavor, color = Faint, fontSize = 11.sp, lineHeight = 14.sp, fontStyle = FontStyle.Italic, modifier = Modifier.padding(top = 3.dp))
+      } else {
+        Text(lens.name, color = Color(lens.rarity.color), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
         LensModifiers(lens.lens!!, details = false)
-        Spacer(Modifier.height(5.dp))
-        CrestOrbs(lens, hero) { vm.craftOrb(lens, it) }
       }
     }
-    Spacer(Modifier.height(5.dp))
+    Rule()
+    Spacer(Modifier.height(7.dp))
+    if (lens != null) {
+      CrestOrbs(lens, hero) { vm.craftOrb(lens, it) }
+      Spacer(Modifier.height(7.dp))
+    }
     // Session 72's rule: toasts lie under a modal, so what bars the way is said here.
     val refusal = vm.engine?.visionBlocker(v, lens?.id)
-    if (refusal != null && lens != null) Text(refusal, color = Color(0xFFFF9A8A), fontSize = 11.sp, lineHeight = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
+    if (refusal != null && lens != null) Text(refusal, color = Color(0xFFFF9A8A), fontSize = 11.sp, lineHeight = 13.sp, modifier = Modifier.padding(bottom = 5.dp))
     val ready = refusal == null
     Box(
       Modifier.fillMaxWidth().clip(shape).background(if (ready) Color(0xFF3A56C8) else Color(0xFF262C4C)).border(2.dp, if (ready) StarGold else Color(0xFF444C78), shape)
         .clickable(enabled = ready) { vm.openVision(v, lens!!) }.padding(vertical = 9.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Text("Open Vision Portal", color = if (ready) Color.White else Faint, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false)
+      Text("Open Vision Portal", color = if (ready) Color.White else Faint, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
     }
   }
 }
+
+/** A hairline between the pane's fixed ends and what scrolls between them. */
+@Composable
+private fun Rule() = Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(1.dp).background(Color(0xFF3C4A8A)))
 
 /** Every Star-Lens in the bag, highest tier first: a tap sets it and turns the chart to its star. */
 @Composable
@@ -426,7 +478,7 @@ fun LensDetail(item: Item, lens: StarLens, modifier: Modifier = Modifier) {
       "Modifiers ${lens.mods.size}/${if (item.rarity == Rarity.RARE) RiftCrests.MAX_MODS else 2}", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
     )
     Spacer(Modifier.height(4.dp))
-    Text("Set it on the Star Chart, at the Starlight Astrolabe in Oakhaven Watch. It is used up when the Vision opens.", color = Moon, fontSize = 11.sp, lineHeight = 14.sp, fontStyle = FontStyle.Italic)
+    Text("Set it on the Star Chart, at the Starlight Astrolabe in Oakhaven Watch or the Astronomer's Lee. It is used up when the Vision opens.", color = Moon, fontSize = 11.sp, lineHeight = 14.sp, fontStyle = FontStyle.Italic)
   }
 }
 

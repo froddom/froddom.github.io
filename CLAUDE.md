@@ -251,17 +251,8 @@ portrait when a telegraph starts farther off.)*
 *(Sessions 92 and 93, the Arcane orb that strikes once, no stash in the Belfry and Quest XIII's last wave, are at the end of `CHANGELOG.md`. Still in force: stash ids are kept (3 is unused); in Quest XIII's last wave **add stars, never heavier
 ones**: from about 1.6 `blows` a Falconer's dive fells the lightest Mole from full health.)*
 
-## Session 94: Endgame Masteries and the Build Suggestions (`Session94Test`)
-- **Masteries** (`PassiveTree.masteries`): three a class of eight ranks, one for damage, one for staying power, one to sustain. Each is a leaf in a gap of the ring at the class's home corner and opens with a Capstone (`requires`). A hero sees, and can take, only
-  their own: draw and test with `nodesFor(heroClass)`; `nodes` / `links` stay the 48 shared ones. Ids (`cat1`..`bear3`) are saved, never rename. The only refund is the respec, which takes them too.
-- A rank is worth **2.5 to 4.5 % of what a Level 46 sheet deals or can take**, which `Session94Test` works out (a Mole's Spell Power reads 7 % because theirs stands near +310 %). There are no resistances or boss damage in the game, so none here.
-- New `StatKind.MAX_HP_PCT` (`Stats.maxHpPct`), applied to the whole of Max HP in `Progression.stats` as % Armour is. No item rolls it.
-- **`domain/BuildGuide.kt`** holds the 12 builds' passive order for the game *and* the bot (`BuildPreset` reads its `path`): change it there. Core until Level 36, then Masteries 8 + 6. The panel is the Passive Web's **Builds** button: pick a build, its next node glows green
-  and one button takes it. The choice isn't saved (`GameViewModel.guideId`).
-- On the canvas: `WebLayout.badge` places a rank badge, `NamePlates` keeps names off nodes and badges (one with no room is left out; the pane has it). `ONLY=masteries` in `tools/test_mobile_web.mjs` plays it all.
-- **Bot**, 30 campaigns of all 12 builds on fresh seeds, v0.93 → v0.94: Aurelion won 88 → 92 % of attempts and mostly sooner, Ysolde 91 → 93 %, the rest level. Tier 15 Visions after 0 / 15 / 40 farmed maps (10 campaigns): plain 1 / 67 / 93 → 1 / 69 / 90 %, Rare 0 / 40 / 77 →
-  0 / 44 / 71 %, no more than chance. **10 campaigns can't tell such changes apart** (Aurelion read 96 → 90 % there). `Session64Test`'s pack threat is the brake on the Mole's damage: at 8 % Spell Power and 4 % Cast Speed a rank it failed, so it is 7 and 3.
-  Version 0.94.
+*(Session 94, the Endgame Masteries (`PassiveTree.masteries`) and the Build Suggestions, is at the end of `CHANGELOG.md`. Still in force: draw and test the web with `nodesFor(heroClass)`; Mastery ids are saved, never rename; **the 12 builds' passive
+order lives in `domain/BuildGuide.kt`** for the game and the bot alike; 10 campaigns can't tell a change of a few percent apart.)*
 
 ## Session 95: four towns, and Rifts and Visions announced (`Session95Test`)
 - **`World.isTown` / `GameEngine.inTown`**: Oakhaven, the Lantern-Hold, the **Hearth Outpost** and the **Astronomer's Lee** (the last two are corners of a region, so `Zone.safe` is false there; `townName` names them for the tracker). In a town: Sell from the Pack
@@ -273,3 +264,13 @@ ones**: from about 1.6 `blows` a Falconer's dive fells the lightest Mole from fu
 - `ONLY=town` and `ONLY=news` in `tools/test_mobile_web.mjs` play both in the browser.
 - **Balance report** of v0.95 (15 campaigns of all 12 builds, the first with the Endgame Masteries; no stat, monster or drop rate changed this session): Aurelion won 93 % of attempts, Quest XIII held at the first try 91 %. Tier 15 after 0 / 15 / 40 farmed maps: plain Visions
   1 / 70 / 93 %, Rare 0 / 46 / 75 %, plain Rifts 58 / 99 / 100 %, Rare 31 / 94 / 98 %. Version 0.95.
+
+## Session 96: every way out says where it goes, and the Lee has both stations (`Session96Test`)
+- **Portals**: `Session96Test` holds the table of every way out and where it must lead; a new portal kind needs a row there, a `plateLabel` branch and a place in `WAYS_OUT` (`WorldRenderer.kt`). Plates read "X — Place"; one that would lie under the HUD or off the top hangs
+  below its portal. New: the Star-Crown's arch (to the Lee) and the Summit's (to the Hearth Outpost) open once their master falls, and Krag, Vespera, Corvus, Aelira and Malakor leave a golden portal to their Act's hub (`GameEngine.updateBossPortals`; gone when they are back).
+- Those new portals are `NpcKind.airy`: **nothing is pushed off them**, because any body beside a boss's loot shifts every seeded campaign (it did, by a sixth of a tile). `balanceSim` stays v0.95's.
+- **`mapHome`**: a Rift or a Vision leads back to the town it was opened in, by its portal, a death or a reload alike. Oakhaven's Astrolabe is in the north-west corner now, far from the Rift Stone; the **Astronomer's Lee**, four rows deeper to the north, has one of each (id 5).
+  Use `world.riftStones` / `astrolabes`, never one position.
+- **Regal** takes any Magic map, of one modifier or two, Crests as well. **`ChartState.magic` / `rare`**: a star's best completion, `chart=n;lit;star:M|R`, additive; a Rare one counts as Magic and stars lit before are Plain. All 68 Rare come to +13.6 % quantity and
+  +6.8 % packs, **in Visions only**; it is earned, never spent. `GameEngine.chartBonus = false` keeps the balance bot's Visions without it.
+- The Star Chart's pane pins its head and its orbs; only the middle scrolls, and a six-modifier lens fits without it at 1280 × 720. `tools/test_star_chart.mjs` plays it (`regal`: in the Lee). On an upright phone a banner sets a long title smaller; a toast has two lines, about 80 letters. Lyra, the Elder and the banner say that Aurelion's fall opens Rift Tiers 5–15 and the Visions, and where. Version 0.96.

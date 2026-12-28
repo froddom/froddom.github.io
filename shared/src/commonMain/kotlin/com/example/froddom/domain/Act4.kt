@@ -84,8 +84,9 @@ data class Act4State(
             "gold dome. Forget him. He'll barely feel you. Stay under it, go where it goes, and step out from under his fists."
         QuestStage.READY_TO_TURN_IN -> "I counted them just now, $name. The stars. They're all there. Not one of them moved. He left you this, whether he meant to or not, and I've added what I had put by."
         QuestStage.COMPLETE ->
-          "Nobody is holding the sky up any more, and it turns out nobody had to. I'll be here, writing it down. The Starlight Astrolabe in Oakhaven is turning at last, $name, and the Rift Stone will answer Crests of Tiers ${Rifts.GATE_TIER + 1} to ${Rifts.STARFALL_TIER} now, " +
-            "and the Throne has an echo in it that would like another word with you."
+          "You did it, $name. Aurelion has fallen, and every star is back where it belongs. Two roads are open to you now. The Rift Stone takes Rift Crests, for the higher Rifts: Tiers ${Rifts.GATE_TIER + 1} to ${Rifts.STARFALL_TIER}. " +
+            "The Starlight Astrolabe turns the Star Chart: set a Star-Lens in it to open a Vision, and beat the Guardian there to light its star. " +
+            "Both stand here in the Lee, either side of the waystone, and there is another pair in Oakhaven Watch."
       }
     }
   }

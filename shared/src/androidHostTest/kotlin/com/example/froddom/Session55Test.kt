@@ -341,7 +341,7 @@ class Session55Test {
     assertTrue(magic.rarity == Rarity.MAGIC && magic.crest!!.mods.size in 1..2)
     refused(CraftOrb.TRANSMUTATION, CraftOrb.CHAOS, CraftOrb.EXALT)
     val one = magic.copy(crest = RiftCrest(7, magic.crest!!.mods.take(1)))
-    assertNotNull("a Regal wants two", OrbCrafting.restriction(CraftOrb.REGAL, one))
+    assertNull("Session 96: a Regal takes one modifier or two", OrbCrafting.restriction(CraftOrb.REGAL, one))
     val two = OrbCrafting.apply(CraftOrb.ALTERATION, one, LootGenerator(Random(3)))
     assertEquals("keeps the first, adds the second", one.crest!!.mods, two.crest!!.mods.dropLast(1))
     assertEquals(2, use(CraftOrb.ALTERATION).crest!!.mods.size)

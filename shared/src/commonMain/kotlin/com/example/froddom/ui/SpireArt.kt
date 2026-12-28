@@ -20,6 +20,7 @@ import com.example.froddom.engine.SunstoneSummit
 import com.example.froddom.engine.StarfallSanctum
 import com.example.froddom.engine.AstralCauseway
 import com.example.froddom.engine.GameEngine
+import com.example.froddom.engine.NpcKind
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.AeliraPose
@@ -451,7 +452,8 @@ internal fun sunstoneThroneBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pa
     val u = cam.unit
     drawGlowOval(c - Offset(0f, u * 1.7f), u * 3.4f, u * 2.9f, SunGold, 0.5f + 0.05f * sin(g.time * 2.1f))
     drawSprite(SpriteId.WAYSTONE_ARCH_EMPTY, Upright, c + Offset(0f, u * 0.2f), u, 1.55f, colorFilter = SunlitStone)
-    drawBeacon(c, u, g.time, true, SunlitStone)
+    // Session 96: with its Archon gone, the way home burns under the arch where the beacon stood.
+    if (g.throneOpen(NpcKind.SUMMIT_PORTAL) && !g.throneBarred(NpcKind.SUMMIT_PORTAL)) drawVortexPortal(c, u, g.time, SunGold) else drawBeacon(c, u, g.time, true, SunlitStone)
   }
 }
 
@@ -479,6 +481,7 @@ internal fun starThroneBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<F
       val a = i * 2.4f + p * 4f
       drawGlow(heart + Offset(cos(a) * u * 1.1f, sin(a) * u * 1.45f) * (1f - p), u * (0.26f - 0.12f * p), if (i % 3 == 0) SunGold else StarBlue, 0.85f * sin(p * PI.toFloat()))
     }
+    if (g.throneOpen(NpcKind.OBSERVATORY_PORTAL) && !g.throneBarred(NpcKind.OBSERVATORY_PORTAL)) drawGlowOval(heart, u * 1.3f, u * 1.7f, StarBlue, 0.6f + 0.12f * sin(g.time * 2.3f)) // Session 96: open
     drawSprite(SpriteId.WAYSTONE_ARCH_EMPTY, Upright, c + Offset(0f, u * 0.2f), u, 2f, colorFilter = CrownedStone)
   }
 }

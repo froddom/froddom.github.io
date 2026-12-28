@@ -327,7 +327,7 @@ class Session74Test {
     val source = File(root, "shared/src/commonMain/kotlin/com/example/froddom")
     val chart = File(source, "ui/StarChartViews.kt").readText() + File(source, "domain/StarChart.kt").readText()
     for (word in listOf("allocate", "\"+1\"", "perk", "unspent", "refund")) assertFalse(word, word in chart.lowercase())
-    assertEquals("only what is lit, and a count", setOf("lit", "cleared"), ChartState::class.java.declaredFields.map { it.name }.filter { it != "Companion" && !it.startsWith("$") }.toSet())
+    assertEquals("only what is lit and how (Session 96), and a count", setOf("lit", "cleared", "magic", "rare"), ChartState::class.java.declaredFields.map { it.name }.filter { it != "Companion" && !it.startsWith("$") }.toSet())
     val rift = File(source, "ui/NpcDialogs.kt").readText().substringAfter("fun RiftDialog(").substringBefore("@Composable\nfun ")
     for (word in listOf("Star", "Lens", "Vision")) assertFalse("the Rift Stone keeps to Rifts: $word", word in rift.substringBefore("private fun RiftLedgerRow"))
     for (doc in listOf("CLAUDE.md", "DESIGN_STANDARDS.md")) File(root, doc).readText().let { d ->

@@ -1942,3 +1942,15 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   **Add stars, never heavier ones**: from about 1.6 a Falconer's dive fells the lightest Mole (812 HP) from full health. The earlier wave alone changed nothing (97 %), nor did extra crossbows or tougher Sunsworn.
 - **Balance report** of v0.93 (15 campaigns of all 12 builds): the hold is won at the first try 87 % of the time (v0.92: 96 %), 0.23 deaths a campaign, all 42 in wave 3. The Vanguard bears find it hardest (Berserker 67 %, 0.73 deaths; Hybrid 73 %). Tier 15 after 0 / 15 / 40
   farmed maps: plain Visions 1 / 67 / 93 %, Rare 0 / 41 / 78 %, plain Rifts 47 / 98 / 100 %, Rare 24 / 94 / 98 %: a little kinder than v0.91's since orbs strike once. No boss or drop rate was changed. Version 0.93.
+
+## Session 94: Endgame Masteries and the Build Suggestions (`Session94Test`)
+- **Masteries** (`PassiveTree.masteries`): three a class of eight ranks, one for damage, one for staying power, one to sustain. Each is a leaf in a gap of the ring at the class's home corner and opens with a Capstone (`requires`). A hero sees, and can take, only
+  their own: draw and test with `nodesFor(heroClass)`; `nodes` / `links` stay the 48 shared ones. Ids (`cat1`..`bear3`) are saved, never rename. The only refund is the respec, which takes them too.
+- A rank is worth **2.5 to 4.5 % of what a Level 46 sheet deals or can take**, which `Session94Test` works out (a Mole's Spell Power reads 7 % because theirs stands near +310 %). There are no resistances or boss damage in the game, so none here.
+- New `StatKind.MAX_HP_PCT` (`Stats.maxHpPct`), applied to the whole of Max HP in `Progression.stats` as % Armour is. No item rolls it.
+- **`domain/BuildGuide.kt`** holds the 12 builds' passive order for the game *and* the bot (`BuildPreset` reads its `path`): change it there. Core until Level 36, then Masteries 8 + 6. The panel is the Passive Web's **Builds** button: pick a build, its next node glows green
+  and one button takes it. The choice isn't saved (`GameViewModel.guideId`).
+- On the canvas: `WebLayout.badge` places a rank badge, `NamePlates` keeps names off nodes and badges (one with no room is left out; the pane has it). `ONLY=masteries` in `tools/test_mobile_web.mjs` plays it all.
+- **Bot**, 30 campaigns of all 12 builds on fresh seeds, v0.93 → v0.94: Aurelion won 88 → 92 % of attempts and mostly sooner, Ysolde 91 → 93 %, the rest level. Tier 15 Visions after 0 / 15 / 40 farmed maps (10 campaigns): plain 1 / 67 / 93 → 1 / 69 / 90 %, Rare 0 / 40 / 77 →
+  0 / 44 / 71 %, no more than chance. **10 campaigns can't tell such changes apart** (Aurelion read 96 → 90 % there). `Session64Test`'s pack threat is the brake on the Mole's damage: at 8 % Spell Power and 4 % Cast Speed a rank it failed, so it is 7 and 3.
+  Version 0.94.

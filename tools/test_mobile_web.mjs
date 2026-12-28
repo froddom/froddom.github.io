@@ -108,7 +108,7 @@ const visit = async ({ p, check, state }, kind, modal = kind) => {
       await p.mouse.click(at[0] - side * dy / far * 3 * s.unit, at[1] + side * dx / far * 3 * s.unit); side = -side;
       await p.waitForTimeout(900); last = null; continue;
     }
-    const part = Math.min(1, (p.viewportSize().height - 160 - at[1]) / Math.max(dy, 1));
+    const wide = p.viewportSize().width, part = Math.min(1, (p.viewportSize().height - 160 - at[1]) / Math.max(dy, 1), (dx < 0 ? at[0] - 12 : wide - 12 - at[0]) / Math.max(Math.abs(dx), 1));
     last = s.hero; await p.mouse.click(at[0] + dx * part, at[1] + dy * part); await p.waitForTimeout(1200);
   }
   check((await state()).modal === modal, `the ${modal} dialog is open`);
@@ -223,13 +223,13 @@ const town = (phone, edition, place, inner) => async g => {
   check((await state()).modal === 'NONE', 'the Pack is shut');
 };
 /** A hero past an Act's end who hasn't been told: the banner and the toast come by themselves, and the Rift Stone and the Astrolabe answer. */
-const news = (phone, edition, title, kind, modal, label) => async g => {
+const news = (phone, edition, title, kind, modal, label, round = ['ArrowDown', 'ArrowRight']) => async g => {
   const { p, check, state } = g, name = `news-${modal}-${edition}-${phone ? 360 : 1280}`;
   const seen = await p.waitForFunction(t => { const s = froddom.state(); return s.banner === t && s.toasts.length ? [s.banner, s.bannerSub, ...s.toasts] : false; }, title, { timeout: 20000 }).then(h => h.jsonValue());
   await p.waitForTimeout(900); await shot(p, name); check(seen.some(x => x.includes('Oakhaven')), seen.join(' / '));
   // Round the waystone, which stands in the straight line from where a hero wakes.
-  for (const k of ['ArrowDown', 'ArrowRight']) await p.keyboard.down(k);
-  await p.waitForTimeout(900); for (const k of ['ArrowDown', 'ArrowRight']) await p.keyboard.up(k);
+  for (const k of round) await p.keyboard.down(k);
+  await p.waitForTimeout(900); for (const k of round) await p.keyboard.up(k);
   await visit(g, kind, modal); await shot(p, name + '-open');
   await p.keyboard.press('Escape'); await p.waitForTimeout(700); check((await state()).interact?.label === label, `the button reads ${(await state()).interact?.label}`);
 };
@@ -253,7 +253,7 @@ for (const edition of (process.env.EDITION ?? 'wasm,js').split(',')) for (const 
     runs.push([edition, phone, 9000, id + '-forge', town(phone, edition, place, forge(phone, edition)), there]);
   }
   runs.push([edition, phone, 100, 'news-rifts', news(phone, edition, 'Rifts are open!', 'RIFT_STONE', 'RIFT', 'Open Rifts'), { hero_slot_1: hero(100).replace('heralds=RIFTS,VISIONS', 'heralds=') }]);
-  runs.push([edition, phone, 100, 'news-visions', news(phone, edition, 'Visions are open!', 'ASTROLABE', 'STAR_CHART', 'Open Visions'), { hero_slot_1: hero(100).replace('heralds=RIFTS,VISIONS', 'heralds=RIFTS').replace('ACTIVE,false', 'ACTIVE,true') }]);
+  runs.push([edition, phone, 100, 'news-visions', news(phone, edition, 'Visions and Rift Tiers 5–15 are open!', 'ASTROLABE', 'STAR_CHART', 'Open Visions', ['ArrowUp']), { hero_slot_1: hero(100).replace('heralds=RIFTS,VISIONS', 'heralds=RIFTS').replace('ACTIVE,false', 'ACTIVE,true') }]);
   runs.push([edition, phone, 100, 'stash-young', stash(phone, edition, false), { hero_slot_1: young, shared_stash: chest }]);
 }
 const chosen = runs.filter(r => r[3].includes(only)), queue = chosen.filter(r => r[3] !== 'idle');

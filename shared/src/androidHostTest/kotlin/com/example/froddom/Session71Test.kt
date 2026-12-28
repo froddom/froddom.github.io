@@ -152,7 +152,7 @@ class Session71Test {
       for (o in w.obstacles) if (o.pos.dist(w.observatory(p)) < 6f) assertTrue("$t in ${o.kind} at $p", o.pos.dist(w.observatory(p)) > o.radius + t.radius)
     }
     val folk = w.npcs.filter { w.zoneAt(it.pos) == Zone.STAR_CROWN_OBSERVATORY }
-    assertEquals(setOf(NpcKind.STAR_GATE_RETURN, NpcKind.CAMPFIRE, NpcKind.STASH, NpcKind.WAYSTONE), folk.map { it.kind }.toSet())
+    assertEquals(setOf(NpcKind.STAR_GATE_RETURN, NpcKind.CAMPFIRE, NpcKind.STASH, NpcKind.WAYSTONE, NpcKind.OBSERVATORY_PORTAL), folk.map { it.kind }.toSet())
     for (a in folk) for (b in folk) if (a !== b) assertTrue("${a.kind} ${b.kind}", a.pos.dist(b.pos) > 3.5f)
   }
 

@@ -499,85 +499,15 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     if (n.kind == NpcKind.PIP && !g.pipAtHome()) continue
     val event = g.eventOf(n)
     if (event?.stage == EventStage.LOOTED) continue
-    val label = when (n.kind) {
-      NpcKind.ELDER -> "Elder Aldous"
-      NpcKind.QUARTERMASTER -> if (n.id == 0) "Quartermaster" else n.keeperName
-      NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else if (n.id == 4) "Archon's Rest" else if (n.id == 5) "Astronomer's Hearth" else if (n.id == 6) "Starlight Hearth" else if (n.id == 7) "Firmament Hearth" else "Healing Campfire"
-      NpcKind.STASH -> "Stash Chest"
-      NpcKind.BLACKSMITH -> if (n.id == 0) "Blacksmith Garrick" else n.keeperName
-      NpcKind.CRYPT_ENTRANCE -> if (cryptOpen) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
-      NpcKind.CRYPT_EXIT -> "To Briar Hollow"
-      NpcKind.WAYSTONE -> n.waystone!!.let { if (com.example.froddom.domain.Waystone.attuned(g.hero, it)) (if (it == com.example.froddom.domain.Waystone.OAKHAVEN) "Waystone" else "Waystone · ${it.displayName}") else "Ancient Waystone" }
-      NpcKind.TREASURE_CHEST -> "Treasure Chest"
-      NpcKind.LAIR_PORTAL -> n.lair!!.portalName + (if (npcActive(g, n)) "" else " (sealed)")
-      NpcKind.LAIR_EXIT -> "Return Portal · " + n.lair!!.bossType.zone.displayName + (if (npcActive(g, n)) "" else " (dark)")
-      NpcKind.TOWN_PORTAL -> "Town Portal · Oakhaven Watch"
-      NpcKind.FIELD_PORTAL -> "Town Portal · ${g.portalHub}"
-      NpcKind.RETURN_PORTAL -> "Return Portal · " + g.world.returnPortalTo?.let { g.world.zoneAt(it).displayName }.orEmpty()
-      NpcKind.FOUNDRY_GATE -> if (g.hero.foundryUnlocked) "Coppermill Foundry" else "Sluice-Gate (chained)"
-      NpcKind.FOUNDRY_EXIT -> "To the Sunken Abbey"
-      NpcKind.HIGHROAD_GATE -> if (g.hero.highroadUnlocked) "King's Highroad" else "Highroad Gate (barred)"
-      NpcKind.HIGHROAD_EXIT -> "To the Foundry"
-      NpcKind.SHRINE -> n.shrine!!.displayName
-      NpcKind.CAUSEWAY_EXIT -> "Road to Oakhaven Watch"
-      NpcKind.ABBEY_POSTERN -> if (npcActive(g, n)) "Abbey Postern · Sunken Abbey" else "Abbey Postern (barred)"
-      NpcKind.RIFT_STONE -> if (npcActive(g, n)) "Shattered Crown Rift Stone" else "Rift Stone (dormant)"
-      NpcKind.RIFT_EXIT -> if (n.id == 1) "Portal · Oakhaven Watch" else "Rift Portal · Leave"
-      NpcKind.ASTROLABE -> if (npcActive(g, n)) "Starlight Astrolabe" else "Starlight Astrolabe (dark)"
-      NpcKind.VISION_EXIT -> if (n.id == 1) "Portal · Oakhaven Watch" else "Vision Portal · Leave"
-      NpcKind.CELLAR_DOOR -> g.world.cellars[n.id].zone.displayName
-      NpcKind.CELLAR_EXIT -> "To " + g.world.cellars[n.id].region.displayName
-      NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) "Cleansed Cache" else "Cursed Blight Totem"
-      NpcKind.GILDED_CHEST -> "Gilded Chest"
-      NpcKind.PROVING_EXIT -> "Portal · Oakhaven Watch"
-      // Session 45: Act II.
-      NpcKind.DESCENT_STAIR -> if (g.hero.act2.descentOpen) "Deepdelve Descent Stair" else "Rusted Mole-Stair (sealed)"
-      NpcKind.HOLD_STAIR -> "Stair to Vane's Court"
-      NpcKind.PIP -> "Pip the Lamplighter"
-      NpcKind.WILDS_TUNNEL -> "The Fungal Wilds · Lv 21–23"
-      NpcKind.GALLERY_TUNNEL -> if (g.hero.act2.galleriesOpen) "The Crystal Galleries · Lv 23–25" else "Crystal Galleries (rockfall)"
-      NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT -> "To the Lantern-Hold"
-      NpcKind.WATCHPOST -> "Lamplighter Watchpost"
-      NpcKind.DEEP_GATE -> if (g.hero.act2.deepGateOpen) "The Runesaw Halls · Lv 25–27" else "Deep Cavern Gate (sealed)"
-      // Session 79: the two mid-Act chapters.
-      NpcKind.HALLS_EXIT -> "To the Crystal Galleries"
-      NpcKind.RUNE_BRAKE -> if (npcActive(g, n)) "Rune-Brake" else "Rune-Brake (set)"
-      NpcKind.LOWER_GATE -> if (npcActive(g, n)) "The Sunken Mycelium · Lv 26–28" else "Lower Mill Gate (locked)"
-      NpcKind.MEWS_GATE -> if (npcActive(g, n)) "The Gilded Mews · Lv 36–38" else "Falconers' Stair (locked)"
-      NpcKind.MEWS_EXIT -> "To the Belfry"
-      NpcKind.SUN_STANDARD -> if (npcActive(g, n)) "Great Sun-Standard" else "Great Sun-Standard (struck)"
-      NpcKind.SLUICE_VALVE -> if (npcActive(g, n)) "Ancient Sluice-Valve" else "Sluice-Valve (open)"
-      NpcKind.MYCELIUM_EXIT -> "To the Runesaw Halls"
-      NpcKind.THRONE_GATE -> if (g.hero.act2.throneOpen) "The Hollow Throne · Lv 28–30" else "Hollow Throne (locked)"
-      NpcKind.THRONE_EXIT -> "To the Root-Vaults"
-      NpcKind.VAULTS_GATE -> "The Petrified Root-Vaults · Lv 27–29"
-      NpcKind.VAULTS_EXIT -> "To the Sunken Mycelium"
-      // Session 60: Act III.
-      NpcKind.SUNSTONE_LIFT -> if (npcActive(g, n)) "Sunstone Lift · ${com.example.froddom.domain.Act3State.ACT_NUMERAL} · Lv 31–34" else "Sunstone Lift (sealed)"
-      NpcKind.RETURN_LIFT -> "Lift to the Lantern-Hold"
-      NpcKind.JUNIPER -> "Juniper the Beacon-Keeper"
-      NpcKind.SUNSTONE_BEACON -> if (npcActive(g, n)) "Sunstone Beacon (lit)" else "Sunstone Beacon"
-      // Session 61: the Clockwork Belfry.
-      NpcKind.BELFRY_GATE -> if (npcActive(g, n)) "The Clockwork Belfry · Lv 34–37" else "Belfry Gate (barred)"
-      NpcKind.BELFRY_EXIT -> "To the Watchtower"
-      // Session 65: the Sunstone Spire Summit.
-      NpcKind.SUMMIT_GATE -> if (npcActive(g, n)) "The Sunstone Spire Summit · Lv 37–40" else "Summit Stair (locked)"
-      NpcKind.SUMMIT_EXIT -> "To the Gilded Mews"
-      // Session 69: Act IV.
-      NpcKind.STARLIGHT_LIFT -> if (npcActive(g, n)) "Starlight Lift · ${com.example.froddom.domain.Act4State.ACT_NUMERAL} · Lv 41–44" else "Starlight Lift (dark)"
-      NpcKind.STARLIGHT_RETURN -> "Lift to the Spire Summit"
-      NpcKind.ASTRONOMER -> "Astronomer Lyra"
-      NpcKind.STAR_ROAD -> if (npcActive(g, n)) "Star-Road · The Astral Causeway · Lv 45–47" else "The Star-Road (dark)"
-      NpcKind.STAR_ROAD_RETURN -> "Star-Road · The Starfall Sanctum" // Session 70
-      NpcKind.STAR_GATE -> if (npcActive(g, n)) "Star-Gate · The Star-Crown Observatory · Lv 48–50" else "The Star-Gate (shut)"
-      NpcKind.STAR_GATE_RETURN -> "Star-Gate · The Astral Causeway" // Session 71
-      NpcKind.CHIME_BELL -> if (npcActive(g, n)) "Chime-Bell" else "Chime-Bell (stilled)"
-    }
+    if (n.kind in GameEngine.THRONE_PORTALS && !g.throneOpen(n.kind)) continue // Session 96: only a throne until its master has fallen
+    // Someone past the edge of the screen has no plate to push in over a neighbour's; a way out keeps its own.
+    if (!isWayOut(n.kind) && (cam.sx(n.pos.x) < -u * 0.4f || cam.sx(n.pos.x) > size.width + u * 0.4f)) continue
+    val label = plateLabel(g, n)
     val plateColor = when (n.kind) {
       NpcKind.WAYSTONE -> Color(0xFF9FEFFF)
       NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> Color(0xFFA9D4FF)
       NpcKind.SHRINE -> Color(n.shrine!!.color)
-      NpcKind.TOWN_PORTAL, NpcKind.GILDED_CHEST, NpcKind.PROVING_EXIT -> Palette.Gold
+      NpcKind.TOWN_PORTAL, NpcKind.BOSS_PORTAL, NpcKind.SUMMIT_PORTAL, NpcKind.OBSERVATORY_PORTAL, NpcKind.GILDED_CHEST, NpcKind.PROVING_EXIT -> Palette.Gold
       NpcKind.SUNSTONE_LIFT, NpcKind.SUNSTONE_BEACON -> if (npcActive(g, n)) Palette.Gold else Palette.Parchment
       NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN, NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN -> if (npcActive(g, n)) Color(0xFFBFD6FF) else Palette.Parchment
       NpcKind.BLIGHT_TOTEM -> if (event?.stage == EventStage.CLEARED) Palette.Gold else Color(0xFFD9A8FF)
@@ -594,7 +524,14 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     var plateX = (c.x - layout.size.width / 2f).coerceIn(minPlateX, maxPlateX)
     // Session 18: the Rift Stone hangs its plate below its footing (Session 64: clear of the minimap over its corner of the square).
     val below = n.kind == NpcKind.RIFT_STONE
-    val plateY = if (below) c.y + u * 0.3f else c.y - u * lift - layout.size.height
+    var plateY = if (below) c.y + u * 0.3f else c.y - u * lift - layout.size.height
+    // Session 96: a way out always says where it leads: a plate that would run off the top, or lie under a HUD panel, hangs below the portal instead
+    // (a throne's across its arch's foot, above a hero who stands before it). So does an Astrolabe's.
+    val covered = { y: Float -> y < 4f || underHud(plateX - 6f, y - 2f, layout.size.width + 12f, layout.size.height + 4f, hudRects) }
+    if (!below && (isWayOut(n.kind) || n.kind == NpcKind.ASTROLABE) && covered(plateY)) {
+      val foot = c.y - u * 0.55f - layout.size.height
+      plateY = if (n.kind in GameEngine.THRONE_PORTALS && !covered(foot)) foot else PLATE_DROPS.map { c.y + u * it }.let { ys -> ys.firstOrNull { !covered(it) } ?: ys[0] }
+    }
     // Session 19: plates keep their text size while tiles shrink on compact phones, so a plate that lands on one
     // already drawn (the Waystone's on the Elder's) slides sideways, away from it, until it is clear.
     for (other in plateRects) {
@@ -1197,6 +1134,103 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
   }
 }
 
+/** Session 96: how far below its portal (tiles) a plate hangs when the HUD covers its own place: the nearest of these that is in the clear. */
+private val PLATE_DROPS = floatArrayOf(0.55f, 1.3f, 2.1f, 2.9f).toList()
+
+/** The portals, arches, gates, stairs and lifts that take a hero somewhere else. */
+internal fun isWayOut(kind: NpcKind): Boolean = kind in WAYS_OUT
+internal val WAYS_OUT = setOf(
+  NpcKind.CRYPT_ENTRANCE, NpcKind.CRYPT_EXIT, NpcKind.LAIR_PORTAL, NpcKind.LAIR_EXIT, NpcKind.FOUNDRY_GATE, NpcKind.FOUNDRY_EXIT, NpcKind.HIGHROAD_GATE, NpcKind.HIGHROAD_EXIT, NpcKind.TOWN_PORTAL,
+  NpcKind.CAUSEWAY_EXIT, NpcKind.ABBEY_POSTERN, NpcKind.RIFT_EXIT, NpcKind.VISION_EXIT, NpcKind.CELLAR_DOOR, NpcKind.CELLAR_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT,
+  NpcKind.DESCENT_STAIR, NpcKind.HOLD_STAIR, NpcKind.WILDS_TUNNEL, NpcKind.WILDS_EXIT, NpcKind.GALLERY_TUNNEL, NpcKind.GALLERY_EXIT, NpcKind.DEEP_GATE, NpcKind.MYCELIUM_EXIT, NpcKind.THRONE_GATE,
+  NpcKind.THRONE_EXIT, NpcKind.VAULTS_GATE, NpcKind.VAULTS_EXIT, NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT, NpcKind.BELFRY_GATE, NpcKind.BELFRY_EXIT, NpcKind.SUMMIT_GATE, NpcKind.SUMMIT_EXIT,
+  NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN, NpcKind.STAR_ROAD, NpcKind.STAR_ROAD_RETURN, NpcKind.STAR_GATE, NpcKind.STAR_GATE_RETURN, NpcKind.HALLS_EXIT, NpcKind.LOWER_GATE, NpcKind.MEWS_GATE,
+  NpcKind.MEWS_EXIT, NpcKind.BOSS_PORTAL, NpcKind.SUMMIT_PORTAL, NpcKind.OBSERVATORY_PORTAL,
+)
+
+/** Session 96: a town on a plate: "Astronomer's Lee". */
+private fun hubPlate(w: com.example.froddom.domain.Waystone): String = GameEngine.hubName(w).removePrefix("the ")
+
+/** What the plate over [n] says. Session 96: here, so a test can read every one; a way out names the place it leads to. */
+internal fun plateLabel(g: GameEngine, n: Npc): String = when (n.kind) {
+  NpcKind.ELDER -> "Elder Aldous"
+  NpcKind.QUARTERMASTER -> if (n.id == 0) "Quartermaster" else n.keeperName
+  NpcKind.CAMPFIRE -> if (n.id == 1) "Lantern Hearth" else if (n.id == 2) "Outpost Hearth" else if (n.id == 4) "Archon's Rest" else if (n.id == 5) "Astronomer's Hearth" else if (n.id == 6) "Starlight Hearth" else if (n.id == 7) "Firmament Hearth" else "Healing Campfire"
+  NpcKind.STASH -> "Stash Chest"
+  NpcKind.BLACKSMITH -> if (n.id == 0) "Blacksmith Garrick" else n.keeperName
+  NpcKind.CRYPT_ENTRANCE -> if (g.hero.cryptUnlocked) "Sunken Abbey Crypts" else "Sunken Abbey (sealed)"
+  NpcKind.CRYPT_EXIT -> "To Briar Hollow"
+  NpcKind.WAYSTONE -> n.waystone!!.let { if (com.example.froddom.domain.Waystone.attuned(g.hero, it)) (if (it == com.example.froddom.domain.Waystone.OAKHAVEN) "Waystone" else "Waystone · ${it.displayName}") else "Ancient Waystone" }
+  NpcKind.TREASURE_CHEST -> "Treasure Chest"
+  NpcKind.LAIR_PORTAL -> n.lair!!.portalName + (if (npcActive(g, n)) "" else " (sealed)")
+  NpcKind.LAIR_EXIT -> "Return Portal — " + n.lair!!.bossType.zone.displayName + (if (npcActive(g, n)) "" else " (dark)")
+  NpcKind.TOWN_PORTAL -> "Town Portal — Oakhaven Watch"
+  NpcKind.FIELD_PORTAL -> "Town Portal — ${g.portalHub.removePrefix("the ")}"
+  NpcKind.RETURN_PORTAL -> "Return Portal — " + g.world.returnPortalTo?.let { g.world.zoneAt(it).displayName }.orEmpty()
+  NpcKind.FOUNDRY_GATE -> if (g.hero.foundryUnlocked) "Coppermill Foundry" else "Sluice-Gate (chained)"
+  NpcKind.FOUNDRY_EXIT -> "To the Sunken Abbey"
+  NpcKind.HIGHROAD_GATE -> if (g.hero.highroadUnlocked) "King's Highroad" else "Highroad Gate (barred)"
+  NpcKind.HIGHROAD_EXIT -> "To the Foundry"
+  NpcKind.SHRINE -> n.shrine!!.displayName
+  NpcKind.CAUSEWAY_EXIT -> "Road to Oakhaven Watch"
+  NpcKind.ABBEY_POSTERN -> if (npcActive(g, n)) "Abbey Postern · Sunken Abbey" else "Abbey Postern (barred)"
+  NpcKind.RIFT_STONE -> if (npcActive(g, n)) "Shattered Crown Rift Stone" else "Rift Stone (dormant)"
+  NpcKind.RIFT_EXIT -> "Rift Portal — ${hubPlate(g.mapHome)}"
+  NpcKind.ASTROLABE -> if (npcActive(g, n)) "Starlight Astrolabe" else "Starlight Astrolabe (dark)"
+  NpcKind.VISION_EXIT -> "Vision Portal — ${hubPlate(g.mapHome)}"
+  NpcKind.CELLAR_DOOR -> g.world.cellars[n.id].zone.displayName
+  NpcKind.CELLAR_EXIT -> "To " + g.world.cellars[n.id].region.displayName
+  NpcKind.BLIGHT_TOTEM -> if (g.eventOf(n)?.stage == EventStage.CLEARED) "Cleansed Cache" else "Cursed Blight Totem"
+  NpcKind.GILDED_CHEST -> "Gilded Chest"
+  NpcKind.PROVING_EXIT -> "Portal — Oakhaven Watch"
+  // Session 45: Act II.
+  NpcKind.DESCENT_STAIR -> if (g.hero.act2.descentOpen) "Deepdelve Descent Stair" else "Rusted Mole-Stair (sealed)"
+  NpcKind.HOLD_STAIR -> "Stair to Vane's Court"
+  NpcKind.PIP -> "Pip the Lamplighter"
+  NpcKind.WILDS_TUNNEL -> "The Fungal Wilds · Lv 21–23"
+  NpcKind.GALLERY_TUNNEL -> if (g.hero.act2.galleriesOpen) "The Crystal Galleries · Lv 23–25" else "Crystal Galleries (rockfall)"
+  NpcKind.WILDS_EXIT, NpcKind.GALLERY_EXIT -> "To the Lantern-Hold"
+  NpcKind.WATCHPOST -> "Lamplighter Watchpost"
+  NpcKind.DEEP_GATE -> if (g.hero.act2.deepGateOpen) "The Runesaw Halls · Lv 25–27" else "Deep Cavern Gate (sealed)"
+  // Session 79: the two mid-Act chapters.
+  NpcKind.HALLS_EXIT -> "To the Crystal Galleries"
+  NpcKind.RUNE_BRAKE -> if (npcActive(g, n)) "Rune-Brake" else "Rune-Brake (set)"
+  NpcKind.LOWER_GATE -> if (npcActive(g, n)) "The Sunken Mycelium · Lv 26–28" else "Lower Mill Gate (locked)"
+  NpcKind.MEWS_GATE -> if (npcActive(g, n)) "The Gilded Mews · Lv 36–38" else "Falconers' Stair (locked)"
+  NpcKind.MEWS_EXIT -> "To the Belfry"
+  NpcKind.SUN_STANDARD -> if (npcActive(g, n)) "Great Sun-Standard" else "Great Sun-Standard (struck)"
+  NpcKind.SLUICE_VALVE -> if (npcActive(g, n)) "Ancient Sluice-Valve" else "Sluice-Valve (open)"
+  NpcKind.MYCELIUM_EXIT -> "To the Runesaw Halls"
+  NpcKind.THRONE_GATE -> if (g.hero.act2.throneOpen) "The Hollow Throne · Lv 28–30" else "Hollow Throne (locked)"
+  NpcKind.THRONE_EXIT -> "To the Root-Vaults"
+  NpcKind.VAULTS_GATE -> "The Petrified Root-Vaults · Lv 27–29"
+  NpcKind.VAULTS_EXIT -> "To the Sunken Mycelium"
+  // Session 60: Act III.
+  NpcKind.SUNSTONE_LIFT -> if (npcActive(g, n)) "Sunstone Lift · ${com.example.froddom.domain.Act3State.ACT_NUMERAL} · Lv 31–34" else "Sunstone Lift (sealed)"
+  NpcKind.RETURN_LIFT -> "Lift to the Lantern-Hold"
+  NpcKind.JUNIPER -> "Juniper the Beacon-Keeper"
+  NpcKind.SUNSTONE_BEACON -> if (npcActive(g, n)) "Sunstone Beacon (lit)" else "Sunstone Beacon"
+  // Session 61: the Clockwork Belfry.
+  NpcKind.BELFRY_GATE -> if (npcActive(g, n)) "The Clockwork Belfry · Lv 34–37" else "Belfry Gate (barred)"
+  NpcKind.BELFRY_EXIT -> "To the Watchtower"
+  // Session 65: the Sunstone Spire Summit.
+  NpcKind.SUMMIT_GATE -> if (npcActive(g, n)) "The Sunstone Spire Summit · Lv 37–40" else "Summit Stair (locked)"
+  NpcKind.SUMMIT_EXIT -> "To the Gilded Mews"
+  // Session 69: Act IV.
+  NpcKind.STARLIGHT_LIFT -> if (npcActive(g, n)) "Starlight Lift · ${com.example.froddom.domain.Act4State.ACT_NUMERAL} · Lv 41–44" else "Starlight Lift (dark)"
+  NpcKind.STARLIGHT_RETURN -> "Lift to the Spire Summit"
+  NpcKind.ASTRONOMER -> "Astronomer Lyra"
+  NpcKind.STAR_ROAD -> if (npcActive(g, n)) "Star-Road · The Astral Causeway · Lv 45–47" else "The Star-Road (dark)"
+  NpcKind.STAR_ROAD_RETURN -> "Star-Road — Astronomer's Lee" // Session 70; Session 96: it sets a hero down there, not by its other end
+  NpcKind.STAR_GATE -> if (npcActive(g, n)) "Star-Gate · The Star-Crown Observatory · Lv 48–50" else "The Star-Gate (shut)"
+  NpcKind.STAR_GATE_RETURN -> "Star-Gate — Starlight Sanctuary" // Session 71; Session 96: likewise
+  // Session 96: the ways home from the later Acts' bosses.
+  NpcKind.BOSS_PORTAL -> "Town Portal — ${hubPlate(com.example.froddom.domain.Waystone.hub(g.world.zoneAt(n.pos).actTab))}"
+  NpcKind.SUMMIT_PORTAL -> "Summit Portal — ${hubPlate(com.example.froddom.domain.Waystone.hub(g.world.zoneAt(n.pos).actTab))}" + (if (g.throneBarred(n.kind)) " (dark)" else "")
+  NpcKind.OBSERVATORY_PORTAL -> "Observatory Portal — ${hubPlate(com.example.froddom.domain.Waystone.hub(g.world.zoneAt(n.pos).actTab))}" + (if (g.throneBarred(n.kind)) " (dark)" else "")
+  NpcKind.CHIME_BELL -> if (npcActive(g, n)) "Chime-Bell" else "Chime-Bell (stilled)"
+}
+
 /** How many tiles above its feet a name plate stands (Session 95: here, so the towns' plates can be tested). */
 internal fun plateLift(kind: NpcKind, lit: Boolean = true, cleared: Boolean = false): Float = when (kind) {
   NpcKind.ELDER -> 2.3f
@@ -1210,8 +1244,9 @@ internal fun plateLift(kind: NpcKind, lit: Boolean = true, cleared: Boolean = fa
   NpcKind.WAYSTONE -> 2.6f
   NpcKind.LAIR_PORTAL -> 2.6f
   NpcKind.ASTROLABE -> 2.7f
-  NpcKind.TOWN_PORTAL, NpcKind.RIFT_EXIT, NpcKind.VISION_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT -> 2.25f
+  NpcKind.TOWN_PORTAL, NpcKind.BOSS_PORTAL, NpcKind.RIFT_EXIT, NpcKind.VISION_EXIT, NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL, NpcKind.PROVING_EXIT -> 2.25f
   NpcKind.LAIR_EXIT -> 2.3f
+  NpcKind.SUMMIT_PORTAL, NpcKind.OBSERVATORY_PORTAL -> 4.6f
   NpcKind.TREASURE_CHEST, NpcKind.GILDED_CHEST -> 1.3f
   NpcKind.PIP, NpcKind.JUNIPER -> 1.95f
   NpcKind.SUNSTONE_LIFT, NpcKind.RETURN_LIFT, NpcKind.STARLIGHT_LIFT, NpcKind.STARLIGHT_RETURN -> 2.1f
@@ -1274,7 +1309,8 @@ fun DrawScope.drawNpc(
   val portal = when (kind) {
     NpcKind.LAIR_PORTAL -> drawStonePortal(c, u, time, Lair.entries[variant], active, big = true)
     NpcKind.LAIR_EXIT -> drawStonePortal(c, u, time, Lair.entries[variant], active, big = false)
-    NpcKind.TOWN_PORTAL -> drawVortexPortal(c, u, time, Palette.Gold)
+    NpcKind.SUMMIT_PORTAL, NpcKind.OBSERVATORY_PORTAL -> true // Session 96: the thrones themselves (SpireArt)
+    NpcKind.TOWN_PORTAL, NpcKind.BOSS_PORTAL -> drawVortexPortal(c, u, time, Palette.Gold)
     NpcKind.RIFT_EXIT -> drawVortexPortal(c, u, time, if (variant == 1) Palette.Gold else Color(0xFFB45CFF))
     NpcKind.VISION_EXIT -> drawVortexPortal(c, u, time, if (variant == 1) Palette.Gold else Color(0xFF7FA8FF))
     else -> false
@@ -1295,7 +1331,8 @@ fun DrawScope.drawNpc(
     NpcKind.TREASURE_CHEST -> drawTreasureChest(c, u, ink, time, opened = !active)
     NpcKind.LAIR_PORTAL -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = true)
     NpcKind.LAIR_EXIT -> drawPortal(c, u, ink, time, Lair.entries[variant], active, big = false)
-    NpcKind.TOWN_PORTAL, NpcKind.PROVING_EXIT -> drawTownPortal(c, u, ink, time)
+    NpcKind.SUMMIT_PORTAL, NpcKind.OBSERVATORY_PORTAL -> Unit
+    NpcKind.TOWN_PORTAL, NpcKind.BOSS_PORTAL, NpcKind.PROVING_EXIT -> drawTownPortal(c, u, ink, time)
     // Session 30: the hero's own pair, in Diablo II's blue.
     NpcKind.FIELD_PORTAL, NpcKind.RETURN_PORTAL -> if (!drawVortexPortal(c, u, time, ReturnBlue)) drawTownPortal(c, u, ink, time)
     NpcKind.STASH -> drawStashChest(c, u, ink, time)

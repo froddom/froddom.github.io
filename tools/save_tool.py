@@ -484,8 +484,11 @@ def describe(slot, hero):
     out.append("  Stash        %d of %d personal tabs open, %s" % (hero.stash_tabs, STASH_TABS, count(sum(map(len, stash.values())), "item")))
     for tab, held in stash.items():
         out += ["    %-16s %s" % ("Tab %d" % tab, i) for i in held]
-    lit = [s for s in hero.get("chart", "").partition(";")[2].split(",") if s]
-    out.append("  Star Chart   %s" % (count(len(lit), "star") + " lit" if lit else "none lit"))
+    chart = (hero.get("chart", "") + ";;").split(";")
+    lit = [s for s in chart[1].split(",") if s]
+    # Session 96: "star:M" or "star:R", the best lens a star was completed with (a Rare one counts as Magic too).
+    best = [s.rpartition(":")[2] for s in chart[2].split(",") if s]
+    out.append("  Star Chart   %s" % (count(len(lit), "star") + " lit" if lit else "none lit") + (", %d Magic and %d Rare completions" % (len(best), best.count("R")) if best else ""))
     return out
 
 

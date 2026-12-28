@@ -316,6 +316,16 @@ enum class NpcKind(val displayName: String, val prompt: String, val radius: Floa
   MEWS_GATE("Falconers' Stair", "Climb", 0.6f),
   MEWS_EXIT("Stair to the Belfry", "Descend", 0.5f),
   SUN_STANDARD("Great Sun-Standard", "Haul down", 0.7f),
+  // ---- Session 96: the ways home from the later Acts' bosses ----
+  /** The golden portal a fallen boss of Acts II-IV leaves, to its Act's town ([Npc.id]: that hub's waystone), as Act I's [TOWN_PORTAL]s do. */
+  BOSS_PORTAL("Town Portal", "To Town", 0.55f),
+  /** The arches of the Sunstone Throne and the Star-Crown Throne: open for good once their Archon and their Sovereign have fallen. */
+  SUMMIT_PORTAL("Summit Portal", "To Town", 0.6f),
+  OBSERVATORY_PORTAL("Observatory Portal", "To Town", 0.6f),
+  ;
+
+  /** Session 96: nobody is pushed off it: these open where a boss's loot lies, and in a throne's arch. (So a fight, and the balance bot's looting, goes as it did before them.) */
+  val airy: Boolean get() = this == BOSS_PORTAL || this == SUMMIT_PORTAL || this == OBSERVATORY_PORTAL
 }
 
 /**
@@ -453,8 +463,11 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   // ---- Session 13: Oakhaven's Rift Stone, and the Rift box (rebuilt for every Rift) ----
   /** Session 64: in the square's open north-east corner, by itself (it stood at the plaza's south edge, under the skill bar). */
   val riftStone = Vec2(19.8f, 17.4f)
-  /** Session 74: the Starlight Astrolabe, by the north palisade between the gate and the Rift Stone's corner: on screen at spawn, and a station of its own. */
-  val astrolabe = Vec2(17.0f, 13.6f)
+  /** Session 74: the Starlight Astrolabe. Session 96: in the north-west corner, with the Rift Stone alone in the north-east: the two crowded each other and the waystone there. */
+  val astrolabe = Vec2(6.9f, 15.3f)
+  /** Session 96: every Rift Stone and Astrolabe: Oakhaven's, and the Astronomer's Lee's. */
+  val riftStones: List<Vec2> get() = listOf(riftStone, starfall(StarfallSanctum.RIFT_STONE))
+  val astrolabes: List<Vec2> get() = listOf(astrolabe, starfall(StarfallSanctum.ASTROLABE))
   /** Session 74: the box a Vision is laid in. */
   val visionBox = Area(VISION_X, 0f, VISION_X + OrganicGen.W, OrganicGen.H.toFloat())
   val riftBox = Area(RIFT_X, 0f, RIFT_X + RIFT_W, CLASSIC_H)
@@ -722,6 +735,13 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     if (changed || moved) rebuildNpcs()
   }
 
+  /** Session 96: the golden portals of Acts II-IV's fallen bosses: where each stands. It leads to the town of the Act it stands in. */
+  private var bossPortals: List<Npc> = emptyList()
+  fun setBossPortals(at: List<Vec2>) {
+    val next = at.map { Npc(NpcKind.BOSS_PORTAL, it, Waystone.hub(zoneAt(it).actTab).ordinal) }
+    if (next != bossPortals) { bossPortals = next; rebuildNpcs() }
+  }
+
   /** Session 30: does way out [n] stand on its area's west side? Its stair then climbs left, toward that border. */
   fun leadsWest(n: Npc): Boolean = areaAt(n.pos).let { n.pos.x < (it.left + it.right) / 2f }
 
@@ -762,7 +782,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
 
   /** Fixed NPCs, the dressing's chests and shrines, open Town Portals and the Rift's portals. */
   private fun rebuildNpcs() {
-    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs() + heroPortalNpcs() + riftExits + visionExits + visionExtras.npcs
+    npcs = fixedNpcs + dressingNpcs(dressing) + townPortalNpcs() + bossPortals + heroPortalNpcs() + riftExits + visionExits + visionExtras.npcs
   }
 
   // ---- Session 13: the Shattered Crown Rift box ----
@@ -944,6 +964,10 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     Npc(NpcKind.STASH, starfall(StarfallSanctum.STASH), 5),
     Npc(NpcKind.QUARTERMASTER, starfall(StarfallSanctum.TRADER), 5), // Session 95
     Npc(NpcKind.BLACKSMITH, starfall(StarfallSanctum.SMITH), 5),
+    Npc(NpcKind.RIFT_STONE, starfall(StarfallSanctum.RIFT_STONE), 5), // Session 96
+    Npc(NpcKind.ASTROLABE, starfall(StarfallSanctum.ASTROLABE), 5),
+    Npc(NpcKind.SUMMIT_PORTAL, summit(SunstoneSummit.SEAT) + THRONE_STEP),
+    Npc(NpcKind.OBSERVATORY_PORTAL, observatory(StarCrownObservatory.SEAT) + THRONE_STEP),
     // Session 70: the arch back from the Astral Causeway, the one onward, and its sanctuary's hearth and stash (the seventh).
     Npc(NpcKind.STAR_ROAD_RETURN, starRoad(AstralCauseway.EXIT)),
     Npc(NpcKind.STAR_GATE, starRoad(AstralCauseway.STAR_GATE)),
@@ -1061,8 +1085,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
   )
 
   val lanterns: List<Vec2> = listOf(
-    Vec2(11.0f, 13.4f), Vec2(14.2f, 13.4f), Vec2(17.9f, 15.2f), Vec2(17.8f, 25.6f),
-    Vec2(9.0f, 25.6f),
+    Vec2(11.0f, 13.4f), Vec2(14.2f, 13.4f), Vec2(17.4f, 13.7f), Vec2(17.8f, 25.6f),
+    Vec2(11.4f, 25.6f),
   )
 
   /**
@@ -1769,6 +1793,7 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
         }
       }
       for (n in npcs) {
+        if (n.kind.airy) continue
         val min = n.kind.radius + radius
         val dx = x - n.pos.x
         val dy = y - n.pos.y
@@ -2168,9 +2193,9 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     val out = mutableListOf<Obstacle>()
     // ---- Oakhaven Watch: thatched cottages, market stall, smithy, well, lanterns ----
     // Session 18: pulled in around the compact plaza (Session 19: eased out with the roomier palisade).
-    out += Obstacle(Vec2(8.1f, 14.8f), 1.25f, ObstacleKind.COTTAGE, 0)  // the Elder's cottage
+    out += Obstacle(Vec2(4.4f, 14.6f), 1.25f, ObstacleKind.COTTAGE, 0)
     out += Obstacle(Vec2(4.9f, 20.6f), 1.25f, ObstacleKind.COTTAGE, 1)
-    out += Obstacle(Vec2(4.9f, 15.4f), 1.25f, ObstacleKind.COTTAGE, 2) // Session 64: it made room for the Rift Stone
+    out += Obstacle(Vec2(8.7f, 25.2f), 1.25f, ObstacleKind.COTTAGE, 2) // Session 96: it made room for the Astrolabe
     out += Obstacle(Vec2(5.9f, 24.4f), 1.25f, ObstacleKind.COTTAGE, 3)
     out += Obstacle(stall, 0.95f, ObstacleKind.STALL)
     out += Obstacle(smithy, 1.0f, ObstacleKind.SMITHY)
@@ -2324,6 +2349,8 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     /** Session 65: and its Summit. */
     const val SUMMIT_X = BELFRY_X + ClockworkBelfry.W + 4f
     /** Session 69: Act IV's Starfall Sanctum. */
+    /** Session 96: from a throne's seat to the step before its arch, where a hero reaches it. */
+    val THRONE_STEP = Vec2(0f, 1.2f)
     const val STARFALL_X = SUMMIT_X + SunstoneSummit.W + 4f
     /** Session 70: and its Astral Causeway. */
     const val STAR_ROAD_X = STARFALL_X + StarfallSanctum.W + 4f

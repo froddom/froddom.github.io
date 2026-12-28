@@ -43,7 +43,7 @@ data class RiftJuice(val quantity: Int = 0, val packSize: Int = 0, val runes: In
 object RiftCrests {
   val TIERS = Rifts.GATE_TIER + 1..Rifts.STARFALL_TIER
   const val MAX_MODS = 6
-  /** How many modifiers a Rare Crest drops with, or gets from a Thistle of Chaos: 4 (65%), 5 (27%) or 6 (8%). A Regal's has 3. */
+  /** How many modifiers a Rare Crest drops with, or gets from a Thistle of Chaos: 4 (65%), 5 (27%) or 6 (8%). A Regal's has 2 or 3. */
   const val MIN_RARE_MODS = 4
   private val RARE_COUNTS = intArrayOf(65, 27, 8)
 
@@ -162,7 +162,7 @@ object RiftCrests {
   fun orbEffect(orb: CraftOrb): String = when (orb) {
     CraftOrb.TRANSMUTATION -> "Normal → Magic: adds 1–2 modifiers."
     CraftOrb.ALTERATION -> "Magic: adds the second modifier, or rerolls both."
-    CraftOrb.REGAL -> "Magic with 2 modifiers → Rare with 3."
+    CraftOrb.REGAL -> "Magic → Rare: keeps its modifiers and adds one."
     CraftOrb.CHAOS -> "Rerolls a Rare one: $MIN_RARE_MODS–$MAX_MODS new modifiers."
     CraftOrb.EXALT -> "Adds a dangerous, high-reward modifier (up to $MAX_MODS)."
     CraftOrb.MOONSTONE -> "No use on a map."
@@ -179,11 +179,8 @@ object RiftCrests {
     return when (orb) {
       CraftOrb.TRANSMUTATION -> if (item.rarity != Rarity.NORMAL) "Transmutation needs a Normal (white) $it." else null
       CraftOrb.ALTERATION -> if (item.rarity != Rarity.MAGIC) "Alteration only works on Magic (blue) ${it}s." else null
-      CraftOrb.REGAL -> when {
-        item.rarity != Rarity.MAGIC -> "Regal only upgrades Magic (blue) ${it}s."
-        mods.size < 2 -> "Add the second modifier with a Bramble of Alteration first."
-        else -> null
-      }
+      // Session 96: any Magic map, with one modifier or two: straight after an Acorn.
+      CraftOrb.REGAL -> if (item.rarity != Rarity.MAGIC) "Regal only upgrades Magic (blue) ${it}s." else null
       CraftOrb.CHAOS -> if (!rare) "Chaos only rerolls Rare (yellow) ${it}s." else null
       CraftOrb.EXALT -> if (!rare) "Exalts only work on Rare (yellow) ${it}s." else if (mods.size >= MAX_MODS) "This $it is full ($MAX_MODS modifiers)." else null
       CraftOrb.MOONSTONE -> "A $it's modifiers have no values to refine."

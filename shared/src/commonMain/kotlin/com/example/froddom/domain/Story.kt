@@ -244,12 +244,17 @@ object Chronicle {
       hunt == null && !Rifts.unlocked(h) ->
         "The Sun-Seed Crown shines over Oakhaven, but the Rift Stone by the waystone sleeps on. Whatever holds it shut sits high in the sun. " +
           "Finish what you have begun below, $name, and above. When Archon Solarius falls, at the end of ${Act3State.ACT_NUMERAL}, the Stone will wake, and its Rifts with it."
+      // Session 96: once Aurelion has fallen, what he left open and where, and nothing else.
+      hunt == null && StarChart.awake(h) ->
+        "Aurelion has fallen, $name, and the stars hang still over Oakhaven. Every bell in the Watch rang for you. Two roads stand open now. " +
+          "At the Rift Stone, in the square's north-east corner, a Rift Crest opens the higher Rifts, Tiers ${Rifts.GATE_TIER + 1} to ${Rifts.STARFALL_TIER}; the first ${Rifts.GATE_TIER} need none. " +
+          "At the Starlight Astrolabe, in the north-west corner, the Star Chart turns: set a Star-Lens in it to open a Vision, beat its Guardian, and light the chart one star at a time. " +
+          "There is a second pair by Lyra's fire, in the Astronomer's Lee."
       hunt == null ->
         "The Sun-Seed Crown shines over Oakhaven, but where Vane broke it the world cracked too. Shattered Crown Rifts open " +
           "at the Rift Stone by the waystone, each one a new maze. No more plodding hunts through old haunts, $name: step through, " +
           "fill the Rift with the blighted dead until its Guardian comes for you, and break it. You may open up to Rift Tier ${Rifts.maxTier(h)}. " +
-          (if (StarChart.awake(h)) "And look to the Starlight Astrolabe, by the north palisade: it turns at last. Set a Star-Lens in it to open a Vision, and light the Star Chart one star at a time."
-          else "The Starlight Astrolabe beside it is still dark. When Aurelion falls, at the end of ${Act4State.ACT_NUMERAL}, the Star Chart and its Visions will open there.")
+          "The Starlight Astrolabe across the square is still dark. When Aurelion falls, at the end of ${Act4State.ACT_NUMERAL}, the Star Chart and its Visions will open there."
       hunt.complete ->
         "The blight recoils from ${hunt.region.regionName}. Your bounty, $name, and my thanks."
       else ->
@@ -327,7 +332,7 @@ object Chronicle {
       ).takeIf { Rifts.unlocked(h) },
       ChronicleEntry(
         null, "The Star Chart Turns",
-        "Aurelion fell, and the Starlight Astrolabe by Oakhaven's north palisade began to turn. A Star-Lens set in it opens a Vision, and each Guardian beaten there lights a star. The Rift Stone answers " +
+        "Aurelion fell, and the Starlight Astrolabes began to turn, in Oakhaven's north-west corner and in the Astronomer's Lee. A Star-Lens set in it opens a Vision, and each Guardian beaten there lights a star. The Rift Stone in either town answers " +
           "Rift Crests now, up to Tier ${Rifts.STARFALL_TIER}.",
         true,
       ).takeIf { StarChart.awake(h) },

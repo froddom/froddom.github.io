@@ -768,20 +768,28 @@ private fun ZoneBanner(text: String?, sub: String?, id: Long, modifier: Modifier
     return
   }
   // Session 7 Act Intro Banner: a dark ribbon with the Act title and one atmospheric line.
-  Column(
-    modifier.fillMaxWidth(0.78f).graphicsLayer { this.alpha = alpha.value }
-      .background(BannerRibbon)
-      .padding(vertical = 8.dp, horizontal = 24.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    OutlinedTitle(text, 26)
-    Spacer(Modifier.height(2.dp))
-    Text(
-      sub, color = Palette.Parchment, fontFamily = MedievalFont, fontStyle = FontStyle.Italic, fontSize = 14.sp, lineHeight = 17.sp,
-      textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-    )
+  // Session 96: on an upright phone it takes the whole width, and a long title is set smaller, so it is never cut off at the end.
+  BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    val narrow = maxWidth < 480.dp
+    val room = if (narrow) maxWidth - 20.dp else maxWidth * 0.78f - 48.dp
+    Column(
+      Modifier.fillMaxWidth(if (narrow) 1f else 0.78f).graphicsLayer { this.alpha = alpha.value }
+        .background(BannerRibbon)
+        .padding(vertical = 8.dp, horizontal = if (narrow) 10.dp else 24.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      OutlinedTitle(text, (room.value / (text.length * TITLE_EM)).toInt().coerceIn(14, 26))
+      Spacer(Modifier.height(2.dp))
+      Text(
+        sub, color = Palette.Parchment, fontFamily = MedievalFont, fontStyle = FontStyle.Italic, fontSize = 14.sp, lineHeight = 17.sp,
+        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+      )
+    }
   }
 }
+
+/** The width of a letter of the medieval face, black, in ems, on the wide side. */
+private const val TITLE_EM = 0.56f
 
 /** Big comic title text with a fake ink outline (shadow copies). */
 @Composable

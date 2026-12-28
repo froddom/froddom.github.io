@@ -75,6 +75,9 @@ class CommandLine(Files):
         self.write({"hero_slot_1": BEAR.rstrip("\n") + "\nchart=3;moss_vault,old_quarry\n" + lens + "\n"})
         out = self.tool("inspect", self.path)
         self.assertIn("Star Chart   2 stars lit", out)
+        # Session 96: how each star was completed is a third field, and never counted as a star.
+        self.write({"hero_slot_1": BEAR.rstrip("\n") + "\nchart=3;moss_vault,old_quarry;moss_vault:R\n"})
+        self.assertIn("Star Chart   2 stars lit, 1 Magic and 1 Rare completions", self.tool("inspect", self.path))
         self.assertIn("1 of them Star-Lenses", out)
 
     def test_a_hero_keeps_its_own_stash_tabs(self):

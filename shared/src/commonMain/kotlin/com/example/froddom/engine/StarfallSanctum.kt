@@ -11,7 +11,7 @@ object StarfallSanctum {
   const val W = 72f
   const val H = 104f
   val ROOMS: List<IntArray> = listOf(
-    intArrayOf(4, 85, 24, 101),   // the Astronomer's Lee (Session 95: five rows deeper, for its trader and forge)
+    intArrayOf(4, 81, 24, 101),   // the Astronomer's Lee (Session 95: five rows deeper, for its trader and forge; Session 96: four more, for the endgame's stations)
     intArrayOf(24, 94, 32, 98),   // first span
     intArrayOf(32, 82, 62, 102),  // the lower terrace
     intArrayOf(46, 72, 50, 82),   // second span
@@ -24,14 +24,17 @@ object StarfallSanctum {
   val SPANS: List<Int> = listOf(1, 3, 5, 7)
   val ground: SpireGround by lazy { SpireGround(W.toInt(), H.toInt(), ROOMS, SPANS) }
   /** The Act's safe corner: creatures never enter it, nor notice a hero inside. */
-  val LEE = Area(4f, 85f, 24f, 101f)
+  val LEE = Area(4f, 81f, 24f, 101f)
   /** The Star-Seer's dais: Aelira fights here and nowhere else. */
   val DAIS = Area(26f, 12f, 70f, 42f)
 
   val ARRIVAL = Vec2(12.8f, 97.8f)
   val EXIT = Vec2(7.2f, 98.2f)
-  /** Session 95: in the middle of the north wall, between the trader and the forge, so a hero who wakes here sees both. */
+  /** Session 95: in the middle, between the trader and the forge, so a hero who wakes here sees both. */
   val WAYSTONE = Vec2(13.4f, 87.8f)
+  /** Session 96: the endgame's two stations, the same as Oakhaven's, either side of the waystone, so whoever ends Act IV can go on from here. */
+  val RIFT_STONE = Vec2(8.6f, 85.2f)
+  val ASTROLABE = Vec2(18.2f, 85.2f)
   val HEARTH = Vec2(13f, 93.6f)
   val STASH = Vec2(6.6f, 94.6f)
   /** Session 95: the Lee's trader and forge, which make it a town like Oakhaven, and what stands about them. */
@@ -71,7 +74,7 @@ object StarfallSanctum {
     Vec2(35.4f, 93f), Vec2(58.6f, 86.6f), Vec2(58.6f, 98.4f), Vec2(33f, 64f), Vec2(63f, 58f), Vec2(39f, 70.4f), Vec2(57f, 70.4f), Vec2(32f, 19f), Vec2(64f, 19f), Vec2(32f, 35f), Vec2(64f, 35f),
   )
   val BANNERS: List<Vec2> = listOf(
-    Vec2(8f, 85f), Vec2(18.8f, 85f), Vec2(40f, 82f), Vec2(55f, 82f), Vec2(36f, 50f), Vec2(43f, 50f), Vec2(53f, 50f), Vec2(60f, 50f), Vec2(8.6f, 50f), Vec2(15.4f, 50f),
+    Vec2(10.6f, 81f), Vec2(16.2f, 81f), Vec2(40f, 82f), Vec2(55f, 82f), Vec2(36f, 50f), Vec2(43f, 50f), Vec2(53f, 50f), Vec2(60f, 50f), Vec2(8.6f, 50f), Vec2(15.4f, 50f),
     Vec2(31f, 12f), Vec2(37f, 12f), Vec2(43f, 12f), Vec2(53f, 12f), Vec2(59f, 12f), Vec2(65f, 12f),
   )
 

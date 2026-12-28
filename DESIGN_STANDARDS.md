@@ -29,6 +29,9 @@ Froddom has **two separate, mutually feeding endgames**, and they stay separate:
 1. **Rifts**, opened with **Rift Crests** at the **Rift Stone**: fast runs, random every time, dropping Crown-Runes and **Star-Lenses**. The Rift Stone gets no tabs, added modifiers or point-spending trees.
 2. **The Star Chart & Visions**, opened with **Star-Lenses** at the **Starlight Astrolabe**: fixed, organic layouts mirroring the campaign's biomes across Tiers 1–15, dropping Rift Crests. A Guardian's fall lights its star and
    opens the stars linked to it. The chart has no point-spending or upgrade tree.
+   Session 96: a star remembers the best lens it was completed with (Plain, Magic, Rare), and those completions add a little to every Vision's loot and packs: earned by playing, with nothing to spend.
+
+Both stations stand in Oakhaven Watch and in the Astronomer's Lee, well apart in each, and a Rift or a Vision leads back to the town it was opened in.
 
 Rift Tiers 1–4 (Lv 38–42) are free and open at the end of Act III; Tiers 5–15 (Lv 43–54) and the whole Star Chart (Lv 45–55) wait for the end of Act IV, so the endgame never runs ahead of the campaign (Session 75).
 
