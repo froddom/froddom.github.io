@@ -349,7 +349,7 @@ class GameViewModel(
     attackHeld = false
     _state.update {
       it.copy(
-        screen = Screen.GAME, activeSlot = slot, slots = it.slots.withSlot(slot, hero), modal = Modal.NONE, paused = false,
+        screen = Screen.GAME.also { guideOpen = false; tray = emptySet() }, activeSlot = slot, slots = it.slots.withSlot(slot, hero), modal = Modal.NONE, paused = false,
         exitArmed = false, toasts = emptyList(),
       )
     }
@@ -558,6 +558,9 @@ class GameViewModel(
             else -> null
           }
           if (modal != null) _state.update { it.copy(modal = modal) }
+          // Session 97: the endgame guide shows itself once, at the first station that is past Aurelion.
+          val g = engine
+          if (g != null && (modal == Modal.STAR_CHART || modal == Modal.RIFT) && com.example.froddom.domain.StarChart.awake(g.hero) && !g.hero.endgameGuideSeen) showGuide()
         }
         GameEvent.HeroDied -> toast(
           when (engine?.wakeHub) { // Session 61: each Act's own fire
@@ -742,7 +745,25 @@ class GameViewModel(
   }
 
   fun setDrawerTab(tab: DrawerTab) = _state.update { it.copy(drawerTab = tab) }
-  fun closeModal() = _state.update {
+
+  /** Session 97: the endgame guide lies over the Rift Stone's or the Astrolabe's dialog, and closes first. */
+  var guideOpen by mutableStateOf(false)
+    private set
+  fun showGuide() { guideOpen = true; engine?.guideSeen() }
+
+  /** Session 97: the Star-Offerings set in the Astrolabe's tray. Nothing is used up before the Vision opens. */
+  var tray by mutableStateOf<Set<com.example.froddom.domain.StarOffering>>(emptySet())
+    private set
+  /** Those of them the hero still has. */
+  fun trayOf(hero: HeroState): Set<com.example.froddom.domain.StarOffering> = tray.filterTo(LinkedHashSet()) { hero.offerings(it) > 0 }
+  /** Into the tray, or out of it again. A full tray takes no more. */
+  fun toggleOffering(o: com.example.froddom.domain.StarOffering) {
+    val hero = engine?.hero ?: return
+    val now = trayOf(hero)
+    tray = if (o in now) now - o else if (hero.offerings(o) > 0 && now.size < com.example.froddom.domain.StarOffering.SOCKETS) now + o else now
+  }
+
+  fun closeModal() = if (guideOpen) guideOpen = false else _state.update {
     // Session 14: the Loot Filter pane opened from the Bag goes back to the drawer.
     if (it.modal == Modal.LOOT_FILTER && it.filterFromDrawer) it.copy(modal = Modal.DRAWER, filterFromDrawer = false)
     else it.copy(modal = Modal.NONE, filterFromDrawer = false)
@@ -1046,12 +1067,17 @@ class GameViewModel(
   /** Session 74: through the Star Chart into [vision], by [lens]. */
   fun openVision(vision: com.example.froddom.domain.Vision, lens: Item) {
     val g = engine ?: return
-    if (g.openVision(vision, lens.id)) {
+    if (g.openVision(vision, lens.id, trayOf(g.hero))) {
+      tray = emptySet()
       _state.update { it.copy(modal = Modal.NONE) }
       saveNow()
     }
     drainEvents(g)
   }
+
+  /** Session 97: three maps of a tier into one of the next; the new one, or null if it can't be done. */
+  fun combineCrests(tier: Int): Item? = engine?.combineCrests(tier).also { heroVersion++ }
+  fun synthesizeLens(tier: Int): Item? = engine?.synthesizeLens(tier).also { heroVersion++ }
 
   fun openRift(empower: Boolean) {
     val g = engine ?: return

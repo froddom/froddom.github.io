@@ -254,16 +254,8 @@ ones**: from about 1.6 `blows` a Falconer's dive fells the lightest Mole from fu
 *(Session 94, the Endgame Masteries (`PassiveTree.masteries`) and the Build Suggestions, is at the end of `CHANGELOG.md`. Still in force: draw and test the web with `nodesFor(heroClass)`; Mastery ids are saved, never rename; **the 12 builds' passive
 order lives in `domain/BuildGuide.kt`** for the game and the bot alike; 10 campaigns can't tell a change of a few percent apart.)*
 
-## Session 95: four towns, and Rifts and Visions announced (`Session95Test`)
-- **`World.isTown` / `GameEngine.inTown`**: Oakhaven, the Lantern-Hold, the **Hearth Outpost** and the **Astronomer's Lee** (the last two are corners of a region, so `Zone.safe` is false there; `townName` names them for the tracker). In a town: Sell from the Pack
-  (only Oakhaven let you before), no skill but the dash (the Outpost and the Lee used to let a hero strike out of them unharmed), and the hearth's full warmth. The other sanctuaries stay `inHaven` only: use `inTown` for a town's rules, `inHaven` for safety.
-- Each new town has a trader and a smith (`TRADER`, `SMITH`, `TOWN_PROPS`; ids 2 and 5, as their hearths). `Npc.keeperName` names every town's own, in the dialogs too. The Lee is five rows deeper (y 85) to hold them. `plateLift` has the plates' heights; the test checks that none
-  overlap on 1280 × 720 or 360 × 800, so **run it after moving or adding a townsperson**.
-- **`domain/Unlock.kt`**: Rifts (Solarius's fall) and Visions (Aurelion's) each get one banner and toast, after 6 quiet seconds, saved in `heralds=`; an old save that has closed a Rift or a Vision isn't told. The gates are Session 75's: **Abbot Hollowbone and Act I open no Rift**
-  (Tier 1 is Lv 38). The toast that said so when the Crown was reforged is corrected, and the Elder, the two stations' buttons and the Chronicle say what opens when.
-- `ONLY=town` and `ONLY=news` in `tools/test_mobile_web.mjs` play both in the browser.
-- **Balance report** of v0.95 (15 campaigns of all 12 builds, the first with the Endgame Masteries; no stat, monster or drop rate changed this session): Aurelion won 93 % of attempts, Quest XIII held at the first try 91 %. Tier 15 after 0 / 15 / 40 farmed maps: plain Visions
-  1 / 70 / 93 %, Rare 0 / 46 / 75 %, plain Rifts 58 / 99 / 100 %, Rare 31 / 94 / 98 %. Version 0.95.
+*(Session 95, the four towns (`World.isTown`, `inTown`) and `domain/Unlock.kt`'s two announcements, is at the end of `CHANGELOG.md`. Still in force: use `inTown` for a town's rules and `inHaven` for safety; run `Session95Test`
+after moving or adding a townsperson (their plates may not overlap); **Abbot Hollowbone and Act I open no Rift**. v0.95's balance report is the committed one.)*
 
 ## Session 96: every way out says where it goes, and the Lee has both stations (`Session96Test`)
 - **Portals**: `Session96Test` holds the table of every way out and where it must lead; a new portal kind needs a row there, a `plateLabel` branch and a place in `WAYS_OUT` (`WorldRenderer.kt`). Plates read "X — Place"; one that would lie under the HUD or off the top hangs
@@ -274,3 +266,12 @@ order lives in `domain/BuildGuide.kt`** for the game and the bot alike; 10 campa
 - **Regal** takes any Magic map, of one modifier or two, Crests as well. **`ChartState.magic` / `rare`**: a star's best completion, `chart=n;lit;star:M|R`, additive; a Rare one counts as Magic and stars lit before are Plain. All 68 Rare come to +13.6 % quantity and
   +6.8 % packs, **in Visions only**; it is earned, never spent. `GameEngine.chartBonus = false` keeps the balance bot's Visions without it.
 - The Star Chart's pane pins its head and its orbs; only the middle scrolls, and a six-modifier lens fits without it at 1280 × 720. `tools/test_star_chart.mjs` plays it (`regal`: in the Lee). On an upright phone a banner sets a long title smaller; a toast has two lines, about 80 letters. Lyra, the Elder and the banner say that Aurelion's fall opens Rift Tiers 5–15 and the Visions, and where. Version 0.96.
+
+## Session 97: the map sustain curve, Star-Offerings, three into one and the endgame guide (`Session97Test`)
+- **Odds** (`RiftCrests.mapOdds`): base × (1 + J/100) × (1 + chart) × the tier's resistance (−4.5 % a tier above Rift 5 / star 2, never under 35 %), cap last. Rift Guardian 16 % Crest (× 1.25 Empowered, cap 75), 28 % Lens (85); Vision Guardian 24 % Crest (80), 34 % Lens (85).
+  Climb: Rift 6 % + 0.22 × J (+8 Empowered, cap 45), Vision 12 % + 0.22 × J (cap 50). **A first star no longer leaves a sure lens**; Aurelion's first keys and the net (100 % Lens with no Vision cleared and no Lens held) stay. A dark star joined to the Vision weighs 3 × another dark one.
+- **`ChartState.mapBonus`**: +0.8 % a star completed Plain (Tiers 1–3), Magic (4–7) or Rare (8–15), up to +54.4 %, for Crests, Lenses and Offerings **in Rifts and Visions alike** (0 for the bot). The chart's quantity and pack bonus stays Visions-only.
+- **`StarOffering`** (`domain/StarChart.kt`; ids are saved, append only) lives in `HeroState.starOfferings`, not in the bag, and burns only in `openVision`. They are found and used up, so "no points, perks or upgrades" still holds. New random streams: `offeringRandom`.
+- **`domain/MapSynthesis.kt`**: 3 → 1 of the next tier, plainest first, the result Normal; the button asks twice when a Rare would go. A Crest on the altar is replaced by the new one.
+- **UI**: the tray lies under the sky from 760 dp wide, else in the pane (`StarChartDialog`); its hint keeps two lines so nothing moves. `EndgameGuideDialog` lies over either station, opens once (`endgameGuideSeen`, key `guide`): **a browser test seeds `guide=true`** or meets it.
+- Simulated from Aurelion on, 60 heroes, 400 maps: plain maps end at 25 stars and spend 155 on free Rifts, four-modifier ones reach 53 stars, six-modifier ones 62 within 200. `tools/test_star_chart.mjs` plays tray, guide and both syntheses (`WALK=tray|three`). Version 0.97.

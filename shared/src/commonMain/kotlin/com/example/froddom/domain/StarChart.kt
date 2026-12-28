@@ -9,7 +9,7 @@ import kotlin.random.Random
  * Rift Stone with a [RiftCrest], a Vision is a *fixed place*: its name, tileset, winding layout and Guardian never change, and it is opened at the
  * Starlight Astrolabe with a [StarLens] made for it. Felling its Guardian lights its star, which opens the stars it is joined to. There is
  * nothing to buy or spend on the chart, and there must never be: **no points, no upgrades**. The two feed each other: Rifts drop Star-Lenses,
- * Visions drop Rift Crests.
+ * Visions drop Rift Crests. Session 97: up to three [StarOffering]s, found and used up like the lens itself, sweeten one Vision.
  */
 enum class VisionBiome(val displayName: String, val flavor: String) {
   MOSS_HOLLOW("Briar Hollow", "Root and moss, and something that hunts between them"),
@@ -216,10 +216,16 @@ object StarChart {
   }
   const val COLD = "The Astrolabe is dark. It turns when Aurelion falls, at the end of ${Act4State.ACT_NUMERAL}."
 
-  /** The run [item] opens. Its seed is the Vision's own, never rolled. */
-  fun plan(item: Item, ceiling: Int): RiftPlan? {
+  /** Session 97: why [offerings] can't go into the tray with a lens, or null if they can. */
+  fun trayBlocker(h: HeroState, offerings: Set<StarOffering>): String? = when {
+    offerings.size > StarOffering.SOCKETS -> "The tray holds ${StarOffering.SOCKETS} Star-Offerings."
+    else -> offerings.firstOrNull { h.offerings(it) <= 0 }?.let { "You have no ${it.displayName}." }
+  }
+
+  /** The run [item] opens, with [offerings] in the tray. Its seed is the Vision's own, never rolled. */
+  fun plan(item: Item, ceiling: Int, offerings: Set<StarOffering> = emptySet()): RiftPlan? {
     val lens = item.lens ?: return null
-    return RiftPlan(lens.vision.tier, RiftBiome.THORNWILD, lens.mods, lens.vision.seed, itemCeiling = ceiling, lens = lens, lensRarity = item.rarity)
+    return RiftPlan(lens.vision.tier, RiftBiome.THORNWILD, lens.mods, lens.vision.seed, itemCeiling = ceiling, lens = lens, lensRarity = item.rarity, offerings = offerings)
   }
 
   /** [h] with [v]'s star lit (and one more Vision cleared), and what a lens of [rarity] completes ([StarTier]). */
@@ -237,6 +243,8 @@ enum class StarTier(val label: String) {
   PLAIN("Plain"), MAGIC("Magic"), RARE("Rare");
 
   companion object {
+    /** Session 97: the completion a star of [tier] needs before it adds to the map drops ([ChartState.mapBonus]). */
+    fun forMaps(tier: Int): StarTier = if (tier <= 3) PLAIN else if (tier <= 7) MAGIC else RARE
     fun of(r: Rarity): StarTier = if (r == Rarity.NORMAL) PLAIN else if (r == Rarity.MAGIC) MAGIC else RARE
   }
 }
@@ -254,6 +262,8 @@ data class ChartBonus(val quantityTenths: Int = 0, val packTenths: Int = 0) {
     const val MAGIC_QUANTITY = 1
     const val RARE_QUANTITY = 1
     const val RARE_PACK = 1
+    /** Session 97: and what a star completed as its tier asks ([StarTier.forMaps]) adds to the odds of every Rift Crest, Star-Lens and Star-Offering, in Rifts and Visions alike: all 68, +54.4%. */
+    const val MAP_DROPS = 8
   }
 }
 
@@ -269,6 +279,13 @@ data class ChartState(val lit: Set<String> = emptySet(), val cleared: Int = 0, v
   fun completed(v: Vision, t: StarTier): ChartState = copy(
     lit = lit + v.id, cleared = cleared + 1, magic = if (t >= StarTier.MAGIC) magic + v.id else magic, rare = if (t >= StarTier.RARE) rare + v.id else rare,
   )
+
+  /** Session 97: the stars completed well enough for their tier to add to the map drops. */
+  val mapStars: Int get() = lit.count { id -> StarChart.vision(id)?.let { has(id, StarTier.forMaps(it.tier)) } == true }
+  /** Session 97: how much likelier that makes a Rift Crest, a Star-Lens or a Star-Offering, in Rifts and Visions: 0 to 0.544. */
+  val mapBonus: Float get() = mapStars * ChartBonus.MAP_DROPS / 1000f
+  /** "+4.0% Map Drops". */
+  val mapLine: String get() = (mapStars * ChartBonus.MAP_DROPS).let { "+${it / 10}.${it % 10}% Map Drops" }
 
   val bonus: ChartBonus get() = ChartBonus(magic.size * ChartBonus.MAGIC_QUANTITY + rare.size * ChartBonus.RARE_QUANTITY, rare.size * ChartBonus.RARE_PACK)
 
@@ -328,37 +345,107 @@ object StarLenses {
   fun rollDrop(v: Vision, id: Long, random: Random): Item = of(v, RiftCrests.rollMods(random), id)
 
   // ---- odds ----
-  const val RIFT_GUARDIAN_CHANCE = 0.55f
-  const val VISION_GUARDIAN_CHANCE = 0.65f
+  // Session 97: the Guardians' are before Map Juice, tier and Star Chart ([RiftCrests.mapOdds]).
+  const val RIFT_GUARDIAN_CHANCE = 0.28f
+  const val VISION_GUARDIAN_CHANCE = 0.34f
   const val NAMED_CHANCE = 0.05f
   const val MAGIC_CHANCE = 0.01f
   const val BOSS_CHANCE = 0.6f
-  const val MAX_CHANCE = 0.95f
+  const val MAX_CHANCE = 0.85f
   /** A Vision Guardian's odds at a Rift Crest: more than a Rift's own, so the chart keeps the Rift Stone supplied. */
-  const val CREST_CHANCE = 0.40f
+  const val CREST_CHANCE = 0.24f
+  const val MAX_CREST_CHANCE = 0.80f
   const val CREST_NAMED_CHANCE = 0.02f
 
-  /** [base], raised by what the open map's modifiers pay in maps. */
-  fun chance(base: Float, plan: RiftPlan?): Float = (base * (1f + (plan?.juice?.crests ?: 0) / 100f)).coerceAtMost(MAX_CHANCE)
+  /** The odds of a Star-Lens at [base] in the open map ([RiftCrests.mapOdds]). */
+  fun chance(base: Float, plan: RiftPlan, atlas: Float = 0f): Float = RiftCrests.mapOdds(base, plan, atlas, MAX_CHANCE)
+  /** The odds of a Rift Crest at [base] in a Vision. */
+  fun crestChance(base: Float, plan: RiftPlan, atlas: Float = 0f): Float = RiftCrests.mapOdds(base, plan, atlas, MAX_CREST_CHANCE)
+
+  /** Session 97: a star still dark is this much likelier to be shown than one already lit, and one that is joined to the Vision being walked as much again. */
+  const val DARK_WEIGHT = 3
+  const val JOINED_WEIGHT = 3
+  fun weight(h: HeroState, v: Vision, inside: Vision?): Int =
+    if (v.id in h.chart.lit) 1 else if (inside != null && StarChart.linked(inside).any { it.id == v.id }) DARK_WEIGHT * JOINED_WEIGHT else DARK_WEIGHT
 
   /**
-   * Which Vision a lens found at [tier] shows: that tier or one below, never past what the hero's lit stars lead to ([StarChart.reach]), and
-   * always a star they can open. A star still dark is three times as likely as one already lit.
+   * Which Vision a lens found at [tier] shows: of that tier, never past what the hero's lit stars lead to ([StarChart.reach]), and always a star they can open
+   * ([weight]). [inside] is the Vision it is found in.
    */
-  fun pick(h: HeroState, tier: Int, random: Random): Vision {
+  fun pick(h: HeroState, tier: Int, random: Random, inside: Vision? = null): Vision {
     val top = tier.coerceIn(1, StarChart.reach(h))
     val open = StarChart.visions.filter { it.tier <= top && StarChart.open(h.chart, it) }
     val best = open.maxOf { it.tier }
-    val aim = if (random.nextFloat() < 0.35f) (best - 1).coerceAtLeast(1) else best
-    val near = open.filter { it.tier == aim }.ifEmpty { open.filter { it.tier == best } }
-    return near.flatMap { v -> List(if (v.id in h.chart.lit) 1 else 3) { v } }.random(random)
+    return open.filter { it.tier == best }.flatMap { v -> List(weight(h, v, inside)) { v } }.random(random)
   }
 
-  /** The Rift Crest a Vision of [tier] pays: about its own tier, never past the first or the last there is. */
-  fun crestTier(plan: RiftPlan, random: Random): Int {
-    val climb = 0.2f + plan.juice.crests * 0.002f
-    val r = random.nextFloat()
-    val t = if (r < climb) plan.tier + 1 else if (r < climb + 0.4f) plan.tier else plan.tier - 1
-    return t.coerceIn(RiftCrests.TIERS)
+  /** The Rift Crest a Vision pays: about its own tier, never past the first or the last there is. */
+  fun crestTier(plan: RiftPlan, random: Random): Int = RiftCrests.foundTier(plan, random).coerceIn(RiftCrests.TIERS)
+}
+
+/**
+ * Session 97: the Star-Offerings: scarce things found in the endgame and burned, up to [SOCKETS] different ones at a time, beside the Star-Lens that opens a Vision. They
+ * are counted in a pouch of their own ([HeroState.starOfferings]), never in the bag. Names are saved: append, never rename.
+ */
+enum class StarOffering(
+  val displayName: String, val short: String, val weight: Int, val color: Long, val effect: String,
+  val packSize: Int = 0, val quantity: Int = 0, val rarity: Int = 0, val mapJuice: Int = 0,
+) {
+  BRAMBLE_WAX("Bramble-Wax Seal", "Wax", 35, 0xFFFF8A6A, "+30% Pack Size and 2 more champion packs", packSize = 30),
+  GILDED_ACORN("Gilded Acorn-Relic", "Acorn", 25, 0xFFFFCB5C, "+40% Item Quantity, +35% Loot Rarity, and one more Rare or better item from the Guardian", quantity = 40, rarity = 35),
+  SUNSTONE_PRISM("Sunstone Prism", "Prism", 20, 0xFFFFE9A0, "+35% Map Juice, and Crests and Lenses found have a 15% chance to be one tier higher", mapJuice = 35),
+  OWL_INCENSE("Owl-Feather Incense", "Incense", 12, 0xFFC9A0FF, "Twice the odds of Crown-Runes and Set pieces from the Guardian and of Set pieces from Named Rares, and +25% Forge Shards"),
+  STARLIGHT_COMPASS("Starlight Compass", "Compass", 8, 0xFF8FC4FF, "The Guardian has a 50% base chance of a second Star-Lens, and leaves one more Crafting Orb"),
+  ;
+
+  companion object {
+    /** Beside the one for the Star-Lens; never two alike. */
+    const val SOCKETS = 3
+    const val EXTRA_PACKS = 2
+    const val PRISM_CLIMB = 0.15f
+    const val INCENSE_SCALE = 2f
+    const val INCENSE_CAP = 0.95f
+    const val INCENSE_SHARDS = 1.25f
+    const val COMPASS_CHANCE = 0.50f
+
+    // ---- odds ----
+    const val VISION_GUARDIAN_CHANCE = 0.14f
+    const val MAX_VISION_CHANCE = 0.35f
+    const val RIFT_GUARDIAN_CHANCE = 0.08f
+    const val MAX_RIFT_CHANCE = 0.22f
+    const val NAMED_CHANCE = 0.012f
+    /** Aelira, Malakor and, after his first fall, Aurelion: flat. */
+    const val BOSS_CHANCE = 0.15f
+
+    /** The Map Juice that counts here is the lens's or Crest's own: a Sunstone Prism works on maps alone. */
+    private fun odds(base: Float, plan: RiftPlan, atlas: Float): Float = base * (1f + plan.juice.crests / 100f) * (1f + atlas)
+
+    /** A map's Guardian's; none in the free Rift Tiers 1–4. */
+    fun guardianChance(plan: RiftPlan, atlas: Float = 0f): Float = when {
+      plan.lens != null -> odds(VISION_GUARDIAN_CHANCE, plan, atlas).coerceAtMost(MAX_VISION_CHANCE)
+      plan.tier > Rifts.GATE_TIER -> odds(RIFT_GUARDIAN_CHANCE * (if (plan.empowered) RiftCrests.EMPOWERED_SCALE else 1f), plan, atlas).coerceAtMost(MAX_RIFT_CHANCE)
+      else -> 0f
+    }
+    fun namedChance(plan: RiftPlan, atlas: Float = 0f): Float = if (plan.lens != null || plan.tier > Rifts.GATE_TIER) odds(NAMED_CHANCE, plan, atlas) else 0f
+
+    fun roll(random: Random): StarOffering {
+      var r = random.nextInt(entries.sumOf { it.weight })
+      return entries.first { r -= it.weight; r < 0 }
+    }
+
+    /** "BRAMBLE_WAX:2,OWL_INCENSE:1" */
+    fun encode(m: Map<StarOffering, Int>): String = entries.filter { (m[it] ?: 0) > 0 }.joinToString(",") { "${it.name}:${m[it]}" }
+    fun decode(s: String?): Map<StarOffering, Int> = s.orEmpty().split(',').mapNotNull { part ->
+      val o = entries.firstOrNull { it.name == part.substringBefore(':') } ?: return@mapNotNull null
+      part.substringAfter(':', "").toIntOrNull()?.takeIf { it > 0 }?.let { o to it }
+    }.toMap()
+  }
+}
+
+/** Session 97: everything a Vision will pay, its lens, its offerings and the Star Chart together, in percent more: what the tray says before it is opened. */
+data class VisionSummary(val packSize: Float, val quantity: Float, val rarity: Int, val mapJuice: Int) {
+  companion object {
+    fun of(plan: RiftPlan, bonus: ChartBonus): VisionSummary =
+      VisionSummary(plan.packPct + bonus.packPct, (plan.juice.quantityScale * bonus.quantityScale - 1f) * 100f, plan.lootRarity, plan.mapJuice)
   }
 }

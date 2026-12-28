@@ -56,7 +56,15 @@ data class HeroState(
   val stash: Map<StashTab, List<Item>> = emptyMap(),
   /** Session 95: the endgames this hero has been told are open. */
   val heralds: Set<Unlock> = emptySet(),
+  /** Session 97: the pouch of Star-Offerings, and whether the endgame guide has shown itself once. */
+  val starOfferings: Map<StarOffering, Int> = emptyMap(),
+  val endgameGuideSeen: Boolean = false,
 ) {
+  fun offerings(o: StarOffering): Int = starOfferings[o] ?: 0
+  /** Session 97: [n] more (or fewer) of [o] in the pouch. */
+  fun addOffering(o: StarOffering, n: Int = 1): HeroState =
+    (offerings(o) + n).let { left -> copy(starOfferings = if (left > 0) starOfferings + (o to left) else starOfferings - o) }
+
   /** Session 29: picks this hero's own maps of the wild regions: the same every time they are played, so the automap stays true. */
   val mapSeed: Int get() = (profile.name + "/" + heroClass.name).fold(7) { h, c -> h * 31 + c.code } and 0xFFFFFF
   val heroClass: HeroClass get() = profile.heroClass

@@ -207,6 +207,7 @@ fun GameScreen(vm: GameViewModel) {
       Modal.SUN_LIFT -> SunLiftDialog(vm)
       Modal.NONE -> Unit
     }
+    if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(
       state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onVolume = vm::setSoundVolume, onResume = vm::resume, onExit = vm::exitToTitle,
       // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.

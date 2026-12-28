@@ -78,9 +78,19 @@ data class RiftPlan(
   val lens: StarLens? = null,
   /** Session 96: that lens's rarity, which is what its star will count as completed at ([StarTier]). */
   val lensRarity: Rarity = Rarity.NORMAL,
+  /** Session 97: the Star-Offerings burned with that lens. */
+  val offerings: Set<StarOffering> = emptySet(),
 ) {
-  /** What the Crest's modifiers pay; nothing in Tiers 1–4, whose modifiers are only the Rift's own. */
-  val juice: RiftJuice get() = crest?.juice ?: lens?.juice ?: RiftJuice()
+  /** What the Crest's or lens's modifiers pay, and (Session 97) the Star-Offerings' item quantity and pack size; nothing in Tiers 1–4, whose modifiers are only the Rift's own. */
+  val juice: RiftJuice get() = (crest?.juice ?: lens?.juice ?: RiftJuice()).let { j ->
+    if (offerings.isEmpty()) j else j.copy(quantity = j.quantity + offerings.sumOf { it.quantity }, packSize = j.packSize + offerings.sumOf { it.packSize })
+  }
+  /** Session 97: Map Juice, "J": how much likelier a Crest or a Star-Lens is in here, in percent. */
+  val mapJuice: Int get() = juice.crests + offerings.sumOf { it.mapJuice }
+  /** Session 97: how much larger the packs are, in percent, before the Star Chart's own few. */
+  val packPct: Int get() = (if (has(RiftModifier.PACK_SIZE)) RiftModifier.PACK_SIZE_PCT else 0) + juice.packSize
+  /** Session 97: the loot rarity (magic find) of the modifiers and offerings. */
+  val lootRarity: Int get() = (if (has(RiftModifier.LOOT_RARITY)) RiftModifier.LOOT_MAGIC_FIND else 0) + offerings.sumOf { it.rarity }
   fun has(m: RiftModifier): Boolean = m in modifiers
   /** Creature level. Session 75: a Vision has its own ladder ([StarChart.monsterLevel]). */
   val monsterLevel: Int get() = if (lens != null) StarChart.monsterLevel(tier) else Rifts.monsterLevel(tier)

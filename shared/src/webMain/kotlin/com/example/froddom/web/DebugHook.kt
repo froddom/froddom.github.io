@@ -146,9 +146,12 @@ private fun snapshot(vm: GameViewModel): String {
       "\"stash\":{\"tab\":${quote(vm.stashTab.name)},\"tabs\":[${com.example.froddom.domain.StashTab.entries.joinToString(",") { t ->
         "{\"name\":${quote(t.name)},\"open\":${t.open(g.hero)},\"items\":[${(if (t.personal) t.items(g.hero) else g.stash.items).joinToString(",") { quote(it.name) }}]}"
       }}]}",
+      // Session 97: the Star-Offerings held, those in the tray and those burned for the open Vision, and the endgame guide.
+      "\"offerings\":{" + com.example.froddom.domain.StarOffering.entries.joinToString(",") { "${quote(it.name)}:${g.hero.offerings(it)}" } + "}",
+      "\"tray\":[${vm.trayOf(g.hero).joinToString(",") { quote(it.name) }}],\"burned\":[${g.visionRun?.plan?.offerings.orEmpty().joinToString(",") { quote(it.name) }}],\"guide\":{\"open\":${vm.guideOpen},\"seen\":${g.hero.endgameGuideSeen}}",
       // Session 74: the Star Chart, the bagged Star-Lenses, and the Vision being walked.
       "\"chart\":{\"stars\":${com.example.froddom.domain.StarChart.visions.size},\"cleared\":${g.hero.chart.cleared},\"lit\":[${g.hero.chart.lit.sorted().joinToString(",") { quote(it) }}]," +
-        "\"magic\":[${g.hero.chart.magic.sorted().joinToString(",") { quote(it) }}],\"rare\":[${g.hero.chart.rare.sorted().joinToString(",") { quote(it) }}],\"bonus\":${quote(g.starBonus.line)}," +
+        "\"magic\":[${g.hero.chart.magic.sorted().joinToString(",") { quote(it) }}],\"rare\":[${g.hero.chart.rare.sorted().joinToString(",") { quote(it) }}],\"bonus\":${quote(g.starBonus.line)},\"maps\":${quote(g.hero.chart.mapLine)}," +
         "\"open\":[${com.example.froddom.domain.StarChart.visions.filter { com.example.froddom.domain.StarChart.open(g.hero.chart, it) }.joinToString(",") { quote(it.id) }}]}",
       "\"lenses\":[${g.hero.bag.mapNotNull { i -> i.lens?.let { l -> "{\"vision\":${quote(l.visionId)},\"tier\":${l.vision.tier},\"rarity\":${quote(i.rarity.name)},\"mods\":[${l.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
       "\"vision\":" + (g.visionRun?.let { r ->

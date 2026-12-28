@@ -489,6 +489,9 @@ def describe(slot, hero):
     # Session 96: "star:M" or "star:R", the best lens a star was completed with (a Rare one counts as Magic too).
     best = [s.rpartition(":")[2] for s in chart[2].split(",") if s]
     out.append("  Star Chart   %s" % (count(len(lit), "star") + " lit" if lit else "none lit") + (", %d Magic and %d Rare completions" % (len(best), best.count("R")) if best else ""))
+    # Session 97: the pouch of Star-Offerings, "BRAMBLE_WAX:2,OWL_INCENSE:1".
+    held = [e.partition(":") for e in hero.ids("offerings")]
+    out.append("  Offerings    %s" % (", ".join("%s %s" % (k.replace("_", " ").title(), n) for k, _, n in held) or "none"))
     return out
 
 

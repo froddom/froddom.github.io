@@ -1954,3 +1954,14 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **Bot**, 30 campaigns of all 12 builds on fresh seeds, v0.93 → v0.94: Aurelion won 88 → 92 % of attempts and mostly sooner, Ysolde 91 → 93 %, the rest level. Tier 15 Visions after 0 / 15 / 40 farmed maps (10 campaigns): plain 1 / 67 / 93 → 1 / 69 / 90 %, Rare 0 / 40 / 77 →
   0 / 44 / 71 %, no more than chance. **10 campaigns can't tell such changes apart** (Aurelion read 96 → 90 % there). `Session64Test`'s pack threat is the brake on the Mole's damage: at 8 % Spell Power and 4 % Cast Speed a rank it failed, so it is 7 and 3.
   Version 0.94.
+
+## Session 95: four towns, and Rifts and Visions announced (`Session95Test`)
+- **`World.isTown` / `GameEngine.inTown`**: Oakhaven, the Lantern-Hold, the **Hearth Outpost** and the **Astronomer's Lee** (the last two are corners of a region, so `Zone.safe` is false there; `townName` names them for the tracker). In a town: Sell from the Pack
+  (only Oakhaven let you before), no skill but the dash (the Outpost and the Lee used to let a hero strike out of them unharmed), and the hearth's full warmth. The other sanctuaries stay `inHaven` only: use `inTown` for a town's rules, `inHaven` for safety.
+- Each new town has a trader and a smith (`TRADER`, `SMITH`, `TOWN_PROPS`; ids 2 and 5, as their hearths). `Npc.keeperName` names every town's own, in the dialogs too. The Lee is five rows deeper (y 85) to hold them. `plateLift` has the plates' heights; the test checks that none
+  overlap on 1280 × 720 or 360 × 800, so **run it after moving or adding a townsperson**.
+- **`domain/Unlock.kt`**: Rifts (Solarius's fall) and Visions (Aurelion's) each get one banner and toast, after 6 quiet seconds, saved in `heralds=`; an old save that has closed a Rift or a Vision isn't told. The gates are Session 75's: **Abbot Hollowbone and Act I open no Rift**
+  (Tier 1 is Lv 38). The toast that said so when the Crown was reforged is corrected, and the Elder, the two stations' buttons and the Chronicle say what opens when.
+- `ONLY=town` and `ONLY=news` in `tools/test_mobile_web.mjs` play both in the browser.
+- **Balance report** of v0.95 (15 campaigns of all 12 builds, the first with the Endgame Masteries; no stat, monster or drop rate changed this session): Aurelion won 93 % of attempts, Quest XIII held at the first try 91 %. Tier 15 after 0 / 15 / 40 farmed maps: plain Visions
+  1 / 70 / 93 %, Rare 0 / 46 / 75 %, plain Rifts 58 / 99 / 100 %, Rare 31 / 94 / 98 %. Version 0.95.

@@ -23,6 +23,8 @@ import com.example.froddom.domain.ChartBonus
 import com.example.froddom.domain.StarChart
 import com.example.froddom.domain.StarTier
 import com.example.froddom.domain.StarLenses
+import com.example.froddom.domain.StarOffering
+import com.example.froddom.domain.MapSynthesis
 import com.example.froddom.domain.StoryAct
 import com.example.froddom.domain.PackRank
 import com.example.froddom.domain.Vision
@@ -4999,6 +5001,16 @@ class GameEngine(
     return true
   }
 
+  /** Session 97: three of the bagged Crests of [tier] become one of the next. The altar holds the new one if one of the three lay in it. */
+  fun combineCrests(tier: Int): Item? {
+    if (heroDead || !nearRiftStone() || !Rifts.pastGate(hero) || MapSynthesis.crests(hero, tier) == null) return null
+    val (next, made) = MapSynthesis.combineCrests(hero, tier, loot.reserveId())!!
+    setHero(next)
+    riftPlan?.let { p -> if (p.crest != null && hero.bag.none { it.id == p.crestId }) insertCrest(made.id) }
+    cue(SoundCue.LOOT)
+    return made
+  }
+
   fun nearRiftStone(): Boolean = world.riftStones.any { it.dist(pos) < TALK_RADIUS + 0.3f }
 
   /**
@@ -5074,9 +5086,10 @@ class GameEngine(
 
   /**
    * A pack at each of [camps], drawn from [pool] and rolled by [plan]; [hold] keeps a creature's place in pack i within bounds. Session 77: a
-   * blueprint's [orders] say, camp by camp, what may stand there, how many and of what rank, where they say anything.
+   * blueprint's [orders] say, camp by camp, what may stand there, how many and of what rank, where they say anything. Session 97: the [extra] champion packs of a
+   * Bramble-Wax Seal come first, so there are always creatures left for them.
    */
-  private fun spawnPacks(pool: List<Enemy>, types: List<EnemyType>, plan: RiftPlan, camps: List<Vec2>, rolls: Random, orders: List<VisionBlueprint.Pack> = emptyList(), hold: (Int, Vec2) -> Vec2): Int {
+  private fun spawnPacks(pool: List<Enemy>, types: List<EnemyType>, plan: RiftPlan, camps: List<Vec2>, rolls: Random, orders: List<VisionBlueprint.Pack> = emptyList(), extra: List<Vec2> = emptyList(), hold: (Int, Vec2) -> Vec2): Int {
     pool.forEach { it.promote(MonsterRank.NORMAL); dormant(it) }
     fun hpMul(types: List<EnemyType>) = RIFT_REF_HP / types.map { it.baseHp }.average().toFloat() * (if (plan.has(RiftModifier.MONSTER_LIFE)) RiftModifier.LIFE_MULT else 1f)
     fun dmgMul(types: List<EnemyType>) = RIFT_REF_DAMAGE / types.map { it.baseDamage }.average().toFloat() *
@@ -5086,18 +5099,19 @@ class GameEngine(
     val pressure = MapPressure.of(plan)
     var next = 0
     var total = 0
-    for ((camp, c) in camps.withIndex()) {
+    for ((at, c) in (extra + camps).withIndex()) {
+      val camp = at - extra.size
       val order = orders.getOrNull(camp)
       val kinds = order?.creatures?.ifEmpty { null } ?: types
       val hpMul = hpMul(kinds)
       val dmgMul = dmgMul(kinds)
       val base = (3 + rolls.nextInt(3)).let { order?.size ?: it }
-      val more = (if (plan.has(RiftModifier.PACK_SIZE)) RiftModifier.PACK_SIZE_PCT else 0) + plan.juice.packSize
+      val more = plan.packPct
       // Session 96: the Star Chart's own few percent are a chance at one more creature, for rounding would swallow them.
       val stars = if (plan.lens != null) starBonus.packPct else 0f
       val size = (if (more > 0) (base * (100 + more) / 100f).roundToInt() else base) + (if (stars > 0f && chartRandom.nextFloat() < base * stars / 100f) 1 else 0)
       val roll = rolls.nextFloat()
-      val rank = order?.rank ?: PackRank.ANY
+      val rank = if (camp < 0) PackRank.MAGIC else order?.rank ?: PackRank.ANY
       val rare = if (rank == PackRank.ANY) roll < RIFT_RARE_PACK else rank == PackRank.RARE
       val magic = if (rank == PackRank.ANY) !rare && roll < RIFT_RARE_PACK + RIFT_MAGIC_PACK else rank == PackRank.MAGIC
       val packMods = Champions.rollMods(championRandom, 1 + extraMod)
@@ -5187,7 +5201,7 @@ class GameEngine(
       dismissVaneSummons()
       dropGuardianLoot(e, r, mf)
       if (vision != null) return lightStar(e, vision)
-      dropLens(if (hero.chart.cleared == 0 && hero.bag.none { it.lens != null }) 1f else StarLenses.chance(StarLenses.RIFT_GUARDIAN_CHANCE, r.plan), r.plan.tier, e.pos + Vec2(0f, 2.8f))
+      dropLens(if (hero.chart.cleared == 0 && hero.bag.none { it.lens != null }) 1f else StarLenses.chance(StarLenses.RIFT_GUARDIAN_CHANCE, r.plan, mapBonus), r.plan, e.pos + Vec2(0f, 2.8f))
       setHero(Rifts.complete(hero, r.plan.tier, r.plan.empowered))
       world.setRiftExits(r.layout.entrance + Vec2(-1.8f, 0f), portalSpot(e.pos))
       events += GameEvent.BossSlain(e.type)
@@ -5215,10 +5229,11 @@ class GameEngine(
         dropItem(loot.rollBase(dropLevel(e)), e.pos + Vec2(-0.7f, 0.5f))
         dropItem(spoils(e, minRarity = Rarity.MAGIC, magicFind = 15 + mf), e.pos + Vec2(0.7f, 0.5f))
         if (vision == null && r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < RIFT_BASE_NAMED_CHANCE) dropRiftBase(e, e.pos + Vec2(0f, 1.0f))
-        if (vision == null) dropCrest(RiftCrests.namedChance(r.plan), e.pos + Vec2(0f, 1.4f)) { RiftCrests.riftTier(r.plan, crestRandom) }
-        else dropCrest(StarLenses.chance(StarLenses.CREST_NAMED_CHANCE, r.plan), e.pos + Vec2(0f, 1.4f)) { StarLenses.crestTier(r.plan, crestRandom) }
-        dropSet(e, setChance(RIFT_RARE_SET_CHANCE, r.plan), e.pos + Vec2(0f, -1.6f))
-        dropLens(StarLenses.chance(StarLenses.NAMED_CHANCE, r.plan), r.plan.tier, e.pos + Vec2(0f, 1.9f))
+        if (vision == null) dropCrest(RiftCrests.namedChance(r.plan, mapBonus), e.pos + Vec2(0f, 1.4f)) { RiftCrests.riftTier(r.plan, crestRandom) }
+        else dropCrest(StarLenses.crestChance(StarLenses.CREST_NAMED_CHANCE, r.plan, mapBonus), e.pos + Vec2(0f, 1.4f)) { StarLenses.crestTier(r.plan, crestRandom) }
+        dropSet(e, setChance(RIFT_RARE_SET_CHANCE, r.plan, prized = true), e.pos + Vec2(0f, -1.6f))
+        dropLens(StarLenses.chance(StarLenses.NAMED_CHANCE, r.plan, mapBonus), r.plan, e.pos + Vec2(0f, 1.9f))
+        dropOffering(StarOffering.namedChance(r.plan, mapBonus), e.pos + Vec2(0f, -2.2f))
         events += GameEvent.ChampionSlain(e.displayName)
       }
       MonsterRank.MAGIC -> {
@@ -5248,7 +5263,7 @@ class GameEngine(
   }
 
   private fun dropRiftShards(r: RiftRun, n: Int, at: Vec2) {
-    val left = riftMaterials(r, n)
+    val left = riftMaterials(r, if (StarOffering.OWL_INCENSE in r.plan.offerings) (n * StarOffering.INCENSE_SHARDS).roundToInt() else n)
     if (left > 0) dropShards(left, at)
   }
 
@@ -5284,7 +5299,7 @@ class GameEngine(
     if (random.nextFloat() < guardianRelicChance(r.plan)) dropItem(spoils(e, minRarity = Rarity.RELIC), at + Vec2(0f, -0.9f))
     // Session 56: a second try for a Unique (it was a parody Relic of any level), like the first out of what Rifts favour at this item level.
     if (random.nextFloat() < guardianUniqueChance(r.plan)) dropItem(spoils(e, minRarity = Rarity.RELIC), at + Vec2(-1.2f, -0.6f))
-    dropSet(e, setChance(GUARDIAN_SET_CHANCE + (if (emp) EMPOWER_SET_BONUS else 0f), r.plan), at + Vec2(1.2f, -0.6f))
+    dropSet(e, setChance(GUARDIAN_SET_CHANCE + (if (emp) EMPOWER_SET_BONUS else 0f), r.plan, prized = true), at + Vec2(1.2f, -0.6f))
     // Session 15 Rift Mastery Bonus: its share of an extra Magic+ item (a full one past +100%), more orbs and shards.
     // Session 55: a Crest's item quantity adds to it, and can be worth several.
     var extra = qty - 1f
@@ -5307,8 +5322,12 @@ class GameEngine(
     // Session 39: from Tier 5, a chance at one of the three Rift Bases (rolled on its own stream, after everything else).
     if (!vision && r.plan.tier >= LootGenerator.RIFT_BASE_TIER && riftBaseRandom.nextFloat() < riftBaseChance(r.plan)) dropRiftBase(e, at + Vec2(1.9f, 1.7f))
     dropRune(e, CrownRunes.guardianChance(r.plan), prime = r.plan.tier > Rifts.GATE_TIER, at + Vec2(-1.9f, 1.7f))
-    if (vision) dropCrest(StarLenses.chance(StarLenses.CREST_CHANCE, r.plan), at + Vec2(1.9f, -0.9f)) { StarLenses.crestTier(r.plan, crestRandom) }
-    else dropCrest(RiftCrests.guardianChance(r.plan), at + Vec2(1.9f, -0.9f)) { RiftCrests.riftTier(r.plan, crestRandom) }
+    if (vision) dropCrest(StarLenses.crestChance(StarLenses.CREST_CHANCE, r.plan, mapBonus), at + Vec2(1.9f, -0.9f)) { StarLenses.crestTier(r.plan, crestRandom) }
+    else dropCrest(RiftCrests.guardianChance(r.plan, mapBonus), at + Vec2(1.9f, -0.9f)) { RiftCrests.riftTier(r.plan, crestRandom) }
+    // Session 97: a Star-Offering, and what the ones burned for this Vision promised.
+    dropOffering(StarOffering.guardianChance(r.plan, mapBonus), at + Vec2(-1.9f, -1.0f))
+    if (StarOffering.GILDED_ACORN in r.plan.offerings) dropItem(spoils(e, minRarity = Rarity.RARE, magicFind = 40 + mf), at + Vec2(0f, -1.9f))
+    if (StarOffering.STARLIGHT_COMPASS in r.plan.offerings) dropOrb(OrbCrafting.boostedOrb(loot), at + Vec2(-2.1f, 1.0f))
   }
 
   /** Session 54: [e]'s Crown-Rune, at [chance]: rolled on its own stream after everything else, on the boss curve under the usual ceilings. */
@@ -5325,8 +5344,21 @@ class GameEngine(
     dropItem(table.rollSetItem(dropLevel(e, setRandom), heroClass = hero.heroClass), at)
   }
 
-  /** [base], raised by the item quantity the open map's modifiers pay. */
-  private fun setChance(base: Float, plan: RiftPlan): Float = (base * plan.juice.quantityScale).coerceAtMost(MAX_SET_CHANCE)
+  /** [base], raised by the item quantity the open map's modifiers pay, and doubled by Owl-Feather Incense for a Guardian or a Named Rare ([prized]). */
+  private fun setChance(base: Float, plan: RiftPlan, prized: Boolean = false): Float =
+    (base * plan.juice.quantityScale * (if (prized && StarOffering.OWL_INCENSE in plan.offerings) StarOffering.INCENSE_SCALE else 1f)).coerceAtMost(MAX_SET_CHANCE)
+
+  /** Session 97: a Star-Offering at [chance], on its own stream; none before the Astrolabe wakes. */
+  private fun dropOffering(chance: Float, at: Vec2) {
+    if (!StarChart.awake(hero) || offeringRandom.nextFloat() >= chance) return
+    dropOffering(StarOffering.roll(offeringRandom), at)
+  }
+
+  internal fun dropOffering(o: StarOffering, at: Vec2) {
+    val drop = LootDrop(nextDropId++, at, null, offering = o)
+    drops += drop
+    announceChase(drop)
+  }
 
   /** Session 55: a Rift Crest at [chance], its tier picked by [tier]; none before the hero can use one ([Rifts.pastGate]). */
   private fun dropCrest(chance: Float, at: Vec2, tier: () -> Int) {
@@ -5394,6 +5426,9 @@ class GameEngine(
   /** Session 96: what the stars this hero has completed at Magic and Rare add to every Vision. The balance bot leaves it out ([chartBonus]), so its figures stay comparable. */
   val starBonus: ChartBonus get() = if (chartBonus) hero.chart.bonus else ChartBonus()
   internal var chartBonus = true
+  /** Session 97: and to the odds of a Crest, a Star-Lens or a Star-Offering in any Rift or Vision. */
+  val mapBonus: Float get() = if (chartBonus) hero.chart.mapBonus else 0f
+  private val offeringRandom = Random(seed * 239 + 127)
   private val chartRandom = Random(seed * 233 + 113)
 
   /** The Vision being walked. Its [map] is always the same for the same [vision]; who camps where in it is not. */
@@ -5412,27 +5447,39 @@ class GameEngine(
   fun nearAstrolabe(): Boolean = world.astrolabes.any { it.dist(pos) < TALK_RADIUS + 0.3f }
 
   /** Why the Star-Lens [itemId] can't open [vision] now, or null if it can. */
-  fun visionBlocker(vision: Vision, itemId: Long?): String? = when {
+  fun visionBlocker(vision: Vision, itemId: Long?, offerings: Set<StarOffering> = emptySet()): String? = when {
     heroDead || visionRun != null -> "Not now."
     !nearAstrolabe() -> "Stand by a Starlight Astrolabe to open a Vision, in Oakhaven Watch or the Astronomer's Lee."
-    else -> StarChart.blocker(hero, vision, hero.bag.firstOrNull { it.id == itemId })
+    else -> StarChart.blocker(hero, vision, hero.bag.firstOrNull { it.id == itemId }) ?: StarChart.trayBlocker(hero, offerings)
   }
 
-  /** Uses up the Star-Lens [itemId] and steps the hero into [vision]. */
-  fun openVision(vision: Vision, itemId: Long): Boolean {
-    visionBlocker(vision, itemId)?.let { events += GameEvent.Toast(it); return false }
+  /** Session 97: the endgame guide has been shown. */
+  fun guideSeen() { if (!hero.endgameGuideSeen) setHero(hero.copy(endgameGuideSeen = true)) }
+
+  /** Session 97: three of the bagged Star-Lenses of [tier] become one of the next. */
+  fun synthesizeLens(tier: Int): Item? {
+    if (heroDead || !nearAstrolabe() || !StarChart.awake(hero) || MapSynthesis.lenses(hero, tier) == null) return null
+    val (next, made) = MapSynthesis.combineLenses(hero, tier, loot.reserveId(), offeringRandom)!!
+    setHero(next)
+    cue(SoundCue.LOOT)
+    return made
+  }
+
+  /** Uses up the Star-Lens [itemId] and one of each of the [offerings] in the tray, and steps the hero into [vision]. */
+  fun openVision(vision: Vision, itemId: Long, offerings: Set<StarOffering> = emptySet()): Boolean {
+    visionBlocker(vision, itemId, offerings)?.let { events += GameEvent.Toast(it); return false }
     val lens = hero.bag.first { it.id == itemId }
-    val plan = StarChart.plan(lens, hero.itemCeiling)!!
+    val plan = StarChart.plan(lens, hero.itemCeiling, offerings)!!
     val map = VisionCast.ground(vision)
     val laid = vision.blueprint // Session 77: a Vision laid by hand
-    setHero(hero.copy(bag = hero.bag.filterNot { it.id == itemId }))
+    setHero(offerings.fold(hero.copy(bag = hero.bag.filterNot { it.id == itemId })) { h, o -> h.addOffering(o, -1) })
     world.buildVision(map, vision.biome, VisionCast.props(vision, map), laid?.let { BlueprintGround.extras(it, plan.monsterLevel) } ?: VisionExtras.NONE)
     ventTimers = FloatArray(world.visionExtras.vents.size) { it * VENT_ROLL % VENT_PERIOD }
     fogs.remove(world.visionBox)
     mapHome = Waystone.hub(zone.actTab)
     val run = VisionRun(plan, vision, map)
     visionRun = run
-    spawnPacks(visionPool, VisionCast.creatures(vision.biome), plan, map.camps, visionRandom, laid?.packs.orEmpty()) { _, off -> off }
+    spawnPacks(visionPool, VisionCast.creatures(vision.biome), plan, map.camps, visionRandom, laid?.packs.orEmpty(), if (StarOffering.BRAMBLE_WAX in offerings) extraCamps(map) else emptyList()) { _, off -> off }
     val g = visionGuardian
     sizeGuardian(g, VisionCast.guardian(vision.guardian), plan)
     g.home = world.openSpot(map.arena, g.type.radius)
@@ -5448,6 +5495,14 @@ class GameEngine(
     return true
   }
 
+  /** Session 97: where a Bramble-Wax Seal's packs stand: on the trails, as far as may be from the camps and each other, and clear of the door and the Guardian's hall. */
+  private fun extraCamps(map: OrganicMap): List<Vec2> {
+    val spots = (map.trails.flatten() + map.nooks).filter { it.dist(map.entrance) >= OrganicGen.QUIET && it.dist(map.arena) >= map.arenaRadius + 5f && !world.isSolidAt(it) }.ifEmpty { map.camps }
+    val out = mutableListOf<Vec2>()
+    repeat(StarOffering.EXTRA_PACKS) { out += spots.maxBy { s -> (map.camps + out).minOf { it.dist(s) } } }
+    return out
+  }
+
   /** Half health changes how the later bosses fight. In their own halls their own rules see to it; here this does. */
   private fun updateVision() {
     if (visionRun == null || heroDead) return
@@ -5459,7 +5514,7 @@ class GameEngine(
     effects += Fx(FxKind.SHADOW_SLAM, g.pos, 0f, 3f, 0.6f)
   }
 
-  /** The Guardian has fallen: its star is lit, the paths from it open, and a lens for one of them is always left behind. */
+  /** The Guardian has fallen: its star is lit and the paths from it open. Session 97: no lens is sure any more; those that are found favour the stars it is joined to. */
   private fun lightStar(e: Enemy, r: VisionRun) {
     val opened = StarChart.opens(hero.chart, r.vision)
     val first = r.vision.id !in hero.chart.lit
@@ -5467,9 +5522,8 @@ class GameEngine(
     val better = !hero.chart.has(r.vision.id, done)
     setHero(StarChart.light(hero, r.vision, r.plan.lensRarity))
     if (better && done != StarTier.PLAIN) events += GameEvent.Starlight("${r.vision.name} completed at ${done.label}. Every Vision now has ${hero.chart.bonus.line}.")
-    val ways = opened.filter { it.tier <= StarChart.reach(hero) }
-    if (ways.isNotEmpty()) dropItem(StarLenses.rollDrop(ways.random(visionRandom), loot.reserveId(), visionRandom), e.pos + Vec2(0f, 2.8f))
-    else dropLens(StarLenses.chance(StarLenses.VISION_GUARDIAN_CHANCE, r.plan), r.plan.tier + 1, e.pos + Vec2(0f, 2.8f))
+    dropLens(StarLenses.chance(StarLenses.VISION_GUARDIAN_CHANCE, r.plan, mapBonus), r.plan, e.pos + Vec2(0f, 2.8f))
+    if (StarOffering.STARLIGHT_COMPASS in r.plan.offerings) dropLens(StarLenses.chance(StarOffering.COMPASS_CHANCE, r.plan, mapBonus), r.plan, e.pos + Vec2(0.9f, 2.8f))
     world.setVisionExits(world.npcs.firstOrNull { it.kind == NpcKind.VISION_EXIT }?.pos, portalSpot(e.pos))
     events += GameEvent.BossSlain(e.type)
     cue(SoundCue.BOSS_DOWN)
@@ -5479,18 +5533,20 @@ class GameEngine(
     )
   }
 
-  /** Session 74: a Star-Lens at [chance], found at map tier [tier] ([StarLenses.pick]); none before the Astrolabe wakes. */
-  private fun dropLens(chance: Float, tier: Int, at: Vec2) {
+  /** Session 74: a Star-Lens at [chance], found at [tier] ([StarLenses.pick]); none before the Astrolabe wakes. */
+  private fun dropLens(chance: Float, at: Vec2, inside: Vision? = null, tier: () -> Int) {
     if (!StarChart.awake(hero) || visionRandom.nextFloat() >= chance) return
-    dropItem(StarLenses.rollDrop(StarLenses.pick(hero, tier, visionRandom), loot.reserveId(), visionRandom), at)
+    dropItem(StarLenses.rollDrop(StarLenses.pick(hero, tier(), visionRandom, inside), loot.reserveId(), visionRandom), at)
   }
+  /** Session 97: one found in [plan]'s map. */
+  private fun dropLens(chance: Float, plan: RiftPlan, at: Vec2) = dropLens(chance, at, plan.lens?.vision) { RiftCrests.foundTier(plan, visionRandom) }
 
   /** The late campaign's lenses: from Acts III and IV's champions, and (at far better odds) their bosses. */
   private fun dropCampaignLens(e: Enemy) {
     if (!e.type.zone.isSpire && !e.type.zone.isAstral) return
     val chance = if (e.type.isBoss || e.type == EnemyType.BELFRY_MASTER) StarLenses.BOSS_CHANCE
     else if (e.rank == MonsterRank.RARE) StarLenses.NAMED_CHANCE else if (e.rank == MonsterRank.MAGIC) StarLenses.MAGIC_CHANCE else return
-    dropLens(chance, StarChart.TIERS, e.pos + Vec2(0f, 2.9f))
+    dropLens(chance, e.pos + Vec2(0f, 2.9f)) { StarChart.reach(hero) - (if (visionRandom.nextFloat() < 0.35f) 1 else 0) }
   }
 
   /** Tests: puts a Star-Lens of [vision] with [mods] in the hero's bag. */
@@ -6292,7 +6348,7 @@ class GameEngine(
     stats.magicFindPct + (if (hero.has(Keystone.SWIFT_SCAVENGER)) Keystone.SCAVENGER_MAGIC_FIND else 0) + blessed(ShrineKind.FORTUNE, Blessing.FORTUNE_MAGIC_FIND) +
       // Session 13: a Rift's "+50% Loot & Relic Rarity" (and an Empower) while inside it.
       (openMap?.let { r ->
-        (if (r.plan.has(RiftModifier.LOOT_RARITY)) RiftModifier.LOOT_MAGIC_FIND else 0) + (if (r.plan.empowered) EMPOWER_MAGIC_FIND else 0)
+        r.plan.lootRarity + (if (r.plan.empowered) EMPOWER_MAGIC_FIND else 0)
       } ?: 0)
 
   private fun kill(e: Enemy) {
@@ -6532,6 +6588,7 @@ class GameEngine(
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
         dropCrest(RiftCrests.AELIRA_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aeliraTier(crestRandom) }
         dropBossUnique(e, AELIRA_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        dropOffering(StarOffering.BOSS_CHANCE, e.pos + Vec2(0f, -2f))
         dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("Star-Seer Aelira falls!", "The fragments are yours. Bring them to Astronomer Lyra in the Lee")
@@ -6556,6 +6613,7 @@ class GameEngine(
         if (crestRandom.nextFloat() < OrbCrafting.BOSS_EXALT_CHANCE) dropOrb(CraftOrb.EXALT, e.pos + Vec2(1.8f, -0.4f))
         dropCrest(RiftCrests.MALAKOR_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.malakorTier(crestRandom) }
         dropBossUnique(e, MALAKOR_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
+        dropOffering(StarOffering.BOSS_CHANCE, e.pos + Vec2(0f, -2f))
         dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
         events += GameEvent.BossSlain(e.type)
         events += if (first) GameEvent.Banner("Lord Malakor falls!", "The Star-Road has no Warden. Bring word to Astronomer Lyra in the Lee")
@@ -6581,8 +6639,12 @@ class GameEngine(
         // Session 75: his first fall opens both endgames, and leaves the key to each: the lowest Crest there is, and a lens for a first star.
         if (first) {
           dropItem(RiftCrests.of(RiftCrests.TIERS.first, emptyList(), loot.reserveId()), e.pos + Vec2(1.8f, 1.1f))
-          dropLens(1f, 1, e.pos + Vec2(-1.8f, 2.4f))
-        } else dropCrest(RiftCrests.AURELION_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aurelionTier(crestRandom) }
+          dropLens(1f, e.pos + Vec2(-1.8f, 2.4f)) { 1 }
+          dropOffering(StarOffering.BRAMBLE_WAX, e.pos + Vec2(0f, -2f))
+        } else {
+          dropCrest(RiftCrests.AURELION_CHANCE, e.pos + Vec2(1.8f, 1.1f)) { RiftCrests.aurelionTier(crestRandom) }
+          dropOffering(StarOffering.BOSS_CHANCE, e.pos + Vec2(0f, -2f))
+        }
         dropBossUnique(e, AURELION_UNIQUE_CHANCE, e.pos + Vec2(0f, 2.6f))
         dropSet(e, LATE_BOSS_SET_CHANCE, e.pos + Vec2(-1.8f, -0.4f))
         events += GameEvent.BossSlain(e.type)
@@ -6842,12 +6904,14 @@ class GameEngine(
       drops.remove(d)
       var next = hero.copy(gold = hero.gold + d.gold, forgeShards = hero.forgeShards + d.shards)
       if (d.orb != null) next = next.copy(orbs = next.orbs.add(d.orb))
+      if (d.offering != null) next = next.addOffering(d.offering)
       if (d.token != null) next = QuestBoard.advance(next.copy(ledger = next.ledger.onToken(d.token))) { it == d.token }
       setHero(next)
       cue(SoundCue.COIN)
       if (d.gold > 0) float("+${d.gold} gold", d.pos, FloatKind.GOLD)
       if (d.shards > 0) float("+${d.shards} shards", d.pos + Vec2(0f, -0.4f), FloatKind.SHARDS)
       if (d.orb != null) float("+${d.orb.displayName}", d.pos + Vec2(0f, -0.7f), FloatKind.ORB, 1.3f)
+      if (d.offering != null) float("+${d.offering.displayName}", d.pos + Vec2(0f, -0.7f), FloatKind.ORB, 1.3f)
       if (d.token != null) {
         val st = QuestBoard.state(hero, d.token)
         val active = st.stage == QuestStage.ACTIVE || st.stage == QuestStage.READY_TO_TURN_IN

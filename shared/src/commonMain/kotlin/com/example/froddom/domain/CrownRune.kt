@@ -62,7 +62,10 @@ object CrownRunes {
   const val MAX_GUARDIAN_CHANCE = 0.8f
 
   /** A Rift Guardian's odds of leaving one: 4% on Tiers 1–3, 6% on Tier [Rifts.GATE_TIER], 25% past it (30% Empowered), and more by the Crest's [RiftJuice.runes]. */
-  fun guardianChance(plan: RiftPlan): Float = (baseChance(plan) * (1f + plan.juice.runes / 100f)).coerceAtMost(MAX_GUARDIAN_CHANCE)
+  fun guardianChance(plan: RiftPlan): Float = (baseChance(plan) * (1f + plan.juice.runes / 100f)).let { odds ->
+    // Session 97: Owl-Feather Incense doubles them, past the usual ceiling.
+    if (StarOffering.OWL_INCENSE in plan.offerings) (odds * StarOffering.INCENSE_SCALE).coerceAtMost(StarOffering.INCENSE_CAP) else odds.coerceAtMost(MAX_GUARDIAN_CHANCE)
+  }
 
   private fun baseChance(plan: RiftPlan): Float = when {
     plan.tier < Rifts.GATE_TIER -> EARLY_GUARDIAN_CHANCE

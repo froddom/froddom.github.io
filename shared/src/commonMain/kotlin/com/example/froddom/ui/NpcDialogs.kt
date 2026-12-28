@@ -71,6 +71,7 @@ import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.OrbCrafting
+import com.example.froddom.domain.MapSynthesis
 import com.example.froddom.domain.RiftCrests
 import com.example.froddom.domain.OrbExchange
 import com.example.froddom.domain.QuestBoard
@@ -920,6 +921,8 @@ fun RiftDialog(vm: GameViewModel) {
           )
         }
         Spacer(Modifier.width(8.dp))
+        GuideButton(vm)
+        Spacer(Modifier.width(6.dp))
         CloseButton(vm::closeModal)
       }
       Spacer(Modifier.height(6.dp))
@@ -1016,6 +1019,7 @@ private fun RiftOffer(vm: GameViewModel, hero: HeroState, plan: com.example.frod
   Spacer(Modifier.height(6.dp))
   if (Rifts.pastGate(hero)) {
     CrestShelf(hero, plan.crestId.takeIf { crest != null }, onPick = vm::insertCrest)
+    CombineRow(MapSynthesis.CREST_TIERS.mapNotNull { t -> MapSynthesis.crests(hero, t)?.let { t to it } }, { "Combine ${MapSynthesis.COST}× T$it → 1× T${it + 1} Crest" }, Color(0xFFB0523A)) { vm.combineCrests(it) }
     Spacer(Modifier.height(6.dp))
   }
   Column(

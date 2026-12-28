@@ -297,8 +297,8 @@ class Session55Test {
     val bare = haul(7, emptyList(), 60)
     val juiced = haul(7, brutal, 60)
     assertTrue("Tier 4: ${early.size} of 60", early.size in 1..16 && early.all { it.tier == 5 })
-    assertTrue("bare Tier 7: ${bare.size} of 60", bare.size in 6..26)
-    assertTrue("juiced Tier 7: ${juiced.size} of 60", juiced.size in 34..56)
+    assertTrue("bare Tier 7: ${bare.size} of 60", bare.size in 2..18)
+    assertTrue("juiced Tier 7: ${juiced.size} of 60", juiced.size in 16..37) // Session 97: 16% before Map Juice, was 25%
     assertTrue("and higher", juiced.map { it.tier }.average() > bare.map { it.tier }.average() && juiced.any { it.tier == 8 })
     assertTrue(haul(4, emptyList(), 40, champion(slain = false)).isEmpty())
   }

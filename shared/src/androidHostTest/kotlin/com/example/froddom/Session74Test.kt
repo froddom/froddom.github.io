@@ -166,7 +166,7 @@ class Session74Test {
       assertTrue(g.drops.mapNotNull { it.item?.lens }.all { StarChart.open(g.hero.chart, it.vision) })
     }
     println("Rift Guardians: $lenses lenses in $runs runs")
-    assertTrue("$lenses", lenses in 13..31)
+    assertTrue("$lenses", lenses in 4..19) // Session 97: 28%, was 55%
     var crests = 0
     for (s in 1L..runs) {
       val g = engine(starwalker(allLit), s)
@@ -176,7 +176,7 @@ class Session74Test {
       assertTrue(g.drops.mapNotNull { it.item?.crest?.tier }.all { it in 9..11 })
     }
     println("Vision Guardians: $crests crests in $runs runs")
-    assertTrue("$crests", crests in 10..36)
+    assertTrue("$crests", crests in 2..16) // Session 97: 24% x Map Juice x Tier 10's share, was 40%
     // The first Guardian of all always leaves a lens; before Aurelion falls (Session 75) there are none.
     val first = engine(reforged())
     first.placeHero(first.world.riftStone + Vec2(0f, 1f))
@@ -249,7 +249,8 @@ class Session74Test {
       assertTrue(v.id in g.hero.chart.lit)
       assertEquals(4, g.hero.chart.cleared)
       assertTrue(opens.all { StarChart.open(g.hero.chart, it) && !StarChart.open(before, it) })
-      if (opens.isNotEmpty()) assertTrue("${v.name}: a lens for a way it opened", g.drops.any { it.item?.lens?.vision in opens })
+      // Session 97: a lens for a way it opened is no longer sure ([Session97Test]); whatever is found can be opened.
+      assertTrue(v.name, g.drops.mapNotNull { it.item?.lens?.vision }.all { StarChart.open(g.hero.chart, it) })
       assertTrue("a way home", g.world.npcs.any { it.kind == NpcKind.VISION_EXIT && it.id == 1 })
       assertEquals("Rifts are untouched", before.lit.size + 1, g.hero.chart.lit.size)
       assertTrue(g.leaveVision())

@@ -94,19 +94,28 @@ object RiftCrests {
   const val NAMED_CHANCE = 0.02f
   const val MAGIC_CHANCE = 0.004f
   const val RIFT_NAMED_CHANCE = 0.01f
-  /** A Guardian's odds behind a Crest, before its modifiers; an early Rift's grow with its tier. Never past [MAX_CHANCE]: no run is sure to pay for the next. */
-  const val GUARDIAN_CHANCE = 0.25f
+  /** A Guardian's odds behind a Crest, before its modifiers, its tier and the Star Chart ([mapOdds]); an early Rift's grow with its tier. Never past [MAX_CHANCE]: no run is sure to pay for the next. */
+  const val GUARDIAN_CHANCE = 0.16f
   const val EARLY_GUARDIAN_BASE = 0.08f
   const val EARLY_GUARDIAN_STEP = 0.01f
   const val EMPOWERED_SCALE = 1.25f
-  const val MAX_CHANCE = 0.85f
+  const val MAX_CHANCE = 0.75f
 
-  fun guardianChance(plan: RiftPlan): Float {
-    val base = if (plan.crest == null) EARLY_GUARDIAN_BASE + EARLY_GUARDIAN_STEP * plan.tier else GUARDIAN_CHANCE * (1f + plan.juice.crests / 100f)
-    return (base * (if (plan.empowered) EMPOWERED_SCALE else 1f)).coerceAtMost(MAX_CHANCE)
-  }
+  // Session 97: what keeps a hero in maps. Plain ones run dry, the higher a map the less it pays, and dangerous modifiers and the Star Chart make up for it.
+  /** What every tier past the first full one (Rift Tier 5, star Tier 2) takes off the odds of a map, and the least that is ever left. */
+  const val RESISTANCE_STEP = 0.045f
+  const val MIN_RESISTANCE = 0.35f
 
-  fun namedChance(plan: RiftPlan): Float = RIFT_NAMED_CHANCE * (1f + plan.juice.crests / 100f)
+  /** The share of the odds of a Crest or a Star-Lens that is left at [plan]'s tier: a Rift's 1 at Tier 5, 0.775 at 10, 0.55 at 15; a Vision's 1 at Tier 2, 0.73 at 8, 0.415 at 15. */
+  fun resistance(plan: RiftPlan): Float = (1f - RESISTANCE_STEP * (plan.tier - (if (plan.lens != null) 2 else Rifts.GATE_TIER + 1))).coerceIn(MIN_RESISTANCE, 1f)
+
+  /** [base] odds of a Crest or a Star-Lens in [plan]'s map: raised by its Map Juice and by [atlas], the Star Chart's bonus ([ChartState.mapBonus]), cut by its tier, never past [cap]. */
+  fun mapOdds(base: Float, plan: RiftPlan, atlas: Float, cap: Float): Float = (base * (1f + plan.mapJuice / 100f) * resistance(plan) * (1f + atlas)).coerceAtMost(cap)
+
+  fun guardianChance(plan: RiftPlan, atlas: Float = 0f): Float =
+    mapOdds((if (plan.crest == null) EARLY_GUARDIAN_BASE + EARLY_GUARDIAN_STEP * plan.tier else GUARDIAN_CHANCE) * (if (plan.empowered) EMPOWERED_SCALE else 1f), plan, atlas, MAX_CHANCE)
+
+  fun namedChance(plan: RiftPlan, atlas: Float = 0f): Float = mapOdds(RIFT_NAMED_CHANCE, plan, atlas, MAX_CHANCE)
 
   // Session 75: Crests are found only once Aurelion has fallen, on a hero's second visits, so each place carries tiers near the first ones or near its own
   // level: the first campaigns' bosses start the ladder, Aurelion leads halfway up it, and Tiers 14 and 15 are only climbed to, through Rifts and Visions.
@@ -144,17 +153,23 @@ object RiftCrests {
   fun observatoryTier(random: Random): Int = from(10, OBSERVATORY_TIERS, random)
   fun aurelionTier(random: Random): Int = from(11, AURELION_TIERS, random)
 
-  /** The odds that a Guardian's Crest is a tier above its own Rift: 10%, up to 50% with dangerous modifiers and an Empower. */
-  fun climbChance(plan: RiftPlan): Float = (0.10f + plan.juice.crests * 0.002f + (if (plan.empowered) 0.08f else 0f)).coerceAtMost(0.5f)
+  /** The odds that a map found in [plan]'s is a tier above it. Session 97: a plain Rift's 6% (a Vision's 12%) lets plain maps drift down; dangerous modifiers and an Empower carry a hero up, to 45% (50%). */
+  fun climbChance(plan: RiftPlan): Float =
+    if (plan.lens != null) (0.12f + plan.mapJuice * 0.0022f).coerceAtMost(0.5f) else (0.06f + plan.mapJuice * 0.0022f + (if (plan.empowered) 0.08f else 0f)).coerceAtMost(0.45f)
+  /** Of the maps that don't climb, how many stay at the tier; the rest are one below. */
+  const val STAY_SHARE = 0.55f
+
+  /** Session 97: the tier of a Crest or Star-Lens found in [plan]'s map, one above it, its own or one below, and with a Sunstone Prism sometimes one more. Not yet held to the tiers there are. */
+  fun foundTier(plan: RiftPlan, random: Random): Int {
+    val r = random.nextFloat()
+    val climb = climbChance(plan)
+    val t = if (r < climb) plan.tier + 1 else if (r < climb + (1f - climb) * STAY_SHARE) plan.tier else plan.tier - 1
+    return if (StarOffering.SUNSTONE_PRISM in plan.offerings && random.nextFloat() < StarOffering.PRISM_CLIMB) t + 1 else t
+  }
 
   /** A Crest found in [plan]'s Rift: from an early Rift Tier 5 (or 6 from an Empowered Tier 4), else its own tier, one above or one below. */
-  fun riftTier(plan: RiftPlan, random: Random): Int {
-    val r = random.nextFloat()
-    if (plan.crest == null) return if (plan.tier == Rifts.GATE_TIER && plan.empowered && r < 0.2f) TIERS.first + 1 else TIERS.first
-    val climb = climbChance(plan)
-    val t = if (r < climb) plan.tier + 1 else if (r < climb + (1f - climb) * 0.55f) plan.tier else plan.tier - 1
-    return t.coerceIn(TIERS)
-  }
+  fun riftTier(plan: RiftPlan, random: Random): Int =
+    if (plan.crest == null) (if (plan.tier == Rifts.GATE_TIER && plan.empowered && random.nextFloat() < 0.2f) TIERS.first + 1 else TIERS.first) else foundTier(plan, random).coerceIn(TIERS)
 
   // ---- orbs ----
 

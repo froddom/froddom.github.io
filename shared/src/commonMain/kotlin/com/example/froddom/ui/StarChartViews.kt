@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -65,9 +66,14 @@ import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.RiftCrests
+import com.example.froddom.domain.RiftJuice
 import com.example.froddom.domain.Rifts
 import com.example.froddom.domain.StarChart
+import com.example.froddom.domain.ChartBonus
+import com.example.froddom.domain.MapSynthesis
 import com.example.froddom.domain.StarLens
+import com.example.froddom.domain.StarOffering
+import com.example.froddom.domain.VisionSummary
 import com.example.froddom.domain.StarTier
 import com.example.froddom.domain.Vision
 import com.example.froddom.domain.VisionBiome
@@ -197,47 +203,60 @@ fun StarChartDialog(vm: GameViewModel) {
   fun look(): ChartCamera = camera ?: ChartLayout.opening(canvas, density, star)
   fun choose(v: Vision, item: Item? = null) { starId = v.id; lensId = item?.id }
   val zoomBy = { f: Float -> if (canvas.width > 0f) camera = ChartLayout(canvas, density, look()).moved(Offset(canvas.width / 2f, canvas.height / 2f), f) }
-  Box(Modifier.fillMaxSize().background(Color(0xCC02030C)).modalScrim(vm::closeModal).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
+  BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xCC02030C)).modalScrim(vm::closeModal).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
+    val upright = maxWidth < NARROW_MODAL
     Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).swallowTaps().background(Color(0xFF0E1330)).border(3.dp, Color(0xFFB08A46), RoundedCornerShape(16.dp)).padding(8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
           Text("The Star Chart", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 19.sp, lineHeight = 21.sp, maxLines = 1, softWrap = false)
-          Text(
-            "${hero.chart.lit.size} of ${StarChart.visions.size} stars lit" + if (canvas.width / density < NARROW_MODAL.value) "" else " · A lens opens its Vision; the Guardian's fall lights the star and the ways on.",
-            color = Moon, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-          )
-          // What the completions add to every Vision.
-          Text(
-            if (hero.chart.magic.isEmpty()) "Magic and Rare completions earn a bonus." else "Bonus: ${hero.chart.bonus.line}",
-            color = if (hero.chart.magic.isEmpty()) Moon else StarGold, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-          )
+          if (!upright) ChartLines(hero, upright = false)
         }
         ZoomButton("−") { zoomBy(1f / 1.4f) }
         Spacer(Modifier.width(6.dp))
         ZoomButton("+") { zoomBy(1.4f) }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
+        GuideButton(vm)
+        Spacer(Modifier.width(6.dp))
         CloseButton(vm::closeModal)
       }
+      if (upright) ChartLines(hero, upright = true) // the buttons leave no room beside them
       Spacer(Modifier.height(6.dp))
       val sky: @Composable (Modifier) -> Unit = { m ->
         Box(m.clip(RoundedCornerShape(10.dp)).border(1.5.dp, Color(0xFF3C4A8A), RoundedCornerShape(10.dp))) {
           SkyCanvas(hero, starId, ::look, { camera = it }, { canvas = it }) { choose(it) }
         }
       }
-      val pane: @Composable (Modifier) -> Unit = { m -> StarPane(vm, hero, star, lens, { choose(it.lens!!.vision, it); camera = look().copy(x = it.lens.vision.x, y = it.lens.vision.y) }, m) }
+      val pane: @Composable (Boolean, Modifier) -> Unit = { withTray, m -> StarPane(vm, hero, star, lens, { choose(it.lens!!.vision, it); camera = look().copy(x = it.lens.vision.x, y = it.lens.vision.y) }, withTray, m) }
       BoxWithConstraints(Modifier.weight(1f)) {
         val high = maxHeight
         val wide = maxWidth
         if (high > wide) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           sky(Modifier.weight(1f).fillMaxWidth())
-          pane(Modifier.height(if (high > 640.dp) 452.dp else 340.dp).fillMaxWidth())
+          pane(true, Modifier.height(if (high > 640.dp) 470.dp else 340.dp).fillMaxWidth())
         } else Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          sky(Modifier.weight(1f).fillMaxHeight())
-          pane(Modifier.width(if (wide < 760.dp) 250.dp else 310.dp).fillMaxHeight())
+          // Session 97: the tray lies under the sky where that is wide enough, else in the pane.
+          val strip = wide >= 760.dp
+          Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            sky(Modifier.weight(1f).fillMaxWidth())
+            if (strip) OfferingTray(hero, lens, vm.trayOf(hero), strip = true, onToggle = vm::toggleOffering)
+          }
+          pane(!strip, Modifier.width(if (wide < 760.dp) 250.dp else 310.dp).fillMaxHeight())
         }
       }
     }
   }
+}
+
+/** How many stars are lit, and what the completions add: to every Vision, and (Session 97) to the map drops of Rifts and Visions alike. */
+@Composable
+private fun ChartLines(hero: HeroState, upright: Boolean) {
+  val chart = hero.chart
+  val maps = chart.mapLine
+  @Composable fun line(text: String, color: Color) = Text(text, color = color, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+  val worked = if (chart.magic.isEmpty()) "Magic and Rare completions add Items and Packs" else chart.bonus.line
+  line("${chart.lit.size} of ${StarChart.visions.size} stars lit" + if (upright) " · $maps" else " · A lens opens its Vision; the Guardian's fall lights the star and the ways on.", if (upright && chart.mapStars > 0) StarGold else Moon)
+  if (upright) line(if (chart.magic.isEmpty()) "$worked." else "In Visions: $worked", if (chart.magic.isEmpty()) Moon else StarGold)
+  else line("Bonus: $maps · $worked", if (chart.mapStars > 0 || chart.magic.isNotEmpty()) StarGold else Moon)
 }
 
 @Composable
@@ -392,38 +411,61 @@ private fun TierPips(hero: HeroState, v: Vision, lens: Item?) = Row(Modifier.pad
  * their modifiers, scrolls, and only where the screen is too low for it, so nothing is ever cut in half behind the button.
  */
 @Composable
-private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?, onLens: (Item) -> Unit, modifier: Modifier) {
+private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?, onLens: (Item) -> Unit, withTray: Boolean, modifier: Modifier) {
   val lit = v.id in hero.chart.lit
   val shape = RoundedCornerShape(10.dp)
-  Column(modifier.clip(shape).background(PaneBlue).border(1.5.dp, Color(0xFF3C4A8A), shape).padding(horizontal = 12.dp, vertical = 10.dp)) {
+  val head: @Composable () -> Unit = {
     Text(v.name, color = if (lit) StarGold else Color.White, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 21.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     Text(
       "Tier ${v.tier} · Monsters Lv ${StarChart.monsterLevel(v.tier)} · " + (if (lit) "star lit" else if (StarChart.open(hero.chart, v)) "star dark" else "no way there yet"),
       color = if (lit) StarGold else Moon, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
-    Text(v.biome.displayName, color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Row {
+      Text(v.biome.displayName, color = biomeColor(v.biome), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+      // Session 97: the completion that makes this star count for the map drops.
+      val need = StarTier.forMaps(v.tier)
+      GlyphText(if (hero.chart.has(v.id, need)) "✓ +0.8% Maps" else "${need.label}: +0.8% Maps", color = if (hero.chart.has(v.id, need)) StarGold else tierColor(need), fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
+    }
     Text("Guardian: ${v.guardian.displayName}", color = Color(0xFFFFB09A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     TierPips(hero, v, lens)
-    Rule()
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-      LensShelf(hero, lens?.id, onLens)
+  }
+  val tray = vm.trayOf(hero)
+  val middle: @Composable () -> Unit = {
+      LensShelf(hero, lens?.id, onLens) { t -> vm.synthesizeLens(t)?.let(onLens) }
       Spacer(Modifier.height(6.dp))
+      if (withTray) {
+        OfferingTray(hero, lens, tray, strip = false, onToggle = vm::toggleOffering)
+        Spacer(Modifier.height(6.dp))
+      }
       if (lens == null) {
         Text("Needs a ${com.example.froddom.domain.StarLenses.name(v)}.", color = Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp)
         Text(v.biome.flavor, color = Faint, fontSize = 11.sp, lineHeight = 14.sp, fontStyle = FontStyle.Italic, modifier = Modifier.padding(top = 3.dp))
       } else {
         Text(lens.name, color = Color(lens.rarity.color), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        LensModifiers(lens.lens!!, details = false)
+        // The summary by the button says what they pay with everything else; only the Crown-Runes are said here.
+        lens.lens!!.let { l -> if (l.mods.isEmpty()) LensModifiers(l, details = false) else { CrestModifiers(l.mods, RiftJuice()); Text("+${l.juice.runes}% Crown-Runes", color = Palette.Gold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false) } }
       }
+  }
+  val orbs: @Composable () -> Unit = { if (lens != null) CrestOrbs(lens, hero) { vm.craftOrb(lens, it) } }
+  BoxWithConstraints(modifier.clip(shape).background(PaneBlue).border(1.5.dp, Color(0xFF3C4A8A), shape).padding(horizontal = 12.dp, vertical = 10.dp)) {
+   // Session 97: a phone on its side has room to pin the summary and the button alone.
+   val low = maxHeight < 330.dp
+   Column(Modifier.fillMaxSize()) {
+    if (!low) { head(); Rule() }
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+      if (low) { head(); Rule(); Spacer(Modifier.height(6.dp)) }
+      middle()
+      if (low) { Spacer(Modifier.height(6.dp)); orbs() }
     }
     Rule()
-    Spacer(Modifier.height(7.dp))
+    Spacer(Modifier.height(6.dp))
     if (lens != null) {
-      CrestOrbs(lens, hero) { vm.craftOrb(lens, it) }
-      Spacer(Modifier.height(7.dp))
+      if (!low) { orbs(); Spacer(Modifier.height(6.dp)) }
+      SummaryLines(VisionSummary.of(StarChart.plan(lens, hero.itemCeiling, tray)!!, vm.engine?.starBonus ?: ChartBonus()))
+      Spacer(Modifier.height(6.dp))
     }
     // Session 72's rule: toasts lie under a modal, so what bars the way is said here.
-    val refusal = vm.engine?.visionBlocker(v, lens?.id)
+    val refusal = vm.engine?.visionBlocker(v, lens?.id, tray)
     if (refusal != null && lens != null) Text(refusal, color = Color(0xFFFF9A8A), fontSize = 11.sp, lineHeight = 13.sp, modifier = Modifier.padding(bottom = 5.dp))
     val ready = refusal == null
     Box(
@@ -431,9 +473,72 @@ private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?,
         .clickable(enabled = ready) { vm.openVision(v, lens!!) }.padding(vertical = 9.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Text("Open Vision Portal", color = if (ready) Color.White else Faint, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
+      Text(if (tray.isEmpty() || !ready) "Open Vision" else "Open Vision · burn ${tray.size}", color = if (ready) Color.White else Faint, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, softWrap = false)
     }
+   }
   }
+}
+
+// ---- Session 97: the four-socket tray ----
+
+/** The Star-Lens's socket and three for Star-Offerings, and under them the pouch: a tap sets an offering or takes it out again. The last one touched says what it does. */
+@Composable
+private fun OfferingTray(hero: HeroState, lens: Item?, tray: Set<StarOffering>, strip: Boolean, onToggle: (StarOffering) -> Unit) {
+  var told by remember { mutableStateOf<StarOffering?>(null) }
+  val shape = RoundedCornerShape(8.dp)
+  Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF0C1028)).border(1.dp, Color(0xFFB08A46), shape).padding(horizontal = 6.dp, vertical = 4.dp)) {
+    Text("Astrolabe Tray", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
+    val sockets: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+      Socket(lens?.let { Color(it.rarity.color) } ?: Faint, lens != null, null) { if (lens != null) LensIcon(Modifier.size(34.dp)) else SocketHint("Lens") }
+      Text("+", color = Faint, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+      for (i in 0 until StarOffering.SOCKETS) tray.elementAtOrNull(i).let { o ->
+        Socket(o?.let { Color(it.color) } ?: Faint, o != null, o?.let { { told = it; onToggle(it) } }) { if (o != null) OfferingIcon(o, Modifier.size(34.dp)) else SocketHint("Empty") }
+      }
+    } }
+    val pouch: @Composable (Modifier) -> Unit = { m -> Row(m, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      StarOffering.entries.forEach { o ->
+        val n = hero.offerings(o)
+        val tile = RoundedCornerShape(7.dp)
+        Row(
+          Modifier.weight(1f).clip(tile).background(if (o in tray) Color(0xFF33407E) else Color(0xFF1A2148)).border(if (o == told) 1.5.dp else 1.dp, if (o in tray) StarGold else Color(o.color).copy(alpha = if (n > 0) 0.7f else 0.25f), tile)
+            .clickable { told = o; onToggle(o) }.padding(vertical = 3.dp),
+          horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+          OfferingIcon(o, Modifier.size(24.dp).alpha(if (n > 0) 1f else 0.35f))
+          Text("×$n", color = if (n > 0) Color.White else Faint, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+        }
+      }
+    } }
+    if (strip) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { sockets(); pouch(Modifier.weight(1f)) }
+    else { Spacer(Modifier.height(3.dp)); sockets(); pouch(Modifier.fillMaxWidth().padding(top = 5.dp)) }
+    val o = told
+    Text(
+      when {
+        o == null -> "Star-Offerings: up to ${StarOffering.SOCKETS} different ones sweeten a Vision, and are used up as it opens. Tap one."
+        hero.offerings(o) > 0 && o !in tray && tray.size >= StarOffering.SOCKETS -> "The tray is full: take one out to set the ${o.displayName}."
+        else -> "${o.displayName}: ${o.effect}." + if (hero.offerings(o) > 0) "" else " You have none."
+      },
+      color = if (o == null) Moon else Color(o.color), fontSize = 11.sp, lineHeight = 13.sp, minLines = 2, modifier = Modifier.padding(top = 4.dp),
+    )
+  }
+}
+
+@Composable
+private fun Socket(color: Color, filled: Boolean, onClick: (() -> Unit)?, content: @Composable () -> Unit) = Box(
+  Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)).background(if (filled) Color(0xFF26306A) else Color(0xFF080B1E)).border(if (filled) 2.dp else 1.dp, color, RoundedCornerShape(9.dp))
+    .clickable(enabled = onClick != null) { onClick?.invoke() },
+  contentAlignment = Alignment.Center,
+) { content() }
+
+@Composable
+private fun SocketHint(text: String) = Text(text, color = Faint, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, softWrap = false)
+
+/** What the lens, the offerings and the chart come to together. */
+@Composable
+private fun SummaryLines(s: VisionSummary) {
+  fun pct(v: Float) = (v * 10).roundToInt().let { if (it % 10 == 0) "+${it / 10}%" else "+${it / 10}.${it % 10}%" }
+  for (line in listOf("${pct(s.packSize)} Pack Size · ${pct(s.quantity)} Item Quantity", "+${s.rarity}% Loot Rarity · +${s.mapJuice}% Map Juice (J)"))
+    Text(line, color = StarGold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 }
 
 /** A hairline between the pane's fixed ends and what scrolls between them. */
@@ -442,11 +547,14 @@ private fun Rule() = Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(1.dp
 
 /** Every Star-Lens in the bag, highest tier first: a tap sets it and turns the chart to its star. */
 @Composable
-private fun LensShelf(hero: HeroState, inserted: Long?, onPick: (Item) -> Unit) {
+private fun LensShelf(hero: HeroState, inserted: Long?, onPick: (Item) -> Unit, onSynthesize: (Int) -> Unit) {
   val lenses = hero.bag.filter { it.lens != null }.sortedWith(compareByDescending<Item> { it.lens!!.vision.tier }.thenBy { it.name }.thenByDescending { it.lens!!.mods.size })
   val shape = RoundedCornerShape(8.dp)
   Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF0C1028)).border(1.dp, Color(0xFFB08A46), shape).padding(horizontal = 6.dp, vertical = 4.dp)) {
-    Text("Star-Lenses (${lenses.size})", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text("Lenses (${lenses.size})", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
+      CombineRow(MapSynthesis.LENS_TIERS.mapNotNull { t -> MapSynthesis.lenses(hero, t)?.let { t to it } }, { "Synthesize ${MapSynthesis.COST}× T$it → 1× T${it + 1} Lens" }, Color(0xFF6C7CC4), Modifier.weight(1f), onSynthesize)
+    }
     if (lenses.isEmpty()) Text("None yet. Rift Guardians leave them, and the champions and bosses of Acts III and IV.", color = Moon, fontSize = 11.sp, lineHeight = 13.sp)
     else Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
       lenses.forEach { l -> ItemTile(l, null, l.id == inserted, 40.dp, { onPick(l) }) }
@@ -492,6 +600,19 @@ internal fun DrawScope.drawLensIcon(c: Offset, size: Float) {
     filterQuality = FilterQuality.Medium,
   )
 }
+
+/** Session 97: a Star-Offering, [size] px across. */
+internal fun DrawScope.drawOffering(o: StarOffering, c: Offset, size: Float) {
+  val img = SpriteBank.images["star_offerings"] ?: return drawCircle(Color(o.color), size * 0.3f, c)
+  val cell = img.height
+  drawImage(
+    img, IntOffset(o.ordinal * cell, 0), IntSize(cell, cell), IntOffset((c.x - size / 2f).roundToInt(), (c.y - size / 2f).roundToInt()), IntSize(size.roundToInt().coerceAtLeast(1), size.roundToInt().coerceAtLeast(1)),
+    filterQuality = FilterQuality.Medium,
+  )
+}
+
+@Composable
+fun OfferingIcon(o: StarOffering, modifier: Modifier) = Canvas(modifier) { drawOffering(o, Offset(size.width / 2f, size.height / 2f), size.minDimension) }
 
 /** A lens on the ground, in its biome's light. */
 internal fun DrawScope.drawLens(lens: StarLens, c: Offset, size: Float) {

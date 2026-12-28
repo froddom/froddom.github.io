@@ -359,6 +359,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     shadow(c + Offset(0f, u * 0.12f), u * (if (d.item != null) 0.34f else 0.26f))
     if (d.token != null) {
       drawQuestToken(c, u, d.token, g.time + d.id)
+    } else if (d.offering != null) {
+      drawGlow(c + Offset(0f, -u * 0.25f), u * 0.7f, Color(d.offering.color), 0.5f)
+      drawOffering(d.offering, c + Offset(0f, -u * 0.25f), u * 0.8f)
     } else if (d.orb != null) {
       drawOrbDrop(c, u, Color(d.orb.color), g.time + d.id)
     } else if (d.item == null && d.shards > 0) {
