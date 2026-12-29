@@ -1,6 +1,6 @@
 // Session 104: the two paged guides, the Screen Orientation choice and the Crown-Runes' comparison and swap (Pack, stash, Passive Web) in the built web edition, at 1280 x 720, 800 x 360 and 360 x 800, headless.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_guides.mjs [folder, default docs/]
-// EDITION=js one edition, SIZE=360 one screen, ONLY=campaign|endgame|turn|runes|builds one walk, SHOTS=dir keeps screenshots.
+// EDITION=js one edition, SIZE=360 one screen, ONLY=campaign|endgame|turn|runes|builds|alt one walk, SHOTS=dir keeps screenshots.
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
 const root = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs'));
@@ -26,12 +26,12 @@ const chest = 'stash1\n' + rune('stash', 205, 'RARE', 'Amethyst Void-Heart', `0,
 let failed = 0;
 // The first save slot, by screen. Every other button is found by its name in `state().spots`.
 const SLOT = { '1280x720': [190, 358], '800x360': [118, 170], '360x800': [80, 327] };
-async function play(edition, size, name, hero, steps) {
+async function play(edition, size, name, hero, steps, hero2) {
   const [width, height] = size.split('x').map(Number), touch = width < 1000, label = `${name} ${edition} ${size}`;
   const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}: ${what}`); };
   const ctx = await browser.newContext(touch ? { viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width, height } });
   try {
-    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero, shared_stash: chest }));
+    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero, ...(hero2 && { hero_slot_2: hero2 }), shared_stash: chest }));
     const p = await ctx.newPage(), errors = [];
     p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
     const g = {
@@ -43,12 +43,12 @@ async function play(edition, size, name, hero, steps) {
         const [x, y] = await frame(p); await g.tap(x + at[0], y + at[1], wait); return true;
       },
       shot: async what => { if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `${label.replace(/ /g, '_')}_${what}.png`) }); },
-      load: async framed => {
+      load: async (framed, slot = SLOT[size]) => {
         await p.goto(`http://127.0.0.1:${server.address().port}/?edition=${edition}`);
         await p.waitForFunction(() => { try { return froddom.state().screen === 'TITLE'; } catch { return false; } }, null, { timeout: 60000 }); await p.waitForTimeout(1500); if (framed) await g.shot('title');
         const r = await p.evaluate(() => { const r = document.querySelector('#rotate button').getBoundingClientRect(); return r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
         if (r) await g.tap(...r);
-        for (let i = 0; i < 6 && (await g.state()).screen !== 'GAME'; i++) { const r = await frame(p); await g.tap(...(framed && r[2] < 500 && width > 1000 ? [r[0] + 83, 287] : SLOT[size]), 2500); };
+        for (let i = 0; i < 6 && (await g.state()).screen !== 'GAME'; i++) { const r = await frame(p); await g.tap(...(framed && r[2] < 500 && width > 1000 ? [r[0] + 83, 287] : slot), 2500); };
         check((await g.state()).screen === 'GAME', 'in the game');
       },
     };
@@ -141,8 +141,21 @@ const builds = async ({ p, state, check, shot, press }) => {
   const took = []; while ((w = (await state()).web).unspent > 0 && took.length < 20) { took.push(w.next); await press('takeNext', 250); if (!(await state()).web.nodes.includes(w.next)) break; }
   w = (await state()).web; check(w.unspent === 0 && took[0] === 'pk1' && took.length === 12, `every point went where it said: ${took}`);
 };
+// Session 105: what one hero has seen, the account has: Sprig dismisses the guide, Tester (never shown it) isn't met by it, nor by the endgame's once Sprig's save says that was seen.
+const alt = async g => {
+  const { p, state, check, press, tap, size } = g, store = () => p.evaluate(() => JSON.parse(localStorage.getItem('froddom_hero')));
+  await p.waitForTimeout(600); check((await state()).campaign.open, 'the first hero of a new account is shown the guide'); check((await store()).guides_seen === undefined, 'nothing is noted yet');
+  await press('guideSkip'); await p.waitForTimeout(500); check((await store()).guides_seen === 'campaign', 'Skip is noted for the account');
+  const second = { '1280x720': [640, 358], '360x800': [265, 327], '800x360': [400, 170] }[size];
+  await g.load(false, second); await p.waitForTimeout(1200); let s = await state();
+  check(s.hero.level === 50 && !s.campaign.open && s.campaign.seen, 'the second hero is not'); await g.shot('second');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(600); await press('playerGuide'); check((await state()).campaign.open, 'the pause menu still opens it');
+  await press('guideSkip'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+  await walkTo(g, 'RIFT_STONE', 'RIFT'); s = await state(); check(s.guide.open, "the endgame's has not been seen: it opens");
+  await p.keyboard.press('Escape'); await p.waitForTimeout(600); check((await store()).guides_seen === 'campaign,endgame', 'and is noted');
+};
 const frame = p => p.evaluate(() => { const r = document.getElementById('froddom').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); });
-const walks = { campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes], builds: [barnaby, builds] };
+const walks = { campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes], builds: [barnaby, builds], alt: [young, alt, old.replace('campaign=true\n', '')] };
 const queue = (process.env.EDITION ?? 'wasm,js').split(',').flatMap(e => Object.keys(SLOT).filter(s => s.startsWith(process.env.SIZE ?? '')).flatMap(s => Object.keys(walks).filter(n => n.includes(process.env.ONLY ?? '')).map(n => [e, s, n, ...walks[n]])));
 await Promise.all([1, 2].map(async () => { for (let q; (q = queue.shift());) await play(...q); }));
 await browser.close(); server.close();

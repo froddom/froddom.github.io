@@ -2049,3 +2049,13 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `engine/ApexFight.kt`: Aetherion's Star-Beam, Crown Meteor Slam and (from half health, all 1.15 times as fast) Astral Nova. He is no `VisionGuardianFight.TYPES`: his poses are `ApexPose`, his page `BestiaryKind.PINNACLE`.
   His strength is `MapPressure.APEX`; the bot at human reactions wins 0 / 60 / 88% after 0 / 15 / 40 farmed maps. His key, spoils and pillars roll on `apexRandom`.
 - The chart's middle is his node's: `ChartLayout.at(v)` moves the stars out of its way. `tools/make_star_art.py --apex` draws the key and the trophy alone. In the slicer, painted light on a white page goes in `LIGHT_PAGES`. Version 1.03.
+
+## Session 104: paged guides, Screen Orientation, Crown-Runes compared and swapped (`Session104Test`, `RuneSwapTest`, `BuildGuideRoadTest`)
+- **Guides**: `ui/GuidePages.kt` (`PagedGuide`, one page at a time, `domain/GuidePager.kt`), the endgame's three pages in `EndgameGuide.kt`, the new player's four in `CampaignGuide.kt`; pictures are drawn on a 360 x 250 `GuideBoard`. A page
+  must fit unscrolled at 1280 x 720, 800 x 360 and 360 x 800 (`state().guideOverflow` 0). `campaign=true` is the new player's guide seen: **a browser test seeds `campaign=true` or meets it**.
+- **`GameSettings.orientation`** (Auto / Landscape / Portrait): the manifest says `unspecified`, `MainActivity` asks for the chosen one; on the web `html.portrait` is a centred 9:16 frame on wide screens, elsewhere `screen.orientation.lock` is tried.
+- **`domain/RuneSwap.kt`**: `delta` is all a swap changes, passives in reach included; `swap` trades places with a rune in the bag or any stash tab, so room is never needed, and `vm.swapRune` saves hero and Shared tab at once. The players' word "Jewel" = Crown-Rune.
+- **Build Suggestions**: `BuildGuide.next` can always be taken: a strayed hero is led by the shortest road (`roadTo`, never through a Keystone or a Mastery). Falcon's Eye was always joined to Deadeye Hawk; Dawnblade merely stood on the link, so
+  `WebLayout.bend` takes a link round any Mastery on it. The 12 paths are unchanged, and with them the balance.
+- **Browser tests press buttons by name**: `Modifier.spot("name")` (`ui/Spots.kt`) puts a button's centre in `state().spots`, gone while scrolled out of sight. `node tools/test_guides.mjs [folder]` (`ONLY=campaign|endgame|turn|runes|builds`, `SIZE=360`) plays all
+  of this; `test_star_chart.mjs` scrolls to "Open Rift"; `test_vision_walk.mjs` allows 0.35 px. Version 1.04.

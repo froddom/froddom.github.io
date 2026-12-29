@@ -4,10 +4,11 @@ import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.SaveCodec
 import com.example.froddom.domain.SaveSlots
+import com.example.froddom.domain.SeenGuides
 import com.example.froddom.domain.SharedStash
 
 /** Everything on the title screen: the six save slots and the shared stash chest. */
-data class SaveSnapshot(val slots: List<HeroState?>, val stash: SharedStash, val settings: GameSettings = GameSettings())
+data class SaveSnapshot(val slots: List<HeroState?>, val stash: SharedStash, val settings: GameSettings = GameSettings(), val guides: SeenGuides = SeenGuides())
 
 /**
  * Session 24: the platform's string key-value store behind [HeroRepository]. Android keeps the Preferences DataStore
@@ -32,11 +33,11 @@ interface SaveStore {
  */
 class HeroRepository(private val store: SaveStore) {
 
-  /** Runs the legacy → slot migration (once, atomically), then reads every slot and the stash. */
+  /** Runs the legacy → slot migration (once, atomically) and gathers from the heroes which guides have been seen, then reads every slot and the stash. */
   suspend fun load(): SaveSnapshot {
-    store.update { SaveSlots.migrationEdits(it) }
+    store.update { old -> SaveSlots.migrationEdits(old).let { it + SeenGuides.edits(old + it) } }
     val map = store.readAll()
-    return SaveSnapshot(SaveSlots.slots(map), SaveSlots.stash(map), GameSettings.decode(map[GameSettings.KEY]))
+    return SaveSnapshot(SaveSlots.slots(map), SaveSlots.stash(map), GameSettings.decode(map[GameSettings.KEY]), SeenGuides.of(map))
   }
 
   /** Saves [hero] into [slot], and the stash with it when given (one atomic write). */
@@ -49,6 +50,11 @@ class HeroRepository(private val store: SaveStore) {
   /** Session 32: the Sound and Screen Shake switches and the Sound Volume. */
   suspend fun saveSettings(settings: GameSettings) {
     store.write(mapOf(GameSettings.KEY to settings.encode()))
+  }
+
+  /** Session 105: adds [seen] to the guides the account has been shown. */
+  suspend fun saveGuides(seen: SeenGuides) {
+    store.update { mapOf(SeenGuides.KEY to (SeenGuides.decode(it[SeenGuides.KEY]) + seen).encode()) }
   }
 
   suspend fun deleteSlot(slot: Int) {

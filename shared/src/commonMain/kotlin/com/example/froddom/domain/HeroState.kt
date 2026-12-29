@@ -56,10 +56,10 @@ data class HeroState(
   val stash: Map<StashTab, List<Item>> = emptyMap(),
   /** Session 95: the endgames this hero has been told are open. */
   val heralds: Set<Unlock> = emptySet(),
-  /** Session 97: the pouch of Star-Offerings, and whether the endgame guide has shown itself once. */
+  /** Session 97: the pouch of Star-Offerings, and whether the endgame guide had been seen when this hero was saved. Session 105: the account decides ([SeenGuides]); this only tells it. */
   val starOfferings: Map<StarOffering, Int> = emptyMap(),
   val endgameGuideSeen: Boolean = false,
-  /** Session 104: the new player's guide has been read or skipped, so it never opens by itself again. */
+  /** Session 104: and the new player's guide. */
   val campaignGuideSeen: Boolean = false,
   /** Session 98: the stars of the chart the hero has attuned ([AttunedStars]). */
   val attunedStars: List<Int> = emptyList(),

@@ -21,6 +21,7 @@ import com.example.froddom.domain.GuidePager
 import com.example.froddom.domain.RunePlace
 import com.example.froddom.domain.RuneSwap
 import com.example.froddom.domain.ScreenOrientation
+import com.example.froddom.domain.SeenGuides
 import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
@@ -297,6 +298,10 @@ class GameViewModel(
   private var saveCooldown = 0f
   private var toastId = 0L
 
+  /** Session 105: the guides the player has seen, with whichever hero: neither opens by itself again for any of them. (Up here: the load that [init] starts fills it.) */
+  var guides by mutableStateOf(SeenGuides())
+    private set
+
   init {
     viewModelScope.launch { SpriteBank.load() }
     reloadSaves()
@@ -307,6 +312,7 @@ class GameViewModel(
     viewModelScope.launch {
       val snap = repo.load()
       settings = snap.settings
+      guides += snap.guides
       sound.apply(snap.settings)
       _state.update { it.copy(screen = if (it.screen == Screen.LOADING) Screen.TITLE else it.screen, slots = snap.slots, stash = snap.stash) }
     }
@@ -566,7 +572,7 @@ class GameViewModel(
           if (modal != null) _state.update { it.copy(modal = modal) }
           // Session 97: the endgame guide shows itself once, at the first station that is past Aurelion.
           val g = engine
-          if (g != null && (modal == Modal.STAR_CHART || modal == Modal.RIFT) && com.example.froddom.domain.StarChart.awake(g.hero) && !g.hero.endgameGuideSeen) showGuide()
+          if (g != null && (modal == Modal.STAR_CHART || modal == Modal.RIFT) && com.example.froddom.domain.StarChart.awake(g.hero) && !guides.endgame) showGuide()
         }
         GameEvent.HeroDied -> toast(
           when (engine?.wakeHub) { // Session 61: each Act's own fire
@@ -755,7 +761,13 @@ class GameViewModel(
   /** Session 97: the endgame guide lies over the Rift Stone's or the Astrolabe's dialog, and closes first. */
   var guideOpen by mutableStateOf(false)
     private set
-  fun showGuide() { guidePager = GuidePager(GuidePager.ENDGAME); guideOpen = true; engine?.guideSeen() }
+  fun showGuide() { guidePager = GuidePager(GuidePager.ENDGAME); guideOpen = true; engine?.guideSeen(); seen(SeenGuides(endgame = true)) }
+
+  private fun seen(guide: SeenGuides) {
+    if (guides + guide == guides) return
+    guides += guide
+    viewModelScope.launch { repo.saveGuides(guides) }
+  }
 
   /** Session 104: the page the open guide is at, the endgame's or the new player's: only one of them can be up. */
   var guidePager by mutableStateOf(GuidePager(GuidePager.ENDGAME))
@@ -772,10 +784,10 @@ class GameViewModel(
     guidePager = GuidePager(GuidePager.CAMPAIGN)
     _state.update { it.copy(modal = Modal.CAMPAIGN_GUIDE) }
   }
-  /** The game has come on screen: a hero who hasn't seen that guide is shown it, once. */
+  /** The game has come on screen: a player who hasn't seen that guide is shown it, once. */
   fun offerCampaignGuide() {
-    val g = engine ?: return
-    if (!g.hero.campaignGuideSeen && _state.value.modal == Modal.NONE) openCampaignGuide()
+    if (engine == null) return
+    if (!guides.campaign && _state.value.modal == Modal.NONE) openCampaignGuide()
   }
 
   /** Session 97: the Star-Offerings set in the Astrolabe's tray. Nothing is used up before the Vision opens. */
@@ -807,7 +819,7 @@ class GameViewModel(
     // Session 104: read to the end, skipped or waved away: it won't open by itself again.
     val read = _state.value.modal == Modal.CAMPAIGN_GUIDE
     leaveModal()
-    if (read) { engine?.campaignGuideSeen(); saveNow() }
+    if (read) { engine?.campaignGuideSeen(); seen(SeenGuides(campaign = true)); saveNow() }
   }
 
   private fun leaveModal() = _state.update {
@@ -1303,7 +1315,7 @@ class GameViewModel(
   fun saveNow() {
     val g = engine ?: return
     saveCooldown = SAVE_INTERVAL
-    val snapshot = g.saveState()
+    val snapshot = guides.toldTo(g.saveState())
     val stash = g.stash
     val slot = _state.value.activeSlot
     g.markSaved()
