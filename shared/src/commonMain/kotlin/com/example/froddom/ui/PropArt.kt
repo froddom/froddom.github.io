@@ -7,8 +7,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PointMode
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -346,27 +344,12 @@ private fun trimFor(world: World): List<Trim> {
   return trims
 }
 
-private val PebbleShades = listOf(Color(0xFF9A948A), Color(0xFF837C72), Color(0xFFB3A994))
-private val TuftShades = listOf(Color(0xFF34561F), Color(0xFF41692A), Color(0xFF5B8238))
+/** Where they are and how big, for the dirt that strays over the road's edge. */
+internal fun trimPlaces(world: World): List<Pair<Vec2, Float>> = trimFor(world).map { it.pos to it.size }
 
-/** Every visible pebble and tuft in five batched point lists (shade, ink), since a screenful is some 150 of them. */
+/** Every visible pebble and tuft (Session 102: out of the painted sheets). */
 internal fun DrawScope.drawPathTrim(world: World, cam: Camera) {
-  val u = cam.unit
-  val blades = List(TuftShades.size) { ArrayList<Offset>(128) }
-  val pebbles = List(PebbleShades.size) { ArrayList<Offset>(32) }
-  val undersides = ArrayList<Offset>(64)
   for (t in trimFor(world)) {
-    if (!cam.visible(t.pos, 0.5f)) continue
-    val p = cam.s(t.pos)
-    if (t.pebble) {
-      undersides += p + Offset(0f, u * 0.02f)
-      pebbles[t.shade] += p
-    } else {
-      val h = u * 0.2f * t.size
-      for (k in -1..1) blades[(t.shade + k + 3) % 3].run { add(p + Offset(k * h * 0.18f, 0f)); add(p + Offset(k * h * 0.5f, -h * (1f - 0.2f * abs(k)))) }
-    }
+    if (t.pebble) GroundPaint.grow(this, cam, Growth.PEBBLES, t.shade, t.pos, 0.42f * t.size, 0.9f) else GroundPaint.grow(this, cam, Growth.TUFT, t.shade, t.pos, 0.62f * t.size)
   }
-  drawPoints(undersides, PointMode.Points, Color(0xFF4A3A22), u * 0.18f, StrokeCap.Round)
-  pebbles.forEachIndexed { i, at -> drawPoints(at, PointMode.Points, PebbleShades[i], u * (0.11f + 0.02f * i), StrokeCap.Round) }
-  blades.forEachIndexed { i, at -> drawPoints(at, PointMode.Lines, TuftShades[i], u * 0.045f) }
 }

@@ -272,11 +272,13 @@ after moving or adding a townsperson (their plates may not overlap); **Abbot Hol
 sine, no hash order and **no random draw inside `sortedBy` or a comparator**; after a wanted change run `exportVisions`, build the web, then `node tools/test_vision_layouts.mjs [folder]`; a told attack sized by plain damage uses `Enemy.feat`; the ladder's lever is
 `VISION_PEAK`, judged by 10 campaigns; `raw_sprites/` is committed source, not scratch.)*
 
-## Session 101: one projection, Twin-Isles, and playing on under an overlay (`Session101Test`)
-- **Everything drawn goes through `Camera.sx` / `sy`, whose origin (`left`, `top`) is a whole pixel.** Ground squares lie at `left + round(edge × unit)`. Never round a place on the screen by itself, and never draw a layer off `cam.center`:
-  that made the floor twitch by half a pixel under the hero, who stands on whole pixels too (`Camera.hero`; `held` keeps them still on the screen). Shake only through `Camera.nudged`. `Camera.trail` is the exact follow for any frame length; one `k * dt` pull a frame made the hero twitch whenever frame times varied.
-- Vision and Rift ground is painted in squares of 4 tiles (were 8), one a frame just beyond the view (`OrganicSquares`): a whole row at once stopped the game for 100 to 230 ms every couple of seconds.
-- **`node tools/test_vision_walk.mjs [folder]`** (from a dir with `playwright-core`, a minute) walks a Vision in both editions at 1280 × 720 and 360 × 800, compares the ground's pixels with the camera frame by frame, and wants < 0.2 px at the 95th percentile. Run it after touching the
-  camera, `OrganicArt` or `CampaignGround`. `froddom.state().cam` is the camera's middle, scale and origin.
-- **56 Visions are one landmass and have no pads; 12 are Twin-Isles** (`StarChart.TWIN_ISLES`, two a realm): two islands, one pair of pads, nothing else between them. Keep them rare. `Vision.realmLine` says so in every subtitle. Use `VisionCast.ground(v)`, not `OrganicGen.vision`, which must be told `twin`.
-- **Only leaving the screen pauses** (`onStop`; a hidden browser tab). Losing the focus only lets go of the stick and keys, unless `GameSettings.pauseOnFocusLoss` (default off, on the pause menu). Never pause in `onPause`. Version 1.01.
+*(Session 101, one whole-pixel projection, Twin-Isles and playing on under an overlay, is at the end of `CHANGELOG.md`. Still in force: **everything drawn goes through `Camera.sx` / `sy`**, shake only through `Camera.nudged`; after touching the camera,
+`OrganicArt` or `CampaignGround` run `node tools/test_vision_walk.mjs [folder]` (< 0.2 px); 12 Twin-Isles (`StarChart.TWIN_ISLES`), keep them rare; use `VisionCast.ground(v)`, not `OrganicGen.vision`; **never pause in `onPause`**, only `onStop`.)*
+
+## Session 102: the campaign's living ground and clear nameplates (`Session102Test`)
+- **The campaign's ground is painted like a Vision's** (`ui/LivingGround.kt` the tools, `ui/CampaignPaint.kt` what each region is made of): never a flat colour per tile. `GroundPaint.lay` paints all the tones of one texture in a small picture
+  (`Tones`, 16 px a tile, soft dabs) and lays the texture over the lot **once**; a texture pass per tone took 150 ms a square in a browser, now 11. So a new tone goes into an existing `lay` of its texture.
+- Place everything by `groundHash` / `drift` of world tiles, never a `Random`: neighbouring squares must meet. Caverns and citadels keep their own cut stones under a `grain`.
+- `tools/make_meadow_textures.py` writes `ground_grass` and `ground_meadow` (tufts, clover, flowers, leaves, lilies, reeds); the Visions' textures and `OrganicArt` are untouched.
+- Ground squares are 256 px, one painted a frame ahead of a walker; a changed `groundVersion` only withers them (`GroundSquares.wither`).
+- Every action button reports its place (`Modifier.hud`, `placed`); `HudClearance.aside` moves a nameplate clear of them, 2 tiles at most. The top tracker is up to 540 dp and picks a letter size (`TRACKER_SIZES`) that fits. Version 1.02.

@@ -1,6 +1,10 @@
 package com.example.froddom.ui
 
 
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -107,7 +111,11 @@ fun GameScreen(vm: GameViewModel) {
   vm.camera = cam
   // Session 8: where the top HUD panels sit (root px), so world labels never draw under them.
   val hudRects = remember { HashMap<String, Rect>() }
-  fun Modifier.hud(key: String) = onGloballyPositioned { hudRects[key] = it.boundsInRoot() }
+  @Composable
+  fun Modifier.hud(key: String): Modifier {
+    DisposableEffect(key) { onDispose { hudRects.remove(key) } } // Session 102: a button that has gone holds no label off
+    return onGloballyPositioned { hudRects[key] = it.boundsInRoot() }
+  }
 
   // Session 85: every touch is noticed on its way down (never consumed), so a menu answers at once though the loop behind it runs slow.
   val noticed = Modifier.pointerInput(vm) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); vm.stir() } } }
@@ -175,8 +183,8 @@ fun GameScreen(vm: GameViewModel) {
         vm, if (compact) 92.dp else 116.dp, if (compact) 54.dp else 84.dp,
         Modifier.align(Alignment.TopEnd).padding(top = if (narrow) UPRIGHT_MAP_TOP else if (compact) 84.dp else 52.dp).hud("minimap"),
       )
-      if (desktop) DesktopHotkeyBar(vm, hud, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"))
-      else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd))
+      if (desktop) DesktopHotkeyBar(vm, hud, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"), interactModifier = Modifier.hud("interact"))
+      else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd)) { Modifier.hud(it) }
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
       Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + (if (narrow) UPRIGHT_TOP else 0.dp) + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
     }
@@ -392,7 +400,7 @@ private fun crownLine(a: Act3State): String = when (a.crown) { // Session 65: Qu
 
 @Composable
 private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = false) {
-  Column(modifier.widthIn(max = 380.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+  Column(modifier.widthIn(max = 540.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val q = hud.quest
     val a = hud.abbeyQuest
     val cw = hud.causewayQuest
@@ -426,17 +434,31 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
         rift.guardianUp -> "Slay the Rift Guardian!"
         else -> (if (rift.empowered) "✦ " else "") + rift.mods
       }
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          title, color = if (rift != null) Color(0xFFD9A8FF) else if (hud.town) Palette.Good else Color(0xFFE07A5F),
-          fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false,
-          overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+      // Session 102: one size for both halves, the largest of a few at which the whole line fits the gap.
+      val tm = rememberTextMeasurer()
+      BoxWithConstraints {
+        fun titleStyle(k: Float) = TextStyle(
+          fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 11.sp * k, lineHeight = 13.sp, letterSpacing = if (k < 1f) (-0.1).sp else TextUnit.Unspecified,
         )
-        Text(
-          "  ·  $sub", color = Palette.Parchment, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false,
-          // Session 36: the quest line is kept whole and the region's name gives way (a Rift's two halves share the slot).
-          overflow = TextOverflow.Ellipsis, modifier = if (rift != null) Modifier.weight(1f, fill = false) else Modifier,
-        )
+        val base = LocalTextStyle.current
+        fun subStyle(k: Float) = base.merge(TextStyle(fontSize = 10.sp * k, lineHeight = 12.sp, letterSpacing = if (k < 1f) 0.sp else TextUnit.Unspecified))
+        val tail = "  ·  $sub"
+        val k = remember(title, tail, constraints.maxWidth, base) {
+          TRACKER_SIZES.firstOrNull { k ->
+            tm.measure(title, base.merge(titleStyle(k)), softWrap = false, maxLines = 1).size.width + tm.measure(tail, subStyle(k), softWrap = false, maxLines = 1).size.width + 2 <= constraints.maxWidth
+          } ?: TRACKER_SIZES.last()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(
+            title, color = if (rift != null) Color(0xFFD9A8FF) else if (hud.town) Palette.Good else Color(0xFFE07A5F), style = base.merge(titleStyle(k)),
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = if (rift != null) Modifier else Modifier.weight(1f, fill = false),
+          )
+          Text(
+            tail, color = Palette.Parchment, style = subStyle(k), maxLines = 1, softWrap = false,
+            // Session 36: the quest line is kept whole and the region's name gives way; in a Rift or a Vision its name is (Session 102).
+            overflow = TextOverflow.Ellipsis, modifier = if (rift != null) Modifier.weight(1f, fill = false) else Modifier,
+          )
+        }
       }
       if (rift != null && rift.vision == null) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
@@ -492,6 +514,9 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
 
 /** Session 13: the zone tracker's opacity, so it never fully hides what is north of the camera centre. */
 private const val TRACKER_ALPHA = 0.65f
+
+/** Session 102: the tracker's letters, as shares of their full size. */
+private val TRACKER_SIZES = listOf(1f, 0.94f, 0.88f, 0.82f)
 
 /** Below this HUD width the top bar switches to its compact Row layout (Session 9). */
 private val COMPACT_HUD_WIDTH = 720.dp
@@ -622,7 +647,7 @@ private val DESKTOP_BAR_CLEARANCE = 116.dp
  * drawer hotkeys. The context button ("✋ Talk", "✋ Pick up …") sits just above it with its E / F key.
  */
 @Composable
-private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifier, barModifier: Modifier = Modifier) {
+private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifier, barModifier: Modifier = Modifier, interactModifier: Modifier = Modifier) {
   val g = vm.engine ?: return
   val cls = hud.heroClass
   val inCombat = !hud.town
@@ -630,7 +655,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifie
   Column(modifier.padding(bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     hud.interactLabel?.let { label ->
       InteractButton(
-        label, vm::interact, Modifier.padding(bottom = 6.dp), item = hud.interactItem,
+        label, vm::interact, Modifier.padding(bottom = 6.dp).then(interactModifier), item = hud.interactItem,
         accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, keyHint = if (hud.interactItem != null) "F" else "E",
       )
     }
@@ -684,7 +709,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifie
 }
 
 @Composable
-private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) {
+private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier, placed: @Composable (String) -> Modifier) {
   val g = vm.engine ?: return
   val cls = hud.heroClass
   val inCombat = !hud.town
@@ -693,13 +718,13 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) 
   Box(modifier.size(width = 300.dp, height = 210.dp)) {
     val attack = cls.skill(SkillSlot.ATTACK)
     ActionButton(
-      attack.icon, attack.shortLabel, 84.dp, primary, cd(SkillSlot.ATTACK), Modifier.align(Alignment.BottomEnd),
+      attack.icon, attack.shortLabel, 84.dp, primary, cd(SkillSlot.ATTACK), Modifier.align(Alignment.BottomEnd).then(placed("attack")),
       enabled = inCombat, onHold = { vm.attackHeld = it },
     )
     val s1 = cls.skill(SkillSlot.SKILL_1)
     ActionButton(
       s1.icon, s1.shortLabel, 62.dp, Color(0xFF8A5A2A), cd(SkillSlot.SKILL_1),
-      Modifier.align(Alignment.BottomEnd).offset(x = (-96).dp, y = (-4).dp),
+      Modifier.align(Alignment.BottomEnd).offset(x = (-96).dp, y = (-4).dp).then(placed("skill1")),
       // The Rage-powered Cyclone greys out until the bear has the Rage to spin.
       enabled = inCombat && hud.rage >= s1.rageCost,
       onPress = { vm.useSkill(SkillSlot.SKILL_1) },
@@ -707,31 +732,31 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier) 
     val s2 = cls.skill(SkillSlot.SKILL_2)
     ActionButton(
       s2.icon, s2.shortLabel, 62.dp, Color(0xFF2F6A8A), cd(SkillSlot.SKILL_2),
-      Modifier.align(Alignment.BottomEnd).offset(x = (-78).dp, y = (-76).dp), enabled = inCombat,
+      Modifier.align(Alignment.BottomEnd).offset(x = (-78).dp, y = (-76).dp).then(placed("skill2")), enabled = inCombat,
       onPress = { vm.useSkill(SkillSlot.SKILL_2) },
     )
     val dash = cls.skill(SkillSlot.DASH)
     ActionButton(
       dash.icon, dash.shortLabel, 58.dp, Color(0xFF3E6B3A), cd(SkillSlot.DASH),
-      Modifier.align(Alignment.BottomEnd).offset(x = (-12).dp, y = (-98).dp),
+      Modifier.align(Alignment.BottomEnd).offset(x = (-12).dp, y = (-98).dp).then(placed("dash")),
       onPress = { vm.useSkill(SkillSlot.DASH) },
     )
     ActionButton(
       "⚱", "Flask", 54.dp, Color(0xFFA0282A), { 0f },
-      Modifier.align(Alignment.BottomEnd).offset(x = (-172).dp, y = (-4).dp),
+      Modifier.align(Alignment.BottomEnd).offset(x = (-172).dp, y = (-4).dp).then(placed("flask")),
       enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), pips = hud.flaskCharges to hud.flaskMax, onPress = vm::drinkFlask,
     )
     // Session 30: opens the Town Portal, out in the wilds only.
     if (inCombat) {
       ActionButton(
-        "🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, Modifier.align(Alignment.BottomEnd).offset(x = (-238).dp, y = (-4).dp),
+        "🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, Modifier.align(Alignment.BottomEnd).offset(x = (-238).dp, y = (-4).dp).then(placed("portal")),
         onPress = vm::openTownPortal,
       )
     }
     val label = hud.interactLabel
     if (label != null) {
       InteractButton(
-        label, vm::interact, Modifier.align(Alignment.BottomEnd).offset(x = (-150).dp, y = (-100).dp),
+        label, vm::interact, Modifier.align(Alignment.BottomEnd).offset(x = (-150).dp, y = (-100).dp).then(placed("interact")),
         item = hud.interactItem, accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore,
       )
     }

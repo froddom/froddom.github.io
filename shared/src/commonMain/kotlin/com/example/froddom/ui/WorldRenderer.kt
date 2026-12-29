@@ -241,24 +241,6 @@ class Camera {
 }
 
 private val GrassA = Color(0xFF4E7A35)
-private val GrassB = Color(0xFF557F39)
-private val GrassC = Color(0xFF486F31)
-/** Session 29: the sunnier grass of a glade. */
-private val GladeA = Color(0xFF678D3F)
-private val GladeB = Color(0xFF6E9443)
-private val GladeC = Color(0xFF60853B)
-private val YardA = Color(0xFF9C7A4C)
-private val YardB = Color(0xFF94724A)
-private val Blight = Color(0xFF4A3A4F)
-private val Dirt = Color(0xFFA8844E)
-/** Session 27: the paths' layers, widest first: trodden grass, the inked edge, dirt, the worn middle. */
-private val TrailLayers = listOf(2.3f to Color(0xFF5A6A33), 2.02f to Color(0xFF6E5430), 1.78f to Dirt, 0.95f to Color(0xFFB08C56))
-/** Session 30: the dark leaf-litter under the dense thickets. */
-private val ThicketA = Color(0xFF2E4423)
-private val ThicketB = Color(0xFF2A3F21)
-/** Opaque, so overlapping dabs leave no rings. */
-private val ThicketHem = Color(0xFF3C5A2B)
-private val ThicketC = Color(0xFF324826)
 private val ReturnBlue = Color(0xFF6FB8FF)
 private val Log = Color(0xFF7A5230)
 private val LogDark = Color(0xFF4E321B)
@@ -605,6 +587,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     // Session 18: the Rift Stone hangs its plate below its footing (Session 64: clear of the minimap over its corner of the square).
     val below = n.kind == NpcKind.RIFT_STONE
     var plateY = if (below) c.y + u * 0.3f else c.y - u * lift - layout.size.height
+    if (below && c.y < size.height) plateY = minOf(plateY, size.height - layout.size.height - 6f) // Session 102: nor off the bottom, while the stone is in view
     // Session 96: a way out always says where it leads: a plate that would run off the top, or lie under a HUD panel, hangs below the portal instead
     // (a throne's across its arch's foot, above a hero who stands before it). So does an Astrolabe's.
     val covered = { y: Float -> y < 4f || underHud(plateX - 6f, y - 2f, layout.size.width + 12f, layout.size.height + 4f, hudRects) }
@@ -619,6 +602,12 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
       if (!mine.overlaps(other)) continue
       plateX = if (mine.center.x >= other.center.x) other.right + 8f else other.left - mine.width - 2f
       plateX = plateX.coerceIn(minPlateX, maxPlateX)
+    }
+    // Session 102: a plate that would lie under the HUD (the Rift Stone's under the Flask) steps clear of it, if that isn't far.
+    if (underHud(plateX - 6f, plateY - 2f, layout.size.width + 12f, layout.size.height + 4f, hudRects)) {
+      val mine = Rect(plateX - 6f, plateY - 2f, plateX + layout.size.width + 6f, plateY + layout.size.height + 2f)
+      val view = Rect(minPlateX - 6f, 4f, maxPlateX + layout.size.width + 6f, size.height - 4f)
+      HudClearance.aside(mine, hudRects + plateRects, view, u * PLATE_REACH)?.let { plateX += it.x; plateY += it.y }
     }
     val tl = Offset(plateX, plateY)
     val plateShown = !underHud(tl.x - 6f, tl.y - 2f, layout.size.width + 12f, layout.size.height + 4f, hudRects)
@@ -822,59 +811,27 @@ internal fun DrawScope.paintGround(world: World, cam: Camera, view: Area) {
   val x1 = ceil(cam.center.x + halfW).toInt().coerceAtMost(world.width.toInt())
   val y0 = floor(cam.center.y - halfH).toInt().coerceAtLeast(0)
   val y1 = ceil(cam.center.y + halfH).toInt().coerceAtMost(world.height.toInt())
-  // Open air shows the sky beneath. (The view's own zone: a square on its border has its middle in the next one.)
-  if (!world.zoneAt(Vec2((view.left + view.right) / 2f, (view.top + view.bottom) / 2f)).let { it.isSpire || it.isAstral }) drawRect(GrassA)
-  val hems = ArrayList<Offset>(128)
+  // The view's own zone: a square on its border has its middle in the next one.
+  val zone = world.zoneAt(Vec2((view.left + view.right) / 2f, (view.top + view.bottom) / 2f))
+  val sky = zone.isSpire || zone.isAstral // Open air shows the sky beneath.
+  if (!sky) drawRect(GrassA)
   var hedged = false
   val sprigs = ArrayList<Offset>(256)
-  for (ix in x0 until x1) for (iy in y0 until y1) {
+  if (view == world.overworld) paintWoods(world, cam, world.paths.flatMap { visibleRuns(it, world, cam) })
+  else if (zone == Zone.KINGS_HIGHROAD || zone == Zone.INQUISITORS_COURT) paintHighroad(world, cam)
+  else if (!sky && !zone.isDeep) paintFloors(world, cam, zone)
+  if (view != world.overworld) for (ix in x0.coerceAtLeast(World.BRIAR_WIDTH.toInt()) until x1) for (iy in y0 until y1) {
     val h = hash(ix, iy)
-    val p = Vec2(ix + 0.5f, iy + 0.5f)
-    if (ix >= World.BRIAR_WIDTH.toInt()) {
-      drawCryptTile(world, ix, iy, h, cam)
-      if (world.isHedgeGround(ix, iy, view)) {
-        hedged = true
-        if ((h ushr 5) % 3 == 0) {
-          val at = cam.s(Vec2(ix + 0.2f + (h ushr 9) % 60 / 100f, iy + 0.3f + (h ushr 14) % 60 / 100f))
-          for (k in -1..1) { sprigs += at; sprigs += at + Offset(k * u * 0.09f, -u * (0.17f - 0.04f * abs(k))) }
-        }
-      }
-      continue
-    }
-    if (p.dist(world.bossArena) < 1.6f) {
-      // The Root-Den portal's churned earth.
-      drawRect(Color(0xFF3A2A30), Offset(cam.sx(ix.toFloat()), cam.sy(iy.toFloat())), Size(u + 1f, u + 1f))
-      continue
-    }
-    val color = when {
-      world.inHubInterior(p) -> if (h and 1 == 0) YardA else YardB
-      p.dist(world.bossArena) < world.bossArenaRadius -> Blight
-      p.dist(world.cryptDoor) < 3.2f -> if (h and 1 == 0) Color(0xFF5E6A4A) else Color(0xFF586444)
-      world.deepThicket(ix, iy) -> when ((h ushr 3) % 3) { 0 -> ThicketA; 1 -> ThicketB; else -> ThicketC }
-      world.inGlade(ix, iy) -> when ((h ushr 3) % 3) { 0 -> GladeA; 1 -> GladeB; else -> GladeC }
-      else -> when ((h ushr 3) % 3) { 0 -> GrassA; 1 -> GrassB; else -> GrassC }
-    }
-    val tl = Offset(cam.sx(ix.toFloat()), cam.sy(iy.toFloat()))
-    drawRect(color, tl, Size(u + 1f, u + 1f))
-    if (world.inThicket(ix, iy)) {
-      // Session 30: a rounded, uneven hem of leaf-litter, so the thicket's floor shows no tiles.
-      if (!world.deepThicket(ix, iy)) hems += Offset(tl.x + u * (0.35f + (h ushr 9) % 30 / 100f), tl.y + u * (0.35f + (h ushr 14) % 30 / 100f))
-      continue
-    }
-    if (!world.inHubInterior(p) && (h ushr 6) % 5 == 0) {
-      // grass tuft or flower
-      val fx = tl.x + ((h ushr 9) % 80) / 100f * u + u * 0.1f
-      val fy = tl.y + ((h ushr 14) % 80) / 100f * u + u * 0.1f
-      if ((h ushr 20) % 4 == 0) {
-        val petal = if ((h ushr 22) % 2 == 0) Color(0xFFF7E27A) else Color(0xFFF4A6C8)
-        drawCircle(petal, u * 0.07f, Offset(fx, fy))
-      } else {
-        val tuft = Color(0xFF34561F)
-        drawLine(tuft, Offset(fx, fy), Offset(fx - u * 0.06f, fy - u * 0.16f), u * 0.035f)
-        drawLine(tuft, Offset(fx, fy), Offset(fx + u * 0.06f, fy - u * 0.16f), u * 0.035f)
+    drawCryptTile(world, ix, iy, h, cam)
+    if (world.isHedgeGround(ix, iy, view)) {
+      hedged = true
+      if ((h ushr 5) % 3 == 0) {
+        val at = cam.s(Vec2(ix + 0.2f + (h ushr 9) % 60 / 100f, iy + 0.3f + (h ushr 14) % 60 / 100f))
+        for (k in -1..1) { sprigs += at; sprigs += at + Offset(k * u * 0.09f, -u * (0.17f - 0.04f * abs(k))) }
       }
     }
   }
+  if (sky || zone.isDeep) grain(world, cam, cave = zone.isDeep)
   if (hedged) {
     // Session 33: the shady litter under and behind the Highroad's hedges: everything outside the straightened outline of its floor.
     val litter = Path().apply {
@@ -889,8 +846,6 @@ internal fun DrawScope.paintGround(world: World, cam: Camera, view: Area) {
     drawPath(litter, HedgeFloor.copy(alpha = 0.3f), style = Stroke(u * 0.5f, join = StrokeJoin.Round))
     drawPoints(sprigs, PointMode.Lines, HedgeSprig, u * 0.035f)
   }
-  drawPoints(hems, PointMode.Points, ThicketHem, u * 2.1f, StrokeCap.Round)
-  drawPoints(hems, PointMode.Points, ThicketA, u * 1.5f, StrokeCap.Round)
   if (view == world.overworld) drawTrail(world, cam)
   world.waysides.forEachIndexed { i, w -> if (i !in world.firelitWaysides && world.areaAt(w.stone) == view) drawWayside(w.stone, world.waysideSteps[i], cam) }
 }
@@ -899,8 +854,11 @@ private fun polyline(points: List<Vec2>, cam: Camera): Path = Path().apply {
   points.forEachIndexed { i, p -> if (i == 0) moveTo(cam.sx(p.x), cam.sy(p.y)) else lineTo(cam.sx(p.x), cam.sy(p.y)) }
 }
 
+/** Half the width (tiles) of a trail's layer [width] tiles wide at [at]. */
+internal fun trailHalf(at: Vec2, width: Float): Float = width / 2f * WildPaths.width(at)
+
 /** Session 30: a trail's layer as one filled band, [half] tiles to each side times the trail's own changing [WildPaths.width]. */
-private fun ribbon(points: List<Vec2>, half: Float, cam: Camera): Path = Path().apply {
+internal fun ribbon(points: List<Vec2>, half: Float, cam: Camera): Path = Path().apply {
   val sides = points.indices.map { i ->
     val dir = (points[minOf(i + 1, points.lastIndex)] - points[maxOf(i - 1, 0)]).normalized()
     Vec2(-dir.y, dir.x) * (half * WildPaths.width(points[i]))
@@ -910,18 +868,9 @@ private fun ribbon(points: List<Vec2>, half: Float, cam: Camera): Path = Path().
   close()
 }
 
-/**
- * Session 27: every path's layer is painted for all the paths together (all the verges, all the ink, all the dirt, all the worn
- * middles), each in an opaque colour, so a fork or a junction has no seam and no dark cap lying across the other road.
- */
+/** What lies along the roads and in the square; the dirt itself is in [paintWoods]. */
 private fun DrawScope.drawTrail(world: World, cam: Camera) {
   val u = cam.unit
-  val runs = world.paths.flatMap { visibleRuns(it, world, cam) }
-  for ((width, color) in TrailLayers) for (run in runs) {
-    drawPath(ribbon(run, width / 2f, cam), color)
-    // Rounded ends, where a side trail melts into the road or a glade.
-    for (end in listOf(run.first(), run.last())) drawCircle(color, u * width / 2f * WildPaths.width(end), cam.s(end))
-  }
   drawPathTrim(world, cam)
   // Session 18: Oakhaven's round cobbled plaza around the Healing Campfire, with the street spokes joining it.
   // Every layer is painted for the spokes and the disc together (all kerbs, then all mortar, then all fills),
@@ -929,7 +878,7 @@ private fun DrawScope.drawTrail(world: World, cam: Camera) {
   drawTownCobbles(world, cam)
   // Campfire ring of warm light inside the hub
   val c = cam.s(world.campfire)
-  drawCircle(Color(0x33FFB347), u * (world.plazaRadius - 0.4f), c)
+  drawGlow(c, u * (world.plazaRadius + 0.3f), Color(0xFFFFB347), 0.42f)
 }
 
 /**
@@ -951,6 +900,11 @@ private fun DrawScope.drawTownCobbles(world: World, cam: Camera) {
     Triple(1.45f, 0.07f, Color(0xFF6E6658)),
     Triple(1.3f, 0.0f, Color(0xFF8E8676)),
   )
+  // Session 102: the kerb sits in the yard's dirt, in its own soft shade.
+  for (k in 1..4) {
+    for (path in streets) drawPath(path, KerbShade, style = Stroke(u * (1.75f + 0.16f * k), cap = StrokeCap.Butt, join = round))
+    drawCircle(KerbShade, (radius + 0.22f + 0.08f * k) * u, c)
+  }
   for ((i, layer) in layers.withIndex()) {
     val (w, extra, color) = layer
     val effect = if (i == 1) PathEffect.dashPathEffect(floatArrayOf(u * 0.32f, u * 0.06f)) else null
@@ -995,20 +949,39 @@ private fun DrawScope.drawTownCobbles(world: World, cam: Camera) {
     ring += 0.32f
     ri++
   }
+  val paved = Path().apply { addOval(Rect(c, (radius + 0.22f) * u)) }
+  for (street in world.hubPaths) for (i in 0 until street.size - 1) {
+    val side = (street[i + 1] - street[i]).normalized().let { Vec2(-it.y, it.x) } * 0.87f
+    listOf(street[i] + side, street[i + 1] + side, street[i + 1] - side, street[i] - side).map(cam::s).forEachIndexed { k, p -> if (k == 0) paved.moveTo(p.x, p.y) else paved.lineTo(p.x, p.y) }
+    paved.close()
+  }
+  weather(cam, paved)
+  // Moss in the kerb, and a blade or two between the outer stones.
+  for (k in 0 until 26) {
+    val h = groundHash(k, 3, 61)
+    val at = center + Vec2.fromAngle((k + share(h, 3)) / 26f * 2f * PI.toFloat(), radius + 0.35f * share(h, 13) - 0.05f)
+    if (h % 5 < 3) GroundPaint.grow(this, cam, if (h % 5 == 0) Growth.TUFT else Growth.MOSS, h ushr 6, at, 0.4f + 0.3f * share(h, 8), 0.85f)
+  }
   drawCircle(Color(0xFF6E6658), u * 1.0f, c)
   drawCircle(Color(0xFF9A9282), u * 0.92f, c)
   drawCircle(Color(0xFF3A342C), u * 1.0f, c, style = Stroke(u * 0.05f))
 }
+
+private val SettLight = Color(0x24FFF6E0)
+private val KerbShade = Color(0x18120A04)
+
+private val Setts = listOf(Color(0xFFA39A88), Color(0xFFB3AA96), Color(0xFFAEA48E), Color(0xFF999182), Color(0xFFBAB19D), Color(0xFFA89C86))
 
 /** One cobble of the plaza or of a waystone's alcove, turned to [angle]. */
 private fun DrawScope.drawSett(cam: Camera, p: Vec2, seed: Int, angle: Float, mossy: Boolean = false) {
   if (!cam.visible(p, 1f)) return
   val u = cam.unit
   val roll = hash(seed, 17) ushr 4
-  val shade = if (mossy && roll % 7 == 0) Color(0xFF7F8C62) else if (roll % 3 == 0) Color(0xFFA39A88) else Color(0xFFB3AA96)
+  val shade = if (mossy && roll % 7 == 0) Color(0xFF7F8C62) else Setts[roll % Setts.size]
   val at = cam.s(p)
   rotate(angle * 180f / PI.toFloat(), at) {
-    drawRoundRect(shade, at - Offset(u * 0.17f, u * 0.13f), Size(u * 0.34f, u * 0.26f), androidx.compose.ui.geometry.CornerRadius(u * 0.08f))
+    drawRoundRect(shade, at - Offset(u * 0.17f, u * 0.13f), Size(u * 0.34f, u * 0.26f), CornerRadius(u * 0.08f))
+    drawRoundRect(SettLight, at - Offset(u * 0.14f, u * 0.11f), Size(u * 0.26f, u * 0.09f), CornerRadius(u * 0.045f))
   }
 }
 
@@ -1213,6 +1186,9 @@ private fun DrawScope.drawObstacle(o: Obstacle, cam: Camera, ink: Stroke, time: 
     }
   }
 }
+
+/** Session 102: how far (tiles) a plate may step aside for the HUD before it is left out. */
+private const val PLATE_REACH = 2f
 
 /** Session 96: how far below its portal (tiles) a plate hangs when the HUD covers its own place: the nearest of these that is in the clear. */
 private val PLATE_DROPS = floatArrayOf(0.55f, 1.3f, 2.1f, 2.9f).toList()
@@ -2275,29 +2251,6 @@ private val RiftVoidPalette = DungeonPalette(
   Color(0xFF221A2E), Color(0xFF261E32), Color(0xFF16101E), Color(0xFF1A1224), Color(0xFF100A18), Color(0xFF3A2A4A),
 )
 
-/**
- * Session 13: the Abbey Causeway: mossy pilgrim flagstones over a dark fen. Every tile off the causeway is
- * murky water with reeds and lily pads (not brick), so the bridges read as bridges.
- */
-private fun DrawScope.drawCausewayTile(world: World, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float) {
-  if (world.isCryptFloor(ix, iy)) {
-    drawRect(if ((ix + iy) % 2 == 0) Color(0xFF8A8670) else Color(0xFF928D76), tl, sz)
-    drawRect(Color(0xFF5E5A48), tl, Size(u, u), style = Stroke(u * 0.04f))
-    if ((h ushr 4) % 5 == 0) drawCircle(Color(0xFF5E7A3A), u * 0.16f, tl + Offset(u * 0.3f, u * 0.7f)) // moss
-    if ((h ushr 7) % 9 == 0) drawLine(Color(0xFF4A6A2A), tl + Offset(u * 0.6f, u * 0.9f), tl + Offset(u * 0.7f, u * 0.4f), u * 0.05f) // weed
-    // A drowned edge where the stone meets the water.
-    if (world.isSolidTile(ix, iy + 1)) drawRect(Color(0x66203020), Offset(tl.x, tl.y + u * 0.8f), Size(u + 1f, u * 0.2f))
-    if (world.isSolidTile(ix, iy - 1)) drawRect(Color(0x55000000), tl, Size(u + 1f, u * 0.2f))
-    return
-  }
-  drawRect(if ((h ushr 2) % 3 == 0) Color(0xFF233A30) else Color(0xFF1E342A), tl, sz)
-  if ((h ushr 5) % 7 == 0) drawOval(Color(0xFF3E6A34), tl + Offset(u * 0.2f, u * 0.4f), Size(u * 0.4f, u * 0.25f)) // lily pad
-  if ((h ushr 8) % 6 == 0) {
-    for (k in 0 until 3) drawLine(Color(0xFF5A7A3A), tl + Offset(u * (0.5f + k * 0.12f), u * 0.95f), tl + Offset(u * (0.45f + k * 0.15f), u * 0.35f), u * 0.04f) // reeds
-  }
-  if ((h ushr 11) % 13 == 0) drawLine(Color(0x334A8A7A), tl + Offset(u * 0.1f, u * 0.5f), tl + Offset(u * 0.6f, u * 0.5f), u * 0.04f) // ripple
-}
-
 /** Session 13: a Rift's way out: a violet swirl ringed with shard-gold. */
 private fun DrawScope.drawRiftPortal(c: Offset, u: Float, ink: Stroke, time: Float) {
   val center = c + Offset(0f, -u * 0.9f)
@@ -2322,10 +2275,7 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
   val zone = world.zoneAt(Vec2(ix + 0.5f, iy + 0.5f))
   val gate = world.gateAt(ix, iy)
   // Session 43: the Trap Proving Ground is stone causeways over the same fen water.
-  if (zone == Zone.ABBEY_CAUSEWAY || zone == Zone.PROVING_GROUND) {
-    drawCausewayTile(world, ix, iy, h, tl, sz, u)
-    return
-  }
+  if (zone == Zone.ABBEY_CAUSEWAY || zone == Zone.PROVING_GROUND) return // Session 102: all of it is [paintFloors]'s
   if (zone.isSpire || zone.isAstral) {
     drawSpireTile(ix, iy, h, tl, u)
     return
@@ -2355,12 +2305,8 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
     else drawCaveWall(world, zone, ix, iy, h, tl, sz, u, pal)
     return
   }
-  if (pal === HighroadPalette && !(gate != null && world.isSealed(gate))) {
-    drawHighroadTile(world, ix, iy, h, tl, sz, u)
-    return
-  }
+  if (pal === HighroadPalette && !(gate != null && world.isSealed(gate))) return
   if (gate != null && world.isSealed(gate)) {
-    drawRect(pal.flag1, tl, sz)
     // Session 49: the chained portcullis itself stands here as a body (see [drawWorld]); under it, the threshold in its shade.
     drawRect(Color(0x55000000), tl, sz)
     val glow = when (gate) {
@@ -2373,36 +2319,16 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
     return
   }
   if (world.isCryptFloor(ix, iy)) {
-    drawRect(if ((ix + iy) % 2 == 0) pal.flag1 else pal.flag2, tl, sz)
-    // Two flagstones per tile, offset every other row, with mortar seams.
-    drawRect(pal.mortar, tl, Size(u, u), style = Stroke(u * 0.04f))
-    if (world.roadAt(ix, iy) == 2) drawRect(WornFlags, tl, sz)
-    val mid = if (iy % 2 == 0) 0.5f else 0.25f
-    drawLine(pal.mortar, Offset(tl.x + u * mid, tl.y), Offset(tl.x + u * mid, tl.y + u), u * 0.035f)
     if (zone == Zone.OSSUARY_SANCTUM && (h ushr 4) % 9 == 0) {
       drawCircle(Color(0xFFDCD4C0), u * 0.12f, tl + Offset(u * 0.35f, u * 0.6f)) // scattered skull
       drawCircle(Color(0xFF3A3430), u * 0.03f, tl + Offset(u * 0.31f, u * 0.59f))
       drawCircle(Color(0xFF3A3430), u * 0.03f, tl + Offset(u * 0.39f, u * 0.59f))
     }
-    if ((zone == Zone.COPPERMILL_FOUNDRY || zone == Zone.FOREMANS_WORKS) && (h ushr 4) % 8 == 0) {
-      drawCircle(Color(0xFFB0703A), u * 0.1f, tl + Offset(u * 0.6f, u * 0.4f)) // stray rivet / copper slag bead
-      drawLine(Color(0xFF8A6224), tl + Offset(u * 0.1f, u * 0.8f), tl + Offset(u * 0.5f, u * 0.75f), u * 0.05f)
-    }
-    if (zone == Zone.ROOT_DEN && (h ushr 4) % 7 == 0) {
-      drawLine(Color(0xFF3A2416), tl + Offset(u * 0.1f, u * 0.7f), tl + Offset(u * 0.8f, u * 0.5f), u * 0.07f, StrokeCap.Round) // root
-    }
-    if ((h ushr 5) % 7 == 0) {
-      drawLine(Color(0xFF34303A), tl + Offset(u * 0.2f, u * 0.3f), tl + Offset(u * 0.45f, u * 0.55f), u * 0.025f)
-      drawLine(Color(0xFF34303A), tl + Offset(u * 0.45f, u * 0.55f), tl + Offset(u * 0.4f, u * 0.8f), u * 0.025f)
-    }
-    if ((h ushr 9) % 11 == 0) drawCircle(Color(0xFF4F6A3E), u * 0.1f, tl + Offset(u * 0.7f, u * 0.25f)) // moss
     if (zone == Zone.SHATTERED_RIFT && (h ushr 3) % 6 == 0) {
       // Session 13: shard-light leaking through the Rift's cracked floor.
       drawLine(Color(0xAAC77DFF), tl + Offset(u * 0.15f, u * 0.2f), tl + Offset(u * 0.55f, u * 0.5f), u * 0.05f)
       drawLine(Color(0xAAFFE6A0), tl + Offset(u * 0.55f, u * 0.5f), tl + Offset(u * 0.8f, u * 0.85f), u * 0.04f)
     }
-    // Shade the floor just under a wall.
-    if (world.isSolidTile(ix, iy - 1)) drawRect(Color(0x55000000), tl, Size(u + 1f, u * 0.3f))
     return
   }
   // Session 79: hand-inked brick, two tiles tall, wherever the rock behind leaves it room.
@@ -2426,39 +2352,8 @@ private fun DrawScope.drawCryptTile(world: World, ix: Int, iy: Int, h: Int, cam:
   }
 }
 
-/**
- * King's Highroad tiles (outdoor): a cobbled causeway band through blighted grass, and the dark ground
- * the hedgerows grow from.
- */
-private fun DrawScope.drawHighroadTile(world: World, ix: Int, iy: Int, h: Int, tl: Offset, sz: Size, u: Float) {
-  if (world.isCryptFloor(ix, iy)) {
-    // Session 29: the King's road is cobbled wherever it winds; a side trail only keeps the odd stone.
-    val road = if (world.zoneAt(Vec2(ix + 0.5f, iy + 0.5f)) == Zone.KINGS_HIGHROAD) world.roadAt(ix, iy) else if (iy in 17..22) 2 else 0
-    if (road == 2 || road == 1 && (h ushr 7) % 5 < 2) {
-      drawRect(if ((ix + iy) % 2 == 0) Color(0xFF8E8A7E) else Color(0xFF969284), tl, sz)
-      drawRect(Color(0xFF5E5A50), tl, Size(u, u), style = Stroke(u * 0.04f))
-      if ((h ushr 5) % 6 == 0) drawCircle(Color(0xFF4A6A3A), u * 0.12f, tl + Offset(u * 0.3f, u * 0.7f)) // weeds between stones
-    } else {
-      drawRect(when ((h ushr 3) % 3) { 0 -> Color(0xFF55603E); 1 -> Color(0xFF5C6644); else -> Color(0xFF4E5838) }, tl, sz)
-      if ((h ushr 6) % 6 == 0) {
-        val fx = tl.x + ((h ushr 9) % 70) / 100f * u + u * 0.15f
-        val fy = tl.y + ((h ushr 14) % 70) / 100f * u + u * 0.15f
-        if ((h ushr 20) % 3 == 0) drawCircle(Color(0xFFB07CFF), u * 0.06f, Offset(fx, fy))
-        else drawLine(Color(0xFF3A4428), Offset(fx, fy), Offset(fx + u * 0.05f, fy - u * 0.16f), u * 0.035f)
-      }
-    }
-    return
-  }
-  // Session 33: the hedgerows themselves are sprites (Hedgerows), and drawGround lays the dark litter beneath them. A tile corner
-  // that peeps out past the straightened hedge is plain grass.
-  drawRect(Color(0xFF4E5838), tl, sz)
-}
-
 private val HedgeFloor = Color(0xFF1C2B17)
 private val HedgeSprig = Color(0xFF2C4122)
-
-/** Session 29: the main road through a dungeon region, its flagstones worn pale by all those feet. */
-private val WornFlags = Color(0x1CFFE9C4)
 
 // =====================================================================================
 // Oakhaven Watch

@@ -2023,3 +2023,12 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **`MapPressure.guardian(plan)`**: +12 / 15 / 18 / 20 / 22 % Max HP and told attacks for a Vision Guardian of Tiers 11–15. An attack told beforehand and sized by plain damage uses **`Enemy.feat`**, not `damage`; what a Guardian calls gets `pressure.pack`.
   Straight climbs that clear a Rare Tier 15 went from 10.4 to 9.9 of 12 builds only: most lost tries end in the packs, so **the ladder's lever is `VISION_PEAK`**, judged by 10 campaigns, not one.
 - `versionCode` = major × 100 + minor. `raw_sprites/` is the slicer's committed source and tests read it: not scratch. Version 1.00.
+
+## Session 101: one projection, Twin-Isles, and playing on under an overlay (`Session101Test`)
+- **Everything drawn goes through `Camera.sx` / `sy`, whose origin (`left`, `top`) is a whole pixel.** Ground squares lie at `left + round(edge × unit)`. Never round a place on the screen by itself, and never draw a layer off `cam.center`:
+  that made the floor twitch by half a pixel under the hero, who stands on whole pixels too (`Camera.hero`; `held` keeps them still on the screen). Shake only through `Camera.nudged`. `Camera.trail` is the exact follow for any frame length; one `k * dt` pull a frame made the hero twitch whenever frame times varied.
+- Vision and Rift ground is painted in squares of 4 tiles (were 8), one a frame just beyond the view (`OrganicSquares`): a whole row at once stopped the game for 100 to 230 ms every couple of seconds.
+- **`node tools/test_vision_walk.mjs [folder]`** (from a dir with `playwright-core`, a minute) walks a Vision in both editions at 1280 × 720 and 360 × 800, compares the ground's pixels with the camera frame by frame, and wants < 0.2 px at the 95th percentile. Run it after touching the
+  camera, `OrganicArt` or `CampaignGround`. `froddom.state().cam` is the camera's middle, scale and origin.
+- **56 Visions are one landmass and have no pads; 12 are Twin-Isles** (`StarChart.TWIN_ISLES`, two a realm): two islands, one pair of pads, nothing else between them. Keep them rare. `Vision.realmLine` says so in every subtitle. Use `VisionCast.ground(v)`, not `OrganicGen.vision`, which must be told `twin`.
+- **Only leaving the screen pauses** (`onStop`; a hidden browser tab). Losing the focus only lets go of the stick and keys, unless `GameSettings.pauseOnFocusLoss` (default off, on the pause menu). Never pause in `onPause`. Version 1.01.

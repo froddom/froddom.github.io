@@ -38,7 +38,8 @@ internal class GroundGrid(area: Area, private val unit: Float, width: Float, hei
   val center: Vec2 get() = Vec2(((w / 2.0 - left) / unit).toFloat(), ((h / 2.0 - top) / unit).toFloat())
 
   companion object {
-    const val SIDE = 512
+    /** Session 102: 256, not 512: the painted ground is four times the work, and a walking hero has one square painted a frame. */
+    const val SIDE = 256
     private const val COLS = 4096
     fun id(cx: Int, cy: Int) = cy * COLS + cx
     fun col(id: Int) = id % COLS
@@ -53,6 +54,8 @@ internal class GroundGrid(area: Area, private val unit: Float, width: Float, hei
 internal class GroundSquares<T : Any> {
   /** In the order last wanted. */
   private val done = LinkedHashMap<Int, T>()
+  /** Session 102: painted before the ground last changed: shown until they are painted again, one a frame. */
+  private val stale = HashSet<Int>()
   val size get() = done.size
 
   /**
@@ -64,21 +67,24 @@ internal class GroundSquares<T : Any> {
     val near = grid.squares(AHEAD)
     val missing = seen.filter { it !in done }
     for (id in missing.take(A_FRAME)) done[id] = paint(id)
-    if (missing.isEmpty()) near.firstOrNull { it !in done }?.let { done[it] = paint(it) }
+    if (missing.isEmpty()) (seen.firstOrNull { it in stale } ?: near.firstOrNull { it !in done || it in stale })?.let { done[it] = paint(it); stale -= it }
     for (id in near) done.remove(id)?.let { done[id] = it }
     // Only ever squares out of reach: dropping one that is near would have it painted again on the next frame, and so on for ever.
-    while (done.size > near.size + SPARE) done.remove(done.keys.first())
+    while (done.size > near.size + SPARE) done.keys.first().let { done.remove(it); stale -= it }
     return if (missing.size > A_FRAME) null else seen.map { it to done.getValue(it) }
   }
 
-  fun clear() = done.clear()
+  /** The ground has changed, though not where it lies: a closing gate or a drained canal must not stop the game while the whole view is painted anew. */
+  fun wither() { stale += done.keys }
+
+  fun clear() { done.clear(); stale.clear() }
 
   companion object {
-    const val A_FRAME = 3
+    const val A_FRAME = 12
     /** Squares this near the view (pixels) are painted before they are needed. */
-    const val AHEAD = 192
-    /** How many farther off are kept (a megabyte each), for a hero who turns back. */
-    const val SPARE = 4
+    const val AHEAD = 128
+    /** How many farther off are kept (a quarter of a megabyte each), for a hero who turns back. */
+    const val SPARE = 16
   }
 }
 
@@ -90,7 +96,7 @@ internal class GroundSquares<T : Any> {
  * Everything the ground depends on is in the [Key]: a gate closing, the canal draining, another region or a resized window starts it afresh.
  */
 internal object CampaignGround {
-  private data class Key(val world: World, val area: Area, val unit: Float, val version: Int, val bricks: Boolean)
+  private data class Key(val world: World, val area: Area, val unit: Float, val version: Int, val textures: Int)
 
   private var key: Key? = null
   private val squares = GroundSquares<ImageBitmap>()
@@ -98,10 +104,10 @@ internal object CampaignGround {
 
   fun draw(scope: DrawScope, world: World, cam: Camera) {
     val area = world.areaAt(cam.center)
-    val now = Key(world, area, cam.unit, world.groundVersion, WallBricks.TEXTURE in SpriteBank.images)
+    val now = Key(world, area, cam.unit, world.groundVersion, GroundPaint.loaded)
     if (now != key) {
+      if (key?.copy(version = now.version, textures = now.textures) == now) squares.wither() else squares.clear()
       key = now
-      squares.clear()
     }
     val grid = GroundGrid(area, cam.unit, scope.size.width, scope.size.height, cam.left, cam.top)
     val ready = squares.ready(grid) { paint(scope, world, area, cam.unit, it) }

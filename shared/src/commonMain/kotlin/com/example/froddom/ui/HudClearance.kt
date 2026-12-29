@@ -24,4 +24,19 @@ internal object HudClearance {
     }
     return best ?: Offset.Zero
   }
+
+  /**
+   * Session 102: the smallest move, any way and [reach] pixels at most, that puts a nameplate [plate] inside [view] and clear of everything [taken] (HUD panels, buttons, plates
+   * already hung). Null if there is none: the thing itself is then well under the HUD, and goes without its name.
+   */
+  fun aside(plate: Rect, taken: Collection<Rect>, view: Rect, reach: Float): Offset? {
+    if (taken.none { it.overlaps(plate) }) return Offset.Zero
+    val near = taken.filter { it.overlaps(plate.inflate(reach + GAP)) }
+    val xs = listOf(plate.left) + near.flatMap { listOf(it.left - GAP - plate.width, it.right + GAP) }
+    val ys = listOf(plate.top) + near.flatMap { listOf(it.top - GAP - plate.height, it.bottom + GAP) }
+    return xs.flatMap { x -> ys.map { y -> Offset(x - plate.left, y - plate.top) } }.sortedBy { it.getDistance() }.firstOrNull { move ->
+      val at = plate.translate(move)
+      move.getDistance() <= reach && at.left >= view.left && at.right <= view.right && at.top >= view.top && at.bottom <= view.bottom && near.none { it.overlaps(at) }
+    }
+  }
 }

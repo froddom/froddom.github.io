@@ -49,3 +49,7 @@ of Astral Waystone Pads, and every subtitle says so. They are a rare sight and s
 
 A Set has its own item-level band, like a Unique, and never drops outside it. Its affixes are fixed; Garrick's Tempering works on it and no orb does. An endgame set is boots, gauntlets (the ring's place) and helm, which fall often enough for
 the 2- and 3-piece bonuses, and one rare weapon or chest that completes it. Whole, it is about as good as the best crafted Rares for its class, never clearly better (tested with the bot's gear score).
+
+## Ground (Session 102)
+- No ground is a flat colour per tile. Campaign and towns: `GroundPaint.lay` / `floor` with the shared near-grey textures, soft tones and `Growth` scatter (`ui/CampaignPaint.kt`); Visions and Rifts: `OrganicArt`.
+- Paths, water, walls and floors must still part at a glance: a road is paler than its verge, water darker than its bank, a floor shaded along its walls. Keep floors a middling tone, so telegraphs, traps and creatures stand out.
