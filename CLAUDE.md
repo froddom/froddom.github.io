@@ -80,9 +80,9 @@ shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
            CrownRune/CrownRunes, RiftCrest/RiftCrests, StashTab, RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, ElderDesk), VisionBlueprint, Json, Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
-           SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
+           SharedStash, GameSettings, UniquePower, Apex, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, ActPressure, MapPressure, RunesawHalls, GildedMews, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
-           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, StarCrownObservatory, CorvusFight, SolariusFight, AeliraFight, MalakorFight, AurelionFight (+ Tempest, CloseBlow), VisionGuardians, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
+           Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, StarCrownObservatory, CorvusFight, SolariusFight, AeliraFight, MalakorFight, AurelionFight (+ Tempest, CloseBlow), VisionGuardians, ApexFight, ApexSanctum, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
            Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave, OrganicGen, SureMath, VisionCast, VisionPrint, BlueprintGround
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
@@ -275,10 +275,14 @@ sine, no hash order and **no random draw inside `sortedBy` or a comparator**; af
 *(Session 101, one whole-pixel projection, Twin-Isles and playing on under an overlay, is at the end of `CHANGELOG.md`. Still in force: **everything drawn goes through `Camera.sx` / `sy`**, shake only through `Camera.nudged`; after touching the camera,
 `OrganicArt` or `CampaignGround` run `node tools/test_vision_walk.mjs [folder]` (< 0.2 px); 12 Twin-Isles (`StarChart.TWIN_ISLES`), keep them rare; use `VisionCast.ground(v)`, not `OrganicGen.vision`; **never pause in `onPause`**, only `onStop`.)*
 
-## Session 102: the campaign's living ground and clear nameplates (`Session102Test`)
-- **The campaign's ground is painted like a Vision's** (`ui/LivingGround.kt` the tools, `ui/CampaignPaint.kt` what each region is made of): never a flat colour per tile. `GroundPaint.lay` paints all the tones of one texture in a small picture
-  (`Tones`, 16 px a tile, soft dabs) and lays the texture over the lot **once**; a texture pass per tone took 150 ms a square in a browser, now 11. So a new tone goes into an existing `lay` of its texture.
-- Place everything by `groundHash` / `drift` of world tiles, never a `Random`: neighbouring squares must meet. Caverns and citadels keep their own cut stones under a `grain`.
-- `tools/make_meadow_textures.py` writes `ground_grass` and `ground_meadow` (tufts, clover, flowers, leaves, lilies, reeds); the Visions' textures and `OrganicArt` are untouched.
-- Ground squares are 256 px, one painted a frame ahead of a walker; a changed `groundVersion` only withers them (`GroundSquares.wither`).
-- Every action button reports its place (`Modifier.hud`, `placed`); `HudClearance.aside` moves a nameplate clear of them, 2 tiles at most. The top tracker is up to 540 dp and picks a letter size (`TRACKER_SIZES`) that fits. Version 1.02.
+*(Session 102, the campaign's living ground (`ui/LivingGround.kt`, `ui/CampaignPaint.kt`) and nameplates clear of the buttons, is at the end of `CHANGELOG.md`. Still in force: a new tone goes into an existing `GroundPaint.lay` of its
+texture (a pass each is slow in a browser); place things by `groundHash` / `drift`, never a `Random`; an action button reports its place with `Modifier.hud`.)*
+
+## Session 103: the Celestial Apex (`Session103Test`)
+- **Tier 16 is no star.** `domain/Apex.kt` has the way in (all six realm Guardians in the ledger, or 50 lit stars), the odds and `Apex.vision`; it is not in `StarChart.visions`, no lens shows it (`StarLens.decode` refuses it) and
+  winning lights nothing. Its plan carries a lens all the same, so it is a Vision to everything that asks; ask `Apex.isApex(plan)` for what is its own, and never `StarChart.linked` / `index` with it.
+- `HeroState.apex` (`apex=keys;wins;opened`): Star-Keys, wins (the trophy "Apex Conqueror" is `wins > 0`) and whether the opening was told, which gives the first key (`updateHeralds`).
+- `engine/ApexSanctum.kt` lays the Sanctum by whole numbers as a blueprint; its print is in the test, and `node tools/test_apex.mjs [folder]` holds both web editions to it and plays the way in.
+- `engine/ApexFight.kt`: Aetherion's Star-Beam, Crown Meteor Slam and (from half health, all 1.15 times as fast) Astral Nova. He is no `VisionGuardianFight.TYPES`: his poses are `ApexPose`, his page `BestiaryKind.PINNACLE`.
+  His strength is `MapPressure.APEX`; the bot at human reactions wins 0 / 60 / 88% after 0 / 15 / 40 farmed maps. His key, spoils and pillars roll on `apexRandom`.
+- The chart's middle is his node's: `ChartLayout.at(v)` moves the stars out of its way. `tools/make_star_art.py --apex` draws the key and the trophy alone. In the slicer, painted light on a white page goes in `LIGHT_PAGES`. Version 1.03.

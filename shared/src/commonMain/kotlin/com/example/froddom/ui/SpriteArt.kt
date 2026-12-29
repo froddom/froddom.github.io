@@ -40,6 +40,7 @@ import com.example.froddom.engine.VesperPose
 import com.example.froddom.engine.HrungarPose
 import com.example.froddom.engine.GorrathPose
 import com.example.froddom.engine.GuardianStance
+import com.example.froddom.engine.ApexPose
 import com.example.froddom.engine.GuardianPose
 import com.example.froddom.engine.AurekPose
 import com.example.froddom.engine.YsoldePose
@@ -360,6 +361,15 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   REALM_STAR_WRAITH("sprite_realm_star_wraith", 1.65f, single = true),
   REALM_ECLIPSED_KNIGHT("sprite_realm_eclipsed_knight", 1.8f, single = true),
   REALM_ASTRAL_TITAN("sprite_realm_astral_titan", 2.15f, single = true),
+  // Session 103: the Celestial Apex: its Vanguard, and Aetherion's four poses, each as tall as keeps him one size.
+  APEX_SERAPH_HOUND("sprite_apex_seraph_hound", 1.5f, single = true),
+  APEX_STAR_WEAVER("sprite_apex_star_weaver", 1.8f, single = true),
+  APEX_SUN_WARDEN("sprite_apex_sun_warden", 2.1f, single = true),
+  APEX_ECLIPSE_HERALD("sprite_apex_eclipse_herald", 1.85f, single = true),
+  AETHERION("sprite_boss_aetherion", 2.6f, single = true),
+  AETHERION_BEAM("sprite_boss_aetherion_beam", 2.626f, single = true),
+  AETHERION_SLAM("sprite_boss_aetherion_slam", 2.48f, single = true),
+  AETHERION_ECLIPSED("sprite_boss_aetherion_eclipsed", 2.541f, single = true),
   ;
 
   fun frameName(pose: SpritePose): String = if (single) base else when (pose) {
@@ -443,6 +453,7 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
     /** Session 68: the sprite of a many-posed boss's [pose]. */
     fun boss(pose: BossPose): SpriteId = when (pose) {
       is GuardianPose -> realmGuardian(pose)
+      is ApexPose -> when (pose) { ApexPose.IDLE -> AETHERION; ApexPose.BEAM -> AETHERION_BEAM; ApexPose.SLAM -> AETHERION_SLAM; ApexPose.ECLIPSED -> AETHERION_ECLIPSED }
       is SolariusPose -> solarius(pose)
       is KragPose -> when (pose) {
         KragPose.IDLE -> KRAG
@@ -633,12 +644,18 @@ object CreatureArt {
     EnemyType.VESPER_IX to CreatureLook(SpriteId.GUARDIAN_VESPER_IX),
     EnemyType.PYRRHUS to CreatureLook(SpriteId.GUARDIAN_PYRRHUS),
     EnemyType.NYX_VAEL to CreatureLook(SpriteId.GUARDIAN_NYX_VAEL),
+    // Session 103: the Celestial Apex.
+    EnemyType.SERAPH_HOUND to CreatureLook(SpriteId.APEX_SERAPH_HOUND),
+    EnemyType.ZENITH_WEAVER to CreatureLook(SpriteId.APEX_STAR_WEAVER, hover = 0.14f),
+    EnemyType.SUN_WARDEN to CreatureLook(SpriteId.APEX_SUN_WARDEN),
+    EnemyType.ECLIPSE_HERALD to CreatureLook(SpriteId.APEX_ECLIPSE_HERALD),
+    EnemyType.AETHERION to CreatureLook(SpriteId.AETHERION),
   )
   private val vesperaLooks = VesperaPose.entries.map { CreatureLook(SpriteId.vespera(it)) }
   /** Session 66: the bosses that have their poses on a sheet (Session 68: Krag and Corvus too). */
   private val posedLooks: Map<BossPose, CreatureLook> =
     (SolariusPose.entries + KragPose.entries + CorvusPose.entries + AeliraPose.entries + MalakorPose.entries + AurelionPose.entries +
-      VesperPose.entries + HrungarPose.entries + GorrathPose.entries + AurekPose.entries + YsoldePose.entries + GuardianPose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
+      VesperPose.entries + HrungarPose.entries + GorrathPose.entries + AurekPose.entries + YsoldePose.entries + GuardianPose.entries + ApexPose.entries).associateWith { CreatureLook(SpriteId.boss(it), hover = if (it is SolariusPose) SOLARIUS_HOVER else 0f) }
   private val SentinelStrike = CreatureLook(SpriteId.SENTINEL_STRIKE)
 
   /** The heavy smelter automaton: what a champion Brass Automaton (Magic or Named Rare) looks like. */
@@ -704,7 +721,7 @@ object SpriteBank {
     runCatching { Res.readBytes("drawable/$name.webp").decodeToImageBitmap() }.getOrNull()
 
   /** Session 74: the tileable ground textures (tools/make_ground_textures.py), which have no feet to stand on and so no manifest entry. */
-  internal val GROUND = listOf("flags", "cobbles", "earth", "marble", "rock", "face_rough", "face_brick", "scatter", "wall_bricks", "grass", "meadow").map { "ground_$it" } + listOf("star_lens", "astrolabe_rings", "star_offerings")
+  internal val GROUND = listOf("flags", "cobbles", "earth", "marble", "rock", "face_rough", "face_brick", "scatter", "wall_bricks", "grass", "meadow").map { "ground_$it" } + listOf("star_lens", "astrolabe_rings", "star_offerings", "apex_key", "apex_trophy")
 
   private const val LOAD_ATTEMPTS = 7
   private const val LOAD_BATCH = 12

@@ -114,6 +114,11 @@ const who = p.locator('#inspector select').first(), all = await who.locator('opt
 check(six.every(b => all.includes(b)), 'the six realm Guardians can be chosen');
 for (const b of six) { await p.locator('#inspector select').first().selectOption(b); if (await p.locator('#inspector .pic').count() !== 4) check(false, `${b} shows no four poses`); }
 await shot('guardian');
+// Session 103: Aetherion, his Vanguard and the Apex's ground.
+await p.locator('#inspector select').first().selectOption('AETHERION'); check(await p.locator('#inspector .pic').count() === 4, 'Aetherion shows his four poses');
+await p.selectOption('#realm', ''); await p.selectOption('#tileset', 'CELESTIAL_APEX'); s = await state(); check(s.map.tileset === 'CELESTIAL_APEX' && s.map.guardian.type === 'AETHERION', `Aetherion on ${s.map.tileset}`);
+await pick('pack:ANY'); const apex = await p.$$eval('#left .checks label', l => l.map(e => e.textContent)); check(['Astral Seraph-Hound', 'Zenith Star-Weaver', 'Apex Sun-Warden', 'Eclipse Herald'].every(n => apex.some(a => a.includes(n))), 'the four of the Vanguard can be camped');
+await shot('apex'); for (let i = 0; i < 2; i++) await p.click('#undo'); await tool('select'); await click(110.5, 90.5);
 await pick('pack:ANY'); const kinds = await p.$$eval('#left .checks label', l => l.map(e => e.textContent)); check(kinds.length >= 48, `${kinds.length} creatures to tick`);
 for (const c of ['Tide-Gunner', 'Astral Titan']) await p.locator('#left .checks label', { hasText: c }).locator('input').check();
 await click(30.5, 20.5); s = await state(); check(s.map.packs[0].creatures.join() === 'TIDE_GUNNER,ASTRAL_TITAN', `a pack of the new creatures: ${s.map.packs[0].creatures}`);

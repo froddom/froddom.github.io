@@ -289,5 +289,13 @@ internal object SpriteManifest {
     "sprite_realm_thorn_sprite" to SpriteFrameMeta(160, 152, 71.8f, 143.2f, 140),
     "sprite_realm_tide_gunner" to SpriteFrameMeta(132, 160, 62.5f, 151.3f, 148),
     "sprite_realm_void_stalker" to SpriteFrameMeta(160, 114, 84.4f, 101.9f, 99),
+    "sprite_apex_eclipse_herald" to SpriteFrameMeta(152, 160, 83.3f, 139.7f, 137),
+    "sprite_apex_seraph_hound" to SpriteFrameMeta(155, 160, 79.5f, 142.4f, 140),
+    "sprite_apex_star_weaver" to SpriteFrameMeta(143, 160, 85.1f, 151.2f, 149),
+    "sprite_apex_sun_warden" to SpriteFrameMeta(156, 160, 69.3f, 149.8f, 147),
+    "sprite_boss_aetherion" to SpriteFrameMeta(256, 222, 138.1f, 214.2f, 211),
+    "sprite_boss_aetherion_beam" to SpriteFrameMeta(256, 189, 122.5f, 177.7f, 175),
+    "sprite_boss_aetherion_eclipsed" to SpriteFrameMeta(256, 221, 125.7f, 212.0f, 209),
+    "sprite_boss_aetherion_slam" to SpriteFrameMeta(256, 213, 106.4f, 185.8f, 183),
   )
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.example.froddom.domain.VisionRealm
+import com.example.froddom.engine.ApexFight
 import com.example.froddom.engine.EnemyType
 import com.example.froddom.engine.GameEngine
 import com.example.froddom.engine.Hazard
@@ -42,6 +43,7 @@ internal fun guardianGlow(t: EnemyType): Color = when (t) {
   EnemyType.MYCELIA -> Color(0xFF7FA8FF)
   EnemyType.VESPER_IX -> Color(0xFFFF9A3A)
   EnemyType.PYRRHUS -> Color(0xFFFFC53D)
+  EnemyType.AETHERION -> Color(0xFFFFD98A)
   else -> Color(0xFFA45CFF)
 }
 
@@ -159,6 +161,15 @@ internal fun DrawScope.drawRealmHazard(h: Hazard, cam: Camera, time: Float) {
       }
     }
     HazardKind.BRASS_BEAM -> drawBrassBeam(h, cam, fade)
+    HazardKind.PRISM_BEAM -> drawPrismBeam(h, cam, fade)
+    HazardKind.ECLIPSE_RING -> drawEclipseRing(h, cam, time, fade)
+    HazardKind.CROWN_PILLAR -> {
+      warn(c, r, u, p, Color(0xFFFFE08A), fade)
+      // A falling point of light, then the pillar it leaves standing for a moment.
+      if (!gone) drawGlow(c - Offset(0f, u * 7f * (1f - p)), u * (0.3f + 0.35f * p), Color(0xFFFFF4D0), 0.35f + 0.6f * p)
+      else for (k in 0..9) drawGlowOval(c - Offset(0f, u * 0.6f * k), r * (0.9f - 0.04f * k), u * 0.72f, Prism[k % Prism.size], fade * (0.8f - 0.05f * k))
+      if (gone) burst(c, r, u, out, fade * 0.85f, Color(0xFFFFC85A), Color(0xFFFFFAE6))
+    }
     else -> drawFallingStar(h, cam)
   }
 }
@@ -192,6 +203,51 @@ private fun DrawScope.drawBrassBeam(h: Hazard, cam: Camera, fade: Float) {
   }
   val tip = VisionGuardianFight.beam(h.angle, h.way, now)
   drawGlow(c + Offset(cos(tip), sin(tip)) * (h.radius * u), u * 1.1f, Color(0xFFFFD890), 0.6f * fade)
+}
+
+/** Session 103: what starlight falls apart into: pale tints, nearer white than any one colour. */
+private val Prism = listOf(Color(0xFFFFE08A), Color(0xFFFFB8A0), Color(0xFFE0B0FF), Color(0xFFA8D0FF), Color(0xFFB8F4D8))
+
+/** The Prismatic Star-Beam going round: a white heart as wide as it strikes, its colours fanned out behind it, and the edge it moves towards the brightest. */
+private fun DrawScope.drawPrismBeam(h: Hazard, cam: Camera, fade: Float) {
+  val u = cam.unit
+  val c = cam.s(h.pos)
+  val now = h.age.coerceAtMost(h.fuse)
+  for (trail in Prism.size downTo 0) {
+    val at = now - trail * 0.07f
+    if (at < 0f) continue
+    val a = ApexFight.beam(h.angle, h.way, at, h.fuse)
+    val way = Offset(cos(a), sin(a))
+    val power = fade * (if (trail == 0) 1f else 0.42f - 0.05f * trail)
+    val n = if (trail == 0) 28 else 13
+    for (k in 1..n) {
+      val p = c + way * (h.radius * u * k / n)
+      drawGlow(p, u * (if (trail == 0) 1.15f else 0.95f), if (trail == 0) Color(0xFFFFD070) else Prism[trail - 1], 0.6f * power)
+      if (trail == 0) {
+        drawGlow(p, u * 0.62f, Color(0xFFFFFBEA), 0.95f * power)
+        if (k % 3 == 0) drawGlow(p + Offset(-way.y, way.x) * (u * 0.7f * sin(h.age * 13f + k)), u * 0.18f, Prism[k / 3 % Prism.size], 0.9f * power)
+      }
+    }
+  }
+  val tip = ApexFight.beam(h.angle, h.way, now, h.fuse)
+  drawGlow(c + Offset(cos(tip), sin(tip)) * (h.radius * u), u * 1.4f, Color(0xFFFFF2C8), 0.65f * fade)
+  drawGlow(c, u * 1.5f, Color(0xFFFFF2C8), 0.7f * fade)
+}
+
+/** The Astral Nova running out: a band of light over a dark one, sparks at its front, and both safe places ringed in green from the first moment. */
+private fun DrawScope.drawEclipseRing(h: Hazard, cam: Camera, time: Float, fade: Float) {
+  val u = cam.unit
+  val c = cam.s(h.pos)
+  val front = ApexFight.front(h.age) * u
+  val wide = ApexFight.NOVA_BAND * u
+  for (safe in listOf(ApexFight.NOVA_INNER, ApexFight.NOVA_OUTER)) drawCircle(Color(0xFFBFF0C8), safe * u, c, alpha = 0.75f * fade, style = Stroke(u * 0.06f))
+  drawCircle(Color(0xFF2A1240), front, c, alpha = 0.55f * fade, style = Stroke(wide * 1.5f))
+  drawCircle(Color(0xFFFFC85A), front, c, alpha = 0.6f * fade, style = Stroke(wide))
+  drawCircle(Color(0xFFFFF6DC), front, c, alpha = 0.95f * fade, style = Stroke(wide * 0.32f))
+  for (i in 0 until 26) {
+    val a = i * 2f * PI.toFloat() / 26f + time * 0.4f
+    drawGlow(c + Offset(cos(a), sin(a)) * (front + u * 0.22f * sin(i * 2.7f + time * 9f)), u * 0.42f, Prism[i % Prism.size], 0.85f * fade)
+  }
 }
 
 /** One lane of the Tidal Lash: a wave running out along it, foam at its head. */
@@ -228,6 +284,7 @@ internal fun DrawScope.drawRealmBolt(p: Projectile, c: Offset, u: Float, time: F
     EnemyType.RUNE_AUTOMATON -> Color(0xFF6FD0FF)
     EnemyType.SUN_ACOLYTE -> Color(0xFFFFD04A)
     EnemyType.EMBER_DRAKE -> Color(0xFFFF7A2A)
+    EnemyType.ZENITH_WEAVER -> Color(0xFFFFE08A)
     else -> Color(0xFFB478FF)
   }
   val back = Offset(p.vel.x, p.vel.y) / p.vel.length

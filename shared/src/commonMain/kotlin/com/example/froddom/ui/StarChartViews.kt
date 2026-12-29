@@ -71,6 +71,7 @@ import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.RiftCrests
 import com.example.froddom.domain.RiftJuice
 import com.example.froddom.domain.Rifts
+import com.example.froddom.domain.Apex
 import com.example.froddom.domain.StarChart
 import com.example.froddom.domain.ChartBonus
 import com.example.froddom.domain.ChartState
@@ -87,6 +88,7 @@ import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /*
@@ -97,10 +99,10 @@ import kotlin.random.Random
 private val Sky = Color(0xFF0B1030)
 private val SkyDeep = Color(0xFF050716)
 private val SkyVeil = veil(0f to Color(0xFF1B2358), 0.55f to Sky, 1f to SkyDeep)
-private val StarGold = Color(0xFFFFE08A)
-private val Moon = Color(0xFFBFD2FF)
-private val Faint = Color(0xFF7C88B8)
-private val PaneBlue = Color(0xFF141A3C)
+internal val StarGold = Color(0xFFFFE08A)
+internal val Moon = Color(0xFFBFD2FF)
+internal val Faint = Color(0xFF7C88B8)
+internal val PaneBlue = Color(0xFF141A3C)
 
 /** How the chart is looked at: its [zoom], and the place on it ([x] tiers, [y] lanes) that is in the middle. */
 data class ChartCamera(val zoom: Float, val x: Float, val y: Float)
@@ -136,8 +138,19 @@ class ChartLayout(private val size: Size, private val density: Float, camera: Ch
     val b = (y - cy) * laneGap
     return if (upright) Offset(size.width / 2f + b, size.height / 2f - a) else Offset(size.width / 2f + a, size.height / 2f + b)
   }
-  fun at(v: Vision): Offset = at(v.x, v.y)
+  /** Session 103: the heart of the chart is the Celestial Apex's, so the stars stand a little out of its way: the nearer, the farther, and those well off it not at all to speak of. */
+  fun at(v: Vision): Offset {
+    val c = apex()
+    val d = at(v.x, v.y) - c
+    val r = d.getDistance()
+    val room = CLEARING * minOf(tierGap, laneGap)
+    return if (r < 1f) c + Offset(room, 0f) else c + d * (sqrt(r * r + room * room) / r)
+  }
   fun radius(): Float = STAR_R * density * scale
+  /** Session 103: where the Celestial Apex's node is, and how large. */
+  fun apex(): Offset = at(APEX_X, APEX_Y)
+  fun apexRadius(): Float = radius() * 2.3f
+  fun hitsApex(tap: Offset): Boolean = (apex() - tap).getDistance() < apexRadius() + 6 * density
 
   /** The star under a tap, with a finger's slack. */
   fun hit(tap: Offset): Vision? = StarChart.visions.minByOrNull { (at(it) - tap).getDistance() }?.takeIf { (at(it) - tap).getDistance() < radius() + 16 * density }
@@ -164,6 +177,9 @@ class ChartLayout(private val size: Size, private val density: Float, camera: Ch
     const val FULL_GAP = 104f
     const val STAR_R = 13f
     const val NAMES_FROM = 0.68f
+    const val APEX_X = (1 + StarChart.TIERS) / 2f
+    const val APEX_Y = LANES / 2f
+    private const val CLEARING = 0.95f
     /** Opens close enough to read the names, about [on]. */
     fun opening(size: Size, density: Float, on: Vision): ChartCamera {
       val whole = ChartLayout(size, density, ChartCamera(1f, on.x, on.y))
@@ -187,14 +203,15 @@ fun StarChartDialog(vm: GameViewModel) {
   val g = vm.engine ?: return
   val hero = g.hero
   var starId by remember { mutableStateOf(firstStar(hero).id) }
+  var atApex by remember { mutableStateOf(false) } // Session 103: the Celestial Apex is chosen, not a star
   var lensId by remember { mutableStateOf<Long?>(null) }
   var camera by remember { mutableStateOf<ChartCamera?>(null) }
   var canvas by remember { mutableStateOf(Size.Zero) }
   val density = LocalDensity.current.density
   val star = StarChart.vision(starId)!!
-  val lens = hero.bag.firstOrNull { it.id == lensId && it.lens?.visionId == starId } ?: lensesOf(hero, star).firstOrNull()
+  val lens = if (atApex) null else hero.bag.firstOrNull { it.id == lensId && it.lens?.visionId == starId } ?: lensesOf(hero, star).firstOrNull()
   fun look(): ChartCamera = camera ?: ChartLayout.opening(canvas, density, star)
-  fun choose(v: Vision, item: Item? = null) { starId = v.id; lensId = item?.id }
+  fun choose(v: Vision, item: Item? = null) { starId = v.id; lensId = item?.id; atApex = false }
   val zoomBy = { f: Float -> if (canvas.width > 0f) camera = ChartLayout(canvas, density, look()).moved(Offset(canvas.width / 2f, canvas.height / 2f), f) }
   BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xCC02030C)).modalScrim(vm::closeModal).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
     val upright = maxWidth < NARROW_MODAL
@@ -204,12 +221,17 @@ fun StarChartDialog(vm: GameViewModel) {
         // Session 99: on a phone on its side the two lines beside the title are one, for the pane needs the height.
         if (short && !upright) Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           Text("The Star Chart", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 19.sp, maxLines = 1, softWrap = false)
+          if (hero.apex.conqueror) TrophyBadge()
           Text(
             "${hero.chart.lit.size} of ${StarChart.visions.size} stars lit · ${hero.chart.mapLine}", color = if (hero.chart.mapStars > 0) StarGold else Moon, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false,
             overflow = TextOverflow.Ellipsis,
           )
         } else Column(Modifier.weight(1f)) {
-          Text("The Star Chart", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 19.sp, lineHeight = 21.sp, maxLines = 1, softWrap = false)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("The Star Chart", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 19.sp, lineHeight = 21.sp, maxLines = 1, softWrap = false)
+            if (hero.apex.conqueror && !upright) TrophyBadge()
+          }
+          if (hero.apex.conqueror && upright) TrophyBadge(Modifier.padding(top = 1.dp))
           if (!upright) ChartLines(hero, upright = false)
         }
         ZoomButton("−") { zoomBy(1f / 1.4f) }
@@ -224,12 +246,14 @@ fun StarChartDialog(vm: GameViewModel) {
       Spacer(Modifier.height(if (short) 4.dp else 6.dp))
       val sky: @Composable (Modifier) -> Unit = { m ->
         Box(m.clip(RoundedCornerShape(10.dp)).border(1.5.dp, Color(0xFF3C4A8A), RoundedCornerShape(10.dp))) {
-          SkyCanvas(hero, starId, ::look, { camera = it }, { canvas = it }) { choose(it) }
+          SkyCanvas(hero, if (atApex) Apex.ID else starId, ::look, { camera = it }, { canvas = it }, { atApex = true }) { choose(it) }
+          // Session 103: and a way to it from wherever the chart has been slid.
+          if (!atApex) ApexSign(hero, Modifier.align(Alignment.BottomCenter).padding(6.dp)) { atApex = true; camera = look().copy(x = ChartLayout.APEX_X, y = ChartLayout.APEX_Y) }
         }
       }
       // Session 98: a tap on an attuned star turns the chart to it.
       val attuned: @Composable (Boolean) -> Unit = { names -> AttunedBar(hero, names) { v -> choose(v); camera = look().copy(x = v.x, y = v.y) } }
-      val pane: @Composable (Boolean, Modifier) -> Unit = { withTray, m -> StarPane(vm, hero, star, lens, { choose(it.lens!!.vision, it); camera = look().copy(x = it.lens.vision.x, y = it.lens.vision.y) }, withTray, m) }
+      val pane: @Composable (Boolean, Modifier) -> Unit = { withTray, m -> if (atApex) ApexPane(vm, hero, withTray, m) else StarPane(vm, hero, star, lens, { choose(it.lens!!.vision, it); camera = look().copy(x = it.lens.vision.x, y = it.lens.vision.y) }, withTray, m) }
       BoxWithConstraints(Modifier.weight(1f)) {
         val high = maxHeight
         val wide = maxWidth
@@ -243,7 +267,7 @@ fun StarChartDialog(vm: GameViewModel) {
           Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             attuned(wide >= 760.dp)
             sky(Modifier.weight(1f).fillMaxWidth())
-            if (strip) OfferingTray(hero, lens, vm.trayOf(hero), strip = true, onToggle = vm::toggleOffering)
+            if (strip) OfferingTray(hero, lens, vm.trayOf(hero), strip = true, apex = atApex, onToggle = vm::toggleOffering)
           }
           pane(!strip, Modifier.width(if (wide < 760.dp) 250.dp else 310.dp).fillMaxHeight())
         }
@@ -332,7 +356,7 @@ private fun ZoomButton(text: String, onClick: () -> Unit) = Box(
 private val Dust: List<List<Offset>> = List(3) { k -> Random(740 + k).let { r -> List(150 - k * 45) { Offset(r.nextFloat(), r.nextFloat()) } } }
 
 @Composable
-private fun SkyCanvas(hero: HeroState, selected: String, camera: () -> ChartCamera, onCamera: (ChartCamera) -> Unit, onSize: (Size) -> Unit, onSelect: (Vision) -> Unit) {
+private fun SkyCanvas(hero: HeroState, selected: String, camera: () -> ChartCamera, onCamera: (ChartCamera) -> Unit, onSize: (Size) -> Unit, onApex: () -> Unit, onSelect: (Vision) -> Unit) {
   val tm = rememberTextMeasurer(cacheSize = 160)
   val clock by rememberAmbientClock() // Session 85
   Canvas(
@@ -353,7 +377,7 @@ private fun SkyCanvas(hero: HeroState, selected: String, camera: () -> ChartCame
         }
       }
       .pointerInput(Unit) {
-        detectTapGestures { tap -> ChartLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera()).hit(tap)?.let(onSelect) }
+        detectTapGestures { tap -> ChartLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera()).let { if (it.hitsApex(tap)) onApex() else it.hit(tap)?.let(onSelect) } }
       },
   ) {
     if (size.width > 1f && size.height > 1f) drawSky(hero, selected, ChartLayout(size, density, camera()), clock, tm)
@@ -394,6 +418,7 @@ private fun DrawScope.drawSky(hero: HeroState, selected: String, map: ChartLayou
   val held = hero.bag.mapNotNull { it.lens?.visionId }.toSet()
   val r = map.radius()
   val shown = StarChart.visions.filter { v -> map.at(v).let { it.x > -r * 5 && it.x < size.width + r * 5 && it.y > -r * 5 && it.y < size.height + r * 5 } }
+  drawApexNode(hero, map, selected == Apex.ID, time, tm)
   for (v in shown) drawStar(v, map.at(v), r, hero.chart.tier(v.id), StarChart.open(hero.chart, v), v.id == selected, v.id in held, AttunedStars.has(hero, v), time)
   for (v in shown) if (map.named || v.id == selected) {
     val p = map.at(v)
@@ -617,13 +642,14 @@ private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?,
 
 /** The Star-Lens's socket and three for Star-Offerings, and under them the pouch: a tap sets an offering or takes it out again. The last one touched says what it does. */
 @Composable
-private fun OfferingTray(hero: HeroState, lens: Item?, tray: Set<StarOffering>, strip: Boolean, onToggle: (StarOffering) -> Unit) {
+internal fun OfferingTray(hero: HeroState, lens: Item?, tray: Set<StarOffering>, strip: Boolean, apex: Boolean = false, onToggle: (StarOffering) -> Unit) {
   var told by remember { mutableStateOf<StarOffering?>(null) }
   val shape = RoundedCornerShape(8.dp)
   Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF0C1028)).border(1.dp, Color(0xFFB08A46), shape).padding(horizontal = 6.dp, vertical = 4.dp)) {
     Text("Astrolabe Tray", color = StarGold, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
     val sockets: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-      Socket(lens?.let { Color(it.rarity.color) } ?: Faint, lens != null) { if (lens != null) LensIcon(Modifier.size(34.dp)) else SocketHint("Lens") }
+      if (apex) Socket(if (hero.apex.keys > 0) StarGold else Faint, hero.apex.keys > 0, glows = hero.apex.keys > 0) { if (hero.apex.keys > 0) ApexIcon("apex_key", Modifier.size(36.dp)) else SocketHint("Key") } // Session 103
+      else Socket(lens?.let { Color(it.rarity.color) } ?: Faint, lens != null) { if (lens != null) LensIcon(Modifier.size(34.dp)) else SocketHint("Lens") }
       Text("+", color = Faint, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
       for (i in 0 until StarOffering.SOCKETS) tray.elementAtOrNull(i).let { o ->
         Socket(o?.let { Color(it.color) } ?: Faint, o != null, glows = o != null, onClick = o?.let { { told = it; onToggle(it) } }) { if (o != null) OfferingIcon(o, Modifier.size(34.dp)) else SocketHint("Empty") }
@@ -679,7 +705,7 @@ private fun SocketHint(text: String) = Text(text, color = Faint, fontSize = 9.sp
 
 /** What the lens, the offerings and the chart come to together. */
 @Composable
-private fun SummaryLines(s: VisionSummary) {
+internal fun SummaryLines(s: VisionSummary) {
   fun pct(v: Float) = (v * 10).roundToInt().let { if (it % 10 == 0) "+${it / 10}%" else "+${it / 10}.${it % 10}%" }
   Text("${pct(s.packSize)} Pack Size · ${pct(s.quantity)} Item Quantity", color = StarGold, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -690,7 +716,7 @@ private fun SummaryLines(s: VisionSummary) {
 
 /** A hairline between the pane's fixed ends and what scrolls between them. */
 @Composable
-private fun Rule() = Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(1.dp).background(Color(0xFF3C4A8A)))
+internal fun Rule() = Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(1.dp).background(Color(0xFF3C4A8A)))
 
 /** Every Star-Lens in the bag, highest tier first: a tap sets it and turns the chart to its star. */
 @Composable

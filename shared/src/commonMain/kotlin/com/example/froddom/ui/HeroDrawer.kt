@@ -208,10 +208,13 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
       Portrait(hero.heroClass, Modifier.size(40.dp))
       Spacer(Modifier.width(8.dp))
       Column(Modifier.weight(1f)) {
-        Text(
-          hero.profile.name, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
-          lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            hero.profile.name, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
+            lineHeight = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+          )
+          if (hero.apex.conqueror) TrophyBadge(words = !compact || narrow) // Session 103
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
             "${if (compact) "Lv" else "Level"} ${hero.level} ${if (compact && !narrow) hero.heroClass.title else hero.heroClass.displayName} · ", color = Palette.Gold,

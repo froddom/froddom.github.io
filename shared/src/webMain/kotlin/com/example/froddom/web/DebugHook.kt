@@ -13,13 +13,16 @@ import kotlin.math.roundToInt
  * describing what is on screen (screen, modal, zone, hero, the context prompt, nearby foes, NPCs, crates and drops with their
  * screen coordinates in CSS px). It cannot change anything in the game.
  */
-internal fun installDebugHook(vm: GameViewModel) = exposeState({ snapshot(vm) }, ::prints)
+internal fun installDebugHook(vm: GameViewModel) = exposeState({ snapshot(vm) }, ::prints, ::apexPrint)
 
 /** Session 100: `window.froddom.visions()`: every star's [VisionPrint], grown afresh here, by its id. It takes a few seconds and touches nothing of the game. */
 private fun prints(): String {
   val world = World(5)
   return com.example.froddom.domain.StarChart.grown.joinToString(",", "{", "}") { "${quote(it.id)}:${quote(VisionPrint.of(it, world))}" }
 }
+
+/** Session 103: `window.froddom.apexPrint()`: the same of the Celestial Apex, which is no star. */
+private fun apexPrint(): String = VisionPrint.of(com.example.froddom.domain.Apex.vision, World(5))
 
 private val LANDMARKS = setOf(
   NpcKind.WAYSTONE, NpcKind.SHRINE, NpcKind.CELLAR_DOOR, NpcKind.LAIR_PORTAL, NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST, NpcKind.CRYPT_ENTRANCE,
@@ -163,6 +166,9 @@ private fun snapshot(vm: GameViewModel): String {
       "\"chart\":{\"stars\":${com.example.froddom.domain.StarChart.visions.size},\"cleared\":${g.hero.chart.cleared},\"lit\":[${g.hero.chart.lit.sorted().joinToString(",") { quote(it) }}]," +
         "\"magic\":[${g.hero.chart.magic.sorted().joinToString(",") { quote(it) }}],\"rare\":[${g.hero.chart.rare.sorted().joinToString(",") { quote(it) }}],\"bonus\":${quote(g.starBonus.line)},\"maps\":${quote(g.hero.chart.mapLine)},\"slots\":${com.example.froddom.domain.AttunedStars.slots(g.hero.chart)},\"attuned\":[${com.example.froddom.domain.AttunedStars.of(g.hero).joinToString(",") { quote(it.id) }}]," +
         "\"open\":[${com.example.froddom.domain.StarChart.visions.filter { com.example.froddom.domain.StarChart.open(g.hero.chart, it) }.joinToString(",") { quote(it.id) }}]}",
+      // Session 103: the Celestial Apex.
+      "\"apex\":{\"unlocked\":${com.example.froddom.domain.Apex.unlocked(g.hero)},\"progress\":${quote(com.example.froddom.domain.Apex.progress(g.hero))},\"keys\":${g.hero.apex.keys},\"wins\":${g.hero.apex.wins},\"trophy\":${g.hero.apex.conqueror},\"opened\":${g.hero.apex.opened}," +
+        "\"boss\":" + (g.enemies.firstOrNull { it.vision && it.alive && it.type == com.example.froddom.engine.EnemyType.AETHERION }?.let { "{\"x\":${it.pos.x},\"y\":${it.pos.y},\"dist\":${it.pos.dist(g.pos)},\"hp\":${it.hp},\"maxHp\":${it.maxHp},\"pose\":${quote(it.poses.now.toString())}}" } ?: "null") + "}",
       "\"lenses\":[${g.hero.bag.mapNotNull { i -> i.lens?.let { l -> "{\"vision\":${quote(l.visionId)},\"tier\":${l.vision.tier},\"fate\":${l.fate?.let { quote(it.name) } ?: "null"},\"rarity\":${quote(i.rarity.name)},\"mods\":[${l.mods.joinToString(",") { quote(it.name) }}]}" } }.joinToString(",")}]",
       "\"vision\":" + (g.visionRun?.let { r ->
         "{\"id\":${quote(r.vision.id)},\"name\":${quote(r.vision.name)},\"tier\":${r.plan.tier},\"foes\":${g.enemies.count { it.vision && it.alive }},\"slain\":${r.guardianSlain}," +
@@ -202,7 +208,7 @@ private fun snapshot(vm: GameViewModel): String {
 private fun courseJson(c: com.example.froddom.engine.Traps.Course): String =
   "{\"length\":${c.length},\"turns\":[${c.turns.joinToString(",")}],\"points\":[${c.waypoints.joinToString(",") { "[${it.x},${it.y}]" }}]}"
 
-private fun exposeState(snapshot: () -> String, prints: () -> String): Unit = js("{ window.froddom = Object.freeze({ state: () => JSON.parse(snapshot()), visions: () => JSON.parse(prints()) }); }")
+private fun exposeState(snapshot: () -> String, prints: () -> String, apexPrint: () -> String): Unit = js("{ window.froddom = Object.freeze({ state: () => JSON.parse(snapshot()), visions: () => JSON.parse(prints()), apexPrint: () => apexPrint() }); }")
 
 private fun devicePixelRatio(): Float = jsDevicePixelRatio().toFloat()
 

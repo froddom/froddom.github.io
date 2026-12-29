@@ -493,6 +493,11 @@ def describe(slot, hero):
     attuned = hero.ids("attuned")
     if attuned:
         out.append("  Attuned      %s" % ", ".join(s.replace("_", " ").title() for s in attuned))
+    # Session 103: the Celestial Apex, "keys;wins;opened".
+    keys, wins, opened = (hero.get("apex", "") + ";;").split(";")[:3]
+    if keys or wins:
+        out.append("  Apex         %s, Aetherion felled %s%s" % (
+            count(int(keys or 0), "Star-Key"), count(int(wins or 0), "time"), " (Apex Conqueror)" if int(wins or 0) else "" if opened == "true" else ", not yet open"))
     # Session 97: the pouch of Star-Offerings, "BRAMBLE_WAX:2,OWL_INCENSE:1".
     held = [e.partition(":") for e in hero.ids("offerings")]
     out.append("  Offerings    %s" % (", ".join("%s %s" % (k.replace("_", " ").title(), n) for k, _, n in held) or "none"))

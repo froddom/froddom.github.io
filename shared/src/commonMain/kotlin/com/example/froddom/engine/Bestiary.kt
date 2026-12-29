@@ -29,18 +29,23 @@ enum class BestiaryChapter(val title: String) {
   VISION_BELFRY("Visions: Clockwork Belfry"),
   VISION_SUN_TERRACES("Visions: Sunstone Spire"),
   VISION_STAR_BRIDGES("Visions: Starfall Sanctum"),
+  /** Session 103: and what is above them. */
+  APEX("Visions: The Celestial Apex"),
 }
 
 /** What an entry is, for its badge. */
 enum class BestiaryKind(val label: String) { CREATURE("Creature"), WARDEN("Wing Warden"), GATEKEEPER("Gatekeeper"), BOSS("Boss"), WANDERER("Woodland Wanderer"),
   /** Session 99: one of the six who keep the Vision Realms. */
   GUARDIAN("Vision Guardian"),
+  /** Session 103: Aetherion. */
+  PINNACLE("Pinnacle Boss"),
 }
 
 /** One page of the Bestiary: [type], the [chapter] it is in, what it alone gives up ([drop]) and a lore note. */
 class BestiaryEntry(val type: EnemyType, val chapter: BestiaryChapter, val drop: String, val lore: String) {
   val kind: BestiaryKind get() = when {
     type.isWanderer -> BestiaryKind.WANDERER
+    type == EnemyType.AETHERION -> BestiaryKind.PINNACLE
     type.isBoss -> if (type.zone == Zone.STAR_VISION) BestiaryKind.GUARDIAN else BestiaryKind.BOSS
     type.isWarden -> BestiaryKind.WARDEN
     type.miniBoss -> BestiaryKind.GATEKEEPER
@@ -216,6 +221,15 @@ object Bestiary {
     boss(
       EnemyType.NYX_VAEL, BestiaryChapter.VISION_STAR_BRIDGES, "Rift Crests, Star-Lenses and a lit star",
       "She goes ahead of something, and will not say what. When the ring opens round her, stand at her feet or stand far off. When the sky starts to fall it falls in a line, so go across it and never along it.",
+    ),
+    // Session 103: the Celestial Apex.
+    creature(EnemyType.SERAPH_HOUND, BestiaryChapter.APEX, "Six wings and one idea. It was bred to fetch falling stars, and it will settle for you."),
+    creature(EnemyType.ZENITH_WEAVER, BestiaryChapter.APEX, "She strings the constellations and restrings them when they sag. Stand still, and she will find a place for you among them."),
+    creature(EnemyType.SUN_WARDEN, BestiaryChapter.APEX, "Nobody has ever asked him to stand aside. He has an answer ready all the same, and is rather looking forward to giving it."),
+    creature(EnemyType.ECLIPSE_HERALD, BestiaryChapter.APEX, "Goes ahead to announce the dark, and is always a little early. The speech is short. The spear is not."),
+    boss(
+      EnemyType.AETHERION, BestiaryChapter.APEX, "The Apex Conqueror's trophy, Uniques and Tier 15 Star-Lenses",
+      "Every star on the chart was lit from him, and he has been keeping count. The beam comes round to find you, so be ahead of it or be through it. Once he is cracked, watch for the ring: stand at his feet, or stand a long way off.",
     ),
   )
 

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.Apex
 import com.example.froddom.domain.MapSynthesis
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.RiftCrests
@@ -69,9 +70,9 @@ internal val GuideCards: List<GuideCard> = listOf(
     "Visions & The Star Chart", Color(0xFFFFE08A), listOf(
       "A Star-Lens opens the Vision it names. Its Guardian's fall lights that star, and the way to those it is joined to.",
       "Lenses found in a Vision favour the dark stars joined to it.",
-      "A star adds +0.8% Map Drops, in Rifts too, once completed Plain in Tiers 1–3, Magic in 4–7 or Rare in 8–15.",
-      "All ${StarChart.visions.size} stars come to +54.4%: that is what keeps the top tiers supplied.",
+      "A star adds +0.8% Map Drops (all ${StarChart.visions.size}: +54.4%), in Rifts too, once completed Plain in Tiers 1–3, Magic in 4–7 or Rare in 8–15.",
       "At 20, 40 and 60 lit stars you may attune one more of them. Lenses show an attuned star three times as often.",
+      "Fell all six realm Guardians, or light ${Apex.STARS} stars, and the Celestial Apex opens at the heart of the chart. It takes an ${Apex.KEY}.",
     ),
   ),
   GuideCard(

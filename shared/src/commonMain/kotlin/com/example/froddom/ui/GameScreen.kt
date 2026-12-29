@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.froddom.domain.AbbeyQuestState
+import com.example.froddom.domain.Apex
 import com.example.froddom.domain.CausewayQuestState
 import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.HeroClass
@@ -429,7 +430,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
       val title = if (rift?.vision != null) "Vision T${rift.tier} · ${rift.vision}" else if (rift != null) "Rift T${rift.tier} · ${rift.biome}" else hud.place
       val sub = when {
         rift == null -> line
-        rift.vision != null -> if (rift.guardianSlain) "Star lit · take the portal home" else "Find ${rift.guardian}"
+        rift.vision != null -> if (rift.guardianSlain) (if (rift.tier == Apex.TIER) "Aetherion has fallen" else "Star lit") + " · take the portal home" else "Find ${rift.guardian}"
         rift.guardianSlain -> "Rift closed · take the portal home"
         rift.guardianUp -> "Slay the Rift Guardian!"
         else -> (if (rift.empowered) "✦ " else "") + rift.mods

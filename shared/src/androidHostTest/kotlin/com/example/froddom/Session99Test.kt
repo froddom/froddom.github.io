@@ -88,7 +88,7 @@ class Session99Test {
     assertEquals("each its own air", 6, VisionRealm.entries.map(Atmosphere::moodOf).toSet().size)
     assertFalse(AirMood.NONE in VisionRealm.entries.map(Atmosphere::moodOf))
     // The older tilesets have no deep: they are drawn as they were.
-    for (b in VisionBiome.entries.filter { b -> VisionRealm.entries.none { it.tileset == b } }) assertNull("$b", styleOf(b).deep)
+    for (b in VisionBiome.entries.filter { b -> VisionRealm.entries.none { it.tileset == b } && b != VisionBiome.CELESTIAL_APEX }) assertNull("$b", styleOf(b).deep)
   }
 
   @Test fun aVisionIsFilledWithItsRealmsFourAndSaysWhereItLies() {

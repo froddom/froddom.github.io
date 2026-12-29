@@ -80,6 +80,11 @@ class CommandLine(Files):
         self.assertIn("Star Chart   2 stars lit, 1 Magic and 1 Rare completions", self.tool("inspect", self.path))
         self.assertIn("1 of them Star-Lenses", out)
 
+    def test_inspect_shows_the_apex(self):
+        self.assertNotIn("Apex", self.tool("inspect", self.path))
+        self.write({"hero_slot_1": BEAR.rstrip("\n") + "\napex=2;1;true\n"})
+        self.assertIn("Apex         2 Star-Keys, Aetherion felled 1 time (Apex Conqueror)", self.tool("inspect", self.path))
+
     def test_a_hero_keeps_its_own_stash_tabs(self):
         out = self.tool("inspect", self.path)
         self.assertIn("Stash        1 of 4 personal tabs open, 0 items", out)

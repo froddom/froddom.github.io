@@ -22,6 +22,8 @@ object RealmKin {
     // The heavy ones.
     EnemyType.SAPLING_TREANT to EnemyType.ASTRAL_GOLEM, EnemyType.ANCHOR_BRUTE to EnemyType.ASTRAL_GOLEM, EnemyType.CAVERN_GOLEM to EnemyType.ASTRAL_GOLEM,
     EnemyType.RADIANT_CONSTRUCT to EnemyType.ASTRAL_GOLEM, EnemyType.ASTRAL_TITAN to EnemyType.ASTRAL_GOLEM, EnemyType.STEAM_JUGGERNAUT to EnemyType.BELL_WARDEN,
+    // Session 103: the Apex Vanguard.
+    EnemyType.SERAPH_HOUND to EnemyType.CAVE_NEWT, EnemyType.ZENITH_WEAVER to EnemyType.STARFALL_STARGAZER, EnemyType.SUN_WARDEN to EnemyType.BROODGUARD, EnemyType.ECLIPSE_HERALD to EnemyType.VOID_OWL_KNIGHT,
   )
 
   /** Whose habits [t] has: its own, for any creature of the campaign. */

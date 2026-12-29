@@ -103,6 +103,10 @@ object CombatEngine {
     AttackKind.BLAZING_DASH -> 0.62f
     AttackKind.VOID_NOVA -> 0.82f
     AttackKind.STARFALL_METEORS -> 0.48f
+    // Session 103: Aetherion's, under the heaviest pressure there is ([MapPressure.APEX]).
+    AttackKind.PRISM_BEAM -> 0.62f
+    AttackKind.CROWN_SLAM -> 0.48f
+    AttackKind.ECLIPSE_NOVA -> 0.74f
     else -> null
   }
 

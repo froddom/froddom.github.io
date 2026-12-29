@@ -1,5 +1,6 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.Apex
 import com.example.froddom.domain.Rarity
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.Item
@@ -272,6 +273,12 @@ enum class EnemyType(
   VESPER_IX("Grand Automaton Vesper-IX", 9000, 70, 2.6f, 1.0f, 16f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 260),
   PYRRHUS("Sol-Archon Pyrrhus", 9000, 70, 3.0f, 0.95f, 16f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 260),
   NYX_VAEL("Nyx-Vael, Herald of the Rift", 9000, 70, 3.0f, 0.95f, 16f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 260),
+  /** Session 103: the Celestial Apex's Vanguard, and who they go before ([ApexFight]). */
+  SERAPH_HOUND("Astral Seraph-Hound", 580, 56, 4.1f, 0.52f, 10f, 1.4f, 1.4f, 0.35f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 100),
+  ZENITH_WEAVER("Zenith Star-Weaver", 480, 56, 2.9f, 0.5f, 12f, 9.5f, 1.9f, 0.6f, 480, 0.4f, 20, Zone.STAR_VISION, ranged = true, armour = 70),
+  SUN_WARDEN("Apex Sun-Warden", 1500, 78, 1.9f, 0.8f, 9f, 1.8f, 2.2f, 0.65f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 330),
+  ECLIPSE_HERALD("Eclipse Herald", 860, 66, 2.9f, 0.56f, 10f, 1.5f, 1.7f, 0.5f, 480, 0.4f, 20, Zone.STAR_VISION, armour = 240),
+  AETHERION("Aetherion, the Celestial Apex", 9000, 70, 3.0f, 1.1f, 18f, 2.4f, 1.4f, 0.5f, 9000, 1f, 20, Zone.STAR_VISION, isBoss = true, armour = 280),
   ;
 
   /** Session 52: a rooted objective (Blight-Geode, Tendril Totem, Chrysalis Seal): it never acts, and is never made a champion. */
@@ -332,6 +339,8 @@ enum class AttackKind {
   HEAVEN_TOUCH, STAR_LANCE,
   /** Session 99: the six realm Guardians' two each ([VisionGuardianFight]): Brambleheart, Thalassor, Mycelia, Vesper-IX, Pyrrhus, Nyx-Vael. */
   THORN_VOLLEY, BRIAR_RING, TIDAL_LASH, BRINE_GEYSER, SPORE_MORTAR, BROOD_CALL, BRASS_BEAM, WINDUP_MINES, SOLAR_PILLARS, BLAZING_DASH, VOID_NOVA, STARFALL_METEORS,
+  /** Session 103: Aetherion's three ([ApexFight]); the last is the Astral Nova. */
+  PRISM_BEAM, CROWN_SLAM, ECLIPSE_NOVA,
 }
 
 enum class AiState { IDLE, CHASE, WINDUP, LUNGING, RETURN, DEAD }
@@ -651,6 +660,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.TIDAL_LASH -> Telegraph.Rays(pos, rays, VisionGuardianFight.LASH_WIDTH, p)
       AttackKind.BRASS_BEAM -> Telegraph.Rays(pos, rays, VisionGuardianFight.BEAM_WIDTH, p)
       AttackKind.BLAZING_DASH -> Telegraph.Line(pos, pendingTarget, VisionGuardianFight.DASH_WIDTH, p)
+      AttackKind.PRISM_BEAM -> Telegraph.Rays(pos, rays, ApexFight.BEAM_WIDTH, p)
+      AttackKind.ECLIPSE_NOVA -> Telegraph.Ring(pos, ApexFight.NOVA_INNER, ApexFight.NOVA_OUTER, p)
       AttackKind.VOID_NOVA -> Telegraph.Ring(pos, VisionGuardianFight.NOVA_INNER, VisionGuardianFight.NOVA_OUTER, p)
       AttackKind.SUN_DIVE -> Telegraph.Circle(pendingTarget, SUN_DIVE_RADIUS, p)
       AttackKind.BELL_SHOCKWAVE -> Telegraph.Circle(pos, BELL_RADIUS, p)
@@ -709,6 +720,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
       AttackKind.HEAVEN_TOUCH -> return AurelionFight.TOUCH_WINDUP
       AttackKind.STAR_LANCE -> return AurelionFight.LANCE_WINDUP
       AttackKind.STAR_QUAKE -> return QUAKE_WINDUP
+      in ApexFight.ATTACKS -> return ApexFight.windup(pendingAttack!!, phaseSeen >= 2)
       in VisionGuardianFight.ATTACKS -> return if (pendingAttack == AttackKind.TIDAL_LASH && chained) VisionGuardianFight.SECOND_LASH else VisionGuardianFight.windup(pendingAttack!!)
       AttackKind.SHIELD_SLAM -> return SHIELD_SLAM_WINDUP // always readable, surging or not
       else -> type.windup
@@ -896,6 +908,7 @@ sealed interface BossPose {
       EnemyType.ROOT_WARDEN -> GorrathPose.IDLE
       EnemyType.GATE_CAPTAIN -> AurekPose.IDLE
       EnemyType.FALCON_MARSHAL -> YsoldePose.IDLE
+      EnemyType.AETHERION -> ApexPose.IDLE
       in VisionGuardianFight.TYPES -> GuardianPose.of(t)
       else -> null
     }
@@ -912,6 +925,7 @@ sealed interface BossPose {
       EnemyType.ROOT_WARDEN -> GorrathPose.of(e)
       EnemyType.GATE_CAPTAIN -> AurekPose.of(e)
       EnemyType.FALCON_MARSHAL -> YsoldePose.of(e)
+      EnemyType.AETHERION -> ApexPose.of(e)
       else -> if (e.type.isBoss && e.type.zone == Zone.STAR_VISION) GuardianPose.of(e) else null
     }
   }
@@ -1163,6 +1177,8 @@ class LootDrop(
   val id: Int, pos: Vec2, val item: Item?, val gold: Int = 0, val shards: Int = 0, val orb: CraftOrb? = null, val token: SideQuest? = null,
   /** Session 97: a Star-Offering for the pouch. */
   val offering: StarOffering? = null,
+  /** Session 103: an Apex Star-Key. */
+  val apexKey: Boolean = false,
 ) {
   var pos: Vec2 = pos
   var age = 0f
@@ -1170,10 +1186,10 @@ class LootDrop(
   val isCurrency: Boolean get() = item == null
 
   /** Session 55: a jackpot, shown by a golden-crimson pillar, a name plate and a chime: a Starlight Exalt, (Session 98) an Orb of Starfall, a Crown-Rune, a Rift Crest, a Star-Lens, (Session 97) a Star-Offering or (Session 56) any Unique. */
-  val isChase: Boolean get() = orb == CraftOrb.EXALT || orb == CraftOrb.STARFALL || item?.rune != null || item?.isMap == true || offering != null || item?.rarity == Rarity.RELIC
-  val chaseName: String get() = item?.name ?: orb?.displayName ?: offering?.displayName.orEmpty()
+  val isChase: Boolean get() = orb == CraftOrb.EXALT || orb == CraftOrb.STARFALL || item?.rune != null || item?.isMap == true || offering != null || apexKey || item?.rarity == Rarity.RELIC
+  val chaseName: String get() = item?.name ?: orb?.displayName ?: offering?.displayName ?: if (apexKey) Apex.KEY else ""
   /** The colour of its name plate: the item's rarity, or the Exalt's own. */
-  val chaseColor: Long get() = item?.rarity?.color ?: orb?.color ?: offering?.color ?: 0xFFFFFFFF
+  val chaseColor: Long get() = item?.rarity?.color ?: orb?.color ?: offering?.color ?: if (apexKey) Apex.COLOR else 0xFFFFFFFF
 }
 
 /**
@@ -1205,6 +1221,8 @@ enum class HazardKind {
    * A spore pod lands after [VisionGuardianFight.CLOUD_FUSE] seconds and hangs as a cloud; the Brass Beam turns from [Hazard.angle] towards [Hazard.way].
    */
   BRIAR_BURST, BRINE_SPOUT, WIND_MINE, SUN_PILLAR, RIFT_METEOR, SPORE_CLOUD, BRASS_BEAM,
+  /** Session 103: Aetherion's ([ApexFight]): the Star-Beam turning from [Hazard.angle] towards [Hazard.way] for [Hazard.fuse] seconds, a pillar of the Crown Meteor Slam, and the Astral Nova's ring running out. */
+  PRISM_BEAM, CROWN_PILLAR, ECLIPSE_RING,
 }
 
 /**

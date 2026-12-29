@@ -19,7 +19,7 @@ package com.example.froddom.domain
  * `keys=` (Lair Seal Keys), `side=` (side quests), `filters=` (loot filter) and a 10th item field (Forging
  * Potential); Session 12 `tally=`; Session 13 `causeway=` (the bridge quest), `rift=` (highest Rift Tier, Rifts
  * closed) and three more stat values (Damage Reduction, Cooldown Reduction, Find); Session 14 four more (Holy, Shadow,
- * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group); Session 53 `ranks=` (Capstone ranks above the first, `pc1:3,mc1:2`); Session 54 `item=socket:<id>;` lines (Crown-Runes in the Passive Web) and an 11th item field (a rune's amplification); Session 55 a 12th (a Rift Crest's `tier:MOD.MOD`); Session 62 `uid=` ([HeroState.saveId]); Session 97 `offerings=` (the Star-Offerings' pouch) and `guide=` (the endgame guide seen): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
+ * Heavy Hit, Evasion) and `filters=` became the Loot Filter (`rarity:..,ilvl:..,slots:..,class:..`, old `hideNormal` = Magic+; Session 25 writes `gear:` for the slot groups, with the new Off-Hand group); Session 53 `ranks=` (Capstone ranks above the first, `pc1:3,mc1:2`); Session 54 `item=socket:<id>;` lines (Crown-Runes in the Passive Web) and an 11th item field (a rune's amplification); Session 55 a 12th (a Rift Crest's `tier:MOD.MOD`); Session 62 `uid=` ([HeroState.saveId]); Session 97 `offerings=` (the Star-Offerings' pouch) and `guide=` (the endgame guide seen); Session 103 `apex=keys;wins;opened` ([ApexState]): every key and field is optional and defaults sensibly, so older saves load unchanged. The shared stash is its own `stash1`
  * document of `item=` lines.
  */
 object SaveCodec {
@@ -59,6 +59,7 @@ object SaveCodec {
     if (s.starOfferings.isNotEmpty()) appendLine("offerings=${StarOffering.encode(s.starOfferings)}")
     if (s.endgameGuideSeen) appendLine("guide=true")
     if (s.attunedStars.isNotEmpty()) appendLine("attuned=${AttunedStars.encode(s.attunedStars)}")
+    if (s.apex != ApexState()) appendLine("apex=${s.apex.encode()}")
     appendLine("filters=${s.lootFilter.encode()}")
     appendLine("act2=${s.act2.encode()}")
     appendLine("act3=${s.act3.encode()}")
@@ -141,6 +142,7 @@ object SaveCodec {
       starOfferings = StarOffering.decode(kv["offerings"]),
       endgameGuideSeen = kv["guide"] == "true",
       attunedStars = AttunedStars.decode(kv["attuned"], ChartState.decode(kv["chart"])),
+      apex = ApexState.decode(kv["apex"]),
       heralds = Unlock.decode(kv["heralds"], RiftState.decode(kv["rift"]), ChartState.decode(kv["chart"])),
     )
     hero.copy(flask = flask.copy(charges = minOf(flask.charges, hero.maxFlask)))

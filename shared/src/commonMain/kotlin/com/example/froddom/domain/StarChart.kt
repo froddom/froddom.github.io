@@ -30,7 +30,9 @@ enum class VisionBiome(val displayName: String, val flavor: String) {
   TIDEWORN_COAST("Tideworn Coast", "Sea-stone and wet sand, and a tide that keeps what it takes"),
   SUNKEN_ROOT("Sunken Root-Vault", "Roots drink the dark here, and glow with it"),
   CLOCKWORK_BELFRY("Clockwork Belfry", "Lantern-lit brass that has never once been late"),
-  SUNSTONE_SPIRE("Sunstone Spire", "Marble terraces where noon does not end");
+  SUNSTONE_SPIRE("Sunstone Spire", "Marble terraces where noon does not end"),
+  /** Session 103: the end of the chart ([Apex]). */
+  CELESTIAL_APEX("Celestial Apex", "Gold and obsidian, with nothing above it");
 
   /** Session 99: the realm a Vision in this tileset lies in, unless it says otherwise. */
   val realm: VisionRealm get() = when (this) {
@@ -39,7 +41,7 @@ enum class VisionBiome(val displayName: String, val flavor: String) {
     FUNGAL_GROTTO, CRYSTAL_GALLERY, ROOT_VAULT, SUNKEN_ROOT -> VisionRealm.SUNKEN_ROOT_VAULT
     COPPERMILL, SUNSTONE_BELFRY, CLOCKWORK_BELFRY -> VisionRealm.CLOCKWORK_BELFRY
     SUNSTONE_TERRACE, SPIRE_SUMMIT, SUNSTONE_SPIRE -> VisionRealm.SUNSTONE_SPIRE
-    STARFALL_SANCTUM, ASTRAL_CAUSEWAY, STAR_CROWN -> VisionRealm.STARFALL_SANCTUM
+    STARFALL_SANCTUM, ASTRAL_CAUSEWAY, STAR_CROWN, CELESTIAL_APEX -> VisionRealm.STARFALL_SANCTUM
   }
 }
 
@@ -92,6 +94,8 @@ enum class VisionGuardian(val displayName: String, /** Session 99: what is left 
   VESPER_IX("Grand Automaton Vesper-IX", "Vesper-IX"),
   PYRRHUS("Sol-Archon Pyrrhus", "Pyrrhus"),
   NYX_VAEL("Nyx-Vael, Herald of the Rift", "Nyx-Vael"),
+  /** Session 103: no star's Guardian: he waits at the [Apex]. */
+  AETHERION("Aetherion, the Celestial Apex", "Aetherion"),
 }
 
 /** The overall lie of a Vision's ground (how `engine/OrganicGen` lays out its hollows before it wears them natural). */
@@ -423,7 +427,8 @@ object AttunedStars {
 
 /** Session 74: what a Star-Lens carries: the one Vision it shows, and its modifiers. Saved on the [Item] as `vision_id:MOD.MOD`, and (Session 98) `vision_id:MOD.MOD:FATE` once Star-Sealed. */
 data class StarLens(val visionId: String, val mods: List<RiftModifier> = emptyList(), val fate: StarfallFate? = null) {
-  val vision: Vision get() = StarChart.vision(visionId)!!
+  /** Session 103: the Apex's own plan has a lens too, which is never an item: [decode] knows only the chart's. */
+  val vision: Vision get() = if (visionId == Apex.ID) Apex.vision else StarChart.vision(visionId)!!
   val juice: RiftJuice get() = fate?.juice(mods) ?: RiftJuice.of(mods)
   val starSealed: Boolean get() = fate != null
   fun encode(): String = "$visionId:${mods.joinToString(".") { it.name }}" + (fate?.let { ":${it.name}" } ?: "")

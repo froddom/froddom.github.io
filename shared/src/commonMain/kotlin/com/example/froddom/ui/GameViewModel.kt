@@ -755,6 +755,18 @@ class GameViewModel(
   /** Session 97: the Star-Offerings set in the Astrolabe's tray. Nothing is used up before the Vision opens. */
   var tray by mutableStateOf<Set<com.example.froddom.domain.StarOffering>>(emptySet())
     private set
+  /** Session 103: into the Celestial Apex with a key and what is in the tray. */
+  fun openApex() {
+    val g = engine ?: return
+    if (g.openApex(trayOf(g.hero))) {
+      tray = emptySet()
+      _state.update { it.copy(modal = Modal.NONE) }
+      saveNow()
+    }
+    drainEvents(g)
+  }
+  fun synthesizeApexKey() { if (engine?.synthesizeApexKey() == true) { heroVersion++; saveNow() } }
+
   /** Those of them the hero still has. */
   fun trayOf(hero: HeroState): Set<com.example.froddom.domain.StarOffering> = tray.filterTo(LinkedHashSet()) { hero.offerings(it) > 0 }
   /** Into the tray, or out of it again. A full tray takes no more. */

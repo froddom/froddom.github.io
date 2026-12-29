@@ -1,5 +1,6 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.Apex
 import com.example.froddom.domain.RiftPlan
 import com.example.froddom.domain.Rifts
 import kotlin.math.pow
@@ -31,11 +32,14 @@ class MapPressure private constructor(val toughness: Float, val might: Float, va
     /** Session 100: what a Vision's Guardian has over its packs, from Tier [GUARDIAN_FROM] on. */
     val GUARDIAN = listOf(0.12f, 0.15f, 0.18f, 0.20f, 0.22f)
     const val GUARDIAN_FROM = 11
+    /** Session 103: and what Aetherion has over a Tier 15 pack. His Vanguard is under Tier 15's own pressure. */
+    val APEX = MapPressure(2.3f, 1f, 1.4f, 1.4f)
 
     /** Session 100: the Guardian's of [plan]. A Rift's is under what its packs are. */
     fun guardian(plan: RiftPlan): MapPressure {
       val packs = of(plan)
       if (plan.lens == null || plan.tier < GUARDIAN_FROM) return packs
+      if (Apex.isApex(plan)) return MapPressure(packs.toughness * APEX.toughness, packs.might, packs.slams * APEX.slams, APEX.feats, packs)
       val more = 1f + GUARDIAN[(plan.tier - GUARDIAN_FROM).coerceAtMost(GUARDIAN.lastIndex)]
       return MapPressure(packs.toughness * more, packs.might, packs.slams * more, more, packs)
     }

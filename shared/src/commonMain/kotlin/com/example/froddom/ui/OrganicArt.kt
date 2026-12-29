@@ -75,6 +75,11 @@ internal fun styleOf(b: VisionBiome): GroundStyle = when (b) {
   )
   VisionBiome.ASTRAL_CAUSEWAY -> GroundStyle(COBBLES, Color(0xFF7D78B8), FLAGS, Color(0xFF938ACC), Color(0xFF6A5CA0), ROUGH, Color(0xFF8676C4), Color(0xFFB8B0FF), listOf(SpriteId.STAR_CRYSTAL, SpriteId.RUBBLE), Color(0xFFA98BFF), Color(0xFF110C28))
   VisionBiome.STAR_CROWN -> GroundStyle(MARBLE, Color(0xFF8D97BC), FLAGS, Color(0xFFC2AE86), Color(0xFF7480AC), BRICK, Color(0xFFA6B0D6), Color(0xFFB8D0F0), listOf(SpriteId.STAR_CRYSTAL), Color(0xFFF2D592), Color(0xFF10142E))
+  // Session 103: gold laid over obsidian, and the light of everything below it along the edge.
+  VisionBiome.CELESTIAL_APEX -> GroundStyle(
+    MARBLE, Color(0xFF564A58), MARBLE, Color(0xFFF2C868), Color(0xFF4A3C48), BRICK, Color(0xFFC89A4C), Color(0xFFFFE6A8), listOf(SpriteId.STAR_CRYSTAL), Color(0xFFFFD98A), Color(0xFF0A0714),
+    Deep(Color(0xFF080512), Color(0xFFFFCF6B), Color(0xFFFFF0CC), 12),
+  )
   VisionBiome.WHISPERING_GLADE -> GroundStyle(
     EARTH, Color(0xFF8FAE5A), FLAGS, Color(0xFFC8C89A), Color(0xFF71935A), ROUGH, Color(0xFF94A472), Color(0xFFFFFFFF), listOf(SpriteId.HEDGE_BUSH, SpriteId.RUBBLE), Color(0xFFE6E07A), Color(0xFF14210F),
     Deep(Color(0xFF152A16), Color(0xFFB8D070), Color(0xFFD8E88A), 4),

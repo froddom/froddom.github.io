@@ -93,7 +93,7 @@ class Session74Test {
     // Session 99: every star lies in one of six realms; the older tilesets are the map editor's.
     assertEquals(VisionRealm.entries.toSet(), StarChart.visions.map { it.realm }.toSet())
     assertEquals(VisionRealm.entries.map { it.tileset }.toSet(), StarChart.visions.map { it.biome }.toSet())
-    assertEquals(VisionGuardian.entries.toSet(), StarChart.visions.map { it.guardian }.toSet())
+    assertEquals(VisionGuardian.entries.toSet() - VisionGuardian.AETHERION, StarChart.visions.map { it.guardian }.toSet())
     assertEquals(VisionShape.entries.toSet(), StarChart.visions.map { it.shape }.toSet())
     assertEquals("Tier 1 Moss-Vault Vision Lens", StarLenses.name(vault))
     assertEquals("Tier 1 Old Quarry Vision Lens", StarLenses.name(StarChart.vision("old_quarry")!!))

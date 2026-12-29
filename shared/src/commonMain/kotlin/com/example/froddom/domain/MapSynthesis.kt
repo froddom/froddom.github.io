@@ -23,6 +23,10 @@ object MapSynthesis {
 
   fun combineLenses(h: HeroState, tier: Int, id: Long, random: Random): Pair<HeroState, Item>? = lenses(h, tier)?.let { swap(h, it, StarLenses.of(star(h, tier + 1, random), emptyList(), id)) }
 
+  /** Session 103: three lenses of the last tier have no tier above: they make an Apex Star-Key. */
+  fun keyLenses(h: HeroState): List<Item>? = spent(h.bag.filter { it.lens?.vision?.tier == StarChart.TIERS })
+  fun combineKey(h: HeroState): HeroState? = keyLenses(h)?.let { used -> used.map { it.id }.toSet().let { ids -> Apex.addKeys(h.copy(bag = h.bag.filterNot { it.id in ids }), 1) } }
+
   /** The star of [tier] such a lens shows: a dark one the hero can open, else a lit one. If their stars lead to none of that tier yet, a dark one a single step past those they can open. */
   fun star(h: HeroState, tier: Int, random: Random): Vision {
     val all = StarChart.ofTier(tier)

@@ -56,7 +56,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageStat
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "raw_sprites"
@@ -607,6 +607,15 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
   "starfall_sanctum_enemies_sheet": (2, 2, 160, "rim", [
     Prop("sprite_realm_void_stalker", feet=(300, 370), limit=160), Prop("sprite_realm_star_wraith", feet=(300, 385), limit=160), Prop("sprite_realm_eclipsed_knight", feet=(310, 385), limit=160), Prop("sprite_realm_astral_titan", feet=(290, 385), limit=160),
   ]),
+  # Session 103: Aetherion, the Celestial Apex (standing, his Star-Beam, his Meteor Slam, and Eclipsed), and the four of his Vanguard.
+  "aetherion_apex_boss_sheet": (2, 2, 256, "rim", [
+    Prop("sprite_boss_aetherion", feet=(298, 402), limit=256), Prop("sprite_boss_aetherion_beam", feet=(272, 402), limit=256),
+    Prop("sprite_boss_aetherion_slam", feet=(275, 376), limit=256), Prop("sprite_boss_aetherion_eclipsed", feet=(290, 396), limit=256),
+  ]),
+  "celestial_apex_enemies_sheet": (2, 2, 160, "rim", [
+    Prop("sprite_apex_seraph_hound", feet=(265, 445), limit=160, flip=True), Prop("sprite_apex_star_weaver", feet=(272, 474), limit=160),
+    Prop("sprite_apex_sun_warden", feet=(250, 458), limit=160), Prop("sprite_apex_eclipse_herald", feet=(268, 440), limit=160),
+  ]),
 }
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
@@ -650,7 +659,17 @@ WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
 SOFT_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {s: () for s in (
   "brambleheart_boss_sheet", "thalassor_kraken_sheet", "mycelia_boss_sheet", "vesper_ix_boss_sheet", "pyrrhus_boss_sheet", "nyx_vael_boss_sheet", "whispering_glade_enemies_sheet",
   "tideworn_pirates_sheet", "sunken_root_enemies_sheet", "clockwork_belfry_enemies_sheet", "sunstone_spire_enemies_sheet", "starfall_sanctum_enemies_sheet",
+  "aetherion_apex_boss_sheet", "celestial_apex_enemies_sheet",
 )}
+# Session 103: soft pages with white-hot light on them -> polygons (sheet px) in which light keeps its own pale colour and its white heart stays (see keep_light), and how far
+# inside the polygon's box, right and bottom, it dies away (px).
+LIGHT_PAGES: dict[str, tuple[tuple[tuple[tuple[int, int], ...], tuple[int, int]], ...]] = {
+  # The Prismatic Star-Beam, and the pillar and ring of the Crown Meteor Slam.
+  "aetherion_apex_boss_sheet": (
+    (((866, 192), (888, 186), (950, 196), (1040, 150), (1152, 110), (1152, 432), (985, 432), (900, 262)), (210, 60)),
+    (((318, 455), (372, 480), (412, 560), (425, 640), (490, 600), (520, 640), (572, 780), (560, 862), (232, 862), (240, 780), (335, 745), (352, 690), (392, 640), (380, 560)), (8, 6)),
+  ),
+}
 SMOKY_PAGES = {"sheet_krag", "sheet_corvus", "sheet_hrungar"}
 # Session 80: white pages with near-white grain and faint shadows on them (see key_white's thin).
 THIN_PAGES = {"sheet_vesper", "sheet_hrungar", "sheet_gorrath", "sheet_aurek", "sheet_ysolde"}
@@ -1408,6 +1427,37 @@ def key_soft(img: Image.Image, keep: tuple[tuple[int, int, int], ...] = ()) -> I
   return res
 
 
+LIGHT_BLUR = 5  # Session 103: px over which light lends its body to the white beside it
+LIGHT_HEART = 11  # and over which a strong light fills its own white heart
+LIGHT_BODY = 3.4  # and how much more solid than it is dark it is
+
+
+def keep_light(cut: Image.Image, raw: Image.Image, regions) -> Image.Image:
+  """Session 103: in each of [regions] whatever key_soft thinned is laid down again as light: in the colour it was painted in, as solid as the light about it is strong."""
+  strength = ImageChops.invert(ImageChops.darker(ImageChops.darker(*raw.split()[:2]), raw.split()[2]))
+  near = strength.filter(ImageFilter.GaussianBlur(LIGHT_BLUR))
+  body = ImageChops.lighter(ImageChops.lighter(strength, near).point(lambda v: max(0, min(255, round((v - 6) * LIGHT_BODY)))),
+                            strength.filter(ImageFilter.GaussianBlur(LIGHT_HEART)).point(lambda v: max(0, min(255, round((v - 20) * 9)))))
+  # White beside coloured light takes some of its colour, so a halo is gold or blue and never chalk.
+  rich = ImageEnhance.Color(raw).enhance(1.7)
+  rich = ImageChops.darker(rich, ImageEnhance.Color(raw.filter(ImageFilter.GaussianBlur(LIGHT_BLUR))).enhance(1.7))
+  for poly, (right, bottom) in regions:
+    mask = Image.new("L", cut.size)
+    ImageDraw.Draw(mask).polygon(poly, fill=255)
+    mask = ImageChops.multiply(mask.filter(ImageFilter.GaussianBlur(3)), cut.getchannel("A").point(lambda v: 0 if v == 255 else 255))
+    lit = rich.convert("RGBA")
+    lit.putalpha(ImageChops.lighter(body, cut.getchannel("A")))
+    cut.paste(lit, (0, 0), mask)
+    x1, y1 = max(x for x, _ in poly), max(y for _, y in poly)
+    ramp = Image.new("L", cut.size, 255)
+    px = ramp.load()
+    for y in range(min(y for _, y in poly), min(y1, cut.height)):
+      for x in range(min(x for x, _ in poly), min(x1, cut.width)):
+        px[x, y] = round(255 * min(1.0, (x1 - x) / right, (y1 - y) / bottom))
+    cut.putalpha(ImageChops.multiply(cut.getchannel("A"), ramp))
+  return cut
+
+
 SOFT_SPECK = 240  # px: a larger pale patch is paint
 SOFT_POCKET = 9  # px: a smaller closed-in patch of white is a glint or an eye
 
@@ -1437,6 +1487,8 @@ def slice_props(path: Path) -> list[Frame]:
   for p in cells:
     if p.despill and p.despill not in pages:
       pages[p.despill] = key_out(raw, p.despill)
+  if path.stem in LIGHT_PAGES:
+    pages[despill] = keep_light(pages[despill], raw, LIGHT_PAGES[path.stem])
   keyed = pages[despill]
   cw, ch = keyed.width / cols, keyed.height / rows
   frames = []

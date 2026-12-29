@@ -12,6 +12,7 @@ import com.example.froddom.domain.VisionHazard
 import com.example.froddom.domain.VisionRealm
 import com.example.froddom.engine.Bevel
 import com.example.froddom.engine.EnemyType
+import com.example.froddom.engine.ApexPose
 import com.example.froddom.engine.GuardianPose
 import com.example.froddom.engine.ObstacleKind
 import com.example.froddom.engine.OrganicGen
@@ -78,7 +79,7 @@ object VisionCatalog {
       "chest" to art(SpriteId.STASH_CHEST, "scale" to "0.8"), "ranks" to list(PackRank.entries.map { q(it.name) }),
       "creatures" to lines(VisionCast.PLACEABLE.map(::creature), "  "),
       "guardians" to lines(VisionGuardian.entries.map { VisionCast.guardian(it).let { t ->
-        val poses = GuardianPose.entries.filter { p -> p.boss == t }.map { p -> art(SpriteId.boss(p)) }
+        val poses = (GuardianPose.entries.filter { p -> p.boss == t } + ApexPose.entries.filter { t == EnemyType.AETHERION }).map { p -> art(SpriteId.boss(p)) }
         obj("type" to q(it.name), "label" to q(it.displayName), "art" to look(t), *(if (poses.isEmpty()) emptyArray() else arrayOf("poses" to list(poses))))
       } }, "  "),
     )

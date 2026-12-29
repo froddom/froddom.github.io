@@ -61,6 +61,8 @@ data class HeroState(
   val endgameGuideSeen: Boolean = false,
   /** Session 98: the stars of the chart the hero has attuned ([AttunedStars]). */
   val attunedStars: List<Int> = emptyList(),
+  /** Session 103: Apex Star-Keys, and the trophy. */
+  val apex: ApexState = ApexState(),
 ) {
   fun offerings(o: StarOffering): Int = starOfferings[o] ?: 0
   /** Session 97: [n] more (or fewer) of [o] in the pouch. */

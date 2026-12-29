@@ -20,6 +20,7 @@ object VisionCast {
     VisionBiome.SUNSTONE_BELFRY -> listOf(EnemyType.CLOCKWORK_SENTINEL, EnemyType.HIGHREACH_CROSSBOW, EnemyType.BELL_WARDEN)
     VisionBiome.SPIRE_SUMMIT -> listOf(EnemyType.SUN_FALCONER, EnemyType.HIGHREACH_CROSSBOW, EnemyType.CLOCKWORK_SENTINEL)
     VisionBiome.STARFALL_SANCTUM, VisionBiome.ASTRAL_CAUSEWAY, VisionBiome.STAR_CROWN -> listOf(EnemyType.STARFALL_STARGAZER, EnemyType.VOID_OWL_KNIGHT, EnemyType.ASTRAL_GOLEM)
+    VisionBiome.CELESTIAL_APEX -> listOf(EnemyType.SERAPH_HOUND, EnemyType.ZENITH_WEAVER, EnemyType.SUN_WARDEN, EnemyType.ECLIPSE_HERALD) // Session 103
     VisionBiome.WHISPERING_GLADE, VisionBiome.TIDEWORN_COAST, VisionBiome.SUNKEN_ROOT, VisionBiome.CLOCKWORK_BELFRY, VisionBiome.SUNSTONE_SPIRE -> creatures(b.realm)
   }
 
@@ -53,6 +54,7 @@ object VisionCast {
     VisionGuardian.VESPER_IX -> EnemyType.VESPER_IX
     VisionGuardian.PYRRHUS -> EnemyType.PYRRHUS
     VisionGuardian.NYX_VAEL -> EnemyType.NYX_VAEL
+    VisionGuardian.AETHERION -> EnemyType.AETHERION
   }
 
   /** Session 77: the creatures a blueprint may camp in any Vision: every biome's, and the Briar's toads and boars. */
@@ -61,7 +63,7 @@ object VisionCast {
   val PROPS: List<ObstacleKind> = ObstacleKind.entries - ObstacleKind.STAR_THRONE - ObstacleKind.SUN_POST
 
   /** The bosses that fight differently from half health on ([Enemy.phaseSeen]). */
-  val TWO_PHASED = setOf(EnemyType.ARCHON_SOLARIUS, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR, EnemyType.SOVEREIGN_AURELION) + VisionGuardianFight.TYPES
+  val TWO_PHASED = setOf(EnemyType.ARCHON_SOLARIUS, EnemyType.STAR_SEER_AELIRA, EnemyType.LORD_MALAKOR, EnemyType.SOVEREIGN_AURELION) + VisionGuardianFight.TYPES + EnemyType.AETHERION
 
   internal fun kinds(b: VisionBiome): List<ObstacleKind> = when (b) {
     VisionBiome.MOSS_HOLLOW -> listOf(ObstacleKind.BUSH, ObstacleKind.BUSH, ObstacleKind.ROCK, ObstacleKind.BROKEN_COLUMN)
@@ -73,7 +75,7 @@ object VisionCast {
     VisionBiome.ROOT_VAULT -> listOf(ObstacleKind.CAVE_MUSHROOMS, ObstacleKind.BROKEN_COLUMN, ObstacleKind.RUBBLE, ObstacleKind.LANTERN)
     VisionBiome.SUNSTONE_TERRACE, VisionBiome.SPIRE_SUMMIT -> listOf(ObstacleKind.BROKEN_COLUMN, ObstacleKind.RUBBLE, ObstacleKind.LANTERN)
     VisionBiome.SUNSTONE_BELFRY -> listOf(ObstacleKind.COG_HEAP, ObstacleKind.LANTERN, ObstacleKind.BROKEN_COLUMN)
-    VisionBiome.STARFALL_SANCTUM, VisionBiome.ASTRAL_CAUSEWAY, VisionBiome.STAR_CROWN -> listOf(ObstacleKind.STAR_CRYSTAL, ObstacleKind.STAR_CRYSTAL, ObstacleKind.BROKEN_COLUMN, ObstacleKind.LANTERN)
+    VisionBiome.STARFALL_SANCTUM, VisionBiome.ASTRAL_CAUSEWAY, VisionBiome.STAR_CROWN, VisionBiome.CELESTIAL_APEX -> listOf(ObstacleKind.STAR_CRYSTAL, ObstacleKind.STAR_CRYSTAL, ObstacleKind.BROKEN_COLUMN, ObstacleKind.LANTERN)
     VisionBiome.WHISPERING_GLADE -> listOf(ObstacleKind.BUSH, ObstacleKind.BUSH, ObstacleKind.BROKEN_COLUMN, ObstacleKind.ROCK, ObstacleKind.LANTERN)
     VisionBiome.TIDEWORN_COAST -> listOf(ObstacleKind.ROCK, ObstacleKind.ROCK, ObstacleKind.RUBBLE, ObstacleKind.GRAVESTONE, ObstacleKind.LANTERN)
     VisionBiome.SUNKEN_ROOT -> listOf(ObstacleKind.CAVE_MUSHROOMS, ObstacleKind.CAVE_MUSHROOMS, ObstacleKind.CAVE_CRYSTAL, ObstacleKind.RUBBLE)

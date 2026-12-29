@@ -31,7 +31,8 @@
     {"id": "TIDEWORN_COAST", "label": "Tideworn Coast", "floor": "ground_earth", "floorTint": "#d6c294", "path": "ground_flags", "pathTint": "#b9c6c0", "rockTint": "#8fa6a4", "face": "ground_face_rough", "faceTint": "#a9bab2", "mossTint": "#8fd8b8", "pool": "#8fe8e0", "void": "#0e2c34", "realm": "TIDEWORN_COAST", "deep": {"color": "#17505c", "shore": "#c8f4ee", "fleck": "#9fe4e0", "flecks": 5, "waves": true}, "accents": [{"sprite": "sprite_prop_rubble", "height": 0.72}], "creatures": ["BARNACLE_CORSAIR", "SALT_WRAITH", "ANCHOR_BRUTE", "TIDE_GUNNER"], "props": ["ROCK", "RUBBLE", "GRAVESTONE", "LANTERN"]},
     {"id": "SUNKEN_ROOT", "label": "Sunken Root-Vault", "floor": "ground_earth", "floorTint": "#7c86a8", "path": "ground_earth", "pathTint": "#a6a0c4", "rockTint": "#5e6a96", "face": "ground_face_rough", "faceTint": "#7884b4", "mossTint": "#8cf0dc", "pool": "#5fe8d8", "void": "#0e1230", "realm": "SUNKEN_ROOT_VAULT", "deep": {"color": "#0d1030", "shore": "#52d8d0", "fleck": "#7cf0e0", "flecks": 6, "waves": false}, "accents": [{"sprite": "sprite_prop_glow_mushrooms", "height": 1.7}], "creatures": ["CHITIN_SCARAB", "SPORE_WEAVER", "ROOT_CRAWLER", "CAVERN_GOLEM"], "props": ["CAVE_MUSHROOMS", "CAVE_CRYSTAL", "RUBBLE"]},
     {"id": "CLOCKWORK_BELFRY", "label": "Clockwork Belfry", "floor": "ground_cobbles", "floorTint": "#c48c5c", "path": "ground_flags", "pathTint": "#e8b878", "rockTint": "#96683f", "face": "ground_face_brick", "faceTint": "#c88448", "mossTint": "#e0d0a0", "pool": "#ffc060", "void": "#1e120a", "realm": "CLOCKWORK_BELFRY", "deep": {"color": "#1a0f09", "shore": "#e89848", "fleck": "#ffb860", "flecks": 4, "waves": false}, "accents": [{"sprite": "sprite_prop_rubble", "height": 0.72}], "creatures": ["CLOCKWORK_HOUND", "RUNE_AUTOMATON", "GEAR_SENTINEL", "STEAM_JUGGERNAUT"], "props": ["COG_HEAP", "LANTERN", "BROKEN_COLUMN"]},
-    {"id": "SUNSTONE_SPIRE", "label": "Sunstone Spire", "floor": "ground_marble", "floorTint": "#e8ce9a", "path": "ground_marble", "pathTint": "#ffe8b8", "rockTint": "#c89a62", "face": "ground_face_brick", "faceTint": "#e8ac68", "mossTint": "#f4f0b8", "pool": "#ffdc90", "void": "#3c1a10", "realm": "SUNSTONE_SPIRE", "deep": {"color": "#441a10", "shore": "#ffd070", "fleck": "#ffe4a0", "flecks": 5, "waves": false}, "accents": [{"sprite": "sprite_prop_rubble", "height": 0.72}], "creatures": ["SUN_ACOLYTE", "EMBER_DRAKE", "DAWN_BLADE", "RADIANT_CONSTRUCT"], "props": ["BROKEN_COLUMN", "LANTERN", "RUBBLE"]}
+    {"id": "SUNSTONE_SPIRE", "label": "Sunstone Spire", "floor": "ground_marble", "floorTint": "#e8ce9a", "path": "ground_marble", "pathTint": "#ffe8b8", "rockTint": "#c89a62", "face": "ground_face_brick", "faceTint": "#e8ac68", "mossTint": "#f4f0b8", "pool": "#ffdc90", "void": "#3c1a10", "realm": "SUNSTONE_SPIRE", "deep": {"color": "#441a10", "shore": "#ffd070", "fleck": "#ffe4a0", "flecks": 5, "waves": false}, "accents": [{"sprite": "sprite_prop_rubble", "height": 0.72}], "creatures": ["SUN_ACOLYTE", "EMBER_DRAKE", "DAWN_BLADE", "RADIANT_CONSTRUCT"], "props": ["BROKEN_COLUMN", "LANTERN", "RUBBLE"]},
+    {"id": "CELESTIAL_APEX", "label": "Celestial Apex", "floor": "ground_marble", "floorTint": "#564a58", "path": "ground_marble", "pathTint": "#f2c868", "rockTint": "#4a3c48", "face": "ground_face_brick", "faceTint": "#c89a4c", "mossTint": "#ffe6a8", "pool": "#ffd98a", "void": "#0a0714", "realm": "STARFALL_SANCTUM", "deep": {"color": "#080512", "shore": "#ffcf6b", "fleck": "#fff0cc", "flecks": 12, "waves": false}, "accents": [{"sprite": "sprite_prop_star_crystal", "height": 2.1}], "creatures": ["SERAPH_HOUND", "ZENITH_WEAVER", "SUN_WARDEN", "ECLIPSE_HERALD"], "props": ["STAR_CRYSTAL", "BROKEN_COLUMN", "LANTERN"]}
   ],
   "realms": [
     {"id": "WHISPERING_GLADE", "label": "Whispering Glade", "flavor": "Mossy ruins in green and gold, and something counting your steps", "color": "#a8d860", "tileset": "WHISPERING_GLADE", "guardian": "BRAMBLEHEART", "creatures": ["BRIAR_WOLF", "THORN_SPRITE", "GLADE_HEDGE_KNIGHT", "SAPLING_TREANT"]},
@@ -136,6 +137,10 @@
     {"type": "EMBER_DRAKE", "label": "Ember-Drake", "art": {"sprite": "sprite_realm_ember_drake", "height": 1.6, "hover": 0.2}},
     {"type": "DAWN_BLADE", "label": "Dawn-Blade", "art": {"sprite": "sprite_realm_dawn_blade", "height": 1.75, "hover": 0}},
     {"type": "RADIANT_CONSTRUCT", "label": "Radiant Sun-Construct", "art": {"sprite": "sprite_realm_sun_construct", "height": 2.2, "hover": 0}},
+    {"type": "SERAPH_HOUND", "label": "Astral Seraph-Hound", "art": {"sprite": "sprite_apex_seraph_hound", "height": 1.5, "hover": 0}},
+    {"type": "ZENITH_WEAVER", "label": "Zenith Star-Weaver", "art": {"sprite": "sprite_apex_star_weaver", "height": 1.8, "hover": 0.14}},
+    {"type": "SUN_WARDEN", "label": "Apex Sun-Warden", "art": {"sprite": "sprite_apex_sun_warden", "height": 2.1, "hover": 0}},
+    {"type": "ECLIPSE_HERALD", "label": "Eclipse Herald", "art": {"sprite": "sprite_apex_eclipse_herald", "height": 1.85, "hover": 0}},
     {"type": "VOID_STALKER", "label": "Void-Stalker", "art": {"sprite": "sprite_realm_void_stalker", "height": 1.25, "hover": 0}},
     {"type": "STAR_WRAITH", "label": "Star-Wraith", "art": {"sprite": "sprite_realm_star_wraith", "height": 1.65, "hover": 0.18}},
     {"type": "ECLIPSED_KNIGHT", "label": "Eclipsed Knight", "art": {"sprite": "sprite_realm_eclipsed_knight", "height": 1.8, "hover": 0}},
@@ -159,11 +164,20 @@
     {"type": "MYCELIA", "label": "Mycelia, Broodmother", "art": {"sprite": "sprite_guardian_mycelia", "height": 1.75, "hover": 0}, "poses": [{"sprite": "sprite_guardian_mycelia", "height": 1.75}, {"sprite": "sprite_guardian_mycelia_attack", "height": 1.96}, {"sprite": "sprite_guardian_mycelia_slam", "height": 1.95}, {"sprite": "sprite_guardian_mycelia_hurt", "height": 1.81}]},
     {"type": "VESPER_IX", "label": "Grand Automaton Vesper-IX", "art": {"sprite": "sprite_guardian_vesper_ix", "height": 2.1, "hover": 0}, "poses": [{"sprite": "sprite_guardian_vesper_ix", "height": 2.1}, {"sprite": "sprite_guardian_vesper_ix_attack", "height": 2.19}, {"sprite": "sprite_guardian_vesper_ix_slam", "height": 2.06}, {"sprite": "sprite_guardian_vesper_ix_hurt", "height": 2.18}]},
     {"type": "PYRRHUS", "label": "Sol-Archon Pyrrhus", "art": {"sprite": "sprite_guardian_pyrrhus", "height": 2.15, "hover": 0}, "poses": [{"sprite": "sprite_guardian_pyrrhus", "height": 2.15}, {"sprite": "sprite_guardian_pyrrhus_attack", "height": 1.87}, {"sprite": "sprite_guardian_pyrrhus_slam", "height": 2.17}, {"sprite": "sprite_guardian_pyrrhus_hurt", "height": 1.78}]},
-    {"type": "NYX_VAEL", "label": "Nyx-Vael, Herald of the Rift", "art": {"sprite": "sprite_guardian_nyx_vael", "height": 2.1, "hover": 0}, "poses": [{"sprite": "sprite_guardian_nyx_vael", "height": 2.1}, {"sprite": "sprite_guardian_nyx_vael_attack", "height": 2.3}, {"sprite": "sprite_guardian_nyx_vael_slam", "height": 2.06}, {"sprite": "sprite_guardian_nyx_vael_hurt", "height": 2.11}]}
+    {"type": "NYX_VAEL", "label": "Nyx-Vael, Herald of the Rift", "art": {"sprite": "sprite_guardian_nyx_vael", "height": 2.1, "hover": 0}, "poses": [{"sprite": "sprite_guardian_nyx_vael", "height": 2.1}, {"sprite": "sprite_guardian_nyx_vael_attack", "height": 2.3}, {"sprite": "sprite_guardian_nyx_vael_slam", "height": 2.06}, {"sprite": "sprite_guardian_nyx_vael_hurt", "height": 2.11}]},
+    {"type": "AETHERION", "label": "Aetherion, the Celestial Apex", "art": {"sprite": "sprite_boss_aetherion", "height": 2.6, "hover": 0}, "poses": [{"sprite": "sprite_boss_aetherion", "height": 2.6}, {"sprite": "sprite_boss_aetherion_beam", "height": 2.63}, {"sprite": "sprite_boss_aetherion_slam", "height": 2.48}, {"sprite": "sprite_boss_aetherion_eclipsed", "height": 2.54}]}
   ],
   "sprites": {
     "sprite_abbot_hollowbone_idle": [212, 234, 71.6, 228.8, 224],
+    "sprite_apex_eclipse_herald": [152, 160, 83.3, 139.7, 137],
+    "sprite_apex_seraph_hound": [155, 160, 79.5, 142.4, 140],
+    "sprite_apex_star_weaver": [143, 160, 85.1, 151.2, 149],
+    "sprite_apex_sun_warden": [156, 160, 69.3, 149.8, 147],
     "sprite_boss_aelira": [190, 314, 105.6, 297.2, 294],
+    "sprite_boss_aetherion": [256, 222, 138.1, 214.2, 211],
+    "sprite_boss_aetherion_beam": [256, 189, 122.5, 177.7, 175],
+    "sprite_boss_aetherion_eclipsed": [256, 221, 125.7, 212, 209],
+    "sprite_boss_aetherion_slam": [256, 213, 106.4, 185.8, 183],
     "sprite_boss_aurelion": [291, 315, 137.5, 300.7, 297],
     "sprite_boss_corvus": [266, 275, 118.6, 256.8, 254],
     "sprite_boss_krag": [286, 257, 149.6, 237.6, 234],

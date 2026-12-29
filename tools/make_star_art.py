@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Session 74: the Star-Lens icon and the Starlight Astrolabe's brass rings, and (Session 97) the five Star-Offerings, inked like the props they stand among (Pillow only).
+"""Session 74: the Star-Lens icon and the Starlight Astrolabe's brass rings, (Session 97) the five Star-Offerings, and (Session 103) the Apex Star-Key and trophy, inked like the props they stand among (Pillow only).
 
-  python3 tools/make_star_art.py [--preview FILE.png]
+  python3 tools/make_star_art.py [--preview FILE.png | --apex]
 """
 import math
 import random
@@ -308,7 +308,55 @@ def offerings():
     return sheet
 
 
+# ---- Session 103: the Apex Star-Key and the Apex Conqueror's trophy ----
+
+def star(cx, cy, r, inner, n=8, turn=-math.pi / 2):
+    return pts([(cx + math.cos(turn + math.pi * i / n) * (r if i % 2 == 0 else inner), cy + math.sin(turn + math.pi * i / n) * (r if i % 2 == 0 else inner)) for i in range(2 * n)])
+
+
+GOLD, GOLD_DARK = (255, 226, 142), (150, 92, 26)
+
+
+def apex_key():
+    """A golden key laid aslant: a star-crystal in a ring for its bow, a collared stem, and a bit cut like a crown."""
+    n = 128 * K
+
+    def shaft(d):
+        d.rectangle(pts([(59, 56), (69, 118)]), fill=255)
+        d.rectangle(pts([(55, 60), (73, 66)]), fill=255)
+        d.rectangle(pts([(56, 72), (72, 76)]), fill=255)
+        d.polygon(pts([(69, 92), (92, 92), (92, 101), (84, 97), (84, 105), (92, 101), (92, 114), (69, 114)]), fill=255)
+        d.polygon(pts([(57, 114), (71, 114), (64, 125)]), fill=255)
+    im = lit_shape(masked(shaft), GOLD, GOLD_DARK, seed=11)
+    im = over(im, lambda d: d.line(pts([(62, 60), (62, 114)]), fill=(255, 250, 220, 190), width=2 * K), blur=1)
+    im = Image.alpha_composite(im, lit_shape(masked(lambda d: d.polygon(star(64, 32, 31, 17), fill=255)), GOLD, GOLD_DARK, seed=12))
+    im = Image.alpha_composite(im, brass((n, n), (45 * K, 13 * K, 83 * K, 51 * K), 5 * K, 13))
+    gem = masked(lambda d: d.ellipse(tuple(v * K for v in (48, 16, 80, 48)), fill=255))
+    im = Image.alpha_composite(im, lit_shape(gem, (188, 210, 255), (58, 34, 116), seed=14))
+    im = over(im, lambda d: sparkle(d, 64 * K, 32 * K, 13 * K, (255, 252, 232, 255)))
+    return im.rotate(38, Image.BICUBIC, center=(64 * K, 64 * K)).resize((128, 128), Image.LANCZOS)
+
+
+def apex_trophy():
+    """A medal: a gold star over an obsidian sun, eclipsed at its heart, with a crown on top."""
+    n = 128 * K
+    im = lit_shape(masked(lambda d: d.polygon(star(64, 70, 55, 41, n=12), fill=255)), GOLD, GOLD_DARK, seed=21)
+    disc = masked(lambda d: d.ellipse(tuple(v * K for v in (29, 35, 99, 105)), fill=255))
+    im = Image.alpha_composite(im, lit_shape(disc, (92, 66, 128), (18, 10, 34), seed=22))
+    im = Image.alpha_composite(im, brass((n, n), (29 * K, 35 * K, 99 * K, 105 * K), 5 * K, 23))
+    im = Image.alpha_composite(im, lit_shape(masked(lambda d: d.polygon(star(64, 70, 31, 12), fill=255)), (255, 244, 200), (226, 150, 48), seed=24))
+    im = over(im, lambda d: d.ellipse(tuple(v * K for v in (55, 61, 73, 79)), fill=(26, 14, 46, 255), outline=(255, 244, 200, 255), width=2 * K))
+    crown = masked(lambda d: d.polygon(pts([(40, 28), (36, 6), (51, 17), (64, 2), (77, 17), (92, 6), (88, 28)]), fill=255))
+    im = Image.alpha_composite(im, lit_shape(crown, GOLD, GOLD_DARK, seed=25))
+    im = over(im, lambda d: [d.ellipse(tuple(v * K for v in (x - 3, 19, x + 3, 25)), fill=c, outline=INK, width=K) for x, c in ((50, (168, 208, 255, 255)), (64, (255, 160, 150, 255)), (78, (184, 244, 216, 255)))])
+    return im.resize((128, 128), Image.LANCZOS)
+
+
 def main():
+    apex_key().save(OUT / "apex_key.webp", "WEBP", quality=86, method=6)
+    apex_trophy().save(OUT / "apex_trophy.webp", "WEBP", quality=86, method=6)
+    if "--apex" in sys.argv:  # these two alone
+        return
     a, b, c = lens(), rings(), offerings()
     c.save(OUT / "star_offerings.webp", "WEBP", quality=86, method=6)
     a.save(OUT / "star_lens.webp", "WEBP", quality=86, method=6)

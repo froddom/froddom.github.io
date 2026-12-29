@@ -58,6 +58,7 @@ private fun kindColor(k: BestiaryKind): Color = when (k) {
   BestiaryKind.WANDERER -> StarTeal
   BestiaryKind.BOSS -> Color(0xFFFF8C1A)
   BestiaryKind.GUARDIAN -> Color(0xFFC48CFF)
+  BestiaryKind.PINNACLE -> Color(0xFFFFD76A)
   BestiaryKind.WARDEN, BestiaryKind.GATEKEEPER -> Color(0xFFFFD23A)
   BestiaryKind.CREATURE -> Palette.Parchment
 }
