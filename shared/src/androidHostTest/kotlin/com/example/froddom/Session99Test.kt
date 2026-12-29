@@ -30,7 +30,6 @@ import com.example.froddom.engine.GuardianPose
 import com.example.froddom.engine.GuardianStance
 import com.example.froddom.engine.HazardKind
 import com.example.froddom.engine.Hit
-import com.example.froddom.engine.OrganicGen
 import com.example.froddom.engine.ProjectileKind
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.VisionCast
@@ -57,7 +56,6 @@ class Session99Test {
   private val dt = 1f / 60f
   private val root = generateSequence(File(".").absoluteFile) { it.parentFile }.first { File(it, "raw_sprites").exists() }
   private val drawables = File(root, "shared/src/commonMain/composeResources/drawable")
-  private val x0 = World.VISION_X.toInt()
 
   private fun starwalker() = hero(level = 50).let { it.copy(story = it.story.copy(crownReforged = true), chart = ChartState(StarChart.visions.map { v -> v.id }.toSet(), 68)) }.riftsOpen().copy(
     act2 = Act2State(descentOpen = true, introSeen = true, lantern = QuestStage.COMPLETE, ambushes = 3, galleries = QuestStage.COMPLETE, geodes = 3, kragSlain = true, vesperaSlain = true),
@@ -138,34 +136,8 @@ class Session99Test {
 
   // ============================================================== 3. The ground
 
-  @Test fun everyVisionIsTwoOrThreeWingsJoinedOnFootAndByPads() {
-    assertTrue("four tenths larger than the 104 x 92 of old", OrganicGen.W >= 104 * 1.39f && OrganicGen.H >= 92 * 1.39f)
-    val counts = mutableSetOf<Int>()
-    for (v in StarChart.grown) {
-      val m = OrganicGen.vision(v.seed, v.shape, x0)
-      counts += m.wings.size
-      assertTrue("${v.id}: ${m.wings.size} wings", m.wings.size in 2..3)
-      for (i in m.wings.indices) for (j in 0 until i) m.wings[i].let { a -> m.wings[j].let { b -> assertTrue("${v.id}: wings $j and $i apart", a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top) } }
-      val links = m.pads.groupBy { it.link }
-      assertTrue("${v.id}: a pair for every way over", links.size >= m.wings.size - 1)
-      for ((link, two) in links) {
-        assertEquals("${v.id} $link", 2, two.size)
-        assertEquals("${v.id} $link leads there and back", two[0].at to two[0].to, two[1].to to two[1].at)
-        assertTrue("${v.id} $link is a way worth taking", two[0].at.dist(two[1].at) > 8f)
-      }
-      for (p in m.pads) assertTrue("${v.id}: a pad on open ground", (-1..1).all { dy -> (-1..1).all { dx -> m.isFloor(p.at.x.toInt() + dx, p.at.y.toInt() + dy) } })
-      for ((i, p) in m.pads.withIndex()) for (q in m.pads.drop(i + 1)) assertTrue("${v.id}: pads apart", p.at.dist(q.at) > 2 * WaystonePad.CLEAR)
-      // The pads are a short cut: all of it can still be walked.
-      val seen = HashSet<Pair<Int, Int>>()
-      val queue = ArrayDeque(listOf(m.entrance.x.toInt() to m.entrance.y.toInt())).also { seen += it.first() }
-      while (queue.isNotEmpty()) { val (x, y) = queue.removeFirst(); for (n in listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1)) if (m.isFloor(n.first, n.second) && seen.add(n)) queue += n }
-      for (p in m.pads.map { it.at } + m.camps + m.arena) assertTrue("${v.id}: $p", p.x.toInt() to p.y.toInt() in seen)
-    }
-    assertEquals(setOf(2, 3), counts)
-  }
-
   @Test fun aPadCarriesTheHeroToItsPartnerOnceUntilTheyStepOff() {
-    val v = StarChart.visions.first { it.realm == VisionRealm.TIDEWORN_COAST }
+    val v = StarChart.visions.first { it.twinIsle } // Session 101: only those have pads
     val g = enter(v)
     g.enemies.filter { it.vision && !it.type.isBoss && it.alive }.forEach { g.damageEnemy(it, Hit(1e9f, false), lifeOnHit = false) }
     val pad = g.world.visionPads.first()

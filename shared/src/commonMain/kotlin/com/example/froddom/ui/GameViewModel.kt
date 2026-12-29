@@ -243,6 +243,7 @@ class GameViewModel(
   }
   /** Session 36: the corner minimap's "−" / "Map" button. */
   fun toggleMinimap() = applySettings(settings.toggleMinimap())
+  fun setPauseOnFocusLoss(on: Boolean) = applySettings(settings.copy(pauseOnFocusLoss = on))
   fun setScreenShake(on: Boolean) = applySettings(settings.copy(screenShake = on))
 
   private fun applySettings(next: GameSettings) {
@@ -783,11 +784,14 @@ class GameViewModel(
     saveNow()
   }
 
-  /** Session 85: the notification shade, a call or another window has the player's attention: a fight never goes on without them. */
+  /**
+   * The notification shade, a call, a screen recorder's bar or another window has the focus, and the game can still be seen. Session 101: it plays on, unless the player has asked for a
+   * pause ([GameSettings.pauseOnFocusLoss]); only leaving the screen always pauses (Android's `onStop`, a hidden browser tab).
+   */
   fun focusLost() {
     releaseAllInput()
     val s = _state.value
-    if (s.screen == Screen.GAME && !s.resting) pause()
+    if (settings.pauseOnFocusLoss && s.screen == Screen.GAME && !s.resting) pause()
   }
 
   fun resume() = _state.update { it.copy(paused = false, exitArmed = false) }

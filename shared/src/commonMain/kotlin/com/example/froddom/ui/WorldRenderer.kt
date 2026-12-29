@@ -89,8 +89,10 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.round
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -98,41 +100,91 @@ import kotlin.math.sqrt
 internal fun degrees(rad: Double): Double = rad * (180.0 / kotlin.math.PI)
 internal fun radians(deg: Double): Double = deg * (kotlin.math.PI / 180.0)
 
-/** Smooth-follow camera: world units → screen pixels. About 20 tiles across in landscape, 16 to 17 on an upright phone. */
+/**
+ * Smooth-follow camera: world units → screen pixels. About 20 tiles across in landscape, 16 to 17 on an upright phone.
+ *
+ * Session 101: everything drawn goes through one projection whose origin ([left], [top]: where the world's corner lies) is a whole pixel. The ground's ready-painted squares
+ * can only lie on whole pixels; with the creatures and props at fractions of one, the floor used to twitch under them whenever the view scrolled. The hero stands on whole pixels
+ * as well ([hero]), and [follow] picks the origin that keeps them where they were on the screen ([held]): rounded each on its own, they would tremble by a pixel instead.
+ */
 class Camera {
   var center = Vec2(0f, 0f)
+    set(value) { if (field != value) { field = value; place() } }
   var unit = 100f
+    set(value) { if (field != value) { field = value; place() } }
   var width = 1f
+    set(value) { if (field != value) { field = value; place() } }
   var height = 1f
+    set(value) { if (field != value) { field = value; place() } }
+  var left = 0
+    private set
+  var top = 0
+    private set
   private var lastTime = -1f
+  private var lastAim = Vec2(0f, 0f)
+  private var lastHero = Vec2(0f, 0f)
+
+  init { place() }
+
+  private fun place() {
+    left = origin(width, center.x, unit)
+    top = origin(height, center.y, unit)
+  }
 
   fun follow(target: Vec2, world: World, size: Size, time: Float) {
+    val x = left
+    val y = top
+    val same = size.width == width && size.height == height && unit == unitFor(width, height)
     width = size.width
     height = size.height
     unit = unitFor(size.width, size.height)
-    val dt = if (lastTime < 0f) 1f else (time - lastTime).coerceIn(0f, 0.1f)
+    val first = lastTime < 0f
+    val dt = (time - lastTime).coerceIn(0f, 0.1f)
     lastTime = time
-    val k = if (dt >= 1f) 1f else (dt * 7f).coerceAtMost(1f)
     // Session 18: on screens taller than the 12.5-tile design height (16:9 compact phones), Oakhaven's camera
     // leans north into the spare rows (≤ 1.5 tiles; 1.35 on 16:9), so the top HUD never covers the square's northern plates.
     val spareRows = ((height / unit - 12.5f) / 2f).coerceIn(0f, 1.5f)
     val aim = if (spareRows > 0f && world.zoneAt(target) == com.example.froddom.engine.Zone.OAKHAVEN_WATCH) target - Vec2(0f, spareRows) else target
-    var c = center + (aim - center) * k
+    var c = if (first) aim else aim - Vec2(trail(lastAim.x - center.x, aim.x - lastAim.x, dt), trail(lastAim.y - center.y, aim.y - lastAim.y, dt))
     if (center.dist(aim) > 12f) c = aim // teleports (respawn)
+    lastAim = aim
     val halfW = width / unit / 2f
     val halfH = height / unit / 2f
     // Stay inside the area the hero is in (overworld or crypts), so the other never peeks in.
     val area = world.areaAt(target)
     // Session 25: never an empty range (a lair narrower than a wide phone-browser view used to throw every frame).
     c = area.clampView(c, halfW, halfH)
+    val old = center
     center = c
+    if (!first && same && old.dist(c) < 2f) {
+      left = held(x, exact(width, old.x, unit), exact(width, c.x, unit), pixel(lastHero.x), pixel(target.x))
+      top = held(y, exact(height, old.y, unit), exact(height, c.y, unit), pixel(lastHero.y), pixel(target.y))
+    }
+    lastHero = target
   }
 
-  fun sx(x: Float) = (x - center.x) * unit + width / 2f
-  fun sy(y: Float) = (y - center.y) * unit + height / 2f
+  /** Draws with the view nudged by [by] tiles (Session 26's screen-shake); it is back to the pixel afterwards. */
+  fun nudged(by: Vec2, draw: () -> Unit) {
+    if (by == Vec2.ZERO) return draw()
+    val still = center
+    val x = left
+    val y = top
+    center = still + by
+    draw()
+    center = still
+    left = x
+    top = y
+  }
+
+  private fun pixel(at: Float): Int = (at.toDouble() * unit).roundToInt()
+  /** Where the hero at [p] is drawn: on a whole pixel, like the ground. */
+  fun hero(p: Vec2) = Offset((pixel(p.x) + left).toFloat(), (pixel(p.y) + top).toFloat())
+
+  fun sx(x: Float) = (x.toDouble() * unit + left).toFloat()
+  fun sy(y: Float) = (y.toDouble() * unit + top).toFloat()
   fun s(p: Vec2) = Offset(sx(p.x), sy(p.y))
   /** Session 24: the world point under screen pixel ([px], [py]) (desktop click-to-move). */
-  fun toWorld(px: Float, py: Float) = Vec2((px - width / 2f) / unit + center.x, (py - height / 2f) / unit + center.y)
+  fun toWorld(px: Float, py: Float) = Vec2((px - left) / unit, (py - top) / unit)
   fun visible(p: Vec2, margin: Float = 3f): Boolean {
     val halfW = width / unit / 2f + margin
     val halfH = height / unit / 2f + margin
@@ -143,6 +195,32 @@ class Camera {
     /** An upright phone with its browser's bars showing is about this many times as tall as wide, and a bare one [TALL]. */
     private const val UPRIGHT = 1.6f
     private const val TALL = 2.4f
+    /** How fast the camera closes on the hero: they walk about a seventh of a second ahead of it. */
+    private const val PULL = 7f
+
+    /** Session 101: the whole pixel at which the world's edge lies along a side [size] pixels long with [middle] in the middle of it. */
+    fun origin(size: Float, middle: Float, unit: Float): Int = exact(size, middle, unit).let { if (it.isFinite()) it.roundToInt() else 0 }
+    private fun exact(size: Float, middle: Float, unit: Float): Double = size / 2.0 - middle.toDouble() * unit
+
+    /**
+     * Session 101: the next origin after [last], as the exact one goes [from] → [to] and the hero's pixel in the world [was] → [now]: the one that leaves the hero where they are on
+     * the screen, if it is within a pixel of the exact one. A view at rest (at an area's edge) stays at rest, whoever walks about in it.
+     */
+    internal fun held(last: Int, from: Double, to: Double, was: Int, now: Int): Int {
+      if (!to.isFinite()) return 0
+      val want = if (abs(to - from) < 0.01) last else last + was - now
+      return want.coerceIn(ceil(to - 1.0).toInt(), floor(to + 1.0).toInt())
+    }
+
+    /**
+     * Session 101: how far behind the camera is, having been [behind] when the hero set off and gone after them for [dt] seconds while they walked [step]. This is exact, however the
+     * time is cut into frames, so a walking hero stays put on the screen; one pull a frame left them further ahead after a short frame than after a long one, which twitched.
+     */
+    internal fun trail(behind: Float, step: Float, dt: Float): Float {
+      if (dt <= 0f) return behind + step
+      val left = exp(-PULL * dt)
+      return behind * left + step / (PULL * dt) * (1f - left)
+    }
 
     /** Pixels a tile on a [width] × [height] view. */
     fun unitFor(width: Float, height: Float): Float {
@@ -198,11 +276,8 @@ private fun hash(x: Int, y: Int): Int {
  */
 fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect> = emptyList(), shake: Boolean = true) {
   // Session 26: the micro screen-shake nudges the camera for this frame's drawing only (follow and taps never see it).
-  val still = cam.center
   // Session 32: exactly zero with the Screen Shake option off.
-  cam.center = still + ScreenShake.current(shake, g.time, g.pos, g.effects, g.floats)
-  drawWorldAt(g, cam, tm, hudRects)
-  cam.center = still
+  cam.nudged(ScreenShake.current(shake, g.time, g.pos, g.effects, g.floats)) { drawWorldAt(g, cam, tm, hudRects) }
 }
 
 private fun DrawScope.drawWorldAt(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
@@ -1707,7 +1782,7 @@ internal fun heroMotion(g: GameEngine): SpriteMotion {
 
 private fun DrawScope.drawHero(g: GameEngine, cam: Camera, ink: Stroke) {
   val u = cam.unit
-  val c = cam.s(g.pos)
+  val c = cam.hero(g.pos)
   val r = GameEngine.HERO_RADIUS * u
   val right = cos(g.facing) >= 0f
   val leap = g.leapProgress

@@ -82,7 +82,7 @@ object VisionCast {
   }
 
   /** The ground of [v]: its blueprint's, or what grows from its seed. */
-  fun ground(v: Vision): OrganicMap = v.blueprint?.let(BlueprintGround::map) ?: OrganicGen.vision(v.seed, v.shape, World.VISION_X.toInt())
+  fun ground(v: Vision): OrganicMap = v.blueprint?.let(BlueprintGround::map) ?: OrganicGen.vision(v.seed, v.shape, World.VISION_X.toInt(), v.twinIsle)
 
   /** The props of [v], in the same nooks every time (Session 77: or where its blueprint stands them). */
   fun props(v: Vision, map: OrganicMap): List<Obstacle> {

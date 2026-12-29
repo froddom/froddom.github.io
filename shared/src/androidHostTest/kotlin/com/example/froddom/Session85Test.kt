@@ -155,7 +155,23 @@ class Session85Test {
 
   // ============================================================== attention elsewhere
 
+  /** Session 101: under a screen recorder's bar or the notification shade the game is still seen, so it plays on, only without a thumb left on the stick. */
+  @Test fun losingTheFocusAloneDoesNotPause() = playing { vm ->
+    vm.stick = Vec2(1f, 0f)
+    vm.attackHeld = true
+    vm.focusLost()
+    assertFalse(vm.state.value.paused)
+    assertTrue(vm.stick == Vec2.ZERO && !vm.attackHeld)
+    val before = vm.engine!!.time
+    vm.frames(30)
+    assertTrue("the world goes on", vm.engine!!.time > before + 0.3f)
+    vm.pause()
+    assertTrue("leaving the screen pauses as ever (onStop, a hidden tab)", vm.state.value.paused)
+  }
+
+  /** Session 101: for whoever has asked for it; else see `Session101Test`. */
   @Test fun losingTheWindowPausesTheFight() = playing { vm ->
+    vm.setPauseOnFocusLoss(true)
     vm.focusLost()
     assertTrue(vm.state.value.paused)
     vm.resume()

@@ -70,7 +70,7 @@ class Session100Test {
     for ((id, print) in fresh) assertEquals("$id: if it was meant to change, run ./gradlew exportVisions", kept[id], print)
     assertEquals("no two alike", 68, fresh.values.map { it.substringBefore('-') }.toSet().size)
     // Every place is one a Float holds to the last bit.
-    for (v in StarChart.grown) OrganicGen.vision(v.seed, v.shape, World.VISION_X.toInt()).let { m ->
+    for (v in StarChart.grown) VisionCast.ground(v).let { m ->
       for (p in m.camps + m.nooks + m.entrance + m.arena + m.trails.flatten() + m.scatter.map { it.pos } + m.pads.map { it.at }) for (c in listOf(p.x, p.y)) assertEquals("${v.id} $p", 0f, (c * SureMath.GRID).rem(1f), 0f)
     }
   }

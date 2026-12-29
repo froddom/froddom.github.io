@@ -5,7 +5,7 @@ import kotlin.math.roundToInt
 /**
  * Session 32: the player's own switches, shared by every hero (they belong to the device, not to a save slot, so Export Saves
  * leaves them out). Stored under [KEY] in the save store as `sfx:on,shake:off,vol:80` (plus `map:off` while the corner
- * minimap is folded away); a switch that is missing or unreadable is ON, a volume [DEFAULT_VOLUME].
+ * minimap is folded away, and `focus:on` once asked for); a switch that is missing or unreadable is ON (that last one off), a volume [DEFAULT_VOLUME].
  */
 data class GameSettings(
   /** Sound effects, and on phones the haptic taps that go with them. */
@@ -16,6 +16,8 @@ data class GameSettings(
   val soundVolume: Float = DEFAULT_VOLUME,
   /** Session 36: the corner minimap is open; folded away, only its "Map" button is left. */
   val minimap: Boolean = true,
+  /** Session 101: pause whenever something else takes the focus (a screen recorder's bar, the notification shade, a click outside the browser's page) though the game can still be seen. Off unless asked for. */
+  val pauseOnFocusLoss: Boolean = false,
 ) {
   /** [soundVolume] in whole percent, as shown and stored. */
   val volumePercent: Int get() = (clampVolume(soundVolume) * 100f).roundToInt()
@@ -33,7 +35,7 @@ data class GameSettings(
   /** Session 36: the minimap's corner button: folds it away, or brings it back. */
   fun toggleMinimap(): GameSettings = copy(minimap = !minimap)
 
-  fun encode(): String = "sfx:${word(sound)},shake:${word(screenShake)},vol:$volumePercent" + if (minimap) "" else ",map:off"
+  fun encode(): String = "sfx:${word(sound)},shake:${word(screenShake)},vol:$volumePercent" + (if (minimap) "" else ",map:off") + if (pauseOnFocusLoss) ",focus:on" else ""
 
   companion object {
     const val KEY = "settings"
@@ -46,7 +48,7 @@ data class GameSettings(
 
     fun decode(text: String?): GameSettings {
       val parts = text.orEmpty().split(',').mapNotNull { p -> p.split(':').takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
-      return GameSettings(sound = parts["sfx"] != "off", screenShake = parts["shake"] != "off", minimap = parts["map"] != "off")
+      return GameSettings(sound = parts["sfx"] != "off", screenShake = parts["shake"] != "off", minimap = parts["map"] != "off", pauseOnFocusLoss = parts["focus"] == "on")
         .withVolume(parts["vol"]?.toIntOrNull()?.let { it / 100f } ?: DEFAULT_VOLUME)
     }
   }

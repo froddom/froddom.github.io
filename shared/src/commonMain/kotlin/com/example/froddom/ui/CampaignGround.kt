@@ -13,16 +13,13 @@ import com.example.froddom.engine.Area
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
 import kotlin.math.floor
-import kotlin.math.roundToInt
 
 /**
  * Session 86: which squares of ground a view needs. The ground is one great picture at the screen's own scale, cut into squares [SIDE] pixels wide that
- * start at the world's corner, so a square is laid down pixel for pixel: never scaled, never blurred, and never parted from its neighbours by a seam.
+ * start at the world's corner ([left], [top] on the screen: the camera's own whole pixel, Session 101), so a square is laid down pixel for pixel: never scaled, never blurred, and never parted from its neighbours by a seam.
  */
-internal class GroundGrid(area: Area, private val unit: Float, width: Float, height: Float, center: Vec2) {
-  /** Where the world's corner lies on the screen, on a whole pixel. */
-  val left: Int = (width / 2.0 - center.x.toDouble() * unit).roundToInt()
-  val top: Int = (height / 2.0 - center.y.toDouble() * unit).roundToInt()
+internal class GroundGrid(area: Area, private val unit: Float, width: Float, height: Float, val left: Int, val top: Int) {
+  constructor(area: Area, unit: Float, width: Float, height: Float, center: Vec2) : this(area, unit, width, height, Camera.origin(width, center.x, unit), Camera.origin(height, center.y, unit))
   private val w = width
   private val h = height
   private val cols = square(area.left * unit.toDouble())..square(area.right * unit.toDouble() - 1)
@@ -106,14 +103,11 @@ internal object CampaignGround {
       key = now
       squares.clear()
     }
-    val grid = GroundGrid(area, cam.unit, scope.size.width, scope.size.height, cam.center)
+    val grid = GroundGrid(area, cam.unit, scope.size.width, scope.size.height, cam.left, cam.top)
     val ready = squares.ready(grid) { paint(scope, world, area, cam.unit, it) }
     if (ready == null) {
       // A whole new view, not all painted yet: this frame's ground is drawn stroke by stroke, exactly where the squares will lie. Never a hole.
-      val still = cam.center
-      cam.center = grid.center
       scope.paintGround(world, cam, area)
-      cam.center = still
       return
     }
     for ((id, square) in ready) scope.drawImage(square, Corner, Whole, grid.at(id), Whole, filterQuality = FilterQuality.None)

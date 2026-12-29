@@ -43,7 +43,7 @@ fun main() {
       vm.releaseAllInput()
       if (vm.state.value.screen == Screen.GAME) vm.pause() // pauses and saves, like Android's onStop
     },
-    onBlur = vm::releaseAllInput,
+    onBlur = vm::focusLost, // Session 101: the page can still be seen, so it pauses only if asked to in the settings,
   )
 
   // Compose owns #froddom only: the loading screen, rotate hint and "unsupported browser" note stay plain HTML.
@@ -121,7 +121,7 @@ private fun listenPointerKind(onDesktop: (Boolean) -> Unit): Unit = js(
 
 private fun listenPageLifecycle(onHidden: () -> Unit, onBlur: () -> Unit): Unit = js(
   """{
-    document.addEventListener('visibilitychange', () => { if (document.hidden) onHidden(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHidden(); });
     window.addEventListener('pagehide', () => onHidden());
     window.addEventListener('blur', () => onBlur());
   }""",

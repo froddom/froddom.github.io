@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import com.example.froddom.domain.RiftBiome
 import com.example.froddom.domain.VisionBiome
@@ -32,7 +33,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /*
- * Session 74: the ground of Visions and Rifts. Painted once, in squares of [CHUNK] tiles, onto bitmaps: rock, the floor worn into it, shadows, trails,
+ * Session 74: the ground of Visions and Rifts. Painted once, in squares of [OrganicGround.CHUNK] tiles, onto bitmaps: rock, the floor worn into it, shadows, trails,
  * scatter and the walls' faces, with the 45° bevels run through as slopes. Each frame then only lays down the few squares in view. The textures
  * come from tools/make_ground_textures.py, near-grey, and are tinted by the biome's [GroundStyle].
  */
@@ -104,15 +105,45 @@ private fun styleOf(b: RiftBiome): GroundStyle = when (b) {
   RiftBiome.BLIGHTROAD -> GroundStyle(COBBLES, Color(0xFF8C86A0), EARTH, Color(0xFFAAA0B4), Color(0xFF6A5C80), ROUGH, Color(0xFF8674A0), Color(0xFFC4B8E0), listOf(SpriteId.CRYSTAL_SPIRE, SpriteId.RUBBLE), Color(0xFFB45CFF), Color(0xFF120C1C))
 }
 
+/**
+ * Session 101: which squares ([OrganicGround.CHUNK] tiles wide) of a map [w] × [h] tiles, its left edge at [originX], a view needs, and where each lies: on whole pixels off the camera's own
+ * origin. A square is so always the same size, whichever way the view scrolls, and always the same distance from whatever stands on it.
+ */
+internal class OrganicSquares(private val originX: Int, private val w: Int, private val h: Int, private val cam: Camera) {
+  /** The squares within [ahead] squares of the view, as ids, those nearest its middle first. */
+  fun squares(ahead: Int = 0): List<Int> {
+    fun first(edge: Int, from: Int) = floor((-edge / cam.unit - from) / OrganicGround.CHUNK).toInt() - ahead
+    fun last(edge: Int, size: Float, from: Int) = floor(((size - edge) / cam.unit - from) / OrganicGround.CHUNK).toInt() + ahead
+    val cols = first(cam.left, originX).coerceAtLeast(0)..last(cam.left, cam.width, originX).coerceAtMost((w - 1) / OrganicGround.CHUNK)
+    val rows = first(cam.top, 0).coerceAtLeast(0)..last(cam.top, cam.height, 0).coerceAtMost((h - 1) / OrganicGround.CHUNK)
+    val mx = (cols.first + cols.last) / 2f
+    val my = (rows.first + rows.last) / 2f
+    return rows.flatMap { y -> cols.map { x -> id(x, y) } }.sortedBy { maxOf(abs(col(it) - mx) * cam.height, abs(row(it) - my) * cam.width) }
+  }
+
+  fun at(id: Int): IntRect = IntRect(
+    x(col(id)), y(row(id)), x(col(id) + 1), y(row(id) + 1),
+  )
+  private fun x(c: Int) = cam.left + ((originX + c * OrganicGround.CHUNK).toDouble() * cam.unit).roundToInt()
+  private fun y(c: Int) = cam.top + ((c * OrganicGround.CHUNK).toDouble() * cam.unit).roundToInt()
+
+  companion object {
+    fun id(col: Int, row: Int) = row * 1000 + col
+    fun col(id: Int) = id % 1000
+    fun row(id: Int) = id / 1000
+  }
+}
+
 internal object OrganicGround {
-  private const val CHUNK = 8
+  /** Session 101: 4 tiles, not 8, a quarter of the work each: they are painted one a frame before they are wanted, so walking on never waits for them. */
+  internal const val CHUNK = 4
   /** Pixels a tile: the textures' own scale. */
   private const val PX = 64
   private const val SIDE = CHUNK * PX
-  /** How many squares may be painted in one frame; the rest of a new view is dark rock for a frame or two. */
-  private const val A_FRAME = 5
-  /** How many stay painted besides those in view (a megabyte each). */
-  private const val SPARE = 14
+  /** How many squares may be painted in one frame where the view already lacks them (a new view); the rest of it is dark rock for a frame or two. */
+  private const val A_FRAME = 20
+  /** How many stay painted besides those in and about the view (a quarter of a megabyte each). */
+  private const val SPARE = 24
 
   private var map: OrganicMap? = null
   private var look: Any? = null
@@ -137,26 +168,21 @@ internal object OrganicGround {
       chunks.clear()
       return true
     }
-    val halfW = cam.width / cam.unit / 2f
-    val halfH = cam.height / cam.unit / 2f
-    val cx0 = floor((cam.center.x - halfW - m.originX) / CHUNK).toInt().coerceAtLeast(0)
-    val cx1 = floor((cam.center.x + halfW - m.originX) / CHUNK).toInt().coerceAtMost((m.w - 1) / CHUNK)
-    val cy0 = floor((cam.center.y - halfH) / CHUNK).toInt().coerceAtLeast(0)
-    val cy1 = floor((cam.center.y + halfH) / CHUNK).toInt().coerceAtMost((m.h - 1) / CHUNK)
+    val view = OrganicSquares(m.originX, m.w, m.h, cam)
+    fun paint(id: Int) = painter.paint(m, style, textures, OrganicSquares.col(id) * CHUNK, OrganicSquares.row(id) * CHUNK, SIDE, PX)
+    val seen = view.squares()
     var left = A_FRAME
-    var seen = 0
-    for (cy in cy0..cy1) for (cx in cx0..cx1) {
-      seen++
-      val id = cy * 1000 + cx
-      val img = chunks.remove(id) ?: if (left-- > 0) painter.paint(m, style, textures, cx * CHUNK, cy * CHUNK, SIDE, PX) else continue
+    var idle = true
+    for (id in seen) {
+      val img = chunks.remove(id) ?: run { idle = false; if (left-- > 0) paint(id) else null } ?: continue
       chunks[id] = img
-      val x = cam.sx(m.originX + cx * CHUNK.toFloat()).roundToInt()
-      val y = cam.sy(cy * CHUNK.toFloat()).roundToInt()
-      val right = cam.sx(m.originX + (cx + 1) * CHUNK.toFloat()).roundToInt()
-      val low = cam.sy((cy + 1) * CHUNK.toFloat()).roundToInt()
-      scope.drawImage(img, IntOffset.Zero, IntSize(SIDE, SIDE), IntOffset(x, y), IntSize(right - x, low - y), filterQuality = FilterQuality.Medium)
+      val at = view.at(id)
+      scope.drawImage(img, IntOffset.Zero, IntSize(SIDE, SIDE), at.topLeft, at.size, filterQuality = FilterQuality.Medium)
     }
-    while (chunks.size > seen + SPARE) chunks.remove(chunks.keys.first())
+    // With nothing lacking, one square just beyond the view's edge.
+    val near = view.squares(ahead = 1)
+    if (idle) near.firstOrNull { it !in chunks }?.let { chunks[it] = paint(it) }
+    if (chunks.size > near.size + SPARE) near.toSet().let { keep -> chunks.keys.filter { it !in keep }.take(chunks.size - near.size - SPARE).forEach(chunks::remove) }
     return true
   }
 

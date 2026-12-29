@@ -355,7 +355,8 @@ class Session74Test {
   }
 
   private fun shapeOf(m: OrganicMap, name: String) {
-    val open = reach(m, m.entrance)
+    // Session 101: a Twin-Isle's second island is come to by its pad.
+    val open = reach(m, m.entrance) + (m.pads.lastOrNull()?.let { reach(m, it.at) } ?: emptySet())
     assertEquals("$name is all one piece", m.floorTiles, open.size)
     fun at(p: Vec2) = floor(p.x).toInt() to floor(p.y).toInt()
     assertTrue(name, at(m.arena) in open)
@@ -372,8 +373,8 @@ class Session74Test {
   @Test fun everyVisionIsConnectedCurvedAndAlwaysTheSame() {
     val seen = HashSet<Int>()
     for (v in StarChart.visions) {
-      val a = OrganicGen.vision(v.seed, v.shape, World.VISION_X.toInt())
-      val b = OrganicGen.vision(v.seed, v.shape, World.VISION_X.toInt())
+      val a = VisionCast.ground(v)
+      val b = VisionCast.ground(v)
       fun print(m: OrganicMap) = buildString { for (y in 0 until m.h) for (x in 0 until m.w) append(m.bevel(m.originX + x, y).ordinal + if (m.isFloor(m.originX + x, y)) 5 else 0) }
       assertEquals("${v.name} never changes", print(a), print(b))
       assertEquals(a.camps, b.camps)
@@ -388,9 +389,9 @@ class Session74Test {
   @Test fun everyVisionCanBeWalkedFromTheDoorToTheBoss() {
     val world = World(5)
     for (v in StarChart.visions) {
-      val m = OrganicGen.vision(v.seed, v.shape, World.VISION_X.toInt())
+      val m = VisionCast.ground(v)
       world.buildVision(m, v.biome, VisionCast.props(v, m))
-      assertTrue("${v.name}: props and bevels leave a way", world.walkable(world.openSpot(m.entrance, 0.4f), world.openSpot(m.arena, 0.4f)))
+      assertTrue("${v.name}: props and bevels leave a way", (listOf(m.entrance) + m.pads.map { it.at } + m.arena).chunked(2).all { (a, b) -> world.walkable(world.openSpot(a, 0.4f), world.openSpot(b, 0.4f)) })
       for (o in VisionCast.props(v, m)) assertTrue("${v.name}: a prop on the floor", m.isFloor(floor(o.pos.x).toInt(), floor(o.pos.y).toInt()))
     }
   }
@@ -409,7 +410,7 @@ class Session74Test {
 
   @Test fun aBevelIsRockOnOneSideAndSlidesTheHeroAlong() {
     val w = World(5)
-    val m = OrganicGen.vision(vault.seed, vault.shape, World.VISION_X.toInt())
+    val m = VisionCast.ground(vault)
     w.buildVision(m, vault.biome)
     var checked = 0
     for (y in 1 until m.h - 1) for (x in m.originX + 1 until m.originX + m.w - 1) {

@@ -265,23 +265,18 @@ after moving or adding a townsperson (their plates may not overlap); **Abbot Hol
 *(Session 98, Attuned Stars, the Orb of Starfall and the Sundered Guard, is at the end of `CHANGELOG.md`. Still in force: **read a map modifier's number through `plan.mult` / `curse` / `labelAt`**, never its constant alone (`ZENITH` has
 `RiftPlan.power` 1.25); a map's `fate` is saved, append only; the bot never uses an Orb of Starfall.)*
 
-## Session 99: the six Vision Realms, wings and Waystone Pads, six Guardians, lens badges (`Session99Test`)
-- **`VisionRealm`** (`domain/StarChart.kt`): every star names one; `realm.tileset` is its ground (the eight older tilesets stay for blueprints), `VisionCast.creatures(realm)` its four, `realm.guardian` its own Guardian; ten stars keep an old one.
-  The 30 new `EnemyType`s are in `Zone.STAR_VISION`; the 24 creatures have a campaign creature's habits through **`RealmKin.of`** (use it, not the type, in an AI `when`).
-- **`engine/VisionGuardians.kt`** has every number and pattern of the six fights (`VisionGuardianFight`: two attacks each, `first` / `second`) and `GuardianPose`; `GameEngine.guardRealm` / `realmAttack` play them on `realmRandom`; `ui/RealmArt.kt` draws them.
-- **`OrganicGen.vision`** is 146 × 128 with 2 or 3 `wings`, joined by a causeway each **and** a pair of `WaystonePad`s, so all of it can still be walked; pads are only short cuts (a blueprint's island may be reached by pad alone). `updatePads`: 0.4 s, and never the pad you were set on until you step off.
-  `GroundStyle.deep` is the water, chasm or void between wings, repeated in the editor's `depths`.
-- **Blueprints**: optional `"realm"` and `"pads"` (`VERSION` still 1). Without a realm the tileset's old creatures come. The editor has a Realm list, a Pad marker that links pairs, and the Guardians' four poses.
-- **Lens badges**: `ChartState.todo(id)` → `StarTodo` (NEW ★, ★+, none once Rare), drawn by `ItemTile` and the lens's card from `LocalStarChart`.
-- **Chart**: names break only at spaces (`wrapAtSpaces`); under 330 dp the pane scrolls whole above Open Vision, tray first; the camera reaches stars that drift past the outer lanes (`DRIFT`).
-- The 12 sheets go through `SOFT_PAGES` in the slicer (`--only <sheet>`). Quick look in a browser: `:shared:wasmJsBrowserDevelopmentExecutableDistribution` takes half a minute, the real one five. Version 0.99.
+*(Session 99, the six Vision Realms, the six Guardians, `RealmKin`, Waystone Pads and lens badges, is at the end of `CHANGELOG.md`. Still in force: use `RealmKin.of` in an AI `when`, not the type; `GroundStyle.deep` is repeated in the editor's
+`depths`; a blueprint's `"realm"` and `"pads"` are optional; the 12 realm sheets go through `SOFT_PAGES`. Its wings and pads on every Vision are gone since Session 101.)*
 
-## Session 100: v1.00, one layout everywhere, and the Guardians of Tiers 11–15 (`Session100Test`)
-- **A Vision is the same place on Android, Wasm, JS and in the editor.** `OrganicGen` and `VisionCast`'s props and packs reckon in **`engine/SureMath.kt`**: `Double` only (Kotlin/JS doesn't round `Float` sums), its own `sin` / `cos`, results on the 1/32 `grid`.
-  Keep it so: no `Float` sums, no `kotlin.math` sine, no hash order, and **never a random draw inside `sortedBy` or a comparator** (the platform's sort decides how often it is asked).
-- A star's packs (kinds, numbers, places) come from its own seed, `VisionCast.rolls(v, camp)`, on every visit; champions are still rolled by the visit.
-- **`VisionPrint`**: five hashes a star (`floor-ways-packs-props-dressing`), kept as `prints` in `tools/visions_catalog.json`. After a wanted change run `exportVisions`, build the web, then `node tools/test_vision_layouts.mjs [folder]` (both editions, from a dir with
-  `playwright-core`; it reads `froddom.visions()`).
-- **`MapPressure.guardian(plan)`**: +12 / 15 / 18 / 20 / 22 % Max HP and told attacks for a Vision Guardian of Tiers 11–15. An attack told beforehand and sized by plain damage uses **`Enemy.feat`**, not `damage`; what a Guardian calls gets `pressure.pack`.
-  Straight climbs that clear a Rare Tier 15 went from 10.4 to 9.9 of 12 builds only: most lost tries end in the packs, so **the ladder's lever is `VISION_PEAK`**, judged by 10 campaigns, not one.
-- `versionCode` = major × 100 + minor. `raw_sprites/` is the slicer's committed source and tests read it: not scratch. Version 1.00.
+*(Session 100, `SureMath`, `VisionPrint` and the Guardians of Tiers 11–15 (`MapPressure.guardian`), is at the end of `CHANGELOG.md`. Still in force: **a Vision is the same place on every platform**, so in `OrganicGen` and `VisionCast` no `Float` sums, no `kotlin.math`
+sine, no hash order and **no random draw inside `sortedBy` or a comparator**; after a wanted change run `exportVisions`, build the web, then `node tools/test_vision_layouts.mjs [folder]`; a told attack sized by plain damage uses `Enemy.feat`; the ladder's lever is
+`VISION_PEAK`, judged by 10 campaigns; `raw_sprites/` is committed source, not scratch.)*
+
+## Session 101: one projection, Twin-Isles, and playing on under an overlay (`Session101Test`)
+- **Everything drawn goes through `Camera.sx` / `sy`, whose origin (`left`, `top`) is a whole pixel.** Ground squares lie at `left + round(edge × unit)`. Never round a place on the screen by itself, and never draw a layer off `cam.center`:
+  that made the floor twitch by half a pixel under the hero, who stands on whole pixels too (`Camera.hero`; `held` keeps them still on the screen). Shake only through `Camera.nudged`. `Camera.trail` is the exact follow for any frame length; one `k * dt` pull a frame made the hero twitch whenever frame times varied.
+- Vision and Rift ground is painted in squares of 4 tiles (were 8), one a frame just beyond the view (`OrganicSquares`): a whole row at once stopped the game for 100 to 230 ms every couple of seconds.
+- **`node tools/test_vision_walk.mjs [folder]`** (from a dir with `playwright-core`, a minute) walks a Vision in both editions at 1280 × 720 and 360 × 800, compares the ground's pixels with the camera frame by frame, and wants < 0.2 px at the 95th percentile. Run it after touching the
+  camera, `OrganicArt` or `CampaignGround`. `froddom.state().cam` is the camera's middle, scale and origin.
+- **56 Visions are one landmass and have no pads; 12 are Twin-Isles** (`StarChart.TWIN_ISLES`, two a realm): two islands, one pair of pads, nothing else between them. Keep them rare. `Vision.realmLine` says so in every subtitle. Use `VisionCast.ground(v)`, not `OrganicGen.vision`, which must be told `twin`.
+- **Only leaving the screen pauses** (`onStop`; a hidden browser tab). Losing the focus only lets go of the stick and keys, unless `GameSettings.pauseOnFocusLoss` (default off, on the pause menu). Never pause in `onPause`. Version 1.01.

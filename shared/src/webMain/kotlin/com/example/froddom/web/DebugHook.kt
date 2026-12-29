@@ -33,8 +33,10 @@ private fun snapshot(vm: GameViewModel): String {
   fun scr(x: Float, y: Float) = if (cam == null) "null" else "[${(cam.sx(x) / dpr).roundToInt()},${(cam.sy(y) / dpr).roundToInt()}]"
   val parts = mutableListOf(
     "\"screen\":${quote(st.screen.name)}", "\"modal\":${quote(st.modal.name)}", "\"drawer\":${quote(st.drawerTab.name)}", "\"paused\":${st.paused}", "\"tick\":${vm.frameTick}", "\"idling\":${vm.idling.value}",
-    "\"desktopControls\":${vm.desktopControls}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}", "\"slots\":[${st.slots.joinToString(",") { h -> h?.profile?.name?.let(::quote) ?: "null" }}]",
-    "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake},\"volume\":${vm.settings.volumePercent}}",
+    "\"desktopControls\":${vm.desktopControls}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}",
+    // Session 101: the camera's middle, its scale in canvas pixels, and where the world's corner lies.
+    "\"cam\":${cam?.let { "[${it.center.x},${it.center.y},${it.unit},${it.sx(0f)},${it.sy(0f)}]" } ?: "null"}", "\"slots\":[${st.slots.joinToString(",") { h -> h?.profile?.name?.let(::quote) ?: "null" }}]",
+    "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake},\"volume\":${vm.settings.volumePercent},\"focusPause\":${vm.settings.pauseOnFocusLoss}}",
     "\"audio\":{\"context\":${quote(com.example.froddom.audio.PlatformSoundOutput.contextState())},\"started\":${vm.sound.started},\"last\":${vm.sound.lastCue?.name?.let(::quote) ?: "null"}}",
     "\"banner\":${quote(st.banner ?: "")},\"bannerSub\":${quote(st.bannerSub ?: "")},\"town\":${st.screen == com.example.froddom.ui.Screen.GAME && vm.hud.town},\"place\":${quote(vm.hud.place)},\"toasts\":[${st.toasts.joinToString(",") { quote(it.text) }}]",
   )

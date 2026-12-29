@@ -42,8 +42,8 @@ A named Vision is always the same place: its id (and so its layout), realm and G
 Visions, Rifts and any new generated dungeon use `OrganicGen`: no bare rectangles or straight grid halls. Walkways bend and are 3–6 tiles wide, walls are bevelled at 45°, stone islands stand in the wider hollows, and the ground
 along the walls carries scatter that suits the biome. Every layout must be all one piece and walkable from the entrance to the boss (tested).
 
-Session 99: a Vision is two or three wings of land in its realm's open deep (water, chasm, shaft or void), each joined to the next by a causeway and by a pair of Astral Waystone Pads. A pad is only ever a short cut in a grown
-Vision: everything can also be walked to. Each realm has its own ground, light, air, four creatures and one Guardian with four poses and two told attacks, and nothing of one realm's roster stands in another's.
+Session 101: a Vision is one landmass in its realm's open deep (water, chasm, shaft or void), all of it walkable, with no Waystone Pads. Twelve stars, two in each realm, are **Twin-Isles** instead: two islands with nothing between them but one pair
+of Astral Waystone Pads, and every subtitle says so. They are a rare sight and should stay one. Each realm has its own ground, light, air, four creatures and one Guardian with four poses and two told attacks, and nothing of one realm's roster stands in another's.
 
 ## Sets
 

@@ -664,7 +664,7 @@ const propShelf = shelf('Props (the bright ones are this tileset’s own)', CAT.
 // ---------------------------------------------------------------- The panel on the right, and the header
 const options = (sel, items) => sel.replaceChildren(...items.map(([v, t]) => make('option', { value: v, textContent: t })));
 const tiers = [...new Set(CAT.visions.map(v => v.tier))];
-const byTier = sel => sel.replaceChildren(...tiers.map(t => make('optgroup', { label: `Tier ${t}` }, ...CAT.visions.filter(v => v.tier === t).map(v => make('option', { value: v.id, textContent: `${v.name} · T${t}` })))));
+const byTier = sel => sel.replaceChildren(...tiers.map(t => make('optgroup', { label: `Tier ${t}` }, ...CAT.visions.filter(v => v.tier === t).map(v => make('option', { value: v.id, textContent: `${v.name} · T${t}${v.twinIsle ? ' · Twin-Isle' : ''}` })))));
 byTier($('vision')); byTier($('target')); options($('realm'), [['', "The tileset's own"], ...CAT.realms.map(r => [r.id, r.label])]); options($('tileset'), CAT.tilesets.map(s => [s.id, setName(s.id)])); options($('blankset'), CAT.tilesets.map(s => [s.id, setName(s.id)]));
 $('vision').onchange = e => load(fromJson(VISIONS[e.target.value]));
 $('blank').onclick = () => load({ ...EMPTY, id: map.id, tileset: $('blankset').value, tiles: Array(H).fill('#'.repeat(W)) }, 'All rock. Paint floor, then set a hero spawn and a Vision Guardian down.');
@@ -715,7 +715,7 @@ function refresh() {
   if (look !== drawnFor) { drawnFor = look; swatches.forEach(f => f()); const own = SETS[map.tileset].props; for (const [g, id, b] of buttons) if (g === 'prop') b.classList.toggle('own', own.includes(id)); }
   brushOptions(); inspector();
   const bad = judge().faults;
-  $('faults').replaceChildren(...(bad.length ? bad.slice(0, 12).map(f => make('li', { textContent: f })) : [make('li', { className: 'ok', textContent: 'Yes: the hero can walk from the spawn to the Guardian and to every pack, shrine, chest and pad.' })]));
+  $('faults').replaceChildren(...(bad.length ? bad.slice(0, 12).map(f => make('li', { textContent: f })) : [make('li', { className: 'ok', textContent: 'Yes: the hero can get from the spawn to the Guardian and to every pack, shrine, chest and pad, on foot or by a pair of Waystone Pads.' })]));
   $('counts').textContent = `${map.tiles.reduce((n, r) => n + W - r.split('#').length + 1, 0)} floor tiles · ${map.packs.length} packs · ${map.props.length} props · ${map.hazards.length} hazards · ${map.pads.length} pads`;
 }
 

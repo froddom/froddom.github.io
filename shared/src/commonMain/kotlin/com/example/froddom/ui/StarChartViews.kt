@@ -505,7 +505,8 @@ private fun TierPips(hero: HeroState, v: Vision, lens: Item?) = Row(Modifier.pad
 
 /** Session 99: a star's Vision Realm, in its own colour. */
 @Composable
-private fun RealmBadge(realm: VisionRealm) {
+private fun RealmBadge(v: Vision) {
+  val realm = v.realm
   val hue = realmColor(realm)
   val shape = RoundedCornerShape(7.dp)
   Row(
@@ -513,7 +514,7 @@ private fun RealmBadge(realm: VisionRealm) {
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
   ) {
     Box(Modifier.size(6.dp).clip(CircleShape).background(hue))
-    Text(realm.displayName, color = hue, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Text(v.realmLine, color = hue, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -543,7 +544,7 @@ private fun StarPane(vm: GameViewModel, hero: HeroState, v: Vision, lens: Item?,
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
-        RealmBadge(v.realm)
+        RealmBadge(v)
         Text(if (lit) "Guardian: ${v.guardian.shortName}" else (if (tight) "" else "Guardian: ") + v.guardian.displayName, color = Color(0xFFFFB09A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       }
       if (lit) AttuneButton(hero, v) { vm.toggleAttuned(v) }
@@ -748,7 +749,7 @@ fun LensDetail(item: Item, lens: StarLens, modifier: Modifier = Modifier) {
         Text("${item.rarity.displayName} Star-Lens · Monsters Lv ${StarChart.monsterLevel(v.tier)} · Max iLvl ${item.itemLevel}", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp)
       }
     }
-    Text("${v.realm.displayName} · Guardian: ${v.guardian.displayName}", color = realmColor(v.realm), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)
+    Text("${v.realmLine} · Guardian: ${v.guardian.displayName}", color = realmColor(v.realm), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)
     StarTodoLine(v, Modifier.padding(top = 2.dp))
     lens.fate?.let { SealedBadge(it, Modifier.padding(top = 4.dp)) }
     Spacer(Modifier.height(4.dp))

@@ -155,14 +155,14 @@ object VisionCatalog {
 
   /** [v] as it grows, in a blueprint's own form with its tier, level and shape beside it. */
   private fun vision(v: Vision): String {
-    val m = OrganicGen.vision(v.seed, v.shape, World.VISION_X.toInt())
+    val m = VisionCast.ground(v)
     // Session 100: every place to the last of its five decimals (SureMath.GRID), so that a Vision laid from here is the one that grows.
     fun n(f: Float): String = String.format(Locale.ROOT, "%.5f", f).trimEnd('0').trimEnd('.')
     fun x(f: Float) = n(f - m.originX)
     fun at(p: Vec2) = arrayOf("x" to x(p.x), "y" to n(p.y))
     val parts = listOf(
       "format" to q(VisionBlueprint.FORMAT), "version" to "${VisionBlueprint.VERSION}", "id" to q(v.id), "name" to q(v.name), "tier" to "${v.tier}",
-      "level" to "${StarChart.monsterLevel(v.tier)}", "shape" to q(v.shape.name), "realm" to q(v.realm.name), "tileset" to q(v.biome.name), "width" to "${m.w}", "height" to "${m.h}",
+      "level" to "${StarChart.monsterLevel(v.tier)}", "shape" to q(v.shape.name), "twinIsle" to "${v.twinIsle}", "realm" to q(v.realm.name), "tileset" to q(v.biome.name), "width" to "${m.w}", "height" to "${m.h}",
       "tiles" to lines((0 until m.h).map { y -> q(row(m, y)) }, "      "), "spawn" to obj(*at(m.entrance)),
       "guardian" to obj("type" to q(v.guardian.name), *at(m.arena), "radius" to n(m.arenaRadius)),
       "packs" to lines(m.camps.map { obj(*at(it), "rank" to q(PackRank.ANY.name)) }, "      "),

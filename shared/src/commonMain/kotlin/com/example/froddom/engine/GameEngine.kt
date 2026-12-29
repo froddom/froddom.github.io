@@ -5521,7 +5521,7 @@ class GameEngine(
     world.setVisionExits(world.openSpot(map.entrance + Vec2(-1.6f, 0f), 0.3f), null)
     teleport(map.entrance + Vec2(0.6f, 0f))
     effects += Fx(FxKind.RIFT_BURST, pos, 0f, 2.4f, 0.9f)
-    events += GameEvent.Banner(vision.name, "${vision.realm.displayName}, Tier ${vision.tier} · ${vision.realm.flavor}")
+    events += GameEvent.Banner(vision.name, "${vision.realmLine}, Tier ${vision.tier} · ${vision.realm.flavor}")
     events += GameEvent.Toast("Find ${vision.guardian.displayName}.")
     return true
   }

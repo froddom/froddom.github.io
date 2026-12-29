@@ -2002,3 +2002,24 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `versionCode` is major × 100 + minor (1.00 → 100): the old rule, the digits after the dot, gave 0. The 85 sheets in `raw_sprites/` stay: they are the slicer's sources, and tests read them.
 - **Measured** (10 campaigns of all 12 builds, v0.99 → v1.00, the bot's 0.25 s): the campaign and the straight Rift climbs are the same line for line. Straight up the Star Chart to Tier 15: plain 112 → 112 of 120 climbs, crafted Rare 104 → 99 (10.4 → 9.9 of 12 builds; Cat Deadeye Hawk
   8 → 4 of 10). Tier 15 tries won: plain 80 → 75 %, Rare 68 → 66 %. **84 to 98 % of the lost Tier 15 tries end before the Guardian is met**, so its strength moves the ladder little: the packs do (`MapPressure.VISION_PEAK`). One campaign a build says nothing here: 8 or 11 of 12 is chance.
+
+## Session 99: the six Vision Realms, wings and Waystone Pads, six Guardians, lens badges (`Session99Test`)
+- **`VisionRealm`** (`domain/StarChart.kt`): every star names one; `realm.tileset` is its ground (the eight older tilesets stay for blueprints), `VisionCast.creatures(realm)` its four, `realm.guardian` its own Guardian; ten stars keep an old one.
+  The 30 new `EnemyType`s are in `Zone.STAR_VISION`; the 24 creatures have a campaign creature's habits through **`RealmKin.of`** (use it, not the type, in an AI `when`).
+- **`engine/VisionGuardians.kt`** has every number and pattern of the six fights (`VisionGuardianFight`: two attacks each, `first` / `second`) and `GuardianPose`; `GameEngine.guardRealm` / `realmAttack` play them on `realmRandom`; `ui/RealmArt.kt` draws them.
+- **`OrganicGen.vision`** is 146 × 128 with 2 or 3 `wings`, joined by a causeway each **and** a pair of `WaystonePad`s, so all of it can still be walked; pads are only short cuts (a blueprint's island may be reached by pad alone). `updatePads`: 0.4 s, and never the pad you were set on until you step off.
+  `GroundStyle.deep` is the water, chasm or void between wings, repeated in the editor's `depths`.
+- **Blueprints**: optional `"realm"` and `"pads"` (`VERSION` still 1). Without a realm the tileset's old creatures come. The editor has a Realm list, a Pad marker that links pairs, and the Guardians' four poses.
+- **Lens badges**: `ChartState.todo(id)` → `StarTodo` (NEW ★, ★+, none once Rare), drawn by `ItemTile` and the lens's card from `LocalStarChart`.
+- **Chart**: names break only at spaces (`wrapAtSpaces`); under 330 dp the pane scrolls whole above Open Vision, tray first; the camera reaches stars that drift past the outer lanes (`DRIFT`).
+- The 12 sheets go through `SOFT_PAGES` in the slicer (`--only <sheet>`). Quick look in a browser: `:shared:wasmJsBrowserDevelopmentExecutableDistribution` takes half a minute, the real one five. Version 0.99.
+
+## Session 100: v1.00, one layout everywhere, and the Guardians of Tiers 11–15 (`Session100Test`)
+- **A Vision is the same place on Android, Wasm, JS and in the editor.** `OrganicGen` and `VisionCast`'s props and packs reckon in **`engine/SureMath.kt`**: `Double` only (Kotlin/JS doesn't round `Float` sums), its own `sin` / `cos`, results on the 1/32 `grid`.
+  Keep it so: no `Float` sums, no `kotlin.math` sine, no hash order, and **never a random draw inside `sortedBy` or a comparator** (the platform's sort decides how often it is asked).
+- A star's packs (kinds, numbers, places) come from its own seed, `VisionCast.rolls(v, camp)`, on every visit; champions are still rolled by the visit.
+- **`VisionPrint`**: five hashes a star (`floor-ways-packs-props-dressing`), kept as `prints` in `tools/visions_catalog.json`. After a wanted change run `exportVisions`, build the web, then `node tools/test_vision_layouts.mjs [folder]` (both editions, from a dir with
+  `playwright-core`; it reads `froddom.visions()`).
+- **`MapPressure.guardian(plan)`**: +12 / 15 / 18 / 20 / 22 % Max HP and told attacks for a Vision Guardian of Tiers 11–15. An attack told beforehand and sized by plain damage uses **`Enemy.feat`**, not `damage`; what a Guardian calls gets `pressure.pack`.
+  Straight climbs that clear a Rare Tier 15 went from 10.4 to 9.9 of 12 builds only: most lost tries end in the packs, so **the ladder's lever is `VISION_PEAK`**, judged by 10 campaigns, not one.
+- `versionCode` = major × 100 + minor. `raw_sprites/` is the slicer's committed source and tests read it: not scratch. Version 1.00.

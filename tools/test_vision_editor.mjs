@@ -3,7 +3,8 @@
 import { createRequire } from 'module'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { fileURLToPath, pathToFileURL } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
 const page = path.join(path.dirname(fileURLToPath(import.meta.url)), 'vision_editor.html');
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? os.homedir() + '/.cache/ms-playwright/chromium-1259/chrome-linux-arm64/chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME ?? os.homedir() + '/.cache/ms-playwright/chromium-1259/chrome-linux-arm64/chrome'
+}); // Session 101: no software GL here: the page draws in 2D, and that made the check over a minute longer
 const p = await browser.newPage({ viewport: { width: 1440, height: 900 } }), errors = [];
 p.on('console', m => ['error', 'warning'].includes(m.type()) && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
 let failed = 0;
@@ -87,7 +88,14 @@ fs.writeFileSync(path.join(dir, 'broken.txt'), '{"format": "something else"}'); 
 check(/not a Vision blueprint/.test(await p.textContent('#toast')) && (await state()).map.id === 'moss_vault', 'something else is refused, and says so'); fs.rmSync(path.join(dir, 'broken.txt'));
 // 5. Session 99: realms, Waystone Pads, the new creatures and Guardians; and a file from before there were any.
 await p.selectOption('#vision', 'moss_vault'); s = await state();
-check(s.map.realm && s.map.pads.length >= 2 && s.map.pads.length % 2 === 0, `a grown Vision shows its realm and pads: ${s.map.realm}, ${s.map.pads.length}`);
+check(s.map.realm && s.map.pads.length === 0, `a grown Vision shows its realm, and has no pads: ${s.map.realm}, ${s.map.pads.length}`);
+// Session 101: the Twin-Isles: two islands, one pair of pads, and sound; without the pads the Guardian is out of reach.
+const twins = await p.$$eval('#vision option', o => o.filter(e => /Twin-Isle/.test(e.textContent)).map(e => e.value)), odd = [];
+for (const id of twins) { await p.selectOption('#vision', id); s = await state(); if (s.map.pads.length !== 2 || s.map.pads[0].link !== s.map.pads[1].link || s.faults.length) odd.push(id); }
+check(twins.length === 12 && !odd.length, `${twins.length} Twin-Isles, each two islands joined by one pair of pads, and each can be played ${odd}`);
+await tool('erase'); await p.locator('#size').fill('1'); await click(s.map.pads[1].x, s.map.pads[1].y); s = await state();
+check(s.map.pads.length === 1 && s.faults.some(f => /guardian can't be reached/.test(f)), 'with a pad erased the second island is out of reach');
+await p.click('#undo'); await shot('twin-isle');
 await p.click('#blank');
 const realms = (await p.$$eval('#realm option', o => o.map(e => e.value))).filter(Boolean); check(realms.length === 6, `${realms.length} realms on the list`);
 await p.locator('#size').fill('9'); await pick('tile:.'); await drag([20, 20], [50, 20]); await drag([90, 90], [120, 90]);

@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    if (hasFocus) hideSystemBars() else vm.focusLost() // Session 85: the notification shade, a call, another window
+    if (hasFocus) hideSystemBars() else vm.focusLost() // the notification shade, a screen recorder's bar: still on screen, so (Session 101) it pauses only if asked to in the settings
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onStop() {
-    // Leaving the app mid-fight: pause and save.
+    // Off the screen: pause and save. Never in onPause, which comes while the game can still be seen (Session 101).
     if (vm.state.value.screen == Screen.GAME) vm.pause()
     super.onStop()
   }

@@ -110,6 +110,10 @@ class Vision(
   val realm: VisionRealm = if (blueprint == null) realm else blueprint.realm
   val biome: VisionBiome = blueprint?.biome ?: realm.tileset
   val guardian: VisionGuardian = blueprint?.guardian ?: guardian
+  /** Session 101: two islands with nothing but a pair of Waystone Pads between them ([StarChart.TWIN_ISLES]). A hand-laid Vision never says so of itself. */
+  val twinIsle: Boolean = blueprint == null && id in StarChart.TWIN_ISLES
+  /** Its realm as every subtitle has it: "Tideworn Coast · Twin-Isle". */
+  val realmLine: String get() = this.realm.displayName + if (twinIsle) " · $TWIN_ISLE" else ""
   /** The same star, its Vision laid by [blueprint]. */
   fun laid(blueprint: VisionBlueprint?): Vision = if (blueprint == null) this else Vision(id, name, tier, lane, realm, guardian, shape, blueprint)
 
@@ -118,11 +122,19 @@ class Vision(
   val x: Float = tier + ((seed ushr 5) % 100 - 50) / 50f * 0.24f
   val y: Float = lane + 0.62f * sin(tier * 0.62f) + ((seed ushr 13) % 100 - 50) / 50f * 0.2f
   val guardianName: String get() = "${guardian.shortName}, Keeper of ${if (name.startsWith("The ")) name.replaceFirst("The", "the") else name}"
+
+  companion object { const val TWIN_ISLE = "Twin-Isle" }
 }
 
 /** The chart itself: every Vision and the constellation lines between them. Pure data. */
 object StarChart {
   const val TIERS = 15
+
+  /** Session 101: the twelve stars whose Vision is a Twin-Isle, two in each realm. All the others are one landmass without a single pad: it is a rare sight, and should stay one. */
+  val TWIN_ISLES: Set<String> = setOf(
+    "thornwood_dell", "zenith_sanctum", "drowned_cloister", "last_horizon", "mycelium_deeps", "void_rift_narrows",
+    "slagworks_sump", "thousand_cog_nave", "inquisitors_approach", "scorched_parapet", "amethyst_hollow", "violet_abyss",
+  )
 
   private fun tier(tier: Int, vararg rows: Vision4): List<Vision> = rows.mapIndexed { i, r ->
     Vision(r.id, r.name, tier, if (rows.size == 5) i.toFloat() else i + 0.5f, r.realm, r.guardian, r.shape)

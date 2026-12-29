@@ -25,7 +25,7 @@ class OrganicMap(
   val originX: Int, val w: Int, val h: Int, private val floor: BooleanArray, private val bevels: Array<Bevel>,
   val entrance: Vec2, val arena: Vec2, val arenaRadius: Float,
   val camps: List<Vec2>, val nooks: List<Vec2>, val scatter: List<Scatter>, val trails: List<List<Vec2>>,
-  /** Session 99: the boxes a grown Vision's wings of land lie in (a Rift's and a blueprint's have none), and its Astral Waystone Pads. */
+  /** The boxes a grown Vision's land lies in (a Rift's and a blueprint's have none), one or, on a Twin-Isle (Session 101), two, and its Astral Waystone Pads. */
   val wings: List<Area> = emptyList(), val pads: List<WaystonePad> = emptyList(),
 ) {
   internal fun withWings(wings: List<Area>, pads: List<WaystonePad>) = OrganicMap(originX, w, h, floor, bevels, entrance, arena, arenaRadius, camps, nooks, scatter, trails, wings, pads)
@@ -41,10 +41,10 @@ class OrganicMap(
  *
  * Session 100: the same place on every platform as well, tile for tile: all of it is reckoned in [SureMath]'s [Double]s, and what leaves here lies on its grid.
  *
- * Every step keeps the walkways' own core open, so entrance, hollows and arena always join, by ground at least 3 tiles across.
+ * Every step keeps the walkways' own core open, so entrance, hollows and arena always join, by ground at least 3 tiles across (on a Twin-Isle, each island's own).
  */
 object OrganicGen {
-  /** Session 99: 40% wider and taller than Session 74's 104 × 92, for more than one wing of land. */
+  /** Session 99: 40% wider and taller than Session 74's 104 × 92. */
   const val W = 146
   const val H = 128
   const val ARENA_RADIUS = 8.5f
@@ -58,6 +58,8 @@ object OrganicGen {
   /** Never closer to the entrance than this do packs camp. */
   const val QUIET = 13f
   const val CAMP_GAP = 8.5f
+  /** Session 101: nor this near a Twin-Isle's pad, or a fight there would end on the other island. */
+  private const val OFF_PAD = 7.0
   const val MAX_CAMPS = 20
 
   /** Where [p] is in the world, on [SureMath.GRID]. */
@@ -69,7 +71,7 @@ object OrganicGen {
   // Visions
   // =====================================================================================
 
-  /** Session 99: rock, water or nothing at all, never less than this many tiles of it, between one wing of a Vision and the next. */
+  /** Rock, water or nothing at all, never less than this many tiles of it, between the islands of a Twin-Isle. */
   private const val SEA = 9.0
 
   private class Wing(val x: Double, val y: Double, val w: Double, val h: Double) {
@@ -78,21 +80,17 @@ object OrganicGen {
   }
 
   /**
-   * Session 99: a Vision is an expedition over two or three wings of land. The first, with the entrance, has the [shape]; the Guardian's hall lies in the last. Wings are
-   * joined by one narrow bridge of land each, and by [WaystonePad]s, which lead from well inside one to well inside the next, and out to a blind end of the first.
+   * Session 101: a Vision is one landmass in its [shape], as large as the box, with the Guardian's hall at the far end of it, and no Waystone Pads. A [twin] one (`Vision.twinIsle`)
+   * is two islands with no land between them: the first, with the entrance, has the [shape], and at its far end stands the one [WaystonePad] that leads over to the Guardian's.
    */
-  fun vision(seed: Long, shape: VisionShape, originX: Int): OrganicMap {
+  fun vision(seed: Long, shape: VisionShape, originX: Int, twin: Boolean = false): OrganicMap {
     val rnd = Random(seed)
-    val three = shape == VisionShape.ISLES || rnd.nextInt(5) < 2
-    // Beside the first wing, or below it; then the whole of it may be turned about.
+    // Beside the first island, or below it; then the whole of it may be turned about.
     val beside = rnd.nextBoolean()
-    val wings = mutableListOf(if (beside) Wing(0.0, 0.0, 88.0, H.toDouble()) else Wing(0.0, 0.0, W.toDouble(), 76.0))
-    if (beside) wings[0].right.plus(SEA).let { x ->
-      val half = (H - SEA) / 2.0
-      if (three) { wings += Wing(x, 0.0, W - x, half); wings += Wing(x, half + SEA, W - x, half) } else wings += Wing(x, 0.0, W - x, H.toDouble())
-    } else wings[0].bottom.plus(SEA).let { y ->
-      val half = (W - SEA) / 2.0
-      if (three) { wings += Wing(0.0, y, half, H - y); wings += Wing(half + SEA, y, half, H - y) } else wings += Wing(0.0, y, W.toDouble(), H - y)
+    val wings = when {
+      !twin -> listOf(Wing(0.0, 0.0, W.toDouble(), H.toDouble()))
+      beside -> listOf(Wing(0.0, 0.0, 88.0, H.toDouble()), Wing(88.0 + SEA, 0.0, W - 88.0 - SEA, H.toDouble()))
+      else -> listOf(Wing(0.0, 0.0, W.toDouble(), 76.0), Wing(0.0, 76.0 + SEA, W.toDouble(), H - 76.0 - SEA))
     }
     val hollows = mutableListOf<Hollow>()
     val wingOf = mutableListOf<Int>()
@@ -117,41 +115,42 @@ object OrganicGen {
     }
     val bw = wings[0].w
     val bh = wings[0].h
-    /** The blind end a pad leads out to. */
-    val isle: Int
+    /** The far end: the Guardian's hall, or where the pad stands that leads there. */
+    val end: Int
     when (shape) {
       VisionShape.WINDING -> {
         val phase = rnd.unit() * 6.2832
         val turns = 1.3 + rnd.unit() * 0.6
-        val n = 8
+        val n = if (twin) 8 else 10
         for (i in 0 until n) hollow(10.0 + i * (bw - 24.0) / n + jitter(2.0), bh / 2.0 + (bh * 0.33) * sin(phase + i * turns * 6.2832 / n) + jitter(4.0))
-        hollow(bw - 14.0, bh / 2.0 + jitter(bh * 0.26), 6.6)
+        end = hollow(bw - 14.0, bh / 2.0 + jitter(bh * 0.26), 6.6)
         for (i in 0 until n) join(i, i + 1)
         val k = 1 + rnd.nextInt(3)
         join(k, k + 2 + rnd.nextInt(2))
-        isle = spur(3 + rnd.nextInt(2), 19.0); spur(5 + rnd.nextInt(2), 17.0)
+        spur(3 + rnd.nextInt(2), 19.0); spur(5 + rnd.nextInt(2), 17.0)
       }
       VisionShape.RING -> {
-        val n = 9
+        val n = if (twin) 9 else 11
         val turn = PI + jitter(0.4)
         for (i in 0 until n) (turn + i * 6.2832 / n + jitter(0.13)).let { a -> hollow(bw / 2.0 + cos(a) * bw * (0.39 + jitter(0.03)), bh / 2.0 + sin(a) * bh * (0.38 + jitter(0.03))) }
         for (i in 0 until n) join(i, (i + 1) % n)
         links.removeAt(1 + rnd.nextInt(2)) // one gap in the ring, near the entrance: a horseshoe on one side
-        isle = hollow(bw / 2.0 + jitter(4.0), bh / 2.0 + jitter(4.0), 6.8)
-        join(n / 2 + rnd.nextInt(2), isle)
+        end = hollow(bw / 2.0 + jitter(4.0), bh / 2.0 + jitter(4.0), 6.8)
+        join(n / 2 + rnd.nextInt(2), end)
         spur(2, 14.0); spur(n - 2, 13.0)
       }
       VisionShape.FORK -> {
         val y0 = bh / 2.0 + jitter(12.0)
-        val stride = (bw - 38.0) / 4.0
+        val legs = if (twin) 3 else 4
+        val stride = (bw - 38.0) / (legs + 1)
         hollow(11.0, y0)
         val split = hollow(25.0 + jitter(2.0), y0 + jitter(6.0), 6.0)
         join(0, split)
-        val meet = hollow(bw - 14.0, bh / 2.0 + jitter(bh * 0.2), 6.6)
+        end = hollow(bw - 14.0, bh / 2.0 + jitter(bh * 0.2), 6.6)
         val rows = listOf(0.15, 0.5, 0.84).shuffled(rnd)
         val ends = rows.mapIndexed { r, row ->
           var last = split
-          val steps = if (r == 2) 2 else 3
+          val steps = if (r == 2) legs - 1 else legs
           for (s in 1..steps) {
             val h = hollow(25.0 + s * stride + jitter(3.0), bh * row + jitter(5.0))
             join(last, h)
@@ -159,20 +158,20 @@ object OrganicGen {
           }
           last
         }
-        join(ends[0], meet); join(ends[1], meet) // the third road ends blind
+        join(ends[0], end); join(ends[1], end) // the third road ends blind
         join(ends[2], ends[rnd.nextInt(2)] - 1)
-        isle = ends[2]
         spur(ends[0] - 1, 14.0)
       }
       VisionShape.CAVERNS, VisionShape.ISLES -> {
         val isles = shape == VisionShape.ISLES
-        val cols = ((bw - 26.0) / (if (isles) 19.0 else 26.0)).roundToInt().coerceAtLeast(2) + 1
-        val rows = ((bh - 24.0) / (if (isles) 19.0 else 26.0)).roundToInt().coerceAtLeast(2) + 1
+        val apart = if (twin) (if (isles) 19.0 else 26.0) else if (isles) 30.0 else 36.0
+        val cols = ((bw - 26.0) / apart).roundToInt().coerceAtLeast(2) + 1
+        val rows = ((bh - 24.0) / apart).roundToInt().coerceAtLeast(2) + 1
         val cells = (0 until cols * rows).map { c -> c % cols to c / cols }
         val row = rnd.nextInt(rows)
         val at = LinkedHashMap<Pair<Int, Int>, Int>()
         for (c in listOf(0 to row) + (cells - (0 to row)).shuffled(rnd)) {
-          if (c != 0 to row && (rnd.unit() < (if (isles) 0.12 else 0.1) || at.size >= FIRST_WING)) continue
+          if (c != 0 to row && (rnd.unit() < (if (isles) 0.12 else 0.1) || (twin && at.size >= FIRST_ISLE))) continue
           val x = 11.0 + (c.first + 0.5 * (c.second % 2) * 0.6) * (bw - 26.0) / (cols - 1)
           val y = 12.0 + c.second * (bh - 26.0) / (rows - 1)
           at[c] = hollow(x + jitter(4.5), y + jitter(5.0), if (isles) 3.6 + rnd.unit() * 1.6 else 4.6 + rnd.unit() * 3.0)
@@ -193,28 +192,32 @@ object OrganicGen {
           group[root(i)] = root(b)
           join(i, b)
         }
-        isle = hollows.indices.drop(1).minWith(compareBy({ i -> links.count { it.first == i || it.second == i } }, { -hollows[it].at.dist(hollows[0].at) }))
+        // The far end is the one the longest way round from the entrance, and not just across the water from it.
+        val way = DoubleArray(hollows.size) { if (it == 0) 0.0 else 1e9 }
+        repeat(hollows.size) { for ((a, b) in links) hollows[a].at.dist(hollows[b].at).let { d -> way[b] = minOf(way[b], way[a] + d); way[a] = minOf(way[a], way[b] + d) } }
+        end = hollows.indices.filter { hollows[it].at.dist(hollows[0].at) > 45.0 }.ifEmpty { hollows.indices.toList() }.maxBy { way[it] }
       }
       VisionShape.SPIRAL -> {
         val way = if (rnd.nextBoolean()) 1.0 else -1.0
         val start = PI + jitter(0.5)
-        val n = 11
+        val n = if (twin) 11 else 13
         for (i in 0 until n) {
           val t = i / n.toDouble()
           val a = start + way * t * 1.75 * 6.2832
           val r = 1.0 - t * 0.86
           hollow(bw / 2.0 + cos(a) * bw * 0.40 * r + jitter(2.0), bh / 2.0 + sin(a) * bh * 0.40 * r + jitter(2.0), 3.6 + rnd.unit() * 2.0)
         }
-        isle = hollow(bw / 2.0 + jitter(3.0), bh / 2.0 + jitter(3.0), 6.4)
+        end = hollow(bw / 2.0 + jitter(3.0), bh / 2.0 + jitter(3.0), 6.4)
         for (i in 0 until n) join(i, i + 1)
         spur(2, 13.0); spur(4, 12.0)
       }
     }
-    // The other wings: a string of hollows down each one's length, first to one side and then the other, with a loop where there is room for one.
-    val chains = mutableListOf<List<Int>>()
-    for (k in 1 until wings.size) {
-      wing = k
-      val b = wings[k]
+    // The second island: a string of hollows down its length, first to one side and then the other, with a loop, from the pad at one end to the Guardian at the other.
+    var arena = end
+    var landing: Int? = null
+    if (twin) {
+      wing = 1
+      val b = wings[1]
       val tall = b.h > b.w
       val long = if (tall) b.h else b.w
       val wide = if (tall) b.w else b.h
@@ -227,17 +230,10 @@ object OrganicGen {
       }
       for (i in 1 until n) join(chain[i - 1], chain[i])
       if (n > 3) (rnd.nextInt(n - 2)).let { join(chain[it], chain[it + 2]) }
-      chains += chain
+      val back = rnd.nextBoolean()
+      landing = if (back) chain.last() else chain.first()
+      arena = if (back) chain.first() else chain.last()
     }
-    // One bridge from each wing to the next, where they lie nearest; never from the entrance, or the hall a pad leads out to.
-    val bridges = mutableListOf<Pair<Int, Int>>()
-    for (k in 1 until wings.size) {
-      val from = hollows.indices.filter { wingOf[it] == k - 1 && it != 0 && it != isle }
-      bridges += from.flatMap { a -> chains[k - 1].map { a to it } }.minBy { (a, b) -> hollows[a].at.dist(hollows[b].at) }
-    }
-    // The Guardian's hall is the end of the last wing farther from its bridge.
-    val landing = bridges.last().second
-    val arena = listOf(chains.last().first(), chains.last().last()).maxBy { hollows[it].at.dist(hollows[landing].at) }
     wings.last().let { b ->
       val at = hollows[arena].at
       hollows[arena] = Hollow(Pt(at.x.coerceIn(b.x + 13.0, b.right - 13.0), at.y.coerceIn(b.y + 13.0, b.bottom - 13.0)), HALL * (0.95 + rnd.unit() * 0.15), HALL)
@@ -246,52 +242,22 @@ object OrganicGen {
     val flipY = rnd.nextBoolean()
     if (flipX || flipY) for (i in hollows.indices) hollows[i] = hollows[i].let { o -> Hollow(Pt(if (flipX) W - o.at.x else o.at.x, if (flipY) H - o.at.y else o.at.y), o.rx, o.ry) }
     val lands = wings.map { b -> (if (flipX) W - b.right else b.x).let { x -> (if (flipY) H - b.bottom else b.y).let { y -> Area(grid(x), grid(y), grid(x + b.w), grid(y + b.h)) } } }
-    val paths = links.map { (a, b) -> meander(rnd, hollows[a].at, hollows[b].at, lands[wingOf[a]]) } + bridges.map { (a, b) -> bridge(rnd, hollows[a].at, hollows[b].at) }
-    val map = wear(rnd, originX, W, H, MARGIN, hollows, paths, entrance = 0, arena = arena, pillars = true)
-    return map.withWings(lands.map { Area(originX + it.left, it.top, originX + it.right, it.bottom) }, pads(map, hollows, wingOf, bridges, isle, arena))
+    val paths = links.map { (a, b) -> meander(rnd, hollows[a].at, hollows[b].at, lands[wingOf[a]]) }
+    val map = wear(rnd, originX, W, H, MARGIN, hollows, paths, entrance = 0, arena = arena, pillars = true, gate = landing?.let { end }, landing = landing)
+    val pads = if (landing == null) emptyList() else WaystonePad.pair(world(stand(map, hollows[end].at)), world(stand(map, hollows[landing].at)), "A")
+    return map.withWings(lands.map { Area(originX + it.left, it.top, originX + it.right, it.bottom) }, pads)
   }
 
-  /** The most hollows a first wing of caverns has, so that the packs reach the others. */
-  private const val FIRST_WING = 12
+  /** The most hollows a Twin-Isle's first island of caverns has, so that the packs reach the other. */
+  private const val FIRST_ISLE = 12
 
-  /** Two pads for every bridge, each as deep in its own wing as may be, and two for the blind end [isle], whose other lies in the second wing. */
-  private fun pads(m: OrganicMap, hollows: List<Hollow>, wingOf: List<Int>, bridges: List<Pair<Int, Int>>, isle: Int, arena: Int): List<WaystonePad> {
-    val taken = mutableListOf<Pt>()
-    fun out(v: Pt) = Pt(m.originX + v.x, v.y)
-    fun Vec2.pt() = Pt(x.toDouble(), y.toDouble())
-    val entrance = m.entrance.pt()
-    val hall = m.arena.pt()
-    val nooks = m.nooks.map { it.pt() }
-    /** Open ground in or by hollow [i], a step off its middle, where a pack may camp. */
-    fun stand(i: Int): Pt? {
-      val c = out(hollows[i].at)
-      return (0 until 160).map { k -> c + Pt.fromAngle(k * 2.4, 1.8 + 0.045 * k) }.map { Pt(floor(it.x) + 0.5, floor(it.y) + 0.5) }.firstOrNull { p ->
-        (-1..1).all { dy -> (-1..1).all { dx -> m.isFloor(floor(p.x).toInt() + dx, floor(p.y).toInt() + dy) } } && nooks.none { it.dist(p) < 1.9 } &&
-          p.dist(entrance) > 6.0 && p.dist(hall) > HALL + 4.0 && taken.none { it.dist(p) < 6.0 }
-      }
-    }
-    fun best(wing: Int, from: Int, not: Set<Int>): Pt? =
-      hollows.indices.filter { wingOf[it] == wing && it != arena && it !in not }.sortedByDescending { hollows[it].at.dist(hollows[from].at) }.firstNotNullOfOrNull(::stand)?.also { taken += it }
-    val out = mutableListOf<WaystonePad>()
-    // The first wing's own pad stands near the way in: whoever knows the place need not walk all of it again.
-    for ((k, bridge) in bridges.withIndex()) {
-      val a = (if (k == 0) best(0, bridge.first, setOf(0, isle)) else best(k, bridge.first, emptySet())) ?: continue
-      val b = best(k + 1, bridge.second, emptySet()) ?: continue
-      out += WaystonePad.pair(world(a), world(b), "${'A' + k}")
-    }
-    val a = stand(isle)?.also { taken += it }
-    val b = a?.let { best(1, bridges[0].second, emptySet()) }
-    if (a != null && b != null) out += WaystonePad.pair(world(a), world(b), "${'A' + bridges.size}")
-    return out
-  }
-
-  /** Session 99: the bare neck of land between two wings: as narrow as a walkway gets, and all but straight. */
-  private fun bridge(rnd: Random, a: Pt, b: Pt): List<Step> {
-    val len = a.dist(b)
-    val side = Pt(-(b.y - a.y), b.x - a.x) * (1.0 / len.coerceAtLeast(1.0))
-    val sway = (if (rnd.nextBoolean()) 1.0 else -1.0) * (0.8 + rnd.unit() * 0.8)
-    val n = (len * 2.0).toInt().coerceAtLeast(2)
-    return List(n + 1) { i -> (i / n.toDouble()).let { t -> Step(a + (b - a) * t + side * (sway * sin(t * 6.2832)), MIN_HALF) } }
+  /** Open ground for a pad in the hollow at [at] (in the map's own tiles), as near its middle as may be and clear of the props' nooks. */
+  private fun stand(m: OrganicMap, at: Pt): Pt {
+    val c = Pt(m.originX + at.x, at.y)
+    val nooks = m.nooks.map { Pt(it.x.toDouble(), it.y.toDouble()) }
+    val open = (0 until 200).map { k -> c + Pt.fromAngle(k * 2.4, 0.05 * k) }.map { Pt(floor(it.x) + 0.5, floor(it.y) + 0.5) }
+      .filter { p -> (-1..1).all { dy -> (-1..1).all { dx -> m.isFloor(floor(p.x).toInt() + dx, floor(p.y).toInt() + dy) } } }
+    return open.firstOrNull { p -> nooks.none { it.dist(p) < 1.9 } } ?: open.first()
   }
 
   // =====================================================================================
@@ -353,6 +319,9 @@ object OrganicGen {
 
   private fun wear(
     rnd: Random, originX: Int, w: Int, h: Int, margin: Int, hollows: List<Hollow>, paths: List<List<Step>>, entrance: Int, arena: Int, pillars: Boolean,
+    /** Session 101: the hollow a Twin-Isle's pad stands in, and the one it leads to, on the second island. There is no way there on foot. */
+    gate: Int? = null,
+    landing: Int? = null,
   ): OrganicMap {
     val salt = rnd.nextInt()
     val floor = BooleanArray(w * h)
@@ -405,21 +374,22 @@ object OrganicGen {
     tidy(floor, core, w, h, margin)
 
     val start = hollows[entrance].at
+    val ways = listOfNotNull(start, landing?.let { hollows[it].at })
     val goal = hollows[arena].at
     // Stone islands, each only if everything can still be walked round it.
     if (pillars) for ((i, o) in hollows.withIndex()) {
-      if (i == arena || i == entrance || o.ry < 4.4) continue
+      if (i == arena || i == entrance || i == landing || o.ry < 4.4) continue
       repeat(if (o.ry > 5.6) 2 else 1) {
         val at = o.at + Pt.fromAngle(rnd.unit() * 6.2832, o.ry * rnd.unit() * 0.4)
         val r = 1.15 + rnd.unit() * 0.8
         val was = floor.copyOf()
         disc(at, r) { floor[it] = false }
         tidy(floor, null, w, h, margin)
-        if (!wide(floor, w, h, start, hollows.map { it.at }.filterIndexed { k, _ -> k != i } )) was.copyInto(floor)
+        if (!wide(floor, w, h, ways, hollows.map { it.at }.filterIndexed { k, _ -> k != i } )) was.copyInto(floor)
       }
     }
     // Only what the hero can reach is floor; specks of rock go.
-    val reached = flood(floor, w, h, start)
+    val reached = flood(floor, w, h, ways)
     for (i in floor.indices) floor[i] = floor[i] && reached[i]
     drops(floor, w, h, margin)
     tidy(floor, null, w, h, margin)
@@ -441,13 +411,14 @@ object OrganicGen {
 
     val spots = floor.indices.filter { floor[it] }.shuffled(rnd)
     val camps = mutableListOf<Pt>()
+    val pad = gate?.let { out(hollows[it].at) }
     // Hollows first, then wherever the walkways leave room.
-    val open = hollows.filterIndexed { i, _ -> i != entrance && i != arena }.map { floor(it.at.y).toInt() * w + floor(it.at.x).toInt() }.filter { floor[it] }
+    val open = hollows.filterIndexed { i, _ -> i != entrance && i != arena && i != gate && i != landing }.map { floor(it.at.y).toInt() * w + floor(it.at.x).toInt() }.filter { floor[it] }
     for (i in open + spots) {
       if (camps.size >= MAX_CAMPS) break
       if (clear[i] < 2) continue
       val p = out(i % w, i / w)
-      if (p.dist(out(start)) < QUIET || p.dist(out(goal)) < HALL + 5.0 || camps.any { it.dist(p) < CAMP_GAP }) continue
+      if (ways.any { p.dist(out(it)) < QUIET } || (pad != null && p.dist(pad) < OFF_PAD) || p.dist(out(goal)) < HALL + 5.0 || camps.any { it.dist(p) < CAMP_GAP }) continue
       camps += p
     }
     val nooks = mutableListOf<Pt>()
@@ -515,12 +486,10 @@ object OrganicGen {
     }
   }
 
-  private fun flood(f: BooleanArray, w: Int, h: Int, from: Pt): BooleanArray {
+  private fun flood(f: BooleanArray, w: Int, h: Int, from: List<Pt>): BooleanArray {
     val seen = BooleanArray(w * h)
-    val first = floor(from.y).toInt() * w + floor(from.x).toInt()
-    if (!f[first]) return seen
-    val queue = ArrayDeque(listOf(first))
-    seen[first] = true
+    val queue = ArrayDeque(from.map { floor(it.y).toInt() * w + floor(it.x).toInt() }.filter { f[it] })
+    for (t in queue) seen[t] = true
     while (queue.isNotEmpty()) {
       val t = queue.removeFirst()
       for (n in intArrayOf(t - 1, t + 1, t - w, t + w)) if (n in f.indices && f[n] && !seen[n]) { seen[n] = true; queue += n }
@@ -528,8 +497,8 @@ object OrganicGen {
     return seen
   }
 
-  /** Can something 3 tiles across get from [from] to within a step of every one of [to]? */
-  private fun wide(f: BooleanArray, w: Int, h: Int, from: Pt, to: List<Pt>): Boolean {
+  /** Can something 3 tiles across get from one of [from] to within a step of every one of [to]? */
+  private fun wide(f: BooleanArray, w: Int, h: Int, from: List<Pt>, to: List<Pt>): Boolean {
     val roomy = BooleanArray(w * h) { f[it] && around(f, w, h, it % w, it / w) == 8 }
     val seen = flood(roomy, w, h, from)
     return to.all { t ->

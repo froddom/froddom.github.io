@@ -213,7 +213,7 @@ fun GameScreen(vm: GameViewModel) {
     }
     if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(
-      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onVolume = vm::setSoundVolume, onResume = vm::resume, onExit = vm::exitToTitle,
+      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onResume = vm::resume, onExit = vm::exitToTitle,
       // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.
       onProvingGround = if (vm.engine?.hero?.provingGround == true) vm::enterProvingGround else null,
     )
@@ -815,7 +815,7 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 
 @Composable
 private fun PauseOverlay(
-  exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+  exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit, onResume: () -> Unit, onExit: () -> Unit,
   onProvingGround: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(
@@ -835,6 +835,7 @@ private fun PauseOverlay(
         SettingToggle("Sound (SFX)", settings.sound, onSound)
         SettingToggle("Screen Shake", settings.screenShake, onShake)
       }
+      SettingToggle("Pause on Overlay / Focus Loss", settings.pauseOnFocusLoss, onFocus) // Session 101
       VolumeSlider(settings, onVolume)
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onProvingGround != null) ParchmentButton("⚙ Trap Proving Ground", onProvingGround)
