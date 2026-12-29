@@ -84,3 +84,7 @@ internal fun GameEngine.offerRift(tier: Int, mods: List<com.example.froddom.doma
   check(insertCrest(giveCrest(tier, mods).id)) { "the altar refused a Tier $tier Crest: ${events.lastOrNull()}" }
   return riftPlan!!
 }
+
+/** Session 100: the version as the APK's `versionCode` counts it: 0.99 is 99, 1.00 is 100. */
+internal fun versionStep(root: java.io.File): Int =
+  Regex("froddom.version=(\\d+)\\.(\\d+)").find(java.io.File(root, "gradle.properties").readText())!!.destructured.let { (major, minor) -> major.toInt() * 100 + minor.toInt() }

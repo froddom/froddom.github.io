@@ -852,6 +852,25 @@ class World(seed: Int = 7, layoutSeed: Long = 1L) {
     return resolve(p, radius)
   }
 
+  /**
+   * Session 100: [openSpot] for a Vision's packs, the same to the last bit on every platform: it looks in [SureMath], nowhere on the edge of a tile, and takes only what is clear of the walls and
+   * the props as it is, so that nothing has to be pushed ([resolve] is a chain of `Float` sums, and where one of them tips the other way a creature ends up somewhere else).
+   */
+  fun campSpot(p: Vec2, radius: Float): Vec2 {
+    val r = radius.toDouble()
+    val solid = visionProps.map { Triple(it.pos.x.toDouble(), it.pos.y.toDouble(), it.radius + r) } +
+      visionExtras.npcs.filterNot { it.kind.airy }.map { Triple(it.pos.x.toDouble(), it.pos.y.toDouble(), it.kind.radius + r) }
+    fun fits(q: Vec2): Boolean = solid.none { (x, y, min) -> (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y) < min * min } && !isSolidAt(q) &&
+      (0 until 8).none { k -> Pt.fromAngle(k * 0.7853981633974483, r).let { isSolidAt(Vec2((q.x + it.x).toFloat(), (q.y + it.y).toFloat())) } }
+    if (fits(p)) return p
+    for (ring in 1..24) for (k in 0 until ring * 6) {
+      val way = Pt.fromAngle(k * 6.2832 / (ring * 6), ring * 0.5)
+      val q = Vec2(SureMath.offEdge(p.x + way.x), SureMath.offEdge(p.y + way.y))
+      if (fits(q)) return q
+    }
+    return p
+  }
+
   /** Carves a Rift's floor (every other tile of the box is rock). An empty list seals the box again. */
   fun buildRift(rooms: List<IntArray>, biome: RiftBiome?, map: OrganicMap? = null) {
     val x0 = RIFT_X.toInt()

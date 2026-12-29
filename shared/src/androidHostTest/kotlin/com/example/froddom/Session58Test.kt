@@ -299,7 +299,7 @@ class Session58Test {
   }
 
   @Test fun versionAndNotes() {
-    val v = Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt()
+    val v = versionStep(root)
     assertTrue(v >= 58)
     assertTrue(File(root, "CLAUDE.md").readText().length < 35_000)
   }

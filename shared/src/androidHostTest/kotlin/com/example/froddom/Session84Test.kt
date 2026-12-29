@@ -73,7 +73,7 @@ class Session84Test {
     val peak = MapPressure.VISION_PEAK
     assertTrue(pack.isNotEmpty() && pack.all { it.pressure.toughness == peak.toughness && it.might == peak.slams })
     val boss = g.visionGuardian
-    assertEquals(5200f * CombatEngine.levelHpScale(55) * (1f + 0.08f * 14) * peak.toughness, boss.maxHp, 5f)
+    assertEquals(5200f * CombatEngine.levelHpScale(55) * (1f + 0.08f * 14) * peak.toughness * 1.22f, boss.maxHp, 5f) // Session 100: a Tier 15 Guardian has 22 % more
     assertEquals("it stands at full health", boss.maxHp, boss.hp, 0.5f)
     assertEquals(46f * CombatEngine.levelDamageScale(55) * peak.might, boss.damage, 0.5f)
   }

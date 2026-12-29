@@ -4628,7 +4628,7 @@ class GameEngine(
     mirrors.forEachIndexed { i, m ->
       m.reset()
       m.riftLevel = if (v.riftGuardian) v.level else 0
-      m.pressure = v.pressure
+      m.pressure = v.pressure.pack
       m.home = if (v.riftGuardian) mirrorSpot(v, a + i * PI.toFloat(), m.type.radius)
       else world.resolve(Vec2(l.originX + MIRROR_SPOTS_X[i], 20f), m.type.radius)
       m.pos = m.home
@@ -4719,7 +4719,7 @@ class GameEngine(
       c.home = v.pos
       c.reset()
       c.riftLevel = if (v.riftGuardian) v.level else 0
-      c.pressure = v.pressure
+      c.pressure = v.pressure.pack
       c.pos = cloneSpot(v, bossRandom.nextFloat() * 2f * PI.toFloat() + i * PI.toFloat(), c.type.radius)
       c.hp = c.maxHp
       c.state = AiState.CHASE
@@ -5092,17 +5092,19 @@ class GameEngine(
    * [RIFT_GOAL_SHARE] of everything spawned, so a Rift never needs a full clear.
    */
   private fun spawnRiftPacks(plan: RiftPlan, layout: RiftLayout): Int =
-    spawnPacks(riftPool, riftCreatures(plan.biome), plan, layout.packRooms.map(layout::center), riftRandom) { i, off ->
+    spawnPacks(riftPool, riftCreatures(plan.biome), plan, layout.packRooms.map(layout::center), riftRandom, { riftRandom }) { i, turn, reach ->
       val room = layout.packRooms[i]
+      val off = Vec2.fromAngle(turn * 2f * PI.toFloat(), 1.3f + reach * 2.1f)
       Vec2(off.x.coerceIn(-(room[2] - room[0]) / 2f + 1f, (room[2] - room[0]) / 2f - 1f), off.y.coerceIn(-(room[3] - room[1]) / 2f + 1f, (room[3] - room[1]) / 2f - 1f))
     }
 
   /**
-   * A pack at each of [camps], drawn from [pool] and rolled by [plan]; [hold] keeps a creature's place in pack i within bounds. Session 77: a
+   * A pack at each of [camps], drawn from [pool] and rolled by [plan]. [rolls] is the stream pack i's creatures are drawn from (Session 100: a Vision's own, [VisionCast.rolls]), [ranks] the one that
+   * makes it a champion pack or not, and [stand] puts a creature at two draws' angle and distance from the middle of camp i. Session 77: a
    * blueprint's [orders] say, camp by camp, what may stand there, how many and of what rank, where they say anything. Session 97: the [extra] champion packs of a
    * Bramble-Wax Seal come first, so there are always creatures left for them.
    */
-  private fun spawnPacks(pool: List<Enemy>, types: List<EnemyType>, plan: RiftPlan, camps: List<Vec2>, rolls: Random, orders: List<VisionBlueprint.Pack> = emptyList(), extra: List<Vec2> = emptyList(), hold: (Int, Vec2) -> Vec2): Int {
+  private fun spawnPacks(pool: List<Enemy>, types: List<EnemyType>, plan: RiftPlan, camps: List<Vec2>, ranks: Random, rolls: (Int) -> Random, orders: List<VisionBlueprint.Pack> = emptyList(), extra: List<Vec2> = emptyList(), stand: (Int, Float, Float) -> Vec2): Int {
     pool.forEach { it.promote(MonsterRank.NORMAL); dormant(it) }
     fun hpMul(types: List<EnemyType>) = RIFT_REF_HP / types.map { it.baseHp }.average().toFloat() * plan.mult(RiftModifier.MONSTER_LIFE, RiftModifier.LIFE_MULT)
     fun dmgMul(types: List<EnemyType>) = RIFT_REF_DAMAGE / types.map { it.baseDamage }.average().toFloat() *
@@ -5118,12 +5120,13 @@ class GameEngine(
       val kinds = order?.creatures?.ifEmpty { null } ?: types
       val hpMul = hpMul(kinds)
       val dmgMul = dmgMul(kinds)
-      val base = (3 + rolls.nextInt(3)).let { order?.size ?: it }
+      val own = rolls(camp)
+      val base = (3 + own.nextInt(3)).let { order?.size ?: it }
       val more = plan.packPct
       // Session 96: the Star Chart's own few percent are a chance at one more creature, for rounding would swallow them.
       val stars = if (plan.lens != null) starBonus.packPct else 0f
       val size = (if (more > 0) (base * (100 + more) / 100f).roundToInt() else base) + (if (stars > 0f && chartRandom.nextFloat() < base * stars / 100f) 1 else 0)
-      val roll = rolls.nextFloat()
+      val roll = ranks.nextFloat()
       val rank = if (camp < 0) PackRank.MAGIC else order?.rank ?: PackRank.ANY
       val rare = if (rank == PackRank.ANY) roll < RIFT_RARE_PACK else rank == PackRank.RARE
       val magic = if (rank == PackRank.ANY) !rare && roll < RIFT_RARE_PACK + RIFT_MAGIC_PACK else rank == PackRank.MAGIC
@@ -5131,9 +5134,9 @@ class GameEngine(
       for (i in 0 until size) {
         if (next >= pool.size) break
         val e = pool[next++]
-        e.type = kinds[rolls.nextInt(kinds.size)]
-        val off = if (i == 0) Vec2.ZERO else Vec2.fromAngle(rolls.nextFloat() * 2f * PI.toFloat(), 1.3f + rolls.nextFloat() * 2.1f)
-        e.home = world.openSpot(c + hold(camp, off), e.type.radius)
+        e.type = kinds[own.nextInt(kinds.size)]
+        val off = if (i == 0) Vec2.ZERO else stand(camp, own.nextFloat(), own.nextFloat())
+        e.home = (c + off).let { if (plan.lens != null) world.campSpot(it, e.type.radius) else world.openSpot(it, e.type.radius) }
         e.riftLevel = plan.monsterLevel
         e.pressure = pressure
         e.riftHpMul = hpMul
@@ -5194,7 +5197,7 @@ class GameEngine(
   private fun sizeGuardian(g: Enemy, type: EnemyType, plan: RiftPlan) {
     g.type = type
     g.riftLevel = plan.monsterLevel
-    g.pressure = MapPressure.of(plan)
+    g.pressure = MapPressure.guardian(plan)
     val life = plan.mult(RiftModifier.MONSTER_LIFE, RiftModifier.LIFE_MULT)
     g.riftHpMul = RIFT_GUARDIAN_HP / type.baseHp * (1f + RIFT_GUARDIAN_TIER_HP * (plan.tier - 1)) * life
     g.riftDamageMul = RIFT_GUARDIAN_DAMAGE / type.baseDamage * plan.mult(RiftModifier.MONSTER_DAMAGE, RiftModifier.DAMAGE_MULT)
@@ -5506,7 +5509,7 @@ class GameEngine(
     mapHome = Waystone.hub(zone.actTab)
     val run = VisionRun(plan, vision, map)
     visionRun = run
-    spawnPacks(visionPool, VisionCast.creatures(vision), plan, map.camps, visionRandom, laid?.packs.orEmpty(), if (StarOffering.BRAMBLE_WAX in offerings) extraCamps(map) else emptyList()) { _, off -> off }
+    spawnPacks(visionPool, VisionCast.creatures(vision), plan, map.camps, visionRandom, { VisionCast.rolls(vision, it) }, laid?.packs.orEmpty(), if (StarOffering.BRAMBLE_WAX in offerings) extraCamps(map) else emptyList()) { _, turn, reach -> VisionCast.stand(turn, reach) }
     val g = visionGuardian
     sizeGuardian(g, VisionCast.guardian(vision.guardian), plan)
     g.home = world.openSpot(map.arena, g.type.radius)
@@ -7233,7 +7236,7 @@ class GameEngine(
             e.lungeLeft = 0f
             scimitar(e)
           }
-          else hurtHero(e.damage * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else if (e.pendingAttack == AttackKind.SPEAR_DASH) Enemy.SPEAR_DASH_HIT else if (e.pendingAttack == AttackKind.TALON_DASH) CorvusFight.DASH_HIT else 1.8f), e)
+          else hurtHero(e.feat * (if (e.pendingAttack == AttackKind.CHARGE) CHARGE_HIT else if (e.pendingAttack == AttackKind.SPEAR_DASH) Enemy.SPEAR_DASH_HIT else if (e.pendingAttack == AttackKind.TALON_DASH) CorvusFight.DASH_HIT else 1.8f), e)
         }
         // The charge stops at the first wall rather than grinding along it.
         if (world.isSolidAt(e.pos + e.lungeDir * (e.type.radius + 0.2f))) e.lungeLeft = 0f
@@ -7752,7 +7755,7 @@ class GameEngine(
         if (e.pos.dist(pos) <= Enemy.BONE_NOVA_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
         for (i in 0 until Enemy.BONE_SHARDS) {
           val dir = Vec2.fromAngle(i * 2f * PI.toFloat() / Enemy.BONE_SHARDS + e.animTime)
-          projectiles += Projectile(e.pos + dir * Enemy.BONE_NOVA_RADIUS, dir * BONE_SHARD_SPEED, 7f, 0.22f, dmg * 0.8f, fromHero = false, source = e)
+          projectiles += Projectile(e.pos + dir * Enemy.BONE_NOVA_RADIUS, dir * BONE_SHARD_SPEED, 7f, 0.22f, e.feat * 0.8f, fromHero = false, source = e)
         }
       }
       AttackKind.SHADOW_SLAM -> {
@@ -7766,14 +7769,14 @@ class GameEngine(
       AttackKind.SLAG_BARRAGE -> {
         effects += Fx(FxKind.BOSS_SLAM, e.pendingTarget, 0f, Enemy.SLAG_RADIUS, 0.45f)
         if (e.pendingTarget.dist(pos) <= Enemy.SLAG_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
-        hazards += Hazard(HazardKind.SLAG_POOL, e.pendingTarget, Enemy.SLAG_RADIUS * 0.7f, Enemy.SLAG_POOL_SECONDS, dmg * 0.7f, e.level)
+        hazards += Hazard(HazardKind.SLAG_POOL, e.pendingTarget, Enemy.SLAG_RADIUS * 0.7f, Enemy.SLAG_POOL_SECONDS, e.feat * 0.7f, e.level)
       }
       AttackKind.RADIANT_NOVA -> {
         effects += Fx(FxKind.JUDGEMENT, e.pos, 0f, Enemy.RADIANT_NOVA_RADIUS, 0.55f)
         if (e.pos.dist(pos) <= Enemy.RADIANT_NOVA_RADIUS + HERO_RADIUS) hurtHero(slam(e, kind), e)
         for (i in 0 until Enemy.BONE_SHARDS) {
           val dir = Vec2.fromAngle(i * 2f * PI.toFloat() / Enemy.BONE_SHARDS + e.animTime)
-          projectiles += Projectile(e.pos + dir * Enemy.RADIANT_NOVA_RADIUS, dir * BONE_SHARD_SPEED, 7f, 0.22f, dmg * 0.8f, fromHero = false, source = e)
+          projectiles += Projectile(e.pos + dir * Enemy.RADIANT_NOVA_RADIUS, dir * BONE_SHARD_SPEED, 7f, 0.22f, e.feat * 0.8f, fromHero = false, source = e)
         }
       }
       AttackKind.JUDGEMENT -> {
@@ -7855,7 +7858,7 @@ class GameEngine(
         cue(SoundCue.SWING)
         for (i in 0 until VisionGuardianFight.VOLLEY) {
           val d = Vec2.fromAngle(e.facing + VisionGuardianFight.VOLLEY_ARC * (i / (VisionGuardianFight.VOLLEY - 1f) - 0.5f))
-          projectiles += Projectile(e.pos + d * 1.1f, d * VisionGuardianFight.VOLLEY_SPEED, 13f, 0.24f, e.damage * VisionGuardianFight.VOLLEY_HIT, fromHero = false, source = e, kind = ProjectileKind.BRIAR_THORN)
+          projectiles += Projectile(e.pos + d * 1.1f, d * VisionGuardianFight.VOLLEY_SPEED, 13f, 0.24f, e.feat * VisionGuardianFight.VOLLEY_HIT, fromHero = false, source = e, kind = ProjectileKind.BRIAR_THORN)
         }
       }
       AttackKind.BRIAR_RING -> {
@@ -7945,7 +7948,7 @@ class GameEngine(
     swarm.filterNot { it.alive }.take(minOf(VisionGuardianFight.BROOD, VisionGuardianFight.BROOD_MOST - up)).forEachIndexed { i, m ->
       m.home = world.openSpot(world.travel(e.pos, Vec2.fromAngle(e.facing + 1.2f + i * 1.9f), 2.8f, m.type.radius), m.type.radius)
       m.riftLevel = e.riftLevel
-      m.pressure = e.pressure
+      m.pressure = e.pressure.pack
       m.riftHpMul = RIFT_REF_HP / m.type.baseHp
       m.riftDamageMul = e.riftDamageMul * e.type.baseDamage / m.type.baseDamage
       m.riftSpeedMul = e.riftSpeedMul

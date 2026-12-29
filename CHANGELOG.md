@@ -1984,3 +1984,19 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **`domain/MapSynthesis.kt`**: 3 → 1 of the next tier, plainest first, the result Normal; the button asks twice when a Rare would go. A Crest on the altar is replaced by the new one.
 - **UI**: the tray lies under the sky from 760 dp wide, else in the pane (`StarChartDialog`); its hint keeps two lines so nothing moves. `EndgameGuideDialog` lies over either station, opens once (`endgameGuideSeen`, key `guide`): **a browser test seeds `guide=true`** or meets it.
 - Simulated from Aurelion on, 60 heroes, 400 maps: plain maps end at 25 stars and spend 155 on free Rifts, four-modifier ones reach 53 stars, six-modifier ones 62 within 200. `tools/test_star_chart.mjs` plays tray, guide and both syntheses (`WALK=tray|three`). Version 0.97.
+
+## Session 98: Attuned Stars, the Orb of Starfall and the Sundered Guard (`Session98Test`)
+- **`AttunedStars`** (`domain/StarChart.kt`): 1 / 2 / 3 lit stars at 20 / 40 / 60 lit, each × 3 in `StarLenses.weight`. `HeroState.attunedStars` has them by `StarChart.index`, the save (`attuned=`) by id. Free to change, so still nothing to spend on the chart.
+- **`CraftOrb.STARFALL`** (`domain/Starfall.kt`), on Rare maps only: Supernova 25 % (+2 modifiers, so up to 8; +30 J, +25 quantity), Ascension 25 % (+1 tier; at Tier 15 `ZENITH`, new modifiers), Unchanged 30 % (+15 J), Void-Fracture 20 % (6, ≥ 3 brutal, J × 2). The map's
+  `fate` (saved as a third field, `15:MODS:SUPERNOVA`; append only) makes it `starSealed`. `ZENITH` has `RiftPlan.power` 1.25: **read a modifier's number through `plan.mult` / `curse` / `labelAt`**, never its constant alone. An ascended lens shows another star.
+  Odds: Vision Guardian 10 %, Rift Tiers 5–15 6 %, both × (1 + J/100); Aelira, Malakor, Aurelion 12 %. Own stream `sealRandom`. The bot never uses one.
+- **`RiftModifier.SUNDERED_GUARD`** was `LESS_RESISTANCE`, which did work (35 % off Armour, Damage Reduction and Block) though no hero has resistances. Now Armour × 0.75 and Block −10 points, Damage Reduction in full; `RiftModifier.saved` reads the old name. Its Juice is as it was.
+- **UI**: `JuiceTag` turns gold on violet from J 80 (`HIGH_JUICE`), `SealedBadge` stands where a sealed map's orbs were, the tray has `StarOffering.summary` in one line. `WALK=starfall` in `tools/test_star_chart.mjs`. Version 0.98.
+
+## Session 100: v1.00, one layout everywhere and the Guardians of Tiers 11–15 (`Session100Test`)
+- **Every Vision is the same place on Android, Wasm, JS and in the editor**: 58 of 68 differed between the web editions. Causes: Kotlin/JS doesn't round `Float` sums to 32 bits, every platform has its own sine, and the caverns' spanning tree drew random numbers inside
+  `sortedBy`'s selector, so the platform's sort decided how often. `OrganicGen` now reckons in `Double` with `engine/SureMath.kt`'s own sine, and everything it lays lies on a 1/32-tile grid. No tile layout is quite v0.99's; the shapes, wings and rules are.
+- **Packs are the star's own** (`VisionCast.rolls`): creatures, numbers and places come from its seed, a stream per camp, the same on every visit. Which packs are champions is still rolled by the visit.
+- **`VisionPrint`**: five hashes a star, kept as `prints` in `tools/visions_catalog.json`, checked by `Session100Test` on the JVM and by `tools/test_vision_layouts.mjs` (`froddom.visions()`) in both web editions. The catalog writes places to five decimals, so a Vision laid from it is exact.
+- **`MapPressure.guardian`**: a Vision Guardian has 12 / 15 / 18 / 20 / 22 % more Max HP and harder told attacks at Tiers 11–15. Plain blows, its packs, those it calls, Rifts, Tiers 1–10 and the campaign are as they were.
+- `versionCode` is major × 100 + minor (1.00 → 100): the old rule, the digits after the dot, gave 0. The 85 sheets in `raw_sprites/` stay: they are the slicer's sources, and tests read them.

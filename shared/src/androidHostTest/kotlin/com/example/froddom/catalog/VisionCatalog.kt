@@ -21,6 +21,7 @@ import com.example.froddom.engine.ShrineKind
 import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.VisionCast
+import com.example.froddom.engine.VisionPrint
 import com.example.froddom.engine.World
 import com.example.froddom.ui.CreatureArt
 import com.example.froddom.ui.SpriteId
@@ -83,7 +84,7 @@ object VisionCatalog {
     )
     used += listOf("sprite_pool_molten", "sprite_pool_blight", "sprite_trap_spikes_extended", "sprite_trap_cleaver")
     val frames = used.map { f -> SpriteManifest.frames.getValue(f).let { "${q(f)}: [${it.width}, ${it.height}, ${n(it.anchorX)}, ${n(it.anchorY)}, ${it.bodyHeight}]" } }
-    (parts + ("sprites" to frames.joinToString(",\n    ", "{\n    ", "\n  }")) + ("visions" to StarChart.grown.joinToString(",\n", "[\n", "\n  ]") { vision(it) }))
+    (parts + ("sprites" to frames.joinToString(",\n    ", "{\n    ", "\n  }")) + ("prints" to prints()) + ("visions" to StarChart.grown.joinToString(",\n", "[\n", "\n  ]") { vision(it) }))
       .joinToString(",\n", "{\n", "\n}\n") { "  ${q(it.first)}: ${it.second}" }
   }
 
@@ -155,6 +156,8 @@ object VisionCatalog {
   /** [v] as it grows, in a blueprint's own form with its tier, level and shape beside it. */
   private fun vision(v: Vision): String {
     val m = OrganicGen.vision(v.seed, v.shape, World.VISION_X.toInt())
+    // Session 100: every place to the last of its five decimals (SureMath.GRID), so that a Vision laid from here is the one that grows.
+    fun n(f: Float): String = String.format(Locale.ROOT, "%.5f", f).trimEnd('0').trimEnd('.')
     fun x(f: Float) = n(f - m.originX)
     fun at(p: Vec2) = arrayOf("x" to x(p.x), "y" to n(p.y))
     val parts = listOf(
@@ -176,4 +179,7 @@ object VisionCatalog {
       else VisionBlueprint.BEVELS.entries.first { it.value == b.rockX to b.rockY }.key
     },
   )
+
+  /** Session 100: each Vision's [VisionPrint], which every platform is held to. */
+  private fun prints(): String = World(5).let { w -> StarChart.grown.joinToString(",\n", "{\n", "\n  }") { "    ${q(it.id)}: ${q(VisionPrint.of(it, w))}" } }
 }

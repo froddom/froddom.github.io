@@ -21,9 +21,9 @@ android {
     applicationId = "com.example.froddom"
     minSdk = 26
     targetSdk = 37
-    // Session 25: one version for the APK and the title-screen label (gradle.properties `froddom.version`, e.g. 0.25 → 25).
+    // Session 25: one version for the APK and the title-screen label (gradle.properties `froddom.version`, e.g. 0.25 → 25; Session 100: 1.00 → 100, 1.07 → 107).
     val froddomVersion = providers.gradleProperty("froddom.version").get()
-    versionCode = froddomVersion.substringAfter('.').toIntOrNull() ?: 1
+    versionCode = froddomVersion.split('.').let { (it[0].toIntOrNull() ?: 0) * 100 + (it.getOrNull(1)?.toIntOrNull() ?: 0) }.coerceAtLeast(1)
     versionName = froddomVersion
   }
   signingConfigs {

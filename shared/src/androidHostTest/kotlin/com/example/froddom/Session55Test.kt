@@ -517,7 +517,7 @@ class Session55Test {
   }
 
   @Test fun theVersionAndNotesAreKept() {
-    val v = Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt()
+    val v = versionStep(root)
     assertTrue(v >= 55)
     assertTrue(File(root, "CLAUDE.md").readText().length < 35_000)
     assertTrue("archived in Session 61", File(root, "CHANGELOG.md").readText().contains("## Session 55"))

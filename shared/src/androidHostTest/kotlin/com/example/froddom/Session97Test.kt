@@ -264,7 +264,8 @@ class Session97Test {
   }
 
   @Test fun aHeroStillClimbsTheChart() {
-    val named = (1L..24L).map { s -> engine(walker(every), s).atAstrolabe().let { g -> val v = StarChart.visions[(s * 11 % 68).toInt()]; g.openVision(v, g.giveLens(v).id); g.enemies.count { it.vision && it.alive && it.rank == MonsterRank.RARE } } }.average().toFloat()
+    // Session 100: 120 visits, for 24 swing by a quarter either way.
+    val named = (1L..120L).map { s -> engine(walker(every), s).atAstrolabe().let { g -> val v = StarChart.visions[(s * 11 % 68).toInt()]; g.openVision(v, g.giveLens(v).id); g.enemies.count { it.vision && it.alive && it.rank == MonsterRank.RARE } } }.average().toFloat()
     println("%.2f Named Rares a Vision".format(Locale.ROOT, named))
     assertEquals(NAMED, named, 0.5f)
     val at = listOf(50, 100, 200, 400)

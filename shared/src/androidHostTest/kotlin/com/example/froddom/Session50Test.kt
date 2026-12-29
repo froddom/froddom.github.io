@@ -358,7 +358,7 @@ class Session50Test {
   // ============================================================== 5. Version and docs
 
   @Test fun versionIs050OrLater() {
-    val v = Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt()
+    val v = versionStep(root)
     assertTrue(v >= 50)
     assertTrue("archived in Session 57", File(root, "CHANGELOG.md").readText().contains("## Session 50"))
   }

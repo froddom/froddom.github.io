@@ -30,8 +30,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   `docs/`, stamps `@BUILD@` in `index.html`, adds `.nojekyll`, keeps `CNAME`). Node / Yarn / Binaryen come from Ivy repos declared in
   `settings.gradle.kts`. **Kotlin 2.3.20 Wasm bug**: recompiling the wasmJs klib over its old output crashes, so `shared/build.gradle.kts`
   deletes it first and `gradle.properties` turns Wasm / JS-klib incremental compilation off (drop both on Kotlin 2.4+).
-- Version: `froddom.version` in `gradle.properties` (**bump it each session**) is the APK's `versionName` (`versionCode` = the part after the
-  dot) and, with `git rev-parse --short HEAD`, the generated `BuildInfo.LABEL` shown top-left on the title screen (`v0.50 · <hash>`).
+- Version: `froddom.version` in `gradle.properties` (**bump it each session**) is the APK's `versionName` (`versionCode` = major × 100 + minor) and, with `git rev-parse --short HEAD`, the generated `BuildInfo.LABEL` shown top-left on the title screen (`v0.50 · <hash>`).
   **Commit the source before `publishWebToDocs`, then commit `docs/` separately**, so the web label names the source commit (uncommitted
   changes outside `docs/` add `+dirty`; an untracked `raw_sprites/*.png` does too: add it to `.git/info/exclude` only while publishing).
 - Signed release APK: `./gradlew assembleRelease` → `app/build/outputs/apk/release/froddom-v<version>-release.apk` (R8 + resource shrinking, ~4 MB).
@@ -84,7 +83,7 @@ shared/src/commonMain/kotlin/com/example/froddom/
            SharedStash, GameSettings, UniquePower, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, ActPressure, MapPressure, RunesawHalls, GildedMews, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
            Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, StarCrownObservatory, CorvusFight, SolariusFight, AeliraFight, MalakorFight, AurelionFight (+ Tempest, CloseBlow), VisionGuardians, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
-           Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave, OrganicGen, VisionCast, BlueprintGround
+           Automap/Fog, Bestiary, Wanderers, SpriteAnimation, Atmosphere, BogPools, ScrapVortex, VoidWave, OrganicGen, SureMath, VisionCast, VisionPrint, BlueprintGround
   data/    HeroRepository over a SaveStore (androidMain DataStore, webMain localStorage `froddom_hero` JSON with the same keys), SaveFile (the portable backup)
   audio/   SoundEngine + SfxSynth (pure foley synth) over expect PlatformSoundOutput (SoundPool / WebAudio)
   ui/      Compose: GameViewModel, FroddomApp, TitleScreens, GameScreen (HUD), Controls, WorldRenderer, ZoneArt, PropArt,
@@ -263,13 +262,8 @@ after moving or adding a townsperson (their plates may not overlap); **Abbot Hol
 *(Session 97, the map sustain curve (`RiftCrests.mapOdds`), Star-Offerings, `MapSynthesis` and the endgame guide, is at the end of `CHANGELOG.md`. Still in force: a first star leaves no sure lens; `StarOffering` ids are saved, append only;
 **a browser test seeds `guide=true`** or meets the guide; `tools/test_star_chart.mjs` plays it all (`WALK=tray|three`) and taps by place, so mend `SPOTS` when the pane's rows move.)*
 
-## Session 98: Attuned Stars, the Orb of Starfall and the Sundered Guard (`Session98Test`)
-- **`AttunedStars`** (`domain/StarChart.kt`): 1 / 2 / 3 lit stars at 20 / 40 / 60 lit, each × 3 in `StarLenses.weight`. `HeroState.attunedStars` has them by `StarChart.index`, the save (`attuned=`) by id. Free to change, so still nothing to spend on the chart.
-- **`CraftOrb.STARFALL`** (`domain/Starfall.kt`), on Rare maps only: Supernova 25 % (+2 modifiers, so up to 8; +30 J, +25 quantity), Ascension 25 % (+1 tier; at Tier 15 `ZENITH`, new modifiers), Unchanged 30 % (+15 J), Void-Fracture 20 % (6, ≥ 3 brutal, J × 2). The map's
-  `fate` (saved as a third field, `15:MODS:SUPERNOVA`; append only) makes it `starSealed`. `ZENITH` has `RiftPlan.power` 1.25: **read a modifier's number through `plan.mult` / `curse` / `labelAt`**, never its constant alone. An ascended lens shows another star.
-  Odds: Vision Guardian 10 %, Rift Tiers 5–15 6 %, both × (1 + J/100); Aelira, Malakor, Aurelion 12 %. Own stream `sealRandom`. The bot never uses one.
-- **`RiftModifier.SUNDERED_GUARD`** was `LESS_RESISTANCE`, which did work (35 % off Armour, Damage Reduction and Block) though no hero has resistances. Now Armour × 0.75 and Block −10 points, Damage Reduction in full; `RiftModifier.saved` reads the old name. Its Juice is as it was.
-- **UI**: `JuiceTag` turns gold on violet from J 80 (`HIGH_JUICE`), `SealedBadge` stands where a sealed map's orbs were, the tray has `StarOffering.summary` in one line. `WALK=starfall` in `tools/test_star_chart.mjs`. Version 0.98.
+*(Session 98, Attuned Stars, the Orb of Starfall and the Sundered Guard, is at the end of `CHANGELOG.md`. Still in force: **read a map modifier's number through `plan.mult` / `curse` / `labelAt`**, never its constant alone (`ZENITH` has
+`RiftPlan.power` 1.25); a map's `fate` is saved, append only; the bot never uses an Orb of Starfall.)*
 
 ## Session 99: the six Vision Realms, wings and Waystone Pads, six Guardians, lens badges (`Session99Test`)
 - **`VisionRealm`** (`domain/StarChart.kt`): every star names one; `realm.tileset` is its ground (the eight older tilesets stay for blueprints), `VisionCast.creatures(realm)` its four, `realm.guardian` its own Guardian; ten stars keep an old one.
@@ -277,8 +271,16 @@ after moving or adding a townsperson (their plates may not overlap); **Abbot Hol
 - **`engine/VisionGuardians.kt`** has every number and pattern of the six fights (`VisionGuardianFight`: two attacks each, `first` / `second`) and `GuardianPose`; `GameEngine.guardRealm` / `realmAttack` play them on `realmRandom`; `ui/RealmArt.kt` draws them.
 - **`OrganicGen.vision`** is 146 × 128 with 2 or 3 `wings`, joined by a causeway each **and** a pair of `WaystonePad`s, so all of it can still be walked; pads are only short cuts (a blueprint's island may be reached by pad alone). `updatePads`: 0.4 s, and never the pad you were set on until you step off.
   `GroundStyle.deep` is the water, chasm or void between wings, repeated in the editor's `depths`.
-- A grown Vision is **not tile for tile the same on every platform** (small differences in rounding): 58 of 68 differ between the JS and Wasm editions, and Wasm's Old Quarry differs from the JVM's. All 68 were found walkable in both; `tools/visions_catalog.json` shows the JVM's.
 - **Blueprints**: optional `"realm"` and `"pads"` (`VERSION` still 1). Without a realm the tileset's old creatures come. The editor has a Realm list, a Pad marker that links pairs, and the Guardians' four poses.
 - **Lens badges**: `ChartState.todo(id)` → `StarTodo` (NEW ★, ★+, none once Rare), drawn by `ItemTile` and the lens's card from `LocalStarChart`.
 - **Chart**: names break only at spaces (`wrapAtSpaces`); under 330 dp the pane scrolls whole above Open Vision, tray first; the camera reaches stars that drift past the outer lanes (`DRIFT`).
 - The 12 sheets go through `SOFT_PAGES` in the slicer (`--only <sheet>`). Quick look in a browser: `:shared:wasmJsBrowserDevelopmentExecutableDistribution` takes half a minute, the real one five. Version 0.99.
+
+## Session 100: v1.00, one layout everywhere, and the Guardians of Tiers 11–15 (`Session100Test`)
+- **A Vision is the same place on Android, Wasm, JS and in the editor.** `OrganicGen` and `VisionCast`'s props and packs reckon in **`engine/SureMath.kt`**: `Double` only (Kotlin/JS doesn't round `Float` sums), its own `sin` / `cos`, results on the 1/32 `grid`.
+  Keep it so: no `Float` sums, no `kotlin.math` sine, no hash order, and **never a random draw inside `sortedBy` or a comparator** (the platform's sort decides how often it is asked).
+- A star's packs (kinds, numbers, places) come from its own seed, `VisionCast.rolls(v, camp)`, on every visit; champions are still rolled by the visit.
+- **`VisionPrint`**: five hashes a star (`floor-ways-packs-props-dressing`), kept as `prints` in `tools/visions_catalog.json`. After a wanted change run `exportVisions`, build the web, then `node tools/test_vision_layouts.mjs [folder]` (both editions, from a dir with
+  `playwright-core`; it reads `froddom.visions()`).
+- **`MapPressure.guardian(plan)`**: +12 / 15 / 18 / 20 / 22 % Max HP and told attacks for a Vision Guardian of Tiers 11–15. An attack told beforehand and sized by plain damage uses **`Enemy.feat`**, not `damage`; what a Guardian calls gets `pressure.pack`.
+- `versionCode` = major × 100 + minor. `raw_sprites/` is the slicer's committed source and tests read it: not scratch. Version 1.00.

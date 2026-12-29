@@ -242,6 +242,6 @@ class Session94Test {
   }
 
   @Test fun versionIs094OrLater() {
-    assertTrue(Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt() >= 94)
+    assertTrue(versionStep(root) >= 94)
   }
 }

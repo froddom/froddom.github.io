@@ -3,6 +3,8 @@ package com.example.froddom.web
 import com.example.froddom.data.FlatJson.quote
 import com.example.froddom.engine.Interaction
 import com.example.froddom.engine.NpcKind
+import com.example.froddom.engine.VisionPrint
+import com.example.froddom.engine.World
 import com.example.froddom.ui.GameViewModel
 import kotlin.math.roundToInt
 
@@ -11,7 +13,13 @@ import kotlin.math.roundToInt
  * describing what is on screen (screen, modal, zone, hero, the context prompt, nearby foes, NPCs, crates and drops with their
  * screen coordinates in CSS px). It cannot change anything in the game.
  */
-internal fun installDebugHook(vm: GameViewModel) = exposeState { snapshot(vm) }
+internal fun installDebugHook(vm: GameViewModel) = exposeState({ snapshot(vm) }, ::prints)
+
+/** Session 100: `window.froddom.visions()`: every star's [VisionPrint], grown afresh here, by its id. It takes a few seconds and touches nothing of the game. */
+private fun prints(): String {
+  val world = World(5)
+  return com.example.froddom.domain.StarChart.grown.joinToString(",", "{", "}") { "${quote(it.id)}:${quote(VisionPrint.of(it, world))}" }
+}
 
 private val LANDMARKS = setOf(
   NpcKind.WAYSTONE, NpcKind.SHRINE, NpcKind.CELLAR_DOOR, NpcKind.LAIR_PORTAL, NpcKind.BLIGHT_TOTEM, NpcKind.GILDED_CHEST, NpcKind.CRYPT_ENTRANCE,
@@ -192,7 +200,7 @@ private fun snapshot(vm: GameViewModel): String {
 private fun courseJson(c: com.example.froddom.engine.Traps.Course): String =
   "{\"length\":${c.length},\"turns\":[${c.turns.joinToString(",")}],\"points\":[${c.waypoints.joinToString(",") { "[${it.x},${it.y}]" }}]}"
 
-private fun exposeState(snapshot: () -> String): Unit = js("{ window.froddom = Object.freeze({ state: () => JSON.parse(snapshot()) }); }")
+private fun exposeState(snapshot: () -> String, prints: () -> String): Unit = js("{ window.froddom = Object.freeze({ state: () => JSON.parse(snapshot()), visions: () => JSON.parse(prints()) }); }")
 
 private fun devicePixelRatio(): Float = jsDevicePixelRatio().toFloat()
 

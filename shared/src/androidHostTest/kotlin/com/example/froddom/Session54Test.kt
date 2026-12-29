@@ -390,7 +390,7 @@ class Session54Test {
   }
 
   @Test fun theReleaseApkIsNamedForItsVersion() {
-    val v = Regex("froddom.version=0\\.(\\d+)").find(File(root, "gradle.properties").readText())!!.groupValues[1].toInt()
+    val v = versionStep(root)
     assertTrue(v >= 54)
     assertTrue("froddom-v\$v-release.apk" in File(root, "app/build.gradle.kts").readText())
     assertTrue(File(root, "CLAUDE.md").readText().length < 35_000)

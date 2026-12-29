@@ -573,6 +573,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
         else -> type.damage.toFloat()
       }
       ) * rank.damageMultiplier * blowShare * VoidSurge.damage(surge)
+  /** Session 100: [damage] in an attack told beforehand ([MapPressure.feats]): the same, but for a high Vision's Guardian. */
+  val feat: Float get() = damage * pressure.feats
   /** Session 64: the same extra force on what is sized by the hero's Max HP instead of [damage]: slams, novas, rockfalls, fissures, wall slams. */
   val might: Float get() = (if (riftLevel > 0) pressure.slams else type.slamMight) * slamShare
   /** Rift creatures give [RIFT_XP_PER_LEVEL] × their Rift level (a Guardian ×[RIFT_GUARDIAN_XP]) instead of their table XP. */

@@ -91,7 +91,16 @@ object VisionCast {
     val kinds = kinds(v.biome)
     return map.nooks.map { p ->
       val kind = kinds[rnd.nextInt(kinds.size)]
-      Obstacle(p, if (kind == ObstacleKind.LANTERN) 0.15f else if (kind == ObstacleKind.GRAVESTONE) 0.3f else 0.38f + rnd.nextFloat() * 0.08f, kind, rnd.nextInt(3))
+      Obstacle(p, if (kind == ObstacleKind.LANTERN) 0.15f else if (kind == ObstacleKind.GRAVESTONE) 0.3f else SureMath.grid(0.38 + rnd.unit() * 0.08), kind, rnd.nextInt(3))
     }
   }
+
+  /**
+   * Session 100: who camps at [camp] of [v], how many and where, is the star's own as its ground is: the same draws from its seed on every platform and every visit. Each camp has a stream
+   * to itself, so a pack made larger by its map gains creatures at the end and the next pack stays as it was. What a map rolls anew is only which packs are champions.
+   */
+  fun rolls(v: Vision, camp: Int): Random = Random(v.seed * 1009 + 100 + camp)
+
+  /** Where in its camp the creature of the draws [turn] and [reach] (0 to 1 each) stands, off its middle; the first of a pack stands on it. */
+  fun stand(turn: Float, reach: Float): Vec2 = Pt.fromAngle(turn.toDouble() * 6.2832, 1.3 + reach.toDouble() * 2.1).let { Vec2(SureMath.offEdge(it.x), SureMath.offEdge(it.y)) }
 }
