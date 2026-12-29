@@ -19,16 +19,36 @@ class BuildGuide(val id: String, val name: String, val heroClass: HeroClass, val
   val shortName: String get() = name.substringAfter(' ')
 
   /**
-   * Where [hero]'s next point should go: the first step of the path they haven't taken and can reach. A hero who strayed from it is led back by the road that is open
-   * to them. Null once nothing of it is left to take. It is told even while no point is there to spend.
+   * Where [hero]'s next point should go: the first step of the path they haven't taken, or, if they strayed and it doesn't join the nodes they hold, the first node of the
+   * shortest road there ([roadTo]), so it can always be taken. A step that no road leads to (its rival Keystone is held) is passed over. Null once nothing of the path is
+   * left to take. It is told even while no point is there to spend.
    */
   fun next(hero: HeroState): String? {
     val asked = HashMap<String, Int>()
-    return path.firstOrNull { id ->
+    return path.firstNotNullOfOrNull { id ->
       val rank = asked.getOrElse(id) { 0 } + 1
       asked[id] = rank
-      hero.rank(id) < rank && PassiveTree.canAllocate(id, hero.passives, 1, hero.passiveRanks, hero.heroClass)
+      if (hero.rank(id) < rank) roadTo(id, hero) else null
     }
+  }
+
+  /**
+   * Session 104: the first node to take on the shortest road to [target]: itself where it joins what [hero] holds. Of two roads as short, the one over the path's own nodes. No road
+   * leads through a Keystone, which changes how a hero fights, or a Mastery, where none goes on; a Mastery is reached by its Capstone. Null if there is none.
+   */
+  private fun roadTo(target: String, hero: HeroState): String? {
+    fun open(id: String) = PassiveTree.canAllocate(id, hero.passives, 1, hero.passiveRanks, hero.heroClass)
+    if (open(target)) return target
+    val node = PassiveTree.node(target) ?: return null
+    if (target in hero.passives || PassiveTree.lockedBy(target, hero.passives) != null || node.mastery && node.heroClass != hero.heroClass) return null
+    node.requires?.let { return if (it in hero.passives) null else roadTo(it, hero) }
+    val seen = hashSetOf(target)
+    var edge = listOf(target)
+    while (edge.isNotEmpty()) {
+      edge = edge.flatMap { PassiveTree.neighbours(it) }.filter { PassiveTree.node(it)?.keystone == null && it !in hero.passives && seen.add(it) }
+      edge.filter(::open).minByOrNull { if (it in path) 0 else 1 }?.let { return it }
+    }
+    return null
   }
 
   /** How many of the path's points [hero] has spent on it. */

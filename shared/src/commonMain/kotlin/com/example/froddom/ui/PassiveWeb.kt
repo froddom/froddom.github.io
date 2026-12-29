@@ -95,7 +95,8 @@ data class WebCamera(val zoom: Float = 1f, val pan: Offset = Offset.Zero) {
  * Masteries lie on it too.
  */
 class WebLayout(private val size: Size, private val density: Float, private val camera: WebCamera, heroClass: HeroClass? = null) {
-  private val places = Places + (heroClass?.let { PassiveTree.masteriesOf(it) } ?: emptyList())
+  private val masteries = heroClass?.let { PassiveTree.masteriesOf(it) } ?: emptyList()
+  private val places = Places + masteries
 
   private val halfX = (size.width / 2f - PAD_X * density).coerceAtLeast(1f)
   private val halfY = (size.height / 2f - (if (size.height > TALL * density) PAD_Y_TALL else PAD_Y) * density).coerceAtLeast(1f)
@@ -137,6 +138,21 @@ class WebLayout(private val size: Size, private val density: Float, private val 
     return Rect(Offset(if (p.x in 0f..size.width) x.coerceIn(1f, (size.width - w - 1f).coerceAtLeast(1f)) else x, p.y - h / 2f), Size(w, h))
   }
 
+  /**
+   * Session 104: where the link from [a] to [b] bends (the control point of its curve), or null if it runs straight. A Mastery stands in the middle of some links, and no road leads through
+   * it: drawn straight, Falcon's Eye to Deadeye Hawk looked like two links by way of Dawnblade. Such a link goes round, on the side away from the Mastery's rank badge.
+   */
+  fun bend(a: PassiveNode, b: PassiveNode): Offset? {
+    val from = at(a); val to = at(b)
+    val mid = (from + to) / 2f
+    val m = masteries.firstOrNull { (at(it) - mid).getDistance() < radius(it) } ?: return null
+    val along = to - from
+    val side = Offset(-along.y, along.x) / along.getDistance()
+    val badge = badge(m, 1f, 1f).center - at(m)
+    val away = if (side.x * badge.x + side.y * badge.y > 0f) -1f else 1f
+    return mid + side * (away * 2f * (radius(m) + CLEAR * density * scale)) // a curve comes half as far as its control point
+  }
+
   /** Session 54: how far a Jewel Socket reaches in x and y: a circle in the layout, stretched with the canvas. */
   val reach: Size get() = Size(PassiveTree.SOCKET_RADIUS * unitX, PassiveTree.SOCKET_RADIUS * unitY)
 
@@ -170,6 +186,8 @@ class WebLayout(private val size: Size, private val density: Float, private val 
     const val CAPSTONE_R = 16f
     const val KEYSTONE_R = 19f
     const val SOCKET_R = 15f
+    /** How far a link stays off the Mastery it goes round. */
+    const val CLEAR = 7f
     /** Where on a node's radius its rank badge begins. */
     const val BADGE_SEAT = 0.72f
     private val Places = PassiveTree.nodes + PassiveTree.sockets.map { it.node }
@@ -287,7 +305,14 @@ private fun DrawScope.drawWeb(hero: HeroState, selectedId: String?, suggestedId:
   PassiveTree.nodes.filter { it.root }.forEach { drawLine(Color(0xFF8A7A5A), centre, web.at(it), 3.dp.toPx() * s) }
   PassiveTree.links.forEach { (a, b) ->
     val lit = a in hero.passives && b in hero.passives
-    drawLine(if (lit) Palette.Gold else LinkDark, web.at(PassiveTree.node(a)!!), web.at(PassiveTree.node(b)!!), (if (lit) 4f else 2.5f).dp.toPx() * s)
+    // Session 104: the way to the suggested node is marked from what the hero holds.
+    val asked = !lit && (a == suggestedId && b in hero.passives || b == suggestedId && a in hero.passives)
+    val from = PassiveTree.node(a)!!; val to = PassiveTree.node(b)!!
+    val color = if (lit) Palette.Gold else if (asked) Palette.Good else LinkDark
+    val width = (if (lit || asked) 4f else 2.5f).dp.toPx() * s
+    val bend = web.bend(from, to)
+    if (bend == null) drawLine(color, web.at(from), web.at(to), width)
+    else drawPath(Path().apply { moveTo(web.at(from).x, web.at(from).y); quadraticTo(bend.x, bend.y, web.at(to).x, web.at(to).y) }, color, style = Stroke(width))
   }
   // Session 94: each Mastery's short tie to the Capstone that opens it, over the ring's own line.
   masteries.forEach { m ->
@@ -513,7 +538,7 @@ private fun NodePane(
   SectionBox(modifier) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.weight(1f)) { SectionTitle("Passive Points: ${hero.unspentPoints}") }
-      WebPill(if (guides) "Close" else "Builds", holds = "Builds") { toggleGuides() }
+      WebPill(if (guides) "Close" else "Builds", holds = "Builds", modifier = Modifier.spot("builds")) { toggleGuides() }
     }
     // Session 72: why a respec can't happen is said here, where it was asked for, not in a toast behind the drawer.
     Text(
@@ -586,7 +611,7 @@ private fun GuidePane(vm: GameViewModel, hero: HeroState, guide: BuildGuide?, mo
     Column(modifier.verticalScroll(rememberScrollState())) {
       BuildGuides.forClass(hero.heroClass).forEach { g ->
         val shape = RoundedCornerShape(8.dp)
-        Column(Modifier.fillMaxWidth().clip(shape).background(Palette.Leather).border(1.5.dp, Palette.Ink, shape).clickable { vm.guideId = g.id }.padding(horizontal = 8.dp, vertical = 5.dp)) {
+        Column(Modifier.fillMaxWidth().spot("build_${g.id}").clip(shape).background(Palette.Leather).border(1.5.dp, Palette.Ink, shape).clickable { vm.guideId = g.id }.padding(horizontal = 8.dp, vertical = 5.dp)) {
           Text(g.shortName, color = Palette.Gold, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           Text(g.summary, color = Palette.Parchment, fontSize = 11.sp, lineHeight = 13.sp)
           Text(
@@ -629,12 +654,15 @@ private fun GuidePane(vm: GameViewModel, hero: HeroState, guide: BuildGuide?, mo
       }
     }
     val can = next != null && hero.unspentPoints > 0
+    next?.let { n -> PassiveTree.neighbours(n.id).firstOrNull { it in hero.passives && hero.rank(n.id) == 0 } }?.let {
+      Text("${next.name} joins ${PassiveTree.node(it)!!.name}.", color = Palette.Good, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
     ParchmentButton(
       when {
         next == null -> "Nothing left to take"
         else -> (if (can) "Take " else "Next: ") + next.name + if (next.maxRank > 1) " ${hero.rank(next.id) + 1}/${next.maxRank}" else ""
       },
-      { next?.let { vm.allocate(it.id) } }, Modifier.fillMaxWidth(), primary = can, enabled = can,
+      { next?.let { vm.allocate(it.id) } }, Modifier.fillMaxWidth().spot("takeNext"), primary = can, enabled = can,
     )
   }
 }
@@ -670,7 +698,7 @@ private fun SocketDetail(vm: GameViewModel, hero: HeroState, socket: JewelSocket
     Spacer(Modifier.height(7.dp))
     // Session 104: the stash's too, each with what it would change.
     val loose = RuneSwap.loose(hero, vm.engine?.stash ?: SharedStash())
-    Text("Available Jewels (Bag & Stash)", color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    Text("Compare Bag & Stash Jewels", color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
     if (loose.isEmpty()) Text(NO_RUNES_HINT, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp)
     loose.forEach { (rune, place) ->
       Spacer(Modifier.height(5.dp))

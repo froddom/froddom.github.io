@@ -1,6 +1,6 @@
 // Session 104: the two paged guides, the Screen Orientation choice and the Crown-Runes' comparison and swap (Pack, stash, Passive Web) in the built web edition, at 1280 x 720, 800 x 360 and 360 x 800, headless.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_guides.mjs [folder, default docs/]
-// EDITION=js one edition, SIZE=360 one screen, ONLY=campaign|endgame|turn|runes one walk, SHOTS=dir keeps screenshots.
+// EDITION=js one edition, SIZE=360 one screen, ONLY=campaign|endgame|turn|runes|builds one walk, SHOTS=dir keeps screenshots.
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
 const root = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs'));
@@ -133,8 +133,16 @@ const runes = async g => {
   await shot('stash_swapped');
   const was = JSON.stringify((await state()).runes); await p.waitForTimeout(400); await g.load(); check(JSON.stringify((await state()).runes) === was, 'all of it as it was after a reload');
 };
+// The Paladin of the complaint: Falcon's Eye at 3/3, and Deadeye Hawk next, which joins it past the Mastery between them.
+const barnaby = old.replace('name=Tester', 'name=Barnaby').replace('level=50\n', 'level=20\npassives=v1,v3,v4,v8,pc1\nranks=pc1:3\n');
+const builds = async ({ p, state, check, shot, press }) => {
+  await p.keyboard.press('k'); await p.waitForTimeout(900); await press('builds'); await press('build_cat_hawk'); await shot('next');
+  let w = (await state()).web; check(w.guide === 'cat_hawk' && w.next === 'pk1', `after Falcon's Eye 3/3, next is ${w.next}`);
+  const took = []; while ((w = (await state()).web).unspent > 0 && took.length < 20) { took.push(w.next); await press('takeNext', 250); if (!(await state()).web.nodes.includes(w.next)) break; }
+  w = (await state()).web; check(w.unspent === 0 && took[0] === 'pk1' && took.length === 12, `every point went where it said: ${took}`);
+};
 const frame = p => p.evaluate(() => { const r = document.getElementById('froddom').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); });
-const walks = { campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes] };
+const walks = { campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes], builds: [barnaby, builds] };
 const queue = (process.env.EDITION ?? 'wasm,js').split(',').flatMap(e => Object.keys(SLOT).filter(s => s.startsWith(process.env.SIZE ?? '')).flatMap(s => Object.keys(walks).filter(n => n.includes(process.env.ONLY ?? '')).map(n => [e, s, n, ...walks[n]])));
 await Promise.all([1, 2].map(async () => { for (let q; (q = queue.shift());) await play(...q); }));
 await browser.close(); server.close();
