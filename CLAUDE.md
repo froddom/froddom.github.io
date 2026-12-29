@@ -283,4 +283,5 @@ after moving or adding a townsperson (their plates may not overlap); **Abbot Hol
 - **`VisionPrint`**: five hashes a star (`floor-ways-packs-props-dressing`), kept as `prints` in `tools/visions_catalog.json`. After a wanted change run `exportVisions`, build the web, then `node tools/test_vision_layouts.mjs [folder]` (both editions, from a dir with
   `playwright-core`; it reads `froddom.visions()`).
 - **`MapPressure.guardian(plan)`**: +12 / 15 / 18 / 20 / 22 % Max HP and told attacks for a Vision Guardian of Tiers 11–15. An attack told beforehand and sized by plain damage uses **`Enemy.feat`**, not `damage`; what a Guardian calls gets `pressure.pack`.
+  Straight climbs that clear a Rare Tier 15 went from 10.4 to 9.9 of 12 builds only: most lost tries end in the packs, so **the ladder's lever is `VISION_PEAK`**, judged by 10 campaigns, not one.
 - `versionCode` = major × 100 + minor. `raw_sprites/` is the slicer's committed source and tests read it: not scratch. Version 1.00.
