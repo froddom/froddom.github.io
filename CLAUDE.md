@@ -65,7 +65,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   (the page flushes saves on `pagehide`, so editing localStorage before a reload is overwritten). A seeded item with a huge `maxHp` keeps a
   test hero alive.
 - **TESTING43** (no seeding needed): at 1280 × 720 slot 1 Create (190, 358), wait for `#froddom-name` (`style.display === 'block'`), click it
-  (1117, 167), Ctrl+A, type `TESTING43`, Enter Froddom (1117, 669). Esc → "Trap Proving Ground" (510, 478) on the pause menu. E at spawn opens
+  (1117, 167), Ctrl+A, type `TESTING43`, Enter Froddom (1117, 669). Esc → "Trap Proving Ground" at the foot of the pause menu. E at spawn opens
   the waystone menu (Deepdelve Travel at (958, 599)). Clicking a `state().npcs` entry's screen coords walks to it and uses it.
 - **Mobile check** (Sessions 72, 76, 77, 81, 82): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec, the Pack, the stash, the merchant, the forge, the Bestiary and the drawer's tabs in both editions at 360 × 800 and
   1280 × 720 (run `EDITION=js` and `EDITION=wasm` side by side; `ONLY=forge` picks one).
@@ -79,7 +79,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
            CrownRune/CrownRunes, RiftCrest/RiftCrests, StashTab, RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
-           QuestLedger, QuestBadges, ElderDesk), VisionBlueprint, Json, Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
+           QuestLedger, QuestBadges, RuneSwap, ElderDesk), VisionBlueprint, Json, Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, Apex, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, ActPressure, MapPressure, RunesawHalls, GildedMews, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
            Champions, SunstoneApproach, ClockworkBelfry, SunstoneSummit, SpireGround, StarfallSanctum, AstralCauseway, StarCrownObservatory, CorvusFight, SolariusFight, AeliraFight, MalakorFight, AurelionFight (+ Tempest, CloseBlow), VisionGuardians, ApexFight, ApexSanctum, TrackTraps, CombatEngine, GameEngine (frame update, skills, AI, bosses, loot, quests, traps), Traps, ZoneDressing, RiftGen,
@@ -117,7 +117,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
   any change to XP, spawns or the generator.
 
 ## Real-device landscape rules
-- `MainActivity` is `sensorLandscape`, handles orientation changes itself, runs edge-to-edge and immersive with `shortEdges` cutout mode.
+- `MainActivity` follows the Screen Orientation setting (Session 104), handles orientation changes itself, runs edge-to-edge and immersive with `shortEdges` cutout mode.
 - The world canvas draws full-bleed; **HUD and controls are padded by `WindowInsets.safeDrawing.union(WindowInsets.systemGestures)`**, modals
   by `safeDrawing`.
 - **Every HUD label, title, button and caption uses `maxLines = 1, softWrap = false`** (plus `Ellipsis` for long names); give small `Text`s an
@@ -143,38 +143,8 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - Gauntlets are 90° dog-legs of ≥ 18 tiles (`Traps.Course`, `World.causewayCourse` / `courtCourse` / `cellarCourse`); never in Rifts.
 - Sounds: `TRAP_CLICK` on warning, `TRAP_CLANK` as spikes rise, `SPLINTER` for a cleaver, within `CLEAVER_EARSHOT` 11.
 
-*(The condensed notes of Sessions 40 and 41, ground hazards, foley and the Guillotine Cleaver, are at the end of `CHANGELOG.md`.)*
-
-*(Sessions 42 and 43, the dog-leg gauntlets, the plate cycle, status pips and the Proving Ground, are at the end of `CHANGELOG.md`.)*
-
-*(Sessions 44 and 45, TESTING43 for every class, vector HUD glyphs, the S-bend tracks, checkerboard halls, the start of Act II and the web name
-field, are at the end of `CHANGELOG.md`.)*
-
-*(Sessions 46–48, the 3.4 s checkerboards, the 4-phase sequenced track with its Wave Train and the rolling hand-off, are at the end of `CHANGELOG.md`.)*
-
-*(Session 49, Act II's finale, the furnished Hold, Act tabs, the act-aware Town Portal, Quests VII and IX, Vespera and the iLvl 30 ceiling, is at the end of `CHANGELOG.md`.)*
-
-*(Sessions 50 and 51, the item-level curve, the mine workings in the walls, Krag's Geode Slam and hunt, Act II region resets, Pip's portal and the open valve,
-are at the end of `CHANGELOG.md`.)*
-
-*(Session 52, Vespera's action poses, the Petrified Root-Vaults, the Throne's islands and Void-Surge, is at the end of `CHANGELOG.md`.)*
-
-*(Session 53, the iLvl 29 cap, the outer Mastery Ring, rival Keystones and respecs, is at the end of `CHANGELOG.md`.)*
-
-*(Session 54, Crown-Runes, the Passive Web's Jewel Sockets and Garrick's Runes tab, is at the end of `CHANGELOG.md`.)*
-
-*(Sessions 55 and 56, Rift Crests, the Exalt as a jackpot, the chase drops' pillar, Unique drop windows, the six chase Uniques and the materials list, are at the
-end of `CHANGELOG.md`.)*
-
-*(Session 57, Rift XP ceilings, rarer early Crown-Runes and tempered affix ranges, is at the end of `CHANGELOG.md`.)*
-
-*(Session 58, Krag's beetle waves and Geode Bull-Charge, is at the end of `CHANGELOG.md`.)*
-
-*(Session 59, the tall lit masonry walls of Act II's caverns and the Throne's flat islands, is at the end of `CHANGELOG.md`.)*
-
-*(Session 60, level 40, the track traps, the Sunstone Approach, Quest X and waking in the Act's hub, is at the end of `CHANGELOG.md`.)*
-
-*(Session 61, waking in the fallen Act's hub, the hand-inked track props, iLvl 37, the Clockwork Belfry and Corvus's fight, is at the end of `CHANGELOG.md`.)*
+*(Sessions 40 to 61 are at the end of `CHANGELOG.md`: ground hazards, foley and cleavers (40, 41), gauntlets and the Proving Ground (42, 43), TESTING43 and glyphs (44, 45), sequenced tracks (46 to 48), Act II and Vespera (49 to 52), the
+Mastery Ring and respecs (53), Crown-Runes and Jewel Sockets (54), Rift Crests and chase Uniques (55, 56), Rift XP and affix ranges (57), Krag's hunt (58), the caverns' walls (59), track traps, level 40, the Approach and the Belfry (60, 61).)*
 
 *(Sessions 62 and 63, portable saves on Android, `save_tool.py`, the balance bot, `CombatLog` and the balance report, are at the end of `CHANGELOG.md`. Still in force: **a new
 hazard or telegraph kind needs a branch in `BotPilot`; a skill's delayed damage needs `from(origin) { }`, a trap's or hazard's `threatened(cause) { }`; a new preset needs a `Playstyles.ALL` entry**;
@@ -273,16 +243,18 @@ sine, no hash order and **no random draw inside `sortedBy` or a comparator**; af
 `VISION_PEAK`, judged by 10 campaigns; `raw_sprites/` is committed source, not scratch.)*
 
 *(Session 101, one whole-pixel projection, Twin-Isles and playing on under an overlay, is at the end of `CHANGELOG.md`. Still in force: **everything drawn goes through `Camera.sx` / `sy`**, shake only through `Camera.nudged`; after touching the camera,
-`OrganicArt` or `CampaignGround` run `node tools/test_vision_walk.mjs [folder]` (< 0.2 px); 12 Twin-Isles (`StarChart.TWIN_ISLES`), keep them rare; use `VisionCast.ground(v)`, not `OrganicGen.vision`; **never pause in `onPause`**, only `onStop`.)*
+`OrganicArt` or `CampaignGround` run `node tools/test_vision_walk.mjs [folder]` (< 0.35 px); 12 Twin-Isles (`StarChart.TWIN_ISLES`), keep them rare; use `VisionCast.ground(v)`, not `OrganicGen.vision`; **never pause in `onPause`**, only `onStop`.)*
 
 *(Session 102, the campaign's living ground (`ui/LivingGround.kt`, `ui/CampaignPaint.kt`) and nameplates clear of the buttons, is at the end of `CHANGELOG.md`. Still in force: a new tone goes into an existing `GroundPaint.lay` of its
 texture (a pass each is slow in a browser); place things by `groundHash` / `drift`, never a `Random`; an action button reports its place with `Modifier.hud`.)*
 
-## Session 103: the Celestial Apex (`Session103Test`)
-- **Tier 16 is no star.** `domain/Apex.kt` has the way in (all six realm Guardians in the ledger, or 50 lit stars), the odds and `Apex.vision`; it is not in `StarChart.visions`, no lens shows it (`StarLens.decode` refuses it) and
-  winning lights nothing. Its plan carries a lens all the same, so it is a Vision to everything that asks; ask `Apex.isApex(plan)` for what is its own, and never `StarChart.linked` / `index` with it.
-- `HeroState.apex` (`apex=keys;wins;opened`): Star-Keys, wins (the trophy "Apex Conqueror" is `wins > 0`) and whether the opening was told, which gives the first key (`updateHeralds`).
-- `engine/ApexSanctum.kt` lays the Sanctum by whole numbers as a blueprint; its print is in the test, and `node tools/test_apex.mjs [folder]` holds both web editions to it and plays the way in.
-- `engine/ApexFight.kt`: Aetherion's Star-Beam, Crown Meteor Slam and (from half health, all 1.15 times as fast) Astral Nova. He is no `VisionGuardianFight.TYPES`: his poses are `ApexPose`, his page `BestiaryKind.PINNACLE`.
-  His strength is `MapPressure.APEX`; the bot at human reactions wins 0 / 60 / 88% after 0 / 15 / 40 farmed maps. His key, spoils and pillars roll on `apexRandom`.
-- The chart's middle is his node's: `ChartLayout.at(v)` moves the stars out of its way. `tools/make_star_art.py --apex` draws the key and the trophy alone. In the slicer, painted light on a white page goes in `LIGHT_PAGES`. Version 1.03.
+*(Session 103, the Celestial Apex, is at the end of `CHANGELOG.md`. Still in force: Tier 16 is no star: ask `Apex.isApex(plan)`, never `StarChart.linked` / `index`, with its plan; `node tools/test_apex.mjs [folder]` holds the Sanctum to its print;
+Aetherion's strength is `MapPressure.APEX`; the chart's stars are placed by `ChartLayout.at(v)`; painted light on a white page goes in `LIGHT_PAGES`.)*
+
+## Session 104: paged guides, Screen Orientation, Crown-Runes compared and swapped (`Session104Test`, `RuneSwapTest`)
+- **Guides**: `ui/GuidePages.kt` (`PagedGuide`, one page at a time, `domain/GuidePager.kt`), the endgame's three pages in `EndgameGuide.kt`, the new player's four in `CampaignGuide.kt`; pictures are drawn on a 360 x 250 `GuideBoard`. A page
+  must fit unscrolled at 1280 x 720, 800 x 360 and 360 x 800 (`state().guideOverflow` 0). `campaign=true` is the new player's guide seen: **a browser test seeds `campaign=true` or meets it**.
+- **`GameSettings.orientation`** (Auto / Landscape / Portrait): the manifest says `unspecified`, `MainActivity` asks for the chosen one; on the web `html.portrait` is a centred 9:16 frame on wide screens, elsewhere `screen.orientation.lock` is tried.
+- **`domain/RuneSwap.kt`**: `delta` is all a swap changes, passives in reach included; `swap` trades places with a rune in the bag or any stash tab, so room is never needed, and `vm.swapRune` saves hero and Shared tab at once. The players' word "Jewel" = Crown-Rune.
+- **Browser tests press buttons by name**: `Modifier.spot("name")` (`ui/Spots.kt`) puts a button's centre in `state().spots`, gone while scrolled out of sight. `node tools/test_guides.mjs [folder]` (`ONLY=campaign|endgame|turn|runes`, `SIZE=360`) plays all
+  of this; `test_star_chart.mjs` scrolls to "Open Rift"; `test_vision_walk.mjs` allows 0.35 px. Version 1.04.

@@ -17,6 +17,10 @@ import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.GameSettings
+import com.example.froddom.domain.GuidePager
+import com.example.froddom.domain.RunePlace
+import com.example.froddom.domain.RuneSwap
+import com.example.froddom.domain.ScreenOrientation
 import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
@@ -66,7 +70,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
 /** Session 14: [LOOT_FILTER] is the Loot Filter pane (from the HUD's 🔍 button or the Bag's filter chip). */
-enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP, JUNIPER, SUN_LIFT, ASTRONOMER, STAR_CHART }
+enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP, JUNIPER, SUN_LIFT, ASTRONOMER, STAR_CHART, CAMPAIGN_GUIDE }
 
 /** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J, N and Esc). */
 enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, BESTIARY, MAP, ESCAPE }
@@ -244,6 +248,7 @@ class GameViewModel(
   /** Session 36: the corner minimap's "−" / "Map" button. */
   fun toggleMinimap() = applySettings(settings.toggleMinimap())
   fun setPauseOnFocusLoss(on: Boolean) = applySettings(settings.copy(pauseOnFocusLoss = on))
+  fun setOrientation(o: ScreenOrientation) = applySettings(settings.copy(orientation = o)) // Session 104
   fun setScreenShake(on: Boolean) = applySettings(settings.copy(screenShake = on))
 
   private fun applySettings(next: GameSettings) {
@@ -750,7 +755,28 @@ class GameViewModel(
   /** Session 97: the endgame guide lies over the Rift Stone's or the Astrolabe's dialog, and closes first. */
   var guideOpen by mutableStateOf(false)
     private set
-  fun showGuide() { guideOpen = true; engine?.guideSeen() }
+  fun showGuide() { guidePager = GuidePager(GuidePager.ENDGAME); guideOpen = true; engine?.guideSeen() }
+
+  /** Session 104: the page the open guide is at, the endgame's or the new player's: only one of them can be up. */
+  var guidePager by mutableStateOf(GuidePager(GuidePager.ENDGAME))
+    private set
+  fun guideNext() { guidePager = guidePager.next() }
+  fun guideBack() { guidePager = guidePager.back() }
+  /** How far the open page's words run past their room, in pixels: 0 on every screen the game is made for (the browser checks read it). */
+  internal var guideOverflow = 0
+
+  /** Session 104: the new player's guide, from the pause menu's "?" or by itself. The world rests behind it. */
+  fun openCampaignGuide() {
+    if (engine == null) return
+    releaseAllInput()
+    guidePager = GuidePager(GuidePager.CAMPAIGN)
+    _state.update { it.copy(modal = Modal.CAMPAIGN_GUIDE) }
+  }
+  /** The game has come on screen: a hero who hasn't seen that guide is shown it, once. */
+  fun offerCampaignGuide() {
+    val g = engine ?: return
+    if (!g.hero.campaignGuideSeen && _state.value.modal == Modal.NONE) openCampaignGuide()
+  }
 
   /** Session 97: the Star-Offerings set in the Astrolabe's tray. Nothing is used up before the Vision opens. */
   var tray by mutableStateOf<Set<com.example.froddom.domain.StarOffering>>(emptySet())
@@ -776,7 +802,15 @@ class GameViewModel(
     tray = if (o in now) now - o else if (hero.offerings(o) > 0 && now.size < com.example.froddom.domain.StarOffering.SOCKETS) now + o else now
   }
 
-  fun closeModal() = if (guideOpen) guideOpen = false else _state.update {
+  fun closeModal() {
+    if (guideOpen) { guideOpen = false; return }
+    // Session 104: read to the end, skipped or waved away: it won't open by itself again.
+    val read = _state.value.modal == Modal.CAMPAIGN_GUIDE
+    leaveModal()
+    if (read) { engine?.campaignGuideSeen(); saveNow() }
+  }
+
+  private fun leaveModal() = _state.update {
     // Session 14: the Loot Filter pane opened from the Bag goes back to the drawer.
     if (it.modal == Modal.LOOT_FILTER && it.filterFromDrawer) it.copy(modal = Modal.DRAWER, filterFromDrawer = false)
     else it.copy(modal = Modal.NONE, filterFromDrawer = false)
@@ -850,10 +884,15 @@ class GameViewModel(
   }
   fun clearRespecPrompt() { respecPrompt = RespecPrompt() }
   /** Session 54: the Passive Web's Jewel Sockets. */
-  fun socketRune(socketId: String, item: Item) {
-    val g = engine ?: return
-    val blocker = g.hero.socketBlocker(socketId, item)
-    if (g.socketRune(socketId, item)) toast("${item.name} set.", item.rune?.color ?: item.rarity.color) else toast(blocker ?: "It won't fit.")
+  fun runeBlocker(socketId: String, place: RunePlace): String? = engine?.let { RuneSwap.blocker(it.hero, it.stash, socketId, place) }
+  /** Session 104: out of the bag or the stash, the replaced rune going back where this one lay. Hero and Shared tab are saved at once and together, so no rune is ever in both or neither. */
+  fun swapRune(socketId: String, place: RunePlace): Boolean {
+    val g = engine ?: return false
+    if (!g.swapRune(socketId, place)) return false
+    g.hero.runes[socketId]?.let { toast("${it.name} set.", it.rune?.color ?: it.rarity.color) }
+    heroVersion++
+    saveNow()
+    return true
   }
   fun unsocketRune(socketId: String) { if (engine?.unsocketRune(socketId) == false) toast("Your bag is full.") }
 

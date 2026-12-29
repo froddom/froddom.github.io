@@ -59,6 +59,8 @@ data class HeroState(
   /** Session 97: the pouch of Star-Offerings, and whether the endgame guide has shown itself once. */
   val starOfferings: Map<StarOffering, Int> = emptyMap(),
   val endgameGuideSeen: Boolean = false,
+  /** Session 104: the new player's guide has been read or skipped, so it never opens by itself again. */
+  val campaignGuideSeen: Boolean = false,
   /** Session 98: the stars of the chart the hero has attuned ([AttunedStars]). */
   val attunedStars: List<Int> = emptyList(),
   /** Session 103: Apex Star-Keys, and the trophy. */

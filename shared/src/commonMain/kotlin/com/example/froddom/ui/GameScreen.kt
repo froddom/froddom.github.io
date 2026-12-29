@@ -85,6 +85,7 @@ import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.RegionQuest
 import com.example.froddom.engine.CombatEngine
 import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.ScreenOrientation
 import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.ui.theme.MedievalFont
@@ -105,6 +106,7 @@ fun GameScreen(vm: GameViewModel) {
     }
   }
   LaunchedEffect(vm) { vm.runFrames() }
+  LaunchedEffect(engine) { vm.offerCampaignGuide() } // Session 104
 
   // Session 85: room for every plate, label and damage number of a crowded fight (the default is 8 layouts).
   val tm = rememberTextMeasurer(cacheSize = WORLD_TEXTS)
@@ -184,7 +186,7 @@ fun GameScreen(vm: GameViewModel) {
         vm, if (compact) 92.dp else 116.dp, if (compact) 54.dp else 84.dp,
         Modifier.align(Alignment.TopEnd).padding(top = if (narrow) UPRIGHT_MAP_TOP else if (compact) 84.dp else 52.dp).hud("minimap"),
       )
-      if (desktop) DesktopHotkeyBar(vm, hud, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"), interactModifier = Modifier.hud("interact"))
+      if (desktop) DesktopHotkeyBar(vm, hud, hints = maxWidth >= NARROW_MODAL, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"), interactModifier = Modifier.hud("interact"))
       else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd)) { Modifier.hud(it) }
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
       Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + (if (narrow) UPRIGHT_TOP else 0.dp) + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
@@ -217,12 +219,13 @@ fun GameScreen(vm: GameViewModel) {
         Modal.JUNIPER -> JuniperDialog(vm)
         Modal.ASTRONOMER -> AstronomerDialog(vm)
         Modal.SUN_LIFT -> SunLiftDialog(vm)
+        Modal.CAMPAIGN_GUIDE -> CampaignGuideDialog(vm)
         Modal.NONE -> Unit
       }
     }
     if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(
-      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onResume = vm::resume, onExit = vm::exitToTitle,
+      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGuide = vm::openCampaignGuide, onResume = vm::resume, onExit = vm::exitToTitle,
       // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.
       onProvingGround = if (vm.engine?.hero?.provingGround == true) vm::enterProvingGround else null,
     )
@@ -648,7 +651,7 @@ private val DESKTOP_BAR_CLEARANCE = 116.dp
  * drawer hotkeys. The context button ("✋ Talk", "✋ Pick up …") sits just above it with its E / F key.
  */
 @Composable
-private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifier, barModifier: Modifier = Modifier, interactModifier: Modifier = Modifier) {
+private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, hints: Boolean, modifier: Modifier, barModifier: Modifier = Modifier, interactModifier: Modifier = Modifier) {
   val g = vm.engine ?: return
   val cls = hud.heroClass
   val inCombat = !hud.town
@@ -700,7 +703,8 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, modifier: Modifie
       }
       // Session 30: the hero's own way home, and back.
       Slot("T") { ActionButton("🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, enabled = inCombat, onPress = vm::openTownPortal) }
-      Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+      // Session 104: in the upright frame of a desktop browser there is no room beside the buttons for these.
+      if (hints) Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "N  Bestiary · M  Map · Esc  Pause").forEach {
           Text(it, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         }
@@ -841,27 +845,34 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 
 @Composable
 private fun PauseOverlay(
-  exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+  exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit,
+  onOrientation: (ScreenOrientation) -> Unit, onGuide: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
   onProvingGround: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(
     Modifier.fillMaxSize().background(Color(0xAA000000)).pointerInput(Unit) { /* swallow touches */ awaitPointerEventScope { while (true) awaitPointerEvent() } },
     contentAlignment = Alignment.Center,
   ) {
+    val low = maxHeight < 430.dp // Session 104: a phone on its side, where one more row would not fit
+    val narrow = maxWidth < NARROW_MODAL
     Column(
       Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Parchment).border(3.dp, Palette.Ink, RoundedCornerShape(16.dp))
-        .padding(horizontal = 28.dp, vertical = 16.dp),
+        .padding(horizontal = if (narrow) 14.dp else 28.dp, vertical = if (low) 8.dp else 16.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(if (low) 6.dp else 10.dp),
     ) {
-      Text("Paused", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 28.sp, color = Palette.Ink, maxLines = 1, softWrap = false)
-      ParchmentButton("Resume", onResume, primary = true)
+      Text("Paused", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = if (low) 20.sp else 28.sp, lineHeight = if (low) 23.sp else 34.sp, color = Palette.Ink, maxLines = 1, softWrap = false)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ParchmentButton("Resume", onResume, Modifier.widthIn(min = 110.dp), primary = true)
+        ParchmentButton("? Player Guide", onGuide, Modifier.spot("playerGuide"))
+      }
       // Session 32: the options, for every hero on this device.
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingToggle("Sound (SFX)", settings.sound, onSound)
         SettingToggle("Screen Shake", settings.screenShake, onShake)
       }
       SettingToggle("Pause on Overlay / Focus Loss", settings.pauseOnFocusLoss, onFocus) // Session 101
+      OrientationChoice(settings.orientation, narrow, onOrientation)
       VolumeSlider(settings, onVolume)
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onProvingGround != null) ParchmentButton("⚙ Trap Proving Ground", onProvingGround)
@@ -875,6 +886,29 @@ private fun PauseOverlay(
       }
     }
   }
+}
+
+/** Session 104: Auto, Landscape or Portrait; under its name on an upright phone, beside it elsewhere. */
+@Composable
+private fun OrientationChoice(now: ScreenOrientation, narrow: Boolean, onChoose: (ScreenOrientation) -> Unit) {
+  val shape = RoundedCornerShape(10.dp)
+  val name = @Composable {
+    Text("Screen Orientation", color = Palette.Ink, fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
+  }
+  val choices = @Composable {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+      ScreenOrientation.entries.forEach { o ->
+        val on = o == now
+        Text(
+          o.label, color = if (on) Palette.Ink else Palette.Parchment, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+          modifier = Modifier.spot("turn${o.name}").clip(RoundedCornerShape(6.dp)).background(if (on) Palette.Gold else Color(0xFF6A5A48)).clickable { onChoose(o) }.widthIn(min = 48.dp).padding(horizontal = 9.dp, vertical = 5.dp),
+        )
+      }
+    }
+  }
+  val frame = Modifier.clip(shape).background(Palette.ParchmentDark).border(2.dp, Palette.Ink, shape).padding(horizontal = 10.dp, vertical = 5.dp)
+  if (narrow) Column(frame, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) { name(); choices() }
+  else Row(frame, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { name(); choices() }
 }
 
 /** Session 33: the Sound Volume, 0–100%: tap or drag anywhere along the groove. Greyed while muted, but still settable. */

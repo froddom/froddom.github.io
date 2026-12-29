@@ -18,6 +18,11 @@
     /* viewport-fit=cover reaches under the notch; the game itself keeps clear of it (Compose has no web insets). */
     #froddom { position: fixed; top: env(safe-area-inset-top); bottom: 0; left: env(safe-area-inset-left);
       right: env(safe-area-inset-right); background: #1E1610; }
+    /* Session 104: "Portrait" on a wide window: the game stands in an upright 9:16 frame in its middle. A phone held sideways is too low for one and keeps its whole screen. */
+    @media (min-aspect-ratio: 3/4) and (min-height: 600px) {
+      html.portrait, html.portrait body { background: #0E0A07 !important; }
+      html.portrait #froddom { top: 0; bottom: 0; right: auto; width: 56.25vh; left: calc(50vw - 28.125vh); box-shadow: 0 0 0 2px #5A3A1E, 0 0 60px #000; }
+    }
     .page { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center;
       justify-content: center; background: #1E1610; background: radial-gradient(circle at 50% 42%, #4A3420 0%, #2A1E14 48%, #1E1610 80%);
       color: #F3E3BC; font: 600 16px Georgia, "Noto Serif", serif; text-align: center; z-index: 10; }
@@ -42,7 +47,7 @@
       word-break: break-word; -webkit-user-select: text; user-select: text; }
     button { font: 700 15px Georgia, serif; color: #1A1208; background: #F08A24; border: 2px solid #1A1208; border-radius: 10px; padding: 8px 18px; }
     /* Froddom is a landscape game: a phone held upright gets a hint instead of a squashed HUD. */
-    @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } #rotate.off { display: none; } }
+    @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } #rotate.off, html.portrait #rotate { display: none; } }
   </style>
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">

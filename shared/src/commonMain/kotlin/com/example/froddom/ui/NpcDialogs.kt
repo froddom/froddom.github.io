@@ -1071,7 +1071,7 @@ private fun RiftOpenRow(vm: GameViewModel, hero: HeroState, plan: com.example.fr
   fun blocked(empower: Boolean) = (if (crest != null) Rifts.crestBlocker(hero, crest, empower) else Rifts.blocker(hero, plan.tier, empower)) != null
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     if (crest == null) ParchmentButton("Reroll", { vm.planRift(plan.tier) }) else ParchmentButton("Take Out", { vm.planRift(Rifts.defaultTier(hero)) })
-    ParchmentButton("Open Rift", { vm.openRift(false) }, primary = true, enabled = !blocked(false))
+    ParchmentButton("Open Rift", { vm.openRift(false) }, Modifier.spot("openRift"), primary = true, enabled = !blocked(false))
     ParchmentButton(
       if (compact) "Empower ◆${Rifts.EMPOWER_COST}" else "Empower ◆${Rifts.EMPOWER_COST} & Open", { vm.openRift(true) }, primary = true,
       enabled = !blocked(true),

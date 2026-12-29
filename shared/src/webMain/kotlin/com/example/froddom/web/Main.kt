@@ -51,6 +51,7 @@ fun main() {
     CompositionLocalProvider(LocalPlatform provides platform) {
       WebFonts {
         FroddomTheme { FroddomApp(vm) }
+        LaunchedEffect(vm.settings.orientation) { holdOrientation(vm.settings.orientation.name.lowercase()) } // Session 104
         // Session 28: the loading screen only goes once a real frame (fonts loaded, title drawn) has been presented.
         LaunchedEffect(Unit) {
           repeat(3) { withFrameNanos { } }
@@ -124,6 +125,21 @@ private fun listenPageLifecycle(onHidden: () -> Unit, onBlur: () -> Unit): Unit 
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHidden(); });
     window.addEventListener('pagehide', () => onHidden());
     window.addEventListener('blur', () => onBlur());
+  }""",
+)
+
+/**
+ * Session 104: "auto", "landscape" or "portrait". Browsers only hold the screen for a page in full screen or an installed one, and most desktops never do, so a refusal is no error. On a wide window
+ * index.html stands the game in an upright frame while `<html>` has the class `portrait`.
+ */
+private fun holdOrientation(way: String): Unit = js(
+  """{
+    document.documentElement.classList.toggle('portrait', way === 'portrait');
+    const o = window.screen && window.screen.orientation;
+    try {
+      if (way === 'auto') { if (o && o.unlock) o.unlock(); }
+      else if (o && o.lock) { const held = o.lock(way); if (held && held.catch) held.catch(() => {}); }
+    } catch (e) { /* not allowed here */ }
   }""",
 )
 

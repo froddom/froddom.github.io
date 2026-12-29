@@ -16,7 +16,7 @@ const browser = await chromium.launch({
 });
 
 const zeros = Array(24).fill(0).join(',');
-const hero = gold => `v1\nname=Tester\nclass=PALADIN\nlevel=50\ngold=${gold}\npassives=v1,v2,v3,v4,v5,v6,v7,v8,h1,h2,h3,h4\nnextItemId=100\nshards=600\nstory=255,true,0\nrift=15,3,4,1-4,
+const hero = gold => `v1\nname=Tester\nclass=PALADIN\nlevel=50\ngold=${gold}\npassives=v1,v2,v3,v4,v5,v6,v7,v8,h1,h2,h3,h4\nnextItemId=100\ncampaign=true\nshards=600\nstory=255,true,0\nrift=15,3,4,1-4,
 act2=true,true,COMPLETE,3,COMPLETE,3,true,NOT_STARTED,0,COMPLETE,0,true,false,false,NOT_STARTED,0\nact3=true,COMPLETE,7,true,true,COMPLETE,7,true,true,COMPLETE,true
 act4=true,COMPLETE,true,true,COMPLETE,true,true,ACTIVE,false\nresume=OAKHAVEN\nheralds=RIFTS,VISIONS\nitem=bag;50;RIFT_CREST;NORMAL;50;Rift Crest (Tier 15);${zeros};;Rift Crest (Tier 15);0;0;0;15:\n`;
 let failed = 0;
@@ -83,7 +83,7 @@ const masteries = (phone, edition) => async ({ p, check, state, tap }) => {
 const ring = (where, id, name, lvl = 4) => `item=${where};${id};RING;MAGIC;${lvl};${name};${zeros};;Gold Signet;0;10\n`;
 const bagged = Array.from({ length: 8 }, (_, i) => ring('bag', 60 + i, `Bag ${i}`)).join('');
 const chest = 'stash1\n' + [1, 2, 3].map(i => ring('stash', i, `Old ${i}`)).join('');
-const young = `v1\nname=Sprout\nclass=WARLOCK\nlevel=6\ngold=50\nnextItemId=100\nquest=ACTIVE,3,false\nresume=OAKHAVEN\n${bagged}`;
+const young = `v1\nname=Sprout\nclass=WARLOCK\nlevel=6\ngold=50\nnextItemId=100\ncampaign=true\nquest=ACTIVE,3,false\nresume=OAKHAVEN\n${bagged}`;
 const tabs = s => Object.fromEntries(s.stash.tabs.map(t => [t.name, t]));
 
 const shot = async (p, name) => process.env.SHOTS && p.screenshot({ path: path.join(process.env.SHOTS, name + '.png') });

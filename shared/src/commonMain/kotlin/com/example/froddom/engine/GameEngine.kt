@@ -5495,6 +5495,9 @@ class GameEngine(
   /** Session 97: the endgame guide has been shown. */
   fun guideSeen() { if (!hero.endgameGuideSeen) setHero(hero.copy(endgameGuideSeen = true)) }
 
+  /** Session 104: and the new player's. */
+  fun campaignGuideSeen() { if (!hero.campaignGuideSeen) setHero(hero.copy(campaignGuideSeen = true)) }
+
   /** Session 97: three of the bagged Star-Lenses of [tier] become one of the next. */
   fun synthesizeLens(tier: Int): Item? {
     if (heroDead || !nearAstrolabe() || !StarChart.awake(hero) || MapSynthesis.lenses(hero, tier) == null) return null
@@ -6058,6 +6061,14 @@ class GameEngine(
 
   /** Session 54: the Passive Web's Jewel Sockets. */
   fun socketRune(socketId: String, item: Item): Boolean = hero.socketRune(socketId, item)?.let { setHero(it); true } ?: false
+  /** Session 104: a Crown-Rune out of the bag or the stash changes places with the one in [socketId] ([com.example.froddom.domain.RuneSwap]). */
+  fun swapRune(socketId: String, place: com.example.froddom.domain.RunePlace): Boolean {
+    if (com.example.froddom.domain.RuneSwap.blocker(hero, stash, socketId, place) != null) return false
+    val (h, s) = com.example.froddom.domain.RuneSwap.swap(hero, stash, socketId, place, if (place is com.example.froddom.domain.RunePlace.Chest) loot.reserveId() else 0L) ?: return false
+    if (s != stash) { stash = s; stashDirty = true }
+    setHero(h)
+    return true
+  }
   fun unsocketRune(socketId: String): Boolean = hero.unsocketRune(socketId)?.let { setHero(it); true } ?: false
 
   private fun crafted(result: ForgeResult): ForgeResult {

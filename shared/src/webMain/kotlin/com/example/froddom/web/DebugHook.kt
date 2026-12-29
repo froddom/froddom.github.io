@@ -39,7 +39,7 @@ private fun snapshot(vm: GameViewModel): String {
     "\"desktopControls\":${vm.desktopControls}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}",
     // Session 101: the camera's middle, its scale in canvas pixels, and where the world's corner lies.
     "\"cam\":${cam?.let { "[${it.center.x},${it.center.y},${it.unit},${it.sx(0f)},${it.sy(0f)}]" } ?: "null"}", "\"slots\":[${st.slots.joinToString(",") { h -> h?.profile?.name?.let(::quote) ?: "null" }}]",
-    "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake},\"volume\":${vm.settings.volumePercent},\"focusPause\":${vm.settings.pauseOnFocusLoss}}",
+    "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake},\"volume\":${vm.settings.volumePercent},\"focusPause\":${vm.settings.pauseOnFocusLoss},\"orientation\":${quote(vm.settings.orientation.name)}}",
     "\"audio\":{\"context\":${quote(com.example.froddom.audio.PlatformSoundOutput.contextState())},\"started\":${vm.sound.started},\"last\":${vm.sound.lastCue?.name?.let(::quote) ?: "null"}}",
     "\"banner\":${quote(st.banner ?: "")},\"bannerSub\":${quote(st.bannerSub ?: "")},\"town\":${st.screen == com.example.froddom.ui.Screen.GAME && vm.hud.town},\"place\":${quote(vm.hud.place)},\"toasts\":[${st.toasts.joinToString(",") { quote(it.text) }}]",
   )
@@ -162,6 +162,11 @@ private fun snapshot(vm: GameViewModel): String {
       // Session 97: the Star-Offerings held, those in the tray and those burned for the open Vision, and the endgame guide.
       "\"offerings\":{" + com.example.froddom.domain.StarOffering.entries.joinToString(",") { "${quote(it.name)}:${g.hero.offerings(it)}" } + "}",
       "\"tray\":[${vm.trayOf(g.hero).joinToString(",") { quote(it.name) }}],\"burned\":[${g.visionRun?.plan?.offerings.orEmpty().joinToString(",") { quote(it.name) }}],\"guide\":{\"open\":${vm.guideOpen},\"seen\":${g.hero.endgameGuideSeen}}",
+      // Session 104: the new player's guide, and the page either of them is at.
+      "\"campaign\":{\"open\":${st.modal == com.example.froddom.ui.Modal.CAMPAIGN_GUIDE},\"seen\":${g.hero.campaignGuideSeen}},\"page\":[${vm.guidePager.page},${vm.guidePager.pages}],\"guideOverflow\":${vm.guideOverflow}",
+      // Session 104: buttons by name (centre, CSS px of the game's own frame), but for those scrolled out of sight; every rune in the sockets, the bag and the stash.
+      "\"spots\":{${com.example.froddom.ui.Spots.now.filterValues { it.width > 4f && it.height > 12f * dpr }.entries.joinToString(",") { (k, r) -> "${quote(k)}:[${r.center.x / dpr},${r.center.y / dpr}]" }}}",
+      "\"runes\":{\"set\":{${g.hero.runes.entries.joinToString(",") { "${quote(it.key)}:${quote(it.value.name)}" }}},\"loose\":[${com.example.froddom.domain.RuneSwap.loose(g.hero, g.stash).joinToString(",") { "[${quote(it.place.label)},${quote(it.item.name)}]" }}]}",
       // Session 74: the Star Chart, the bagged Star-Lenses, and the Vision being walked.
       "\"chart\":{\"stars\":${com.example.froddom.domain.StarChart.visions.size},\"cleared\":${g.hero.chart.cleared},\"lit\":[${g.hero.chart.lit.sorted().joinToString(",") { quote(it) }}]," +
         "\"magic\":[${g.hero.chart.magic.sorted().joinToString(",") { quote(it) }}],\"rare\":[${g.hero.chart.rare.sorted().joinToString(",") { quote(it) }}],\"bonus\":${quote(g.starBonus.line)},\"maps\":${quote(g.hero.chart.mapLine)},\"slots\":${com.example.froddom.domain.AttunedStars.slots(g.hero.chart)},\"attuned\":[${com.example.froddom.domain.AttunedStars.of(g.hero).joinToString(",") { quote(it.id) }}]," +

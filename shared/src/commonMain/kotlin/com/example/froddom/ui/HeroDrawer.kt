@@ -71,6 +71,8 @@ import com.example.froddom.domain.Item
 import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.QuestBoard
 import com.example.froddom.domain.SideQuest
+import com.example.froddom.domain.RunePlace
+import com.example.froddom.domain.RuneSwap
 import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.QuestState
 import com.example.froddom.domain.RegionQuest
@@ -255,6 +257,7 @@ private sealed interface Pick {
 @Composable
 private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
   var pick by remember { mutableStateOf<Pick?>(null) }
+  var compared by remember { mutableStateOf<ComparedAt?>(null) }
   // Session 9: on a compact phone (drawer < 700 dp wide) the side panels slim down so the 6 × 4 bag keeps
   // every column on screen (fixed 196 + 250 dp panels left it ~136 dp, below six 24 dp tiles).
   BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -282,18 +285,25 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
     Spacer(Modifier.height(4.dp))
     BagGrid(hero.bag, (pick as? Pick.Bagged)?.id, { pick = Pick.Bagged(it.id) }, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass, flexible = narrow)
   }
+  val selected: Item? = when (val p = pick) {
+    is Pick.Worn -> hero.equipment[p.slot]
+    is Pick.Bagged -> hero.bag.firstOrNull { it.id == p.id }
+    is Pick.Pouch, null -> null
+  }
+  // Session 104: as in the stash, a Crown-Rune is held against the ones in the Passive Web.
+  val jewel = selected?.takeIf { it.rune != null }
+  val sockets = if (jewel == null) emptyList() else RuneSwap.sockets(hero)
+  val socket = jewel?.let { sockets.chosen(compared, it) }
   val detail: @Composable ColumnScope.() -> Unit = {
-    val selected: Item? = when (val p = pick) {
-      is Pick.Worn -> hero.equipment[p.slot]
-      is Pick.Bagged -> hero.bag.firstOrNull { it.id == p.id }
-      is Pick.Pouch, null -> null
-    }
     val material = (pick as? Pick.Pouch)?.material
     // Session 11: a fresh scroll state per pick, so the Hero Sheet always opens at its top (its "Hero Sheet"
     // heading never starts clipped after an item's longer detail had been scrolled).
     DetailColumn(material ?: selected?.id, Modifier.weight(1f)) {
       if (narrow && selected == null) { materials(); Spacer(Modifier.height(6.dp)) }
-      if (material != null) MaterialDetail(material, hero) else if (selected == null) HeroSheet(hero) else ItemDetail(selected, hero, equipped = pick is Pick.Worn)
+      if (material != null) MaterialDetail(material, hero) else if (selected == null) HeroSheet(hero) else {
+        if (jewel != null) { RuneComparison(hero, jewel, socket, sockets, stacked = narrow) { compared = ComparedAt(jewel.id, it.id) }; Spacer(Modifier.height(8.dp)) }
+        ItemDetail(selected, hero, equipped = pick is Pick.Worn)
+      }
       if (narrow && selected != null) { Spacer(Modifier.height(8.dp)); materials() }
     }
     if (selected != null) {
@@ -302,7 +312,10 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
         ParchmentButton("Unequip", { vm.unequip(selected.slot); pick = Pick.Bagged(selected.id) }, Modifier.fillMaxWidth())
       } else {
         // Equip (or the greyed "Requires Lv X") gets a full row so the requirement is never clipped.
-        if (selected.rune != null) ParchmentButton("Open Passive Web", { vm.setDrawerTab(DrawerTab.PASSIVES) }, Modifier.fillMaxWidth(), primary = true)
+        if (selected.rune != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          SwapButton(vm, hero, socket, RunePlace.Bag(selected.id), Modifier.weight(1.4f)) { out -> pick = out?.let { compared = ComparedAt(it.id, socket!!.id); Pick.Bagged(it.id) } }
+          ParchmentButton("Passives", { vm.setDrawerTab(DrawerTab.PASSIVES) }, Modifier.weight(1f))
+        }
         // Session 55: a Rift Crest is worked right here in the bag.
         else if (selected.isMap) CrestOrbs(selected, hero) { vm.craftOrb(selected, it) }
         else EquipButton(selected, hero, { if (vm.equip(selected) == true) pick = Pick.Worn(selected.slot) }, Modifier.fillMaxWidth())
@@ -352,7 +365,7 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
       }
     }
     SectionBox(Modifier.weight(1f).fillMaxHeight()) { bag() }
-    SectionBox(Modifier.width(if (compact) 214.dp else 250.dp).fillMaxHeight()) { detail() }
+    SectionBox(Modifier.width(if (jewel != null) (if (compact) 250.dp else 300.dp) else if (compact) 214.dp else 250.dp).fillMaxHeight()) { detail() }
   }
   }
 }

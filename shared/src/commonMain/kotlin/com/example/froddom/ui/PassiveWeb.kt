@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -71,6 +73,8 @@ import com.example.froddom.domain.PassiveNode
 import com.example.froddom.domain.PassiveTree
 import com.example.froddom.domain.RespecPrompt
 import com.example.froddom.domain.StatKind
+import com.example.froddom.domain.RuneSwap
+import com.example.froddom.domain.SharedStash
 import com.example.froddom.domain.Stats
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
@@ -637,7 +641,7 @@ private fun GuidePane(vm: GameViewModel, hero: HeroState, guide: BuildGuide?, mo
 
 private const val GUIDE_LEVELS = 10
 
-/** Session 54: a chosen Jewel Socket: what is in it and what that gives, then every Crown-Rune in the bag, each a tap from being set. */
+/** Session 54: a chosen Jewel Socket: what is in it and what that gives, then every Crown-Rune in the bag and the stash with what it would change, each a tap from being set. */
 @Composable
 private fun SocketDetail(vm: GameViewModel, hero: HeroState, socket: JewelSocket, modifier: Modifier) {
   val open = socket.open(hero.passives)
@@ -656,28 +660,30 @@ private fun SocketDetail(vm: GameViewModel, hero: HeroState, socket: JewelSocket
     if (set != null) {
       Spacer(Modifier.height(5.dp))
       RuneRow(set, "Remove", enabled = !hero.bagFull) { vm.unsocketRune(socket.id) }
-      StatLines(set.stats, faded = !open)
-      Text("Passives in reach, +${set.amplify}%:", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false)
+      StatFlow(set.stats, faded = !open)
       val extra = CrownRunes.amplified(socket, set, hero.passives, hero.passiveRanks)
-      if (extra == Stats.ZERO) Text("Nothing yet", color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 15.sp) else StatLines(extra, faded = !open)
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("In reach, +${set.amplify}%:" + if (extra == Stats.ZERO) " nothing yet" else "", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
+        StatLines(extra, faded = !open)
+      }
     }
     Spacer(Modifier.height(7.dp))
-    val bagged = hero.bag.filter { it.rune != null }
-    Text(
-      if (bagged.isEmpty()) NO_RUNES_HINT else "In your bag:",
-      color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp,
-    )
-    bagged.forEach { rune ->
-      Spacer(Modifier.height(4.dp))
+    // Session 104: the stash's too, each with what it would change.
+    val loose = RuneSwap.loose(hero, vm.engine?.stash ?: SharedStash())
+    Text("Available Jewels (Bag & Stash)", color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    if (loose.isEmpty()) Text(NO_RUNES_HINT, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp)
+    loose.forEach { (rune, place) ->
+      Spacer(Modifier.height(5.dp))
       val low = rune.requiredLevel > hero.level
-      RuneRow(rune, if (low) "Lv ${rune.requiredLevel}" else if (set == null) "Socket" else "Swap", enabled = open && !low) { vm.socketRune(socket.id, rune) }
+      RuneRow(rune, if (low) "Lv ${rune.requiredLevel}" else if (set == null) "Equip" else "Swap", enabled = open && !low, from = place.label) { vm.swapRune(socket.id, place) }
+      RuneDelta(hero, socket, rune, Modifier.padding(start = 6.dp))
     }
   }
 }
 
 /** One Crown-Rune: its jewel, its short name in its rarity's colour, item level and amplification, and a button. */
 @Composable
-private fun RuneRow(item: Item, action: String, enabled: Boolean, onClick: () -> Unit) {
+private fun RuneRow(item: Item, action: String, enabled: Boolean, from: String? = null, onClick: () -> Unit) {
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     item.rune?.let { RuneIcon(it, Modifier.size(32.dp)) }
     Spacer(Modifier.width(5.dp))
@@ -687,12 +693,12 @@ private fun RuneRow(item: Item, action: String, enabled: Boolean, onClick: () ->
         softWrap = false, overflow = TextOverflow.Ellipsis,
       )
       Text(
-        "iLvl ${item.itemLevel} · amplifies ${item.amplify}%", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
+        (from?.let { "$it · " } ?: "") + "iLvl ${item.itemLevel} · ${if (from == null) "amplifies " else "+"}${item.amplify}%", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
         softWrap = false, overflow = TextOverflow.Ellipsis,
       )
     }
     Spacer(Modifier.width(4.dp))
-    WebPill(action, enabled = enabled, onClick = onClick)
+    WebPill(action, enabled = enabled, modifier = if (from == null) Modifier else Modifier.spot("equip${item.id}$from"), onClick = onClick)
   }
 }
 
@@ -742,6 +748,11 @@ private fun NodeDetail(hero: HeroState, node: PassiveNode) {
   }
 }
 
+/** Session 104: the same, several to a line, so that the runes to choose from are in sight below them. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StatFlow(stats: Stats, faded: Boolean) = FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) { StatLines(stats, faded) }
+
 @Composable
 private fun StatLines(stats: Stats, faded: Boolean = false) {
   stats.lines().forEach {
@@ -753,10 +764,10 @@ private fun StatLines(stats: Stats, faded: Boolean = false) {
 }
 
 @Composable
-private fun WebPill(text: String, enabled: Boolean = true, danger: Boolean = false, holds: String? = null, tall: Boolean = false, onClick: () -> Unit) {
+internal fun WebPill(text: String, enabled: Boolean = true, danger: Boolean = false, holds: String? = null, tall: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
   val shape = RoundedCornerShape(8.dp)
   Box(
-    Modifier.clip(shape).background(if (danger) Palette.Blood else if (enabled) Palette.Leather else Color(0xFF3A3024)).border(1.5.dp, Palette.Ink, shape)
+    modifier.clip(shape).background(if (danger) Palette.Blood else if (enabled) Palette.Leather else Color(0xFF3A3024)).border(1.5.dp, Palette.Ink, shape)
       .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 9.dp, vertical = if (tall) 9.dp else 5.dp),
     contentAlignment = Alignment.Center,
   ) {

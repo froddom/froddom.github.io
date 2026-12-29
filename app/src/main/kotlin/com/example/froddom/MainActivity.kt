@@ -1,5 +1,6 @@
 package com.example.froddom
 
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +12,7 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
@@ -19,6 +21,7 @@ import com.example.froddom.audio.PlatformSoundOutput
 import com.example.froddom.audio.SoundEngine
 import com.example.froddom.data.AndroidSaveTransfer
 import com.example.froddom.data.DataStoreSaveStore
+import com.example.froddom.domain.ScreenOrientation
 import com.example.froddom.ui.FramePacing
 import com.example.froddom.ui.FroddomApp
 import com.example.froddom.ui.GameViewModel
@@ -45,6 +48,7 @@ class MainActivity : ComponentActivity() {
       saveTransfer = AndroidSaveTransfer(this, DataStoreSaveStore.store(applicationContext), onRestored = { vm.reloadSaves() }),
     )
     setContent {
+      LaunchedEffect(vm.settings.orientation) { requestedOrientation = vm.settings.orientation.requested } // Session 104
       CompositionLocalProvider(LocalPlatform provides platform) { FroddomTheme { FroddomApp(vm) } }
     }
   }
@@ -80,7 +84,14 @@ class MainActivity : ComponentActivity() {
     super.onStop()
   }
 
-  /** Immersive landscape: bars return on an edge swipe, then hide again. */
+  /** Session 104: Auto leaves it to the device, its auto-rotate lock included; the other two hold either way up of theirs whatever that lock says. */
+  private val ScreenOrientation.requested: Int get() = when (this) {
+    ScreenOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    ScreenOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    ScreenOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+  }
+
+  /** Immersive: bars return on an edge swipe, then hide again. */
   private fun hideSystemBars() {
     val controller = WindowCompat.getInsetsController(window, window.decorView)
     controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

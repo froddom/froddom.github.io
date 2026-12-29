@@ -2040,3 +2040,12 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `tools/make_meadow_textures.py` writes `ground_grass` and `ground_meadow` (tufts, clover, flowers, leaves, lilies, reeds); the Visions' textures and `OrganicArt` are untouched.
 - Ground squares are 256 px, one painted a frame ahead of a walker; a changed `groundVersion` only withers them (`GroundSquares.wither`).
 - Every action button reports its place (`Modifier.hud`, `placed`); `HudClearance.aside` moves a nameplate clear of them, 2 tiles at most. The top tracker is up to 540 dp and picks a letter size (`TRACKER_SIZES`) that fits. Version 1.02.
+
+## Session 103: the Celestial Apex (`Session103Test`)
+- **Tier 16 is no star.** `domain/Apex.kt` has the way in (all six realm Guardians in the ledger, or 50 lit stars), the odds and `Apex.vision`; it is not in `StarChart.visions`, no lens shows it (`StarLens.decode` refuses it) and
+  winning lights nothing. Its plan carries a lens all the same, so it is a Vision to everything that asks; ask `Apex.isApex(plan)` for what is its own, and never `StarChart.linked` / `index` with it.
+- `HeroState.apex` (`apex=keys;wins;opened`): Star-Keys, wins (the trophy "Apex Conqueror" is `wins > 0`) and whether the opening was told, which gives the first key (`updateHeralds`).
+- `engine/ApexSanctum.kt` lays the Sanctum by whole numbers as a blueprint; its print is in the test, and `node tools/test_apex.mjs [folder]` holds both web editions to it and plays the way in.
+- `engine/ApexFight.kt`: Aetherion's Star-Beam, Crown Meteor Slam and (from half health, all 1.15 times as fast) Astral Nova. He is no `VisionGuardianFight.TYPES`: his poses are `ApexPose`, his page `BestiaryKind.PINNACLE`.
+  His strength is `MapPressure.APEX`; the bot at human reactions wins 0 / 60 / 88% after 0 / 15 / 40 farmed maps. His key, spoils and pillars roll on `apexRandom`.
+- The chart's middle is his node's: `ChartLayout.at(v)` moves the stars out of its way. `tools/make_star_art.py --apex` draws the key and the trophy alone. In the slicer, painted light on a white page goes in `LIGHT_PAGES`. Version 1.03.

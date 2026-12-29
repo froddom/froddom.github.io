@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import com.example.froddom.domain.BagSelection
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.RunePlace
+import com.example.froddom.domain.RuneSwap
 import com.example.froddom.domain.StashTab
 import com.example.froddom.engine.NpcKind
 import com.example.froddom.ui.theme.MedievalFont
@@ -72,6 +74,7 @@ fun StashDialog(vm: GameViewModel) {
   var hovered by remember { mutableStateOf<StashTab?>(null) }
   var tappedLock by remember { mutableStateOf<StashTab?>(null) }
   var refusal by remember { mutableStateOf<String?>(null) }
+  var compared by remember { mutableStateOf<ComparedAt?>(null) }
   val shift = remember { booleanArrayOf(false) } // whether Shift was down at the last press
 
   fun store(item: Item, next: StashPick?) {
@@ -100,12 +103,16 @@ fun StashDialog(vm: GameViewModel) {
     Spacer(Modifier.height(4.dp))
     BagGrid(hero.bag, (pick as? StashPick.Bag)?.id, ::tapBag, Modifier.fillMaxSize(), hero.lootFilter, hero.heroClass, flexible = flex)
   }
-  val detail: @Composable ColumnScope.() -> Unit = {
-    val selected: Item? = when (val p = pick) {
-      is StashPick.Chest -> items.getOrNull(p.index)
-      is StashPick.Bag -> hero.bag.firstOrNull { it.id == p.id }
-      null -> null
-    }
+  val selected: Item? = when (val p = pick) {
+    is StashPick.Chest -> items.getOrNull(p.index)
+    is StashPick.Bag -> hero.bag.firstOrNull { it.id == p.id }
+    null -> null
+  }
+  // Session 104: a Crown-Rune is held against the ones in the Passive Web, and changes places with one of them from here.
+  val jewel = selected?.takeIf { it.rune != null }
+  val sockets = if (jewel == null) emptyList() else RuneSwap.sockets(hero)
+  val socket = jewel?.let { sockets.chosen(compared, it) }
+  val detail: @Composable ColumnScope.(Boolean) -> Unit = { stacked ->
     DetailColumn(selected?.id, Modifier.weight(1f)) {
       if (selected == null) {
         Text(
@@ -113,21 +120,30 @@ fun StashDialog(vm: GameViewModel) {
           color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
         )
       } else {
+        if (jewel != null) { RuneComparison(hero, jewel, socket, sockets, stacked) { compared = ComparedAt(jewel.id, it.id) }; Spacer(Modifier.height(8.dp)) }
         ItemDetail(selected, hero, equipped = false)
       }
     }
     if (selected != null) {
       Spacer(Modifier.height(6.dp))
-      when (val p = pick) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      val p = pick
+      if (jewel != null && p != null) SwapButton(vm, hero, socket, if (p is StashPick.Chest) RunePlace.Chest(tab, p.index) else RunePlace.Bag(jewel.id), Modifier.weight(1.5f)) { out ->
+        refusal = null
+        // The rune that came out lies where this one lay: it is picked now, against the same socket, so a second tap undoes the first.
+        if (out == null) pick = null else { compared = ComparedAt(out.id, socket!!.id); if (p is StashPick.Bag) pick = StashPick.Bag(out.id) }
+      }
+      when (p) {
         is StashPick.Chest -> ParchmentButton(
-          if (hero.bagFull) "Bag full" else "Take ›", { take(p.index, afterChest(p.index)) }, Modifier.fillMaxWidth(), primary = true, enabled = !hero.bagFull,
+          if (hero.bagFull) "Bag full" else "Take ›", { take(p.index, afterChest(p.index)) }, Modifier.weight(1f), primary = true, enabled = !hero.bagFull,
         )
         is StashPick.Bag -> ParchmentButton(
           if (items.size >= StashTab.SLOTS) "${tab.label} is full" else "‹ Stash",
           { store(selected, BagSelection.afterRemovingId(hero.bag, selected.id)?.let { StashPick.Bag(it) }) },
-          Modifier.fillMaxWidth(), primary = true, enabled = items.size < StashTab.SLOTS && (!tab.personal || tab.unlocked(hero)),
+          Modifier.weight(1f), primary = true, enabled = items.size < StashTab.SLOTS && (!tab.personal || tab.unlocked(hero)),
         )
         null -> Unit
+      }
       }
     }
   }
@@ -171,12 +187,12 @@ fun StashDialog(vm: GameViewModel) {
           Spacer(Modifier.height(6.dp))
           SectionBox(Modifier.fillMaxWidth().weight(1f)) { bag(true) }
           Spacer(Modifier.height(6.dp))
-          SectionBox(Modifier.fillMaxWidth().weight(0.85f)) { detail() }
+          SectionBox(Modifier.fillMaxWidth().weight(if (jewel != null) 1.7f else 0.85f)) { detail(true) }
         } else {
           Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionBox(Modifier.weight(1f).fillMaxHeight()) { chest(false) }
             SectionBox(Modifier.weight(1.15f).fillMaxHeight()) { bag(false) }
-            SectionBox(Modifier.width(220.dp).fillMaxHeight()) { detail() }
+            SectionBox(Modifier.width(if (jewel != null) 300.dp else 220.dp).fillMaxHeight()) { detail(false) }
           }
         }
       }

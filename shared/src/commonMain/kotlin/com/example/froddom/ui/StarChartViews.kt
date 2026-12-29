@@ -462,7 +462,7 @@ private fun wordWrapped(name: String, room: Float, style: TextStyle, tm: TextMea
 
 private fun wrap(v: Float, room: Float): Float = (v % room).let { if (it < 0f) it + room else it }
 
-private fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, won: StarTier?, open: Boolean, selected: Boolean, held: Boolean, attuned: Boolean, time: Float) {
+internal fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, won: StarTier?, open: Boolean, selected: Boolean, held: Boolean, attuned: Boolean, time: Float) {
   val lit = won != null
   val hue = realmColor(v.realm)
   val beat = 0.5f + 0.5f * sin(time * 2.2f + v.tier * 0.7f + v.lane)
@@ -504,7 +504,7 @@ private fun DrawScope.drawStar(v: Vision, c: Offset, r: Float, won: StarTier?, o
 // ---- the pane ----
 
 /** The colour of a completion: the rarity of the lens that made it. */
-private fun tierColor(t: StarTier): Color = when (t) {
+internal fun tierColor(t: StarTier): Color = when (t) {
   StarTier.PLAIN -> Color(0xFFF1EBDD)
   StarTier.MAGIC -> Color(0xFF7FA8FF)
   StarTier.RARE -> Color(0xFFFFE14D)

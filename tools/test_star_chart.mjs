@@ -17,7 +17,7 @@ const browser = await chromium.launch({
 const zeros = Array(24).fill(0).join(',');
 const strong = [900000, ...Array(23).fill(0)].join(','); // so that a pack at the door doesn't end the walk
 const setPiece = (id, slot, name, base) => `item=worn;${id};${slot};SET;50;${name};${zeros};MAX_HP:150,ARMOUR:70;${base};0;0;0\n`;
-const hero = (gold, aurelion) => `v1\nname=Tester\nclass=PALADIN\nlevel=50\ngold=${gold}\npassives=v1,v2,v3,v4,v5,v6,v7,v8,h1,h2,h3,h4\nnextItemId=100\nshards=600\nstory=255,true,0\nrift=15,3,4,1-4,
+const hero = (gold, aurelion) => `v1\nname=Tester\nclass=PALADIN\nlevel=50\ngold=${gold}\npassives=v1,v2,v3,v4,v5,v6,v7,v8,h1,h2,h3,h4\nnextItemId=100\ncampaign=true\nshards=600\nstory=255,true,0\nrift=15,3,4,1-4,
 act2=true,true,COMPLETE,3,COMPLETE,3,true,NOT_STARTED,0,COMPLETE,0,true,false,false,NOT_STARTED,0\nact3=true,COMPLETE,7,true,true,COMPLETE,7,true,true,COMPLETE,true
 act4=true,COMPLETE,true,true,COMPLETE,true,true,${aurelion ? 'COMPLETE,true' : 'ACTIVE,false'}\nresume=OAKHAVEN\norbs=ALTERATION:9,REGAL:9,CHAOS:9,EXALT:2,TRANSMUTATION:9,UNMAKING:3\nguide=true\nchart=9;moss_vault,drowned_cloister,candlewick_crypt,old_quarry\nitem=bag;50;RIFT_CREST;NORMAL;50;Rift Crest (Tier 15);${zeros};;Rift Crest (Tier 15);0;0;0;15:\nitem=bag;51;STAR_LENS;RARE;27;Tier 1 Moss-Vault Vision Lens;${zeros};;Tier 1 Moss-Vault Vision Lens;0;0;0;moss_vault:MONSTER_LIFE.MONSTER_DAMAGE.MONSTER_SPEED.NO_REGEN\nitem=bag;52;STAR_LENS;NORMAL;50;Tier 13 Astral Drift Vision Lens;${zeros};;Tier 13 Astral Drift Vision Lens;0;0;0;astral_drift:\nitem=worn;53;RING;RARE;50;Proof;${strong};;Gold Signet;0;0;0\n${setPiece(54, 'BOOTS', 'Dawnguard Greaves', 'Ironroot Sabatons')}${setPiece(55, 'HEAD', 'Dawnguard Visor', 'Full Visor')}`;
 let failed = 0;
@@ -98,8 +98,8 @@ const walk = (edition, phone) => async ({ p, check, state, tap }) => {
   check(h.hp > 0, `walked to ${h.x.toFixed(1)}, ${h.y.toFixed(1)}`);
 };
 const SPOTS = {
-  phone: { lens: [98, 438], open: [180, 755], rift: [131, 292], regal: [296, 659], gotIt: [180, 761], help: [281, 36], lens3: [98, 438], offering: i => [55 + i * 60, 552], synth: [206, 413], combine: [119, 210], attune: [300, 341], starfall: [180, 692], shelf: [140, 170] },
-  desk: { lens: [939, 306], open: [1040, 658], rift: [220, 409], regal: [1176, 523], gotIt: [640, 594], help: [1165, 55], lens3: [939, 306], offering: i => [376 + i * 96, 597], synth: [1089, 300], combine: [205, 293], attune: [1200, 168], starfall: [1040, 560], shelf: [205, 250] },
+  phone: { lens: [98, 438], open: [180, 755], regal: [296, 659], help: [281, 36], lens3: [98, 438], offering: i => [55 + i * 60, 552], synth: [206, 413], combine: [119, 210], attune: [300, 341], starfall: [180, 692], shelf: [140, 170] },
+  desk: { lens: [939, 306], open: [1040, 658], regal: [1176, 523], help: [1165, 55], lens3: [939, 306], offering: i => [376 + i * 96, 597], synth: [1089, 300], combine: [205, 293], attune: [1200, 168], starfall: [1040, 560], shelf: [205, 250] },
 };
 
 const rift = (edition, phone, name = '_8_riftstone') => async ({ p, check, state, tap }) => {
@@ -116,7 +116,10 @@ const rift = (edition, phone, name = '_8_riftstone') => async ({ p, check, state
 const gates = (edition, phone) => async g => {
   const { p, check, state, tap } = g, tag = `${edition}_${phone ? 'phone' : 'desk'}`;
   await rift(edition, phone, '_9_gates')(g);
-  await tap(...(phone ? SPOTS.phone.rift : SPOTS.desk.rift), 1500);
+  // Three modifiers push the button under the fold of an upright phone's dialog: scroll until it is in sight.
+  let open; for (let i = 0; i < 20 && !(open = (await state()).spots.openRift); i++) { await p.mouse.move(...(phone ? [180, 420] : [640, 360])); await p.mouse.wheel(0, 60); await p.waitForTimeout(150); }
+  check(!!open, `Open Rift is in view under ${(await state()).rift?.mods.length} modifiers`);
+  await tap(...open, 1500);
   const s = await state();
   check(s.zone === 'SHATTERED_RIFT', `in a free Rift: ${s.zone}`);
   // `foes` lists only those within 14 tiles, and a Rift's first camp may lie farther off; `rift.foes` counts them all.
@@ -155,7 +158,7 @@ const tray = (edition, phone) => async ({ p, check, state, tap }) => {
   await walkTo({ p, state }, 'ASTROLABE'); await p.waitForTimeout(600);
   check((await state()).guide.open && (await state()).guide.seen, 'the guide opens by itself');
   await shot(p, tag + '_16_guide');
-  await tap(...at.gotIt);
+  for (let i = 0; i < 3; i++) await tap(...(await state()).spots.guideNext, 400); // three pages, the last button of them Got It
   let s = await state(); check(s.modal === 'STAR_CHART' && !s.guide.open, 'Got It leaves the chart open');
   await tap(...at.help); check((await state()).guide.open, 'the ? opens it again');
   await p.keyboard.press('Escape'); await p.waitForTimeout(500);

@@ -477,7 +477,7 @@ class Session97Test {
   // ============================================================== 4. The guide
 
   @Test fun theGuideIsThreeCardsAndIsRememberedOnce() {
-    assertEquals(listOf("Rifts & Map Juice", "Visions & The Star Chart", "Star-Offerings & 3-for-1 Synthesis"), GuideCards.map { it.title })
+    assertEquals(listOf("Shattered Crown Rifts & Upgrading Crests", "Visions & The 68-Star Chart", "Star-Offerings, Starfall & The Celestial Apex"), GuideCards.map { it.title })
     for (c in GuideCards) assertTrue(c.title, c.lines.size in 3..5 && c.lines.all { it.length <= 150 })
     val g = engine()
     assertFalse(g.hero.endgameGuideSeen)
