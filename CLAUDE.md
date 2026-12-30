@@ -78,7 +78,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 ```
 shared/src/commonMain/kotlin/com/example/froddom/
   domain/  pure rules & data: Stats, HeroClass/Skill, HeroState (immutable progress), Item/Affix/LootGenerator/ItemBase, ItemSet,
-           CrownRune/CrownRunes, RiftCrest/RiftCrests, StashTab, RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
+           CrownRune/CrownRunes, RiftCrest/RiftCrests, TownHint, StashTab, RespecPrompt, CraftOrb/OrbCrafting, ForgingPotential, Blacksmith, PassiveTree, Progression, quests (QuestState, RegionQuest, Expedition,
            QuestLedger, QuestBadges, RuneSwap, ElderDesk), VisionBlueprint, Json, Story/Chronicle, Rift, LootFilter, Waystone, ActPacing, SaveCodec/SaveSlots,
            SharedStash, GameSettings, UniquePower, Apex, DevPreset (TESTING43), Act2State, Act3State, Act4State
   engine/  pure real-time simulation: Vec2, ActPressure, MapPressure, RunesawHalls, GildedMews, World (+ Wilderness, Palisade, Hedgerow, Deepdelve, ProvingGround layouts), Entities,
@@ -258,7 +258,11 @@ Aetherion's strength is `MapPressure.APEX`; the chart's stars are placed by `Cha
 *(Session 105, the guides seen once an account (`domain/SeenGuides.kt`), is at the end of `CHANGELOG.md`. Still in force: whether a guide opens by itself is `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`; **a browser test
 seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.)*
 
-## Session 106: the Jewel Socket's panel in order (`Session106Test`)
-- `ui/PassiveWeb.kt`: `socketParts` lists what the panel shows and `SocketDetail` draws it in that order: the set rune and its stats, its lore (`NO_RUNES_HINT`, italic), a rule, "Compare Bag & Stash Jewels", then every loose rune or
-  `NO_LOOSE_RUNES`. Add to the panel there, so that the test sees it.
-- `ONLY=jewel node tools/test_guides.mjs` plays it with loose runes and with none (spots `socketLore`, `socketCompare`, `socketNone`). Version 1.06.
+*(Session 106, the Jewel Socket's panel in order (`socketParts`), is at the end of `CHANGELOG.md`. Still in force: add to that panel in `socketParts`, so that the test sees it.)*
+
+## Session 107: first-time town hints (`Session107Test`)
+- `domain/TownHint.kt`: five hints in priority order (`due` is the rule, `next` the one to show, only `inTown`). The store's `town_hints_seen` holds the names seen, for the whole account: `vm.seenTownHints`. Names are saved: append, never
+  rename. `GameViewModel.watchHints` shows at most one, 1.2 s apart; Got It, the quick button or opening the place by hand all mark it seen, leaving town doesn't. The pause menu's "Reset First-Time Hints" empties the set.
+- Backups carry it (`SaveFile.ACCOUNT_KEYS`, mirrored in `save_tool.py`); an import only adds to what is seen.
+- `RiftState.entered` (a sixth field, `in`): a Rift was stepped into. `lastTier` can't say so: picking a tier at the Stone sets it.
+- **A browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks; `ONLY=hints node tools/test_guides.mjs` plays them (spots `hintAction`, `hintGotIt`, `resetHints`). Version 1.07.

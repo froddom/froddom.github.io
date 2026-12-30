@@ -78,7 +78,7 @@ async function play(edition, phone) {
   const [vw, vh] = phone ? [360, 800] : [1280, 720], box = phone ? [60, 440, 240, 180] : [420, 380, 440, 220];
   const ctx = await browser.newContext({ viewport: { width: vw, height: vh } });
   try {
-    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero }));
+    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', town_hints_seen: 'UNSPENT_PASSIVES,UNEQUIPPED_BAG_GEAR,AFFORDABLE_MERCHANT_SLOT,WHITE_GEAR_TRANSMUTE,FIRST_RIFT_READY', hero_slot_1: hero }));
     await ctx.addInitScript(recorder, [...box, { g: true, n: SHOTS ? 8 : 0, x: vw / 2 - 150, y: vh / 2 - 110, w: 300, h: 220 }]);
     const p = await ctx.newPage(), errors = []; p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
     const state = () => p.evaluate(() => froddom.state());

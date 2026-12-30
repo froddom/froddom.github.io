@@ -164,6 +164,7 @@ class Session62Test {
   fun theToolKnowsTheGamesConstants() {
     val s = FlatJson.parse(tool("schema"))!!
     assertEquals(SaveFile.SAVE_KEYS.joinToString(","), s.strings["saveKeys"])
+    assertEquals(SaveFile.ACCOUNT_KEYS.joinToString(","), s.strings["accountKeys"])
     assertEquals(HeroClass.entries.associate { it.name to it.displayName }, s.objects["classes"])
     assertEquals(CraftOrb.entries.joinToString(",") { it.name }, s.strings["orbs"])
     assertEquals(Keystone.entries.associate { it.nodeId to it.displayName }, s.objects["keystones"])

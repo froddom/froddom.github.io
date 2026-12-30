@@ -64,7 +64,7 @@ class AndroidSaveTransfer(private val activity: ComponentActivity, private val s
       is SaveFile.Read.Good -> AlertDialog.Builder(activity).setMessage(file.question)
         .setPositiveButton("Replace") { _, _ ->
           activity.lifecycleScope.launch {
-            store.write(file.changes())
+            store.update { file.changes(it) }
             tell?.invoke(true, file.done) ?: onRestored()
           }
         }

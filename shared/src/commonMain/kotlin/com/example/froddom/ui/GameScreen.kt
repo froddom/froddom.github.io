@@ -189,7 +189,15 @@ fun GameScreen(vm: GameViewModel) {
       if (desktop) DesktopHotkeyBar(vm, hud, hints = maxWidth >= NARROW_MODAL, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"), interactModifier = Modifier.hud("interact"))
       else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd)) { Modifier.hud(it) }
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
-      Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + (if (narrow) UPRIGHT_TOP else 0.dp) + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
+      val hint = vm.hint?.takeIf { state.modal == Modal.NONE && !state.paused && !vm.automapOpen && !hud.dead }
+      // Session 107: a town hint hangs clear of the hero panel and an upright phone's minimap, and the toasts under it.
+      if (hint != null) Column(
+        Modifier.align(Alignment.TopCenter).padding(top = if (narrow) HINT_TOP_UPRIGHT else HINT_TOP), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        TownHintBanner(vm, hint, narrow, Modifier.hud("hint"))
+        Toasts(state.toasts, Modifier)
+      }
+      else Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + (if (narrow) UPRIGHT_TOP else 0.dp) + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
     }
 
     ZoneBanner(
@@ -225,7 +233,7 @@ fun GameScreen(vm: GameViewModel) {
     }
     if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(
-      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGuide = vm::openCampaignGuide, onResume = vm::resume, onExit = vm::exitToTitle,
+      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onResume = vm::resume, onExit = vm::exitToTitle,
       // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.
       onProvingGround = if (vm.engine?.hero?.provingGround == true) vm::enterProvingGround else null,
     )
@@ -528,6 +536,10 @@ private val COMPACT_HUD_WIDTH = 720.dp
 /** Session 87: how far down an upright phone's three top lines reach: the buttons, then the tracker under them, then the minimap. */
 private val UPRIGHT_TOP = 60.dp
 private val UPRIGHT_MAP_TOP = 126.dp
+
+/** Session 107: how far down a town hint hangs. */
+private val HINT_TOP = 82.dp
+private val HINT_TOP_UPRIGHT = 186.dp
 
 @Composable
 private fun Purse(hud: HudState, compact: Boolean) {
@@ -846,7 +858,7 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 @Composable
 private fun PauseOverlay(
   exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit,
-  onOrientation: (ScreenOrientation) -> Unit, onGuide: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+  onOrientation: (ScreenOrientation) -> Unit, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
   onProvingGround: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(
@@ -865,7 +877,9 @@ private fun PauseOverlay(
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ParchmentButton("Resume", onResume, Modifier.widthIn(min = 110.dp), primary = true)
         ParchmentButton("? Player Guide", onGuide, Modifier.spot("playerGuide"))
+        if (!narrow) ResetHints(hintsSeen, onResetHints)
       }
+      if (narrow) ResetHints(hintsSeen, onResetHints)
       // Session 32: the options, for every hero on this device.
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingToggle("Sound (SFX)", settings.sound, onSound)
@@ -887,6 +901,11 @@ private fun PauseOverlay(
     }
   }
 }
+
+/** Session 107: brings the town hints back for the whole account, and says so in its own place: toasts lie under this menu. */
+@Composable
+private fun ResetHints(seen: Boolean, onReset: () -> Unit) =
+  ParchmentButton(if (seen) "Reset First-Time Hints" else "First-Time Hints are On", onReset, Modifier.spot("resetHints"), enabled = seen)
 
 /** Session 104: Auto, Landscape or Portrait; under its name on an upright phone, beside it elsewhere. */
 @Composable

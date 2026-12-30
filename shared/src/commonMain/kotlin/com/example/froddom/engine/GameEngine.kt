@@ -5052,7 +5052,7 @@ class GameEngine(
       plan = Rifts.empower(plan, riftRandom)
       setHero(hero.copy(forgeShards = hero.forgeShards - Rifts.EMPOWER_COST))
     }
-    setHero(if (crest != null) hero.copy(bag = hero.bag.filterNot { it.id == crest.id }) else Rifts.select(hero, plan.tier))
+    setHero((if (crest != null) hero.copy(bag = hero.bag.filterNot { it.id == crest.id }) else Rifts.select(hero, plan.tier)).let { it.copy(rift = it.rift.copy(entered = true)) })
     val layout = RiftGen.generate(plan.seed, World.RIFT_X.toInt())
     // Session 74: the same random chambers and corridors, worn into hollows and bends.
     world.buildRift(layout.rooms, plan.biome, OrganicGen.rift(layout, plan.seed, World.RIFT_X.toInt(), World.RIFT_W.toInt(), World.CLASSIC_H.toInt()))

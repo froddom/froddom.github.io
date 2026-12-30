@@ -581,11 +581,12 @@ fun BlacksmithDialog(vm: GameViewModel) {
   val g = vm.engine ?: return
   val hero = g.hero
   val keeper = remember { g.keeper(NpcKind.BLACKSMITH) } // Session 95: each town's own
-  var selectedId by remember { mutableStateOf<Long?>(null) }
+  val atBench = remember { vm.forgeAtBench } // Session 107: a town hint led here
+  var selectedId by remember { mutableStateOf(if (atBench) com.example.froddom.domain.TownHint.whitePiece(hero)?.id else null) }
   // Session 11: one tab state; a new hero's first visit opens on Garrick's job board (First Strike on the Anvil).
   var tab by remember {
     val first = QuestBoard.state(hero, SideQuest.FIRST_STRIKE).stage
-    mutableStateOf(if (first == QuestStage.NOT_STARTED || first == QuestStage.READY_TO_TURN_IN) ForgeTab.QUESTS else ForgeTab.ANVIL)
+    mutableStateOf(if (atBench) ForgeTab.ORBS else if (first == QuestStage.NOT_STARTED || first == QuestStage.READY_TO_TURN_IN) ForgeTab.QUESTS else ForgeTab.ANVIL)
   }
   val bench = tab == ForgeTab.ORBS
   var material by remember { mutableStateOf<Material?>(null) }

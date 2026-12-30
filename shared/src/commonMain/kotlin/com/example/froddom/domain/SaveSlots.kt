@@ -10,6 +10,7 @@ import kotlin.random.Random
  *   slots 4–6; slots 1–3 keep their keys, so existing heroes are untouched.
  * - `shared_stash`: the [SharedStash] chest, shared by all slots.
  * - `guides_seen`: the [SeenGuides], shared by all slots as well (Session 105).
+ * - `town_hints_seen`: the names of the [TownHint]s seen, shared by all slots too, and part of a backup (Session 107).
  * - `slots_migrated`: set once the legacy save has been looked at, so it is migrated exactly once.
  * - `hero_save_v1` (legacy): left untouched as a backup; never written again.
  */

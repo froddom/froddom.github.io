@@ -1,6 +1,6 @@
 // Session 104: the two paged guides, the Screen Orientation choice and the Crown-Runes' comparison and swap (Pack, stash, Passive Web) in the built web edition, at 1280 x 720, 800 x 360 and 360 x 800, headless.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_guides.mjs [folder, default docs/]
-// EDITION=js one edition, SIZE=360 one screen, ONLY=campaign|endgame|turn|runes|jewel|builds|alt one walk, SHOTS=dir keeps screenshots.
+// EDITION=js one edition, SIZE=360 one screen, ONLY=hints|campaign|endgame|turn|runes|jewel|builds|alt one walk, SHOTS=dir keeps screenshots.
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
 const root = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs'));
@@ -23,15 +23,18 @@ const jeweller = old.replace('level=50\n', 'level=50\npassives=h2,h4,h8,lc1,lc2,
   + rune('socket:jm', 201, 'RARE', 'Crimson Valor', `38,0,0,0,8,${z(19)}`, 'LIFE_ON_HIT:3,ATTACK_SPEED:8,MAX_HP:37', 20) + rune('socket:jl', 202, 'MAGIC', 'Crimson Valor', `38,0,0,0,8,${z(19)}`, 'FLAT_DAMAGE:11', 20)
   + rune('bag', 203, 'RARE', 'Emerald Gale', `0,0,0,0,0,0,4,0,4,${z(15)}`, 'LIFE_ON_HIT:4,ATTACK_SPEED:5,CRIT_CHANCE:5', 23) + rune('stash:1', 204, 'RARE', 'Sapphire Lantern', `0,38,${z(20)},3,0`, 'CRIT_CHANCE:4,MAX_HP:44,ARMOUR:23', 20);
 const chest = 'stash1\n' + rune('stash', 205, 'RARE', 'Amethyst Void-Heart', `0,0,0,0,0,11,0,3,${z(16)}`, 'CRIT_CHANCE:5,FLAT_DAMAGE:8,MAX_MANA:22', 23);
+// Session 107: the town hints in their order. Only the `hints` walk starts without having seen them.
+const HINTS = ['UNSPENT_PASSIVES', 'UNEQUIPPED_BAG_GEAR', 'AFFORDABLE_MERCHANT_SLOT', 'WHITE_GEAR_TRANSMUTE', 'FIRST_RIFT_READY'];
 let failed = 0;
 // The first save slot, by screen. Every other button is found by its name in `state().spots`.
 const SLOT = { '1280x720': [190, 358], '800x360': [118, 170], '360x800': [80, 327] };
+const SLOT2 = { '1280x720': [640, 358], '360x800': [265, 327], '800x360': [400, 170] };
 async function play(edition, size, name, hero, steps, hero2, shared = chest) {
   const [width, height] = size.split('x').map(Number), touch = width < 1000, label = `${name} ${edition} ${size}`;
   const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}: ${what}`); };
   const ctx = await browser.newContext(touch ? { viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width, height } });
   try {
-    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero, ...(hero2 && { hero_slot_2: hero2 }), shared_stash: shared }));
+    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', ...(!name.startsWith('hints') && { town_hints_seen: HINTS.join() }), hero_slot_1: hero, ...(hero2 && { hero_slot_2: hero2 }), shared_stash: shared }));
     const p = await ctx.newPage(), errors = [];
     p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
     const g = {
@@ -162,16 +165,36 @@ const alt = async g => {
   const { p, state, check, press, tap, size } = g, store = () => p.evaluate(() => JSON.parse(localStorage.getItem('froddom_hero')));
   await p.waitForTimeout(600); check((await state()).campaign.open, 'the first hero of a new account is shown the guide'); check((await store()).guides_seen === undefined, 'nothing is noted yet');
   await press('guideSkip'); await p.waitForTimeout(500); check((await store()).guides_seen === 'campaign', 'Skip is noted for the account');
-  const second = { '1280x720': [640, 358], '360x800': [265, 327], '800x360': [400, 170] }[size];
-  await g.load(false, second); await p.waitForTimeout(1200); let s = await state();
+  await g.load(false, SLOT2[size]); await p.waitForTimeout(1200); let s = await state();
   check(s.hero.level === 50 && !s.campaign.open && s.campaign.seen, 'the second hero is not'); await g.shot('second');
   await p.keyboard.press('Escape'); await p.waitForTimeout(600); await press('playerGuide'); check((await state()).campaign.open, 'the pause menu still opens it');
   await press('guideSkip'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
   await walkTo(g, 'RIFT_STONE', 'RIFT'); s = await state(); check(s.guide.open, "the endgame's has not been seen: it opens");
   await p.keyboard.press('Escape'); await p.waitForTimeout(600); check((await store()).guides_seen === 'campaign,endgame', 'and is noted');
 };
+// Session 107: a hero whom all five town hints fit is told them one at a time, in order; no other hero is, until they are reset.
+const hints = async g => {
+  const { p, state, check, shot, press, size } = g, store = () => p.evaluate(() => JSON.parse(localStorage.getItem('froddom_hero')).town_hints_seen ?? '');
+  const shown = async () => { for (let i = 0; i < 25; i++) { const s = (await state()).hint.shown; if (s) return s; await p.waitForTimeout(200); } return null; };
+  const places = ['DRAWER', 'DRAWER', 'MERCHANT', 'BLACKSMITH'];
+  for (const [i, h] of HINTS.entries()) {
+    const now = await shown(), at = (await state()).hero; check(now === h, `hint ${i + 1} is ${now}`); await p.waitForTimeout(i ? 100 : 2500); await shot(`hint${i + 1}`);
+    if (!i) { const got = (await state()).spots.hintGotIt, f = await frame(p); await (size === '1280x720' ? p.mouse : p.touchscreen)[size === '1280x720' ? 'click' : 'tap'](f[0] + got[0], f[1] + got[1] - 26); await p.waitForTimeout(500); check(Math.hypot((await state()).hero.x - at.x, (await state()).hero.y - at.y) < .01 && (await state()).hint.shown === h, 'a touch beside its buttons does nothing'); }
+    await press(places[i] ? 'hintAction' : 'hintGotIt');
+    const s = await state(); check(s.modal === (places[i] ?? 'NONE') && s.hint.shown === null, `its button leads to ${s.modal}`); await p.waitForTimeout(300); await shot(`place${i + 1}`);
+    if (places[i]) await p.keyboard.press('Escape');
+  }
+  check((await store()) === [...HINTS].sort().join(), 'all five are saved for the account');
+  await g.load(); await p.waitForTimeout(3000); check((await state()).hint.shown === null, 'none comes back after a reload');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(500); await shot('pause'); await press('resetHints'); check((await store()) === '', 'the pause menu resets them'); await shot('reset');
+  await p.keyboard.press('Escape'); check(await shown() === HINTS[0], 'and the first shows again'); await press('hintGotIt'); check(await shown() === HINTS[1], 'Got It, and the next one follows');
+  await g.load(false, SLOT2[size]); check((await state()).hero.name !== 'Tester' && await shown() === HINTS[1], `another hero starts at the second too`);
+};
 const frame = p => p.evaluate(() => { const r = document.getElementById('froddom').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); });
-const walks = { campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes], jewel: [jeweller, jewel(true)], jewelAlone: [jeweller.replace(/item=(bag|stash:1);.*\n/g, ''), jewel(false), null, 'stash1\n'], builds: [barnaby, builds], alt: [young, alt, old.replace('campaign=true\n', '')] };
+const item = (where, id, slot, rarity, level, name, base, end = '') => `item=${where};${id};${slot};${rarity};${level};${name};${z(24)};;${base};0;${end ? 0 : 20}${end}\n`;
+const untaught = old.replace('level=50\n', 'level=50\norbs=TRANSMUTATION:2\n').replace('campaign=true\n', 'campaign=true\nguide=true\n').replace('rift=15,3,4,1-4,', 'rift=15,0,4,,')
+  + item('worn', 11, 'CHEST', 'NORMAL', 1, 'Quilted Gambeson', 'Quilted Gambeson') + item('bag', 12, 'RING', 'MAGIC', 4, 'Gold Signet', 'Gold Signet') + item('bag', 50, 'RIFT_CREST', 'NORMAL', 50, 'Rift Crest (Tier 15)', 'Rift Crest (Tier 15)', ';0;15:');
+const walks = { hints: [untaught, hints, untaught.replace('name=Tester', 'name=Moss')],  campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes], jewel: [jeweller, jewel(true)], jewelAlone: [jeweller.replace(/item=(bag|stash:1);.*\n/g, ''), jewel(false), null, 'stash1\n'], builds: [barnaby, builds], alt: [young, alt, old.replace('campaign=true\n', '')] };
 const queue = (process.env.EDITION ?? 'wasm,js').split(',').flatMap(e => Object.keys(SLOT).filter(s => s.startsWith(process.env.SIZE ?? '')).flatMap(s => Object.keys(walks).filter(n => n.includes(process.env.ONLY ?? '')).map(n => [e, s, n, ...walks[n]])));
 await Promise.all([1, 2].map(async () => { for (let q; (q = queue.shift());) await play(...q); }));
 await browser.close(); server.close();

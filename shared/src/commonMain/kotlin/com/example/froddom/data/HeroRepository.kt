@@ -6,9 +6,14 @@ import com.example.froddom.domain.SaveCodec
 import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.SeenGuides
 import com.example.froddom.domain.SharedStash
+import com.example.froddom.domain.TownHint
 
 /** Everything on the title screen: the six save slots and the shared stash chest. */
-data class SaveSnapshot(val slots: List<HeroState?>, val stash: SharedStash, val settings: GameSettings = GameSettings(), val guides: SeenGuides = SeenGuides())
+data class SaveSnapshot(
+  val slots: List<HeroState?>, val stash: SharedStash, val settings: GameSettings = GameSettings(), val guides: SeenGuides = SeenGuides(),
+  /** Session 107: the [TownHint]s this account has seen. */
+  val seenTownHints: Set<String> = emptySet(),
+)
 
 /**
  * Session 24: the platform's string key-value store behind [HeroRepository]. Android keeps the Preferences DataStore
@@ -37,7 +42,7 @@ class HeroRepository(private val store: SaveStore) {
   suspend fun load(): SaveSnapshot {
     store.update { old -> SaveSlots.migrationEdits(old).let { it + SeenGuides.edits(old + it) } }
     val map = store.readAll()
-    return SaveSnapshot(SaveSlots.slots(map), SaveSlots.stash(map), GameSettings.decode(map[GameSettings.KEY]), SeenGuides.of(map))
+    return SaveSnapshot(SaveSlots.slots(map), SaveSlots.stash(map), GameSettings.decode(map[GameSettings.KEY]), SeenGuides.of(map), TownHint.decode(map[TownHint.KEY]))
   }
 
   /** Saves [hero] into [slot], and the stash with it when given (one atomic write). */
@@ -55,6 +60,11 @@ class HeroRepository(private val store: SaveStore) {
   /** Session 105: adds [seen] to the guides the account has been shown. */
   suspend fun saveGuides(seen: SeenGuides) {
     store.update { mapOf(SeenGuides.KEY to (SeenGuides.decode(it[SeenGuides.KEY]) + seen).encode()) }
+  }
+
+  /** Session 107: exactly these town hints have been seen (none: they were reset). */
+  suspend fun saveTownHints(seen: Set<String>) {
+    store.write(mapOf(TownHint.KEY to TownHint.encode(seen).ifEmpty { null }))
   }
 
   suspend fun deleteSlot(slot: Int) {

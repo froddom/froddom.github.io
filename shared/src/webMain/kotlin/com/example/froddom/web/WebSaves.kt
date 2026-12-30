@@ -46,7 +46,7 @@ class WebSaveTransfer(private val store: LocalStorageSaveStore) : SaveTransfer {
     when (val file = SaveFile.read(text)) {
       is SaveFile.Read.Bad -> onResult(false, file.reason)
       is SaveFile.Read.Good -> if (confirmBox(file.question)) {
-        store.updateNow { file.changes() }
+        store.updateNow { file.changes(it) }
         onResult(true, file.done)
       } else {
         onResult(false, SaveFile.CANCELLED)

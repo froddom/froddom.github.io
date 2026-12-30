@@ -22,6 +22,8 @@ import com.example.froddom.domain.RunePlace
 import com.example.froddom.domain.RuneSwap
 import com.example.froddom.domain.ScreenOrientation
 import com.example.froddom.domain.SeenGuides
+import com.example.froddom.domain.TownHint
+import com.example.froddom.domain.TownScene
 import com.example.froddom.domain.ForgeResult
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroProfile
@@ -302,6 +304,10 @@ class GameViewModel(
   var guides by mutableStateOf(SeenGuides())
     private set
 
+  /** Session 107: the [TownHint]s this account has seen, with whichever hero. (Up here for the same reason.) */
+  var seenTownHints by mutableStateOf(emptySet<String>())
+    private set
+
   init {
     viewModelScope.launch { SpriteBank.load() }
     reloadSaves()
@@ -313,6 +319,7 @@ class GameViewModel(
       val snap = repo.load()
       settings = snap.settings
       guides += snap.guides
+      seenTownHints = snap.seenTownHints
       sound.apply(snap.settings)
       _state.update { it.copy(screen = if (it.screen == Screen.LOADING) Screen.TITLE else it.screen, slots = snap.slots, stash = snap.stash) }
     }
@@ -356,6 +363,7 @@ class GameViewModel(
     automapOpen = false
     stashTab = StashTab.PERSONAL_1
     lastFrameNanos = 0L
+    clearHint()
     stir()
     stick = Vec2.ZERO
     attackHeld = false
@@ -384,6 +392,7 @@ class GameViewModel(
     saveNow()
     stir()
     engine = null
+    clearHint()
     _state.update { AppState(screen = Screen.TITLE, slots = it.slots, stash = it.stash, activeSlot = it.activeSlot) }
   }
 
@@ -450,6 +459,7 @@ class GameViewModel(
     rested = s.resting
     var changed = !s.resting
     drainEvents(g)
+    watchHints(g, dt)
     while (g.cues.isNotEmpty()) sound.play(g.cues.removeFirst())
     if (g.hero !== lastHero) {
       lastHero = g.hero
@@ -569,6 +579,7 @@ class GameViewModel(
             NpcKind.ASTRONOMER -> Modal.ASTRONOMER
             else -> null
           }
+          forgeAtBench = modal == Modal.BLACKSMITH && hint == TownHint.WHITE_GEAR_TRANSMUTE
           if (modal != null) _state.update { it.copy(modal = modal) }
           // Session 97: the endgame guide shows itself once, at the first station that is past Aurelion.
           val g = engine
@@ -788,6 +799,81 @@ class GameViewModel(
   fun offerCampaignGuide() {
     if (engine == null) return
     if (!guides.campaign && _state.value.modal == Modal.NONE) openCampaignGuide()
+  }
+
+  // ---------------------------------------------------------------- Session 107: the first-time town hints
+
+  /** The one hint on show, or null. It stays until it is answered, no longer fits, or the hero leaves town. */
+  var hint by mutableStateOf<TownHint?>(null)
+    private set
+  /** Seconds before another may show: two never swap places under a thumb. */
+  private var hintWait = HINT_GAP
+  private var lastScene: TownScene? = null
+  /** The forge opens at its Orb Bench, with the white piece laid on it. */
+  internal var forgeAtBench = false
+    private set
+
+  private fun clearHint() { hint = null; hintWait = HINT_GAP; lastScene = null }
+  private fun sceneOf(g: GameEngine) = TownScene(g.hero, g.inTown && !g.heroDead, g.shopStock, g.stash)
+
+  private fun watchHints(g: GameEngine, dt: Float) {
+    val s = _state.value
+    // Going there unprompted is an answer too.
+    hint?.let { if (placeOf(it, s)) hintSeen(it) }
+    if (s.resting || TownHint.entries.all { it.name in seenTownHints }) return
+    val scene = sceneOf(g)
+    if (!scene.inTown) { if (hint != null || lastScene != null) clearHint(); return }
+    if (hintWait > 0f) { hintWait -= dt; return }
+    if (lastScene?.let { it.hero === scene.hero && it.stock === scene.stock && it.shared === scene.shared } == true) return
+    lastScene = scene
+    val now = hint
+    if (now == null) hint = TownHint.next(scene, seenTownHints) else if (!now.due(scene)) clearHint()
+  }
+
+  /** Is what [h] points to open? */
+  private fun placeOf(h: TownHint, s: AppState): Boolean = when (h) {
+    TownHint.UNSPENT_PASSIVES -> s.modal == Modal.DRAWER && s.drawerTab == DrawerTab.PASSIVES
+    TownHint.UNEQUIPPED_BAG_GEAR -> s.modal == Modal.DRAWER && s.drawerTab == DrawerTab.GEAR
+    TownHint.AFFORDABLE_MERCHANT_SLOT -> s.modal == Modal.MERCHANT
+    TownHint.WHITE_GEAR_TRANSMUTE -> s.modal == Modal.BLACKSMITH
+    TownHint.FIRST_RIFT_READY -> s.modal == Modal.RIFT
+  }
+
+  private fun hintSeen(h: TownHint) {
+    clearHint()
+    seenTownHints = seenTownHints + h.name
+    val seen = seenTownHints
+    viewModelScope.launch { repo.saveTownHints(seen) }
+  }
+
+  fun hintText(h: TownHint): String = engine?.let { g ->
+    h.text(sceneOf(g), g.keeper(if (h == TownHint.WHITE_GEAR_TRANSMUTE) NpcKind.BLACKSMITH else NpcKind.QUARTERMASTER).keeperName)
+  }.orEmpty()
+
+  /** "Got It". */
+  fun dismissHint() { hint?.let(::hintSeen) }
+
+  /** The banner's other button: straight to what it speaks of. */
+  fun followHint() {
+    val h = hint ?: return
+    if (!canAct() || engine?.inTown != true) return
+    hintSeen(h)
+    releaseAllInput()
+    forgeAtBench = h == TownHint.WHITE_GEAR_TRANSMUTE
+    when (h) {
+      TownHint.UNSPENT_PASSIVES -> openDrawer(DrawerTab.PASSIVES)
+      TownHint.UNEQUIPPED_BAG_GEAR -> openDrawer(DrawerTab.GEAR)
+      TownHint.AFFORDABLE_MERCHANT_SLOT -> _state.update { it.copy(modal = Modal.MERCHANT) }
+      TownHint.WHITE_GEAR_TRANSMUTE -> _state.update { it.copy(modal = Modal.BLACKSMITH) }
+      TownHint.FIRST_RIFT_READY -> Unit
+    }
+  }
+
+  /** The pause menu's "Reset First-Time Hints": every one may show again, for every hero. */
+  fun resetTownHints() {
+    clearHint()
+    seenTownHints = emptySet()
+    viewModelScope.launch { repo.saveTownHints(emptySet()) }
   }
 
   /** Session 97: the Star-Offerings set in the Astrolabe's tray. Nothing is used up before the Vision opens. */
@@ -1330,6 +1416,8 @@ class GameViewModel(
     const val MELEE_CLICK_REACH = 1.15f
     const val CRATE_CLICK_REACH = 1.6f
     const val CASTER_CLICK_REACH = 6.5f
+    /** Session 107: the pause before a town hint, and between two. */
+    private const val HINT_GAP = 1.2f
     const val CLICK_ORDER_SECONDS = 6f
     const val TOAST_MS = 3200L
     const val SAVE_INTERVAL = 3f

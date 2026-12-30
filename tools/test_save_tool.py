@@ -69,6 +69,11 @@ class CommandLine(Files):
                      "Slot 2: empty", "Slot 3: Sir Marmalade, Level 3", "Shared Stash: 1 item"):
             self.assertIn(want, out)
 
+    def test_the_seen_town_hints_stay_in_the_file(self):
+        self.write({"hero_slot_1": BEAR, "town_hints_seen": "UNSPENT_PASSIVES"})
+        self.tool("edit", self.path, "--slot", "1", "--gold", "5")
+        self.assertEqual("UNSPENT_PASSIVES", self.store()["town_hints_seen"])
+
     def test_inspect_counts_stars_and_lenses(self):
         self.assertIn("Star Chart   none lit", self.tool("inspect", self.path))
         lens = "item=bag;9;STAR_LENS;NORMAL;22;Tier 1 Moss-Vault Vision Lens;%s;;Tier 1 Moss-Vault Vision Lens;0;0;0;moss_vault:" % ZERO

@@ -3,7 +3,7 @@
 
 It works on the game's portable backup, the file "Export Saves" writes on the web and on Android alike:
 
-  {"format":"froddom-saves","version":1,"exported":"<ISO time>","store":{"hero_slot_1":"<save text>",...,"shared_stash":"..."}}
+  {"format":"froddom-saves","version":1,"exported":"<ISO time>","store":{"hero_slot_1":"<save text>",...,"shared_stash":"...","town_hints_seen":"..."}}
 
 A save text is SaveCodec's `v1` lines (`key=value`); a hero's own stash tabs are its `item=stash:<1-4>;` lines, and `shared_stash` is the Shared tab. The tool only touches the lines it has to and keeps everything else, known to it or not.
 Slots are numbered 1 to 6, as on the title screen. A file changed in place leaves the version before it beside it as `<file>.bak`.
@@ -33,6 +33,8 @@ STASH_KEY = "shared_stash"
 MIGRATED_KEY = "slots_migrated"
 LEGACY_KEY = "hero_save_v1"
 SAVE_KEYS = ["hero_slot_%d" % (i + 1) for i in range(SLOTS)] + [STASH_KEY]
+HINTS_KEY = "town_hints_seen"  # Session 107: the first-time town hints the account has seen; it goes with the saves
+ACCOUNT_KEYS = [HINTS_KEY]
 
 PACKAGE = "com.example.froddom"
 DATASTORE = "files/datastore/froddom_hero.preferences_pb"
@@ -319,11 +321,11 @@ class SaveFile:
         store = root.get("store") if isinstance(root, dict) and root.get("format") == FORMAT else root
         if not isinstance(store, dict) or not any(isinstance(store.get(k), str) for k in SAVE_KEYS):
             raise SaveError("%s is not a Froddom save backup (no heroes or stash in it)." % path)
-        return cls({k: store[k] for k in SAVE_KEYS if isinstance(store.get(k), str)}, path)
+        return cls({k: store[k] for k in SAVE_KEYS + ACCOUNT_KEYS if isinstance(store.get(k), str)}, path)
 
     def json(self):
         now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        store = {k: self.store[k] for k in SAVE_KEYS if k in self.store}
+        store = {k: self.store[k] for k in SAVE_KEYS + ACCOUNT_KEYS if k in self.store}
         return json.dumps({"format": FORMAT, "version": 1, "exported": now, "store": store}, ensure_ascii=False, separators=(",", ":"))
 
     def write(self, path):
@@ -641,12 +643,12 @@ def device_saves(prefs):
     strings = preference_strings(prefs)
     if MIGRATED_KEY not in strings and LEGACY_KEY in strings:
         strings.setdefault("hero_slot_1", strings[LEGACY_KEY])
-    return {k: strings[k] for k in SAVE_KEYS if k in strings}
+    return {k: strings[k] for k in SAVE_KEYS + ACCOUNT_KEYS if k in strings}
 
 
 def pull(device, out):
     store = device_saves(device.preferences())
-    if not store:
+    if not any(k in store for k in SAVE_KEYS):
         raise SaveError("There are no saves on the device yet.")
     save = SaveFile(store)
     save.write(out)
@@ -665,6 +667,9 @@ def push(device, save, backup):
         prefs.pop(k, None)
         if k in save.store:
             prefs[k] = chunk(5, save.store[k].encode("utf-8"))
+    if HINTS_KEY in save.store:  # like the game's import: seen here or there is seen
+        seen = {n for s in (save.store[HINTS_KEY], old.get(HINTS_KEY, "")) for n in s.split(",") if n}
+        prefs[HINTS_KEY] = chunk(5, ",".join(sorted(seen)).encode("utf-8"))
     prefs[MIGRATED_KEY] = chunk(5, b"1")
     device.store(prefs)
     return backup if old else None
@@ -856,7 +861,7 @@ def tui(path):
 
 def schema():
     return {
-        "maxLevel": MAX_LEVEL, "maxName": MAX_NAME, "slots": SLOTS, "saveKeys": ",".join(SAVE_KEYS), "classes": CLASSES, "orbs": ",".join(ORBS),
+        "maxLevel": MAX_LEVEL, "maxName": MAX_NAME, "slots": SLOTS, "saveKeys": ",".join(SAVE_KEYS), "accountKeys": ",".join(ACCOUNT_KEYS), "classes": CLASSES, "orbs": ",".join(ORBS),
         "keystones": KEYSTONES, "sockets": SOCKETS, "stashTabs": STASH_TABS, "stashSlots": STASH_SLOTS, "sealKeys": ",".join(SEAL_KEYS), "gear": ",".join(sorted(GEAR_SLOTS)),
         "hubs": {str(k): v for k, v in HUBS.items()}, "waystones": {str(k): ",".join(v) for k, v in WAYSTONES.items()},
     }

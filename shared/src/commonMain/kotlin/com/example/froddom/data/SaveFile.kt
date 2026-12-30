@@ -2,27 +2,31 @@ package com.example.froddom.data
 
 import com.example.froddom.domain.SaveCodec
 import com.example.froddom.domain.SaveSlots
+import com.example.froddom.domain.TownHint
 
 /**
  * Session 62: the portable save backup, one implementation for the browser, Android and (mirrored in Python) `tools/save_tool.py`:
  * `{"format":"froddom-saves","version":1,"exported":"<ISO time>","store":{"hero_slot_1":"<SaveCodec text>",...,"shared_stash":"..."}}`.
+ * Session 107: `town_hints_seen` goes with them ([ACCOUNT_KEYS]).
  * Reading also takes a bare `store` object (a browser's `froddom_hero` entry). An import replaces the six slots and the stash as a whole.
  */
 object SaveFile {
   const val FORMAT = "froddom-saves"
   const val VERSION = 1
   val SAVE_KEYS: List<String> = List(SaveSlots.COUNT) { SaveSlots.slotKey(it) } + SaveSlots.STASH_KEY
+  /** What the account knows beside its saves: exported with them, never enough for a backup by itself, and only added to by an import. */
+  val ACCOUNT_KEYS: List<String> = listOf(TownHint.KEY)
 
   fun name(isoTime: String): String = "froddom-saves-${isoTime.take(10)}.json"
 
   fun export(store: Map<String, String>, isoTime: String): String {
-    val entries = SAVE_KEYS.mapNotNull { k -> store[k]?.let { k to it } }.toMap()
+    val entries = (SAVE_KEYS + ACCOUNT_KEYS).mapNotNull { k -> store[k]?.let { k to it } }.toMap()
     return """{"format":"$FORMAT","version":$VERSION,"exported":${FlatJson.quote(isoTime)},"store":${FlatJson.encode(entries)}}"""
   }
 
   sealed interface Read {
     data class Bad(val reason: String) : Read
-    /** [entries] holds only save keys, and every hero in it decodes. */
+    /** [entries] holds only save and account keys, and every hero in it decodes. */
     data class Good(val entries: Map<String, String>, val names: List<String>) : Read {
       private val stash get() = SaveSlots.STASH_KEY in entries
 
@@ -32,8 +36,9 @@ object SaveFile {
           "\n\nYour current saves will be overwritten."
       val done: String get() = "Imported ${names.size} hero${if (names.size == 1) "" else "es"}${if (stash) " and the stash" else ""}."
 
-      /** The store changes that replace every slot and the stash (absent ones become empty). Settings are left alone. */
-      fun changes(): Map<String, String?> = SAVE_KEYS.associateWith { entries[it] } + (SaveSlots.MIGRATED_KEY to "1")
+      /** The changes to the store [now] that replace every slot and the stash (absent ones become empty). Settings are left alone, and a town hint seen here or there stays seen. */
+      fun changes(now: Map<String, String> = emptyMap()): Map<String, String?> = SAVE_KEYS.associateWith { entries[it] } + (SaveSlots.MIGRATED_KEY to "1") +
+        entries[TownHint.KEY]?.let { mapOf(TownHint.KEY to TownHint.encode(TownHint.decode(it) + TownHint.decode(now[TownHint.KEY]))) }.orEmpty()
     }
   }
 
@@ -42,8 +47,8 @@ object SaveFile {
   fun read(text: String): Read {
     val root = FlatJson.parse(text) ?: return Read.Bad("That file is not a Froddom save backup.")
     val store = if (root.strings["format"] == FORMAT) root.objects["store"] else root.strings
-    val entries = store?.filterKeys { it in SAVE_KEYS } ?: return Read.Bad("That file is not a Froddom save backup.")
-    if (entries.isEmpty()) return Read.Bad("No heroes or stash found in that file.")
+    val entries = store?.filterKeys { it in SAVE_KEYS || it in ACCOUNT_KEYS } ?: return Read.Bad("That file is not a Froddom save backup.")
+    if (entries.keys.none { it in SAVE_KEYS }) return Read.Bad("No heroes or stash found in that file.")
     val heroes = (0 until SaveSlots.COUNT).mapNotNull { slot -> entries[SaveSlots.slotKey(slot)]?.let { slot to SaveCodec.decode(it) } }
     val broken = heroes.filter { it.second == null }.map { it.first + 1 }
     if (broken.isNotEmpty()) return Read.Bad("Slot ${broken.joinToString(", ")} in that file is damaged: nothing imported.")

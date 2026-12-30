@@ -2064,3 +2064,8 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `domain/SeenGuides.kt`, the store's `guides_seen` (`campaign,endgame`), decides whether a guide opens by itself: `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`. `HeroRepository.load` adds what any hero's save says, so **a browser
   test seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.
 - Heroes' saves still carry both flags (`toldTo`, on every save): a backup holds only heroes and the stash (`SaveFile.SAVE_KEYS`), and that is how it tells another device. Version 1.05.
+
+## Session 106: the Jewel Socket's panel in order (`Session106Test`)
+- `ui/PassiveWeb.kt`: `socketParts` lists what the panel shows and `SocketDetail` draws it in that order: the set rune and its stats, its lore (`NO_RUNES_HINT`, italic), a rule, "Compare Bag & Stash Jewels", then every loose rune or
+  `NO_LOOSE_RUNES`. Add to the panel there, so that the test sees it.
+- `ONLY=jewel node tools/test_guides.mjs` plays it with loose runes and with none (spots `socketLore`, `socketCompare`, `socketNone`). Version 1.06.

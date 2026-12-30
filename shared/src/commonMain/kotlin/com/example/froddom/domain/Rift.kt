@@ -128,12 +128,15 @@ data class RiftState(
   val lastTier: Int = 0,
   val standardClears: Set<Int> = emptySet(),
   val empoweredClears: Set<Int> = emptySet(),
+  /** Session 107: this hero has stepped into a Rift, closed or not ([everOpened]; unknown to older saves). */
+  val entered: Boolean = false,
 ) {
+  val everOpened: Boolean get() = entered || completed > 0
   /** Tiers with both Ledger boxes ticked. */
   val ledgerComplete: Set<Int> get() = standardClears intersect empoweredClears
 
   /** `highest,completed,last,standard,empowered`; the tier sets are dot-separated runs such as `1-7.9`. */
-  fun encode(): String = "$highestTier,$completed,$lastTier,${encodeTiers(standardClears)},${encodeTiers(empoweredClears)}"
+  fun encode(): String = "$highestTier,$completed,$lastTier,${encodeTiers(standardClears)},${encodeTiers(empoweredClears)}" + if (entered) ",in" else ""
 
   companion object {
     fun decode(s: String?): RiftState {
@@ -148,6 +151,7 @@ data class RiftState(
         // Session 20: an Empowered clear also counts as a Standard one, so older saves' Empowered-only tiers backfill.
         standardClears = (if (legacy) (1 until highest).toSet() else decodeTiers(p.getOrNull(3))) + decodeTiers(p.getOrNull(4)),
         empoweredClears = decodeTiers(p.getOrNull(4)),
+        entered = p.getOrNull(5) == "in",
       )
     }
 
