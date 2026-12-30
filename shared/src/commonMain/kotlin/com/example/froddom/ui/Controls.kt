@@ -67,10 +67,10 @@ val Skill.shortLabel: String
 
 /**
  * Floating left thumbstick: wherever the thumb lands inside this area becomes the stick's centre.
- * Reports a vector of length ≤ 1 through [onMove].
+ * Reports a vector of length ≤ 1 through [onMove]. It still answers a thumb while [hidden].
  */
 @Composable
-fun FloatingThumbstick(onMove: (Vec2) -> Unit, modifier: Modifier = Modifier) {
+fun FloatingThumbstick(onMove: (Vec2) -> Unit, modifier: Modifier = Modifier, hidden: Boolean = false) {
   var origin by remember { mutableStateOf<Offset?>(null) }
   var knob by remember { mutableStateOf(Offset.Zero) }
   val maxPx = with(LocalDensity.current) { 56.dp.toPx() }
@@ -99,6 +99,7 @@ fun FloatingThumbstick(onMove: (Vec2) -> Unit, modifier: Modifier = Modifier) {
   ) {
     val o = origin ?: Offset(maxPx * 1.5f, size.height - maxPx * 1.5f)
     val active = origin != null
+    if (hidden && !active) return@Canvas // Session 109: a gamepad has a stick of its own
     drawCircle(Color.Black.copy(alpha = if (active) 0.3f else 0.15f), maxPx, o)
     drawCircle(Palette.Parchment.copy(alpha = if (active) 0.7f else 0.3f), maxPx, o, style = Stroke(3.dp.toPx()))
     drawCircle(Palette.Parchment.copy(alpha = if (active) 0.85f else 0.35f), maxPx * 0.42f, o + knob)
@@ -123,6 +124,8 @@ fun ActionButton(
   badge: String? = null,
   /** Session 38: filled pips out of a total, on a dark strip over the button's lower rim (the flask's charges). */
   pips: Pair<Int, Int>? = null,
+  /** Session 109: the gamepad buttons that press it, on its upper left rim. */
+  pads: List<PadButton> = emptyList(),
   onPress: () -> Unit = {},
   onHold: ((Boolean) -> Unit)? = null,
 ) {
@@ -177,6 +180,7 @@ fun ActionButton(
         Text(badge, fontSize = 12.sp, lineHeight = 13.sp, color = Palette.Ink, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
       }
     }
+    if (pads.isNotEmpty()) PadBadges(pads, Modifier.align(Alignment.TopStart).offset(x = (-5).dp, y = (-5).dp), 20.dp)
     if (pips != null) {
       Row(
         Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).clip(CircleShape).background(Palette.Ink).padding(horizontal = 4.dp, vertical = 2.dp),
@@ -202,6 +206,8 @@ fun InteractButton(
   accent: Color? = null,
   more: Int = 0,
   keyHint: String? = null,
+  /** Session 109: the gamepad button instead of the key. */
+  pad: PadButton? = null,
 ) {
   val loot = item != null
   val rim = accent ?: Palette.Ink
@@ -223,7 +229,10 @@ fun InteractButton(
     horizontalArrangement = Arrangement.Center,
   ) {
     val ink = if (loot) Palette.Parchment else Palette.Ink
-    if (keyHint != null) {
+    if (pad != null) {
+      PadBadge(pad, 22.dp)
+      Spacer(Modifier.width(6.dp))
+    } else if (keyHint != null) {
       Text(
         keyHint, color = if (loot) Palette.Ink else Palette.Gold, fontWeight = FontWeight.Black, fontSize = 11.sp, lineHeight = 12.sp,
         maxLines = 1, softWrap = false,

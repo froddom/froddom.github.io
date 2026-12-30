@@ -2076,3 +2076,12 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - Backups carry it (`SaveFile.ACCOUNT_KEYS`, mirrored in `save_tool.py`); an import only adds to what is seen.
 - `RiftState.entered` (a sixth field, `in`): a Rift was stepped into. `lastTier` can't say so: picking a tier at the Stone sets it.
 - **A browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks; `ONLY=hints node tools/test_guides.mjs` plays them (spots `hintAction`, `hintGotIt`, `resetHints`). Version 1.07.
+
+## Session 108: the pendulums' blade, painted anew (`Session108Test`)
+- **By request the two kinds use two pictures**: left to right the flat, face-on crescent (`pendulum_blade_side`, 4th cell of `raw_sprites/pendulum_all_4_sheet.png`); forwards and backwards (every bridge) the slanted
+  `pendulum_depth_bottom` (1st cell of `pendulum_all_4_iso_sheet.png`), narrowed to lie along its beam. The other cells are unused; both are cut to `BLADE_TILE` 155 px a tile, feet = the ring.
+- `TrackTrap.swingAt(time)` (`BladeSwing`: `ring`, `across`, `down`) says how the picture is laid, `drawPendulum` only draws it. One picture all the way: swapping views looked like two blades. `BODY` 1.25 is how thick
+  the user wants it, `LEAN_SEEN` keeps the ring in shape.
+- **An `oblique` pendulum swings along its slanted beam**, the body that strikes with it (`from` / `to` are no longer what the layout passed): same length, pace, middle, posts and damage; the throw stays along the walkway.
+  Laid south to north it leans the other way, unmirrored. The old `sprite_trap_sun_pendulum` stays for the bells' bracket, the chain and an icon.
+- `SHOTS=dir node tools/test_pendulums.mjs [folder]` lays out the whole swing of both kinds (`ONLY=js|wasm`, `SIZE=desk|phone`; run the four side by side, half a minute). Version 1.08.

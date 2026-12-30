@@ -36,7 +36,9 @@ private fun snapshot(vm: GameViewModel): String {
   fun scr(x: Float, y: Float) = if (cam == null) "null" else "[${(cam.sx(x) / dpr).roundToInt()},${(cam.sy(y) / dpr).roundToInt()}]"
   val parts = mutableListOf(
     "\"screen\":${quote(st.screen.name)}", "\"modal\":${quote(st.modal.name)}", "\"drawer\":${quote(st.drawerTab.name)}", "\"paused\":${st.paused}", "\"tick\":${vm.frameTick}", "\"idling\":${vm.idling.value}",
-    "\"desktopControls\":${vm.desktopControls}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}",
+    "\"desktopControls\":${vm.desktopControls}", "\"input\":${quote(vm.inputMode.name)}",
+    // Session 109: where a gamepad's mark stands, in CSS px.
+    "\"padMark\":${vm.padMark?.takeIf { vm.padActive }?.let { r -> "[${(r.left / dpr).roundToInt()},${(r.top / dpr).roundToInt()},${(r.width / dpr).roundToInt()},${(r.height / dpr).roundToInt()}]" } ?: "null"}", "\"minimap\":${vm.settings.minimap}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}",
     // Session 101: the camera's middle, its scale in canvas pixels, and where the world's corner lies.
     "\"cam\":${cam?.let { "[${it.center.x},${it.center.y},${it.unit},${it.sx(0f)},${it.sy(0f)}]" } ?: "null"}", "\"slots\":[${st.slots.joinToString(",") { h -> h?.profile?.name?.let(::quote) ?: "null" }}]",
     "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake},\"volume\":${vm.settings.volumePercent},\"focusPause\":${vm.settings.pauseOnFocusLoss},\"orientation\":${quote(vm.settings.orientation.name)}}",

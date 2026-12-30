@@ -2,7 +2,6 @@ package com.example.froddom.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -117,7 +115,7 @@ fun ParchmentButton(
     else -> Palette.ParchmentDark
   }
   Box(
-    modifier.clip(shape).background(bg).border(2.dp, Palette.Ink, shape).clickable(enabled = enabled, onClick = onClick)
+    modifier.clip(shape).background(bg).border(2.dp, Palette.Ink, shape).clickable(enabled = enabled, first = primary, onClick = onClick)
       .padding(horizontal = 6.dp, vertical = 8.dp),
     contentAlignment = Alignment.Center,
   ) {

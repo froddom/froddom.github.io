@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -160,6 +159,7 @@ fun GameScreen(vm: GameViewModel) {
         FloatingThumbstick(
           onMove = { vm.stick = it },
           modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
+          hidden = vm.padActive,
         )
       }
       // Session 87: upright, the four buttons stand two by two, the purse hangs under the hero panel and the tracker has a line of its own.
@@ -672,7 +672,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, hints: Boolean, m
     hud.interactLabel?.let { label ->
       InteractButton(
         label, vm::interact, Modifier.padding(bottom = 6.dp).then(interactModifier), item = hud.interactItem,
-        accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, keyHint = if (hud.interactItem != null) "F" else "E",
+        accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, keyHint = if (vm.padActive) null else if (hud.interactItem != null) "F" else "E", pad = PadButton.CROSS.takeIf { hud.crossUses },
       )
     }
     Row(
@@ -682,42 +682,43 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, hints: Boolean, m
       verticalAlignment = Alignment.CenterVertically,
     ) {
       @Composable
-      fun Slot(key: String, button: @Composable () -> Unit) {
+      fun Slot(key: String, action: PadAction, button: @Composable () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
           button()
-          Text(key, color = Palette.Gold, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+          if (vm.padActive) PadBadges(Pad.badges(action), Modifier.padding(top = 2.dp), 15.dp)
+          else Text(key, color = Palette.Gold, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
         }
       }
       val attack = cls.skill(SkillSlot.ATTACK)
-      Slot("Space / 1") {
+      Slot("Space / 1", PadAction.ATTACK) {
         ActionButton(attack.icon, attack.shortLabel, 46.dp, primaryFill(cls), cd(SkillSlot.ATTACK), enabled = inCombat, onHold = { vm.attackHeld = it })
       }
       val s1 = cls.skill(SkillSlot.SKILL_1)
-      Slot("2") {
+      Slot("2", PadAction.SKILL_1) {
         ActionButton(
           s1.icon, s1.shortLabel, 46.dp, Color(0xFF8A5A2A), cd(SkillSlot.SKILL_1), enabled = inCombat && hud.rage >= s1.rageCost,
           onPress = { vm.useSkill(SkillSlot.SKILL_1) },
         )
       }
       val s2 = cls.skill(SkillSlot.SKILL_2)
-      Slot("3") {
+      Slot("3", PadAction.SKILL_2) {
         ActionButton(s2.icon, s2.shortLabel, 46.dp, Color(0xFF2F6A8A), cd(SkillSlot.SKILL_2), enabled = inCombat, onPress = { vm.useSkill(SkillSlot.SKILL_2) })
       }
       val dash = cls.skill(SkillSlot.DASH)
-      Slot("4") {
+      Slot("4", PadAction.DASH) {
         ActionButton(dash.icon, dash.shortLabel, 46.dp, Color(0xFF3E6B3A), cd(SkillSlot.DASH), onPress = { vm.useSkill(SkillSlot.DASH) })
       }
-      Slot("Q") {
+      Slot("Q", PadAction.FLASK) {
         ActionButton(
           "⚱", "Flask", 46.dp, Color(0xFFA0282A), { 0f }, enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), pips = hud.flaskCharges to hud.flaskMax,
           onPress = vm::drinkFlask,
         )
       }
       // Session 30: the hero's own way home, and back.
-      Slot("T") { ActionButton("🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, enabled = inCombat, onPress = vm::openTownPortal) }
+      Slot("T", PadAction.PORTAL) { ActionButton("🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, enabled = inCombat, onPress = vm::openTownPortal) }
       // Session 104: in the upright frame of a desktop browser there is no room beside the buttons for these.
       if (hints) Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "N  Bestiary · M  Map · Esc  Pause").forEach {
+        (if (vm.padActive) listOf("Left Stick / D-Pad  Move", "Touchpad  Hero & Bag", "Create  Minimap", "Options  Pause") else listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "N  Bestiary · M  Map · Esc  Pause")).forEach {
           Text(it, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         }
       }
@@ -732,41 +733,42 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier, 
   val inCombat = !hud.town
   val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
   val primary = primaryFill(cls)
+  fun pads(a: PadAction) = if (vm.padActive) Pad.badges(a) else emptyList()
   Box(modifier.size(width = 300.dp, height = 210.dp)) {
     val attack = cls.skill(SkillSlot.ATTACK)
     ActionButton(
       attack.icon, attack.shortLabel, 84.dp, primary, cd(SkillSlot.ATTACK), Modifier.align(Alignment.BottomEnd).then(placed("attack")),
-      enabled = inCombat, onHold = { vm.attackHeld = it },
+      enabled = inCombat, pads = pads(PadAction.ATTACK), onHold = { vm.attackHeld = it },
     )
     val s1 = cls.skill(SkillSlot.SKILL_1)
     ActionButton(
       s1.icon, s1.shortLabel, 62.dp, Color(0xFF8A5A2A), cd(SkillSlot.SKILL_1),
       Modifier.align(Alignment.BottomEnd).offset(x = (-96).dp, y = (-4).dp).then(placed("skill1")),
       // The Rage-powered Cyclone greys out until the bear has the Rage to spin.
-      enabled = inCombat && hud.rage >= s1.rageCost,
+      enabled = inCombat && hud.rage >= s1.rageCost, pads = pads(PadAction.SKILL_1),
       onPress = { vm.useSkill(SkillSlot.SKILL_1) },
     )
     val s2 = cls.skill(SkillSlot.SKILL_2)
     ActionButton(
       s2.icon, s2.shortLabel, 62.dp, Color(0xFF2F6A8A), cd(SkillSlot.SKILL_2),
-      Modifier.align(Alignment.BottomEnd).offset(x = (-78).dp, y = (-76).dp).then(placed("skill2")), enabled = inCombat,
+      Modifier.align(Alignment.BottomEnd).offset(x = (-78).dp, y = (-76).dp).then(placed("skill2")), enabled = inCombat, pads = pads(PadAction.SKILL_2),
       onPress = { vm.useSkill(SkillSlot.SKILL_2) },
     )
     val dash = cls.skill(SkillSlot.DASH)
     ActionButton(
       dash.icon, dash.shortLabel, 58.dp, Color(0xFF3E6B3A), cd(SkillSlot.DASH),
-      Modifier.align(Alignment.BottomEnd).offset(x = (-12).dp, y = (-98).dp).then(placed("dash")),
+      Modifier.align(Alignment.BottomEnd).offset(x = (-12).dp, y = (-98).dp).then(placed("dash")), pads = pads(PadAction.DASH),
       onPress = { vm.useSkill(SkillSlot.DASH) },
     )
     ActionButton(
       "⚱", "Flask", 54.dp, Color(0xFFA0282A), { 0f },
       Modifier.align(Alignment.BottomEnd).offset(x = (-172).dp, y = (-4).dp).then(placed("flask")),
-      enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), pips = hud.flaskCharges to hud.flaskMax, onPress = vm::drinkFlask,
+      enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), pips = hud.flaskCharges to hud.flaskMax, pads = pads(PadAction.FLASK), onPress = vm::drinkFlask,
     )
     // Session 30: opens the Town Portal, out in the wilds only.
     if (inCombat) {
       ActionButton(
-        "🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, Modifier.align(Alignment.BottomEnd).offset(x = (-238).dp, y = (-4).dp).then(placed("portal")),
+        "🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, Modifier.align(Alignment.BottomEnd).offset(x = (-238).dp, y = (-4).dp).then(placed("portal")), pads = pads(PadAction.PORTAL),
         onPress = vm::openTownPortal,
       )
     }
@@ -774,7 +776,7 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier, 
     if (label != null) {
       InteractButton(
         label, vm::interact, Modifier.align(Alignment.BottomEnd).offset(x = (-150).dp, y = (-100).dp).then(placed("interact")),
-        item = hud.interactItem, accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore,
+        item = hud.interactItem, accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, pad = PadButton.CROSS.takeIf { hud.crossUses },
       )
     }
   }
@@ -862,7 +864,7 @@ private fun PauseOverlay(
   onProvingGround: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(
-    Modifier.fillMaxSize().background(Color(0xAA000000)).pointerInput(Unit) { /* swallow touches */ awaitPointerEventScope { while (true) awaitPointerEvent() } },
+    Modifier.fillMaxSize().background(Color(0xAA000000)).modalScrim(),
     contentAlignment = Alignment.Center,
   ) {
     val low = maxHeight < 430.dp // Session 104: a phone on its side, where one more row would not fit
@@ -930,6 +932,9 @@ private fun OrientationChoice(now: ScreenOrientation, narrow: Boolean, onChoose:
   else Row(frame, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { name(); choices() }
 }
 
+/** Session 109: what a gamepad turns the volume by. */
+private const val VOLUME_NOTCH = 0.05f
+
 /** Session 33: the Sound Volume, 0–100%: tap or drag anywhere along the groove. Greyed while muted, but still settable. */
 @Composable
 private fun VolumeSlider(settings: GameSettings, onVolume: (Float, Boolean) -> Unit) {
@@ -945,7 +950,7 @@ private fun VolumeSlider(settings: GameSettings, onVolume: (Float, Boolean) -> U
     )
     val level = settings.volumePercent / 100f
     Canvas(
-      Modifier.weight(1f).height(34.dp).pointerInput(Unit) {
+      Modifier.weight(1f).height(34.dp).spot("volume").padAdjust { change((level + it * VOLUME_NOTCH).coerceIn(0f, 1f), true) }.pointerInput(Unit) {
         val knob = 9.dp.toPx()
         fun at(x: Float) = ((x - knob) / (size.width - 2 * knob)).coerceIn(0f, 1f)
         awaitEachGesture {

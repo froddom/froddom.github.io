@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,12 +24,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
 import com.example.froddom.domain.JewelSocket
 import com.example.froddom.domain.RunePlace
 import com.example.froddom.domain.RuneSwap
+import com.example.froddom.domain.StatKind
+import com.example.froddom.domain.StatLine
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 
@@ -48,64 +52,85 @@ internal fun RuneDelta(hero: HeroState, socket: JewelSocket, item: Item, modifie
 @Composable
 private fun DeltaText(text: String, color: Color) = Text(text, color = color, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
 
-/** [picked] beside the rune in [socket], or above it with [stacked]; the arrows go round the [sockets]. */
+/** One stat of a card: what the jewel gives of it in all, and what the swap changes, written where it is told: on the picked jewel's card, or on the set one's if the picked has none of it. */
+internal data class JewelLine(val text: String, val change: Int = 0, val percent: Boolean = false) {
+  val changeText: String get() = if (change == 0) "" else (if (change > 0) "+" else "") + change + if (percent) "%" else ""
+}
+
+/** One of the two cards; an empty socket has no [item]. */
+internal data class JewelCard(val heading: String, val item: Item?, val lines: List<JewelLine>) {
+  val about: String? get() = item?.let { "iLvl ${it.itemLevel} · amplifies ${it.amplify}%" }
+}
+
+/** Session 109: all that the comparison writes, worked out apart from its drawing. [place] is "Socket 1/2", or null with only one to compare with. */
+internal data class JewelComparison(val socketName: String, val place: String?, val socketed: JewelCard, val selected: JewelCard)
+
+/** [picked] against what is in [socket]. Each line is the jewel's own stat and its share of the passives in reach together, so the changes on the two cards are exactly the swap's ([RuneSwap.delta]). */
+internal fun jewelComparison(hero: HeroState, picked: Item, socket: JewelSocket, sockets: List<JewelSocket>): JewelComparison {
+  val old = hero.runes[socket.id]
+  val had = RuneSwap.gives(hero, socket, old)
+  val gets = RuneSwap.gives(hero, socket, picked)
+  val both = StatKind.entries.map { Triple(it, it.of(had), it.of(gets)) }
+  return JewelComparison(
+    socket.node.name, if (sockets.size > 1) "Socket ${sockets.indexOf(socket) + 1}/${sockets.size}" else null,
+    JewelCard("Socketed", old, both.filter { it.second != 0 }.map { (k, was, now) -> JewelLine(StatLine(k, was).text, if (now == 0) -was else 0, k.percent) }),
+    JewelCard("Selected", picked, both.filter { it.third != 0 }.map { (k, was, now) -> JewelLine(StatLine(k, now).text, now - was, k.percent) }),
+  )
+}
+
+/** [picked] beside the rune in [socket]; the arrows go round the [sockets]. [low], on a phone held sideways, the arrows stand beside the title and the socket is named on its card, or the last stats would be out of sight. */
 @Composable
-internal fun RuneComparison(hero: HeroState, picked: Item, socket: JewelSocket?, sockets: List<JewelSocket>, stacked: Boolean, modifier: Modifier = Modifier, onSocket: (JewelSocket) -> Unit) {
-  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-    Text("Socketed Jewel Comparison", color = Palette.Gold, fontFamily = MedievalFont, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+internal fun RuneComparison(hero: HeroState, picked: Item, socket: JewelSocket?, sockets: List<JewelSocket>, low: Boolean, modifier: Modifier = Modifier, onSocket: (JewelSocket) -> Unit) {
+  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (low) 4.dp else 5.dp)) {
+    val title = @Composable { m: Modifier ->
+      Text("Socketed Jewel Comparison", m, color = Palette.Gold, fontFamily = MedievalFont, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+    if (!low || socket == null) title(Modifier)
     if (socket == null) {
       Text(RuneSwap.NO_SOCKET, color = Color(0xFFE8907A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)
       return@Column
     }
-    val at = sockets.indexOf(socket)
-    fun turn(by: Int) = onSocket(sockets[(at + by + sockets.size) % sockets.size])
+    val now = jewelComparison(hero, picked, socket, sockets)
+    fun turn(by: Int) = onSocket(sockets[(sockets.indexOf(socket) + by + sockets.size) % sockets.size])
+    @Composable fun name(text: String, color: Color, m: Modifier) = Text(text, m, color = color, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      if (sockets.size > 1) WebPill("<", modifier = Modifier.spot("socketBefore")) { turn(-1) }
-      Text(
-        socket.node.name + if (sockets.size > 1) " ${at + 1}/${sockets.size}" else "", Modifier.weight(1f), color = Color(socket.node.branch.color), fontSize = 12.sp, lineHeight = 15.sp,
-        fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-      )
-      if (sockets.size > 1) WebPill(">", modifier = Modifier.spot("socketNext")) { turn(1) }
+      if (low) title(Modifier.weight(1f)) else name(now.socketName, Color(socket.node.branch.color), Modifier.weight(1f))
+      if (now.place != null) {
+        WebPill("<", modifier = Modifier.spot("socketBefore")) { turn(-1) }
+        name(if (low) now.place.removePrefix("Socket ") else now.place, Palette.Parchment, Modifier)
+        WebPill(">", modifier = Modifier.spot("socketNext")) { turn(1) }
+      }
     }
-    Text(if (hero.runes[socket.id] == null) "If set there:" else "If swapped:", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 13.sp)
-    RuneDelta(hero, socket, picked)
-    val old = hero.runes[socket.id]
-    if (stacked) { RuneCard("This rune", hero, socket, picked, Modifier.fillMaxWidth(), flat = true); RuneCard("Socketed", hero, socket, old, Modifier.fillMaxWidth(), flat = true) }
-    else Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { RuneCard("This rune", hero, socket, picked, Modifier.weight(1f)); RuneCard("Socketed", hero, socket, old, Modifier.weight(1f)) }
+    // As tall as each other, whichever has more to say.
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+      JewelCardView(if (low) now.socketed.copy(heading = "${now.socketed.heading} · ${now.socketName.removeSuffix(" Socket")}") else now.socketed, low, Modifier.weight(1f).fillMaxHeight())
+      JewelCardView(now.selected, low, Modifier.weight(1f).fillMaxHeight())
+    }
+    if (!low) Text("Stats include the passives in reach.", color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 12.sp)
   }
 }
 
-/** One side of the comparison: everything [item] gives in [socket], line by line, or with [flat] several to a line, so that both cards are in sight one above the other. */
-@OptIn(ExperimentalLayoutApi::class)
+/** A stat too long for its half of the panel goes on to a second line: nothing is cut off. */
 @Composable
-private fun RuneCard(heading: String, hero: HeroState, socket: JewelSocket, item: Item?, modifier: Modifier, flat: Boolean = false) {
+private fun JewelCardView(card: JewelCard, low: Boolean, modifier: Modifier) {
   val shape = RoundedCornerShape(8.dp)
-  Column(modifier.clip(shape).background(Color(0xFF20150C)).border(1.dp, item?.let { Color(it.rarity.color) }?.copy(alpha = 0.7f) ?: Color(0xFF6B5A40), shape).padding(6.dp)) {
-    @Composable fun line(text: String, color: Color, bold: Boolean = true) =
-      Text(text, color = color, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-    if (flat && item != null) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        line("$heading:", Palette.ParchmentDark, bold = false)
-        item.rune?.let { RuneIcon(it, Modifier.size(18.dp)) }
-        line("${item.name.removeSuffix(" Crown-Rune")} · iLvl ${item.itemLevel} · +${item.amplify}%", Color(item.rarity.color))
-      }
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item.stats.lines().forEach { line(it.text, Palette.Parchment) }
-        CrownRunes.amplified(socket, item, hero.passives, hero.passiveRanks).lines().forEach { line(it.text, Color(0xFFBFD2FF)) }
-      }
-      return@Column
-    }
-    line(heading, Palette.ParchmentDark, bold = false)
-    if (item == null) { line("Empty socket", Palette.Parchment); return@Column }
+  val item = card.item
+  val small = if (low) 12.sp else 13.sp
+  Column(modifier.clip(shape).background(Color(0xFF20150C)).border(1.dp, item?.let { Color(it.rarity.color) }?.copy(alpha = 0.7f) ?: Color(0xFF6B5A40), shape).padding(horizontal = 6.dp, vertical = if (low) 2.dp else 5.dp)) {
+    Text(card.heading, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = small, maxLines = 1, softWrap = false)
+    if (item == null) { Text("Empty socket", color = Palette.Parchment, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold); return@Column }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-      item.rune?.let { RuneIcon(it, Modifier.size(22.dp)) }
-      line(item.name.removeSuffix(" Crown-Rune"), Color(item.rarity.color))
+      item.rune?.let { RuneIcon(it, Modifier.size(if (low) 16.dp else 20.dp)) }
+      Text(item.name.removeSuffix(" Crown-Rune"), color = Color(item.rarity.color), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black)
     }
-    line("iLvl ${item.itemLevel} · amplifies ${item.amplify}%", Palette.ParchmentDark, bold = false)
-    item.stats.lines().forEach { line(it.text, Palette.Parchment) }
-    val reach = CrownRunes.amplified(socket, item, hero.passives, hero.passiveRanks).lines()
-    if (reach.isNotEmpty()) line("From passives in reach:", Palette.ParchmentDark, bold = false)
-    reach.forEach { line(it.text, Color(0xFFBFD2FF)) }
+    Text(card.about!!, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = small)
+    val tall = if (low) 13.sp else 14.sp
+    card.lines.forEach { l ->
+      Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(l.text, Modifier.weight(1f), color = Palette.Parchment, fontSize = 11.sp, lineHeight = tall, fontWeight = FontWeight.Bold)
+        if (l.change != 0) Text(l.changeText, color = if (l.change > 0) Palette.Good else Palette.Bad, fontSize = 11.sp, lineHeight = tall, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+      }
+    }
   }
 }
 

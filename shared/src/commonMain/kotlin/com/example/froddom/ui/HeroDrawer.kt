@@ -3,7 +3,6 @@ package com.example.froddom.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -84,6 +82,8 @@ import com.example.froddom.ui.theme.Palette
 
 /** Session 87: a drawer narrower than this (an S23, landscape, beside its camera) writes "Lv 50 Paladin" and slim tabs, so nothing beside them is cut. */
 private val SHORT_TITLE = 760.dp
+/** Session 109: under this the drawer (a phone held sideways) has no height to spare for a jewel's comparison. */
+private val LOW_DRAWER = 310.dp
 private val PanelShape = RoundedCornerShape(14.dp)
 
 /**
@@ -91,8 +91,8 @@ private val PanelShape = RoundedCornerShape(14.dp)
  * with [onDismiss], a tap that lands on the backdrop itself (not on the card, which uses [swallowTaps]) closes the modal.
  */
 fun Modifier.modalScrim(onDismiss: (() -> Unit)? = null): Modifier =
-  if (onDismiss == null) pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-  else pointerInput(onDismiss) { detectTapGestures(onTap = { onDismiss() }) }
+  if (onDismiss == null) padLayer().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+  else padLayer().pointerInput(onDismiss) { detectTapGestures(onTap = { onDismiss() }) }
 
 /** Session 16: a modal card eats taps on its blank areas, so they never fall through to a dismissing [modalScrim]. */
 fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
@@ -264,6 +264,7 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
   val compact = maxWidth < 700.dp
   // Session 76: on an upright phone the worn gear, the bag and the details go one above another (the side panels alone were wider than the screen).
   val narrow = maxWidth < NARROW_MODAL
+  val low = !narrow && maxHeight < LOW_DRAWER
   // Session 56: a phone's browser leaves the drawer ~260 dp: smaller tiles there, and the panel scrolls, so no material is ever out of reach.
   val tile = if (narrow) ((maxWidth - 16.dp - 3.dp * (Slot.GEAR.size - 1)) / Slot.GEAR.size).coerceAtMost(52.dp) else if (compact || maxHeight < 300.dp) 42.dp else 52.dp
   val gearSlot: @Composable (Slot, Dp) -> Unit = { slot, width ->
@@ -301,10 +302,11 @@ private fun GearTab(vm: GameViewModel, hero: HeroState, canSell: Boolean) {
     DetailColumn(material ?: selected?.id, Modifier.weight(1f)) {
       if (narrow && selected == null) { materials(); Spacer(Modifier.height(6.dp)) }
       if (material != null) MaterialDetail(material, hero) else if (selected == null) HeroSheet(hero) else {
-        if (jewel != null) { RuneComparison(hero, jewel, socket, sockets, stacked = narrow) { compared = ComparedAt(jewel.id, it.id) }; Spacer(Modifier.height(8.dp)) }
-        ItemDetail(selected, hero, equipped = pick is Pick.Worn)
+        if (jewel != null) RuneComparison(hero, jewel, socket, sockets, low) { compared = ComparedAt(jewel.id, it.id) }
+        // Session 109: the comparison says all there is to say of a jewel; without a socket to compare with, its own card does.
+        if (jewel == null || socket == null) ItemDetail(selected, hero, equipped = pick is Pick.Worn)
       }
-      if (narrow && selected != null) { Spacer(Modifier.height(8.dp)); materials() }
+      if (narrow && selected != null && socket == null) { Spacer(Modifier.height(8.dp)); materials() }
     }
     if (selected != null) {
       Spacer(Modifier.height(6.dp))

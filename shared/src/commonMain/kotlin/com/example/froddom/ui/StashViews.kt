@@ -2,7 +2,6 @@ package com.example.froddom.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -112,7 +111,7 @@ fun StashDialog(vm: GameViewModel) {
   val jewel = selected?.takeIf { it.rune != null }
   val sockets = if (jewel == null) emptyList() else RuneSwap.sockets(hero)
   val socket = jewel?.let { sockets.chosen(compared, it) }
-  val detail: @Composable ColumnScope.(Boolean) -> Unit = { stacked ->
+  val detail: @Composable ColumnScope.(Boolean) -> Unit = { low ->
     DetailColumn(selected?.id, Modifier.weight(1f)) {
       if (selected == null) {
         Text(
@@ -120,8 +119,8 @@ fun StashDialog(vm: GameViewModel) {
           color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 16.sp,
         )
       } else {
-        if (jewel != null) { RuneComparison(hero, jewel, socket, sockets, stacked) { compared = ComparedAt(jewel.id, it.id) }; Spacer(Modifier.height(8.dp)) }
-        ItemDetail(selected, hero, equipped = false)
+        if (jewel != null) RuneComparison(hero, jewel, socket, sockets, low) { compared = ComparedAt(jewel.id, it.id) }
+        if (jewel == null || socket == null) ItemDetail(selected, hero, equipped = false)
       }
     }
     if (selected != null) {
@@ -157,6 +156,7 @@ fun StashDialog(vm: GameViewModel) {
       },
     ) {
       val narrow = maxWidth < NARROW_MODAL
+      val low = maxHeight < 380.dp
       Column(Modifier.fillMaxSize()) {
         DialogHeader(NpcKind.STASH, "Stash Chest", "\"Your own tabs, and a Shared one.\"", hero, vm::closeModal, purse = !narrow)
         Spacer(Modifier.height(6.dp))
@@ -187,12 +187,12 @@ fun StashDialog(vm: GameViewModel) {
           Spacer(Modifier.height(6.dp))
           SectionBox(Modifier.fillMaxWidth().weight(1f)) { bag(true) }
           Spacer(Modifier.height(6.dp))
-          SectionBox(Modifier.fillMaxWidth().weight(if (jewel != null) 1.7f else 0.85f)) { detail(true) }
+          SectionBox(Modifier.fillMaxWidth().weight(if (jewel != null) 1.7f else 0.85f)) { detail(false) }
         } else {
           Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionBox(Modifier.weight(1f).fillMaxHeight()) { chest(false) }
             SectionBox(Modifier.weight(1.15f).fillMaxHeight()) { bag(false) }
-            SectionBox(Modifier.width(if (jewel != null) 300.dp else 220.dp).fillMaxHeight()) { detail(false) }
+            SectionBox(Modifier.width(if (jewel != null) 300.dp else 220.dp).fillMaxHeight()) { detail(low) }
           }
         }
       }

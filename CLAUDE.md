@@ -190,9 +190,7 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
 
 *(Sessions 80 and 81, the five minibosses' own poses (`engine/MinibossPoses.kt`) and the Bestiary on upright phones, are at the end of `CHANGELOG.md`. Still in force: miniboss poses are looks only, **by request: no stat, damage or timing goes with them**.)*
 
-*(Session 82, the balance bot's straight ladder climbs and the drawer's short tab names, is at the end of `CHANGELOG.md`. Still in force: start a second bot from **`g.saveState()`**, not `g.hero`, whose `nextItemId` is stale.)*
-
-*(Session 83, ladder climbs on crafted Rare maps, is at the end of `CHANGELOG.md`.)*
+*(Sessions 82 and 83, the balance bot's ladder climbs, straight and on crafted Rare maps, and the drawer's short tab names, are at the end of `CHANGELOG.md`. Still in force: start a second bot from **`g.saveState()`**, not `g.hero`, whose `nextItemId` is stale.)*
 
 *(Session 84, the farming benchmark and `engine/MapPressure.kt` (Tiers 5–15 lean harder; **tune the ladder there** and rerun `balanceReport`), is at the end of `CHANGELOG.md`.)*
 
@@ -258,15 +256,18 @@ Aetherion's strength is `MapPressure.APEX`; the chart's stars are placed by `Cha
 *(Session 105, the guides seen once an account (`domain/SeenGuides.kt`), is at the end of `CHANGELOG.md`. Still in force: whether a guide opens by itself is `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`; **a browser test
 seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.)*
 
-*(Session 106, the Jewel Socket's panel in order (`socketParts`), is at the end of `CHANGELOG.md`. Still in force: add to that panel in `socketParts`, so that the test sees it.)*
+*(Session 106, the Jewel Socket's panel, is at the end of `CHANGELOG.md`. Still in force: add to that panel in `socketParts`, so that the test sees it.)*
 
 *(Session 107, first-time town hints (`domain/TownHint.kt`), is at the end of `CHANGELOG.md`. Still in force: hint names are saved, append only; **a browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks.)*
 
-## Session 108: the pendulums' blade, painted anew (`Session108Test`)
-- **By request the two kinds use two pictures**: left to right the flat, face-on crescent (`pendulum_blade_side`, 4th cell of `raw_sprites/pendulum_all_4_sheet.png`); forwards and backwards (every bridge) the slanted
-  `pendulum_depth_bottom` (1st cell of `pendulum_all_4_iso_sheet.png`), narrowed to lie along its beam. The other cells are unused; both are cut to `BLADE_TILE` 155 px a tile, feet = the ring.
-- `TrackTrap.swingAt(time)` (`BladeSwing`: `ring`, `across`, `down`) says how the picture is laid, `drawPendulum` only draws it. One picture all the way: swapping views looked like two blades. `BODY` 1.25 is how thick
-  the user wants it, `LEAN_SEEN` keeps the ring in shape.
-- **An `oblique` pendulum swings along its slanted beam**, the body that strikes with it (`from` / `to` are no longer what the layout passed): same length, pace, middle, posts and damage; the throw stays along the walkway.
-  Laid south to north it leans the other way, unmirrored. The old `sprite_trap_sun_pendulum` stays for the bells' bracket, the chain and an icon.
-- `SHOTS=dir node tools/test_pendulums.mjs [folder]` lays out the whole swing of both kinds (`ONLY=js|wasm`, `SIZE=desk|phone`; run the four side by side, half a minute). Version 1.08.
+*(Session 108, the pendulums' two blade pictures (`TrackTrap.swingAt`), is at the end of `CHANGELOG.md`. Still in force: left to right the face-on crescent, over bridges the slanted one, one picture all the way; an `oblique` pendulum strikes along its
+slanted beam; `tools/test_pendulums.mjs` lays the swing out.)*
+
+## Session 109: gamepads, and the jewels' panels (`Session109Test`)
+- `ui/Gamepad.kt` is pure: `PadState` (sticks past `DEADZONE` 0.18), `Pad.action(button, menu)`, `PadGrid`. `AndroidPad` (fed by MainActivity) and `web/WebPad.kt` (`getGamepads()` each frame) call `vm.onPad`. A hero has four skills, so R1 is the
+  basic attack and R2 the dash again. The Cross uses what is beside the hero, unless a foe is within `FOE_CLOSE` 3 tiles.
+- **Menus: anything to tap or scroll in `ui/` uses `PadNav.kt`'s own `clickable`, `verticalScroll`, `horizontalScroll`** (same package, so no import; a test looks), or a pad can't reach it. Lazy lists add `padScroll(state)`, canvases `padPoints`, sliders
+  `padAdjust`, a new kind of dialog `modalScrim`.
+- `vm.inputMode` (TOUCH, MOUSE, GAMEPAD) says whose hints the HUD shows; badges are drawn (`PadBadges.kt`): the web's fonts lack the shapes.
+- A jewel's comparison is `jewelComparison` (pure): a stat's change stands on the Selected card, or in red on the Socketed one if the picked has none of it. `low` is a phone held sideways.
+- `node tools/test_gamepad.mjs [folder]` plays with a make-believe DualSense alone (`SIZE=360|1280`, `EDITION=`, 40 s). On the emulator: `adb shell input gamepad keyevent 96`, `input joystick motionevent MOVE 0 1`. Version 1.09.

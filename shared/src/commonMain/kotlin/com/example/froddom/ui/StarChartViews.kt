@@ -3,10 +3,8 @@ package com.example.froddom.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,7 +24,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -359,6 +356,7 @@ private val Dust: List<List<Offset>> = List(3) { k -> Random(740 + k).let { r ->
 private fun SkyCanvas(hero: HeroState, selected: String, camera: () -> ChartCamera, onCamera: (ChartCamera) -> Unit, onSize: (Size) -> Unit, onApex: () -> Unit, onSelect: (Vision) -> Unit) {
   val tm = rememberTextMeasurer(cacheSize = 160)
   val clock by rememberAmbientClock() // Session 85
+  val density = LocalDensity.current.density
   Canvas(
     Modifier.fillMaxSize().clipToBounds().background(Sky).onSizeChanged { onSize(Size(it.width.toFloat(), it.height.toFloat())) }
       // One finger (or the mouse) slides, two pinch, the wheel zooms about the cursor.
@@ -378,7 +376,11 @@ private fun SkyCanvas(hero: HeroState, selected: String, camera: () -> ChartCame
       }
       .pointerInput(Unit) {
         detectTapGestures { tap -> ChartLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera()).let { if (it.hitsApex(tap)) onApex() else it.hit(tap)?.let(onSelect) } }
-      },
+      }
+      .padPoints(
+        points = { s -> ChartLayout(s, density, camera()).let { map -> StarChart.visions.map { v -> PadPoint(v.id, map.at(v), map.radius() * 1.4f) { onSelect(v) } } + PadPoint(Apex.ID, map.apex(), map.apexRadius(), onApex) } },
+        onReach = { s, p -> onCamera(ChartLayout(s, density, camera()).moved(Offset(s.width / 2f, s.height / 2f), 1f, Offset(s.width / 2f, s.height / 2f) - p.at)) },
+      ),
   ) {
     if (size.width > 1f && size.height > 1f) drawSky(hero, selected, ChartLayout(size, density, camera()), clock, tm)
   }

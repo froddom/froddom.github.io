@@ -31,6 +31,7 @@ fun main() {
   val platform = PlatformHost(saveTransfer = WebSaveTransfer(store), nativeTextInput = WebNameInput())
 
   listenPointerKind { desktop -> if (vm.desktopControls != desktop) vm.desktopControls = desktop }
+  listenGamepads(vm::onPad) // Session 109
   listenKeys { code, down, repeat ->
     val key = keyFor(code)
     val inGame = vm.state.value.screen == Screen.GAME

@@ -3,7 +3,6 @@ package com.example.froddom.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,9 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -77,7 +76,8 @@ internal fun BestiaryTab(hero: HeroState) {
     val list: @Composable ColumnScope.() -> Unit = {
       SectionTitle("Bestiary · $found / ${Bestiary.entries.size} discovered")
       Spacer(Modifier.height(4.dp))
-      LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+      val rows = rememberLazyListState()
+      LazyColumn(Modifier.fillMaxSize().padScroll(rows), state = rows, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         BestiaryChapter.entries.forEach { ch ->
           val pages = Bestiary.entries.filter { it.chapter == ch }
           item(key = ch.name) { ChapterHeading(ch, pages.count { Bestiary.discovered(hero, it.type) }, pages.size) }

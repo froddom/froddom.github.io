@@ -3,8 +3,11 @@ package com.example.froddom
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
+import android.hardware.input.InputManager
 import android.os.Bundle
 import android.view.Display
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,6 +25,7 @@ import com.example.froddom.audio.SoundEngine
 import com.example.froddom.data.AndroidSaveTransfer
 import com.example.froddom.data.DataStoreSaveStore
 import com.example.froddom.domain.ScreenOrientation
+import com.example.froddom.ui.AndroidPad
 import com.example.froddom.ui.FramePacing
 import com.example.froddom.ui.FroddomApp
 import com.example.froddom.ui.GameViewModel
@@ -43,6 +47,7 @@ class MainActivity : ComponentActivity() {
     hideSystemBars()
     askForRefreshRate()
     lifecycleScope.launch { vm.idling.collect { askForRefreshRate() } } // Session 87
+    getSystemService(InputManager::class.java).registerInputDeviceListener(padsGone, null)
     val platform = PlatformHost(
       exitApp = ::finish,
       saveTransfer = AndroidSaveTransfer(this, DataStoreSaveStore.store(applicationContext), onRestored = { vm.reloadSaves() }),
@@ -53,8 +58,26 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  // Session 109: a gamepad's buttons and sticks, before Compose or Android's own stand-ins (Back for the Circle) see them.
+  private val pad by lazy { AndroidPad(vm::onPad) }
+  private val padsGone = object : InputManager.InputDeviceListener {
+    override fun onInputDeviceAdded(id: Int) = Unit
+    override fun onInputDeviceChanged(id: Int) = Unit
+    override fun onInputDeviceRemoved(id: Int) = pad.letGo()
+  }
+
+  @android.annotation.SuppressLint("RestrictedApi") // the Activity's own method: only the library's override is marked
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean = pad.key(event) || super.dispatchKeyEvent(event)
+  override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean = pad.motion(event) || super.dispatchGenericMotionEvent(event)
+
+  override fun onDestroy() {
+    getSystemService(InputManager::class.java).unregisterInputDeviceListener(padsGone)
+    super.onDestroy()
+  }
+
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
+    if (!hasFocus) pad.letGo()
     if (hasFocus) hideSystemBars() else vm.focusLost() // the notification shade, a screen recorder's bar: still on screen, so (Session 101) it pauses only if asked to in the settings
   }
 

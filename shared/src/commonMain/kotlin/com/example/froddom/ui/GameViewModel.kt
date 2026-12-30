@@ -148,6 +148,8 @@ data class HudState(
   val interactAccent: Long? = null,
   val interactItem: String? = null,
   val interactMore: Int = 0,
+  /** Session 109: whether a gamepad's Cross would do that just now, or strike. */
+  val crossUses: Boolean = false,
   val zone: Zone = Zone.OAKHAVEN_WATCH,
   /** Session 95: does the hero stand in a town ([com.example.froddom.engine.World.isTown]), and what the tracker calls the place. */
   val town: Boolean = true,
@@ -277,6 +279,89 @@ class GameViewModel(
    * compact hotkey bar and lets the world canvas take clicks. The web sets it from the pointer type; Android leaves it off.
    */
   var desktopControls by mutableStateOf(false)
+
+  // ---------------------------------------------------------------- Session 109: a gamepad
+
+  /** The pad was the last thing used: the HUD's hints are its buttons', and the menus show its mark ([PadNav]). */
+  var padActive by mutableStateOf(false)
+    private set
+  val inputMode: InputMode get() = Pad.mode(padActive, desktopControls)
+  private var pad = PadState.NEUTRAL
+  /** The Cross or R1 is held down and strikes. A press that used something, or answered a menu, never does. */
+  private var padAttack = false
+  private var padStepHeld = 0f
+  /** Where the mark is, for the browser checks. */
+  internal var padMark: androidx.compose.ui.geometry.Rect? = null
+
+  /** A new reading of the pad, from either platform. Buttons act as they go down; the sticks and the D-pad are read by [steer] and [padMenuFrame]. */
+  fun onPad(next: PadState) {
+    val before = pad
+    if (next == before) return
+    pad = next
+    stir()
+    val shown = padActive // a menu's mark is only just coming into sight: the press that brings it neither moves it nor taps with it
+    if (next.buttons and before.buttons.inv() != 0 || next.left.length > 0f || next.right.length > 0f) padActive = true
+    if (!next.held(PadButton.CROSS) && !next.held(PadButton.R1)) padAttack = false
+    val step = next.step
+    if (step != before.step) {
+      padStepHeld = 0f
+      if (step != null && shown && inMenu()) PadNav.step(step)
+    }
+    for (b in PadButton.entries) if (next.held(b) && !before.held(b)) Pad.action(b, inMenu())?.let { if (shown || it != PadAction.CONFIRM) padAction(it) }
+    PadNav.wake.trySend(Unit)
+  }
+
+  /** The hand is on the glass, the mouse or the keyboard again. */
+  fun padSetDown() { padActive = false }
+
+  private fun inMenu() = !(_state.value.screen == Screen.GAME && canAct())
+
+  private fun padAction(a: PadAction) {
+    val st = _state.value
+    when (a) {
+      PadAction.PRIMARY -> if (crossUses()) interact() else padAttack = true
+      PadAction.ATTACK -> padAttack = true
+      PadAction.SKILL_1 -> useSkill(SkillSlot.SKILL_1)
+      PadAction.SKILL_2 -> useSkill(SkillSlot.SKILL_2)
+      PadAction.DASH -> useSkill(SkillSlot.DASH)
+      PadAction.FLASK -> drinkFlask()
+      PadAction.PORTAL -> openTownPortal()
+      PadAction.MINIMAP -> toggleMinimap()
+      PadAction.PACK -> if (st.screen == Screen.GAME && !st.paused) toggleDrawer(DrawerTab.GEAR)
+      PadAction.PAUSE -> if (st.screen == Screen.GAME) escape()
+      PadAction.CONFIRM -> PadNav.click()
+      PadAction.BACK -> when {
+        st.screen == Screen.CREATION -> backToTitle()
+        st.screen != Screen.GAME -> Unit
+        st.modal != Modal.NONE -> closeModal()
+        else -> resume()
+      }
+      PadAction.PREVIOUS_TAB, PadAction.NEXT_TAB -> if (st.modal == Modal.DRAWER) {
+        val tabs = DrawerTab.entries
+        setDrawerTab(tabs[(st.drawerTab.ordinal + (if (a == PadAction.NEXT_TAB) 1 else tabs.size - 1)) % tabs.size])
+      }
+    }
+  }
+
+  /** Would the Cross use or pick up what is beside the hero? Not with a foe at close quarters: there it always strikes. */
+  private fun crossUses(): Boolean = engine?.let { g -> g.interaction() != null && g.enemies.none { it.alive && !it.veiled && it.pos.dist(g.pos) < it.type.radius + Pad.FOE_CLOSE } } == true
+
+  /** One frame of an open menu: a held direction repeats, the right stick scrolls. True while there is more of either to come. */
+  internal fun padMenuFrame(dt: Float, density: Float): Boolean {
+    val step = pad.step
+    if (step != null) {
+      val was = padStepHeld
+      padStepHeld += dt
+      if (padStepHeld >= Pad.REPEAT_AFTER && (was < Pad.REPEAT_AFTER || padStepHeld >= Pad.REPEAT_AFTER + Pad.REPEAT_EVERY)) {
+        padStepHeld = Pad.REPEAT_AFTER
+        PadNav.step(step)
+      }
+    }
+    val roll = pad.right.y
+    if (roll != 0f) PadNav.scroll(roll * dt * SCROLL_DP * density)
+    return step != null || roll != 0f
+  }
+
   /** Session 29: the big parchment automap is laid over the world (which plays on beneath it). */
   var automapOpen by mutableStateOf(false)
     private set
@@ -413,7 +498,7 @@ class GameViewModel(
   val idling: StateFlow<Boolean> = _idling.asStateFlow()
 
   /** Is a thumb, key or mouse steering the hero, or an order they gave still being walked out? */
-  private fun steered() = stick.length > 0.05f || attackHeld || keyAttack || mouseHeld || heldKeys.isNotEmpty() || walkTo != null || clickTarget != null
+  private fun steered() = stick.length > 0.05f || attackHeld || keyAttack || mouseHeld || heldKeys.isNotEmpty() || pad.move.length > 0f || padAttack || walkTo != null || clickTarget != null
 
   private fun watchForIdling(g: GameEngine, dt: Float) {
     quiet = if (steered() || !g.tranquil) 0f else quiet + dt
@@ -450,7 +535,7 @@ class GameViewModel(
       // The first frame after a rest is an ordinary one: the slow beat's long step isn't played.
       val step = if (rested) dt.coerceAtMost(FramePacing.PLAY_NANOS / 1e9f) else dt
       val (move, attack) = steer(g, step)
-      g.update(step, move, attackHeld || keyAttack || attack)
+      g.update(step, move, attackHeld || keyAttack || padAttack || attack)
       watchForIdling(g, step)
     } else {
       quiet = 0f
@@ -504,6 +589,7 @@ class GameViewModel(
       interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) STARLIGHT else if (it.isRiftBase) RIFT_VIOLET else it.rune?.color ?: it.rarity.color },
       interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase || it.isRiftBase) "✦ ${it.name}" else it.name },
       interactMore = (interaction as? Interaction.PickUp)?.more ?: 0,
+      crossUses = padActive && crossUses(),
       zone = g.zone,
       town = g.inTown,
       place = g.world.townName(g.pos) ?: g.zone.displayName,
@@ -565,6 +651,7 @@ class GameViewModel(
         is GameEvent.OpenNpc -> {
           stick = Vec2.ZERO
           attackHeld = false
+          padAttack = false
           val modal = when (e.kind) {
             NpcKind.ELDER -> Modal.ELDER
             NpcKind.QUARTERMASTER -> Modal.MERCHANT
@@ -607,6 +694,7 @@ class GameViewModel(
   /** A key went down or up. Movement and attack are held; everything else fires once per press ([repeat] presses are ignored). */
   fun onKey(key: GameKey, down: Boolean, repeat: Boolean = false) {
     stir()
+    if (down) padSetDown()
     when (key) {
       GameKey.UP, GameKey.DOWN, GameKey.LEFT, GameKey.RIGHT -> {
         if (down) { heldKeys += key; cancelClickOrder() } else heldKeys -= key
@@ -630,17 +718,19 @@ class GameViewModel(
       GameKey.CHRONICLE -> toggleDrawer(DrawerTab.CHRONICLE)
       GameKey.BESTIARY -> toggleDrawer(DrawerTab.BESTIARY)
       GameKey.MAP -> if (_state.value.modal == Modal.NONE && !_state.value.paused) toggleAutomap()
-      GameKey.ESCAPE -> {
-        // Esc closes the open dialog, else toggles the pause menu (its Exit button leaves to the title).
-        val st = _state.value
-        when {
-          st.modal != Modal.NONE -> closeModal()
-          st.paused -> resume()
-          automapOpen -> toggleAutomap()
-          else -> pause()
-        }
-      }
+      GameKey.ESCAPE -> escape()
       else -> Unit
+    }
+  }
+
+  /** Esc closes the open dialog, else toggles the pause menu (its Exit button leaves to the title). */
+  private fun escape() {
+    val st = _state.value
+    when {
+      st.modal != Modal.NONE -> closeModal()
+      st.paused -> resume()
+      automapOpen -> toggleAutomap()
+      else -> pause()
     }
   }
 
@@ -648,6 +738,7 @@ class GameViewModel(
   fun releaseAllInput() {
     heldKeys.clear()
     keyAttack = false
+    padAttack = false
     mouseHeld = false
     stick = Vec2.ZERO
     attackHeld = false
@@ -705,6 +796,7 @@ class GameViewModel(
   /** The frame's movement and extra attack input: thumbstick, then keys, then the mouse's standing order. */
   private fun steer(g: GameEngine, dt: Float): Pair<Vec2, Boolean> {
     if (stick.length > 0.05f) { cancelClickOrder(); return stick to false }
+    pad.move.let { if (it.length > 0f) { cancelClickOrder(); return it to false } }
     val keys = Vec2(
       (if (GameKey.RIGHT in heldKeys) 1f else 0f) - (if (GameKey.LEFT in heldKeys) 1f else 0f),
       (if (GameKey.DOWN in heldKeys) 1f else 0f) - (if (GameKey.UP in heldKeys) 1f else 0f),
@@ -1414,6 +1506,8 @@ class GameViewModel(
   companion object {
     /** Session 24: how close a click-to-attack walks before swinging (melee: past the foe's body) or casting. */
     const val MELEE_CLICK_REACH = 1.15f
+    /** Session 109: how fast the right stick scrolls a list, in dp a second. */
+    const val SCROLL_DP = 700f
     const val CRATE_CLICK_REACH = 1.6f
     const val CASTER_CLICK_REACH = 6.5f
     /** Session 107: the pause before a town hint, and between two. */

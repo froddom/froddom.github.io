@@ -10,7 +10,6 @@ import com.example.froddom.domain.ElderStep
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -949,7 +947,7 @@ fun RiftDialog(vm: GameViewModel) {
           ) {
             RiftLedgerHeader(maxTier)
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (plan.tier - 3).coerceAtLeast(0))
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false).padScroll(listState), state = listState) {
               items(maxTier, key = { it + 1 }) { i -> RiftLedgerRow(vm, hero, i + 1, i + 1 == plan.tier) }
               if (Rifts.pastGate(hero)) RiftCrests.TIERS.let { t -> items(t.count(), key = { t.first + it }) { i -> RiftLedgerRow(vm, hero, t.first + i, t.first + i == plan.tier) } }
               val locked = Rifts.lockedTiers(hero).toList()

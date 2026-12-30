@@ -3,7 +3,6 @@ package com.example.froddom.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -98,7 +96,7 @@ data class WebCamera(val zoom: Float = 1f, val pan: Offset = Offset.Zero) {
  */
 class WebLayout(private val size: Size, private val density: Float, private val camera: WebCamera, heroClass: HeroClass? = null) {
   private val masteries = heroClass?.let { PassiveTree.masteriesOf(it) } ?: emptyList()
-  private val places = Places + masteries
+  val places: List<PassiveNode> = Places + masteries
 
   private val halfX = (size.width / 2f - PAD_X * density).coerceAtLeast(1f)
   private val halfY = (size.height / 2f - (if (size.height > TALL * density) PAD_Y_TALL else PAD_Y) * density).coerceAtLeast(1f)
@@ -268,6 +266,7 @@ private fun WebCanvas(
 ) {
   val tm = rememberTextMeasurer(cacheSize = 96)
   val heroClass = hero.heroClass
+  val density = LocalDensity.current.density
   Canvas(
     Modifier.fillMaxSize().clipToBounds().onSizeChanged { onSize(Size(it.width.toFloat(), it.height.toFloat())) }
       // One finger (or the mouse) slides, two pinch, the wheel zooms about the cursor.
@@ -290,7 +289,11 @@ private fun WebCanvas(
       }
       .pointerInput(heroClass) {
         detectTapGestures { tap -> WebLayout(Size(size.width.toFloat(), size.height.toFloat()), density, camera(), heroClass).hit(tap)?.let { onSelect(it.id) } }
-      },
+      }
+      .padPoints(
+        points = { s -> WebLayout(s, density, camera(), heroClass).let { web -> web.places.map { n -> PadPoint(n.id, web.at(n), web.radius(n)) { onSelect(n.id) } } } },
+        onReach = { s, p -> onCamera(WebLayout(s, density, camera()).moved(Offset.Zero, 1f, Offset(s.width / 2f, s.height / 2f) - p.at)) },
+      ),
   ) {
     drawWeb(hero, selectedId, suggestedId, WebLayout(size, density, camera(), heroClass), tm)
   }
@@ -695,9 +698,13 @@ private fun SocketDetail(vm: GameViewModel, hero: HeroState, socket: JewelSocket
           RuneRow(part.item, "Remove", enabled = !hero.bagFull) { vm.unsocketRune(socket.id) }
           StatFlow(part.item.stats, faded = !open)
           val extra = CrownRunes.amplified(socket, part.item, hero.passives, hero.passiveRanks)
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("In reach, +${part.item.amplify}%:" + if (extra == Stats.ZERO) " nothing yet" else "", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
-            StatLines(extra, faded = !open)
+          // Session 109: what it amplifies stands apart from its own stats, a line to a bonus.
+          val reach = inReach(part.item.amplify, extra)
+          Column(Modifier.padding(top = 8.dp, bottom = 4.dp).spot("socketReach")) {
+            Text(reach.first(), color = ReachCyan, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+            reach.drop(1).forEach {
+              Text(it, Modifier.padding(start = 8.dp), color = (if (extra == Stats.ZERO) Palette.ParchmentDark else Palette.Good).copy(alpha = if (open) 1f else 0.65f), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
           }
         }
         is SocketPart.Lore -> Text(
@@ -719,6 +726,11 @@ private fun SocketDetail(vm: GameViewModel, hero: HeroState, socket: JewelSocket
     }
   }
 }
+
+private val ReachCyan = Color(0xFF7FB9C4)
+
+/** Session 109: what a set jewel adds to the passives in its reach: the heading, then a line for each bonus. */
+internal fun inReach(amplify: Int, extra: Stats): List<String> = listOf("In reach (+$amplify%):") + extra.lines().map { it.text }.ifEmpty { listOf("Nothing yet") }
 
 /** Session 106: the parts of a Jewel Socket's panel, drawn by [SocketDetail] in the order [socketParts] gives them. */
 internal sealed interface SocketPart {
