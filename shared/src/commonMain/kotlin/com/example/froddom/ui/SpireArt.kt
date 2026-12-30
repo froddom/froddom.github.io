@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -35,7 +36,6 @@ import com.example.froddom.engine.StandardHold
 import com.example.froddom.engine.SunstoneApproach
 import com.example.froddom.engine.TrackKind
 import com.example.froddom.engine.BladeSwing
-import com.example.froddom.engine.BladeView
 import com.example.froddom.engine.TrackTrap
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
@@ -751,17 +751,10 @@ internal const val BLADE_TILE = 155f
 /** The bronze chain in the blade's dark iron. */
 private val IronChain = ColorFilter.tint(Color(0xFFA3A8B4), BlendMode.Modulate)
 
-internal fun spriteOf(view: BladeView): SpriteId = when (view) {
-  BladeView.SIDE -> SpriteId.PENDULUM_SIDE
-  BladeView.AWAY -> SpriteId.PENDULUM_AWAY
-  BladeView.BOTTOM -> SpriteId.PENDULUM_BOTTOM
-  BladeView.TOWARD -> SpriteId.PENDULUM_TOWARD
-}
-
 /**
  * The Sunstone Pendulum over the floor at [c], the middle of its swing: it hangs from a pivot that never moves, [TrackTrap.PIVOT] up under its archway, and swings in place. Over a walkway
  * that runs up the screen it swings from side to side; over one that runs across, towards the view and away, its chain drawn out and shortened as it comes and goes.
- * Session 108: that one follows its slanted beam. Where the blade hangs and which of its painted views is seen is [TrackTrap.swingAt]'s: it always cuts edge first, never flat on.
+ * Session 108: that one follows its slanted beam. Where the blade hangs and how its picture is laid is [TrackTrap.swingAt]'s: it always cuts edge first, never flat on.
  */
 private fun DrawScope.drawPendulum(t: TrackTrap, c: Offset, u: Float, time: Float) {
   val swing = t.swingAt(time)
@@ -769,7 +762,7 @@ private fun DrawScope.drawPendulum(t: TrackTrap, c: Offset, u: Float, time: Floa
   val ring = c + Offset(swing.ring.x, swing.ring.y) * u
   shadow(c + Offset(t.dir.x, t.dir.y) * (u * (t.alongAt(time) - t.length / 2f)), u * 0.7f)
   drawChain(pivot, ring, t.chain, u)
-  for (view in BladeView.entries) drawBlade(swing, view, ring, u)
+  drawBlade(swing, ring, u)
   val hung = ring - pivot
   val body = ring + hung * (u * 0.75f / hung.getDistance())
   drawGlowOval(body, u * 1.1f, u * 0.95f, SunGold, 0.14f + 0.04f * sin(time * 9f), BlendMode.Plus)
@@ -785,20 +778,22 @@ private fun DrawScope.drawPendulum(t: TrackTrap, c: Offset, u: Float, time: Floa
   }
 }
 
-/** One painted view of the blade, hung by its [ring]. While two pass into each other one of them is always solid, so the blade never pales. */
-private fun DrawScope.drawBlade(swing: BladeSwing, view: BladeView, ring: Offset, u: Float) {
-  val alpha = (2f * swing.share(view)).coerceAtMost(1f)
-  if (alpha <= 0f) return
-  val name = spriteOf(view).frameName(SpritePose.IDLE)
+/** The blade, hung by its [ring]. */
+private fun DrawScope.drawBlade(swing: BladeSwing, ring: Offset, u: Float) {
+  val name = (if (swing.oblique) SpriteId.PENDULUM_DEPTH else SpriteId.PENDULUM_SIDE).frameName(SpritePose.IDLE)
   val img = SpriteBank.images[name] ?: return
   val meta = SpriteManifest.frames[name] ?: return
   val s = u * swing.size / BLADE_TILE
+  val lay = Matrix()
+  lay.values[Matrix.ScaleX] = swing.across.x * s
+  lay.values[Matrix.SkewY] = swing.across.y * s
+  lay.values[Matrix.SkewX] = swing.down.x * s
+  lay.values[Matrix.ScaleY] = swing.down.y * s
   withTransform({
     translate(ring.x, ring.y)
-    scale(if (swing.mirrored) -s else s, s, pivot = Offset.Zero)
-    rotate(swing.turnOf(view), pivot = Offset.Zero)
+    transform(lay)
     translate(-meta.anchorX, -meta.anchorY)
-  }) { drawImage(img, IntOffset.Zero, IntSize(meta.width, meta.height), alpha = alpha, filterQuality = FilterQuality.Medium) }
+  }) { drawImage(img, IntOffset.Zero, IntSize(meta.width, meta.height), filterQuality = FilterQuality.Medium) }
 }
 
 /** The chain, link by link from the blade's [ring] up to the gear at [pivot]; hanging straight it is [long] tiles. */

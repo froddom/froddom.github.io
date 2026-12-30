@@ -22,36 +22,24 @@ enum class TrackKind(val displayName: String, val radius: Float, val speed: Floa
 }
 
 /**
- * Session 108: the painted views of a pendulum's blade: face on for the one that crosses the screen; seen at a slant, swung right out away from the view, hanging, and right out towards it. [tilt]
- * (degrees, clockwise) is how far it is painted turned from the hanging one, where the two outlines cover each other best.
+ * Session 108: how a pendulum's blade hangs at one moment, as the camera sees it. [ring] is where its chain ends, in tiles (y down the screen) from the floor under the pivot. The picture of the blade is
+ * laid out from there: a step to the right on it goes [across] on the screen, a step down goes [down]. A blade that crosses the screen is only turned; one that comes and goes ([oblique]) is one
+ * slanted picture laid into the plane it swings in, and mirrored where it comes down to the right. [near]: from -1 (right out away from the view) over 0 (hanging) to 1 (right out towards it).
  */
-enum class BladeView(val tilt: Float) { SIDE(0f), AWAY(-12f), BOTTOM(0f), TOWARD(42f) }
-
-/**
- * Session 108: how a pendulum's blade hangs at one moment, as the camera sees it. [ring] is where its chain ends, in tiles (y down the screen) from the floor under the pivot. A blade that crosses the
- * screen is turned about the pivot by [turn] degrees (clockwise). One that comes and goes is [oblique]: [near] says how far it has come, from -1 (right out away from the view) over 0 (hanging)
- * to 1 (right out towards it). Its views are painted coming down to the left; [mirrored] they come down to the right.
- */
-class BladeSwing(val ring: Vec2, private val turn: Float, val near: Float, val oblique: Boolean, val mirrored: Boolean) {
+class BladeSwing(val ring: Vec2, val across: Vec2, val down: Vec2, val near: Float, val oblique: Boolean) {
   /** A little larger as it comes and smaller as it goes. */
   val size: Float get() = 1f + 0.08f * near
-  /**
-   * How much of [view] is seen, 0..1; they add up to 1. Halfway out one passes into the next within a few frames: their outlines differ, and any longer
-   * it looks like two blades. The swing and the lean ([turnOf]) run on evenly through it. */
-  fun share(view: BladeView): Float {
-    if (!oblique) return if (view == BladeView.SIDE) 1f else 0f
-    val x = ((abs(near) - 0.45f) / 0.1f).coerceIn(0f, 1f)
-    val out = x * x * (3f - 2f * x)
-    return when (view) {
-      BladeView.SIDE -> 0f
-      BladeView.BOTTOM -> 1f - out
-      BladeView.AWAY -> if (near < 0f) out else 0f
-      BladeView.TOWARD -> if (near > 0f) out else 0f
-    }
+  /** Which way the line from its far tip to its near one points on the screen ([oblique] ones). */
+  val tips: Vec2 get() = across * -PAINTED_TIPS.x + down * PAINTED_TIPS.y
+
+  companion object {
+    /** On the slanted picture the near tip lies down to the left: half the crescent's length, and how far that brings it to the side and down (tiles). */
+    val PAINTED_TIPS = Vec2(0.98f, 0.57f)
+    /** How much wider than the strict view along its beam it is painted: strictly it looks thin. */
+    const val BODY = 1.25f
+    /** And how much of its lean: all of it would draw the ring and collar out of shape. */
+    const val LEAN_SEEN = 0.5f
   }
-  /** How far [view]'s picture is turned (degrees, clockwise, before any mirroring): so that two views passing into each other lean alike, and the blade leans on evenly from end to end. */
-  fun turnOf(view: BladeView): Float =
-    if (!oblique) turn else near * (if (near > 0f) BladeView.TOWARD.tilt else -BladeView.AWAY.tilt) - view.tilt
 }
 
 /**
@@ -111,8 +99,15 @@ class TrackTrap(
     val out = alongAt(time) - length / 2f
     val lean = asin(out / ARM)
     val ring = dir * (chain * sin(lean)) + Vec2(0f, chain * cos(lean) - PIVOT)
-    return if (oblique) BladeSwing(ring, 0f, (if (dir.y > 0f) 1f else -1f) * out / (length / 2f), oblique = true, mirrored = dir.y > 0f)
-    else BladeSwing(ring, -dir.x * lean * 180f / PI.toFloat(), 0f, oblique = false, mirrored = false)
+    if (!oblique) return BladeSwing(ring, Vec2(cos(lean), -dir.x * sin(lean)), Vec2(dir.x * sin(lean), cos(lean)), 0f, oblique = false)
+    // Along the beam, towards the view: [to] or, laid the other way round, [from].
+    val towards = if (dir.y > 0f) dir else dir * -1f
+    val seen = (if (dir.y > 0f) lean else -lean) * BladeSwing.LEAN_SEEN
+    val tips = Vec2(towards.x * BladeSwing.BODY * cos(seen), towards.y * cos(seen) - sin(seen))
+    val down = Vec2(towards.x * sin(seen), towards.y * sin(seen) + cos(seen))
+    // The picture's own tips and arm, laid on those.
+    val across = (down * BladeSwing.PAINTED_TIPS.y - tips) * (1f / BladeSwing.PAINTED_TIPS.x)
+    return BladeSwing(ring, across, down, (if (dir.y > 0f) 1f else -1f) * out / (length / 2f), oblique = true)
   }
   /** How far a wheel has turned (radians): it rolls without slipping, forward and back. */
   fun rollAt(time: Float): Float = alongAt(time) / kind.radius

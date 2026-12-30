@@ -263,9 +263,10 @@ seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.)*
 *(Session 107, first-time town hints (`domain/TownHint.kt`), is at the end of `CHANGELOG.md`. Still in force: hint names are saved, append only; **a browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks.)*
 
 ## Session 108: the pendulums' blade, painted anew (`Session108Test`)
-- **By request the two kinds use two sheets**: left to right the flat, face-on crescent (`pendulum_blade_side`, 4th cell of `raw_sprites/pendulum_all_4_sheet.png`); forwards and backwards (every bridge) the slanted views
-  `pendulum_depth_away|bottom|toward` of `pendulum_all_4_iso_sheet.png`. The other cells are unused; both are cut to `BLADE_TILE` 155 px a tile, feet = the ring.
-- `TrackTrap.swingAt(time)` (`BladeSwing`: `ring`, `share(view)`, `turnOf(view)`, `mirrored`) holds all of it, `drawPendulum` only draws it. The views pass into each other within ~40 ms: any longer it looks like two blades.
+- **By request the two kinds use two pictures**: left to right the flat, face-on crescent (`pendulum_blade_side`, 4th cell of `raw_sprites/pendulum_all_4_sheet.png`); forwards and backwards (every bridge) the slanted
+  `pendulum_depth_bottom` (1st cell of `pendulum_all_4_iso_sheet.png`), narrowed to lie along its beam. The other cells are unused; both are cut to `BLADE_TILE` 155 px a tile, feet = the ring.
+- `TrackTrap.swingAt(time)` (`BladeSwing`: `ring`, `across`, `down`) says how the picture is laid, `drawPendulum` only draws it. One picture all the way: swapping views looked like two blades. `BODY` 1.25 is how thick
+  the user wants it, `LEAN_SEEN` keeps the ring in shape.
 - **An `oblique` pendulum swings along its slanted beam**, the body that strikes with it (`from` / `to` are no longer what the layout passed): same length, pace, middle, posts and damage; the throw stays along the walkway.
   Laid south to north it leans the other way, unmirrored. The old `sprite_trap_sun_pendulum` stays for the bells' bracket, the chain and an icon.
 - `SHOTS=dir node tools/test_pendulums.mjs [folder]` lays out the whole swing of both kinds (`ONLY=js|wasm`, `SIZE=desk|phone`; run the four side by side, half a minute). Version 1.08.

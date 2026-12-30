@@ -298,8 +298,6 @@ internal object SpriteManifest {
     "sprite_boss_aetherion_eclipsed" to SpriteFrameMeta(256, 221, 125.7f, 212.0f, 209),
     "sprite_boss_aetherion_slam" to SpriteFrameMeta(256, 213, 106.4f, 185.8f, 183),
     "pendulum_depth_bottom" to SpriteFrameMeta(238, 240, 115.7f, 30.7f, 28),
-    "pendulum_depth_toward" to SpriteFrameMeta(217, 228, 177.5f, 30.1f, 27),
-    "pendulum_depth_away" to SpriteFrameMeta(231, 231, 73.5f, 30.7f, 28),
     "pendulum_blade_side" to SpriteFrameMeta(232, 188, 116.0f, 20.4f, 17),
   )
 }

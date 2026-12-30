@@ -1,18 +1,15 @@
 package com.example.froddom
 
-import com.example.froddom.engine.BladeView
 import com.example.froddom.engine.TrackKind
 import com.example.froddom.engine.TrackTrap
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
 import com.example.froddom.ui.BLADE_TILE
+import com.example.froddom.ui.SpriteId
 import com.example.froddom.ui.SpriteManifest
-import com.example.froddom.ui.spriteOf
 import java.io.File
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.atan2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -54,63 +51,59 @@ class Session108Test {
       assertTrue("under its pivot at $k", arm.y > 0.3f)
       if (!s.oblique) {
         assertEquals("a stiff arm", t.chain, arm.length, 1e-3f)
-        val turn = s.turnOf(BladeView.SIDE) * PI.toFloat() / 180f
-        // The painted blade hangs straight down; turned clockwise it points along its chain.
-        assertTrue("in line with its chain at $k", Vec2(-sin(turn), cos(turn)).dist(arm.normalized()) < 1e-3f)
+        assertTrue("in line with its chain at $k", s.down.dist(arm.normalized()) < 1e-3f)
+        assertTrue("turned, neither bent nor mirrored", s.across.dist(Vec2(s.down.y, -s.down.x)) < 1e-3f)
       }
     }
   }
 
   @Test fun leftCentreRightAndBack() {
     val (left, centre, right, back) = listOf(0f, 0.25f, 0.5f, 0.75f).map { across.swingAt(across.clock(it)) }
-    assertTrue("out to the left, its left end up", left.ring.x < -0.6f && left.turnOf(BladeView.SIDE) > 25f)
-    assertTrue("out to the right, its right end up", right.ring.x > 0.6f && right.turnOf(BladeView.SIDE) < -25f)
-    for (s in listOf(centre, back)) { assertEquals(0f, s.ring.x, 0.01f); assertEquals(0f, s.turnOf(BladeView.SIDE), 0.5f) }
-    for (s in listOf(left, centre, right, back)) { assertEquals(1f, s.share(BladeView.SIDE), 0f); assertEquals(1f, s.size, 0f) }
+    assertTrue("out to the left, its left end up", left.ring.x < -0.6f && left.across.y > 0.4f)
+    assertTrue("out to the right, its right end up", right.ring.x > 0.6f && right.across.y < -0.4f)
+    for (s in listOf(centre, back)) { assertEquals(0f, s.ring.x, 0.01f); assertTrue(s.across.dist(Vec2(1f, 0f)) < 0.01f) }
+    for (s in listOf(left, centre, right, back)) assertEquals(1f, s.size, 0f)
   }
 
   @Test fun awayBottomTowardAndBack() {
-    val order = listOf(0f to BladeView.AWAY, 0.25f to BladeView.BOTTOM, 0.5f to BladeView.TOWARD, 0.75f to BladeView.BOTTOM, 1f to BladeView.AWAY)
-    for ((part, view) in order) upDown.swingAt(upDown.clock(part)).let {
-      assertEquals("$part", 1f, it.share(view), 1e-3f)
-      assertEquals("as it was painted at $part", 0f, it.turnOf(view), 1f)
-    }
-    val (away, bottom, toward) = listOf(0f, 0.25f, 0.5f).map { upDown.swingAt(upDown.clock(it)) }
+    val (away, bottom, toward, back) = listOf(0f, 0.25f, 0.5f, 0.75f).map { upDown.swingAt(upDown.clock(it)) }
     assertTrue("its chain drawn out as it comes", (away.ring - pivot).length < 0.8f && bottom.ring.dist(pivot) in 1.2f..1.35f && toward.ring.dist(pivot) > 1.6f)
     assertTrue("from the upper left down to the right", away.ring.x < -0.2f && toward.ring.x > 0.2f)
     assertTrue(away.size < bottom.size && bottom.size < toward.size)
+    assertTrue("the same going back", bottom.across.dist(back.across) < 0.02f && bottom.down.dist(back.down) < 0.02f)
+    assertTrue("hanging, its arm is straight down", bottom.down.dist(Vec2(0f, 1f)) < 0.02f)
   }
 
-  /** The views are painted coming down to the left: mirrored exactly where the blade comes down to the right. */
+  /** Its near tip leads down the beam, and on the way back its far one: never its flat. */
+  @Test fun overABridgeTheBladeLiesAlongItsBeam() {
+    val beam = Math.toDegrees(atan2(upDown.dir.y, upDown.dir.x).toDouble())
+    for (k in 0 until 40) {
+      val s = upDown.swingAt(upDown.clock(k / 40f))
+      val lies = Math.toDegrees(atan2(s.tips.y, s.tips.x).toDouble())
+      assertTrue("$lies against the beam's $beam at $k", abs(lies - beam) < 20.0)
+      assertTrue("its ring and collar keep their shape at $k", s.down.length in 0.7f..1.3f)
+      assertTrue("a blade, not a line, at $k", abs(s.across.x * s.down.y - s.across.y * s.down.x) > 0.4f)
+    }
+  }
+
   @Test fun theOtherDiagonalIsTheMirrorImage() {
     val other = blade(upDown.center + Vec2(0f, 1.25f), upDown.center - Vec2(0f, 1.25f))
-    assertTrue(upDown.swingAt(0f).mirrored)
-    assertFalse(other.swingAt(0f).mirrored)
+    fun Vec2.flipped() = Vec2(-x, y)
     for (k in 0 until 20) {
       val s = upDown.swingAt(upDown.clock(k / 20f))
       val o = other.swingAt(other.clock(k / 20f + 0.5f))
-      assertTrue("$k", Vec2(-s.ring.x, s.ring.y).dist(o.ring) < 0.01f && abs(s.near - o.near) < 0.01f)
-      for (v in BladeView.entries) assertEquals(s.turnOf(v), o.turnOf(v), 0.5f)
+      assertTrue("painted coming down to the left, so mirrored to the right", s.across.x < 0f && o.across.x > 0f)
+      assertTrue("$k", s.ring.flipped().dist(o.ring) < 0.01f && s.down.flipped().dist(o.down) < 0.01f && s.tips.flipped().dist(o.tips) < 0.01f)
+      assertEquals(s.near, o.near, 0.01f)
     }
-    for (t in blades.filter { it.oblique }) assertEquals(t.posts.maxBy { it.y }.x > t.center.x, t.swingAt(0f).mirrored)
   }
 
-  @Test fun oneViewPassesSmoothlyIntoTheNext() {
+  @Test fun nothingOfItJumps() {
     for (t in listOf(across, upDown)) {
       var last = t.swingAt(t.clock(0f))
-      val both = (0 until 200).count { k -> BladeView.entries.count { v -> t.swingAt(t.clock(k / 200f)).share(v) > 0f } > 1 }
-      assertTrue("never two blades for long: $both", both <= 20)
       for (k in 1..200) {
         val s = t.swingAt(t.clock(k / 200f))
-        assertEquals(1f, BladeView.entries.sumOf { s.share(it).toDouble() }.toFloat(), 1e-4f)
-        assertTrue("one of them is solid at $k", BladeView.entries.any { s.share(it) >= 0.5f })
-        for (v in BladeView.entries) {
-          assertTrue("$v jumps at $k", abs(s.share(v) - last.share(v)) < 0.5f)
-          assertTrue("$v spins at $k", abs(s.turnOf(v) - last.turnOf(v)) < 2f)
-        }
-        val leans = BladeView.entries.filter { s.share(it) > 0f }.map { s.turnOf(it) + it.tilt }
-        assertTrue("both lean alike at $k", leans.max() - leans.min() < 0.01f)
-        assertTrue("the blade jumps at $k", s.ring.dist(last.ring) < 0.06f)
+        assertTrue("$k", s.ring.dist(last.ring) < 0.06f && s.across.dist(last.across) < 0.04f && s.down.dist(last.down) < 0.04f)
         last = s
       }
     }
@@ -128,13 +121,13 @@ class Session108Test {
     }
   }
 
-  @Test fun theFourViewsAreCutToOneScaleAndReachTheFloor() {
-    val frames = BladeView.entries.associateWith { SpriteManifest.frames.getValue(spriteOf(it).base) }
-    for ((view, f) in frames) {
-      assertTrue(File("src/commonMain/composeResources/drawable/${spriteOf(view).base}.webp").exists())
-      assertEquals("$view, ring to edge", TrackTrap.ARM, (if (view == BladeView.SIDE) across else upDown).chain + (f.height - f.anchorY) / BLADE_TILE, 0.12f)
-      assertTrue("$view's ring is at its top", f.anchorY in 15f..35f)
-      assertEquals("$view is a tile and a half wide", 1.5f, f.width / BLADE_TILE, 0.12f)
+  @Test fun bothPicturesAreCutToOneScaleAndReachTheFloor() {
+    for ((id, t) in listOf(SpriteId.PENDULUM_SIDE to across, SpriteId.PENDULUM_DEPTH to upDown)) {
+      val f = SpriteManifest.frames.getValue(id.base)
+      assertTrue(File("src/commonMain/composeResources/drawable/${id.base}.webp").exists())
+      assertEquals("$id, ring to edge", TrackTrap.ARM, t.chain + (f.height - f.anchorY) / BLADE_TILE, 0.12f)
+      assertTrue("$id's ring is at its top", f.anchorY in 15f..35f)
+      assertEquals("$id is a tile and a half wide", 1.5f, f.width / BLADE_TILE, 0.12f)
     }
   }
 }
