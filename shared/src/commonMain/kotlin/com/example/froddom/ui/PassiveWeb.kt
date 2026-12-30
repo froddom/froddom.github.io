@@ -56,6 +56,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +69,7 @@ import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.Item
+import com.example.froddom.domain.LooseRune
 import com.example.froddom.domain.JewelSocket
 import com.example.froddom.domain.PassiveNode
 import com.example.froddom.domain.PassiveTree
@@ -685,28 +687,58 @@ private fun SocketDetail(vm: GameViewModel, hero: HeroState, socket: JewelSocket
       "🔒 Allocate ${socket.beside.joinToString(" or ") { it.displayName }} to open it." + if (set != null) " Its rune sleeps until then." else "",
       color = Color(0xFFE8907A), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
     )
-    if (set != null) {
-      Spacer(Modifier.height(5.dp))
-      RuneRow(set, "Remove", enabled = !hero.bagFull) { vm.unsocketRune(socket.id) }
-      StatFlow(set.stats, faded = !open)
-      val extra = CrownRunes.amplified(socket, set, hero.passives, hero.passiveRanks)
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("In reach, +${set.amplify}%:" + if (extra == Stats.ZERO) " nothing yet" else "", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
-        StatLines(extra, faded = !open)
+    // Session 106: what is set and its lore first, then a rule, then what could be set instead.
+    socketParts(hero, vm.engine?.stash ?: SharedStash(), socket).forEach { part ->
+      when (part) {
+        is SocketPart.Jewel -> {
+          Spacer(Modifier.height(5.dp))
+          RuneRow(part.item, "Remove", enabled = !hero.bagFull) { vm.unsocketRune(socket.id) }
+          StatFlow(part.item.stats, faded = !open)
+          val extra = CrownRunes.amplified(socket, part.item, hero.passives, hero.passiveRanks)
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("In reach, +${part.item.amplify}%:" + if (extra == Stats.ZERO) " nothing yet" else "", color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
+            StatLines(extra, faded = !open)
+          }
+        }
+        is SocketPart.Lore -> Text(
+          part.text, Modifier.padding(top = 3.dp).spot("socketLore"), color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp, fontStyle = FontStyle.Italic,
+        )
+        is SocketPart.Compare -> {
+          Box(Modifier.padding(vertical = 7.dp).fillMaxWidth().height(1.dp).background(Palette.Gold.copy(alpha = 0.35f)))
+          Text(part.title, Modifier.spot("socketCompare"), color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+        }
+        is SocketPart.Loose -> {
+          val (rune, place) = part.rune
+          Spacer(Modifier.height(5.dp))
+          val low = rune.requiredLevel > hero.level
+          RuneRow(rune, if (low) "Lv ${rune.requiredLevel}" else if (set == null) "Equip" else "Swap", enabled = open && !low, from = place.label) { vm.swapRune(socket.id, place) }
+          RuneDelta(hero, socket, rune, Modifier.padding(start = 6.dp))
+        }
+        is SocketPart.NoneLoose -> Text(part.text, Modifier.padding(top = 3.dp).spot("socketNone"), color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp)
       }
     }
-    Spacer(Modifier.height(7.dp))
-    // Session 104: the stash's too, each with what it would change.
-    val loose = RuneSwap.loose(hero, vm.engine?.stash ?: SharedStash())
-    Text("Compare Bag & Stash Jewels", color = Palette.Gold, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-    if (loose.isEmpty()) Text(NO_RUNES_HINT, color = Palette.ParchmentDark, fontSize = 11.sp, lineHeight = 14.sp)
-    loose.forEach { (rune, place) ->
-      Spacer(Modifier.height(5.dp))
-      val low = rune.requiredLevel > hero.level
-      RuneRow(rune, if (low) "Lv ${rune.requiredLevel}" else if (set == null) "Equip" else "Swap", enabled = open && !low, from = place.label) { vm.swapRune(socket.id, place) }
-      RuneDelta(hero, socket, rune, Modifier.padding(start = 6.dp))
-    }
   }
+}
+
+/** Session 106: the parts of a Jewel Socket's panel, drawn by [SocketDetail] in the order [socketParts] gives them. */
+internal sealed interface SocketPart {
+  /** The rune in the socket, with its own stats and what it amplifies. */
+  data class Jewel(val item: Item) : SocketPart
+  data class Lore(val text: String) : SocketPart
+  data class Compare(val title: String) : SocketPart
+  /** A rune in the bag or the stash, with what it would change and its button. */
+  data class Loose(val rune: LooseRune) : SocketPart
+  data class NoneLoose(val text: String) : SocketPart
+}
+
+/** The set rune and its lore, then the comparison: every loose rune, or a line saying there is none. An empty socket with nothing to go in it keeps the lore, which says where runes come from. */
+internal fun socketParts(hero: HeroState, shared: SharedStash, socket: JewelSocket): List<SocketPart> = buildList {
+  val set = hero.runes[socket.id]
+  val loose = RuneSwap.loose(hero, shared)
+  if (set != null) add(SocketPart.Jewel(set))
+  if (set != null || loose.isEmpty()) add(SocketPart.Lore(NO_RUNES_HINT))
+  add(SocketPart.Compare("Compare Bag & Stash Jewels"))
+  if (loose.isEmpty()) add(SocketPart.NoneLoose(NO_LOOSE_RUNES)) else loose.forEach { add(SocketPart.Loose(it)) }
 }
 
 /** One Crown-Rune: its jewel, its short name in its rarity's colour, item level and amplification, and a button. */
@@ -807,5 +839,8 @@ internal fun WebPill(text: String, enabled: Boolean = true, danger: Boolean = fa
   }
 }
 
-/** What a Jewel Socket says while the bag holds no Crown-Rune: where they come from (they are drop-only since Session 55). */
+/** A Crown-Rune's lore, under its stats in a Jewel Socket: where they come from (they are drop-only since Session 55). */
 internal const val NO_RUNES_HINT = "Rare chase drop from Shattered Crown Rift Guardians, Krag, and Vespera."
+
+/** What stands under the comparison's title while neither the bag nor the stash holds a Crown-Rune. */
+internal const val NO_LOOSE_RUNES = "No unequipped Jewels in Bag or Stash"

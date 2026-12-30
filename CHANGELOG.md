@@ -2059,3 +2059,8 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
   `WebLayout.bend` takes a link round any Mastery on it. The 12 paths are unchanged, and with them the balance.
 - **Browser tests press buttons by name**: `Modifier.spot("name")` (`ui/Spots.kt`) puts a button's centre in `state().spots`, gone while scrolled out of sight. `node tools/test_guides.mjs [folder]` (`ONLY=campaign|endgame|turn|runes|builds`, `SIZE=360`) plays all
   of this; `test_star_chart.mjs` scrolls to "Open Rift"; `test_vision_walk.mjs` allows 0.35 px. Version 1.04.
+
+## Session 105: guides seen once an account (`Session105Test`)
+- `domain/SeenGuides.kt`, the store's `guides_seen` (`campaign,endgame`), decides whether a guide opens by itself: `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`. `HeroRepository.load` adds what any hero's save says, so **a browser
+  test seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.
+- Heroes' saves still carry both flags (`toldTo`, on every save): a backup holds only heroes and the stash (`SaveFile.SAVE_KEYS`), and that is how it tells another device. Version 1.05.

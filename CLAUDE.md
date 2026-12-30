@@ -255,7 +255,10 @@ Aetherion's strength is `MapPressure.APEX`; the chart's stars are placed by `Cha
 360 x 800; the players' word "Jewel" = Crown-Rune; `BuildGuide.next` can always be taken and `WebLayout.bend` takes a link round a Mastery; **browser tests press buttons by name**: `Modifier.spot("name")` (`ui/Spots.kt`) puts a button's centre in
 `state().spots`, gone while scrolled out of sight; `node tools/test_guides.mjs [folder]` (`ONLY=campaign|endgame|turn|runes|builds|alt`, `SIZE=360`) plays it all; run the fights of `test_apex.mjs` with little else beside them.)*
 
-## Session 105: guides seen once an account (`Session105Test`)
-- `domain/SeenGuides.kt`, the store's `guides_seen` (`campaign,endgame`), decides whether a guide opens by itself: `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`. `HeroRepository.load` adds what any hero's save says, so **a browser
-  test seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.
-- Heroes' saves still carry both flags (`toldTo`, on every save): a backup holds only heroes and the stash (`SaveFile.SAVE_KEYS`), and that is how it tells another device. Version 1.05.
+*(Session 105, the guides seen once an account (`domain/SeenGuides.kt`), is at the end of `CHANGELOG.md`. Still in force: whether a guide opens by itself is `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`; **a browser test
+seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.)*
+
+## Session 106: the Jewel Socket's panel in order (`Session106Test`)
+- `ui/PassiveWeb.kt`: `socketParts` lists what the panel shows and `SocketDetail` draws it in that order: the set rune and its stats, its lore (`NO_RUNES_HINT`, italic), a rule, "Compare Bag & Stash Jewels", then every loose rune or
+  `NO_LOOSE_RUNES`. Add to the panel there, so that the test sees it.
+- `ONLY=jewel node tools/test_guides.mjs` plays it with loose runes and with none (spots `socketLore`, `socketCompare`, `socketNone`). Version 1.06.

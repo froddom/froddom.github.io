@@ -1,6 +1,6 @@
 // Session 104: the two paged guides, the Screen Orientation choice and the Crown-Runes' comparison and swap (Pack, stash, Passive Web) in the built web edition, at 1280 x 720, 800 x 360 and 360 x 800, headless.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_guides.mjs [folder, default docs/]
-// EDITION=js one edition, SIZE=360 one screen, ONLY=campaign|endgame|turn|runes|builds|alt one walk, SHOTS=dir keeps screenshots.
+// EDITION=js one edition, SIZE=360 one screen, ONLY=campaign|endgame|turn|runes|jewel|builds|alt one walk, SHOTS=dir keeps screenshots.
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
 const root = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs'));
@@ -26,12 +26,12 @@ const chest = 'stash1\n' + rune('stash', 205, 'RARE', 'Amethyst Void-Heart', `0,
 let failed = 0;
 // The first save slot, by screen. Every other button is found by its name in `state().spots`.
 const SLOT = { '1280x720': [190, 358], '800x360': [118, 170], '360x800': [80, 327] };
-async function play(edition, size, name, hero, steps, hero2) {
+async function play(edition, size, name, hero, steps, hero2, shared = chest) {
   const [width, height] = size.split('x').map(Number), touch = width < 1000, label = `${name} ${edition} ${size}`;
   const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}: ${what}`); };
   const ctx = await browser.newContext(touch ? { viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width, height } });
   try {
-    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero, ...(hero2 && { hero_slot_2: hero2 }), shared_stash: chest }));
+    await ctx.addInitScript(v => { if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v); }, JSON.stringify({ slots_migrated: '1', hero_slot_1: hero, ...(hero2 && { hero_slot_2: hero2 }), shared_stash: shared }));
     const p = await ctx.newPage(), errors = [];
     p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
     const g = {
@@ -133,6 +133,22 @@ const runes = async g => {
   await shot('stash_swapped');
   const was = JSON.stringify((await state()).runes); await p.waitForTimeout(400); await g.load(); check(JSON.stringify((await state()).runes) === was, 'all of it as it was after a reload');
 };
+// Session 106: the socket's panel from the top: the set rune's lore, the comparison's title, then the loose runes, or the line that there are none.
+const jewel = loose => async g => {
+  const { p, state, check, shot, tap, size } = g, at = FIRST[size]; if (!at) return;
+  await p.keyboard.press('k'); await p.waitForTimeout(900); await tap(...at.socket);
+  // Where each part stands in the panel: its place in sight and how far the panel was scrolled to see it.
+  const seen = {}; let last = null, moved = 0;
+  for (let i = 0; i < 14; i++) {
+    const spots = (await state()).spots; if (i === 0) await shot('top');
+    if (last) { const both = Object.keys(spots).find(k => /^(socket(Lore|Compare|None)|equip)/.test(k) && last[k]); if (both) moved += last[both][1] - spots[both][1]; }
+    for (const k in spots) if (/^(socket(Lore|Compare|None)|equip)/.test(k)) seen[k] ??= spots[k][1] + moved;
+    last = spots; await p.mouse.move(...at.pane); await p.mouse.wheel(0, 40); await p.waitForTimeout(200);
+  }
+  await shot('foot');
+  const order = Object.keys(seen).sort((a, b) => seen[a] - seen[b]).join();
+  check(order === (loose ? 'socketLore,socketCompare,equip203Bag,equip204Tab 1,equip205Shared' : 'socketLore,socketCompare,socketNone'), `the panel reads ${order}`);
+};
 // The Paladin of the complaint: Falcon's Eye at 3/3, and Deadeye Hawk next, which joins it past the Mastery between them.
 const barnaby = old.replace('name=Tester', 'name=Barnaby').replace('level=50\n', 'level=20\npassives=v1,v3,v4,v8,pc1\nranks=pc1:3\n');
 const builds = async ({ p, state, check, shot, press }) => {
@@ -155,7 +171,7 @@ const alt = async g => {
   await p.keyboard.press('Escape'); await p.waitForTimeout(600); check((await store()).guides_seen === 'campaign,endgame', 'and is noted');
 };
 const frame = p => p.evaluate(() => { const r = document.getElementById('froddom').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); });
-const walks = { campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes], builds: [barnaby, builds], alt: [young, alt, old.replace('campaign=true\n', '')] };
+const walks = { campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes], jewel: [jeweller, jewel(true)], jewelAlone: [jeweller.replace(/item=(bag|stash:1);.*\n/g, ''), jewel(false), null, 'stash1\n'], builds: [barnaby, builds], alt: [young, alt, old.replace('campaign=true\n', '')] };
 const queue = (process.env.EDITION ?? 'wasm,js').split(',').flatMap(e => Object.keys(SLOT).filter(s => s.startsWith(process.env.SIZE ?? '')).flatMap(s => Object.keys(walks).filter(n => n.includes(process.env.ONLY ?? '')).map(n => [e, s, n, ...walks[n]])));
 await Promise.all([1, 2].map(async () => { for (let q; (q = queue.shift());) await play(...q); }));
 await browser.close(); server.close();
