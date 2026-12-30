@@ -43,7 +43,14 @@ async function play(edition, size) {
     const shot = async what => { if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `${label.replace(/ /g, '_')}_${what}.png`) }); };
     const hold = (name, on) => p.evaluate(([i, on]) => { testPad.buttons[i] = { pressed: on, value: on ? 1 : 0 }; }, [B[name], on]);
     const stick = (...axes) => p.evaluate(a => { testPad.axes = [...a, 0, 0, 0, 0].slice(0, 4); }, axes);
-    const tap = async (name, wait = 90) => { await hold(name, true); await p.waitForTimeout(70); await hold(name, false); await p.waitForTimeout(wait); };
+    /** Pressed for three of the page's own frames: four browsers side by side can take longer over one than a quick thumb does. */
+    const tap = async (name, wait = 90) => {
+      await p.evaluate(async i => {
+        const frames = async n => { while (n--) await new Promise(requestAnimationFrame); };
+        testPad.buttons[i] = { pressed: true, value: 1 }; await frames(3); testPad.buttons[i] = { pressed: false, value: 0 }; await frames(2);
+      }, B[name]);
+      await p.waitForTimeout(wait);
+    };
     /** Walks the mark on to the point ([x], [y]) with the D-pad. */
     const mark = async (x, y) => {
       const on = m => m && x >= m[0] - 2 && x <= m[0] + m[2] + 2 && y >= m[1] - 2 && y <= m[1] + m[3] + 2;
@@ -71,11 +78,13 @@ async function play(edition, size) {
     await tap('cross', 2500); let s = await state(); check(s.screen === 'GAME', 'the Cross plays the hero');
 
     // Walking: the deadzone, a slight push, a full one and the D-pad.
-    const walk = async (go, stop) => { const a = (await state()).hero; await go(); await p.waitForTimeout(500); await stop(); await p.waitForTimeout(80); const b = (await state()).hero; return [b.x - a.x, b.y - a.y]; };
+    const walk = async (go, stop, ms = 500) => { const a = (await state()).hero; await go(); await p.waitForTimeout(ms); await stop(); await p.waitForTimeout(80); const b = (await state()).hero; return [b.x - a.x, b.y - a.y]; };
+    /** Tiles a frame of the game's, over a short way: the campfire's square is small. */
+    const pace = async y => { await stick(0, y); await p.waitForTimeout(80); const a = await state(); await p.waitForFunction(t => froddom.state().tick >= t, a.tick + 10); const b = await state(); await stick(0, 0); await p.waitForTimeout(80); return (b.hero.y - a.hero.y) / (b.tick - a.tick); };
     const push = (...v) => walk(() => stick(...v), () => stick(0, 0));
     check(Math.hypot(...await push(0.15, 0.05)) === 0, 'nothing moves inside the deadzone');
-    const slow = await push(0, 0.5), full = await push(0, 1), pad = await walk(() => hold('up', true), () => hold('up', false));
-    check(slow[1] > 0.05 && full[1] > slow[1] * 1.3, `a slight push is slower: ${slow[1].toFixed(2)} and ${full[1].toFixed(2)} tiles`); check(pad[1] < -0.3, `the D-pad walks: ${pad[1].toFixed(2)}`);
+    const slow = await pace(0.5), full = await pace(1), pad = await walk(() => hold('up', true), () => hold('up', false));
+    check(slow > 0.005 && full > slow * 1.3, `a slight push is slower: ${slow.toFixed(3)} and ${full.toFixed(3)} tiles a frame`); check(pad[1] < -0.3, `the D-pad walks: ${pad[1].toFixed(2)}`);
     await shot('hud');
     await stick(0, 1); await p.waitForTimeout(90); await stick(0, 0); await p.waitForTimeout(90); const dash = await walk(() => tap('circle', 0), () => {}); check(Math.hypot(...dash) > 0.8, `the Circle dashes: ${Math.hypot(...dash).toFixed(2)}`);
     const map = (await state()).minimap; await tap('create', 200); check((await state()).minimap === !map, 'Create folds the minimap'); await tap('create', 200);
@@ -115,6 +124,19 @@ async function play(edition, size) {
     check(await go('STASH', 'STASH'), 'the Cross opens the stash'); await p.waitForTimeout(400);
     check(await mark(...at.chest), 'the mark reaches the chest'); await tap('cross', 500); await shot('stash'); check(await spot('swapRune'), 'Swap into Socket from the chest'); await shot('stash_swapped');
     s = await state(); check(s.runes.set.jl === 'Sapphire Lantern Crown-Rune', `the chest's jewel is set: ${JSON.stringify(s.runes.set)}`); await tap('circle', 400);
+
+    // The other three stations: the Cross opens them, the mark goes about in them (and never off the screen), the Circle closes them.
+    for (const [kind, modal] of [['QUARTERMASTER', 'MERCHANT'], ['BLACKSMITH', 'BLACKSMITH'], ['ASTROLABE', 'STAR_CHART']]) {
+      check(await go(kind, modal), `the Cross opens ${modal}`); await p.waitForTimeout(400);
+      const seen = new Set(); let off = 0;
+      for (const way of ['down', 'right', 'down', 'right', 'down', 'left', 'up', 'right', 'down', 'down']) {
+        await tap(way, 60); const m = (await state()).padMark; if (!m) continue;
+        seen.add(String(m)); if (m[0] + m[2] / 2 < 0 || m[0] + m[2] / 2 > width || m[1] + m[3] / 2 < 0 || m[1] + m[3] / 2 > height) off++;
+      }
+      check(seen.size >= 4 && !off, `the mark goes about in ${modal}: ${seen.size} places, ${off} off the screen`); await tap('cross', 400); await shot(modal.toLowerCase());
+      for (let i = 0; i < 3 && (await state()).modal !== 'NONE'; i++) await tap('circle', 400);
+      check((await state()).modal === 'NONE', `the Circle closes ${modal}`);
+    }
 
     // The hints of whatever is used last.
     if (touch) await p.touchscreen.tap(180, 420); else { await p.mouse.move(500, 300); await p.mouse.move(560, 340); }
