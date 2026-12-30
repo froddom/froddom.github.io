@@ -34,12 +34,13 @@ import com.example.froddom.engine.SpritePose
 import com.example.froddom.engine.StandardHold
 import com.example.froddom.engine.SunstoneApproach
 import com.example.froddom.engine.TrackKind
+import com.example.froddom.engine.BladeSwing
+import com.example.froddom.engine.BladeView
 import com.example.froddom.engine.TrackTrap
 import com.example.froddom.engine.Vec2
 import com.example.froddom.engine.World
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -563,11 +564,11 @@ internal fun trackBodies(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Floa
     val stopped = g.world.stilled(t)
     val p = if (stopped) t.parked else t.posAt(g.time)
     if (t.posts.isNotEmpty() && cam.visible(t.center, 6f)) {
-      if (t.dir.x != 0f) bodies += t.center.y + 0.01f to { drawLintel(cam.s(t.center), cam.unit) }
+      if (!t.oblique) bodies += t.center.y + 0.01f to { drawLintel(cam.s(t.center), cam.unit) }
       else bodies += maxOf(t.posts[0].y, t.posts[1].y) + 0.01f to { drawBeam(cam.s(t.center), cam.s(t.posts[1]) - cam.s(t.posts[0]), cam.unit) }
     }
     if (!cam.visible(p, 3f)) continue
-    bodies += (if (t.dir.x != 0f && t.posts.isNotEmpty()) p.y + 0.02f else p.y) to {
+    bodies += (if (!t.oblique && t.posts.isNotEmpty()) p.y + 0.02f else p.y) to {
       when (t.kind) {
         TrackKind.GEODE_WHEEL -> drawWheel(t, cam.s(p), cam.unit, g.time)
         TrackKind.DWARVEN_SAWBLADE -> drawSawblade(t, cam.s(p), cam.unit, g.time, stopped)
@@ -741,53 +742,38 @@ private fun DrawScope.drawHung(id: SpriteId, at: Offset, s: Float) {
   )
 }
 
-/** Where on the pendulum's sheet the chain's links run, one link's rows, and the row its blade begins at. */
+/** Where on the old pendulum's sheet the chain's links run, one link's rows, and how many of its px make a tile. */
 private const val CHAIN_FROM = 54
 private const val CHAIN_ROWS = 30
-private const val BLADE_FROM = 97
-/** How wide the crescent is painted, in tiles; and how much of that is seen when it swings towards the view and away. */
-private const val BLADE_WIDTH = 1.55f
-private const val BLADE_TURNED = 0.82f
+private const val CHAIN_TILE = 114f
+/** How many of the blade's px make a tile: the crescent is a tile and a half wide, whichever way it is seen. */
+internal const val BLADE_TILE = 155f
+/** The bronze chain in the blade's dark iron. */
+private val IronChain = ColorFilter.tint(Color(0xFFA3A8B4), BlendMode.Modulate)
+
+internal fun spriteOf(view: BladeView): SpriteId = when (view) {
+  BladeView.SIDE -> SpriteId.PENDULUM_SIDE
+  BladeView.AWAY -> SpriteId.PENDULUM_AWAY
+  BladeView.BOTTOM -> SpriteId.PENDULUM_BOTTOM
+  BladeView.TOWARD -> SpriteId.PENDULUM_TOWARD
+}
 
 /**
  * The Sunstone Pendulum over the floor at [c], the middle of its swing: it hangs from a pivot that never moves, [TrackTrap.PIVOT] up under its archway, and swings in place. Over a walkway
  * that runs up the screen it swings from side to side; over one that runs across, towards the view and away, its chain drawn out and shortened as it comes and goes.
+ * Session 108: that one follows its slanted beam. Where the blade hangs and which of its painted views is seen is [TrackTrap.swingAt]'s: it always cuts edge first, never flat on.
  */
 private fun DrawScope.drawPendulum(t: TrackTrap, c: Offset, u: Float, time: Float) {
-  val name = SpriteId.SUN_PENDULUM.frameName(SpritePose.IDLE)
-  val img = SpriteBank.images[name] ?: return
-  val meta = SpriteManifest.frames[name] ?: return
-  val out = t.alongAt(time) - t.length / 2f
-  val across = t.dir.x != 0f
+  val swing = t.swingAt(time)
   val pivot = c - Offset(0f, u * TrackTrap.PIVOT)
-  val arm = TrackTrap.PIVOT - 0.06f
-  val drop = sqrt(arm * arm - out * out)
-  val foot = pivot + if (across) Offset(u * out, u * drop) else Offset(0f, u * (out + drop))
-  val floor = c + Offset(t.dir.x, t.dir.y) * (u * out)
-  shadow(floor, u * 0.7f)
-  val s = u * BLADE_WIDTH / meta.width
-  val lean = if (across) -asin(out / arm) * 180f / PI.toFloat() else 0f
-  val blade = (meta.anchorY - BLADE_FROM) * s
-  val chain = (foot - pivot).getDistance() - blade
-  withTransform({
-    translate(foot.x, foot.y)
-    rotate(lean, pivot = Offset.Zero)
-  }) {
-    // The chain, link by link from the blade's ring up to the gear.
-    val links = ((arm * u - blade) / (CHAIN_ROWS * s)).roundToInt().coerceAtLeast(1)
-    val each = chain / links
-    val wide = 24
-    for (i in 0 until links) drawImage(
-      img, IntOffset((meta.anchorX - wide / 2f).roundToInt(), CHAIN_FROM), IntSize(wide, CHAIN_ROWS),
-      IntOffset((-wide / 2f * s).roundToInt(), (-blade - each * (i + 1)).roundToInt()), IntSize((wide * s).roundToInt(), ceil(each).toInt() + 1), filterQuality = FilterQuality.Medium,
-    )
-    val turned = if (across) 1f else BLADE_TURNED
-    drawImage(
-      img, IntOffset(0, BLADE_FROM), IntSize(meta.width, meta.height - BLADE_FROM), IntOffset((-meta.anchorX * s * turned).roundToInt(), (-blade).roundToInt()),
-      IntSize((meta.width * s * turned).roundToInt(), ((meta.height - BLADE_FROM) * s).roundToInt()), filterQuality = FilterQuality.Medium,
-    )
-  }
-  drawGlowOval(foot - Offset(0f, u * 0.4f), u * 1.1f, u * 0.95f, SunGold, 0.4f + 0.08f * sin(time * 9f), BlendMode.Plus)
+  val ring = c + Offset(swing.ring.x, swing.ring.y) * u
+  shadow(c + Offset(t.dir.x, t.dir.y) * (u * (t.alongAt(time) - t.length / 2f)), u * 0.7f)
+  drawChain(pivot, ring, t.chain, u)
+  for (view in BladeView.entries) drawBlade(swing, view, ring, u)
+  val hung = ring - pivot
+  val body = ring + hung * (u * 0.75f / hung.getDistance())
+  drawGlowOval(body, u * 1.1f, u * 0.95f, SunGold, 0.14f + 0.04f * sin(time * 9f), BlendMode.Plus)
+  val foot = body + Offset(0f, u * 0.4f)
   // Embers left hanging in the air behind the blade.
   val back = t.dir * -t.headingAt(time)
   for (i in 0 until 7) {
@@ -795,6 +781,43 @@ private fun DrawScope.drawPendulum(t: TrackTrap, c: Offset, u: Float, time: Floa
     drawGlow(
       foot + Offset(back.x, back.y) * (u * (0.4f + 1.1f * p)) + Offset(u * 0.35f * sin(i * 2.6f), -u * (0.25f + 0.5f * p + 0.1f * (i % 3))), u * 0.1f,
       Color(0xFFFFB347), 0.8f * (1f - p),
+    )
+  }
+}
+
+/** One painted view of the blade, hung by its [ring]. While two pass into each other one of them is always solid, so the blade never pales. */
+private fun DrawScope.drawBlade(swing: BladeSwing, view: BladeView, ring: Offset, u: Float) {
+  val alpha = (2f * swing.share(view)).coerceAtMost(1f)
+  if (alpha <= 0f) return
+  val name = spriteOf(view).frameName(SpritePose.IDLE)
+  val img = SpriteBank.images[name] ?: return
+  val meta = SpriteManifest.frames[name] ?: return
+  val s = u * swing.size / BLADE_TILE
+  withTransform({
+    translate(ring.x, ring.y)
+    scale(if (swing.mirrored) -s else s, s, pivot = Offset.Zero)
+    rotate(swing.turnOf(view), pivot = Offset.Zero)
+    translate(-meta.anchorX, -meta.anchorY)
+  }) { drawImage(img, IntOffset.Zero, IntSize(meta.width, meta.height), alpha = alpha, filterQuality = FilterQuality.Medium) }
+}
+
+/** The chain, link by link from the blade's [ring] up to the gear at [pivot]; hanging straight it is [long] tiles. */
+private fun DrawScope.drawChain(pivot: Offset, ring: Offset, long: Float, u: Float) {
+  val name = SpriteId.SUN_PENDULUM.frameName(SpritePose.IDLE)
+  val img = SpriteBank.images[name] ?: return
+  val meta = SpriteManifest.frames[name] ?: return
+  val s = u / CHAIN_TILE
+  val hung = ring - pivot
+  val links = (long * CHAIN_TILE / CHAIN_ROWS).roundToInt()
+  val each = hung.getDistance() / links
+  val wide = 24
+  withTransform({
+    translate(ring.x, ring.y)
+    rotate(-atan2(hung.x, hung.y) * 180f / PI.toFloat(), pivot = Offset.Zero)
+  }) {
+    for (i in 0 until links) drawImage(
+      img, IntOffset((meta.anchorX - wide / 2f).roundToInt(), CHAIN_FROM), IntSize(wide, CHAIN_ROWS),
+      IntOffset((-wide / 2f * s).roundToInt(), (-each * (i + 1)).roundToInt()), IntSize((wide * s).roundToInt(), ceil(each).toInt() + 1), colorFilter = IronChain, filterQuality = FilterQuality.Medium,
     )
   }
 }

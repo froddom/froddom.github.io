@@ -240,6 +240,11 @@ enum class SpriteId(val base: String, val heightTiles: Float, val hasRunAndHurt:
   DWARVEN_SAWBLADE("sprite_trap_dwarven_sawblade", 1f, single = true),
   GEODE_WHEEL("sprite_trap_geode_wheel", 1f, single = true),
   SUN_PENDULUM("sprite_trap_sun_pendulum", 1f, single = true),
+  /** Session 108: the pendulums' blade, one view each ([com.example.froddom.engine.BladeView]); of the sprite above only the bracket and the chain are still used. */
+  PENDULUM_SIDE("pendulum_blade_side", 1f, single = true),
+  PENDULUM_AWAY("pendulum_depth_away", 1f, single = true),
+  PENDULUM_BOTTOM("pendulum_depth_bottom", 1f, single = true),
+  PENDULUM_TOWARD("pendulum_depth_toward", 1f, single = true),
   /** Session 88: the archways the pendulums hang from (tools/make_sun_archway.py). */
   SUN_LINTEL("sprite_prop_sun_lintel", 1f, single = true),
   SUN_POST("sprite_prop_sun_post", 2.8f, single = true),

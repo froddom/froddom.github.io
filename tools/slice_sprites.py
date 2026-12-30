@@ -472,6 +472,12 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
     Prop("sprite_prop_sun_banner", feet_x=0.34, feet_y=0.96, limit=192, box=(0, 512, 512, 1024)),
     Prop("sprite_prop_sunstone_lift", feet_y=0.61, limit=208, box=(512, 512, 1024, 1024), halo_boxes=((70, 100, 190, 225), (320, 100, 445, 225))),
   ]),
+  # Session 108: the pendulums' blade by itself. The one that comes and goes, seen at a slant: hanging, swung out towards the view (down to the left) and away from it (up to the right). The sheet's
+  # fourth cell isn't used: the one that crosses the screen is seen face on, from the earlier sheet, whose own edge-on views aren't. Both are cut to 155 px a tile (BLADE_TILE); feet = the middle of the ring.
+  "pendulum_all_4_iso_sheet": (2, 2, 240, "rim", [
+    Prop("pendulum_depth_bottom", feet=(254, 110)), Prop("pendulum_depth_toward", feet=(356, 125)), Prop("pendulum_depth_away", feet=(191, 115)), Prop(""),
+  ]),
+  "pendulum_all_4_sheet": (2, 2, 232, "rim", [Prop(""), Prop(""), Prop(""), Prop("pendulum_blade_side", feet=(256, 123))]),
   # Session 88: the archways the pendulums hang from, put together by tools/make_sun_archway.py out of the bracket above and the abbey column. The lintel's feet are its gear's hub.
   "act3_sun_archway": (1, 1, 448, "foliage", [
     Prop("sprite_prop_sun_lintel", limit=480, box=(0, 0, 1024, 380), feet=(512, 156)),
@@ -620,7 +626,7 @@ PROP_SHEETS: dict[str, tuple[int, int, int, str, list[Prop]]] = {
 # Session 21: a character's frames in manifest order; the first (idle) is the one the others register against.
 POSE_ORDER = ("idle", "action", "run", "hurt")
 # Session 66: sheets of fine, hard-inked detail that quality 85 blurs past LOSSY_MAX_ERROR: kept lossless, and crisp.
-LOSSLESS_PROPS = {"act3_pinnacle_uniques", "act4_astral_crown", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12", "sheet_krag", "sheet_corvus", "sheet_aelira", "sheet_malakor", "sheet_act4_enemies", "sheet_rift_crests_13_15", "sheet_act4_finale_boss", "sheet_act4_npc_props", "sheet_vesper", "sheet_hrungar", "sheet_gorrath", "sheet_aurek", "sheet_ysolde"}
+LOSSLESS_PROPS = {"act3_pinnacle_uniques", "act4_astral_crown", "sheet_solarius", "sheet_clockwork_sentinel", "sheet_rift_crests_9_12", "sheet_krag", "sheet_corvus", "sheet_aelira", "sheet_malakor", "sheet_act4_enemies", "sheet_rift_crests_13_15", "sheet_act4_finale_boss", "sheet_act4_npc_props", "sheet_vesper", "sheet_hrungar", "sheet_gorrath", "sheet_aurek", "sheet_ysolde", "pendulum_all_4_iso_sheet", "pendulum_all_4_sheet"}
 # Session 66: sheets on a white page -> discs (x, y, radius in sheet px) of white-hot light that stays, though ink closes it in as it does a gap (see key_white).
 WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   # The sweep's, the channel's and the second phase's suns, and the flame in his hand.
@@ -634,6 +640,9 @@ WHITE_PAGES: dict[str, tuple[tuple[int, int, int], ...]] = {
   "sheet_hrungar": (),
   "sheet_gorrath": (),
   "sheet_aurek": (),
+  # The shine on the blades' tips; the rings are open.
+  "pendulum_all_4_sheet": (),
+  "pendulum_all_4_iso_sheet": ((591, 197, 5), (591, 184, 5), (592, 208, 6), (594, 220, 6), (107, 402, 5), *((x, 934 - (x - 84) // 2, 5) for x in range(84, 122, 4)), (423, 219, 5), (602, 253, 5), (83, 413, 5)),
   "sheet_ysolde": (
     (890, 300, 6), (894, 303, 6), (899, 306, 6), (903, 310, 6), (908, 313, 6), (912, 316, 6), (916, 320, 6), (921, 324, 7), (926, 327, 8), (930, 331, 8), (935, 336, 8), (939, 341, 9),
     (944, 346, 9), (948, 352, 8), (952, 357, 8), (956, 363, 7), (958, 368, 6), (961, 373, 6), (964, 378, 5), (966, 383, 4), (160, 680, 6), (160, 674, 6), (159, 668, 6), (158, 661, 7),

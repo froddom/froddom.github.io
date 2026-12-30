@@ -2069,3 +2069,10 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `ui/PassiveWeb.kt`: `socketParts` lists what the panel shows and `SocketDetail` draws it in that order: the set rune and its stats, its lore (`NO_RUNES_HINT`, italic), a rule, "Compare Bag & Stash Jewels", then every loose rune or
   `NO_LOOSE_RUNES`. Add to the panel there, so that the test sees it.
 - `ONLY=jewel node tools/test_guides.mjs` plays it with loose runes and with none (spots `socketLore`, `socketCompare`, `socketNone`). Version 1.06.
+
+## Session 107: first-time town hints (`Session107Test`)
+- `domain/TownHint.kt`: five hints in priority order (`due` is the rule, `next` the one to show, only `inTown`). The store's `town_hints_seen` holds the names seen, for the whole account: `vm.seenTownHints`. Names are saved: append, never
+  rename. `GameViewModel.watchHints` shows at most one, 1.2 s apart; Got It, the quick button or opening the place by hand all mark it seen, leaving town doesn't. The pause menu's "Reset First-Time Hints" empties the set.
+- Backups carry it (`SaveFile.ACCOUNT_KEYS`, mirrored in `save_tool.py`); an import only adds to what is seen.
+- `RiftState.entered` (a sixth field, `in`): a Rift was stepped into. `lastTier` can't say so: picking a tier at the Stone sets it.
+- **A browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks; `ONLY=hints node tools/test_guides.mjs` plays them (spots `hintAction`, `hintGotIt`, `resetHints`). Version 1.07.

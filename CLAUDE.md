@@ -260,9 +260,12 @@ seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.)*
 
 *(Session 106, the Jewel Socket's panel in order (`socketParts`), is at the end of `CHANGELOG.md`. Still in force: add to that panel in `socketParts`, so that the test sees it.)*
 
-## Session 107: first-time town hints (`Session107Test`)
-- `domain/TownHint.kt`: five hints in priority order (`due` is the rule, `next` the one to show, only `inTown`). The store's `town_hints_seen` holds the names seen, for the whole account: `vm.seenTownHints`. Names are saved: append, never
-  rename. `GameViewModel.watchHints` shows at most one, 1.2 s apart; Got It, the quick button or opening the place by hand all mark it seen, leaving town doesn't. The pause menu's "Reset First-Time Hints" empties the set.
-- Backups carry it (`SaveFile.ACCOUNT_KEYS`, mirrored in `save_tool.py`); an import only adds to what is seen.
-- `RiftState.entered` (a sixth field, `in`): a Rift was stepped into. `lastTier` can't say so: picking a tier at the Stone sets it.
-- **A browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks; `ONLY=hints node tools/test_guides.mjs` plays them (spots `hintAction`, `hintGotIt`, `resetHints`). Version 1.07.
+*(Session 107, first-time town hints (`domain/TownHint.kt`), is at the end of `CHANGELOG.md`. Still in force: hint names are saved, append only; **a browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks.)*
+
+## Session 108: the pendulums' blade, painted anew (`Session108Test`)
+- **By request the two kinds use two sheets**: left to right the flat, face-on crescent (`pendulum_blade_side`, 4th cell of `raw_sprites/pendulum_all_4_sheet.png`); forwards and backwards (every bridge) the slanted views
+  `pendulum_depth_away|bottom|toward` of `pendulum_all_4_iso_sheet.png`. The other cells are unused; both are cut to `BLADE_TILE` 155 px a tile, feet = the ring.
+- `TrackTrap.swingAt(time)` (`BladeSwing`: `ring`, `share(view)`, `turnOf(view)`, `mirrored`) holds all of it, `drawPendulum` only draws it. The views pass into each other within ~40 ms: any longer it looks like two blades.
+- **An `oblique` pendulum swings along its slanted beam**, the body that strikes with it (`from` / `to` are no longer what the layout passed): same length, pace, middle, posts and damage; the throw stays along the walkway.
+  Laid south to north it leans the other way, unmirrored. The old `sprite_trap_sun_pendulum` stays for the bells' bracket, the chain and an icon.
+- `SHOTS=dir node tools/test_pendulums.mjs [folder]` lays out the whole swing of both kinds (`ONLY=js|wasm`, `SIZE=desk|phone`; run the four side by side, half a minute). Version 1.08.
