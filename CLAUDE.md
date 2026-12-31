@@ -69,7 +69,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   the waystone menu (Deepdelve Travel at (958, 599)). Clicking a `state().npcs` entry's screen coords walks to it and uses it.
 - **Mobile check** (Sessions 72, 76, 77, 81, 82): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec, the Pack, the stash, the merchant, the forge, the Bestiary and the drawer's tabs in both editions at 360 × 800 and
   1280 × 720 (run `EDITION=js` and `EDITION=wasm` side by side; `ONLY=forge` picks one).
-- **Vision editor check** (Session 77): `node tools/test_vision_editor.mjs [out dir]` from the same dir, half a minute.
+- **Vision editor check**: `node tools/test_vision_editor.mjs [out dir]`, half a minute. **Frame times** (Session 112): `node tools/bench_mobile_web.mjs [folder]` with nothing else running; `node tools/test_graphics_quality.mjs [folder]`.
 - Compose draws into a canvas inside a shadow root under `#froddom` (`document.querySelector('#froddom canvas')` is null); copy it to a 2D canvas
   inside rAF for exact frames. Mobile: `newContext({viewport 844x390, deviceScaleFactor 3, isMobile, hasTouch})`. Keyboard input switches the HUD
   to desktop controls, so screenshot the touch HUD first. Headless SwiftShader runs ~40–60 fps.
@@ -143,135 +143,137 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - Gauntlets are 90° dog-legs of ≥ 18 tiles (`Traps.Course`, `World.causewayCourse` / `courtCourse` / `cellarCourse`); never in Rifts.
 - Sounds: `TRAP_CLICK` on warning, `TRAP_CLANK` as spikes rise, `SPLINTER` for a cleaver, within `CLEAVER_EARSHOT` 11.
 
+**Sessions 40 to 111 are told in full at the end of `CHANGELOG.md`; what follows is what of them is still in force.**
+
 *(Sessions 40 to 61 are at the end of `CHANGELOG.md`: ground hazards, foley and cleavers (40, 41), gauntlets and the Proving Ground (42, 43), TESTING43 and glyphs (44, 45), sequenced tracks (46 to 48), Act II and Vespera (49 to 52), the
 Mastery Ring and respecs (53), Crown-Runes and Jewel Sockets (54), Rift Crests and chase Uniques (55, 56), Rift XP and affix ranges (57), Krag's hunt (58), the caverns' walls (59), track traps, level 40, the Approach and the Belfry (60, 61).)*
 
-*(Sessions 62 and 63, portable saves on Android, `save_tool.py`, the balance bot, `CombatLog` and the balance report, are at the end of `CHANGELOG.md`. Still in force: **a new
+*(Sessions 62 and 63, portable saves on Android, `save_tool.py`, the balance bot, `CombatLog` and the balance report. Still in force: **a new
 hazard or telegraph kind needs a branch in `BotPilot`; a skill's delayed damage needs `from(origin) { }`, a trap's or hazard's `threatened(cause) { }`; a new preset needs a `Playstyles.ALL` entry**;
 and `save_tool.py` mirrors the game's constants, so extend both.)*
 
-*(Session 64, the flagged skills' damage, `EnemyType.toughness` / `might`, the pack benchmark and Oakhaven's roomier square, is at the end of `CHANGELOG.md`. Still in force: a boss attack sized by
+*(Session 64, the flagged skills' damage, `EnemyType.toughness` / `might`, the pack benchmark and Oakhaven's roomier square. Still in force: a boss attack sized by
 `referenceHeroHp` multiplies by `Enemy.might`, and town stations stand ≥ 3.8 tiles apart.)*
 
-*(Session 65, the Mole's late curve, the Sunstone Summit, Archon Solarius, Quest XII, iLvl 40 and Rift Tiers 9–12, is at the end of `CHANGELOG.md`. Still in force: the bot reads telegraphs too well to die to
+*(Session 65, the Mole's late curve, the Sunstone Summit, Archon Solarius, Quest XII, iLvl 40 and Rift Tiers 9–12. Still in force: the bot reads telegraphs too well to die to
 Krag, Vespera, Corvus, Solarius, Aelira or Malakor: judge those six by hand (Aurelion does kill it).)*
 
-*(Sessions 66 to 68, the white-page sheets, `SolariusPose`, Uniques to iLvl 40 and the three pinnacle ones, the Moles' gear order, caster bases and affixes, Krag's and Corvus's poses, are at the end of
-`CHANGELOG.md`. Still in force: a white-page sheet goes in `WHITE_PAGES` and is cut with `--only <sheet>` (a full slicer run takes over two minutes); every boss's poses are a `BossPose` mapped by
+*(Sessions 66 to 68, the white-page sheets, `SolariusPose`, Uniques to iLvl 40 and the three pinnacle ones, the Moles' gear order, caster bases and affixes, Krag's and Corvus's poses. Still in force: a white-page sheet goes in `WHITE_PAGES` and is cut with `--only <sheet>` (a full slicer run takes over two minutes); every boss's poses are a `BossPose` mapped by
 `SpriteId.boss`, stepped in `update` and cross-faded by `drawPosedBoss`; **pass the base to `rollAffixes` / `pickAffixType`**; a Mole build's figures swing widely, so compare 60 campaigns.)*
 
-*(Session 69, level 50, iLvl 41–50, Rift Tiers 13–15, the Starfall Sanctum and Star-Seer Aelira, is at the end of `CHANGELOG.md`. Still in force: `isLateAct` = deep, spire or astral; the Lee is Act IV's
+*(Session 69, level 50, iLvl 41–50, Rift Tiers 13–15, the Starfall Sanctum and Star-Seer Aelira. Still in force: `isLateAct` = deep, spire or astral; the Lee is Act IV's
 hub; stand-in recolours go in `RECOLOURS`, never a boss.)*
 
-*(Session 70, the Astral Causeway, the Void Fissures, Lord Malakor, Quest XIV and Astronomer Lyra, is at the end of `CHANGELOG.md`. Still in force: violet or blue light painted as a fade into a white page goes in
+*(Session 70, the Astral Causeway, the Void Fissures, Lord Malakor, Quest XIV and Astronomer Lyra. Still in force: violet or blue light painted as a fade into a white page goes in
 `STARLIT_PAGES` / `STARLIT_HUES`; a warp clears `hazards`, so a test that sets the hero down with `placeHero` puts its hazard back.)*
 
-*(Sessions 71 to 73, the Star-Crown Observatory, Sovereign Aurelion, the Astral Tempest, close blows, Quest XV, `--humanReaction`, the Respec prompt, upright phones, `GearAttributes` and the Atlas's removal, are at the end of
-`CHANGELOG.md`. Still in force: Aurelion's Tempest can't be skipped, so a test needs three killing blows; **toasts lie under every modal: a modal must show its own refusals**; a new `StatKind` needs a `StatRole` per class;
+*(Sessions 71 to 73, the Star-Crown Observatory, Sovereign Aurelion, the Astral Tempest, close blows, Quest XV, `--humanReaction`, the Respec prompt, upright phones, `GearAttributes` and the Atlas's removal. Still in force: Aurelion's Tempest can't be skipped, so a test needs three killing blows; **toasts lie under every modal: a modal must show its own refusals**; a new `StatKind` needs a `StatRole` per class;
 **don't bring the Shattered Crown Atlas or "Roll Mods" back unasked**; what v0.72 saved of them is ignored.)*
 
-*(Session 74, the Star Chart, its 68 Visions, Star-Lenses and `OrganicGen`, is at the end of `CHANGELOG.md`. Still in force: **Froddom has two separate, mutually feeding endgames**, Crest-opened Rifts at the Rift Stone
+*(Session 74, the Star Chart, its 68 Visions, Star-Lenses and `OrganicGen`. Still in force: **Froddom has two separate, mutually feeding endgames**, Crest-opened Rifts at the Rift Stone
 and Star-Lens-opened Visions at the Starlight Astrolabe: nothing of the chart's on the Rift Stone, **no points, perks or upgrades** on either; Vision ids are saved, never rename; changing `OrganicGen` changes every Vision; a Vision's creatures have
 `rift` **and** `vision` set; ground textures are listed in `SpriteBank.GROUND`, not the `SpriteManifest`.)*
 
-*(Session 75, Set bands and the four endgame Sets, XP by level difference, the Rift ladder's levels and gates and the Rift detour, is at the end of `CHANGELOG.md`. Still in force: **a Set piece takes Tempering and
+*(Session 75, Set bands and the four endgame Sets, XP by level difference, the Rift ladder's levels and gates and the Rift detour. Still in force: **a Set piece takes Tempering and
 no orb at all**; Rift Tiers 1–4 open with Solarius's fall, Tiers 5–15 and the Star Chart with Aurelion's (`HeroState.riftsOpen(aurelion)` opens them for a test's hero); change a Set bonus and rerun `Session75Test`; every slot has a
 Unique at every iLvl.)*
 
-*(Session 76, personal stash tabs, is at the end of `CHANGELOG.md`. Still in force: `completedActs` is derived, never saved; under `NARROW_MODAL` (520 dp) the Pack, the stash, the merchant and the forge stack.)*
+*(Session 76, personal stash tabs. Still in force: `completedActs` is derived, never saved; under `NARROW_MODAL` (520 dp) the Pack, the stash, the merchant and the forge stack.)*
 
-*(Session 77, the stacked merchant and forge, Vision blueprints and `tools/vision_editor.html`, is at the end of `CHANGELOG.md`. Still in force: **run `./gradlew exportVisions` after changing `OrganicGen`, a star, `styleOf`,
+*(Session 77, the stacked merchant and forge, Vision blueprints and `tools/vision_editor.html`. Still in force: **run `./gradlew exportVisions` after changing `OrganicGen`, a star, `styleOf`,
 `VisionCast`, a prop's art or the sprites**; the editor repeats `OrganicArt`'s painter, `faults` and `drawObstacle`'s sizes in JavaScript, so change them together; a Vision's shrine and chest ids start at 10 000.)*
 
-*(Session 78, per-Act pacing (`sim/ActTimes.kt`), is at the end of `CHANGELOG.md`. Still in force: its clock leaves out walking, towns and talk: **compare Acts with it, don't quote it as play time**.)*
+*(Session 78, per-Act pacing (`sim/ActTimes.kt`). Still in force: its clock leaves out walking, towns and talk: **compare Acts with it, don't quote it as play time**.)*
 
-*(Session 79, quest XP, `ActPressure`, the Runesaw Halls, the Gilded Mews, sawblades and the brick walls, is at the end of `CHANGELOG.md`. Still in force: a main quest pays `Progression.turnInXp(level)`; **tune an Act in `engine/ActPressure.kt`, not in the
+*(Session 79, quest XP, `ActPressure`, the Runesaw Halls, the Gilded Mews, sawblades and the brick walls. Still in force: a main quest pays `Progression.turnInXp(level)`; **tune an Act in `engine/ActPressure.kt`, not in the
 enemy table**; the Halls and the Mews lie east of the Observatory, so a "this far east is Act IV" check must rule them out; **Abbot Hollowbone's stats, damage and telegraph timings stay as they are, by request**.)*
 
-*(Sessions 80 and 81, the five minibosses' own poses (`engine/MinibossPoses.kt`) and the Bestiary on upright phones, are at the end of `CHANGELOG.md`. Still in force: miniboss poses are looks only, **by request: no stat, damage or timing goes with them**.)*
+*(Sessions 80 and 81, the five minibosses' own poses (`engine/MinibossPoses.kt`) and the Bestiary on upright phones. Still in force: miniboss poses are looks only, **by request: no stat, damage or timing goes with them**.)*
 
-*(Sessions 82 and 83, the balance bot's ladder climbs, straight and on crafted Rare maps, and the drawer's short tab names, are at the end of `CHANGELOG.md`. Still in force: start a second bot from **`g.saveState()`**, not `g.hero`, whose `nextItemId` is stale.)*
+*(Sessions 82 and 83, the balance bot's ladder climbs, straight and on crafted Rare maps, and the drawer's short tab names. Still in force: start a second bot from **`g.saveState()`**, not `g.hero`, whose `nextItemId` is stale.)*
 
 *(Session 84, the farming benchmark and `engine/MapPressure.kt` (Tiers 5–15 lean harder; **tune the ladder there** and rerun `balanceReport`), is at the end of `CHANGELOG.md`.)*
 
-*(Session 85, frame pacing for the battery (`ui/FramePacing.kt`, `AppState.resting`), is at the end of `CHANGELOG.md`. Still in force: **nothing may animate by `rememberInfiniteTransition`**, use `rememberAmbientClock`;
+*(Session 85, frame pacing for the battery (`ui/FramePacing.kt`, `AppState.resting`). Still in force: **nothing may animate by `rememberInfiniteTransition`**, use `rememberAmbientClock`;
 whole-view gradients are a `veil(...)`; compare CPU only at the same spot.)*
 
-*(Session 86, the campaign's ground in ready-painted squares (`ui/CampaignGround.kt`, `GroundSquares`), is at the end of `CHANGELOG.md`. Still in force: **`paintGround` may not depend on time, the hero or anything that isn't in the cache's
+*(Session 86, the campaign's ground in ready-painted squares (`ui/CampaignGround.kt`, `GroundSquares`). Still in force: **`paintGround` may not depend on time, the hero or anything that isn't in the cache's
 `Key`; a new thing that changes a tile must raise `World.groundVersion`**; call `ImageBitmap.settle()` on a picture that is done; compare CPU only at the same spot.)*
 
-*(Session 87, 30 frames a second in an idle haven and the Galaxy S23 audit, is at the end of `CHANGELOG.md`. Still in force: a new lasting effect in a hub belongs in `GameEngine.tranquil`; on a phone compare CPU cycles, not %; try things on a phone
+*(Session 87, 30 frames a second in an idle haven and the Galaxy S23 audit. Still in force: a new lasting effect in a hub belongs in `GameEngine.tranquil`; on a phone compare CPU cycles, not %; try things on a phone
 holding real saves in a scratch copy with an `applicationIdSuffix` (delete its copied `.gradle`).)*
 
-*(Session 88, the Act II and III playtest fixes (parked sawblades, swinging pendulums, `World.slide`, each Act's own portal hub, `clearedGuards()`), is at the end of `CHANGELOG.md`. Still in force: keep Krag's hall free of anything bigger,
+*(Session 88, the Act II and III playtest fixes (parked sawblades, swinging pendulums, `World.slide`, each Act's own portal hub, `clearedGuards()`). Still in force: keep Krag's hall free of anything bigger,
 he charges in it; every knockback and push goes through `World.slide`; a gate in a north wall stands at the wall's foot + 0.05.)*
 
-*(Session 89, Corvus's 60,009 HP, `OrbCrafting.CAMPAIGN_WEIGHTS`, Gorrath's round and the Great Sun-Standard's hold (`engine/StandardHold.kt`), is at the end of `CHANGELOG.md`. Still in force: any creature can be given an `Enemy.round`;
+*(Session 89, Corvus's 60,009 HP, `OrbCrafting.CAMPAIGN_WEIGHTS`, Gorrath's round and the Great Sun-Standard's hold (`engine/StandardHold.kt`). Still in force: any creature can be given an `Enemy.round`;
 nothing of a hold is saved; `sealMask` and `standardMask` 7 still means done, 1 to 6 counts as not done; `EnemyType.AMBER_CHRYSALIS` stays only because saves name it.)*
 
-*(Session 90, the Sunsworn at the Great Sun-Standard and the Berserker's thirst (Bloodthirsty Vanguard's Life on Hit 7), is at the end of `CHANGELOG.md`. Still in force: a Sunsworn Bell-Warden's weight belongs in his telegraphed toll, not his swing; the
+*(Session 90, the Sunsworn at the Great Sun-Standard and the Berserker's thirst (Bloodthirsty Vanguard's Life on Hit 7). Still in force: a Sunsworn Bell-Warden's weight belongs in his telegraphed toll, not his swing; the
 Berserker's deaths are long-tailed, so **judge it by 60 campaigns, not 10**; `balanceSim` prints a QUEST XIII table.)*
 
-*(Session 91, the closer camera on upright screens (`Camera.unitFor`) and v0.91's balance report, is at the end of `CHANGELOG.md`. Still in force: **an upright view reaches only 8.3 tiles to either side**, so think of
+*(Session 91, the closer camera on upright screens (`Camera.unitFor`) and v0.91's balance report. Still in force: **an upright view reaches only 8.3 tiles to either side**, so think of
 portrait when a telegraph starts farther off.)*
 
-*(Sessions 92 and 93, the Arcane orb that strikes once, no stash in the Belfry and Quest XIII's last wave, are at the end of `CHANGELOG.md`. Still in force: stash ids are kept (3 is unused); in Quest XIII's last wave **add stars, never heavier
+*(Sessions 92 and 93, the Arcane orb that strikes once, no stash in the Belfry and Quest XIII's last wave. Still in force: stash ids are kept (3 is unused); in Quest XIII's last wave **add stars, never heavier
 ones**: from about 1.6 `blows` a Falconer's dive fells the lightest Mole from full health.)*
 
-*(Session 94, the Endgame Masteries (`PassiveTree.masteries`) and the Build Suggestions, is at the end of `CHANGELOG.md`. Still in force: draw and test the web with `nodesFor(heroClass)`; Mastery ids are saved, never rename; **the 12 builds' passive
+*(Session 94, the Endgame Masteries (`PassiveTree.masteries`) and the Build Suggestions. Still in force: draw and test the web with `nodesFor(heroClass)`; Mastery ids are saved, never rename; **the 12 builds' passive
 order lives in `domain/BuildGuide.kt`** for the game and the bot alike; 10 campaigns can't tell a change of a few percent apart.)*
 
-*(Session 95, the four towns (`World.isTown`, `inTown`) and `domain/Unlock.kt`'s two announcements, is at the end of `CHANGELOG.md`. Still in force: use `inTown` for a town's rules and `inHaven` for safety; run `Session95Test`
+*(Session 95, the four towns (`World.isTown`, `inTown`) and `domain/Unlock.kt`'s two announcements. Still in force: use `inTown` for a town's rules and `inHaven` for safety; run `Session95Test`
 after moving or adding a townsperson (their plates may not overlap); **Abbot Hollowbone and Act I open no Rift**. v0.95's balance report is the committed one.)*
 
-*(Session 96, every way out names its town, `mapHome`, both stations in the Lee, Regal on one-modifier maps and the chart's Magic and Rare completions, is at the end of `CHANGELOG.md`. Still in force: a new portal kind needs a row in `Session96Test`, a
+*(Session 96, every way out names its town, `mapHome`, both stations in the Lee, Regal on one-modifier maps and the chart's Magic and Rare completions. Still in force: a new portal kind needs a row in `Session96Test`, a
 `plateLabel` branch and a place in `WAYS_OUT`; new boss portals are `NpcKind.airy`; use `world.riftStones` / `astrolabes`, never one position; `GameEngine.chartBonus = false` keeps the bot's Visions without the chart.)*
 
-*(Session 97, the map sustain curve (`RiftCrests.mapOdds`), Star-Offerings, `MapSynthesis` and the endgame guide, is at the end of `CHANGELOG.md`. Still in force: a first star leaves no sure lens; `StarOffering` ids are saved, append only;
+*(Session 97, the map sustain curve (`RiftCrests.mapOdds`), Star-Offerings, `MapSynthesis` and the endgame guide. Still in force: a first star leaves no sure lens; `StarOffering` ids are saved, append only;
 **a browser test seeds `guide=true`** or meets the guide; `tools/test_star_chart.mjs` plays it all (`WALK=tray|three`) and taps by place, so mend `SPOTS` when the pane's rows move.)*
 
-*(Session 98, Attuned Stars, the Orb of Starfall and the Sundered Guard, is at the end of `CHANGELOG.md`. Still in force: **read a map modifier's number through `plan.mult` / `curse` / `labelAt`**, never its constant alone (`ZENITH` has
+*(Session 98, Attuned Stars, the Orb of Starfall and the Sundered Guard. Still in force: **read a map modifier's number through `plan.mult` / `curse` / `labelAt`**, never its constant alone (`ZENITH` has
 `RiftPlan.power` 1.25); a map's `fate` is saved, append only; the bot never uses an Orb of Starfall.)*
 
-*(Session 99, the six Vision Realms, the six Guardians, `RealmKin`, Waystone Pads and lens badges, is at the end of `CHANGELOG.md`. Still in force: use `RealmKin.of` in an AI `when`, not the type; `GroundStyle.deep` is repeated in the editor's
+*(Session 99, the six Vision Realms, the six Guardians, `RealmKin`, Waystone Pads and lens badges. Still in force: use `RealmKin.of` in an AI `when`, not the type; `GroundStyle.deep` is repeated in the editor's
 `depths`; a blueprint's `"realm"` and `"pads"` are optional; the 12 realm sheets go through `SOFT_PAGES`. Its wings and pads on every Vision are gone since Session 101.)*
 
-*(Session 100, `SureMath`, `VisionPrint` and the Guardians of Tiers 11–15 (`MapPressure.guardian`), is at the end of `CHANGELOG.md`. Still in force: **a Vision is the same place on every platform**, so in `OrganicGen` and `VisionCast` no `Float` sums, no `kotlin.math`
+*(Session 100, `SureMath`, `VisionPrint` and the Guardians of Tiers 11–15 (`MapPressure.guardian`). Still in force: **a Vision is the same place on every platform**, so in `OrganicGen` and `VisionCast` no `Float` sums, no `kotlin.math`
 sine, no hash order and **no random draw inside `sortedBy` or a comparator**; after a wanted change run `exportVisions`, build the web, then `node tools/test_vision_layouts.mjs [folder]`; a told attack sized by plain damage uses `Enemy.feat`; the ladder's lever is
 `VISION_PEAK`, judged by 10 campaigns; `raw_sprites/` is committed source, not scratch.)*
 
-*(Session 101, one whole-pixel projection, Twin-Isles and playing on under an overlay, is at the end of `CHANGELOG.md`. Still in force: **everything drawn goes through `Camera.sx` / `sy`**, shake only through `Camera.nudged`; after touching the camera,
+*(Session 101, one whole-pixel projection, Twin-Isles and playing on under an overlay. Still in force: **everything drawn goes through `Camera.sx` / `sy`**, shake only through `Camera.nudged`; after touching the camera,
 `OrganicArt` or `CampaignGround` run `node tools/test_vision_walk.mjs [folder]` (< 0.35 px); 12 Twin-Isles (`StarChart.TWIN_ISLES`), keep them rare; use `VisionCast.ground(v)`, not `OrganicGen.vision`; **never pause in `onPause`**, only `onStop`.)*
 
-*(Session 102, the campaign's living ground (`ui/LivingGround.kt`, `ui/CampaignPaint.kt`) and nameplates clear of the buttons, is at the end of `CHANGELOG.md`. Still in force: a new tone goes into an existing `GroundPaint.lay` of its
+*(Session 102, the campaign's living ground (`ui/LivingGround.kt`, `ui/CampaignPaint.kt`) and nameplates clear of the buttons. Still in force: a new tone goes into an existing `GroundPaint.lay` of its
 texture (a pass each is slow in a browser); place things by `groundHash` / `drift`, never a `Random`; an action button reports its place with `Modifier.hud`.)*
 
-*(Session 103, the Celestial Apex, is at the end of `CHANGELOG.md`. Still in force: Tier 16 is no star: ask `Apex.isApex(plan)`, never `StarChart.linked` / `index`, with its plan; `node tools/test_apex.mjs [folder]` holds the Sanctum to its print;
+*(Session 103, the Celestial Apex. Still in force: Tier 16 is no star: ask `Apex.isApex(plan)`, never `StarChart.linked` / `index`, with its plan; `node tools/test_apex.mjs [folder]` holds the Sanctum to its print;
 Aetherion's strength is `MapPressure.APEX`; the chart's stars are placed by `ChartLayout.at(v)`; painted light on a white page goes in `LIGHT_PAGES`.)*
 
-*(Session 104, the paged guides, Screen Orientation, Crown-Runes compared and swapped (`domain/RuneSwap.kt`) and the Build Suggestions' roads, is at the end of `CHANGELOG.md`. Still in force: a guide's page fits unscrolled at 1280 x 720, 800 x 360 and
+*(Session 104, the paged guides, Screen Orientation, Crown-Runes compared and swapped (`domain/RuneSwap.kt`) and the Build Suggestions' roads. Still in force: a guide's page fits unscrolled at 1280 x 720, 800 x 360 and
 360 x 800; the players' word "Jewel" = Crown-Rune; `BuildGuide.next` can always be taken and `WebLayout.bend` takes a link round a Mastery; **browser tests press buttons by name**: `Modifier.spot("name")` (`ui/Spots.kt`) puts a button's centre in
 `state().spots`, gone while scrolled out of sight; `node tools/test_guides.mjs [folder]` (`ONLY=campaign|endgame|turn|runes|builds|alt`, `SIZE=360`) plays it all; run the fights of `test_apex.mjs` with little else beside them.)*
 
-*(Session 105, the guides seen once an account (`domain/SeenGuides.kt`), is at the end of `CHANGELOG.md`. Still in force: whether a guide opens by itself is `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`; **a browser test
+*(Session 105, the guides seen once an account (`domain/SeenGuides.kt`). Still in force: whether a guide opens by itself is `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`; **a browser test
 seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.)*
 
-*(Session 106, the Jewel Socket's panel, is at the end of `CHANGELOG.md`. Still in force: add to that panel in `socketParts`, so that the test sees it.)*
+*(Session 106, the Jewel Socket's panel. Still in force: add to that panel in `socketParts`, so that the test sees it.)*
 
-*(Session 107, first-time town hints (`domain/TownHint.kt`), is at the end of `CHANGELOG.md`. Still in force: hint names are saved, append only; **a browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks.)*
+*(Session 107, first-time town hints (`domain/TownHint.kt`). Still in force: hint names are saved, append only; **a browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks.)*
 
-*(Session 108, the pendulums' two blade pictures (`TrackTrap.swingAt`), is at the end of `CHANGELOG.md`. Still in force: left to right the face-on crescent, over bridges the slanted one, one picture all the way; an `oblique` pendulum strikes along its
+*(Session 108, the pendulums' two blade pictures (`TrackTrap.swingAt`). Still in force: left to right the face-on crescent, over bridges the slanted one, one picture all the way; an `oblique` pendulum strikes along its
 slanted beam; `tools/test_pendulums.mjs` lays the swing out.)*
 
-*(Session 109, gamepads (`ui/Gamepad.kt`, `PadNav.kt`) and the jewels' comparison, is at the end of `CHANGELOG.md`. Still in force: **anything to tap or scroll in `ui/` uses `PadNav.kt`'s own `clickable`, `verticalScroll`, `horizontalScroll`** (no import),
+*(Session 109, gamepads (`ui/Gamepad.kt`, `PadNav.kt`) and the jewels' comparison. Still in force: **anything to tap or scroll in `ui/` uses `PadNav.kt`'s own `clickable`, `verticalScroll`, `horizontalScroll`** (no import),
 lazy lists `padScroll`, canvases `padPoints`, sliders `padAdjust`, a new dialog `modalScrim`; `node tools/test_gamepad.mjs [folder]` plays with a make-believe DualSense.)*
 
-*(Session 110, the painted Void Fissures and the pad's town hints (`Pad.answer`), is at the end of `CHANGELOG.md`. Still in force: **don't run the
+*(Session 110, the painted Void Fissures and the pad's town hints (`Pad.answer`). Still in force: **don't run the
 tests and the web builds in one Gradle call**.)*
 
-## Session 111: the pad's map, ground loot and Hero & Bag (`Session111Test`)
-- R3 and Create send the map round `MapView`: CORNER, FULL, HIDDEN (the "Map" tab stays). Over the big map the Circle (`Pad.overMap`) goes back to CORNER, no dash.
-- Over 2+ drops in reach L3, a tap of the D-pad's Up / Down (held 0.25 s it walks) and Tab (else the map's) call `GameEngine.cycleLoot`: rarest first, then nearest. `lootPick` is what `interaction()` offers while in reach,
-  else the nearest; `vm.lootTarget` gets the cyan border.
-- L3 with less to choose from, and the pause menu's button, open Hero & Bag. `AndroidPad.touch` makes a click on a **gamepad's own** touchpad `PadButton.TOUCHPAD`; other trackpads and mice click on.
-- `tools/test_gamepad.mjs` plays all but the loot. Version 1.11.
+*(Session 111, the pad's map (`MapView`), ground loot gone round (`GameEngine.cycleLoot`, `lootPick`, `vm.lootTarget`) and Hero & Bag by pad. Still in force: a **gamepad's own** touchpad clicks as `PadButton.TOUCHPAD`; other trackpads and mice click on.)*
+
+## Session 112: the web edition on phones, and L3 (`Session112Test`)
+- `index.html` overrides `devicePixelRatio`: touch screens at most 1.75 (Auto), 1.25 (Performance) or their own (High); computers only by Performance. Pause menu (web only, `PlatformHost.graphics`), `GameSettings.graphics`, `gfx:`. Compose reads the ratio once, so a change waits for "Reload to Apply Graphics".
+- World and HUD are on `graphicsLayer`s of their own; anything in the HUD that reads `frameTick` needs its own layer and a `derivedStateOf`. Hand a HUD panel `hud.steady(...)`, not `hud`, unless it shows the bars.
+- Ground squares are 128 px where a tile is under 56 px (`GroundGrid.sideFor`), else 256: bigger ones stall a phone's walk. Halving the sprites' pictures gained nothing: leave them.
+- What stands on the ground goes into `Bodies.add(y) { }`; `SpriteBank.held` reads the pictures' state once a frame.
+- L3 is always Hero & Bag; the drops are the D-pad's ("↕ Cycle") and Tab's. Version 1.12.

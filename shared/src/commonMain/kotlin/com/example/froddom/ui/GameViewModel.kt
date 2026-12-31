@@ -3,6 +3,7 @@ package com.example.froddom.ui
 import com.example.froddom.domain.Act2State
 import com.example.froddom.domain.Act3State
 import com.example.froddom.domain.Act4State
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.GuidePager
 import com.example.froddom.domain.RunePlace
 import com.example.froddom.domain.RuneSwap
+import com.example.froddom.domain.GraphicsQuality
 import com.example.froddom.domain.ScreenOrientation
 import com.example.froddom.domain.SeenGuides
 import com.example.froddom.domain.TownHint
@@ -122,7 +124,8 @@ data class AppState(
   val resting: Boolean get() = paused || modal != Modal.NONE
 }
 
-/** Everything the HUD overlay shows; rebuilt every frame but only recomposes when it changes. */
+/** Everything the HUD overlay shows; rebuilt every frame but only recomposes when it changes. (Session 112: nothing in it is ever changed in place, so a panel handed an equal one is skipped.) */
+@Immutable
 data class HudState(
   val name: String = "",
   val heroClass: HeroClass = HeroClass.PALADIN,
@@ -150,7 +153,7 @@ data class HudState(
   val interactMore: Int = 0,
   /** Session 109: whether a gamepad's Cross would do that just now, or strike. */
   val crossUses: Boolean = false,
-  /** Session 111: the Cross picks up, and there are several drops for L3 to go round. */
+  /** Session 111: the Cross picks up, and there are several drops for the D-pad to go round. */
   val lootCycles: Boolean = false,
   val zone: Zone = Zone.OAKHAVEN_WATCH,
   /** Session 95: does the hero stand in a town ([com.example.froddom.engine.World.isTown]), and what the tracker calls the place. */
@@ -186,7 +189,16 @@ data class HudState(
   /** Session 13: the Bridge quest, and the open Rift (tier, biome, modifier tags, 0–100 progress, Guardian up / slain). */
   val causewayQuest: com.example.froddom.domain.CausewayQuestState = com.example.froddom.domain.CausewayQuestState(),
   val rift: RiftHud? = null,
-)
+) {
+  /**
+   * Session 112: the same without the hero's own bars, which change many times a second in a fight and which only the hero panel shows: handed this, the tracker, the purse and the buttons stand still meanwhile.
+   * Of the Rage only whether there is [enough] is left. Without [bars] (for the buttons) a boss's health, a blessing's seconds and the winch go too.
+   */
+  fun steady(enough: Int, bars: Boolean = true): HudState = copy(
+    hp = 1, maxHp = 1, mana = 0, maxMana = 1, xpPct = 0, rage = if (rage >= enough) HeroClass.MAX_RAGE else 0,
+    bossHpPct = if (bars) bossHpPct else null, blessingSecs = if (bars) blessingSecs else 0, hold = if (bars) hold else null, rift = if (bars) rift else null,
+  )
+}
 
 /** Session 89: how far the winch has wound, and whether the hero stands by it. */
 data class HoldHud(val pct: Int, val held: Boolean)
@@ -235,6 +247,10 @@ class GameViewModel(
   var settings by mutableStateOf(GameSettings())
     private set
 
+  /** Session 112: [settings] are the player's, no longer only the defaults. */
+  var settingsLoaded by mutableStateOf(false)
+    private set
+
   fun setSound(on: Boolean) {
     applySettings(settings.copy(sound = on))
     if (on) sound.play(com.example.froddom.engine.SoundCue.COIN) // so the switch is heard to work
@@ -256,6 +272,7 @@ class GameViewModel(
   fun toggleMinimap() = applySettings(settings.toggleMinimap())
   fun setPauseOnFocusLoss(on: Boolean) = applySettings(settings.copy(pauseOnFocusLoss = on))
   fun setOrientation(o: ScreenOrientation) = applySettings(settings.copy(orientation = o)) // Session 104
+  fun setGraphics(q: GraphicsQuality) = applySettings(settings.copy(graphics = q)) // Session 112
   fun setScreenShake(on: Boolean) = applySettings(settings.copy(screenShake = on))
 
   private fun applySettings(next: GameSettings) {
@@ -341,7 +358,6 @@ class GameViewModel(
       PadAction.PORTAL -> openTownPortal()
       PadAction.MINIMAP -> showMap(mapView.next)
       PadAction.CLOSE_MAP -> showMap(MapView.CORNER)
-      PadAction.CYCLE_LOOT -> if (!cycleLoot(1)) padAction(PadAction.PACK)
       PadAction.PACK -> if (st.screen == Screen.GAME && !st.paused) toggleDrawer(DrawerTab.GEAR)
       PadAction.PAUSE -> if (st.screen == Screen.GAME) escape()
       PadAction.CONFIRM -> PadNav.click()
@@ -431,6 +447,7 @@ class GameViewModel(
     viewModelScope.launch {
       val snap = repo.load()
       settings = snap.settings
+      settingsLoaded = true
       guides += snap.guides
       seenTownHints = snap.seenTownHints
       sound.apply(snap.settings)
@@ -592,6 +609,20 @@ class GameViewModel(
     if (changed) frameTick++
   }
 
+  // Session 112: worked out when they change, not every frame.
+  private var keysHero: HeroState? = null
+  private var sealKeys: Set<com.example.froddom.domain.SealKey> = emptySet()
+  private fun keysOf(h: HeroState): Set<com.example.froddom.domain.SealKey> {
+    if (h !== keysHero) { keysHero = h; sealKeys = com.example.froddom.domain.SealKey.entries.filter { h.hasKey(it) }.toSet() }
+    return sealKeys
+  }
+  private var modsPlan: com.example.froddom.domain.RiftPlan? = null
+  private var modsLine = ""
+  private fun modsOf(plan: com.example.froddom.domain.RiftPlan): String {
+    if (plan !== modsPlan) { modsPlan = plan; modsLine = plan.modifiers.joinToString(" · ") { it.shortAt(plan.power) }.ifEmpty { "No modifiers" } }
+    return modsLine
+  }
+
   private fun refreshHud() {
     val g = engine ?: return
     val h = g.hero
@@ -601,7 +632,7 @@ class GameViewModel(
     val several = (interaction as? Interaction.PickUp)?.takeIf { it.more > 0 }
     lootTarget = several?.drop?.takeIf { crossed || g.lootPick != null }
     hud = HudState(
-      keys = com.example.froddom.domain.SealKey.entries.filter { h.hasKey(it) }.toSet(),
+      keys = keysOf(h),
       name = h.profile.name,
       heroClass = h.heroClass,
       level = h.level,
@@ -654,7 +685,7 @@ class GameViewModel(
       causewayQuest = h.causewayQuest,
       rift = g.riftRun?.let { r ->
         RiftHud(
-          r.plan.tier, r.plan.biome.displayName, r.plan.modifiers.joinToString(" · ") { it.shortAt(r.plan.power) }.ifEmpty { "No modifiers" }, r.plan.empowered,
+          r.plan.tier, r.plan.biome.displayName, modsOf(r.plan), r.plan.empowered,
           r.progressPct, r.guardianSpawned && !r.guardianSlain, r.guardianSlain,
         )
       } ?: g.visionRun?.let { r ->

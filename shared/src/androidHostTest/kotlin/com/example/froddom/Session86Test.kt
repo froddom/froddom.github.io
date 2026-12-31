@@ -33,6 +33,7 @@ class Session86Test {
     val w = World()
     for (at in listOf(Vec2(40.123f, 30.77f), Vec2(200.5f, 60f), Vec2(1300.31f, 50.9f))) for (unit in listOf(phone, 47.407f, 13.33f)) {
       val g = grid(w, at, unit)
+      val side = GroundGrid.sideFor(unit) // Session 112
       val ids = g.squares()
       val area = w.areaAt(at)
       for (px in 0 until 2400 step 37) for (py in 0 until 1080 step 31) {

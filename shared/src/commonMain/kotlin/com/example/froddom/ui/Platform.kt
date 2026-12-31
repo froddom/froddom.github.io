@@ -1,5 +1,6 @@
 package com.example.froddom.ui
 
+import com.example.froddom.domain.GraphicsQuality
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
@@ -18,7 +19,12 @@ class PlatformHost(
    * opens its on-screen keyboard for a focused native text field that the player tapped directly. Null on Android.
    */
   val nativeTextInput: NativeTextInput? = null,
+  /** Session 112, web: the pause menu offers Graphics Quality. Null on Android. */
+  val graphics: GraphicsSwitch? = null,
 )
+
+/** Session 112: a browser's canvas keeps the fineness it started with: whether a quality [waits] for the page to be loaded again, and what does that. */
+class GraphicsSwitch(val waits: (GraphicsQuality) -> Boolean, val reload: () -> Unit)
 
 /**
  * Session 45: a platform text field standing over a Compose one (the web's DOM `<input>`). Coordinates are the Compose field's bounds in

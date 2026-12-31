@@ -2102,3 +2102,11 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - Every pad button going down calls `SoundEngine.gesture()`, which opens the web's AudioContext unless muted.
 - `node tools/test_fissures.mjs [folder]` walks to two fissures; `ONLY=hints node tools/test_gamepad.mjs` plays the hints and listens for the sound.
 - Don't run the tests and the web builds in one Gradle call (8 min, or out of memory). Version 1.10.
+
+## Session 111: the pad's map, ground loot and Hero & Bag (`Session111Test`)
+- R3 and Create send the map round `MapView`: CORNER, FULL, HIDDEN (the "Map" tab stays). Over the big map the Circle (`Pad.overMap`) goes back to CORNER, no dash.
+- Over 2+ drops in reach L3, a tap of the D-pad's Up / Down (held 0.25 s it walks) and Tab (else the map's) call `GameEngine.cycleLoot`: rarest first, then nearest. `lootPick` is what `interaction()` offers while in reach,
+  else the nearest; `vm.lootTarget` gets the cyan border.
+- L3 with less to choose from, and the pause menu's button, open Hero & Bag. `AndroidPad.touch` makes a click on a **gamepad's own** touchpad `PadButton.TOUCHPAD`; other trackpads and mice click on.
+- `tools/test_gamepad.mjs` plays all but the loot. Version 1.11.
+- *(Session 112: L3 no longer goes round the drops; it is always Hero & Bag.)*

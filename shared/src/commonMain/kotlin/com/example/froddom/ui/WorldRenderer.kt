@@ -261,7 +261,7 @@ private fun hash(x: Int, y: Int): Int {
 fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect> = emptyList(), shake: Boolean = true, pick: LootDrop? = null) {
   // Session 26: the micro screen-shake nudges the camera for this frame's drawing only (follow and taps never see it).
   // Session 32: exactly zero with the Screen Shake option off.
-  cam.nudged(ScreenShake.current(shake, g.time, g.pos, g.effects, g.floats)) { drawWorldAt(g, cam, tm, hudRects, pick) }
+  SpriteBank.held { cam.nudged(ScreenShake.current(shake, g.time, g.pos, g.effects, g.floats)) { drawWorldAt(g, cam, tm, hudRects, pick) } }
 }
 
 private fun DrawScope.drawWorldAt(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>, pick: LootDrop?) {
@@ -280,6 +280,9 @@ private fun DrawScope.drawWorldAt(g: GameEngine, cam: Camera, tm: TextMeasurer, 
 
 /** Session 25: the margin beyond a narrow area (see [drawWorld]). */
 private val OutsideArea = Color(0xFF0B0A0E)
+
+/** Session 112: used again every frame (there is one world on screen). */
+private val SceneBodies = Bodies()
 
 private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>, pick: LootDrop?) {
   val u = cam.unit
@@ -464,20 +467,21 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   // covering their side quests as well as the Elder's main chain and Blighted Hunts.
   val badges = townBadges(g.hero)
   val cryptOpen = g.hero.cryptUnlocked
-  val bodies = ArrayList<Pair<Float, DrawScope.() -> Unit>>(128)
+  val bodies = SceneBodies
+  bodies.clear()
   // Session 29: the obstacle grid hands over only the trunks and stones on screen, however large the region.
   g.world.grid.forNear(cam.center.x, cam.center.y, cam.width / u / 2f + 4f, cam.height / u / 2f + 4f) { o ->
-    if (cam.visible(o.pos, 4f)) bodies += o.pos.y to { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos, (o.kind == ObstacleKind.HEDGE || o.kind == ObstacleKind.THORNS) && g.world.blighted(o)) }
+    if (cam.visible(o.pos, 4f)) bodies.add(o.pos.y) { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos, (o.kind == ObstacleKind.HEDGE || o.kind == ObstacleKind.THORNS) && g.world.blighted(o)) }
   }
   // Session 50: the old mine workings set into the caverns' walls.
-  if (g.zone.isDeep) for (w in g.world.wallProps) if (w.zone == g.zone && cam.visible(w.pos, 3f)) bodies += w.pos.y to { drawWallProp(w, cam.s(w.pos), u) }
+  if (g.zone.isDeep) for (w in g.world.wallProps) if (w.zone == g.zone && cam.visible(w.pos, 3f)) bodies.add(w.pos.y) { drawWallProp(w, cam.s(w.pos), u) }
   // Session 33: the hedgerows along the King's Highroad and round Vane's Court.
   if (g.zone == Zone.KINGS_HIGHROAD || g.zone == Zone.INQUISITORS_COURT) {
-    for (p in g.world.hedgerows.pieces) if (cam.visible(p.feet, 2.5f) && !hidesCourtPlaza(p)) bodies += p.sort to { drawHedge(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
+    for (p in g.world.hedgerows.pieces) if (cam.visible(p.feet, 2.5f) && !hidesCourtPlaza(p)) bodies.add(p.sort) { drawHedge(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
   }
   // Session 49: a sealed arena's gate: the hand-inked portcullis, one leaf to each tile of the corridor.
   for (lair in Lair.entries) if (g.world.isSealed(lair)) g.world.lair(lair).let { l ->
-    for (iy in l.gateTop until l.gateBottom) Vec2(l.gateX + 0.5f, iy + 0.98f).let { at -> if (cam.visible(at, 2f)) bodies += at.y to { drawSealedGate(cam.s(at), u, 0.95f) } }
+    for (iy in l.gateTop until l.gateBottom) Vec2(l.gateX + 0.5f, iy + 0.98f).let { at -> if (cam.visible(at, 2f)) bodies.add(at.y) { drawSealedGate(cam.s(at), u, 0.95f) } }
   }
   // Session 39: the braziers that feed the fire-jet traps.
   trapBodies(g, cam, bodies)
@@ -487,9 +491,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   if (g.zone == Zone.SUNSTONE_SUMMIT) sunstoneThroneBody(g, cam, bodies) // Session 65
   if (g.zone == Zone.STAR_CROWN_OBSERVATORY) starThroneBody(g, cam, bodies) // Session 71
   // Session 32: the braziers along the walls.
-  if (inCrypt) for (t in g.world.torches) if (cam.visible(t)) g.world.brazierFeet(t).let { at -> bodies += at.y to { drawBrazier(cam.s(at), u, g.time, t.x) } }
+  if (inCrypt) for (t in g.world.torches) if (cam.visible(t)) g.world.brazierFeet(t).let { at -> bodies.add(at.y) { drawBrazier(cam.s(at), u, g.time, t.x) } }
   // Session 27: a broken heap lies flat, so whoever stands on it is drawn over it.
-  for (b in g.world.breakables) if (cam.visible(b.pos) && (!b.broken || b.heapAlpha(g.time) > 0f || g.time - b.brokenAt < Breakable.BURST_SECONDS)) bodies += (if (b.broken) b.pos.y - 0.5f else b.pos.y) to { drawBreakable(b, cam.s(b.pos), u, g.time) }
+  for (b in g.world.breakables) if (cam.visible(b.pos) && (!b.broken || b.heapAlpha(g.time) > 0f || g.time - b.brokenAt < Breakable.BURST_SECONDS)) bodies.add((if (b.broken) b.pos.y - 0.5f else b.pos.y)) { drawBreakable(b, cam.s(b.pos), u, g.time) }
   for ((idx, n) in g.world.npcs.withIndex()) {
     if (!cam.visible(n.pos) || g.world.areaAt(n.pos) != heroArea) continue
     if (n.kind == NpcKind.PIP && !g.pipAtHome()) continue
@@ -501,22 +505,21 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val near = !g.heroDead && g.pos.dist(n.pos) < PROP_NEAR
     val event = g.eventOf(n)
     if (event != null) {
-      bodies += n.pos.y to { drawWildEvent(event, cam.s(n.pos), u, ink, g.time) }
+      bodies.add(n.pos.y) { drawWildEvent(event, cam.s(n.pos), u, ink, g.time) }
       continue
     }
     // Session 60: a lift lies flat: whoever stands on it is drawn over it.
     val flat = n.kind == NpcKind.SUNSTONE_LIFT || n.kind == NpcKind.RETURN_LIFT || n.kind == NpcKind.STARLIGHT_LIFT || n.kind == NpcKind.STARLIGHT_RETURN
-    bodies += (if (flat) n.pos.y - 1.2f else n.pos.y) to { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, cryptOpen, active, variant, greet, faceRight, near, mirror = g.world.leadsWest(n)) }
+    bodies.add((if (flat) n.pos.y - 1.2f else n.pos.y)) { drawNpc(n.kind, cam.s(n.pos), u, ink, g.time, cryptOpen, active, variant, greet, faceRight, near, mirror = g.world.leadsWest(n)) }
   }
   // Session 31: the palisade, piece by piece, so bodies pass behind and in front of it (the east gatehouse is the tallest, 4.9 tiles).
-  if (onOverworld) for (p in g.world.palisade.pieces) if (cam.visible(p.feet, 5.5f)) bodies += p.sort to { drawPalisadePiece(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
-  for (e in g.enemies) if (e.alive && !e.veiled && cam.visible(e.pos)) bodies += e.pos.y to { drawEnemy(e, cam, g.isHunted(e)) }
-  if (!g.heroDead) bodies += g.pos.y to { drawHero(g, cam, ink) }
+  if (onOverworld) for (p in g.world.palisade.pieces) if (cam.visible(p.feet, 5.5f)) bodies.add(p.sort) { drawPalisadePiece(p, cam.s(p.feet), u, g.time, if (g.heroDead) null else g.pos) }
+  for (e in g.enemies) if (e.alive && !e.veiled && cam.visible(e.pos)) bodies.add(e.pos.y) { drawEnemy(e, cam, g.isHunted(e)) }
+  if (!g.heroDead) bodies.add(g.pos.y) { drawHero(g, cam, ink) }
   // Session 45: Pip on the Fungal Wilds road, lantern held high.
-  g.escort?.let { e -> if (g.zone == Zone.FUNGAL_WILDS && cam.visible(e.pos)) bodies += e.pos.y to { drawEscortPip(g, e, cam) } }
-  g.pipFarewell?.let { f -> if (cam.visible(f.pos)) bodies += f.pos.y to { drawPipFarewell(g, f, cam) } }
-  bodies.sortBy { it.first }
-  bodies.forEach { it.second(this) }
+  g.escort?.let { e -> if (g.zone == Zone.FUNGAL_WILDS && cam.visible(e.pos)) bodies.add(e.pos.y) { drawEscortPip(g, e, cam) } }
+  g.pipFarewell?.let { f -> if (cam.visible(f.pos)) bodies.add(f.pos.y) { drawPipFarewell(g, f, cam) } }
+  bodies.forEach { it(this) }
   // Session 55: Exalts, Crown-Runes and Rift Crests, seen from the edge of the screen and through any fight.
   for (d in g.drops) if (d.isChase && g.lootVisible(d) && cam.visible(d.pos, CHASE_PILLAR)) drawChasePillar(cam.s(d.pos), u, d.age, g.time + d.id)
   if (onOverworld) drawLanternHalos(g.world.lanterns, cam, g.time)

@@ -11,6 +11,7 @@ import com.example.froddom.data.HeroRepository
 import com.example.froddom.ui.FroddomApp
 import com.example.froddom.ui.GameKey
 import com.example.froddom.ui.GameViewModel
+import com.example.froddom.ui.GraphicsSwitch
 import com.example.froddom.ui.LocalPlatform
 import com.example.froddom.ui.PlatformHost
 import com.example.froddom.ui.Screen
@@ -28,7 +29,7 @@ fun main() {
   lateinit var vm: GameViewModel
   // Session 32: the audio device is opened by the first click, tap or key, and never while the game is muted.
   vm = GameViewModel(HeroRepository(store), SoundEngine(PlatformSoundOutput { vm.settings.sound }))
-  val platform = PlatformHost(saveTransfer = WebSaveTransfer(store), nativeTextInput = WebNameInput())
+  val platform = PlatformHost(saveTransfer = WebSaveTransfer(store), nativeTextInput = WebNameInput(), graphics = GraphicsSwitch(waits = { graphicsWait(it.name.lowercase()) }, reload = { vm.pause(); reloadPage() }))
 
   listenPointerKind { desktop -> if (vm.desktopControls != desktop) vm.desktopControls = desktop }
   listenGamepads(vm::onPad) // Session 109
@@ -53,6 +54,7 @@ fun main() {
       WebFonts {
         FroddomTheme { FroddomApp(vm) }
         LaunchedEffect(vm.settings.orientation) { holdOrientation(vm.settings.orientation.name.lowercase()) } // Session 104
+        LaunchedEffect(vm.settings.graphics, vm.settingsLoaded) { if (vm.settingsLoaded) keepGraphics(vm.settings.graphics.name.lowercase()) } // Session 112
         // Session 28: the loading screen only goes once a real frame (fonts loaded, title drawn) has been presented.
         LaunchedEffect(Unit) {
           repeat(3) { withFrameNanos { } }
@@ -144,6 +146,11 @@ private fun holdOrientation(way: String): Unit = js(
     } catch (e) { /* not allowed here */ }
   }""",
 )
+
+/** Session 112: "auto", "high" or "performance": index.html sets the canvas's pixel ratio by it at the next page load. */
+private fun keepGraphics(quality: String): Unit = js("{ if (window.froddomBoot && window.froddomBoot.graphics) window.froddomBoot.graphics(quality); }")
+private fun graphicsWait(quality: String): Boolean = js("!!(window.froddomBoot && window.froddomBoot.waits && window.froddomBoot.waits(quality))")
+private fun reloadPage(): Unit = js("{ window.location.reload(); }")
 
 /** Tells index.html's boot guard that the game is on screen: it fades the loading screen out. */
 private fun bootReady(): Unit = js("{ if (window.froddomBoot) window.froddomBoot.ready(); }")

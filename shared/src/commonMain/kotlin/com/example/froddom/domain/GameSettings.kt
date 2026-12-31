@@ -6,9 +6,15 @@ import kotlin.math.roundToInt
 enum class ScreenOrientation(val label: String) { AUTO("Auto"), LANDSCAPE("Landscape"), PORTRAIT("Portrait") }
 
 /**
+ * Session 112: how finely a browser paints the game (Android always paints at the screen's own fineness). [AUTO]: a phone's screen at no more than 1.75 pixels to a CSS pixel, a computer's as it is; [HIGH]: every
+ * screen as it is; [PERFORMANCE]: at no more than 1.25. The rates themselves are in `index.html`, which needs them before the game starts (so a change waits for the next page load). Saved by name: append, never rename.
+ */
+enum class GraphicsQuality(val label: String) { AUTO("Auto"), HIGH("High"), PERFORMANCE("Performance") }
+
+/**
  * Session 32: the player's own switches, shared by every hero (they belong to the device, not to a save slot, so Export Saves
  * leaves them out). Stored under [KEY] in the save store as `sfx:on,shake:off,vol:80` (plus `map:off` while the corner
- * minimap is folded away, and `focus:on` and `turn:portrait` once asked for); a switch that is missing or unreadable is ON (that last one off), a volume [DEFAULT_VOLUME].
+ * minimap is folded away, and `focus:on`, `turn:portrait` and `gfx:high` once asked for); a switch that is missing or unreadable is ON (that last one off), a volume [DEFAULT_VOLUME].
  */
 data class GameSettings(
   /** Sound effects, and on phones the haptic taps that go with them. */
@@ -23,6 +29,8 @@ data class GameSettings(
   val pauseOnFocusLoss: Boolean = false,
   /** Session 104: Auto, Landscape or Portrait. */
   val orientation: ScreenOrientation = ScreenOrientation.AUTO,
+  /** Session 112: Auto, High or Performance; only a browser offers it. */
+  val graphics: GraphicsQuality = GraphicsQuality.AUTO,
 ) {
   /** [soundVolume] in whole percent, as shown and stored. */
   val volumePercent: Int get() = (clampVolume(soundVolume) * 100f).roundToInt()
@@ -41,7 +49,7 @@ data class GameSettings(
   fun toggleMinimap(): GameSettings = copy(minimap = !minimap)
 
   fun encode(): String = "sfx:${word(sound)},shake:${word(screenShake)},vol:$volumePercent" + (if (minimap) "" else ",map:off") + (if (pauseOnFocusLoss) ",focus:on" else "") +
-    if (orientation != ScreenOrientation.AUTO) ",turn:${orientation.name.lowercase()}" else ""
+    (if (orientation != ScreenOrientation.AUTO) ",turn:${orientation.name.lowercase()}" else "") + if (graphics != GraphicsQuality.AUTO) ",gfx:${graphics.name.lowercase()}" else ""
 
   companion object {
     const val KEY = "settings"
@@ -55,7 +63,8 @@ data class GameSettings(
     fun decode(text: String?): GameSettings {
       val parts = text.orEmpty().split(',').mapNotNull { p -> p.split(':').takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
       return GameSettings(sound = parts["sfx"] != "off", screenShake = parts["shake"] != "off", minimap = parts["map"] != "off", pauseOnFocusLoss = parts["focus"] == "on",
-        orientation = ScreenOrientation.entries.firstOrNull { it.name.equals(parts["turn"], ignoreCase = true) } ?: ScreenOrientation.AUTO)
+        orientation = ScreenOrientation.entries.firstOrNull { it.name.equals(parts["turn"], ignoreCase = true) } ?: ScreenOrientation.AUTO,
+        graphics = GraphicsQuality.entries.firstOrNull { it.name.equals(parts["gfx"], ignoreCase = true) } ?: GraphicsQuality.AUTO)
         .withVolume(parts["vol"]?.toIntOrNull()?.let { it / 100f } ?: DEFAULT_VOLUME)
     }
   }

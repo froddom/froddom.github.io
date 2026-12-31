@@ -104,7 +104,7 @@ async function play(edition, size, walkName) {
     const view = async () => (await state()).map.view; check(await view() === 'CORNER', 'the minimap is in its corner'); await shot('map_corner');
     for (const b of ['r3', 'create']) for (const v of ['FULL', 'HIDDEN', 'CORNER']) { await tap(b, 250); check(await view() === v, `${b} turns the map to ${v}`); if (b === 'r3') await shot(`map_${v.toLowerCase()}`); }
     await tap('r3', 200); const still = (await state()).hero; await tap('circle', 400); s = await state(); check(s.map.view === 'CORNER' && !s.paused && Math.hypot(s.hero.x - still.x, s.hero.y - still.y) < 0.01, 'the Circle closes the big map, with no dash and no pause');
-    // Session 111: with no drops about, L3 is Hero & Bag too, and so is the pause menu's button.
+    // Sessions 111, 112: L3 is Hero & Bag too, whatever lies about, and so is the pause menu's button.
     await tap('l3', 600); s = await state(); check(s.modal === 'DRAWER' && s.drawer === 'GEAR', 'L3 opens Hero & Bag'); await tap('l3', 400); check((await state()).modal === 'NONE', 'and closes it');
     await tap('options', 500); check(await spot('pauseBag', 600), "the pause menu's Hero & Bag"); s = await state(); check(s.modal === 'DRAWER' && s.drawer === 'GEAR' && !s.paused, 'opens it'); await tap('circle', 400); s = await state(); check(s.modal === 'NONE' && !s.paused, 'and the game plays on');
 

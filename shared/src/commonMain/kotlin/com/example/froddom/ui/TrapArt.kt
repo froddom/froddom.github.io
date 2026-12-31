@@ -120,16 +120,16 @@ private fun DrawScope.drawPlazaKerb(cam: Camera) {
 }
 
 /** The braziers that feed the fire jets, as y-sorted bodies (the Session 32 sprite; it roars while the jet runs). */
-internal fun trapBodies(g: GameEngine, cam: Camera, into: MutableList<Pair<Float, DrawScope.() -> Unit>>) {
+internal fun trapBodies(g: GameEngine, cam: Camera, into: Bodies) {
   for (t in g.world.traps) {
     // Session 41: a Guillotine Cleaver's blade hangs over its slot as a body, sorted at the slot's south edge.
     if (t.kind == TrapKind.CLEAVER) {
-      if (cam.visible(t.center, 3f)) into += t.box.bottom to { drawCleaverBlade(t, cam, g.time) }
+      if (cam.visible(t.center, 3f)) into.add(t.box.bottom) { drawCleaverBlade(t, cam, g.time) }
       continue
     }
     val n = t.nozzle ?: continue
     if (!cam.visible(n)) continue
-    into += n.y to { drawBrazier(cam.s(n), cam.unit, g.time * (if (t.phaseAt(g.time) == TrapPhase.ACTIVE) 2.2f else 1f), n.x) }
+    into.add(n.y) { drawBrazier(cam.s(n), cam.unit, g.time * (if (t.phaseAt(g.time) == TrapPhase.ACTIVE) 2.2f else 1f), n.x) }
   }
 }
 

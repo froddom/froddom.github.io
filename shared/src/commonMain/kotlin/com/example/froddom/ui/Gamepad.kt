@@ -17,7 +17,7 @@ enum class PadButton(val index: Int, val label: String? = null) {
 }
 
 /** What a button asks for. [PRIMARY] is the Cross's: use what stands beside the hero, else the basic attack. */
-enum class PadAction { PRIMARY, ATTACK, SKILL_1, SKILL_2, DASH, FLASK, PORTAL, PAUSE, MINIMAP, PACK, CONFIRM, BACK, PREVIOUS_TAB, NEXT_TAB, FOLLOW_HINT, DISMISS_HINT, CLOSE_MAP, CYCLE_LOOT }
+enum class PadAction { PRIMARY, ATTACK, SKILL_1, SKILL_2, DASH, FLASK, PORTAL, PAUSE, MINIMAP, PACK, CONFIRM, BACK, PREVIOUS_TAB, NEXT_TAB, FOLLOW_HINT, DISMISS_HINT, CLOSE_MAP }
 
 /** Session 111: how much of the map is shown, in the order the pad goes through it: the corner minimap, the big automap over the world, and neither (only the minimap's "Map" tab is left). */
 enum class MapView {
@@ -99,9 +99,8 @@ object Pad {
     PadButton.OPTIONS -> PadAction.PAUSE
     // Session 111: two buttons, since an OS may keep Create / Share for its screenshots.
     PadButton.R3, PadButton.CREATE -> PadAction.MINIMAP
-    PadButton.TOUCHPAD -> PadAction.PACK
-    // Session 111: with fewer than two drops to choose from it opens Hero & Bag, since some browsers never see the touchpad's click.
-    PadButton.L3 -> PadAction.CYCLE_LOOT
+    // Session 112: L3 too, whatever lies about, since some browsers never see the touchpad's click. The drops are the D-pad's alone.
+    PadButton.TOUCHPAD, PadButton.L3 -> PadAction.PACK
     else -> null
   }
 

@@ -41,7 +41,7 @@ private fun snapshot(vm: GameViewModel): String {
     "\"padMark\":${vm.padMark?.takeIf { vm.padActive }?.let { r -> "[${(r.left / dpr).roundToInt()},${(r.top / dpr).roundToInt()},${(r.width / dpr).roundToInt()},${(r.height / dpr).roundToInt()}]" } ?: "null"}", "\"minimap\":${vm.settings.minimap}", "\"unit\":${cam?.let { it.unit / dpr } ?: 0f}",
     // Session 101: the camera's middle, its scale in canvas pixels, and where the world's corner lies.
     "\"cam\":${cam?.let { "[${it.center.x},${it.center.y},${it.unit},${it.sx(0f)},${it.sy(0f)}]" } ?: "null"}", "\"slots\":[${st.slots.joinToString(",") { h -> h?.profile?.name?.let(::quote) ?: "null" }}]",
-    "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake},\"volume\":${vm.settings.volumePercent},\"focusPause\":${vm.settings.pauseOnFocusLoss},\"orientation\":${quote(vm.settings.orientation.name)}}",
+    "\"settings\":{\"sound\":${vm.settings.sound},\"shake\":${vm.settings.screenShake},\"volume\":${vm.settings.volumePercent},\"focusPause\":${vm.settings.pauseOnFocusLoss},\"orientation\":${quote(vm.settings.orientation.name)},\"graphics\":${quote(vm.settings.graphics.name)}}",
     "\"audio\":{\"context\":${quote(com.example.froddom.audio.PlatformSoundOutput.contextState())},\"started\":${vm.sound.started},\"last\":${vm.sound.lastCue?.name?.let(::quote) ?: "null"}}",
     "\"banner\":${quote(st.banner ?: "")},\"bannerSub\":${quote(st.bannerSub ?: "")},\"town\":${st.screen == com.example.froddom.ui.Screen.GAME && vm.hud.town},\"place\":${quote(vm.hud.place)},\"toasts\":[${st.toasts.joinToString(",") { quote(it.text) }}]",
   )

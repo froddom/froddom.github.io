@@ -284,11 +284,11 @@ internal fun DrawScope.drawSpireAir(cam: Camera, time: Float) {
 // ---- Banners ----
 
 /** The Sun-banners, standing at the foot of the north walls, in the wind (Session 61: on their own plinths). */
-internal fun bannerBodies(cam: Camera, time: Float, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
+internal fun bannerBodies(cam: Camera, time: Float, bodies: Bodies) {
   fun stand(x0: Float, at: List<Vec2>, sprite: SpriteId = SpriteId.SUN_BANNER) {
     for (b in at) {
       val feet = Vec2(x0 + b.x, b.y + 0.42f)
-      if (cam.visible(feet, 3f)) bodies += feet.y to { drawBanner(cam.s(feet), cam.unit, time + b.x * 0.61f, sprite) }
+      if (cam.visible(feet, 3f)) bodies.add(feet.y) { drawBanner(cam.s(feet), cam.unit, time + b.x * 0.61f, sprite) }
     }
   }
   stand(World.SPIRE_X, SunstoneApproach.BANNERS)
@@ -389,9 +389,9 @@ internal fun DrawScope.drawWallBell(foot: Offset, u: Float, time: Float, rings: 
 }
 
 /** The Great Bell over the Belfry's crown. */
-internal fun greatBellBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
+internal fun greatBellBody(g: GameEngine, cam: Camera, bodies: Bodies) {
   val at = g.world.belfry(ClockworkBelfry.GREAT_BELL)
-  if (cam.visible(at, 5f)) bodies += at.y to { drawWallBell(cam.s(at), cam.unit, g.time * 0.6f, !g.hero.act3.greatBellSilent, 2.7f, 2.9f) }
+  if (cam.visible(at, 5f)) bodies.add(at.y) { drawWallBell(cam.s(at), cam.unit, g.time * 0.6f, !g.hero.act3.greatBellSilent, 2.7f, 2.9f) }
 }
 
 // ---- Session 65: the Summit's astrolabes ----
@@ -444,11 +444,11 @@ internal fun DrawScope.drawAstrolabes(cam: Camera, time: Float, starry: Boolean 
 private val SunlitStone = ColorFilter.tint(Color(0xFFFFE3A6), BlendMode.Modulate)
 
 /** The Sunstone Throne: the carved arch in the Spire's own stone with the greatest of the beacons burning under it, and a lesser one to either hand. */
-internal fun sunstoneThroneBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
+internal fun sunstoneThroneBody(g: GameEngine, cam: Camera, bodies: Bodies) {
   val seat = g.world.summit(SunstoneSummit.SEAT)
   if (!cam.visible(seat, 6f)) return
-  for (side in listOf(-3.1f, 3.1f)) (seat + Vec2(side, 0.1f)).let { at -> bodies += at.y to { drawBeacon(cam.s(at), cam.unit, g.time + side, true, SunlitStone) } }
-  bodies += seat.y to {
+  for (side in listOf(-3.1f, 3.1f)) (seat + Vec2(side, 0.1f)).let { at -> bodies.add(at.y) { drawBeacon(cam.s(at), cam.unit, g.time + side, true, SunlitStone) } }
+  bodies.add(seat.y) {
     val c = cam.s(seat)
     val u = cam.unit
     drawGlowOval(c - Offset(0f, u * 1.7f), u * 3.4f, u * 2.9f, SunGold, 0.5f + 0.05f * sin(g.time * 2.1f))
@@ -461,17 +461,17 @@ internal fun sunstoneThroneBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pa
 private val CrownedStone = ColorFilter.tint(Color(0xFFFFEBC2), BlendMode.Modulate)
 
 /** Session 71: the Star-Crown Throne: the carved arch in gilded marble, the night turning in it, and a cluster of star-crystal to either hand. */
-internal fun starThroneBody(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
+internal fun starThroneBody(g: GameEngine, cam: Camera, bodies: Bodies) {
   val seat = g.world.observatory(StarCrownObservatory.SEAT)
   if (!cam.visible(seat, 6f)) return
   for (side in listOf(-3.2f, 3.2f)) (seat + Vec2(side, 0.3f)).let { at ->
-    bodies += at.y to {
+    bodies.add(at.y) {
       shadow(cam.s(at), cam.unit * 0.9f)
       drawSprite(SpriteId.STAR_CRYSTAL, SpriteFrame(SpritePose.IDLE, facingRight = side < 0f), cam.s(at), cam.unit, 1.15f)
       drawGlow(cam.s(at) - Offset(0f, cam.unit * 1.1f), cam.unit * 1.9f, StarBlue, 0.26f + 0.06f * sin(g.time * 1.7f + side))
     }
   }
-  bodies += seat.y to {
+  bodies.add(seat.y) {
     val c = cam.s(seat)
     val u = cam.unit
     val heart = c - Offset(0f, u * 1.9f)
@@ -558,17 +558,17 @@ internal fun DrawScope.drawTrackGrooves(g: GameEngine, cam: Camera) {
   }
 }
 
-internal fun trackBodies(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Float, DrawScope.() -> Unit>>) {
+internal fun trackBodies(g: GameEngine, cam: Camera, bodies: Bodies) {
   for (t in g.world.tracks) {
     // Session 88: a blade whose brake is set stands where it stopped; a pendulum's archway stands whether its blade is by or not.
     val stopped = g.world.stilled(t)
     val p = if (stopped) t.parked else t.posAt(g.time)
     if (t.posts.isNotEmpty() && cam.visible(t.center, 6f)) {
-      if (!t.oblique) bodies += t.center.y + 0.01f to { drawLintel(cam.s(t.center), cam.unit) }
-      else bodies += maxOf(t.posts[0].y, t.posts[1].y) + 0.01f to { drawBeam(cam.s(t.center), cam.s(t.posts[1]) - cam.s(t.posts[0]), cam.unit) }
+      if (!t.oblique) bodies.add(t.center.y + 0.01f) { drawLintel(cam.s(t.center), cam.unit) }
+      else bodies.add(maxOf(t.posts[0].y, t.posts[1].y) + 0.01f) { drawBeam(cam.s(t.center), cam.s(t.posts[1]) - cam.s(t.posts[0]), cam.unit) }
     }
     if (!cam.visible(p, 3f)) continue
-    bodies += (if (!t.oblique && t.posts.isNotEmpty()) p.y + 0.02f else p.y) to {
+    bodies.add((if (!t.oblique && t.posts.isNotEmpty()) p.y + 0.02f else p.y)) {
       when (t.kind) {
         TrackKind.GEODE_WHEEL -> drawWheel(t, cam.s(p), cam.unit, g.time)
         TrackKind.DWARVEN_SAWBLADE -> drawSawblade(t, cam.s(p), cam.unit, g.time, stopped)
@@ -577,7 +577,7 @@ internal fun trackBodies(g: GameEngine, cam: Camera, bodies: ArrayList<Pair<Floa
     }
   }
   // Session 60: whoever a sun-blade has caught smoulders until it burns out.
-  if (g.burning && !g.heroDead) bodies += g.pos.y + 0.01f to {
+  if (g.burning && !g.heroDead) bodies.add(g.pos.y + 0.01f) {
     val c = cam.s(g.pos)
     val u = cam.unit
     drawGlowOval(c - Offset(0f, u * 0.7f), u * 0.9f, u * 1.1f, Color(0xFFFF9A3D), 0.3f, BlendMode.Plus)

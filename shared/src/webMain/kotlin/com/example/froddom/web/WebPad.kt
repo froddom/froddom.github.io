@@ -4,7 +4,8 @@ import com.example.froddom.ui.Pad
 import com.example.froddom.ui.PadState
 
 /**
- * Session 109: `navigator.getGamepads()`, read once each animation frame while a pad is connected (browsers name one only after its first press). Several pads count as one. Only a reading that
+ * Session 109: `navigator.getGamepads()`, read once each animation frame while a pad is connected (browsers name one only after its first press).
+ * Session 112: asked for nothing else but once every two seconds without one, in case a browser never said `gamepadconnected`: each asking is a call to another process. Several pads count as one. Only a reading that
  * differs from the last is handed on, so a pad lying on the desk costs nothing.
  */
 internal fun listenGamepads(onPad: (PadState) -> Unit) = pollGamepads(Pad.TRIGGER.toDouble()) { buttons, lx, ly, rx, ry ->
@@ -39,6 +40,8 @@ private fun pollGamepads(trigger: Double, onRead: (buttons: Int, lx: Double, ly:
     };
     const start = () => { if (!running) { running = true; window.requestAnimationFrame(read); } };
     window.addEventListener('gamepadconnected', start);
+    window.addEventListener('gamepaddisconnected', start);
+    window.setInterval(() => { if (!document.hidden) start(); }, 2000);
     start();
   }""",
 )

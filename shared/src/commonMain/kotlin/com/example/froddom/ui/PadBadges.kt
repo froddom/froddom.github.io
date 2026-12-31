@@ -59,6 +59,12 @@ internal fun PadBadge(button: PadButton, size: Dp) {
       PadButton.CIRCLE -> drawCircle(Color(0xFFFF7A76), r * 1.08f, c, style = line)
       PadButton.SQUARE -> drawRect(Color(0xFFF29BD4), c - Offset(r, r) * 0.95f, Size(r, r) * 1.9f, style = line)
       PadButton.TRIANGLE -> drawPath(Path().apply { moveTo(c.x, c.y - r * 1.25f); lineTo(c.x + r * 1.15f, c.y + r * 0.75f); lineTo(c.x - r * 1.15f, c.y + r * 0.75f); close() }, Color(0xFF5FE0B4), style = line)
+      // Session 112: the D-pad, up or down: a double arrow.
+      PadButton.UP, PadButton.DOWN -> {
+        val tip = full * 0.31f
+        drawLine(Color.White, c - Offset(0f, tip), c + Offset(0f, tip), line.width, StrokeCap.Round)
+        for (d in listOf(1f, -1f)) for (side in listOf(1f, -1f)) drawLine(Color.White, c + Offset(0f, tip * d), c + Offset(r * 0.72f * side, (tip - r * 0.72f) * d), line.width, StrokeCap.Round)
+      }
       else -> Unit
     }
   }

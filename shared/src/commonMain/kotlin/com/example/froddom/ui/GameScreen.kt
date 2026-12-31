@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -84,12 +85,14 @@ import com.example.froddom.domain.QuestStage
 import com.example.froddom.domain.RegionQuest
 import com.example.froddom.engine.CombatEngine
 import com.example.froddom.domain.QuestState
+import com.example.froddom.domain.GraphicsQuality
 import com.example.froddom.domain.ScreenOrientation
 import com.example.froddom.domain.SealKey
 import com.example.froddom.domain.SkillSlot
 import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 import kotlinx.coroutines.delay
+import kotlin.math.floor
 
 @Composable
 fun GameScreen(vm: GameViewModel) {
@@ -139,7 +142,8 @@ fun GameScreen(vm: GameViewModel) {
         vm.pointerUp()
       }
     } else Modifier
-    Canvas(Modifier.fillMaxSize().then(worldInput)) {
+    // Session 112: the world on a layer of its own, and the HUD on another: a frame of the one no longer goes through every panel, border and label of the other.
+    Canvas(Modifier.fillMaxSize().graphicsLayer().then(worldInput)) {
       @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
       cam.follow(engine.pos, engine.world, size, engine.time)
       drawWorld(engine, cam, tm, hudRects.values, shake = vm.settings.screenShake, pick = vm.lootTarget)
@@ -149,8 +153,11 @@ fun GameScreen(vm: GameViewModel) {
 
     // Controls & HUD live inside the cutout / gesture-safe area.
     val safe = WindowInsets.safeDrawing.union(WindowInsets.systemGestures)
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 4.dp)) {
+    val face = remember(engine) { derivedStateOf { vm.frameTick; floor(engine.time * FramePacing.AMBIENT_FPS) / FramePacing.AMBIENT_FPS } } // Session 112: the portrait breathes as every other one does
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 4.dp)) {
       val hud = vm.hud
+      val steady = hud.steady(0) // Session 112: for all but the hero panel, whose bars change many times a second
+      val worldTime = remember(face) { { face.value } }
       // Session 9: a narrow landscape phone (< 720 dp, e.g. 640 × 360 dp) gets smaller panels.
       val compact = maxWidth < COMPACT_HUD_WIDTH
       val narrow = maxWidth < NARROW_MODAL // Session 87: an upright phone
@@ -166,28 +173,29 @@ fun GameScreen(vm: GameViewModel) {
       if (narrow) Column(Modifier.align(Alignment.TopStart).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
           Column(Modifier.weight(1f, fill = false).hud("hero"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            HeroPanel(hud, Modifier, true, worldTime = { vm.frameTick; engine.time })
-            Purse(hud, true)
+            HeroPanel(hud, Modifier.graphicsLayer(), true, worldTime)
+            Purse(steady, true)
           }
-          UprightButtons(hud, vm.settings.audible, vm::toggleMute, { vm.openDrawer() }, { vm.openLootFilter() }, vm::pause, Modifier.padding(start = 6.dp).hud("buttons"))
+          UprightButtons(steady, vm.settings.audible, vm.padActive, vm::toggleMute, { vm.openDrawer() }, { vm.openLootFilter() }, vm::pause, Modifier.padding(start = 6.dp).hud("buttons"))
         }
         Spacer(Modifier.height(4.dp))
-        CenterTracker(hud, Modifier.hud("tracker"), true)
+        CenterTracker(steady, Modifier.hud("tracker"), true)
       }
       // Session 36: one Row on every screen, so the tracker gets exactly the gap between the hero panel and the purse.
       else Row(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
-        HeroPanel(hud, Modifier.hud("hero"), compact, worldTime = { vm.frameTick; engine.time })
+        HeroPanel(hud, Modifier.hud("hero").graphicsLayer(), compact, worldTime)
         Box(Modifier.weight(1f).padding(horizontal = if (compact) 4.dp else 8.dp), contentAlignment = Alignment.TopCenter) {
-          CenterTracker(hud, Modifier.hud("tracker"), compact)
+          CenterTracker(steady, Modifier.hud("tracker"), compact)
         }
-        TopRightButtons(hud, vm.settings.audible, onMute = vm::toggleMute, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = compact)
+        TopRightButtons(steady, vm.settings.audible, vm.padActive, onMute = vm::toggleMute, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = compact)
       }
       Minimap(
         vm, if (compact) 92.dp else 116.dp, if (compact) 54.dp else 84.dp,
         Modifier.align(Alignment.TopEnd).padding(top = if (narrow) UPRIGHT_MAP_TOP else if (compact) 84.dp else 52.dp).hud("minimap"),
       )
-      if (desktop) DesktopHotkeyBar(vm, hud, hints = maxWidth >= NARROW_MODAL, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"), interactModifier = Modifier.hud("interact"))
-      else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd)) { Modifier.hud(it) }
+      val buttons = hud.steady(hud.heroClass.skill(SkillSlot.SKILL_1).rageCost, bars = false)
+      if (desktop) DesktopHotkeyBar(vm, buttons, hints = maxWidth >= NARROW_MODAL, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"), interactModifier = Modifier.hud("interact"))
+      else ActionCluster(vm, buttons, Modifier.align(Alignment.BottomEnd)) { Modifier.hud(it) }
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
       val hint = vm.shownHint
       // Session 107: a town hint hangs clear of the hero panel and an upright phone's minimap, and the toasts under it.
@@ -205,7 +213,8 @@ fun GameScreen(vm: GameViewModel) {
       Modifier.align(Alignment.BottomCenter).padding(bottom = if (vm.desktopControls) DESKTOP_BAR_CLEARANCE else 28.dp),
     )
 
-    if (vm.hud.dead) {
+    val dead by remember(vm) { derivedStateOf { vm.hud.dead } } // Session 112: read by itself, or the whole screen would be composed anew with every point of health
+    if (dead) {
       Box(Modifier.fillMaxSize().background(Color(0x99300000)), contentAlignment = Alignment.Center) {
         OutlinedTitle("You have fallen", 40)
       }
@@ -233,7 +242,7 @@ fun GameScreen(vm: GameViewModel) {
     }
     if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(
-      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onBag = vm::openBagFromPause, onResume = vm::resume, onExit = vm::exitToTitle,
+      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGraphics = if (LocalPlatform.current.graphics != null) vm::setGraphics else null, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onBag = vm::openBagFromPause, onResume = vm::resume, onExit = vm::exitToTitle,
       // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.
       onProvingGround = if (vm.engine?.hero?.provingGround == true) vm::enterProvingGround else null,
     )
@@ -550,10 +559,10 @@ private fun Purse(hud: HudState, compact: Boolean) {
 
 /** Session 87: the four buttons of an upright phone, two by two (in one line the pause button was off the screen). */
 @Composable
-private fun UprightButtons(hud: HudState, sound: Boolean, onMute: () -> Unit, onBag: () -> Unit, onFilter: () -> Unit, onPause: () -> Unit, modifier: Modifier) {
+private fun UprightButtons(hud: HudState, sound: Boolean, pad: Boolean, onMute: () -> Unit, onBag: () -> Unit, onFilter: () -> Unit, onPause: () -> Unit, modifier: Modifier) {
   Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-      HudIconButton("🎒", if (hud.unspentPoints > 0) "+${hud.unspentPoints}" else null, onBag)
+      HudIconButton("🎒", if (hud.unspentPoints > 0) "+${hud.unspentPoints}" else null, onBag, pad = PadButton.L3.takeIf { pad })
       HudIconButton("⏸", null, onPause)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -565,14 +574,14 @@ private fun UprightButtons(hud: HudState, sound: Boolean, onMute: () -> Unit, on
 
 @Composable
 private fun TopRightButtons(
-  hud: HudState, sound: Boolean, onMute: () -> Unit, onBag: () -> Unit, onFilter: () -> Unit, onPause: () -> Unit, modifier: Modifier,
+  hud: HudState, sound: Boolean, pad: Boolean, onMute: () -> Unit, onBag: () -> Unit, onFilter: () -> Unit, onPause: () -> Unit, modifier: Modifier,
   compact: Boolean = false,
 ) {
   val purse = @Composable { Purse(hud, compact) }
   val buttons = @Composable {
     // Session 14: the Loot Filter pane, badged "On" while it hides anything.
     HudIconButton("🔍", if (hud.lootFilterOn) "On" else null, onFilter)
-    HudIconButton("🎒", if (hud.unspentPoints > 0) "+${hud.unspentPoints}" else null, onBag)
+    HudIconButton("🎒", if (hud.unspentPoints > 0) "+${hud.unspentPoints}" else null, onBag, pad = PadButton.L3.takeIf { pad })
     HudIconButton("⏸", null, onPause)
   }
   if (compact) {
@@ -626,7 +635,7 @@ private fun MuteButton(sound: Boolean, height: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HudIconButton(icon: String, badge: String?, onClick: () -> Unit) {
+private fun HudIconButton(icon: String, badge: String?, onClick: () -> Unit, pad: PadButton? = null) {
   Box(Modifier.size(46.dp)) {
     Box(
       Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Leather).border(2.dp, Palette.Ink, RoundedCornerShape(10.dp))
@@ -638,6 +647,7 @@ private fun HudIconButton(icon: String, badge: String?, onClick: () -> Unit) {
       val glyph = Glyph.of(icon)
       if (glyph != null) GlyphIcon(glyph, Palette.Parchment, 24.dp) else Text(icon, fontSize = 20.sp, maxLines = 1, softWrap = false)
     }
+    if (pad != null) Box(Modifier.align(Alignment.TopStart).offset(x = (-3).dp, y = (-3).dp)) { PadBadge(pad, 15.dp) } // Session 112
     if (badge != null) {
       Box(
         Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Gold)
@@ -667,7 +677,8 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, hints: Boolean, m
   val g = vm.engine ?: return
   val cls = hud.heroClass
   val inCombat = !hud.town
-  val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
+  val sweeps = remember(g) { SkillSlot.entries.map { slot -> derivedStateOf { vm.frameTick; g.cooldownFraction(slot) }.let { sweep -> { sweep.value } } } } // Session 112: a button is only drawn again while its own shade moves
+  val cd: (SkillSlot) -> () -> Float = { sweeps[it.ordinal] }
   Column(modifier.padding(bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     hud.interactLabel?.let { label ->
       InteractButton(
@@ -731,7 +742,8 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier, 
   val g = vm.engine ?: return
   val cls = hud.heroClass
   val inCombat = !hud.town
-  val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
+  val sweeps = remember(g) { SkillSlot.entries.map { slot -> derivedStateOf { vm.frameTick; g.cooldownFraction(slot) }.let { sweep -> { sweep.value } } } } // Session 112: a button is only drawn again while its own shade moves
+  val cd: (SkillSlot) -> () -> Float = { sweeps[it.ordinal] }
   val primary = primaryFill(cls)
   fun pads(a: PadAction) = if (vm.padActive) vm.badges(a) else emptyList()
   Box(modifier.size(width = 300.dp, height = 210.dp)) {
@@ -860,7 +872,7 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 @Composable
 private fun PauseOverlay(
   exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit,
-  onOrientation: (ScreenOrientation) -> Unit, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onBag: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+  onOrientation: (ScreenOrientation) -> Unit, onGraphics: ((GraphicsQuality) -> Unit)?, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onBag: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
   onProvingGround: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(
@@ -892,12 +904,17 @@ private fun PauseOverlay(
         if (tight && low) ResetHints(hintsSeen, onResetHints)
       }
       SettingToggle("Pause on Overlay / Focus Loss", settings.pauseOnFocusLoss, onFocus) // Session 101
-      OrientationChoice(settings.orientation, narrow, onOrientation)
+      // Session 112: side by side where a phone on its side has no room for another row.
+      val turn = @Composable { Choice("Screen Orientation", ScreenOrientation.entries, settings.orientation, narrow || low && onGraphics != null, { it.label }, { "turn${it.name}" }, onOrientation) }
+      val finish = @Composable { if (onGraphics != null) Choice("Graphics Quality", GraphicsQuality.entries, settings.graphics, narrow || low, { it.label }, { "gfx${it.name}" }, onGraphics) }
+      if (low && onGraphics != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { turn(); finish() } else { turn(); finish() }
       VolumeSlider(settings, onVolume)
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onProvingGround != null) ParchmentButton("⚙ Trap Proving Ground", onProvingGround)
         ParchmentButton("Save & Return to Title", onExit)
+        if (!narrow) ApplyGraphics(settings)
       }
+      if (narrow) ApplyGraphics(settings)
       if (exitArmed) {
         Text(
           "Swipe back again to return to the title", color = Palette.Leather, fontSize = 12.sp, maxLines = 1, softWrap = false,
@@ -908,25 +925,32 @@ private fun PauseOverlay(
   }
 }
 
+/** Session 112: there while the chosen Graphics Quality waits for the page to be loaded again (the hero is saved as it goes). */
+@Composable
+private fun ApplyGraphics(settings: GameSettings) {
+  val switch = LocalPlatform.current.graphics ?: return
+  if (switch.waits(settings.graphics)) ParchmentButton("Reload to Apply Graphics", switch.reload, Modifier.spot("gfxReload"), primary = true)
+}
+
 /** Session 107: brings the town hints back for the whole account, and says so in its own place: toasts lie under this menu. */
 @Composable
 private fun ResetHints(seen: Boolean, onReset: () -> Unit) =
   ParchmentButton(if (seen) "Reset First-Time Hints" else "First-Time Hints are On", onReset, Modifier.spot("resetHints"), enabled = seen)
 
-/** Session 104: Auto, Landscape or Portrait; under its name on an upright phone, beside it elsewhere. */
+/** Session 104: one of a few (Auto, Landscape or Portrait; Session 112: Auto, High or Performance); under its [title] if [narrow], beside it elsewhere. */
 @Composable
-private fun OrientationChoice(now: ScreenOrientation, narrow: Boolean, onChoose: (ScreenOrientation) -> Unit) {
+private fun <T> Choice(title: String, all: List<T>, now: T, narrow: Boolean, label: (T) -> String, spot: (T) -> String, onChoose: (T) -> Unit) {
   val shape = RoundedCornerShape(10.dp)
   val name = @Composable {
-    Text("Screen Orientation", color = Palette.Ink, fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
+    Text(title, color = Palette.Ink, fontFamily = MedievalFont, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
   }
   val choices = @Composable {
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-      ScreenOrientation.entries.forEach { o ->
+      all.forEach { o ->
         val on = o == now
         Text(
-          o.label, color = if (on) Palette.Ink else Palette.Parchment, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-          modifier = Modifier.spot("turn${o.name}").clip(RoundedCornerShape(6.dp)).background(if (on) Palette.Gold else Color(0xFF6A5A48)).clickable { onChoose(o) }.widthIn(min = 48.dp).padding(horizontal = 9.dp, vertical = 5.dp),
+          label(o), color = if (on) Palette.Ink else Palette.Parchment, fontWeight = FontWeight.Black, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+          modifier = Modifier.spot(spot(o)).clip(RoundedCornerShape(6.dp)).background(if (on) Palette.Gold else Color(0xFF6A5A48)).clickable { onChoose(o) }.widthIn(min = 48.dp).padding(horizontal = 9.dp, vertical = 5.dp),
         )
       }
     }

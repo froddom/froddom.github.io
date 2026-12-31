@@ -82,17 +82,21 @@
       }
 
       // Phones and tablets get a canvas of at most MAX_PIXELS: an iPad's full-density one alone can cost Safari its WebGL context.
-      // Compose sizes its canvas by devicePixelRatio and scales touches by it too, so one override keeps both in step.
-      var MAX_PIXELS = 3200000;
+      // Session 112: and, unless "High" is chosen in the pause menu, one of at most CAPS pixels to a CSS pixel: a phone's 3 is three times the work of 1.75. A computer's screen is only held to
+      // "Performance". Compose sizes its canvas by devicePixelRatio and scales touches by it too, so one override keeps both in step.
+      // Compose reads the ratio once, as it starts, so another quality waits for the next page load (waits()), and the override is one fixed number.
+      var MAX_PIXELS = 3200000, CAPS = { auto: 1.75, performance: 1.25 };
+      var real = window.devicePixelRatio || 1, touch = false, painted = real;
+      function ratio(quality) {
+        var cap = touch || quality === 'performance' ? CAPS[quality] || real : real;
+        if (touch) cap = Math.min(cap, Math.max(1, Math.floor(Math.sqrt(MAX_PIXELS / Math.max(1, screen.width * screen.height)) * 8) / 8));
+        return Math.min(real, cap);
+      }
       try {
-        if (window.matchMedia && matchMedia('(pointer: coarse)').matches) {
-          var real = window.devicePixelRatio || 1;
-          var fit = Math.sqrt(MAX_PIXELS / Math.max(1, screen.width * screen.height));
-          if (fit < real) {
-            var capped = Math.max(1, Math.floor(fit * 8) / 8);
-            Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return capped; } });
-          }
-        }
+        touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+        var held = ratio(store('localStorage', 'froddom_graphics') || 'auto');
+        if (held < real) Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return held; } });
+        painted = held;
       } catch (e) { /* keep the real ratio */ }
 
       // Compose reads every font and sprite through the Cache API when there is one. On iOS that can be refused, or never
@@ -195,6 +199,9 @@
           setTimeout(function () { l.parentNode && l.parentNode.removeChild(l); }, 600);
         },
         fail: fail,
+        /** Session 112: the pause menu's Graphics Quality, kept for the next page load, and whether that would paint any finer or coarser than now. */
+        graphics: function (quality) { store('localStorage', 'froddom_graphics', quality === 'auto' ? null : quality); },
+        waits: function (quality) { return ratio(quality) !== painted; },
         retry: function (js) {
           store('localStorage', 'froddom_wasm_failed', js ? BUILD : null);
           store('sessionStorage', 'froddom_edition', null);

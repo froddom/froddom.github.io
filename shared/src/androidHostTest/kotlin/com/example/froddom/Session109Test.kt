@@ -115,7 +115,7 @@ class Session109Test {
     for ((b, i) in index) assertEquals(b.name, 1 shl i, b.bit)
     val world = mapOf(
       PadButton.CROSS to PadAction.PRIMARY, PadButton.SQUARE to PadAction.SKILL_1, PadButton.TRIANGLE to PadAction.SKILL_2, PadButton.CIRCLE to PadAction.DASH, PadButton.L1 to PadAction.FLASK, PadButton.R1 to PadAction.ATTACK,
-      PadButton.L2 to PadAction.PORTAL, PadButton.R2 to PadAction.DASH, PadButton.OPTIONS to PadAction.PAUSE, PadButton.CREATE to PadAction.MINIMAP, PadButton.R3 to PadAction.MINIMAP, PadButton.L3 to PadAction.CYCLE_LOOT, PadButton.TOUCHPAD to PadAction.PACK,
+      PadButton.L2 to PadAction.PORTAL, PadButton.R2 to PadAction.DASH, PadButton.OPTIONS to PadAction.PAUSE, PadButton.CREATE to PadAction.MINIMAP, PadButton.R3 to PadAction.MINIMAP, PadButton.L3 to PadAction.PACK, PadButton.TOUCHPAD to PadAction.PACK,
     )
     for (b in PadButton.entries) assertEquals(b.name, world[b], Pad.action(b, menu = false))
     assertEquals(PadAction.CONFIRM, Pad.action(PadButton.CROSS, menu = true))

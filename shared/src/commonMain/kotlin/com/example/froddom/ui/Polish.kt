@@ -41,10 +41,11 @@ private const val UNIT = 100f
 
 private val GlowBrushes = HashMap<Color, Brush>()
 
-/** A radial falloff in [color] (opaque at the centre), built once per colour. */
+/** A radial falloff in [color] (opaque at the centre whatever its alpha), built once per colour. */
 private fun glowBrush(color: Color): Brush {
-  if (GlowBrushes.size > 96) GlowBrushes.clear()
-  return GlowBrushes.getOrPut(color) { Brush.radialGradient(listOf(color, Color.Transparent), center = Offset.Zero, radius = UNIT) }
+  GlowBrushes[color]?.let { return it }
+  if (GlowBrushes.size > 192) GlowBrushes.clear()
+  return GlowBrushes.getOrPut(color) { Brush.radialGradient(listOf(color.copy(alpha = 1f), Color.Transparent), center = Offset.Zero, radius = UNIT) }
 }
 
 /** A soft round pool of light. */
@@ -52,7 +53,7 @@ internal fun DrawScope.drawGlow(c: Offset, radius: Float, color: Color, alpha: F
 
 /** A soft oval pool of light (a lamp's light lying on the ground). */
 internal fun DrawScope.drawGlowOval(c: Offset, rx: Float, ry: Float, color: Color, alpha: Float, blend: BlendMode = BlendMode.SrcOver) =
-  drawUnitCircle(glowBrush(color.copy(alpha = 1f)), c, rx, ry, alpha.coerceIn(0f, 1f), blend)
+  drawUnitCircle(glowBrush(color), c, rx, ry, alpha.coerceIn(0f, 1f), blend)
 
 private fun DrawScope.drawUnitCircle(brush: Brush, c: Offset, rx: Float, ry: Float, alpha: Float, blend: BlendMode = BlendMode.SrcOver) {
   if (rx <= 0f || ry <= 0f || alpha <= 0f) return

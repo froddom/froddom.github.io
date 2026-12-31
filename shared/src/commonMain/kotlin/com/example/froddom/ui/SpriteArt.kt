@@ -696,8 +696,32 @@ object CreatureArt {
  * Compose state, so canvases and portraits redraw when the bank fills.
  */
 object SpriteBank {
-  var images by mutableStateOf<Map<String, ImageBitmap>>(emptyMap())
-    private set
+  val images: Map<String, ImageBitmap> get() = held ?: loadedImages
+  private var loadedImages by mutableStateOf<Map<String, ImageBitmap>>(emptyMap())
+  private var held: Map<String, ImageBitmap>? = null
+
+  /** Session 112: [draw]s with the state read just once: a frame of the world asks for hundreds of pictures, and each asking of a Compose state has a price in a browser. */
+  internal inline fun held(draw: () -> Unit) {
+    held = loadedImages
+    try { draw() } finally { held = null }
+  }
+
+  /** A sprite's frame as it is drawn: its picture, its measures and its idle body's height (which sets the scale). */
+  internal class Posed(val image: ImageBitmap, val meta: SpriteFrameMeta, val idleBody: Int)
+
+  private val posed = arrayOfNulls<Posed>(SpriteId.entries.size * SpritePose.entries.size)
+  private var posedFrom: Map<String, ImageBitmap>? = null
+
+  /** Session 112: [frameFor]'s picture, looked up by name once and then by number (a string's hash is worked out anew each time in JavaScript). */
+  internal fun posed(id: SpriteId, pose: SpritePose): Posed? {
+    val now = images
+    if (now !== posedFrom) { posed.fill(null); posedFrom = now }
+    val at = id.ordinal * SpritePose.entries.size + pose.ordinal
+    posed[at]?.let { return it }
+    val idle = SpriteManifest.frames[id.frameName(SpritePose.IDLE)] ?: return null
+    val name = frameFor(id, pose, now.keys) ?: return null
+    return Posed(now[name] ?: return null, SpriteManifest.frames[name] ?: return null, idle.bodyHeight).also { posed[at] = it }
+  }
 
   /**
    * Session 24: decodes every frame from the shared Compose resources (`composeResources/drawable/<name>.webp`), the same
@@ -714,7 +738,7 @@ object SpriteBank {
       // Session 28: several at a time, each batch shown as it lands, so a phone on a slow link sees the town fill in.
       for (batch in missing.chunked(LOAD_BATCH)) {
         val loaded = withContext(Dispatchers.Default) { batch.map { name -> async { decode(name)?.let { name to it } } }.awaitAll() }
-        images = images + loaded.filterNotNull()
+        loadedImages = loadedImages + loaded.filterNotNull()
       }
     }
   }
@@ -744,16 +768,14 @@ fun DrawScope.drawSprite(
   id: SpriteId, f: SpriteFrame, feet: Offset, unit: Float, sizeMul: Float = 1f, flashColor: Color = Color.White, alpha: Float = 1f,
   colorFilter: ColorFilter? = null, blendMode: BlendMode = BlendMode.SrcOver,
 ): Boolean {
-  val images = SpriteBank.images
-  val idleMeta = SpriteManifest.frames[id.frameName(SpritePose.IDLE)] ?: return false
-  val name = SpriteBank.frameFor(id, f.pose, images.keys) ?: return false
-  val img = images[name] ?: return false
-  val meta = SpriteManifest.frames[name] ?: return false
+  val posed = SpriteBank.posed(id, f.pose) ?: return false
+  val img = posed.image
+  val meta = posed.meta
   // Screen px per sheet px, fixed by the idle body so both frames share one scale.
-  val s = id.heightTiles * sizeMul * unit / idleMeta.bodyHeight
+  val s = id.heightTiles * sizeMul * unit / posed.idleBody
   val dstOffset = IntOffset((-meta.anchorX * s).roundToInt(), (-meta.anchorY * s).roundToInt())
   val dstSize = IntSize((meta.width * s).roundToInt().coerceAtLeast(1), (meta.height * s).roundToInt().coerceAtLeast(1))
-  val src = IntSize(meta.width, meta.height)
+  val src = IntSize(img.width, img.height)
   withTransform({
     translate(feet.x + f.offsetX * unit, feet.y + f.offsetY * unit)
     rotate(if (f.facingRight) f.tiltDeg else -f.tiltDeg, pivot = Offset.Zero)

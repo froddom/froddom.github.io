@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,7 +130,7 @@ fun ActionButton(
   onPress: () -> Unit = {},
   onHold: ((Boolean) -> Unit)? = null,
 ) {
-  Box(modifier.size(size)) {
+  Box(modifier.graphicsLayer().size(size)) { // Session 112: its cooldown is drawn without the rest of the HUD
     Box(
       Modifier
         .size(size)
@@ -208,7 +209,7 @@ fun InteractButton(
   keyHint: String? = null,
   /** Session 109: the gamepad button instead of the key. */
   pad: PadButton? = null,
-  /** Session 111: L3 goes round several drops: says so in place of the item, whose name the world shows in a cyan border. */
+  /** Session 111: the D-pad goes round several drops: says so in place of the item, whose name the world shows in a cyan border. */
   cycle: Boolean = false,
 ) {
   val loot = item != null
@@ -246,7 +247,7 @@ fun InteractButton(
     if (cycle) {
       val words = @Composable { text: String -> Text(text, color = ink, fontWeight = FontWeight.Black, fontFamily = MedievalFont, fontSize = 14.sp, maxLines = 1, softWrap = false) }
       words("Pick Up · ")
-      PadBadge(PadButton.L3, 18.dp)
+      PadBadge(PadButton.UP, 18.dp) // Session 112: "↕"
       Spacer(Modifier.width(5.dp))
       words("Cycle")
       return@Row

@@ -39,7 +39,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Session 111: R3 and Create send the map round its three states; L3, the D-pad and Tab go round the drops in reach; three more ways to Hero & Bag. */
+/** Session 111: R3 and Create send the map round its three states; the D-pad and Tab go round the drops in reach; three more ways to Hero & Bag (Session 112: L3 is only that). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class Session111Test {
   private class MapStore(val map: MutableMap<String, String> = mutableMapOf()) : SaveStore {
@@ -147,10 +147,10 @@ class Session111Test {
     body(vm)
   }
 
-  @Test fun l3GoesRoundTheDropsInReach() = looting { vm ->
+  @Test fun aTapOfTheDPadGoesRoundTheDropsInReach() = looting { vm ->
     assertEquals("the nearest, as ever", "C", vm.target)
     assertTrue(vm.hud.lootCycles)
-    val gone = List(5) { vm.tap(PadButton.L3); assertEquals("the world marks it", vm.target, vm.lootTarget?.item?.name); vm.target }
+    val gone = List(5) { vm.tap(PadButton.DOWN); assertEquals("the world marks it", vm.target, vm.lootTarget?.item?.name); vm.target }
     assertEquals(listOf("D", "A", "B", "C", "D"), gone)
     assertEquals("no bag", Modal.NONE, vm.state.value.modal)
   }
@@ -174,7 +174,7 @@ class Session111Test {
 
   @Test fun theCrossPicksUpTheChosenOne() = looting { vm ->
     val g = vm.engine!!
-    vm.tap(PadButton.L3); vm.tap(PadButton.L3); assertEquals("A", vm.target)
+    vm.tap(PadButton.DOWN); vm.tap(PadButton.DOWN); assertEquals("A", vm.target)
     vm.tap(PadButton.CROSS)
     assertEquals("A", g.hero.bag.last().name)
     assertEquals(setOf("B", "C", "D", "Far"), g.drops.mapNotNull { it.item?.name }.toSet())
@@ -185,7 +185,7 @@ class Session111Test {
 
   @Test fun theChoiceIsLetGoOutOfReach() = looting { vm ->
     val g = vm.engine!!
-    vm.tap(PadButton.L3); val at = g.pos; assertEquals("D", vm.target)
+    vm.tap(PadButton.DOWN); val at = g.pos; assertEquals("D", vm.target)
     g.placeHero(at + Vec2(-1f, 0f)); vm.frames(2)
     assertNull(g.lootPick); assertEquals("B", vm.target)
   }
@@ -198,12 +198,20 @@ class Session111Test {
 
   // ============================================================== Hero & Bag
 
-  @Test fun l3OpensAndClosesTheBagWithNothingToChoose() = looting { vm ->
-    val g = vm.engine!!
-    g.drops.removeAll { it.item?.name != "C" }
-    vm.tap(PadButton.L3); assertEquals("one drop is no choice", Modal.DRAWER to DrawerTab.GEAR, vm.state.value.modal to vm.state.value.drawerTab)
-    vm.tap(PadButton.L3); assertEquals(Modal.NONE, vm.state.value.modal)
-    vm.tap(PadButton.OPTIONS); vm.tap(PadButton.L3); assertTrue("the pause menu stays", vm.state.value.paused && vm.state.value.modal == Modal.NONE)
+  /** Session 112: L3 and the drops have nothing to do with each other any more. */
+  @Test fun l3IsAlwaysHeroAndBagWhateverLiesInReach() {
+    for (kept in listOf(setOf("A", "B", "C", "D"), setOf("C"), emptySet())) looting { vm ->
+      val g = vm.engine!!
+      g.drops.removeAll { it.item?.name !in kept }; vm.frames(1)
+      assertEquals(kept.size > 1, vm.hud.lootCycles)
+      val nearest = vm.target
+      vm.tap(PadButton.L3); assertEquals("$kept", Modal.DRAWER to DrawerTab.GEAR, vm.state.value.modal to vm.state.value.drawerTab)
+      vm.tap(PadButton.L3); assertEquals("$kept", Modal.NONE, vm.state.value.modal)
+      assertNull("no drop was chosen", g.lootPick); assertEquals(nearest, vm.target)
+      vm.tap(PadButton.OPTIONS); vm.tap(PadButton.L3); assertTrue("the pause menu stays", vm.state.value.paused && vm.state.value.modal == Modal.NONE)
+    }
+    for (menu in listOf(true, false)) assertEquals(PadAction.PACK, Pad.action(PadButton.L3, menu))
+    assertEquals(listOf(PadButton.L3, PadButton.TOUCHPAD), Pad.badges(PadAction.PACK))
   }
 
   @Test fun thePauseMenuLeadsToTheBag() = game { vm ->
