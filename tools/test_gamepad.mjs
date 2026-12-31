@@ -96,7 +96,7 @@ async function play(edition, size, walkName) {
     const pace = async y => { await stick(0, y); await p.waitForTimeout(80); const a = await state(); await p.waitForFunction(t => froddom.state().tick >= t, a.tick + 10); const b = await state(); await stick(0, 0); await p.waitForTimeout(80); return (b.hero.y - a.hero.y) / (b.tick - a.tick); };
     const push = (...v) => walk(() => stick(...v), () => stick(0, 0));
     check(Math.hypot(...await push(0.15, 0.05)) === 0, 'nothing moves inside the deadzone');
-    const slow = await pace(0.5), full = await pace(1), pad = await walk(() => hold('up', true), () => hold('up', false));
+    const slow = await pace(0.5), full = await pace(1), pad = await walk(async () => { const t = (await state()).tick; await hold('up', true); await p.waitForFunction(t => froddom.state().tick >= t, t + 20); }, () => hold('up', false), 0);
     check(slow > 0.005 && full > slow * 1.3, `a slight push is slower: ${slow.toFixed(3)} and ${full.toFixed(3)} tiles a frame`); check(pad[1] < -0.3, `the D-pad walks: ${pad[1].toFixed(2)}`);
     await shot('hud');
     await stick(0, 1); await p.waitForTimeout(90); await stick(0, 0); await p.waitForTimeout(90); const dash = await walk(() => tap('circle', 0), () => {}); check(Math.hypot(...dash) > 0.8, `the Circle dashes: ${Math.hypot(...dash).toFixed(2)}`);
