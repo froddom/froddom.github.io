@@ -15,6 +15,8 @@ interface SoundOutput {
   fun silence() {}
   /** The player switched sound on (during a tap or key press, so a browser lets audio start). */
   fun wake() {}
+  /** Session 110: a gamepad button went down, which no browser event tells of: sound may start now, if it hasn't. */
+  fun gesture() {}
   fun release() {}
 }
 
@@ -75,6 +77,9 @@ class SoundEngine(private val out: SoundOutput = SilentOutput, private val now: 
     lastCue = cue
     return true
   }
+
+  /** Session 110: see [SoundOutput.gesture]. Muted, it opens nothing. */
+  fun gesture() { if (enabled) out.gesture() }
 
   fun release() = out.release()
 

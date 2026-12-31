@@ -263,11 +263,13 @@ seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.)*
 *(Session 108, the pendulums' two blade pictures (`TrackTrap.swingAt`), is at the end of `CHANGELOG.md`. Still in force: left to right the face-on crescent, over bridges the slanted one, one picture all the way; an `oblique` pendulum strikes along its
 slanted beam; `tools/test_pendulums.mjs` lays the swing out.)*
 
-## Session 109: gamepads, and the jewels' panels (`Session109Test`)
-- `ui/Gamepad.kt` is pure: `PadState` (sticks past `DEADZONE` 0.18), `Pad.action(button, menu)`, `PadGrid`. `AndroidPad` (fed by MainActivity) and `web/WebPad.kt` (`getGamepads()` each frame) call `vm.onPad`. A hero has four skills, so R1 is the
-  basic attack and R2 the dash again. The Cross uses what is beside the hero, unless a foe is within `FOE_CLOSE` 3 tiles.
-- **Menus: anything to tap or scroll in `ui/` uses `PadNav.kt`'s own `clickable`, `verticalScroll`, `horizontalScroll`** (same package, so no import; a test looks), or a pad can't reach it. Lazy lists add `padScroll(state)`, canvases `padPoints`, sliders
-  `padAdjust`, a new kind of dialog `modalScrim`.
-- `vm.inputMode` (TOUCH, MOUSE, GAMEPAD) says whose hints the HUD shows; badges are drawn (`PadBadges.kt`): the web's fonts lack the shapes.
-- A jewel's comparison is `jewelComparison` (pure): a stat's change stands on the Selected card, or in red on the Socketed one if the picked has none of it. `low` is a phone held sideways.
-- `node tools/test_gamepad.mjs [folder]` plays with a make-believe DualSense alone (`SIZE=360|1280`, `EDITION=`, 40 s). On the emulator: `adb shell input gamepad keyevent 96`, `input joystick motionevent MOVE 0 1`. Version 1.09.
+*(Session 109, gamepads (`ui/Gamepad.kt`, `PadNav.kt`) and the jewels' comparison, is at the end of `CHANGELOG.md`. Still in force: **anything to tap or scroll in `ui/` uses `PadNav.kt`'s own `clickable`, `verticalScroll`, `horizontalScroll`** (no import),
+lazy lists `padScroll`, canvases `padPoints`, sliders `padAdjust`, a new dialog `modalScrim`; `node tools/test_gamepad.mjs [folder]` plays with a make-believe DualSense.)*
+
+## Session 110: painted Void Fissures, and the pad's town hints and first sound (`Session110Test`)
+- `ui/FissureArt.kt` draws the Void Fissures (Astral Causeway, blueprints' `VOID_FISSURE`) from two sheets by `tools/make_fissure_art.py`: `void_fissure` (crack, lit lip) and `void_fissure_vein` (its light, and the ember).
+  `FissureLook.of(place)` picks the picture and mirrors it so that the lit lip lies towards the foot or right. Looks only.
+- A town hint up (`vm.shownHint`) takes the Cross (its quick button, else Got It) and the Circle (Got It) first: `Pad.answer`. The HUD's own badges leave those two out meanwhile (`vm.badges`).
+- Every pad button going down calls `SoundEngine.gesture()`, which opens the web's AudioContext unless muted.
+- `node tools/test_fissures.mjs [folder]` walks to two fissures; `ONLY=hints node tools/test_gamepad.mjs` plays the hints and listens for the sound.
+- Don't run the tests and the web builds in one Gradle call (8 min, or out of memory). Version 1.10.

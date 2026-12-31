@@ -30,6 +30,12 @@ actual class PlatformSoundOutput(private val wanted: () -> Boolean) : SoundOutpu
     if (loaded) startBuffer(cue.ordinal, volume, rate)
   }
 
+  /**
+   * Session 110: a pad's button. Browsers count one as a gesture, if not all of them say so in `userActivation`, so it isn't asked; one that refuses leaves the context asleep, and the next press,
+   * click or key tries again.
+   */
+  override fun gesture() { if (wanted() && audioState() != "running") open() }
+
   override fun silence() = setMaster(0f)
 
   override fun wake() {

@@ -17,7 +17,7 @@ enum class PadButton(val index: Int, val label: String? = null) {
 }
 
 /** What a button asks for. [PRIMARY] is the Cross's: use what stands beside the hero, else the basic attack. */
-enum class PadAction { PRIMARY, ATTACK, SKILL_1, SKILL_2, DASH, FLASK, PORTAL, PAUSE, MINIMAP, PACK, CONFIRM, BACK, PREVIOUS_TAB, NEXT_TAB }
+enum class PadAction { PRIMARY, ATTACK, SKILL_1, SKILL_2, DASH, FLASK, PORTAL, PAUSE, MINIMAP, PACK, CONFIRM, BACK, PREVIOUS_TAB, NEXT_TAB, FOLLOW_HINT, DISMISS_HINT }
 
 /** What the player last used, which is what the HUD's hints are written for. */
 enum class InputMode { TOUCH, MOUSE, GAMEPAD }
@@ -90,6 +90,13 @@ object Pad {
     PadButton.OPTIONS -> PadAction.PAUSE
     PadButton.CREATE -> PadAction.MINIMAP
     PadButton.TOUCHPAD -> PadAction.PACK
+    else -> null
+  }
+
+  /** Session 110: what [b] does while a town hint's banner is up, or null where it does what it always does: the Cross takes the banner's main button (its quick [way], if it has one), the Circle "Got It". */
+  fun answer(b: PadButton, way: Boolean): PadAction? = when (b) {
+    PadButton.CROSS -> if (way) PadAction.FOLLOW_HINT else PadAction.DISMISS_HINT
+    PadButton.CIRCLE -> PadAction.DISMISS_HINT
     else -> null
   }
 

@@ -2085,3 +2085,12 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - **An `oblique` pendulum swings along its slanted beam**, the body that strikes with it (`from` / `to` are no longer what the layout passed): same length, pace, middle, posts and damage; the throw stays along the walkway.
   Laid south to north it leans the other way, unmirrored. The old `sprite_trap_sun_pendulum` stays for the bells' bracket, the chain and an icon.
 - `SHOTS=dir node tools/test_pendulums.mjs [folder]` lays out the whole swing of both kinds (`ONLY=js|wasm`, `SIZE=desk|phone`; run the four side by side, half a minute). Version 1.08.
+
+## Session 109: gamepads, and the jewels' panels (`Session109Test`)
+- `ui/Gamepad.kt` is pure: `PadState` (sticks past `DEADZONE` 0.18), `Pad.action(button, menu)`, `PadGrid`. `AndroidPad` (fed by MainActivity) and `web/WebPad.kt` (`getGamepads()` each frame) call `vm.onPad`. A hero has four skills, so R1 is the
+  basic attack and R2 the dash again. The Cross uses what is beside the hero, unless a foe is within `FOE_CLOSE` 3 tiles.
+- **Menus: anything to tap or scroll in `ui/` uses `PadNav.kt`'s own `clickable`, `verticalScroll`, `horizontalScroll`** (same package, so no import; a test looks), or a pad can't reach it. Lazy lists add `padScroll(state)`, canvases `padPoints`, sliders
+  `padAdjust`, a new kind of dialog `modalScrim`.
+- `vm.inputMode` (TOUCH, MOUSE, GAMEPAD) says whose hints the HUD shows; badges are drawn (`PadBadges.kt`): the web's fonts lack the shapes.
+- A jewel's comparison is `jewelComparison` (pure): a stat's change stands on the Selected card, or in red on the Socketed one if the picked has none of it. `low` is a phone held sideways.
+- `node tools/test_gamepad.mjs [folder]` plays with a make-believe DualSense alone (`SIZE=360|1280`, `EDITION=`, 40 s). On the emulator: `adb shell input gamepad keyevent 96`, `input joystick motionevent MOVE 0 1`. Version 1.09.

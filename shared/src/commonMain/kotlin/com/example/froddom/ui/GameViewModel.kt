@@ -307,18 +307,24 @@ class GameViewModel(
       padStepHeld = 0f
       if (step != null && shown && inMenu()) PadNav.step(step)
     }
-    for (b in PadButton.entries) if (next.held(b) && !before.held(b)) Pad.action(b, inMenu())?.let { if (shown || it != PadAction.CONFIRM) padAction(it) }
+    if (next.buttons and before.buttons.inv() != 0) sound.gesture() // Session 110: a browser that has heard no click or key yet opens its sound now
+    for (b in PadButton.entries) if (next.held(b) && !before.held(b)) (shownHint?.let { Pad.answer(b, it.action != null) } ?: Pad.action(b, inMenu()))?.let { if (shown || it != PadAction.CONFIRM) padAction(it) }
     PadNav.wake.trySend(Unit)
   }
 
   /** The hand is on the glass, the mouse or the keyboard again. */
   fun padSetDown() { padActive = false }
 
+  /** The badges of an action's HUD button: while a town hint is up, the Cross and the Circle are its own. */
+  internal fun badges(a: PadAction): List<PadButton> = Pad.badges(a).filter { shownHint == null || Pad.answer(it, true) == null }
+
   private fun inMenu() = !(_state.value.screen == Screen.GAME && canAct())
 
   private fun padAction(a: PadAction) {
     val st = _state.value
     when (a) {
+      PadAction.FOLLOW_HINT -> followHint()
+      PadAction.DISMISS_HINT -> dismissHint()
       PadAction.PRIMARY -> if (crossUses()) interact() else padAttack = true
       PadAction.ATTACK -> padAttack = true
       PadAction.SKILL_1 -> useSkill(SkillSlot.SKILL_1)
@@ -589,7 +595,7 @@ class GameViewModel(
       interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) STARLIGHT else if (it.isRiftBase) RIFT_VIOLET else it.rune?.color ?: it.rarity.color },
       interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase || it.isRiftBase) "✦ ${it.name}" else it.name },
       interactMore = (interaction as? Interaction.PickUp)?.more ?: 0,
-      crossUses = padActive && crossUses(),
+      crossUses = padActive && shownHint == null && crossUses(),
       zone = g.zone,
       town = g.inTown,
       place = g.world.townName(g.pos) ?: g.zone.displayName,
@@ -904,6 +910,9 @@ class GameViewModel(
   /** The forge opens at its Orb Bench, with the white piece laid on it. */
   internal var forgeAtBench = false
     private set
+
+  /** Session 110: the [hint] if its banner is on screen, over the open world. */
+  val shownHint: TownHint? get() = hint?.takeIf { canAct() && !automapOpen && !hud.dead }
 
   private fun clearHint() { hint = null; hintWait = HINT_GAP; lastScene = null }
   private fun sceneOf(g: GameEngine) = TownScene(g.hero, g.inTown && !g.heroDead, g.shopStock, g.stash)

@@ -38,8 +38,13 @@ internal fun TownHintBanner(vm: GameViewModel, hint: TownHint, narrow: Boolean, 
   }
   val buttons = @Composable {
     val quiet = Modifier.focusProperties { canFocus = false }
-    hint.action?.let { ParchmentButton(it, vm::followHint, Modifier.spot("hintAction").then(quiet), primary = true, fontSize = 12.sp) }
-    ParchmentButton("Got It", vm::dismissHint, Modifier.spot("hintGotIt").then(quiet), primary = hint.action == null, fontSize = 12.sp)
+    // Session 110: with a pad in hand each button wears the one that presses it.
+    val badge = @Composable { a: PadAction -> if (vm.padActive) PadBadges(PadButton.entries.filter { Pad.answer(it, hint.action != null) == a }, size = 17.dp) }
+    val pair = @Composable { a: PadAction, button: @Composable () -> Unit ->
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { badge(a); button() }
+    }
+    hint.action?.let { pair(PadAction.FOLLOW_HINT) { ParchmentButton(it, vm::followHint, Modifier.spot("hintAction").then(quiet), primary = true, fontSize = 12.sp) } }
+    pair(PadAction.DISMISS_HINT) { ParchmentButton("Got It", vm::dismissHint, Modifier.spot("hintGotIt").then(quiet), primary = hint.action == null, fontSize = 12.sp) }
   }
   // A touch on the banner is never a step or a thumbstick's.
   val frame = modifier.clip(shape).background(Color(0xF01A1208)).border(1.5.dp, Palette.Gold, shape)

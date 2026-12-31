@@ -127,7 +127,7 @@ internal fun DrawScope.drawVents(g: GameEngine, cam: Camera) {
   for ((i, v) in g.world.visionExtras.vents.withIndex()) {
     if (!cam.visible(v.pos, v.radius + 2f)) continue
     if (v.kind == HazardKind.ASTRAL_WELL) drawWell(cam.s(v.pos), cam.unit, g.time, i)
-    else if (v.kind == HazardKind.VOID_FISSURE) drawCrack(cam.s(v.pos), cam.unit, g.time, i, v.angle, v.radius)
+    else if (v.kind == HazardKind.VOID_FISSURE) drawFissureRest(v.pos, cam.s(v.pos), cam.unit, g.time, v.angle, v.radius)
   }
 }
 
@@ -220,31 +220,15 @@ private val VoidDeep = Color(0xFF12061F)
 private val VoidViolet = Color(0xFF9A4DFF)
 private val VoidPale = Color(0xFFE9CCFF)
 
-/** A crack through the road at rest: the dark showing along it, a thread of violet in its depth. Soft all along, so that it is a rent in the stone and no line on it. */
+/** The cracks through the road at rest (Session 110: painted, `FissureArt.kt`). */
 internal fun DrawScope.drawFissures(g: GameEngine, cam: Camera) {
-  for ((i, f) in AstralCauseway.FISSURES.withIndex()) {
+  for (f in AstralCauseway.FISSURES) {
     val at = g.world.starRoad(f.at)
-    if (cam.visible(at, f.half + 2f)) drawCrack(cam.s(at), cam.unit, g.time, i, f.angle, f.half)
+    if (cam.visible(at, f.half + 2f)) drawFissureRest(at, cam.s(at), cam.unit, g.time, f.angle, f.half)
   }
 }
 
-private fun DrawScope.drawCrack(c: Offset, u: Float, time: Float, i: Int, angle: Float, half: Float) {
-  val way = Offset(cos(angle), sin(angle))
-  val side = Offset(-way.y, way.x)
-  val steps = (half * 5f).toInt()
-  val breath = 0.5f + 0.5f * sin(time * 1.3f + i)
-  // It wanders a little, and thins to nothing at its ends.
-  fun spot(k: Int) = c + (way * (k / steps.toFloat() * half) + side * (0.2f * sin(k * 0.9f + i * 2f) + 0.11f * sin(k * 2.3f + i))) * u
-  fun girth(k: Int) = (1f - (k * k) / (steps * steps).toFloat()).coerceAtLeast(0.12f)
-  for (k in -steps..steps) girth(k).let { w -> drawGlowOval(spot(k), u * (0.24f + 0.44f * w), u * (0.2f + 0.38f * w), VoidDeep, 0.85f) }
-  for (k in -steps..steps) girth(k).let { w -> drawGlowOval(spot(k), u * (0.1f + 0.2f * w), u * (0.09f + 0.17f * w), VoidViolet, (0.34f + 0.16f * breath) * w) }
-  for (k in 0 until 6) {
-    val p = (time * 0.22f + k * 0.17f).let { it - floor(it) }
-    drawGlow(spot(((k * 2 + 1) / 6f * steps).toInt() - steps) - Offset(0f, u * 0.9f * p), u * 0.1f, VoidPale, 0.6f * (1f - p))
-  }
-}
-
-/** The same crack about to open: its whole reach lit on the ground and filling, then the void leaping out along it. */
+/** The same crack about to open: its whole reach lit on the ground and filling, its vein and embers flaring, then the void leaping out along it. */
 internal fun DrawScope.drawFissureBurst(h: Hazard, cam: Camera) {
   val u = cam.unit
   val (from, to) = AstralCauseway.ends(h.pos, h.angle, h.radius)
@@ -256,14 +240,18 @@ internal fun DrawScope.drawFissureBurst(h: Hazard, cam: Camera) {
   drawLine(VoidPale, a, b, wide + u * 0.1f, StrokeCap.Round, alpha = 0.3f * fade)
   drawLine(VoidViolet, a, b, wide, StrokeCap.Round, alpha = (0.2f + 0.16f * p) * fade)
   drawLine(VoidViolet, a, b, (wide * p).coerceAtLeast(1f), StrokeCap.Round, alpha = 0.32f * fade)
+  if (h.age < h.fuse) {
+    // Session 110: no haze over the crack while it gathers: it stays sharp in the light, its vein burns brighter, and the embers come thick and fast.
+    val c = cam.s(h.pos)
+    drawFissureGathering(h.pos, c, u, h.angle, h.radius, p)
+    drawEmbers(c, u, h.age * 1.1f, h.angle, h.radius, (h.radius * 4f).toInt(), 0.5f + 0.8f * p)
+    return
+  }
   val n = (h.radius * 2.4f).toInt()
-  val burst = h.age >= h.fuse
+  val out = 1f - fade
   for (k in 0..n) {
     val c = a + (b - a) * (k / n.toFloat())
-    if (burst) {
-      val out = 1f - fade
-      for (j in 0 until 4) drawGlow(c - Offset(u * 0.12f * sin(k * 2.1f + j), u * (0.2f + 0.45f * j) * (0.5f + out)), u * (0.62f - 0.1f * j), if (j == 0) VoidPale else VoidViolet, (0.8f - 0.15f * j) * fade)
-    } else drawGlow(c - Offset(0f, u * 0.35f * p * (0.5f + 0.5f * sin(h.age * 9f + k * 1.7f))), u * (0.2f + 0.3f * p), VoidViolet, 0.25f + 0.45f * p)
+    for (j in 0 until 4) drawGlow(c - Offset(u * 0.12f * sin(k * 2.1f + j), u * (0.2f + 0.45f * j) * (0.5f + out)), u * (0.62f - 0.1f * j), if (j == 0) VoidPale else VoidViolet, (0.8f - 0.15f * j) * fade)
   }
 }
 

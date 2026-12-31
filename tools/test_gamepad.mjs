@@ -1,7 +1,8 @@
 // Session 109: the built web edition played with a gamepad alone, a make-believe DualSense behind `navigator.getGamepads()`: the title, walking, the HUD's badges, the pause menu, the drawer, the Passive Web's
 // Jewel Socket, the jewels' comparison in the Pack and the stash, the Star Chart; then the hints of touch, mouse and keyboard again. At 1280 x 720 and 360 x 800, headless.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_gamepad.mjs [folder, default docs/]
-// EDITION=js one edition, SIZE=360 one screen, SHOTS=dir keeps screenshots.
+// Session 110: a second walk (ONLY=hints) answers the first town hints with the Cross and the Circle, and listens for the pad's first press opening the sound.
+// EDITION=js one edition, SIZE=360 one screen, ONLY=play|hints one walk, SHOTS=dir keeps screenshots.
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
 const root = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs'));
@@ -13,7 +14,7 @@ const server = http.createServer((q, r) => {
 });
 await new Promise(ok => server.listen(0, '127.0.0.1', ok));
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME ?? os.homedir() + '/.cache/ms-playwright/chromium-1259/chrome-linux-arm64/chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  executablePath: process.env.CHROME ?? os.homedir() + '/.cache/ms-playwright/chromium-1259/chrome-linux-arm64/chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'], // a make-believe pad is no gesture to Chromium
 });
 const z = n => Array(n).fill(0).join(), rune = (where, id, rarity, name, base, affixes, amp) => `item=${where};${id};CROWN_RUNE;${rarity};28;${name} Crown-Rune;${base};${affixes};${name} Crown-Rune;0;79;${amp}\n`;
 const hero = `v1\nname=Tester\nclass=PALADIN\nlevel=50\npassives=h2,h4,h8,lc1,lc2,lk1,mc2,mk1,v1,v2,v4,v7\ngold=5000\nnextItemId=300\ncampaign=true\nguide=true\nstory=255,true,0\nrift=15,3,4,1-4,
@@ -27,8 +28,10 @@ const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2
 // The first item of the bag and of the chest, and the web's Martial Socket.
 const AT = { '1280x720': { play: [190, 358], bag: [352, 168], socket: [695, 622], chest: [67, 238] }, '360x800': { play: [80, 327], bag: [40, 226], socket: [256, 471], chest: [44, 165] } };
 let failed = 0;
-async function play(edition, size) {
-  const [width, height] = size.split('x').map(Number), touch = width < 1000, label = `${edition} ${size}`, at = AT[size];
+// Session 110: nothing learnt and boots in the bag, so that the first two hints fit.
+const untaught = hero.replace(/passives=.*\n/, '').replace(/item=.*\n/g, '') + `item=bag;51;BOOTS;RARE;1;Moss Boots;${z(24)};;Old Boots;0;20\n`;
+async function play(edition, size, walkName) {
+  const [width, height] = size.split('x').map(Number), touch = width < 1000, hinted = walkName === 'hints', label = `${hinted ? 'hints ' : ''}${edition} ${size}`, at = AT[size];
   const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${label}: ${what}`); };
   const ctx = await browser.newContext(touch ? { viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width, height } });
   try {
@@ -36,7 +39,7 @@ async function play(edition, size) {
       if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v);
       const pad = window.testPad = { id: 'DualSense Wireless Controller (Vendor: 054c Product: 0ce6)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
       navigator.getGamepads = () => [window.testPadIn ? pad : null, null, null, null];
-    }, JSON.stringify({ slots_migrated: '1', town_hints_seen: HINTS, hero_slot_1: hero, shared_stash: chest }));
+    }, JSON.stringify({ slots_migrated: '1', ...(!hinted && { town_hints_seen: HINTS }), hero_slot_1: hinted ? untaught : hero, shared_stash: chest }));
     const p = await ctx.newPage(), errors = [];
     p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
     const state = () => p.evaluate(() => froddom.state());
@@ -70,12 +73,22 @@ async function play(edition, size) {
     await p.waitForFunction(() => { try { return froddom.state().screen === 'TITLE'; } catch { return false; } }, null, { timeout: 60000 }); await p.waitForTimeout(1500);
     const turn = await p.evaluate(() => { const r = document.querySelector('#rotate button').getBoundingClientRect(); return r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
     if (turn) await p.touchscreen.tap(...turn);
-    check((await state()).input === (touch ? 'TOUCH' : 'MOUSE') && !(await state()).padMark, 'no pad yet');
+    check((await state()).input === (touch ? 'TOUCH' : 'MOUSE') && !(await state()).padMark, 'no pad yet'); if (!turn) check((await state()).audio.context === 'none', 'and no sound');
     await p.evaluate(() => { window.testPadIn = true; window.dispatchEvent(new Event('gamepadconnected')); });
     for (let i = 0; i < 8 && (await state()).input !== 'GAMEPAD'; i++) await tap('down', 300);
     await p.waitForTimeout(400); await shot('title');
-    check((await state()).input === 'GAMEPAD' && await mark(...at.play), 'the D-pad reaches Play on the title');
+    check((await state()).input === 'GAMEPAD' && await mark(...at.play), 'the D-pad reaches Play on the title'); check((await state()).audio.context === 'running', `the pad's press opens the sound: ${(await state()).audio.context}`);
     await tap('cross', 2500); let s = await state(); check(s.screen === 'GAME', 'the Cross plays the hero');
+
+    if (hinted) {
+      const shown = async () => { for (let i = 0; i < 25; i++) { const h = (await state()).hint.shown; if (h) return h; await p.waitForTimeout(200); } return null; };
+      const store = () => p.evaluate(() => JSON.parse(localStorage.getItem('froddom_hero')).town_hints_seen ?? '');
+      check(await shown() === 'UNSPENT_PASSIVES', 'the first hint'); await p.waitForTimeout(2500); await shot('hint'); const at = (await state()).hero;
+      await tap('circle', 400); s = await state(); check(s.hint.shown === null && s.modal === 'NONE' && Math.hypot(s.hero.x - at.x, s.hero.y - at.y) < .01 && await store() === 'UNSPENT_PASSIVES', 'the Circle is Got It, and no dash');
+      check(await shown() === 'UNEQUIPPED_BAG_GEAR', 'the second'); await tap('cross', 600); s = await state(); check(s.modal === 'DRAWER' && s.drawer === 'GEAR' && (await store()).includes('UNEQUIPPED_BAG_GEAR'), 'the Cross opens the Bag'); await shot('hint_followed');
+      await tap('circle', 400); check((await state()).modal === 'NONE', 'the Circle closes it');
+      check(errors.length === 0, `zero console errors ${errors.join(' | ')}`); return;
+    }
 
     // Walking: the deadzone, a slight push, a full one and the D-pad.
     const walk = async (go, stop, ms = 500) => { const a = (await state()).hero; await go(); await p.waitForTimeout(ms); await stop(); await p.waitForTimeout(80); const b = (await state()).hero; return [b.x - a.x, b.y - a.y]; };
@@ -147,7 +160,7 @@ async function play(edition, size) {
     check(errors.length === 0, `zero console errors ${errors.join(' | ')}`);
   } catch (e) { check(false, e.message.split('\n')[0]); } finally { await ctx.close(); }
 }
-const runs = (process.env.EDITION ?? 'wasm,js').split(',').flatMap(e => Object.keys(AT).filter(s => s.startsWith(process.env.SIZE ?? '')).map(s => [e, s]));
+const runs = (process.env.EDITION ?? 'wasm,js').split(',').flatMap(e => Object.keys(AT).filter(s => s.startsWith(process.env.SIZE ?? '')).flatMap(s => ['play', 'hints'].filter(w => w === (process.env.ONLY ?? w)).map(w => [e, s, w])));
 await Promise.all(runs.map(r => play(...r)));
 await browser.close(); server.close();
 console.log(failed ? `${failed} checks failed` : 'All checks passed');

@@ -724,7 +724,7 @@ object SpriteBank {
     runCatching { Res.readBytes("drawable/$name.webp").decodeToImageBitmap() }.getOrNull()
 
   /** Session 74: the tileable ground textures (tools/make_ground_textures.py), which have no feet to stand on and so no manifest entry. */
-  internal val GROUND = listOf("flags", "cobbles", "earth", "marble", "rock", "face_rough", "face_brick", "scatter", "wall_bricks", "grass", "meadow").map { "ground_$it" } + listOf("star_lens", "astrolabe_rings", "star_offerings", "apex_key", "apex_trophy")
+  internal val GROUND = listOf("flags", "cobbles", "earth", "marble", "rock", "face_rough", "face_brick", "scatter", "wall_bricks", "grass", "meadow").map { "ground_$it" } + listOf("star_lens", "astrolabe_rings", "star_offerings", "apex_key", "apex_trophy", FISSURE_SHEET, FISSURE_VEIN)
 
   private const val LOAD_ATTEMPTS = 7
   private const val LOAD_BATCH = 12

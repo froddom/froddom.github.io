@@ -189,7 +189,7 @@ fun GameScreen(vm: GameViewModel) {
       if (desktop) DesktopHotkeyBar(vm, hud, hints = maxWidth >= NARROW_MODAL, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"), interactModifier = Modifier.hud("interact"))
       else ActionCluster(vm, hud, Modifier.align(Alignment.BottomEnd)) { Modifier.hud(it) }
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
-      val hint = vm.hint?.takeIf { state.modal == Modal.NONE && !state.paused && !vm.automapOpen && !hud.dead }
+      val hint = vm.shownHint
       // Session 107: a town hint hangs clear of the hero panel and an upright phone's minimap, and the toasts under it.
       if (hint != null) Column(
         Modifier.align(Alignment.TopCenter).padding(top = if (narrow) HINT_TOP_UPRIGHT else HINT_TOP), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -685,7 +685,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, hints: Boolean, m
       fun Slot(key: String, action: PadAction, button: @Composable () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
           button()
-          if (vm.padActive) PadBadges(Pad.badges(action), Modifier.padding(top = 2.dp), 15.dp)
+          if (vm.padActive) PadBadges(vm.badges(action), Modifier.padding(top = 2.dp), 15.dp)
           else Text(key, color = Palette.Gold, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
         }
       }
@@ -733,7 +733,7 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier, 
   val inCombat = !hud.town
   val cd: (SkillSlot) -> () -> Float = { slot -> { vm.frameTick; g.cooldownFraction(slot) } }
   val primary = primaryFill(cls)
-  fun pads(a: PadAction) = if (vm.padActive) Pad.badges(a) else emptyList()
+  fun pads(a: PadAction) = if (vm.padActive) vm.badges(a) else emptyList()
   Box(modifier.size(width = 300.dp, height = 210.dp)) {
     val attack = cls.skill(SkillSlot.ATTACK)
     ActionButton(
