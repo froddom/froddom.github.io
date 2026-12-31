@@ -10,14 +10,21 @@ import kotlin.math.abs
 
 /** A pad's buttons by their W3C "standard gamepad" [index], as a DualSense names them; [label] is what a badge writes on it (null: its shape is drawn, or it has none). */
 enum class PadButton(val index: Int, val label: String? = null) {
-  CROSS(0), CIRCLE(1), SQUARE(2), TRIANGLE(3), L1(4, "L1"), R1(5, "R1"), L2(6, "L2"), R2(7, "R2"), CREATE(8, "Create"), OPTIONS(9, "Options"),
+  CROSS(0), CIRCLE(1), SQUARE(2), TRIANGLE(3), L1(4, "L1"), R1(5, "R1"), L2(6, "L2"), R2(7, "R2"), CREATE(8, "Create"), OPTIONS(9, "Options"), L3(10, "L3"), R3(11, "R3"),
   UP(12), DOWN(13), LEFT(14), RIGHT(15), TOUCHPAD(17, "Touchpad");
 
   val bit: Int get() = 1 shl index
 }
 
 /** What a button asks for. [PRIMARY] is the Cross's: use what stands beside the hero, else the basic attack. */
-enum class PadAction { PRIMARY, ATTACK, SKILL_1, SKILL_2, DASH, FLASK, PORTAL, PAUSE, MINIMAP, PACK, CONFIRM, BACK, PREVIOUS_TAB, NEXT_TAB, FOLLOW_HINT, DISMISS_HINT }
+enum class PadAction { PRIMARY, ATTACK, SKILL_1, SKILL_2, DASH, FLASK, PORTAL, PAUSE, MINIMAP, PACK, CONFIRM, BACK, PREVIOUS_TAB, NEXT_TAB, FOLLOW_HINT, DISMISS_HINT, CLOSE_MAP, CYCLE_LOOT }
+
+/** Session 111: how much of the map is shown, in the order the pad goes through it: the corner minimap, the big automap over the world, and neither (only the minimap's "Map" tab is left). */
+enum class MapView {
+  CORNER, FULL, HIDDEN;
+
+  val next: MapView get() = entries[(ordinal + 1) % entries.size]
+}
 
 /** What the player last used, which is what the HUD's hints are written for. */
 enum class InputMode { TOUCH, MOUSE, GAMEPAD }
@@ -56,6 +63,8 @@ object Pad {
   const val REPEAT_EVERY = 0.11f
   /** A foe this near (tiles, past its own girth) makes the Cross an attack, whatever there is to use or pick up. */
   const val FOE_CLOSE = 3f
+  /** Session 111: over several drops, Up and Down on the D-pad choose among them; held this long (seconds), they walk after all. */
+  const val LOOT_HOLD = 0.25f
 
   /** A stick's raw axes: nothing inside the round [DEADZONE], then from 0 at its rim to 1 at the edge, so that a slight push is a slow step in any direction. */
   fun stick(x: Float, y: Float): Vec2 {
@@ -75,7 +84,7 @@ object Pad {
     PadButton.L1 -> PadAction.PREVIOUS_TAB
     PadButton.R1 -> PadAction.NEXT_TAB
     PadButton.OPTIONS -> PadAction.PAUSE
-    PadButton.TOUCHPAD -> PadAction.PACK
+    PadButton.TOUCHPAD, PadButton.L3 -> PadAction.PACK
     else -> null
   } else when (b) {
     PadButton.CROSS -> PadAction.PRIMARY
@@ -88,8 +97,11 @@ object Pad {
     PadButton.R2 -> PadAction.DASH
     PadButton.L2 -> PadAction.PORTAL
     PadButton.OPTIONS -> PadAction.PAUSE
-    PadButton.CREATE -> PadAction.MINIMAP
+    // Session 111: two buttons, since an OS may keep Create / Share for its screenshots.
+    PadButton.R3, PadButton.CREATE -> PadAction.MINIMAP
     PadButton.TOUCHPAD -> PadAction.PACK
+    // Session 111: with fewer than two drops to choose from it opens Hero & Bag, since some browsers never see the touchpad's click.
+    PadButton.L3 -> PadAction.CYCLE_LOOT
     else -> null
   }
 
@@ -99,6 +111,9 @@ object Pad {
     PadButton.CIRCLE -> PadAction.DISMISS_HINT
     else -> null
   }
+
+  /** Session 111: what [b] does while the big automap lies over the world, or null where it does what it always does: the Circle closes it. */
+  fun overMap(b: PadButton): PadAction? = if (b == PadButton.CIRCLE) PadAction.CLOSE_MAP else null
 
   /** The badges of an action's HUD button. */
   fun badges(a: PadAction): List<PadButton> = PadButton.entries.filter { action(it, menu = false) == a || a == PadAction.ATTACK && it == PadButton.CROSS }

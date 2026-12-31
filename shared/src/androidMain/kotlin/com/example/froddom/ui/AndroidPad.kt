@@ -11,9 +11,11 @@ import android.view.MotionEvent
 class AndroidPad(private val onPad: (PadState) -> Unit) {
   private var keys = 0
   private var axes = 0
+  /** Session 111: the touchpad's click, which Android reports as a mouse's or a touchpad's button. */
+  private var click = 0
   private var sticks = PadState.NEUTRAL
 
-  private fun send() = onPad(sticks.copy(buttons = keys or axes))
+  private fun send() = onPad(sticks.copy(buttons = keys or axes or click))
 
   /** True if it was a pad's: it goes no further, or Android would make a Back of the Circle. */
   fun key(e: KeyEvent): Boolean {
@@ -35,6 +37,26 @@ class AndroidPad(private val onPad: (PadState) -> Unit) {
     return true
   }
 
+  /**
+   * Session 111: true if [e] is a finger or a click on a pad's own touchpad: it is no tap on the screen. A click is the pad's [PadButton.TOUCHPAD]. Moving the pointer about (hovering) stays Android's.
+   * A laptop's trackpad or a mouse, which is no part of a gamepad, goes on clicking.
+   */
+  fun touch(e: MotionEvent): Boolean {
+    if (!pointer(e.source) || !ofPad(e.device)) return false
+    return click(e.actionMasked, e.buttonState)
+  }
+
+  internal fun click(action: Int, buttons: Int): Boolean {
+    when (action) {
+      MotionEvent.ACTION_DOWN, MotionEvent.ACTION_BUTTON_PRESS -> if (buttons and (MotionEvent.BUTTON_PRIMARY or MotionEvent.BUTTON_SECONDARY) != 0) click = PadButton.TOUCHPAD.bit
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_BUTTON_RELEASE -> click = 0
+      MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> return true
+      else -> return false
+    }
+    send()
+    return true
+  }
+
   internal fun motion(axis: (Int) -> Float) {
     var held = 0
     fun hold(b: PadButton, on: Boolean) { if (on) held = held or b.bit }
@@ -50,12 +72,21 @@ class AndroidPad(private val onPad: (PadState) -> Unit) {
 
   /** The pad has gone, or another window has it: its releases will never come. */
   fun letGo() {
-    keys = 0; axes = 0; sticks = PadState.NEUTRAL
+    keys = 0; axes = 0; click = 0; sticks = PadState.NEUTRAL
     send()
   }
 
   companion object {
     private val PAD_SOURCES = listOf(InputDevice.SOURCE_GAMEPAD, InputDevice.SOURCE_JOYSTICK)
+
+    private fun has(sources: Int, source: Int) = sources and source == source
+
+    internal fun pointer(source: Int): Boolean = (has(source, InputDevice.SOURCE_TOUCHPAD) || has(source, InputDevice.SOURCE_MOUSE)) && !has(source, InputDevice.SOURCE_TOUCHSCREEN)
+
+    /** Is [d] a gamepad, or the touchpad of one? Android lists a DualSense's touchpad within the pad or beside it, with the same maker's and product's numbers. */
+    private fun ofPad(d: InputDevice?): Boolean = d != null && (has(d.sources, InputDevice.SOURCE_GAMEPAD) || d.vendorId != 0 && InputDevice.getDeviceIds().any { id ->
+      InputDevice.getDevice(id)?.let { it.vendorId == d.vendorId && it.productId == d.productId && has(it.sources, InputDevice.SOURCE_GAMEPAD) } == true
+    })
 
     internal fun button(code: Int): PadButton? = when (code) {
       KeyEvent.KEYCODE_BUTTON_A -> PadButton.CROSS
@@ -66,9 +97,11 @@ class AndroidPad(private val onPad: (PadState) -> Unit) {
       KeyEvent.KEYCODE_BUTTON_R1 -> PadButton.R1
       KeyEvent.KEYCODE_BUTTON_L2 -> PadButton.L2
       KeyEvent.KEYCODE_BUTTON_R2 -> PadButton.R2
+      KeyEvent.KEYCODE_BUTTON_THUMBL -> PadButton.L3
+      KeyEvent.KEYCODE_BUTTON_THUMBR -> PadButton.R3
       KeyEvent.KEYCODE_BUTTON_SELECT -> PadButton.CREATE
       KeyEvent.KEYCODE_BUTTON_START -> PadButton.OPTIONS
-      KeyEvent.KEYCODE_BUTTON_1 -> PadButton.TOUCHPAD
+      KeyEvent.KEYCODE_BUTTON_1, KeyEvent.KEYCODE_BUTTON_16 -> PadButton.TOUCHPAD
       KeyEvent.KEYCODE_DPAD_UP -> PadButton.UP
       KeyEvent.KEYCODE_DPAD_DOWN -> PadButton.DOWN
       KeyEvent.KEYCODE_DPAD_LEFT -> PadButton.LEFT

@@ -48,7 +48,7 @@ private fun snapshot(vm: GameViewModel): String {
   if (g != null) {
     val i = g.interaction()
     val fog = g.fog()
-    parts += "\"map\":{\"open\":${vm.automapOpen},\"explored\":${fog.explored},\"cells\":${fog.cells.size}," +
+    parts += "\"map\":{\"open\":${vm.automapOpen},\"view\":${quote(vm.mapView.name)},\"explored\":${fog.explored},\"cells\":${fog.cells.size}," +
       "\"landmarks\":[" + g.world.npcs.filter { g.world.areaAt(it.pos) == fog.area && it.kind in LANDMARKS }
         .joinToString(",") { "{\"kind\":${quote(it.kind.name)},\"x\":${it.pos.x},\"y\":${it.pos.y},\"seen\":${fog.seenAt(it.pos)}}" } + "]," +
       "\"road\":[" + (if (g.world.areaAt(g.pos) == g.world.overworld) g.world.trail else g.world.regionMap(g.zone)?.mainRoad.orEmpty().flatMap { it.path })
@@ -59,7 +59,7 @@ private fun snapshot(vm: GameViewModel): String {
     parts += listOf(
       "\"zone\":${quote(g.zone.name)}", "\"hero\":{\"name\":${quote(g.hero.profile.name)},\"level\":${g.hero.level},\"hp\":${g.hp.roundToInt()}," +
         "\"x\":${g.pos.x},\"y\":${g.pos.y},\"screen\":${scr(g.pos.x, g.pos.y)},\"pose\":${quote(com.example.froddom.ui.heroPose(g).name)},\"bag\":${g.hero.bag.size},\"flask\":[${g.hero.flask.charges},${g.hero.maxFlask}],\"powers\":[${g.powers.joinToString(",") { quote(it.name) }}],\"gold\":${g.hero.gold}}",
-      "\"interact\":" + (i?.let { "{\"label\":${quote(it.label)},\"more\":${(it as? Interaction.PickUp)?.more ?: 0}}" } ?: "null"),
+      "\"interact\":" + (i?.let { "{\"label\":${quote(it.label)},\"more\":${(it as? Interaction.PickUp)?.more ?: 0},\"target\":${vm.lootTarget?.item?.name?.let(::quote) ?: "null"},\"cycles\":${vm.hud.lootCycles}}" } ?: "null"),
       "\"wanderers\":[" + g.wanderers().joinToString(",") { "{\"type\":${quote(it.type.name)},\"zone\":${quote(it.type.zone.name)},\"x\":${it.pos.x},\"y\":${it.pos.y}}" } + "]",
       "\"foes\":[" + g.enemies.filter { it.alive && it.pos.dist(g.pos) < 14f }.sortedBy { it.pos.dist(g.pos) }.take(12)
         .joinToString(",") { "{\"type\":${quote(it.type.name)},\"level\":${it.level},\"art\":${quote(com.example.froddom.ui.CreatureArt.of(it).sprite.base)},\"champion\":${it.isChampion},\"elite\":${it.isElite},\"bar\":${it.showsHealthBar},\"pips\":[${it.statusPips.joinToString(",") { p -> "[" + quote(p.kind.name) + "," + p.stacks + "]" }}],\"dist\":${it.pos.dist(g.pos)},\"screen\":${scr(it.pos.x, it.pos.y)}}" } + "]",

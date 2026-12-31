@@ -114,7 +114,7 @@ sealed interface Interaction {
   data class WithNpc(val npc: Npc, override val label: String = npc.kind.prompt) : Interaction
   /**
    * Session 24: names the nearest item ("Pick up Fang-Dirk"); [more] counts the other shown items also within reach,
-   * which the button adds as "+N more" (each press picks up the nearest one).
+   * which the button adds as "+N more" (each press picks up the nearest one, or, Session 111, the one [GameEngine.cycleLoot] went to).
    */
   data class PickUp(val drop: LootDrop, val more: Int = 0) : Interaction {
     override val label: String get() = "Pick up ${drop.item?.name ?: "loot"}"
@@ -852,6 +852,7 @@ class GameEngine(
   fun update(dtRaw: Float, move: Vec2, attackHeld: Boolean) {
     val dt = dtRaw.coerceIn(0f, 0.05f)
     time += dt
+    lootPick?.let { if (it !in drops || !lootReachable(it)) lootPick = null }
     ageEffects(dt)
     if (heroDead) {
       deadTimer -= dt
@@ -1854,11 +1855,28 @@ class GameEngine(
     return true
   }
 
+  /** Session 111: the drop chosen by [cycleLoot], for as long as it lies in reach; null: the nearest is meant. */
+  var lootPick: LootDrop? = null
+    private set
+
+  private fun lootReachable(d: LootDrop) = d.item != null && d.pos.dist(pos) < PICKUP_RADIUS && lootVisible(d)
+
+  /** Session 111: goes on by [step] among the gear in reach, the rarest first and the nearer first among equals, round and round. False with fewer than two to choose from. */
+  fun cycleLoot(step: Int): Boolean {
+    val now = (interaction() as? Interaction.PickUp)?.drop ?: return false
+    val all = drops.filter(::lootReachable).sortedWith(compareByDescending<LootDrop> { it.item!!.rarity }.thenBy { it.pos.dist(pos) }.thenBy { it.id })
+    if (all.size < 2) return false
+    lootPick = all[(all.indexOf(now) + step).mod(all.size)]
+    return true
+  }
+
+  fun forgetLootPick() { lootPick = null }
+
   /** The nearest NPC or loot within reach, if any. */
   fun interaction(): Interaction? {
     if (heroDead) return null
-    val inReach = drops.filter { it.item != null && it.pos.dist(pos) < PICKUP_RADIUS && lootVisible(it) }
-    val drop = inReach.minByOrNull { it.pos.dist(pos) }
+    val inReach = drops.filter(::lootReachable)
+    val drop = lootPick?.takeIf { it in inReach } ?: inReach.minByOrNull { it.pos.dist(pos) }
     if (drop != null) return Interaction.PickUp(drop, more = inReach.size - 1)
     val npc = world.npcs.filter {
       it.pos.dist(pos) < world.promptReach(it) && !(it.kind == NpcKind.TREASURE_CHEST && it.id in openedChests) && !(it.kind == NpcKind.SHRINE && it.id in usedShrines) &&

@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -285,7 +286,10 @@ internal fun Minimap(vm: GameViewModel, width: Dp, height: Dp, modifier: Modifie
   val g = vm.engine ?: return
   val pic = vm.automap
   if (!vm.settings.minimap) {
-    MinimapToggle("Map", "Show the minimap", vm::toggleMinimap, modifier)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+      if (vm.padActive && !vm.automapOpen) PadBadge(PadButton.R3, 15.dp)
+      MinimapToggle("Map", "Show the minimap", vm::toggleMinimap, Modifier)
+    }
     return
   }
   Box(modifier) {
@@ -301,6 +305,8 @@ internal fun Minimap(vm: GameViewModel, width: Dp, height: Dp, modifier: Modifie
       }
     }
     MinimapToggle("−", "Hide the minimap", vm::toggleMinimap, Modifier.align(Alignment.TopEnd))
+    // Session 111: the pad's button for the map; the big one, while it is up, wears it in its heading.
+    if (vm.padActive && !vm.automapOpen) Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) { PadBadge(PadButton.R3, 15.dp) }
   }
 }
 
@@ -336,17 +342,23 @@ internal fun AutomapOverlay(vm: GameViewModel) {
   BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.systemGestures)), contentAlignment = Alignment.TopCenter) {
     val compact = maxHeight < 380.dp
     val bar = if (vm.desktopControls) 84.dp else 10.dp
+    // Session 111: an upright phone's three top lines and the minimap reach this far down; its heading lay beneath them.
+    val narrow = maxWidth < NARROW_MODAL
+    val top = if (narrow) 188.dp else 34.dp
     Column(
       // Below the zone tracker, between the thumbstick's rest and the skills.
-      Modifier.padding(top = 34.dp, bottom = bar).fillMaxWidth(0.62f).height(maxHeight - 34.dp - bar).clip(RoundedCornerShape(14.dp))
+      Modifier.padding(top = top, bottom = bar).fillMaxWidth(if (narrow) 0.94f else 0.62f).height(maxHeight - top - bar).clip(RoundedCornerShape(14.dp))
         .background(Palette.Parchment.copy(alpha = 0.6f)).border(2.dp, Palette.Ink.copy(alpha = 0.75f), RoundedCornerShape(14.dp)).padding(6.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       val zone = vm.hud.zone
-      Text(
-        automapTitle(zone), color = Palette.Ink, fontFamily = MedievalFont,
-        fontWeight = FontWeight.Black, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false,
-      )
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          automapTitle(zone), color = Palette.Ink, fontFamily = MedievalFont, modifier = Modifier.weight(1f, fill = false),
+          fontWeight = FontWeight.Black, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+        if (vm.padActive) PadBadge(PadButton.R3, 15.dp)
+      }
       Box(Modifier.weight(1f).fillMaxWidth().padding(top = 3.dp)) {
       Canvas(Modifier.fillMaxSize()) {
         @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick

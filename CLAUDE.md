@@ -266,10 +266,12 @@ slanted beam; `tools/test_pendulums.mjs` lays the swing out.)*
 *(Session 109, gamepads (`ui/Gamepad.kt`, `PadNav.kt`) and the jewels' comparison, is at the end of `CHANGELOG.md`. Still in force: **anything to tap or scroll in `ui/` uses `PadNav.kt`'s own `clickable`, `verticalScroll`, `horizontalScroll`** (no import),
 lazy lists `padScroll`, canvases `padPoints`, sliders `padAdjust`, a new dialog `modalScrim`; `node tools/test_gamepad.mjs [folder]` plays with a make-believe DualSense.)*
 
-## Session 110: painted Void Fissures, and the pad's town hints and first sound (`Session110Test`)
-- `ui/FissureArt.kt` draws the Void Fissures (Astral Causeway, blueprints' `VOID_FISSURE`) from two sheets by `tools/make_fissure_art.py`: `void_fissure` (crack, lit lip) and `void_fissure_vein` (its light, and the ember).
-  `FissureLook.of(place)` picks the picture and mirrors it so that the lit lip lies towards the foot or right. Looks only.
-- A town hint up (`vm.shownHint`) takes the Cross (its quick button, else Got It) and the Circle (Got It) first: `Pad.answer`. The HUD's own badges leave those two out meanwhile (`vm.badges`).
-- Every pad button going down calls `SoundEngine.gesture()`, which opens the web's AudioContext unless muted.
-- `node tools/test_fissures.mjs [folder]` walks to two fissures; `ONLY=hints node tools/test_gamepad.mjs` plays the hints and listens for the sound.
-- Don't run the tests and the web builds in one Gradle call (8 min, or out of memory). Version 1.10.
+*(Session 110, the painted Void Fissures and the pad's town hints (`Pad.answer`), is at the end of `CHANGELOG.md`. Still in force: **don't run the
+tests and the web builds in one Gradle call**.)*
+
+## Session 111: the pad's map, ground loot and Hero & Bag (`Session111Test`)
+- R3 and Create send the map round `MapView`: CORNER, FULL, HIDDEN (the "Map" tab stays). Over the big map the Circle (`Pad.overMap`) goes back to CORNER, no dash.
+- Over 2+ drops in reach L3, a tap of the D-pad's Up / Down (held 0.25 s it walks) and Tab (else the map's) call `GameEngine.cycleLoot`: rarest first, then nearest. `lootPick` is what `interaction()` offers while in reach,
+  else the nearest; `vm.lootTarget` gets the cyan border.
+- L3 with less to choose from, and the pause menu's button, open Hero & Bag. `AndroidPad.touch` makes a click on a **gamepad's own** touchpad `PadButton.TOUCHPAD`; other trackpads and mice click on.
+- `tools/test_gamepad.mjs` plays all but the loot. Version 1.11.

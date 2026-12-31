@@ -44,6 +44,7 @@ import com.example.froddom.engine.BossPose
 import com.example.froddom.engine.CorvusFight
 import com.example.froddom.engine.CorvusPose
 import com.example.froddom.engine.KragPose
+import com.example.froddom.engine.LootDrop
 import com.example.froddom.engine.MinibossPoses
 import com.example.froddom.engine.Enemy
 import com.example.froddom.engine.EventStage
@@ -257,30 +258,30 @@ private fun hash(x: Int, y: Int): Int {
  * boss lair on a wide phone browser), the camera centres on the area; the margins beyond it are painted dark and
  * everything else is clipped to the area, so the neighbouring lair never shows through.
  */
-fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect> = emptyList(), shake: Boolean = true) {
+fun DrawScope.drawWorld(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect> = emptyList(), shake: Boolean = true, pick: LootDrop? = null) {
   // Session 26: the micro screen-shake nudges the camera for this frame's drawing only (follow and taps never see it).
   // Session 32: exactly zero with the Screen Shake option off.
-  cam.nudged(ScreenShake.current(shake, g.time, g.pos, g.effects, g.floats)) { drawWorldAt(g, cam, tm, hudRects) }
+  cam.nudged(ScreenShake.current(shake, g.time, g.pos, g.effects, g.floats)) { drawWorldAt(g, cam, tm, hudRects, pick) }
 }
 
-private fun DrawScope.drawWorldAt(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
+private fun DrawScope.drawWorldAt(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>, pick: LootDrop?) {
   val a = g.world.areaAt(g.pos)
   val left = cam.sx(a.left).coerceAtLeast(0f)
   val top = cam.sy(a.top).coerceAtLeast(0f)
   val right = cam.sx(a.right).coerceAtMost(size.width)
   val bottom = cam.sy(a.bottom).coerceAtMost(size.height)
   if (left <= 0f && top <= 0f && right >= size.width && bottom >= size.height) {
-    drawScene(g, cam, tm, hudRects)
+    drawScene(g, cam, tm, hudRects, pick)
   } else {
     drawRect(OutsideArea)
-    clipRect(left, top, right, bottom) { drawScene(g, cam, tm, hudRects) }
+    clipRect(left, top, right, bottom) { drawScene(g, cam, tm, hudRects, pick) }
   }
 }
 
 /** Session 25: the margin beyond a narrow area (see [drawWorld]). */
 private val OutsideArea = Color(0xFF0B0A0E)
 
-private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
+private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>, pick: LootDrop?) {
   val u = cam.unit
   // Session 25: only the hero's own area's NPCs (and plates, which are kept on screen and could otherwise slide in).
   val heroArea = g.world.areaAt(g.pos)
@@ -417,6 +418,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val c = cam.s(d.pos)
     // Session 26: every drop sits on its own contact shadow; Rare, Set and Relic gear sends up a pillar of light.
     shadow(c + Offset(0f, u * 0.12f), u * (if (d.item != null) 0.34f else 0.26f))
+    if (d === pick) drawGlow(c + Offset(0f, -u * 0.15f), u * 0.75f, PickCyan, 0.6f) // Session 111
     if (d.token != null) {
       drawQuestToken(c, u, d.token, g.time + d.id)
     } else if (d.offering != null) {
@@ -553,7 +555,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     if (e.hasStatus && e.alive) drawStatusPips(e, cam, shift, g.time)
   }
   // Session 35: the "Rare Base" tag over a Wanderer's trophy on the ground.
-  for (d in g.drops) if ((d.item?.isRareBase == true || d.item?.isRiftBase == true) && cam.visible(d.pos)) drawRareBaseTag(d.item, cam.s(d.pos), cam.unit, tm, hudRects)
+  for (d in g.drops) if ((d.item?.isRareBase == true || d.item?.isRiftBase == true) && cam.visible(d.pos)) drawRareBaseTag(d.item, cam.s(d.pos), cam.unit, tm, hudRects, d === pick)
 
   // NPC name plates. Session 18: badges are placed after every plate (the compact square packs plates close).
   val plateRects = ArrayList<Rect>()
@@ -784,7 +786,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     }
   }
   // Session 55: over the numbers, so a jackpot's name is never lost among them.
-  if (g.drops.any { it.isChase }) drawChasePlates(g, cam, tm, hudRects)
+  if (pick != null || g.drops.any { it.isChase }) drawChasePlates(g, cam, tm, hudRects, pick)
 }
 
 /** Session 85: the Highroad's haze and the crypts' gloom, each built once. */
@@ -2673,7 +2675,7 @@ private fun DrawScope.drawChampionPlate(e: Enemy, cam: Camera, tm: TextMeasurer,
 }
 
 /** Session 35: "✦ RARE BASE" over the base's own name, in a teal-rimmed plate above the drop. */
-private fun DrawScope.drawRareBaseTag(item: com.example.froddom.domain.Item, c: Offset, u: Float, tm: TextMeasurer, hudRects: Collection<Rect>) {
+private fun DrawScope.drawRareBaseTag(item: com.example.froddom.domain.Item, c: Offset, u: Float, tm: TextMeasurer, hudRects: Collection<Rect>, picked: Boolean) {
   // Session 39: a Rift Base wears the same plate in Rift violet.
   val accent = if (item.isRiftBase) RiftViolet else StarTeal
   val tag = tm.measure(if (item.isRiftBase) "✦ RIFT BASE" else "✦ RARE BASE", TextStyle(color = Color(0xFF08201E), fontSize = 9.sp, fontWeight = FontWeight.Black), softWrap = false, maxLines = 1)
@@ -2685,7 +2687,7 @@ private fun DrawScope.drawRareBaseTag(item: com.example.froddom.domain.Item, c: 
   val corner = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
   drawRoundRect(Color(0xE60A1A1A), tl, Size(w, h), corner)
   drawRoundRect(accent, tl, Size(w, tag.size.height.toFloat()), corner)
-  drawRoundRect(accent, tl, Size(w, h), corner, style = Stroke(1.5f))
+  drawRoundRect(if (picked) PickCyan else accent, tl, Size(w, h), corner, style = Stroke(if (picked) 4f else 1.5f))
   drawText(tag, topLeft = Offset(c.x - tag.size.width / 2f, tl.y))
   drawText(name, topLeft = Offset(c.x - name.size.width / 2f, tl.y + tag.size.height))
 }
@@ -2693,11 +2695,13 @@ private fun DrawScope.drawRareBaseTag(item: com.example.froddom.domain.Item, c: 
 /**
  * Session 55: the plates of the jackpots on the ground: the item's exact name in its rarity's colour and border. They hang under the
  * drop, clear of the toasts above the hero, stack downward when drops lie close, and move over the drop rather than vanish beneath the HUD.
+ * Session 111: the drop chosen among several ([pick]) has one too, whatever it is, with a cyan border (a Rare or Rift Base has its own tag).
  */
-private fun DrawScope.drawChasePlates(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>) {
+private fun DrawScope.drawChasePlates(g: GameEngine, cam: Camera, tm: TextMeasurer, hudRects: Collection<Rect>, pick: LootDrop?) {
   val placed = ArrayList<Rect>()
   for (d in g.drops) {
-    if (!d.isChase || !g.lootVisible(d) || !cam.visible(d.pos)) continue
+    val picked = d === pick
+    if (!d.isChase && (!picked || d.item?.isRareBase == true || d.item?.isRiftBase == true) || !g.lootVisible(d) || !cam.visible(d.pos)) continue
     val c = cam.s(d.pos)
     val accent = Color(d.chaseColor)
     val name = tm.measure(d.chaseName, TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = MedievalFont), softWrap = false, maxLines = 1)
@@ -2712,10 +2716,13 @@ private fun DrawScope.drawChasePlates(g: GameEngine, cam: Camera, tm: TextMeasur
     val corner = androidx.compose.ui.geometry.CornerRadius(pad * 0.7f, pad * 0.7f)
     val fade = (d.age / 0.25f).coerceIn(0f, 1f)
     drawRoundRect(Color(0xF20A0608), at.topLeft, at.size, corner, alpha = fade)
-    drawRoundRect(accent, at.topLeft, at.size, corner, style = Stroke((pad * 0.28f).coerceAtLeast(2f)), alpha = fade)
+    drawRoundRect(if (picked) PickCyan else accent, at.topLeft, at.size, corner, style = Stroke((pad * (if (picked) 0.5f else 0.28f)).coerceAtLeast(2f)), alpha = fade)
     drawText(name, topLeft = Offset(c.x - name.size.width / 2f, at.top + pad * 0.4f), alpha = fade)
   }
 }
+
+/** Session 111: the drop chosen among several; the colour of a pad's mark in the menus. */
+private val PickCyan = Color(0xFF7FE6FF)
 
 private fun u6(cam: Camera): Float = (cam.unit * 0.12f).coerceAtLeast(5f)
 

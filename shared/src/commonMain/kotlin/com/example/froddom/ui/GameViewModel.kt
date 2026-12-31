@@ -76,7 +76,7 @@ enum class Screen { LOADING, TITLE, CREATION, GAME }
 enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP, JUNIPER, SUN_LIFT, ASTRONOMER, STAR_CHART, CAMPAIGN_GUIDE }
 
 /** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J, N and Esc). */
-enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, BESTIARY, MAP, ESCAPE }
+enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, BESTIARY, MAP, ESCAPE, CYCLE_LOOT }
 
 /** Session 24: what a desktop mouse click asked for: a foe to attack, someone or something to use, an item to pick up. */
 private sealed interface ClickTarget {
@@ -150,6 +150,8 @@ data class HudState(
   val interactMore: Int = 0,
   /** Session 109: whether a gamepad's Cross would do that just now, or strike. */
   val crossUses: Boolean = false,
+  /** Session 111: the Cross picks up, and there are several drops for L3 to go round. */
+  val lootCycles: Boolean = false,
   val zone: Zone = Zone.OAKHAVEN_WATCH,
   /** Session 95: does the hero stand in a town ([com.example.froddom.engine.World.isTown]), and what the tracker calls the place. */
   val town: Boolean = true,
@@ -290,6 +292,8 @@ class GameViewModel(
   /** The Cross or R1 is held down and strikes. A press that used something, or answered a menu, never does. */
   private var padAttack = false
   private var padStepHeld = 0f
+  /** Session 111: how long Up or Down has been held since it chose a drop, or -1: it walks. */
+  private var lootHold = -1f
   /** Where the mark is, for the browser checks. */
   internal var padMark: androidx.compose.ui.geometry.Rect? = null
 
@@ -308,15 +312,18 @@ class GameViewModel(
       if (step != null && shown && inMenu()) PadNav.step(step)
     }
     if (next.buttons and before.buttons.inv() != 0) sound.gesture() // Session 110: a browser that has heard no click or key yet opens its sound now
-    for (b in PadButton.entries) if (next.held(b) && !before.held(b)) (shownHint?.let { Pad.answer(b, it.action != null) } ?: Pad.action(b, inMenu()))?.let { if (shown || it != PadAction.CONFIRM) padAction(it) }
+    val up = next.held(PadButton.UP); val down = next.held(PadButton.DOWN)
+    if (!up && !down) lootHold = -1f
+    else if (step != null && step.dy != 0 && next.left == Vec2.ZERO && before.move == Vec2.ZERO && !steeredOtherwise() && shownHint == null && !inMenu() && crossUses() && cycleLoot(step.dy)) lootHold = 0f
+    for (b in PadButton.entries) if (next.held(b) && !before.held(b)) (shownHint?.let { Pad.answer(b, it.action != null) } ?: (if (mapOverWorld) Pad.overMap(b) else null) ?: Pad.action(b, inMenu()))?.let { if (shown || it != PadAction.CONFIRM) padAction(it) }
     PadNav.wake.trySend(Unit)
   }
 
   /** The hand is on the glass, the mouse or the keyboard again. */
   fun padSetDown() { padActive = false }
 
-  /** The badges of an action's HUD button: while a town hint is up, the Cross and the Circle are its own. */
-  internal fun badges(a: PadAction): List<PadButton> = Pad.badges(a).filter { shownHint == null || Pad.answer(it, true) == null }
+  /** The badges of an action's HUD button: while a town hint is up, the Cross and the Circle are its own, and under the big automap the Circle is the map's. */
+  internal fun badges(a: PadAction): List<PadButton> = Pad.badges(a).filter { (shownHint == null || Pad.answer(it, true) == null) && (!mapOverWorld || Pad.overMap(it) == null) }
 
   private fun inMenu() = !(_state.value.screen == Screen.GAME && canAct())
 
@@ -332,7 +339,9 @@ class GameViewModel(
       PadAction.DASH -> useSkill(SkillSlot.DASH)
       PadAction.FLASK -> drinkFlask()
       PadAction.PORTAL -> openTownPortal()
-      PadAction.MINIMAP -> toggleMinimap()
+      PadAction.MINIMAP -> showMap(mapView.next)
+      PadAction.CLOSE_MAP -> showMap(MapView.CORNER)
+      PadAction.CYCLE_LOOT -> if (!cycleLoot(1)) padAction(PadAction.PACK)
       PadAction.PACK -> if (st.screen == Screen.GAME && !st.paused) toggleDrawer(DrawerTab.GEAR)
       PadAction.PAUSE -> if (st.screen == Screen.GAME) escape()
       PadAction.CONFIRM -> PadNav.click()
@@ -351,6 +360,12 @@ class GameViewModel(
 
   /** Would the Cross use or pick up what is beside the hero? Not with a foe at close quarters: there it always strikes. */
   private fun crossUses(): Boolean = engine?.let { g -> g.interaction() != null && g.enemies.none { it.alive && !it.veiled && it.pos.dist(g.pos) < it.type.radius + Pad.FOE_CLOSE } } == true
+
+  private fun cycleLoot(step: Int): Boolean = canAct() && engine?.cycleLoot(step) == true
+
+  /** Session 111: the drop the HUD's button would pick up, where there are several and a pad or a key goes round them: the world draws a cyan border about its name. */
+  internal var lootTarget: LootDrop? = null
+    private set
 
   /** One frame of an open menu: a held direction repeats, the right stick scrolls. True while there is more of either to come. */
   internal fun padMenuFrame(dt: Float, density: Float): Boolean {
@@ -375,6 +390,13 @@ class GameViewModel(
   internal val automap = AutomapPicture()
   fun toggleAutomap() {
     automapOpen = !automapOpen && engine != null
+  }
+  /** Session 111: which of the map's three states is on; the pad goes round them. */
+  val mapView: MapView get() = if (automapOpen) MapView.FULL else if (settings.minimap) MapView.CORNER else MapView.HIDDEN
+  private val mapOverWorld: Boolean get() = automapOpen && !inMenu()
+  private fun showMap(v: MapView) {
+    automapOpen = v == MapView.FULL && engine != null
+    if (v != MapView.FULL) applySettings(settings.copy(minimap = v == MapView.CORNER))
   }
   /** Session 24: the world camera as last drawn (screen ↔ world for the web's read-only `window.froddom.state()`). */
   internal var camera: Camera? = null
@@ -504,7 +526,9 @@ class GameViewModel(
   val idling: StateFlow<Boolean> = _idling.asStateFlow()
 
   /** Is a thumb, key or mouse steering the hero, or an order they gave still being walked out? */
-  private fun steered() = stick.length > 0.05f || attackHeld || keyAttack || mouseHeld || heldKeys.isNotEmpty() || pad.move.length > 0f || padAttack || walkTo != null || clickTarget != null
+  private fun steered() = stick.length > 0.05f || attackHeld || keyAttack || mouseHeld || pad.move.length > 0f || padAttack || steeredOtherwise()
+  /** By a key, or by an order the mouse gave. */
+  private fun steeredOtherwise() = heldKeys.isNotEmpty() || walkTo != null || clickTarget != null
 
   private fun watchForIdling(g: GameEngine, dt: Float) {
     quiet = if (steered() || !g.tranquil) 0f else quiet + dt
@@ -573,6 +597,9 @@ class GameViewModel(
     val h = g.hero
     val boss = g.engagedBoss()
     val interaction = g.interaction()
+    val crossed = padActive && shownHint == null && crossUses()
+    val several = (interaction as? Interaction.PickUp)?.takeIf { it.more > 0 }
+    lootTarget = several?.drop?.takeIf { crossed || g.lootPick != null }
     hud = HudState(
       keys = com.example.froddom.domain.SealKey.entries.filter { h.hasKey(it) }.toSet(),
       name = h.profile.name,
@@ -595,7 +622,8 @@ class GameViewModel(
       interactAccent = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase) STARLIGHT else if (it.isRiftBase) RIFT_VIOLET else it.rune?.color ?: it.rarity.color },
       interactItem = (interaction as? Interaction.PickUp)?.drop?.item?.let { if (it.isRareBase || it.isRiftBase) "✦ ${it.name}" else it.name },
       interactMore = (interaction as? Interaction.PickUp)?.more ?: 0,
-      crossUses = padActive && shownHint == null && crossUses(),
+      crossUses = crossed,
+      lootCycles = crossed && several != null,
       zone = g.zone,
       town = g.inTown,
       place = g.world.townName(g.pos) ?: g.zone.displayName,
@@ -723,6 +751,8 @@ class GameViewModel(
       GameKey.QUESTS -> toggleDrawer(DrawerTab.QUEST)
       GameKey.CHRONICLE -> toggleDrawer(DrawerTab.CHRONICLE)
       GameKey.BESTIARY -> toggleDrawer(DrawerTab.BESTIARY)
+      // Session 111: Tab goes round the drops in reach; with nothing to choose it is the map's, as before.
+      GameKey.CYCLE_LOOT -> if (!cycleLoot(1)) onKey(GameKey.MAP, down = true)
       GameKey.MAP -> if (_state.value.modal == Modal.NONE && !_state.value.paused) toggleAutomap()
       GameKey.ESCAPE -> escape()
       else -> Unit
@@ -774,6 +804,7 @@ class GameViewModel(
     val npc = g.world.npcs.filter { it.pos.dist(at) < 1.3f }.minByOrNull { it.pos.dist(at) }
     // Session 27: a crate or barrel (its art stands a little above its footing).
     val crate = g.world.breakables.filter { !it.broken && (it.pos + Vec2(0f, -0.35f)).dist(at) < 0.75f }.minByOrNull { it.pos.dist(at) }
+    if (foe == null && drop != null) g.forgetLootPick() // the one clicked on is meant now
     clickTarget = when {
       foe != null -> ClickTarget.Foe(foe)
       drop != null -> ClickTarget.Loot(drop)
@@ -802,7 +833,14 @@ class GameViewModel(
   /** The frame's movement and extra attack input: thumbstick, then keys, then the mouse's standing order. */
   private fun steer(g: GameEngine, dt: Float): Pair<Vec2, Boolean> {
     if (stick.length > 0.05f) { cancelClickOrder(); return stick to false }
-    pad.move.let { if (it.length > 0f) { cancelClickOrder(); return it to false } }
+    pad.move.let {
+      if (it.length > 0f) {
+        cancelClickOrder()
+        if (lootHold in 0f..Pad.LOOT_HOLD && it.x == 0f && pad.left == Vec2.ZERO) { lootHold += dt; return Vec2.ZERO to false } // Session 111: it chose a drop
+        lootHold = -1f
+        return it to false
+      }
+    }
     val keys = Vec2(
       (if (GameKey.RIGHT in heldKeys) 1f else 0f) - (if (GameKey.LEFT in heldKeys) 1f else 0f),
       (if (GameKey.DOWN in heldKeys) 1f else 0f) - (if (GameKey.UP in heldKeys) 1f else 0f),
@@ -863,6 +901,13 @@ class GameViewModel(
     stick = Vec2.ZERO
     attackHeld = false
     _state.update { it.copy(modal = Modal.DRAWER, drawerTab = tab) }
+  }
+
+  /** Session 111: the pause menu's Hero & Bag. Closing it plays on. */
+  fun openBagFromPause() {
+    if (engine == null) return
+    openDrawer(DrawerTab.GEAR)
+    resume()
   }
 
   fun setDrawerTab(tab: DrawerTab) = _state.update { it.copy(drawerTab = tab) }

@@ -117,7 +117,7 @@ class Session110Test {
   }
 
   @Test fun theOtherButtonsPlayOnAndTheBadgesTellIt() = game { vm ->
-    vm.tap(PadButton.CREATE)
+    repeat(3) { vm.tap(PadButton.CREATE) } // Session 111: once round the map
     assertEquals(TownHint.UNSPENT_PASSIVES, vm.shownHint)
     assertEquals(listOf(PadButton.R1), vm.badges(PadAction.ATTACK))
     assertEquals(listOf(PadButton.R2), vm.badges(PadAction.DASH))

@@ -2094,3 +2094,11 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `vm.inputMode` (TOUCH, MOUSE, GAMEPAD) says whose hints the HUD shows; badges are drawn (`PadBadges.kt`): the web's fonts lack the shapes.
 - A jewel's comparison is `jewelComparison` (pure): a stat's change stands on the Selected card, or in red on the Socketed one if the picked has none of it. `low` is a phone held sideways.
 - `node tools/test_gamepad.mjs [folder]` plays with a make-believe DualSense alone (`SIZE=360|1280`, `EDITION=`, 40 s). On the emulator: `adb shell input gamepad keyevent 96`, `input joystick motionevent MOVE 0 1`. Version 1.09.
+
+## Session 110: painted Void Fissures, and the pad's town hints and first sound (`Session110Test`)
+- `ui/FissureArt.kt` draws the Void Fissures (Astral Causeway, blueprints' `VOID_FISSURE`) from two sheets by `tools/make_fissure_art.py`: `void_fissure` (crack, lit lip) and `void_fissure_vein` (its light, and the ember).
+  `FissureLook.of(place)` picks the picture and mirrors it so that the lit lip lies towards the foot or right. Looks only.
+- A town hint up (`vm.shownHint`) takes the Cross (its quick button, else Got It) and the Circle (Got It) first: `Pad.answer`. The HUD's own badges leave those two out meanwhile (`vm.badges`).
+- Every pad button going down calls `SoundEngine.gesture()`, which opens the web's AudioContext unless muted.
+- `node tools/test_fissures.mjs [folder]` walks to two fissures; `ONLY=hints node tools/test_gamepad.mjs` plays the hints and listens for the sound.
+- Don't run the tests and the web builds in one Gradle call (8 min, or out of memory). Version 1.10.

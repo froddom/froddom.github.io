@@ -208,6 +208,8 @@ fun InteractButton(
   keyHint: String? = null,
   /** Session 109: the gamepad button instead of the key. */
   pad: PadButton? = null,
+  /** Session 111: L3 goes round several drops: says so in place of the item, whose name the world shows in a cyan border. */
+  cycle: Boolean = false,
 ) {
   val loot = item != null
   val rim = accent ?: Palette.Ink
@@ -240,6 +242,14 @@ fun InteractButton(
           .padding(horizontal = 4.dp, vertical = 1.dp),
       )
       Spacer(Modifier.width(6.dp))
+    }
+    if (cycle) {
+      val words = @Composable { text: String -> Text(text, color = ink, fontWeight = FontWeight.Black, fontFamily = MedievalFont, fontSize = 14.sp, maxLines = 1, softWrap = false) }
+      words("Pick Up · ")
+      PadBadge(PadButton.L3, 18.dp)
+      Spacer(Modifier.width(5.dp))
+      words("Cycle")
+      return@Row
     }
     if (!loot) {
       GlyphText(

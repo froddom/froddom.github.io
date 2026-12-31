@@ -24,7 +24,7 @@ act4=true,COMPLETE,true,true,COMPLETE,true,true,COMPLETE,true\nresume=OAKHAVEN\n
   + rune('bag', 203, 'RARE', 'Emerald Gale', `0,0,0,0,0,0,4,0,4,${z(15)}`, 'LIFE_ON_HIT:4,ATTACK_SPEED:5,CRIT_CHANCE:5', 23) + rune('stash:1', 204, 'RARE', 'Sapphire Lantern', `0,38,${z(20)},3,0`, 'CRIT_CHANCE:4,MAX_HP:44,ARMOUR:23', 20);
 const chest = 'stash1\n' + rune('stash', 205, 'RARE', 'Amethyst Void-Heart', `0,0,0,0,0,11,0,3,${z(16)}`, 'CRIT_CHANCE:5,FLAT_DAMAGE:8,MAX_MANA:22', 23);
 const HINTS = 'UNSPENT_PASSIVES,UNEQUIPPED_BAG_GEAR,AFFORDABLE_MERCHANT_SLOT,WHITE_GEAR_TRANSMUTE,FIRST_RIFT_READY';
-const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, up: 12, down: 13, left: 14, right: 15, touchpad: 17 };
+const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touchpad: 17 };
 // The first item of the bag and of the chest, and the web's Martial Socket.
 const AT = { '1280x720': { play: [190, 358], bag: [352, 168], socket: [695, 622], chest: [67, 238] }, '360x800': { play: [80, 327], bag: [40, 226], socket: [256, 471], chest: [44, 165] } };
 let failed = 0;
@@ -100,7 +100,13 @@ async function play(edition, size, walkName) {
     check(slow > 0.005 && full > slow * 1.3, `a slight push is slower: ${slow.toFixed(3)} and ${full.toFixed(3)} tiles a frame`); check(pad[1] < -0.3, `the D-pad walks: ${pad[1].toFixed(2)}`);
     await shot('hud');
     await stick(0, 1); await p.waitForTimeout(90); await stick(0, 0); await p.waitForTimeout(90); const dash = await walk(() => tap('circle', 0), () => {}); check(Math.hypot(...dash) > 0.8, `the Circle dashes: ${Math.hypot(...dash).toFixed(2)}`);
-    const map = (await state()).minimap; await tap('create', 200); check((await state()).minimap === !map, 'Create folds the minimap'); await tap('create', 200);
+    // Session 111: the map's three states, by R3 and by Create, and the Circle out of the big one.
+    const view = async () => (await state()).map.view; check(await view() === 'CORNER', 'the minimap is in its corner'); await shot('map_corner');
+    for (const b of ['r3', 'create']) for (const v of ['FULL', 'HIDDEN', 'CORNER']) { await tap(b, 250); check(await view() === v, `${b} turns the map to ${v}`); if (b === 'r3') await shot(`map_${v.toLowerCase()}`); }
+    await tap('r3', 200); const still = (await state()).hero; await tap('circle', 400); s = await state(); check(s.map.view === 'CORNER' && !s.paused && Math.hypot(s.hero.x - still.x, s.hero.y - still.y) < 0.01, 'the Circle closes the big map, with no dash and no pause');
+    // Session 111: with no drops about, L3 is Hero & Bag too, and so is the pause menu's button.
+    await tap('l3', 600); s = await state(); check(s.modal === 'DRAWER' && s.drawer === 'GEAR', 'L3 opens Hero & Bag'); await tap('l3', 400); check((await state()).modal === 'NONE', 'and closes it');
+    await tap('options', 500); check(await spot('pauseBag', 600), "the pause menu's Hero & Bag"); s = await state(); check(s.modal === 'DRAWER' && s.drawer === 'GEAR' && !s.paused, 'opens it'); await tap('circle', 400); s = await state(); check(s.modal === 'NONE' && !s.paused, 'and the game plays on');
 
     // The pause menu.
     await tap('options', 500); await shot('pause'); s = await state(); check(s.paused && s.padMark, 'Options pauses, with a mark on the menu');

@@ -142,7 +142,7 @@ fun GameScreen(vm: GameViewModel) {
     Canvas(Modifier.fillMaxSize().then(worldInput)) {
       @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
       cam.follow(engine.pos, engine.world, size, engine.time)
-      drawWorld(engine, cam, tm, hudRects.values, shake = vm.settings.screenShake)
+      drawWorld(engine, cam, tm, hudRects.values, shake = vm.settings.screenShake, pick = vm.lootTarget)
     }
 
     if (vm.automapOpen && state.modal == Modal.NONE && !state.paused) AutomapOverlay(vm)
@@ -233,7 +233,7 @@ fun GameScreen(vm: GameViewModel) {
     }
     if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(
-      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onResume = vm::resume, onExit = vm::exitToTitle,
+      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onBag = vm::openBagFromPause, onResume = vm::resume, onExit = vm::exitToTitle,
       // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.
       onProvingGround = if (vm.engine?.hero?.provingGround == true) vm::enterProvingGround else null,
     )
@@ -672,7 +672,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, hints: Boolean, m
     hud.interactLabel?.let { label ->
       InteractButton(
         label, vm::interact, Modifier.padding(bottom = 6.dp).then(interactModifier), item = hud.interactItem,
-        accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, keyHint = if (vm.padActive) null else if (hud.interactItem != null) "F" else "E", pad = PadButton.CROSS.takeIf { hud.crossUses },
+        accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, keyHint = if (vm.padActive) null else if (hud.interactItem != null) "F" else "E", pad = PadButton.CROSS.takeIf { hud.crossUses }, cycle = hud.lootCycles,
       )
     }
     Row(
@@ -718,7 +718,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, hints: Boolean, m
       Slot("T", PadAction.PORTAL) { ActionButton("🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, enabled = inCombat, onPress = vm::openTownPortal) }
       // Session 104: in the upright frame of a desktop browser there is no room beside the buttons for these.
       if (hints) Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        (if (vm.padActive) listOf("Left Stick / D-Pad  Move", "Touchpad  Hero & Bag", "Create  Minimap", "Options  Pause") else listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "N  Bestiary · M  Map · Esc  Pause")).forEach {
+        (if (vm.padActive) listOf("Left Stick / D-Pad  Move", "Touchpad / L3  Hero & Bag", "R3 / Create  Map", "Options  Pause") else listOf("WASD / click  Move", "I / C  Hero & Bag · K  Passives", "L  Quests · J  Chronicle", "N  Bestiary · M  Map · Esc  Pause")).forEach {
           Text(it, color = Palette.ParchmentDark, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         }
       }
@@ -776,7 +776,7 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier, 
     if (label != null) {
       InteractButton(
         label, vm::interact, Modifier.align(Alignment.BottomEnd).offset(x = (-150).dp, y = (-100).dp).then(placed("interact")),
-        item = hud.interactItem, accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, pad = PadButton.CROSS.takeIf { hud.crossUses },
+        item = hud.interactItem, accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, pad = PadButton.CROSS.takeIf { hud.crossUses }, cycle = hud.lootCycles,
       )
     }
   }
@@ -860,7 +860,7 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 @Composable
 private fun PauseOverlay(
   exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit,
-  onOrientation: (ScreenOrientation) -> Unit, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+  onOrientation: (ScreenOrientation) -> Unit, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onBag: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
   onProvingGround: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(
@@ -869,6 +869,7 @@ private fun PauseOverlay(
   ) {
     val low = maxHeight < 430.dp // Session 104: a phone on its side, where one more row would not fit
     val narrow = maxWidth < NARROW_MODAL
+    val tight = maxWidth < 720.dp // Session 111: no room for four buttons in the top row
     Column(
       Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Parchment).border(3.dp, Palette.Ink, RoundedCornerShape(16.dp))
         .padding(horizontal = if (narrow) 14.dp else 28.dp, vertical = if (low) 8.dp else 16.dp),
@@ -878,14 +879,17 @@ private fun PauseOverlay(
       Text("Paused", fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = if (low) 20.sp else 28.sp, lineHeight = if (low) 23.sp else 34.sp, color = Palette.Ink, maxLines = 1, softWrap = false)
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ParchmentButton("Resume", onResume, Modifier.widthIn(min = 110.dp), primary = true)
-        ParchmentButton("? Player Guide", onGuide, Modifier.spot("playerGuide"))
-        if (!narrow) ResetHints(hintsSeen, onResetHints)
+        ParchmentButton("Hero & Bag", onBag, Modifier.spot("pauseBag")) // Session 111
+        if (!narrow) ParchmentButton("? Player Guide", onGuide, Modifier.spot("playerGuide"))
+        if (!tight) ResetHints(hintsSeen, onResetHints)
       }
-      if (narrow) ResetHints(hintsSeen, onResetHints)
+      if (narrow) ParchmentButton("? Player Guide", onGuide, Modifier.spot("playerGuide"))
+      if (tight && !low) ResetHints(hintsSeen, onResetHints)
       // Session 32: the options, for every hero on this device.
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingToggle("Sound (SFX)", settings.sound, onSound)
         SettingToggle("Screen Shake", settings.screenShake, onShake)
+        if (tight && low) ResetHints(hintsSeen, onResetHints)
       }
       SettingToggle("Pause on Overlay / Focus Loss", settings.pauseOnFocusLoss, onFocus) // Session 101
       OrientationChoice(settings.orientation, narrow, onOrientation)

@@ -84,7 +84,8 @@ internal fun keyFor(code: String): GameKey? = when (code) {
   "KeyL" -> GameKey.QUESTS
   "KeyJ" -> GameKey.CHRONICLE
   "KeyN" -> GameKey.BESTIARY
-  "KeyM", "Tab" -> GameKey.MAP
+  "KeyM" -> GameKey.MAP
+  "Tab" -> GameKey.CYCLE_LOOT // Session 111: the map's where there is nothing to choose
   "Escape" -> GameKey.ESCAPE
   else -> null
 }

@@ -108,14 +108,14 @@ class Session109Test {
 
   @Test fun theButtonsAreTheStandardGamepadsAndDoWhatIsAsked() {
     val index = mapOf(
-      PadButton.CROSS to 0, PadButton.CIRCLE to 1, PadButton.SQUARE to 2, PadButton.TRIANGLE to 3, PadButton.L1 to 4, PadButton.R1 to 5, PadButton.L2 to 6, PadButton.R2 to 7, PadButton.CREATE to 8, PadButton.OPTIONS to 9,
+      PadButton.CROSS to 0, PadButton.CIRCLE to 1, PadButton.SQUARE to 2, PadButton.TRIANGLE to 3, PadButton.L1 to 4, PadButton.R1 to 5, PadButton.L2 to 6, PadButton.R2 to 7, PadButton.CREATE to 8, PadButton.OPTIONS to 9, PadButton.L3 to 10, PadButton.R3 to 11,
       PadButton.UP to 12, PadButton.DOWN to 13, PadButton.LEFT to 14, PadButton.RIGHT to 15, PadButton.TOUCHPAD to 17,
     )
     assertEquals(PadButton.entries.toSet(), index.keys)
     for ((b, i) in index) assertEquals(b.name, 1 shl i, b.bit)
     val world = mapOf(
       PadButton.CROSS to PadAction.PRIMARY, PadButton.SQUARE to PadAction.SKILL_1, PadButton.TRIANGLE to PadAction.SKILL_2, PadButton.CIRCLE to PadAction.DASH, PadButton.L1 to PadAction.FLASK, PadButton.R1 to PadAction.ATTACK,
-      PadButton.L2 to PadAction.PORTAL, PadButton.R2 to PadAction.DASH, PadButton.OPTIONS to PadAction.PAUSE, PadButton.CREATE to PadAction.MINIMAP, PadButton.TOUCHPAD to PadAction.PACK,
+      PadButton.L2 to PadAction.PORTAL, PadButton.R2 to PadAction.DASH, PadButton.OPTIONS to PadAction.PAUSE, PadButton.CREATE to PadAction.MINIMAP, PadButton.R3 to PadAction.MINIMAP, PadButton.L3 to PadAction.CYCLE_LOOT, PadButton.TOUCHPAD to PadAction.PACK,
     )
     for (b in PadButton.entries) assertEquals(b.name, world[b], Pad.action(b, menu = false))
     assertEquals(PadAction.CONFIRM, Pad.action(PadButton.CROSS, menu = true))
@@ -155,8 +155,9 @@ class Session109Test {
     vm.tap(PadButton.TRIANGLE); assertTrue(cooling(com.example.froddom.domain.SkillSlot.SKILL_2))
     vm.tap(PadButton.CIRCLE); assertTrue(cooling(com.example.froddom.domain.SkillSlot.DASH))
     vm.onPad(held(PadButton.R1)); vm.frames(2); assertTrue(cooling(com.example.froddom.domain.SkillSlot.ATTACK)); vm.onPad(PadState.NEUTRAL)
-    val map = vm.settings.minimap
-    vm.tap(PadButton.CREATE); assertEquals(!map, vm.settings.minimap)
+    vm.tap(PadButton.CREATE); assertTrue("Session 111: the big map first", vm.automapOpen)
+    vm.tap(PadButton.CREATE); assertFalse("then none", vm.automapOpen || vm.settings.minimap)
+    vm.tap(PadButton.CREATE); assertTrue(vm.settings.minimap)
     vm.tap(PadButton.OPTIONS); assertTrue(vm.state.value.paused)
     vm.tap(PadButton.OPTIONS); assertFalse(vm.state.value.paused)
     vm.tap(PadButton.OPTIONS); vm.tap(PadButton.CIRCLE); assertFalse("the Circle goes back", vm.state.value.paused)

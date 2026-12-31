@@ -68,7 +68,10 @@ class MainActivity : ComponentActivity() {
 
   @android.annotation.SuppressLint("RestrictedApi") // the Activity's own method: only the library's override is marked
   override fun dispatchKeyEvent(event: KeyEvent): Boolean = pad.key(event) || super.dispatchKeyEvent(event)
-  override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean = pad.motion(event) || super.dispatchGenericMotionEvent(event)
+  override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean = pad.touch(event) || pad.motion(event) || super.dispatchGenericMotionEvent(event)
+
+  // Session 111: a DualSense's touchpad clicks as a mouse would.
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean = pad.touch(event) || super.dispatchTouchEvent(event)
 
   override fun onDestroy() {
     getSystemService(InputManager::class.java).unregisterInputDeviceListener(padsGone)
