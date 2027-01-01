@@ -42,7 +42,7 @@ enum class Glyph(vararg val chars: String) {
   SWORDS("⚔"), STARBURST("✷"), HOLY_CROSS("✙"), CHEVRONS("»"), SPARK("✦"), FLOWER("❋"), RINGS("◎"), ZIGZAG("↯"), ORB("◉"),
   SPIRAL("🌀"), SUNBURST("❂"), LEAP("⤼"), CADUCEUS("⚚"), FAN("⁂"), CLOUD("☁"), ARROW("➶"),
   FLASK("⚱"), HAND("✋"), COIN("●"), SHARD("◆"), MAGNIFIER("🔍"), PACK("🎒"), PAUSE("⏸"), WARNING("⚠"), GEAR("⚙"),
-  STAR("★"), CHECK("✔", "✓"), DICE("🎲"), LOCK("🔒");
+  STAR("★"), CHECK("✔", "✓"), DICE("🎲"), LOCK("🔒"), TROPHY("🏆");
 
   companion object {
     private val byChar: Map<String, Glyph> = entries.flatMap { g -> g.chars.map { it to g } }.toMap()
@@ -276,6 +276,21 @@ fun DrawScope.drawGlyph(g: Glyph, tint: Color) {
       line(p(0.29f, 0.35f), p(0.29f, 0.48f), 0.1f); line(p(0.71f, 0.35f), p(0.71f, 0.48f), 0.1f)
       drawRoundRect(tint, p(0.16f, 0.44f), Size(0.68f * s, 0.48f * s), androidx.compose.ui.geometry.CornerRadius(0.09f * s))
       drawCircle(dark, 0.075f * s, p(0.5f, 0.64f)); line(p(0.5f, 0.66f), p(0.5f, 0.78f), 0.06f, dark)
+    }
+    Glyph.TROPHY -> { // Session 115: a cup with two ears on its foot
+      val ear = Stroke(0.08f * s)
+      drawArc(tint, 90f, 180f, false, p(0.08f, 0.16f), Size(0.3f * s, 0.32f * s), style = ear)
+      drawArc(tint, -90f, 180f, false, p(0.62f, 0.16f), Size(0.3f * s, 0.32f * s), style = ear)
+      drawPath(Path().apply {
+        val a = p(0.24f, 0.08f)
+        moveTo(a.x, a.y); p(0.76f, 0.08f).let { lineTo(it.x, it.y) }
+        p(0.56f, 0.64f).let { e -> p(0.76f, 0.52f).let { c -> quadraticTo(c.x, c.y, e.x, e.y) } }
+        p(0.44f, 0.64f).let { lineTo(it.x, it.y) }
+        p(0.24f, 0.52f).let { c -> quadraticTo(c.x, c.y, a.x, a.y) }
+        close()
+      }, tint)
+      drawRect(tint, p(0.45f, 0.62f), Size(0.1f * s, 0.16f * s))
+      drawRect(tint, p(0.28f, 0.78f), Size(0.44f * s, 0.12f * s))
     }
     Glyph.DICE -> {
       drawRoundRect(tint, p(0.12f, 0.12f), Size(0.76f * s, 0.76f * s), androidx.compose.ui.geometry.CornerRadius(0.16f * s))

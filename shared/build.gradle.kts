@@ -230,6 +230,17 @@ tasks.register<BalanceSimTask>("balanceReport") {
   script.set(rootProject.layout.projectDirectory.file("tools/generate_balance_report.py"))
   pdf.set(rootProject.layout.projectDirectory.file("balance_report.pdf"))
 }
+/** Session 115: the crit builds without [CritOverflow] and with it, at Tier 15 and in the campaign. `-Pruns=N` campaigns a build (12). */
+tasks.register<JavaExec>("critCheck") {
+  group = "verification"
+  description = "Holds the crit and Threefold Crown builds with Crit Overflow against the same builds without it."
+  classpath(tasks.named<Test>("testAndroidHostTest").get().classpath)
+  mainClass.set("com.example.froddom.sim.CritCheck")
+  maxHeapSize = "4g"
+  args("--runs", providers.gradleProperty("runs").getOrElse("12"), "--out", layout.buildDirectory.file("reports/crit_check.txt").get().asFile.path)
+  outputs.upToDateWhen { false }
+}
+
 /** Session 77: every Vision as it is generated, and every tileset, prop, hazard and creature, as data for `tools/vision_editor.html`. Run it after changing any of them. */
 tasks.register<JavaExec>("exportVisions") {
   group = "build"

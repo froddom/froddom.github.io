@@ -248,12 +248,13 @@ fun GameScreen(vm: GameViewModel) {
         Modal.ASTRONOMER -> AstronomerDialog(vm)
         Modal.SUN_LIFT -> SunLiftDialog(vm)
         Modal.CAMPAIGN_GUIDE -> CampaignGuideDialog(vm)
+        Modal.ACHIEVEMENTS -> AchievementsDialog(vm)
         Modal.NONE -> Unit
       }
     }
     if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(
-      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onFps = vm::setShowFps, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGraphics = if (LocalPlatform.current.graphics != null) vm::setGraphics else null, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onBag = vm::openBagFromPause, onResume = vm::resume, onExit = vm::exitToTitle,
+      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onFps = vm::setShowFps, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGraphics = if (LocalPlatform.current.graphics != null) vm::setGraphics else null, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onBag = vm::openBagFromPause, onAchievements = { vm.openAchievements(fromDrawer = false) }, onResume = vm::resume, onExit = vm::exitToTitle,
       // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.
       onProvingGround = if (vm.engine?.hero?.provingGround == true) vm::enterProvingGround else null,
     )
@@ -462,7 +463,7 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
       val title = if (rift?.vision != null) "Vision T${rift.tier} · ${rift.vision}" else if (rift != null) "Rift T${rift.tier} · ${rift.biome}" else hud.place
       val sub = when {
         rift == null -> line
-        rift.vision != null -> if (rift.guardianSlain) (if (rift.tier == Apex.TIER) "Aetherion has fallen" else "Star lit") + " · take the portal home" else "Find ${rift.guardian}"
+        rift.vision != null -> if (rift.guardianSlain) (if (rift.tier == Apex.TIER) "Aetherion has fallen" else "Star lit") + (if (rift.left > 0) " · ${rift.left} ${if (rift.left == 1) "creature" else "creatures"} left" else " · take the portal home") else "Find ${rift.guardian}"
         rift.guardianSlain -> "Rift closed · take the portal home"
         rift.guardianUp -> "Slay the Rift Guardian!"
         else -> (if (rift.empowered) "✦ " else "") + rift.mods
@@ -810,6 +811,7 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier, 
 private fun Toasts(toasts: List<Toast>, modifier: Modifier) {
   Column(modifier.widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
     toasts.forEach { t ->
+      if (t.heading != null) return@forEach AchievementPopup(t.heading, t.text)
       Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xDD1A1208)).padding(horizontal = 10.dp, vertical = 4.dp)) {
         Text(
           t.text, color = Color(t.color), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
@@ -884,7 +886,7 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 @Composable
 private fun PauseOverlay(
   exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onFps: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit,
-  onOrientation: (ScreenOrientation) -> Unit, onGraphics: ((GraphicsQuality) -> Unit)?, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onBag: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+  onOrientation: (ScreenOrientation) -> Unit, onGraphics: ((GraphicsQuality) -> Unit)?, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onBag: () -> Unit, onAchievements: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
   onProvingGround: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(
@@ -893,7 +895,7 @@ private fun PauseOverlay(
   ) {
     val low = maxHeight < 430.dp // Session 104: a phone on its side, where one more row would not fit
     val narrow = maxWidth < NARROW_MODAL
-    val tight = maxWidth < 720.dp // Session 111: no room for four buttons in the top row
+    val tight = maxWidth < 880.dp // Session 111: no room for the hints' button in the top row (Session 115: nor beside the Achievements)
     Column(
       Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Parchment).border(3.dp, Palette.Ink, RoundedCornerShape(16.dp))
         .padding(horizontal = if (narrow) 14.dp else 28.dp, vertical = if (low) 8.dp else 16.dp),
@@ -905,9 +907,13 @@ private fun PauseOverlay(
         ParchmentButton("Resume", onResume, Modifier.widthIn(min = 110.dp), primary = true)
         ParchmentButton("Hero & Bag", onBag, Modifier.spot("pauseBag")) // Session 111
         if (!narrow) ParchmentButton("? Player Guide", onGuide, Modifier.spot("playerGuide"))
+        if (!narrow) ParchmentButton("Achievements", onAchievements, Modifier.spot("pauseAchievements")) // Session 115
         if (!tight) ResetHints(hintsSeen, onResetHints)
       }
-      if (narrow) ParchmentButton("? Player Guide", onGuide, Modifier.spot("playerGuide"))
+      if (narrow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ParchmentButton("? Player Guide", onGuide, Modifier.spot("playerGuide"))
+        ParchmentButton("Achievements", onAchievements, Modifier.spot("pauseAchievements"))
+      }
       if (tight && !low) ResetHints(hintsSeen, onResetHints)
       // Session 32: the options, for every hero on this device.
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

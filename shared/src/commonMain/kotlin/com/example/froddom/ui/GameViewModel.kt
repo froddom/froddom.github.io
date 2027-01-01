@@ -12,6 +12,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.froddom.audio.SoundEngine
 import com.example.froddom.data.HeroRepository
+import com.example.froddom.domain.Achievement
+import com.example.froddom.domain.Deeds
 import com.example.froddom.domain.DevPreset
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CraftOrb
@@ -75,7 +77,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 enum class Screen { LOADING, TITLE, CREATION, GAME }
 
 /** Session 14: [LOOT_FILTER] is the Loot Filter pane (from the HUD's 🔍 button or the Bag's filter chip). */
-enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP, JUNIPER, SUN_LIFT, ASTRONOMER, STAR_CHART, CAMPAIGN_GUIDE }
+enum class Modal { NONE, ELDER, MERCHANT, DRAWER, STASH, BLACKSMITH, WAYSTONE, RIFT, LOOT_FILTER, PIP, JUNIPER, SUN_LIFT, ASTRONOMER, STAR_CHART, CAMPAIGN_GUIDE, ACHIEVEMENTS }
 
 /** Session 24: the desktop keyboard's game actions (the web maps WASD / arrows, Space / 1–4, E, F, Q, I, C, K, L, J, N and Esc). */
 enum class GameKey { UP, DOWN, LEFT, RIGHT, ATTACK, SKILL_1, SKILL_2, DASH, INTERACT, LOOT, FLASK, PORTAL, PACK, HERO_SHEET, PASSIVES, QUESTS, CHRONICLE, BESTIARY, MAP, ESCAPE, CYCLE_LOOT }
@@ -98,7 +100,8 @@ enum class DrawerTab(val label: String, val short: String = label) {
   GEAR("Hero & Bag", "Hero"), PASSIVES("Passive Web", "Passives"), QUEST("Quest"), CHRONICLE("Chronicle"), BESTIARY("Bestiary")
 }
 
-data class Toast(val text: String, val color: Long = 0xFFF3E3BC, val id: Long)
+/** Session 115: with a [heading] it is an achievement's, a card of two lines that stays a little longer. */
+data class Toast(val text: String, val color: Long = 0xFFF3E3BC, val id: Long, val heading: String? = null)
 
 /** Screen-level state: which screen, which modal, pause/back guard, and the transient toasts. */
 data class AppState(
@@ -112,7 +115,7 @@ data class AppState(
   val drawerTab: DrawerTab = DrawerTab.GEAR,
   val paused: Boolean = false,
   val exitArmed: Boolean = false,
-  /** Session 14: the Loot Filter pane was opened from the Bag, so closing it reopens the drawer. */
+  /** Session 14: the Loot Filter pane (Session 115: or the Achievements) was opened from the drawer, so closing it reopens that. */
   val filterFromDrawer: Boolean = false,
   val toasts: List<Toast> = emptyList(),
   val banner: String? = null,
@@ -215,6 +218,8 @@ data class RiftHud(
   /** Session 74: the Vision this is instead of a Rift, and who keeps it. */
   val vision: String? = null,
   val guardian: String = "",
+  /** Session 115: the Vision's creatures still standing once its Guardian is down, while slaying them all would earn [Achievement.FULL_CLEAR]. */
+  val left: Int = 0,
 )
 
 /**
@@ -441,6 +446,12 @@ class GameViewModel(
   var seenTownHints by mutableStateOf(emptySet<String>())
     private set
 
+  /** Session 115: what the account has done, all its heroes together, with the achievements given for it. */
+  var deeds by mutableStateOf(Deeds())
+    private set
+  /** Achievements earned but not yet told of: that waits until nothing lies over the world. */
+  private val untold = ArrayDeque<Achievement>()
+
   init {
     viewModelScope.launch { SpriteBank.load() }
     reloadSaves()
@@ -454,9 +465,40 @@ class GameViewModel(
       settingsLoaded = true
       guides += snap.guides
       seenTownHints = snap.seenTownHints
+      noteDeeds(snap.deeds, always = true)
       sound.apply(snap.settings)
       _state.update { it.copy(screen = if (it.screen == Screen.LOADING) Screen.TITLE else it.screen, slots = snap.slots, stash = snap.stash) }
     }
+  }
+
+  /** Session 115: adds [more] to the account's deeds, gives what they earn, and keeps both at once. [always]: even if it is nothing new to this session (it may be to the store). */
+  private fun noteDeeds(more: Deeds, always: Boolean = false) {
+    val (next, fresh) = (deeds + more).settled()
+    if (next == deeds && !always) return
+    deeds = next
+    untold += fresh
+    if (next != Deeds()) viewModelScope.launch { repo.saveDeeds(next) }
+  }
+
+  /** One popup each, or, when an old account is given a whole row of them, one for all. */
+  private fun tellAchievements() {
+    if (untold.isEmpty() || _state.value.resting) return
+    if (untold.size > MOST_POPUPS) popup("${untold.size} achievements unlocked", "For what your heroes have already done")
+    else untold.forEach { popup("Achievement unlocked", it.title) }
+    untold.clear()
+  }
+
+  private fun popup(heading: String, text: String) {
+    toast(text, ACHIEVEMENT_GOLD, heading)
+    sound.play(com.example.froddom.engine.SoundCue.LEVEL_UP)
+  }
+
+  /** Session 115: the Achievements, over the drawer (and back to it) or from the pause menu, which it closes. */
+  fun openAchievements(fromDrawer: Boolean) {
+    if (engine == null) return
+    releaseAllInput()
+    _state.update { it.copy(modal = Modal.ACHIEVEMENTS, filterFromDrawer = fromDrawer) }
+    if (!fromDrawer) resume()
   }
 
   // ---------------------------------------------------------------- navigation
@@ -603,6 +645,7 @@ class GameViewModel(
     if (g.hero !== lastHero) {
       lastHero = g.hero
       heroVersion++
+      noteDeeds(Deeds.of(g.hero))
       changed = true // the world behind a menu may show it (what the Loot Filter hides, a quest-giver's badge)
     }
     if (g.stashDirty) {
@@ -612,6 +655,7 @@ class GameViewModel(
       if (saveCooldown <= 0f) saveNow()
     }
     expireToasts()
+    tellAchievements()
     refreshHud()
     if (changed) frameTick++
   }
@@ -696,7 +740,8 @@ class GameViewModel(
           r.progressPct, r.guardianSpawned && !r.guardianSlain, r.guardianSlain,
         )
       } ?: g.visionRun?.let { r ->
-        RiftHud(r.plan.tier, r.vision.biome.displayName, "", false, 0, !r.guardianSlain, r.guardianSlain, r.vision.name, r.vision.guardian.displayName)
+        RiftHud(r.plan.tier, r.vision.biome.displayName, "", false, 0, !r.guardianSlain, r.guardianSlain, r.vision.name, r.vision.guardian.displayName,
+          left = if (r.guardianSlain && r.plan.tier >= Achievement.CLEAR_TIER && Achievement.FULL_CLEAR.name !in deeds.unlocked) g.visionLeft else 0)
       },
     )
   }
@@ -718,6 +763,7 @@ class GameViewModel(
         is GameEvent.LootPicked ->
           if (e.item.isRareBase) toast("✦ Rare Base: ${e.item.name}", STARLIGHT)
           else if (e.item.isRiftBase) toast("✦ Rift Base: ${e.item.name}", RIFT_VIOLET) else toast("Picked up ${e.item.name}", e.item.rune?.color ?: e.item.rarity.color)
+        is GameEvent.Feat -> noteDeeds(Deeds.feat(e.achievement))
         is GameEvent.Starlight -> toast(e.text, e.tint ?: if (e.rift) RIFT_VIOLET else STARLIGHT)
         is GameEvent.BestiaryPage -> toast("Bestiary: a page on the ${e.type.displayName.substringBefore(',')} is inked in.", 0xFFE8C9A0)
         is GameEvent.OpenNpc -> {
@@ -1094,7 +1140,7 @@ class GameViewModel(
 
   private fun leaveModal() = _state.update {
     // Session 14: the Loot Filter pane opened from the Bag goes back to the drawer.
-    if (it.modal == Modal.LOOT_FILTER && it.filterFromDrawer) it.copy(modal = Modal.DRAWER, filterFromDrawer = false)
+    if ((it.modal == Modal.LOOT_FILTER || it.modal == Modal.ACHIEVEMENTS) && it.filterFromDrawer) it.copy(modal = Modal.DRAWER, filterFromDrawer = false)
     else it.copy(modal = Modal.NONE, filterFromDrawer = false)
   }
 
@@ -1560,8 +1606,8 @@ class GameViewModel(
     engine?.setLootFilter(filter)
   }
 
-  private fun toast(text: String, color: Long = 0xFFF3E3BC) {
-    val t = Toast(text, color, ++toastId)
+  private fun toast(text: String, color: Long = 0xFFF3E3BC, heading: String? = null) {
+    val t = Toast(text, color, ++toastId, heading)
     _state.update { it.copy(toasts = (it.toasts + t).takeLast(3)) }
     toastTimes[t.id] = clock.elapsedNow().inWholeMilliseconds
   }
@@ -1570,11 +1616,13 @@ class GameViewModel(
   /** Session 24: a monotonic clock for toast lifetimes (System.currentTimeMillis is JVM-only). */
   private val clock = kotlin.time.TimeSource.Monotonic.markNow()
 
+  private val Toast.lasts: Long get() = if (heading != null) ACHIEVEMENT_MS else TOAST_MS
+
   private fun expireToasts() {
     val now = clock.elapsedNow().inWholeMilliseconds
     val s = _state.value
-    if (s.toasts.any { now - (toastTimes[it.id] ?: 0) > TOAST_MS }) {
-      _state.update { st -> st.copy(toasts = st.toasts.filter { now - (toastTimes[it.id] ?: 0) <= TOAST_MS }) }
+    if (s.toasts.any { now - (toastTimes[it.id] ?: 0) > it.lasts }) {
+      _state.update { st -> st.copy(toasts = st.toasts.filter { now - (toastTimes[it.id] ?: 0) <= it.lasts }) }
       toastTimes.keys.retainAll(_state.value.toasts.map { it.id }.toSet())
     }
   }
@@ -1606,6 +1654,10 @@ class GameViewModel(
     private const val HINT_GAP = 1.2f
     const val CLICK_ORDER_SECONDS = 6f
     const val TOAST_MS = 3200L
+    /** Session 115: an achievement's popup stays longer, and more than a few at once are told as one. */
+    const val ACHIEVEMENT_MS = 6000L
+    private const val MOST_POPUPS = 2
+    private const val ACHIEVEMENT_GOLD = 0xFFFFD76A
     const val SAVE_INTERVAL = 3f
   }
 }

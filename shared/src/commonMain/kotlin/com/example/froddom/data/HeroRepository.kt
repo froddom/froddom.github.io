@@ -1,5 +1,6 @@
 package com.example.froddom.data
 
+import com.example.froddom.domain.Deeds
 import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.HeroState
 import com.example.froddom.domain.SaveCodec
@@ -13,6 +14,8 @@ data class SaveSnapshot(
   val slots: List<HeroState?>, val stash: SharedStash, val settings: GameSettings = GameSettings(), val guides: SeenGuides = SeenGuides(),
   /** Session 107: the [TownHint]s this account has seen. */
   val seenTownHints: Set<String> = emptySet(),
+  /** Session 115: the account's deeds, those its heroes' saves prove among them. */
+  val deeds: Deeds = Deeds(),
 )
 
 /**
@@ -42,7 +45,9 @@ class HeroRepository(private val store: SaveStore) {
   suspend fun load(): SaveSnapshot {
     store.update { old -> SaveSlots.migrationEdits(old).let { it + SeenGuides.edits(old + it) } }
     val map = store.readAll()
-    return SaveSnapshot(SaveSlots.slots(map), SaveSlots.stash(map), GameSettings.decode(map[GameSettings.KEY]), SeenGuides.of(map), TownHint.decode(map[TownHint.KEY]))
+    val slots = SaveSlots.slots(map)
+    return SaveSnapshot(slots, SaveSlots.stash(map), GameSettings.decode(map[GameSettings.KEY]), SeenGuides.of(map), TownHint.decode(map[TownHint.KEY]),
+      slots.filterNotNull().fold(Deeds.decode(map[Deeds.KEY])) { d, h -> d + Deeds.of(h) })
   }
 
   /** Saves [hero] into [slot], and the stash with it when given (one atomic write). */
@@ -65,6 +70,11 @@ class HeroRepository(private val store: SaveStore) {
   /** Session 107: exactly these town hints have been seen (none: they were reset). */
   suspend fun saveTownHints(seen: Set<String>) {
     store.write(mapOf(TownHint.KEY to TownHint.encode(seen).ifEmpty { null }))
+  }
+
+  /** Session 115: adds [deeds] to the account's. */
+  suspend fun saveDeeds(deeds: Deeds) {
+    store.update { mapOf(Deeds.KEY to (Deeds.decode(it[Deeds.KEY]) + deeds).encode()) }
   }
 
   suspend fun deleteSlot(slot: Int) {

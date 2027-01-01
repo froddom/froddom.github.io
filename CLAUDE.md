@@ -143,16 +143,15 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - Gauntlets are 90° dog-legs of ≥ 18 tiles (`Traps.Course`, `World.causewayCourse` / `courtCourse` / `cellarCourse`); never in Rifts.
 - Sounds: `TRAP_CLICK` on warning, `TRAP_CLANK` as spikes rise, `SPLINTER` for a cleaver, within `CLEAVER_EARSHOT` 11.
 
-**Sessions 40 to 112 are told in full at the end of `CHANGELOG.md`; what follows is what of them is still in force.**
+**Sessions 40 to 114 are told in full at the end of `CHANGELOG.md`; what follows is what of them is still in force.**
 
-*(Sessions 40 to 61 are at the end of `CHANGELOG.md`: ground hazards, foley and cleavers (40, 41), gauntlets and the Proving Ground (42, 43), TESTING43 and glyphs (44, 45), sequenced tracks (46 to 48), Act II and Vespera (49 to 52), the
-Mastery Ring and respecs (53), Crown-Runes and Jewel Sockets (54), Rift Crests and chase Uniques (55, 56), Rift XP and affix ranges (57), Krag's hunt (58), the caverns' walls (59), track traps, level 40, the Approach and the Belfry (60, 61).)*
+*(Sessions 40 to 61: hazards, gauntlets, TESTING43, sequenced tracks, Act II, respecs, Crown-Runes, Crests, Rift XP, Krag, track traps, the Approach and the Belfry.)*
 
 *(Sessions 62 and 63, portable saves on Android, `save_tool.py`, the balance bot, `CombatLog` and the balance report. Still in force: **a new
 hazard or telegraph kind needs a branch in `BotPilot`; a skill's delayed damage needs `from(origin) { }`, a trap's or hazard's `threatened(cause) { }`; a new preset needs a `Playstyles.ALL` entry**;
 and `save_tool.py` mirrors the game's constants, so extend both.)*
 
-*(Session 64, the flagged skills' damage, `EnemyType.toughness` / `might`, the pack benchmark and Oakhaven's roomier square. Still in force: a boss attack sized by
+*(Session 64, `EnemyType.toughness` / `might`. Still in force: a boss attack sized by
 `referenceHeroHp` multiplies by `Enemy.might`, and town stations stand ≥ 3.8 tiles apart.)*
 
 *(Session 65, the Mole's late curve, the Sunstone Summit, Archon Solarius, Quest XII, iLvl 40 and Rift Tiers 9–12. Still in force: the bot reads telegraphs too well to die to
@@ -178,12 +177,12 @@ and Star-Lens-opened Visions at the Starlight Astrolabe: nothing of the chart's 
 no orb at all**; Rift Tiers 1–4 open with Solarius's fall, Tiers 5–15 and the Star Chart with Aurelion's (`HeroState.riftsOpen(aurelion)` opens them for a test's hero); change a Set bonus and rerun `Session75Test`; every slot has a
 Unique at every iLvl.)*
 
-*(Session 76, personal stash tabs. Still in force: `completedActs` is derived, never saved; under `NARROW_MODAL` (520 dp) the Pack, the stash, the merchant and the forge stack.)*
+*(Session 76, personal stash tabs: `completedActs` is derived, never saved; under `NARROW_MODAL` (520 dp) the Pack, the stash, the merchant and the forge stack.)*
 
 *(Session 77, the stacked merchant and forge, Vision blueprints and `tools/vision_editor.html`. Still in force: **run `./gradlew exportVisions` after changing `OrganicGen`, a star, `styleOf`,
 `VisionCast`, a prop's art or the sprites**; the editor repeats `OrganicArt`'s painter, `faults` and `drawObstacle`'s sizes in JavaScript, so change them together; a Vision's shrine and chest ids start at 10 000.)*
 
-*(Session 78, per-Act pacing (`sim/ActTimes.kt`). Still in force: its clock leaves out walking, towns and talk: **compare Acts with it, don't quote it as play time**.)*
+*(Session 78, per-Act pacing (`sim/ActTimes.kt`): its clock leaves out walking and towns: **compare Acts with it, don't quote it as play time**.)*
 
 *(Session 79, quest XP, `ActPressure`, the Runesaw Halls, the Gilded Mews, sawblades and the brick walls. Still in force: a main quest pays `Progression.turnInXp(level)`; **tune an Act in `engine/ActPressure.kt`, not in the
 enemy table**; the Halls and the Mews lie east of the Observatory, so a "this far east is Act IV" check must rule them out; **Abbot Hollowbone's stats, damage and telegraph timings stay as they are, by request**.)*
@@ -192,13 +191,13 @@ enemy table**; the Halls and the Mews lie east of the Observatory, so a "this fa
 
 *(Sessions 82 and 83, the balance bot's ladder climbs, straight and on crafted Rare maps, and the drawer's short tab names. Still in force: start a second bot from **`g.saveState()`**, not `g.hero`, whose `nextItemId` is stale.)*
 
-*(Session 84, the farming benchmark and `engine/MapPressure.kt` (Tiers 5–15 lean harder; **tune the ladder there** and rerun `balanceReport`), is at the end of `CHANGELOG.md`.)*
+*(Session 84, `engine/MapPressure.kt`: **tune the ladder (Tiers 5–15) there** and rerun `balanceReport`.)*
 
 *(Session 85, frame pacing for the battery (`ui/FramePacing.kt`, `AppState.resting`). Still in force: **nothing may animate by `rememberInfiniteTransition`**, use `rememberAmbientClock`;
 whole-view gradients are a `veil(...)`; compare CPU only at the same spot.)*
 
 *(Session 86, the campaign's ground in ready-painted squares (`ui/CampaignGround.kt`, `GroundSquares`). Still in force: **`paintGround` may not depend on time, the hero or anything that isn't in the cache's
-`Key`; a new thing that changes a tile must raise `World.groundVersion`**; call `ImageBitmap.settle()` on a picture that is done; compare CPU only at the same spot.)*
+`Key`; a new thing that changes a tile must raise `World.groundVersion`**; call `ImageBitmap.settle()` on a picture that is done.)*
 
 *(Session 87, 30 frames a second in an idle haven and the Galaxy S23 audit. Still in force: a new lasting effect in a hub belongs in `GameEngine.tranquil`; on a phone compare CPU cycles, not %; try things on a phone
 holding real saves in a scratch copy with an `applicationIdSuffix` (delete its copied `.gradle`).)*
@@ -256,7 +255,7 @@ Aetherion's strength is `MapPressure.APEX`; the chart's stars are placed by `Cha
 *(Session 105, the guides seen once an account (`domain/SeenGuides.kt`). Still in force: whether a guide opens by itself is `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`; **a browser test
 seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.)*
 
-*(Session 106, the Jewel Socket's panel. Still in force: add to that panel in `socketParts`, so that the test sees it.)*
+*(Session 106: add to the Jewel Socket's panel in `socketParts`, so that the test sees it.)*
 
 *(Session 107, first-time town hints (`domain/TownHint.kt`). Still in force: hint names are saved, append only; **a browser test seeds `town_hints_seen`** with all five or a banner may lie where it clicks.)*
 
@@ -277,9 +276,12 @@ tests and the web builds in one Gradle call**.)*
 *(Session 113, the Threefold Crown builds: 16 in `BuildGuides.ALL`, `BuildPreset.ALL` and `Playstyles.ALL`, in the same order. Still in force: a test that plays `BuildPreset.ALL` grows with every build; if `publishWebToDocs` hangs after
 the test suite (daemon's 2 GB full), add `-Pkotlin.daemon.jvmargs=-Xmx4g`.)*
 
-## Session 114: phones' browsers, by the draw call (`Session114Test`)
-- A phone's graphics card minds passes, draw calls and uploads more than pixels: `GL=1 node tools/bench_mobile_web.mjs` counts them. Under `GraphicsQuality.light` (Performance, or Auto on a touch screen) a frame is ONE pass: **no `alpha` on a
-  `graphicsLayer` that is always in the HUD** (`ModulateAlpha` does nothing on the web); `index.html` hides multisampling from Skia.
-- `ui/Thrift.kt`: glows and shadows as small pictures, trees' shadows first, half the motes; Android and High draw as ever. A picture still painted on is uploaded every frame: `settle()` a copy.
-- Phones' pixel ratio 1.35 (Auto) / 1 (Performance). One step a frame (`FramePacing.step`, at most 0.05 s).
-- Show FPS (`fps:on`, `ui/FrameMeter.kt`, `state().meter`): the graphics card's own time isn't in `draw`. Version 1.14.
+*(Session 114, phones' browsers by the draw call (`ui/Thrift.kt`, `GraphicsQuality.light`, Show FPS). Still in force: **no `alpha` on a `graphicsLayer` that is always in the HUD**; a picture still painted on is uploaded every frame, so
+`settle()` a copy; one step a frame (`FramePacing.step`); `GL=1 node tools/bench_mobile_web.mjs` counts the calls.)*
+
+## Session 115: Crit Overflow and the account's achievements (`Session115Test`)
+- `domain/CritOverflow.kt`: Crit Chance counts to 75; each whole 2 % past it is +1 % Critical Strike Damage, added to the multiplier in `GameEngine.hit` (before Deadeye Hawk's). `GameEngine.critOverflow = false` is the bot's only.
+  `./gradlew critCheck [-Pruns=16]` (6 min) plays the crit builds both ways: Tier 15 clears 8 % faster as farmed, 15 % with three crit jewels; wins move by about 2 points at most overall.
+- `domain/Achievement.kt`: 16 `Achievement`s over the account's `Deeds` (`account_deeds`, in a backup, only ever added to; names saved, append only). `GameViewModel.noteDeeds` gives and saves them; a feat done in play is a `GameEvent.Feat`.
+- `engine/Untouched.kt`: **a new attack of the Abbot, a realm Guardian or Aetherion that is told beforehand goes into its rule** (`Enemy.struck`: dodged is no hit, blocked is).
+- Popups wait until no modal is up. `node tools/test_achievements.mjs [folder]` plays it all. Version 1.15.

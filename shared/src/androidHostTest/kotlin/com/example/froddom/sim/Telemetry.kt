@@ -1,5 +1,6 @@
 package com.example.froddom.sim
 
+import com.example.froddom.domain.CritOverflow
 import com.example.froddom.domain.ActTab
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.Keystone
@@ -215,7 +216,7 @@ class StatSheet(val boss: SimBoss, val values: Map<String, Float>, val weapon: S
       val steel = weapon?.implicit?.scaledPct(weapon.temperPct)?.flatDamage ?: 0
       val basic = c.skill(SkillSlot.ATTACK)
       val signet = if (UniquePower.CROWN_SHATTER in hero.equipment.powerLevels) UniqueMight.signetCritPct(hero.equipment.powerLevels.getValue(UniquePower.CROWN_SHATTER)) / 100f else 0f
-      val crit = ((if (basic == Skill.VIPER_SLASH) GameEngine.VIPER_CRIT_MULTIPLIER else CombatEngine.CRIT_MULTIPLIER) + signet) * (if (hero.has(Keystone.DEADEYE_HAWK)) Keystone.HAWK_CRIT else 1f)
+      val crit = ((if (basic == Skill.VIPER_SLASH) GameEngine.VIPER_CRIT_MULTIPLIER else CombatEngine.CRIT_MULTIPLIER) + signet + CritOverflow.damagePct(s.critChance) / 100f) * (if (hero.has(Keystone.DEADEYE_HAWK)) Keystone.HAWK_CRIT else 1f)
       val blow = CombatEngine.typicalHit(hero.level)
       val v = listOf(
         hero.level, s.maxHp, s.maxMana, if (c.usesRage) 0f else g.manaRegenPerSecond(), c.baseDamage + steel, s.flatDamage - steel, s.damagePct, s.spellPowerPct,

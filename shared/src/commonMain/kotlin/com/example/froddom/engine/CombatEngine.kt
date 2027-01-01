@@ -1,5 +1,6 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.CritOverflow
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.Stats
 import kotlin.math.PI
@@ -25,7 +26,7 @@ enum class DamageTag(val bonusPct: (Stats) -> Int) {
 object CombatEngine {
   const val CRIT_MULTIPLIER = 1.75f
   const val MAX_MITIGATION = 0.75f
-  const val MAX_CRIT = 75
+  const val MAX_CRIT = CritOverflow.CAP
   /** Block Chance cap, in percent: a blocked hit deals no damage. */
   const val MAX_BLOCK = 60
 

@@ -118,10 +118,13 @@ class CampaignResult(val preset: BuildPreset, val seed: Int, val bosses: List<Bo
  */
 class CampaignBot(
   val preset: BuildPreset, val seed: Int, private val skill: PilotSkill = PilotSkill(), start: HeroState = StarterKit.newHero(HeroProfile.create("Balance", preset.heroClass)),
+  /** Session 115: with or without [GameEngine.critOverflow]. */
+  private val overflow: Boolean = true,
 ) {
   val g: GameEngine = GameEngine(
     start, World(seed * 101, layoutSeed = seed.toLong()), seed = seed * 7919L + preset.id.hashCode(),
   )
+  init { g.critOverflow = overflow }
   private val random = Random(seed * 31L + preset.id.hashCode() * 17L)
   val pilot = BotPilot(g, random, skill)
   /** Session 63: what every skill, blow and fight came to. */
@@ -158,14 +161,14 @@ class CampaignBot(
     if (last >= 2) acts[ActTab.ACT_II] = leg(::actTwo)
     if (last >= 3) acts[ActTab.ACT_III] = leg(::actThree)
     if (last < 4) return CampaignResult(preset, seed, records, g.hero.level, notes, clock.toFloat(), log, acts = acts, holds = holds)
-    val detour = CampaignBot(preset, seed, skill, g.hero).afterRifts()
+    val detour = CampaignBot(preset, seed, skill, g.hero, overflow).afterRifts()
     acts[ActTab.ACT_IV] = leg(::actFour)
     val end = g.hero.level
     val seconds = clock.toFloat()
     // Before the Rifts below change the hero. As saved: g.hero alone has a stale nextItemId, and items with the same id get mixed up.
     val rested = g.saveState().copy(orbs = OrbPouch())
-    val (climbs, rareClimbs) = MapKind.entries.map { kind -> Ladder.entries.associateWith { CampaignBot(preset, seed, skill, rested).climb(it, kind) } }
-    val farming = if (farm) CampaignBot(preset, seed, skill, rested).farm() else null
+    val (climbs, rareClimbs) = MapKind.entries.map { kind -> Ladder.entries.associateWith { CampaignBot(preset, seed, skill, rested, overflow).climb(it, kind) } }
+    val farming = if (farm) CampaignBot(preset, seed, skill, rested, overflow).farm() else null
     val ladder = LADDER.map { rift(it, tries = 1) }
     return CampaignResult(preset, seed, records, end, notes, seconds, log, detour, ladder, acts, climbs, rareClimbs, farming, holds)
   }
@@ -299,7 +302,7 @@ class CampaignBot(
    * Session 84: [Farming.LAST] maps of Tiers 8–12 one after another, Rifts and Visions by turns, each tier as often as the next. Nothing is made up for the hero: maps are handed over with the modifiers they
    * would have off the ground, a lost one is spent like any other, and what drops is all there is to wear, temper and craft with. At each of [Farming.CHECKPOINTS] the hero as they stand goes to Tier 15 ([trials]).
    */
-  private fun farm(): Farming {
+  private fun farm(tried: Boolean = true): Farming {
     log.mute = true
     crafts = true
     // Every star lit, so that any Vision can be entered: how far a hero has climbed is not what is asked here.
@@ -310,7 +313,7 @@ class CampaignBot(
     val runs = ArrayList<FarmRun>()
     val stops = ArrayList<Checkpoint>()
     for (n in 0..Farming.LAST) {
-      if (n in Farming.CHECKPOINTS) stops += Checkpoint(n, Gear.of(preset, g.hero), trials(g.saveState()), runs.toList(), orbsUsed)
+      if (n in Farming.CHECKPOINTS) stops += Checkpoint(n, Gear.of(preset, g.hero), if (tried) trials(g.saveState()) else emptyMap(), runs.toList(), orbsUsed)
       if (n == Farming.LAST) break
       val ladder = Ladder.entries[n % Ladder.entries.size]
       val deck = decks.getValue(ladder)
@@ -332,8 +335,28 @@ class CampaignBot(
     for (ladder in Ladder.entries) for (kind in MapKind.entries) put(ladder to kind, List(Farming.TRIES) { n ->
       val rolls = Random(seed * 8513L + n * 101L + preset.id.hashCode())
       val mods = if (kind == MapKind.RARE) rareMods(rolls) else emptyList()
-      CampaignBot(preset, seed + (n + 1) * TRIAL_SEED, skill, hero).apply { log.mute = true }.visit(ladder, Ladder.TOP, mods, rolls)
+      CampaignBot(preset, seed + (n + 1) * TRIAL_SEED, skill, hero, overflow).apply { log.mute = true }.visit(ladder, Ladder.TOP, mods, rolls)
     })
+  }
+
+  /** Session 115: Acts I to IV and no more. */
+  fun acts(): CampaignResult {
+    tidy()
+    actOne(); actTwo(); actThree(); actFour()
+    return CampaignResult(preset, seed, records, g.hero.level, notes, clock.toFloat(), log)
+  }
+
+  /** Session 115: and [Farming.LAST] farmed maps after them: the hero as they stand then. */
+  fun farmedHero(): HeroState {
+    val rested = g.saveState().copy(orbs = OrbPouch())
+    return CampaignBot(preset, seed, skill, rested, overflow).also { it.farm(tried = false) }.g.saveState()
+  }
+
+  /** Session 115: [tries] Tier 15 Visions of [kind] by fresh copies of [hero]: the same stars, modifiers and dice whoever asks. */
+  fun topVisions(hero: HeroState, kind: MapKind, tries: Int): List<ClimbRun> = List(tries) { n ->
+    val rolls = Random(seed * 8513L + n * 101L + preset.id.hashCode())
+    val mods = if (kind == MapKind.RARE) rareMods(rolls) else emptyList()
+    CampaignBot(preset, seed + (n + 1) * TRIAL_SEED, skill, hero, overflow).apply { log.mute = true }.visit(Ladder.VISIONS, Ladder.TOP, mods, rolls)
   }
 
   /** One map of [tier], whichever ladder it is on, as a record. */

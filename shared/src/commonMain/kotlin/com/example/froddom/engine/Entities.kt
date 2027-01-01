@@ -509,6 +509,8 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
   var storming = false
   /** Session 71: seconds until a late boss can strike at arm's length again ([CloseBlow]). */
   var closeTimer = 0f
+  /** Session 115: one of the attacks its [Untouched] feat forbids has struck the hero in this fight. */
+  var struck = false
   var rays: List<Vec2> = emptyList()
   /** Session 58: share of its usual health (Krag's called beetles, [KragFight.BROOD_HP]). */
   var hpShare = 1f
@@ -741,7 +743,7 @@ class Enemy(val id: Int, type: EnemyType, home: Vec2) {
     poses.reset()
     stepped = false
     lastAttack = null; slamTimer = SHIELD_SLAM_FIRST; diveTimer = firstDive(); secondCut = 0f; springTimer = 0f; chained = false
-    beat = 0; rays = emptyList(); storming = false; closeTimer = CloseBlow.EVERY
+    beat = 0; rays = emptyList(); storming = false; closeTimer = CloseBlow.EVERY; struck = false
     clearVenom()
   }
 

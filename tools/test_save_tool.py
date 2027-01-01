@@ -74,6 +74,14 @@ class CommandLine(Files):
         self.tool("edit", self.path, "--slot", "1", "--gold", "5")
         self.assertEqual("UNSPENT_PASSIVES", self.store()["town_hints_seen"])
 
+    def test_the_deeds_stay_in_the_file_and_are_merged(self):
+        deeds = "visions=moss_vault;beasts=GRIMFANG;classes=;feats=;unlocked="
+        self.write({"hero_slot_1": BEAR, "account_deeds": deeds})
+        self.tool("edit", self.path, "--slot", "1", "--gold", "5")
+        self.assertEqual(deeds, self.store()["account_deeds"])
+        self.assertEqual("visions=moss_vault;beasts=ABBOT_HOLLOWBONE,GRIMFANG;classes=;feats=JUICED_I;unlocked=",
+                         save_tool.merge_deeds(deeds, "beasts=ABBOT_HOLLOWBONE;feats=JUICED_I"))
+
     def test_inspect_counts_stars_and_lenses(self):
         self.assertIn("Star Chart   none lit", self.tool("inspect", self.path))
         lens = "item=bag;9;STAR_LENS;NORMAL;22;Tier 1 Moss-Vault Vision Lens;%s;;Tier 1 Moss-Vault Vision Lens;0;0;0;moss_vault:" % ZERO

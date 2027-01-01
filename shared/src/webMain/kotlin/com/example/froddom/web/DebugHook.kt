@@ -168,6 +168,8 @@ private fun snapshot(vm: GameViewModel): String {
       "\"campaign\":{\"open\":${st.modal == com.example.froddom.ui.Modal.CAMPAIGN_GUIDE},\"seen\":${vm.guides.campaign}},\"page\":[${vm.guidePager.page},${vm.guidePager.pages}],\"guideOverflow\":${vm.guideOverflow}",
       // Session 107: the town hint on show, and those the account has seen.
       "\"hint\":{\"shown\":${vm.hint?.name?.let(::quote) ?: "null"},\"seen\":[${vm.seenTownHints.sorted().joinToString(",") { quote(it) }}]}",
+      // Session 115: the account's achievements.
+      "\"achievements\":{\"open\":${st.modal == com.example.froddom.ui.Modal.ACHIEVEMENTS},\"earned\":${vm.deeds.earned},\"unlocked\":[${vm.deeds.unlocked.sorted().joinToString(",") { quote(it) }}],\"progress\":{${com.example.froddom.domain.Achievement.entries.joinToString(",") { "${quote(it.name)}:[${it.progress(vm.deeds)},${it.goal}]" }}}}",
       // Session 104: buttons by name (centre, CSS px of the game's own frame), but for those scrolled out of sight; every rune in the sockets, the bag and the stash.
       "\"spots\":{${com.example.froddom.ui.Spots.now.filterValues { it.width > 4f && it.height > 12f * dpr }.entries.joinToString(",") { (k, r) -> "${quote(k)}:[${r.center.x / dpr},${r.center.y / dpr}]" }}}",
       "\"runes\":{\"set\":{${g.hero.runes.entries.joinToString(",") { "${quote(it.key)}:${quote(it.value.name)}" }}},\"loose\":[${com.example.froddom.domain.RuneSwap.loose(g.hero, g.stash).joinToString(",") { "[${quote(it.place.label)},${quote(it.item.name)}]" }}]}",

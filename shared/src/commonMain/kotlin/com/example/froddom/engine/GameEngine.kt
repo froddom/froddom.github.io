@@ -1,5 +1,6 @@
 package com.example.froddom.engine
 
+import com.example.froddom.domain.Achievement
 import com.example.froddom.domain.Apex
 import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.AbbeyQuestState
@@ -35,6 +36,7 @@ import com.example.froddom.domain.Vision
 import com.example.froddom.domain.VisionBlueprint
 import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.CraftOrb
+import com.example.froddom.domain.CritOverflow
 import com.example.froddom.domain.Flask
 import com.example.froddom.domain.ForgeAction
 import com.example.froddom.domain.ForgeResult
@@ -89,6 +91,8 @@ sealed interface GameEvent {
   data class Toast(val text: String) : GameEvent
   /** Session 35: the first [type] this hero has slain: its Bestiary page is inked in. */
   data class BestiaryPage(val type: EnemyType) : GameEvent
+  /** Session 115: the hero has just done the feat behind [achievement]. It may not be the account's first time. */
+  data class Feat(val achievement: Achievement) : GameEvent
   /** Session 35: a Woodland Wanderer is in sight, or has left its exclusive base behind (shown in starlight teal). */
   /** Session 39: [rift] marks a Rift Base (a violet toast instead of starlight teal). */
   /** Session 54: [tint] overrides both (a Crown-Rune's own colour). */
@@ -1458,16 +1462,22 @@ class GameEngine(
     }
   }
 
+  /** Session 115: only the balance bot turns it off, to hold the game with it against the game without. */
+  internal var critOverflow = true
+
   /** Session 14: [tag] adds the matching class-base damage stat ([DamageTag.bonusPct]). */
   private fun hit(multiplier: Float, tag: DamageTag = DamageTag.PLAIN, critMultiplier: Float = CombatEngine.CRIT_MULTIPLIER): Hit {
     var m = (if (overcharged) multiplier * Keystone.OVERCHARGE_DAMAGE else multiplier) * keystoneDamage() * shattererDamage()
     if (blessing == ShrineKind.SMITING) m *= 1f + Blessing.SMITING_PCT / 100f
     // Session 21: Smoke & Cloak makes the next hit (whichever skill lands it) a sure Critical Strike.
     val critBonus = if (has(UniquePower.CROWN_SHATTER)) UniqueMight.signetCritPct(mightOf(UniquePower.CROWN_SHATTER)) / 100f else 0f
+    // Session 115: and Crit Chance past its cap is Critical Strike Damage ([CritOverflow]).
+    val overflow = if (critOverflow) CritOverflow.damagePct(stats.critChance) / 100f else 0f
+    val critical = critMultiplier + critBonus + overflow
     val forced = sureCrit
     sureCrit = false
-    val h = CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random, tag, critMultiplier + critBonus, forced)
-    if (forced) combatLog?.sureCrit(h.amount * (1f - 1f / (critMultiplier + critBonus)) * (1f - stats.critChance.coerceIn(0, CombatEngine.MAX_CRIT) / 100f))
+    val h = CombatEngine.heroHit(stats, hero.heroClass, hero.heroClass.baseDamage, m, random, tag, critical, forced)
+    if (forced) combatLog?.sureCrit(h.amount * (1f - 1f / critical) * (1f - stats.critChance.coerceIn(0, CombatEngine.MAX_CRIT) / 100f))
     if (!hero.has(Keystone.DEADEYE_HAWK)) return h
     return h.copy(amount = h.amount * if (h.crit) Keystone.HAWK_CRIT else Keystone.HAWK_PLAIN)
   }
@@ -6244,6 +6254,7 @@ class GameEngine(
       logBlow(source, BlowEnd.EVADED, raw)
       return false
     }
+    noteStruck(source)
     sinceCombat = 0f
     hurtFlash = SpriteAnimation.FLASH_TIME
     from(Origin.BLOWS_TAKEN) { gainRage(RAGE_ON_HURT + (RAGE_HURT_SCALE * raw / stats.maxHp.coerceAtLeast(1)).coerceAtMost(RAGE_HURT_CAP)) }
@@ -6297,6 +6308,27 @@ class GameEngine(
     float("-${dmg.roundToInt().coerceAtLeast(1)}" + (if (crit) "!" else ""), pos + Vec2(0f, -0.5f), FloatKind.HURT)
     if (hp <= 0f) heroFalls() else lastLight()
     return true
+  }
+
+  /** Session 115: a blow has struck. If it was one of the attacks an [Untouched] feat forbids, that boss can't be felled untouched any more. */
+  private fun noteStruck(source: Enemy?) {
+    val by = threat
+    val owner = by?.let(Untouched::ownerOf)
+    if (owner != null) { (visionRun?.let { visionGuardian } ?: riftRun?.let { riftGuardian } ?: enemies.firstOrNull { it.type == owner && it.alive })?.takeIf { it.type == owner }?.struck = true; return }
+    val rule = source?.let { Untouched.of(it.type) } ?: return
+    // A close blow is no told attack; a bolt is part of the one that loosed it.
+    if (by != null && !by.endsWith(BOLT) || (by == null && (source.pendingAttack ?: source.lastAttack) !in rule.attacks)) return
+    source.struck = true
+  }
+
+  /** Session 115: the open Vision's own creatures still standing, its Guardian and their summons left out. */
+  val visionLeft: Int get() = if (visionRun == null) 0 else visionPool.count { it.alive }
+
+  /** Session 115: [e] has fallen in the open Vision: is it a juiced map completed, or the last creature of it? */
+  private fun visionFeats(e: Enemy) {
+    val run = visionRun?.takeIf { it.guardianSlain } ?: return
+    if (e === visionGuardian) Achievement.juiced(run.plan)?.let { events += GameEvent.Feat(it) }
+    if (run.plan.tier >= Achievement.CLEAR_TIER && visionLeft == 0) events += GameEvent.Feat(Achievement.FULL_CLEAR)
   }
 
   /** Session 63: tells [combatLog] of a blow. Outside [threatened], a creature's own swing is the cause: the one under way, or the one it just resolved. */
@@ -6544,8 +6576,10 @@ class GameEngine(
       combatLog?.restored(Origin.KILL, mana - was)
     }
     if (newPage) events += GameEvent.BestiaryPage(e.type)
+    if (!e.struck && !e.minion && !e.proving) Untouched.of(e.type)?.let { events += GameEvent.Feat(it.achievement) } // Session 115
     if (e.rift) {
       killRiftCreature(e, xp)
+      if (e.vision) visionFeats(e)
       return
     }
     if (e.proving) {
@@ -7260,6 +7294,7 @@ class GameEngine(
 
     when (e.state) {
       AiState.IDLE -> {
+        if (e.struck && e.hp >= e.maxHp) e.struck = false // Session 115: healed and calm again, its next fight is a new one
         // Gargoyles and brass automatons stand still until something wakes them.
         if (e.round != null) walkRound(e, dt, speed)
         else if (e.type != EnemyType.STONE_GARGOYLE && e.type != EnemyType.BRASS_AUTOMATON) {
@@ -8181,7 +8216,7 @@ class GameEngine(
         // Session 60: an arbalest bolt goes on through the hero, having struck them once.
         if (p.kind != ProjectileKind.ARBALEST_BOLT) p.dead = true
         val before = sinceHurt
-        threatened(p.kind.name + "_BOLT") { hurtHero(p.damage, p.source) }
+        threatened(p.kind.name + BOLT) { hurtHero(p.damage, p.source) }
         // Session 52: a dart that breaks the skin (not dodged, blocked or shrugged off) leaves its venom in the hero's legs.
         if (p.kind == ProjectileKind.VENOM_DART && !heroDead && sinceHurt < before) {
           if (toxinTimer <= 0f) float("Envenomed", pos + Vec2(0f, -1.1f), FloatKind.SHIELD)
@@ -8646,6 +8681,8 @@ class GameEngine(
     val VIPER_ARC = (PI * 0.55).toFloat()
     const val VIPER_STRIKES = 2
     const val VIPER_STRIKE = 0.55f
+    /** What ends the name of a blow a projectile dealt, in [threat]. */
+    private const val BOLT = "_BOLT"
     const val VIPER_CRIT_MULTIPLIER = 1.95f // Session 22: was 2.2
     const val VENOM_CHANCE = 0.3f
     /** Venom per stack per second, as a share of the hit that applied it. */

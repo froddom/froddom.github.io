@@ -40,6 +40,7 @@ import com.example.froddom.domain.Blacksmith
 import com.example.froddom.domain.Chronicle
 import com.example.froddom.domain.ChaseUnique
 import com.example.froddom.domain.CraftOrb
+import com.example.froddom.domain.CritOverflow
 import com.example.froddom.domain.CrownRunes
 import com.example.froddom.domain.ForgingPotential
 import com.example.froddom.domain.HeroClass
@@ -578,7 +579,9 @@ fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
       if (k == StatKind.FLAT_DAMAGE || k == StatKind.DAMAGE_PCT || k == StatKind.SPELL_POWER || k == StatKind.ARMOUR_PCT || k == StatKind.MAX_HP_PCT) return@forEach // the last two are already in Armour and Max HP
       val v = k.of(s)
       if (v != 0 || k == StatKind.MAX_HP || k == StatKind.MAX_MANA || k == StatKind.ARMOUR) {
-        add(k.label to (if (k.percent) "$v%" else "$v"))
+        // Session 115: Crit Chance as it counts, and under it what the rest of it is worth.
+        add(k.label to (if (k == StatKind.CRIT) "${CritOverflow.chance(v)}%" else if (k.percent) "$v%" else "$v"))
+        if (k == StatKind.CRIT) CritOverflow.note(v)?.let { add("" to "($it)") }
       }
     }
     add("Physical Reduction:" to "$reduction%")
@@ -610,7 +613,7 @@ fun HeroSheet(hero: HeroState, modifier: Modifier = Modifier) {
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(k, color = Palette.ParchmentDark, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f), overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(6.dp))
-        Text(v, color = Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(v, color = if (k.isEmpty()) Palette.Gold else Palette.Parchment, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
       }
     }
     Text(

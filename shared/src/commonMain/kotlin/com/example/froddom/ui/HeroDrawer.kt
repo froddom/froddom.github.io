@@ -198,7 +198,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
     val narrow = maxWidth < NARROW_MODAL
     val tabs: @Composable RowScope.() -> Unit = {
       DrawerTab.entries.forEach { t ->
-        val name = if (narrow) t.short else t.label
+        val name = if (compact) t.short else t.label // Session 115: on every phone, for the trophy beside them
         val label = if (t == DrawerTab.PASSIVES && hero.unspentPoints > 0) "$name (${hero.unspentPoints})" else name
         // Session 82: there they share the line out by the length of their names, so none is ever off its end.
         if (narrow) TabChip(label, t == tab, horizontalPadding = 1.dp, fontSize = 11.sp, modifier = Modifier.weight(label.length + 3f)) { vm.setDrawerTab(t) }
@@ -209,7 +209,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Portrait(hero.heroClass, Modifier.size(40.dp))
       Spacer(Modifier.width(8.dp))
-      Column(Modifier.weight(1f)) {
+      Column(Modifier.weight(1f).padding(end = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(
             hero.profile.name, color = Palette.Parchment, fontFamily = MedievalFont, fontWeight = FontWeight.Black, fontSize = 17.sp,
@@ -227,6 +227,7 @@ fun HeroDrawer(vm: GameViewModel, tab: DrawerTab) {
         }
       }
       Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        AchievementsButton(vm.deeds) { vm.openAchievements(fromDrawer = true) } // Session 115: left of the tabs, which stay where they were
         if (!narrow) tabs()
         Spacer(Modifier.width(2.dp))
         CloseButton(vm::closeModal)

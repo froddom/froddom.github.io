@@ -1,5 +1,6 @@
 package com.example.froddom.data
 
+import com.example.froddom.domain.Deeds
 import com.example.froddom.domain.SaveCodec
 import com.example.froddom.domain.SaveSlots
 import com.example.froddom.domain.TownHint
@@ -7,7 +8,7 @@ import com.example.froddom.domain.TownHint
 /**
  * Session 62: the portable save backup, one implementation for the browser, Android and (mirrored in Python) `tools/save_tool.py`:
  * `{"format":"froddom-saves","version":1,"exported":"<ISO time>","store":{"hero_slot_1":"<SaveCodec text>",...,"shared_stash":"..."}}`.
- * Session 107: `town_hints_seen` goes with them ([ACCOUNT_KEYS]).
+ * Session 107: `town_hints_seen` goes with them ([ACCOUNT_KEYS]). Session 115: and `account_deeds`.
  * Reading also takes a bare `store` object (a browser's `froddom_hero` entry). An import replaces the six slots and the stash as a whole.
  */
 object SaveFile {
@@ -15,7 +16,7 @@ object SaveFile {
   const val VERSION = 1
   val SAVE_KEYS: List<String> = List(SaveSlots.COUNT) { SaveSlots.slotKey(it) } + SaveSlots.STASH_KEY
   /** What the account knows beside its saves: exported with them, never enough for a backup by itself, and only added to by an import. */
-  val ACCOUNT_KEYS: List<String> = listOf(TownHint.KEY)
+  val ACCOUNT_KEYS: List<String> = listOf(TownHint.KEY, Deeds.KEY)
 
   fun name(isoTime: String): String = "froddom-saves-${isoTime.take(10)}.json"
 
@@ -36,9 +37,10 @@ object SaveFile {
           "\n\nYour current saves will be overwritten."
       val done: String get() = "Imported ${names.size} hero${if (names.size == 1) "" else "es"}${if (stash) " and the stash" else ""}."
 
-      /** The changes to the store [now] that replace every slot and the stash (absent ones become empty). Settings are left alone, and a town hint seen here or there stays seen. */
+      /** The changes to the store [now] that replace every slot and the stash (absent ones become empty). Settings are left alone, and a town hint seen, or a deed done, here or there stays so. */
       fun changes(now: Map<String, String> = emptyMap()): Map<String, String?> = SAVE_KEYS.associateWith { entries[it] } + (SaveSlots.MIGRATED_KEY to "1") +
-        entries[TownHint.KEY]?.let { mapOf(TownHint.KEY to TownHint.encode(TownHint.decode(it) + TownHint.decode(now[TownHint.KEY]))) }.orEmpty()
+        entries[TownHint.KEY]?.let { mapOf(TownHint.KEY to TownHint.encode(TownHint.decode(it) + TownHint.decode(now[TownHint.KEY]))) }.orEmpty() +
+        entries[Deeds.KEY]?.let { mapOf(Deeds.KEY to (Deeds.decode(now[Deeds.KEY]) + Deeds.decode(it)).encode()) }.orEmpty()
     }
   }
 

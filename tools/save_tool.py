@@ -34,7 +34,8 @@ MIGRATED_KEY = "slots_migrated"
 LEGACY_KEY = "hero_save_v1"
 SAVE_KEYS = ["hero_slot_%d" % (i + 1) for i in range(SLOTS)] + [STASH_KEY]
 HINTS_KEY = "town_hints_seen"  # Session 107: the first-time town hints the account has seen; it goes with the saves
-ACCOUNT_KEYS = [HINTS_KEY]
+DEEDS_KEY = "account_deeds"  # Session 115: what the achievements are made of: "visions=a,b;beasts=...;classes=...;feats=...;unlocked=..."
+ACCOUNT_KEYS = [HINTS_KEY, DEEDS_KEY]
 
 PACKAGE = "com.example.froddom"
 DATASTORE = "files/datastore/froddom_hero.preferences_pb"
@@ -655,6 +656,16 @@ def pull(device, out):
     return save
 
 
+def merge_deeds(*texts):
+    """Every name in any of them, field by field, in the game's own order."""
+    sets = {k: set() for k in ("visions", "beasts", "classes", "feats", "unlocked")}
+    for part in ";".join(texts).split(";"):
+        key, _, names = part.partition("=")
+        if key.strip() in sets:
+            sets[key.strip()].update(n.strip() for n in names.split(",") if n.strip())
+    return ";".join("%s=%s" % (k, ",".join(sorted(v))) for k, v in sets.items())
+
+
 def push(device, save, backup):
     """Replaces the device's six slots and stash, like Import Saves; its settings stay. What was there is written to [backup] first."""
     for slot in range(1, SLOTS + 1):
@@ -670,6 +681,8 @@ def push(device, save, backup):
     if HINTS_KEY in save.store:  # like the game's import: seen here or there is seen
         seen = {n for s in (save.store[HINTS_KEY], old.get(HINTS_KEY, "")) for n in s.split(",") if n}
         prefs[HINTS_KEY] = chunk(5, ",".join(sorted(seen)).encode("utf-8"))
+    if DEEDS_KEY in save.store:  # and a deed done here or there is done
+        prefs[DEEDS_KEY] = chunk(5, merge_deeds(old.get(DEEDS_KEY, ""), save.store[DEEDS_KEY]).encode("utf-8"))
     prefs[MIGRATED_KEY] = chunk(5, b"1")
     device.store(prefs)
     return backup if old else None

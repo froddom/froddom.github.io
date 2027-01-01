@@ -2124,3 +2124,10 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - A test that plays `BuildPreset.ALL` grows with every build: `everyBuildIsWrittenUpInFull` took 46 s and `normalPacksAreStillFights` 53 s of their 180 s (full suite, 18 cores), so their timeouts stayed.
 - `ONLY=crown node tools/test_guides.mjs [folder]` finds, reads and takes each of the four. Version 1.13.
 - Right after the whole test suite, `publishWebToDocs` can hang with the Kotlin daemon's 2 GB full (`jstat -gcutil`); with `-Pkotlin.daemon.jvmargs=-Xmx4g` it took under 5 minutes.
+
+## Session 114: phones' browsers, by the draw call (`Session114Test`)
+- A phone's graphics card minds passes, draw calls and uploads more than pixels: `GL=1 node tools/bench_mobile_web.mjs` counts them. Under `GraphicsQuality.light` (Performance, or Auto on a touch screen) a frame is ONE pass: **no `alpha` on a
+  `graphicsLayer` that is always in the HUD** (`ModulateAlpha` does nothing on the web); `index.html` hides multisampling from Skia.
+- `ui/Thrift.kt`: glows and shadows as small pictures, trees' shadows first, half the motes; Android and High draw as ever. A picture still painted on is uploaded every frame: `settle()` a copy.
+- Phones' pixel ratio 1.35 (Auto) / 1 (Performance). One step a frame (`FramePacing.step`, at most 0.05 s).
+- Show FPS (`fps:on`, `ui/FrameMeter.kt`, `state().meter`): the graphics card's own time isn't in `draw`. Version 1.14.
