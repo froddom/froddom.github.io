@@ -42,7 +42,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   Compact-phone check: `wm size 720x1280 && wm density 320` (640 × 360 dp), then `wm size reset && wm density reset`.
 - **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction] [--acts N]` (Session 71: nothing is dodged sooner than 0.35 s after it shows; Session 90: `--acts 3` stops there, without the endgame: 10 runs of 12 in 45 s) plays the whole campaign headless with every build preset and prints a boss
   table (5 runs of 12 builds take ~6 min, there are 16 now; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
-- **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about 19 minutes) and prints `balance_report.pdf` at the repo root (committed).
+- **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, 20 minutes for 16 builds) and prints `balance_report.pdf` at the repo root (committed).
   Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act, section 6 (Sessions 82, 83) the ladder climbs, plain against crafted Rare; section 7 (Session 84) Tier 15 after 0, 15 and 40 farmed maps. Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
 - **Save tool** (Session 62): `python3 tools/save_tool.py inspect|clone|edit|tui|pull-android|push-android` (`--help`) works on the title screen's exported JSON. Tests:
   `python3 -m unittest discover -s tools`. With several devices attached give `--device emulator-5554` (and `adb -s`).
@@ -222,7 +222,7 @@ ones**: from about 1.6 `blows` a Falconer's dive fells the lightest Mole from fu
 order lives in `domain/BuildGuide.kt`** for the game and the bot alike; 10 campaigns can't tell a change of a few percent apart.)*
 
 *(Session 95, the four towns (`World.isTown`, `inTown`) and `domain/Unlock.kt`'s two announcements. Still in force: use `inTown` for a town's rules and `inHaven` for safety; run `Session95Test`
-after moving or adding a townsperson (their plates may not overlap); **Abbot Hollowbone and Act I open no Rift**. v0.95's balance report is the committed one.)*
+after moving or adding a townsperson (their plates may not overlap); **Abbot Hollowbone and Act I open no Rift**.)*
 
 *(Session 96, every way out names its town, `mapHome`, both stations in the Lee, Regal on one-modifier maps and the chart's Magic and Rare completions. Still in force: a new portal kind needs a row in `Session96Test`, a
 `plateLabel` branch and a place in `WAYS_OUT`; new boss portals are `NpcKind.airy`; use `world.riftStones` / `astrolabes`, never one position; `GameEngine.chartBonus = false` keeps the bot's Visions without the chart.)*
@@ -276,7 +276,7 @@ tests and the web builds in one Gradle call**.)*
 
 ## Session 113: the Threefold Crown builds
 - Four more Build Suggestions, one a class (`*_threefold_crown`): a Keystone of each outer pair, so all three Jewel Sockets open. 16 in `BuildGuides.ALL`, `BuildPreset.ALL` and `Playstyles.ALL`, in the same order. No balance changed;
-  the committed balance report still shows the first 12.
+  the committed balance report (v1.13) shows all 16: at Tier 15 the four win more than their classes' older builds, most of all on crafted Rare Visions. It doesn't count the runes worn.
 - A test that plays `BuildPreset.ALL` grows with every build: `everyBuildIsWrittenUpInFull` took 46 s and `normalPacksAreStillFights` 53 s of their 180 s (full suite, 18 cores), so their timeouts stayed.
 - `ONLY=crown node tools/test_guides.mjs [folder]` finds, reads and takes each of the four. Version 1.13.
 - Right after the whole test suite, `publishWebToDocs` can hang with the Kotlin daemon's 2 GB full (`jstat -gcutil`); with `-Pkotlin.daemon.jvmargs=-Xmx4g` it took under 5 minutes.
