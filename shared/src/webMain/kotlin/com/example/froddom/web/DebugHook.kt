@@ -172,6 +172,9 @@ private fun snapshot(vm: GameViewModel): String {
       "\"achievements\":{\"open\":${st.modal == com.example.froddom.ui.Modal.ACHIEVEMENTS},\"earned\":${vm.deeds.earned},\"unlocked\":[${vm.deeds.unlocked.sorted().joinToString(",") { quote(it) }}],\"progress\":{${com.example.froddom.domain.Achievement.entries.joinToString(",") { "${quote(it.name)}:[${it.progress(vm.deeds)},${it.goal}]" }}}}",
       // Session 104: buttons by name (centre, CSS px of the game's own frame), but for those scrolled out of sight; every rune in the sockets, the bag and the stash.
       "\"spots\":{${com.example.froddom.ui.Spots.now.filterValues { it.width > 4f && it.height > 12f * dpr }.entries.joinToString(",") { (k, r) -> "${quote(k)}:[${r.center.x / dpr},${r.center.y / dpr}]" }}}",
+      // Session 116: the touch controls' boxes (left, top, right, bottom, CSS px), and what the player has moved them by.
+      "\"touch\":{\"moving\":${vm.movingControls},\"boxes\":{${com.example.froddom.ui.Spots.now.filterKeys { it.startsWith("touch_") }.entries.joinToString(",") { (k, r) -> "${quote(k.removePrefix("touch_"))}:[${r.left / dpr},${r.top / dpr},${r.right / dpr},${r.bottom / dpr}]" }}}," +
+        "\"portrait\":${quote(vm.settings.controls.portrait.encode())},\"landscape\":${quote(vm.settings.controls.landscape.encode())}}",
       "\"runes\":{\"set\":{${g.hero.runes.entries.joinToString(",") { "${quote(it.key)}:${quote(it.value.name)}" }}},\"loose\":[${com.example.froddom.domain.RuneSwap.loose(g.hero, g.stash).joinToString(",") { "[${quote(it.place.label)},${quote(it.item.name)}]" }}]}",
       // Session 74: the Star Chart, the bagged Star-Lenses, and the Vision being walked.
       "\"chart\":{\"stars\":${com.example.froddom.domain.StarChart.visions.size},\"cleared\":${g.hero.chart.cleared},\"lit\":[${g.hero.chart.lit.sorted().joinToString(",") { quote(it) }}]," +

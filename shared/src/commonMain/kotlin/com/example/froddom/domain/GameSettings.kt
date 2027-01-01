@@ -19,7 +19,7 @@ enum class GraphicsQuality(val label: String) {
 /**
  * Session 32: the player's own switches, shared by every hero (they belong to the device, not to a save slot, so Export Saves
  * leaves them out). Stored under [KEY] in the save store as `sfx:on,shake:off,vol:80` (plus `map:off` while the corner
- * minimap is folded away, and `focus:on`, `turn:portrait`, `gfx:high` and `fps:on` once asked for); a switch that is missing or unreadable is ON (`focus` and `fps` off), a volume [DEFAULT_VOLUME].
+ * minimap is folded away, and `focus:on`, `turn:portrait`, `gfx:high`, `fps:on`, and `padP:` / `padL:` for moved controls, once asked for); a switch that is missing or unreadable is ON (`focus` and `fps` off), a volume [DEFAULT_VOLUME].
  */
 data class GameSettings(
   /** Sound effects, and on phones the haptic taps that go with them. */
@@ -38,6 +38,8 @@ data class GameSettings(
   val graphics: GraphicsQuality = GraphicsQuality.AUTO,
   /** Session 114: frames a second and where their time goes, in the corner of the screen. Off unless asked for. */
   val showFps: Boolean = false,
+  /** Session 116: where the player has moved the touch controls. */
+  val controls: TouchControls = TouchControls(),
 ) {
   /** [soundVolume] in whole percent, as shown and stored. */
   val volumePercent: Int get() = (clampVolume(soundVolume) * 100f).roundToInt()
@@ -56,7 +58,8 @@ data class GameSettings(
   fun toggleMinimap(): GameSettings = copy(minimap = !minimap)
 
   fun encode(): String = "sfx:${word(sound)},shake:${word(screenShake)},vol:$volumePercent" + (if (minimap) "" else ",map:off") + (if (pauseOnFocusLoss) ",focus:on" else "") +
-    (if (orientation != ScreenOrientation.AUTO) ",turn:${orientation.name.lowercase()}" else "") + (if (graphics != GraphicsQuality.AUTO) ",gfx:${graphics.name.lowercase()}" else "") + if (showFps) ",fps:on" else ""
+    (if (orientation != ScreenOrientation.AUTO) ",turn:${orientation.name.lowercase()}" else "") + (if (graphics != GraphicsQuality.AUTO) ",gfx:${graphics.name.lowercase()}" else "") + (if (showFps) ",fps:on" else "") +
+    (if (controls.portrait != ControlOffsets.DEFAULT) ",padP:${controls.portrait.encode()}" else "") + if (controls.landscape != ControlOffsets.DEFAULT) ",padL:${controls.landscape.encode()}" else ""
 
   companion object {
     const val KEY = "settings"
@@ -71,7 +74,8 @@ data class GameSettings(
       val parts = text.orEmpty().split(',').mapNotNull { p -> p.split(':').takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
       return GameSettings(sound = parts["sfx"] != "off", screenShake = parts["shake"] != "off", minimap = parts["map"] != "off", pauseOnFocusLoss = parts["focus"] == "on",
         orientation = ScreenOrientation.entries.firstOrNull { it.name.equals(parts["turn"], ignoreCase = true) } ?: ScreenOrientation.AUTO,
-        graphics = GraphicsQuality.entries.firstOrNull { it.name.equals(parts["gfx"], ignoreCase = true) } ?: GraphicsQuality.AUTO, showFps = parts["fps"] == "on")
+        graphics = GraphicsQuality.entries.firstOrNull { it.name.equals(parts["gfx"], ignoreCase = true) } ?: GraphicsQuality.AUTO, showFps = parts["fps"] == "on",
+        controls = TouchControls(ControlOffsets.decode(parts["padP"]), ControlOffsets.decode(parts["padL"])))
         .withVolume(parts["vol"]?.toIntOrNull()?.let { it / 100f } ?: DEFAULT_VOLUME)
     }
   }

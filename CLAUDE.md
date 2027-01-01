@@ -143,7 +143,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - Gauntlets are 90° dog-legs of ≥ 18 tiles (`Traps.Course`, `World.causewayCourse` / `courtCourse` / `cellarCourse`); never in Rifts.
 - Sounds: `TRAP_CLICK` on warning, `TRAP_CLANK` as spikes rise, `SPLINTER` for a cleaver, within `CLEAVER_EARSHOT` 11.
 
-**Sessions 40 to 114 are told in full at the end of `CHANGELOG.md`; what follows is what of them is still in force.**
+**Sessions 40 to 115 are told in full at the end of `CHANGELOG.md`; what follows is what of them is still in force.**
 
 *(Sessions 40 to 61: hazards, gauntlets, TESTING43, sequenced tracks, Act II, respecs, Crown-Runes, Crests, Rift XP, Krag, track traps, the Approach and the Belfry.)*
 
@@ -279,9 +279,11 @@ the test suite (daemon's 2 GB full), add `-Pkotlin.daemon.jvmargs=-Xmx4g`.)*
 *(Session 114, phones' browsers by the draw call (`ui/Thrift.kt`, `GraphicsQuality.light`, Show FPS). Still in force: **no `alpha` on a `graphicsLayer` that is always in the HUD**; a picture still painted on is uploaded every frame, so
 `settle()` a copy; one step a frame (`FramePacing.step`); `GL=1 node tools/bench_mobile_web.mjs` counts the calls.)*
 
-## Session 115: Crit Overflow and the account's achievements (`Session115Test`)
-- `domain/CritOverflow.kt`: Crit Chance counts to 75; each whole 2 % past it is +1 % Critical Strike Damage, added to the multiplier in `GameEngine.hit` (before Deadeye Hawk's). `GameEngine.critOverflow = false` is the bot's only.
-  `./gradlew critCheck [-Pruns=16]` (6 min) plays the crit builds both ways: Tier 15 clears 8 % faster as farmed, 15 % with three crit jewels; wins move by about 2 points at most overall.
-- `domain/Achievement.kt`: 16 `Achievement`s over the account's `Deeds` (`account_deeds`, in a backup, only ever added to; names saved, append only). `GameViewModel.noteDeeds` gives and saves them; a feat done in play is a `GameEvent.Feat`.
-- `engine/Untouched.kt`: **a new attack of the Abbot, a realm Guardian or Aetherion that is told beforehand goes into its rule** (`Enemy.struck`: dodged is no hit, blocked is).
-- Popups wait until no modal is up. `node tools/test_achievements.mjs [folder]` plays it all. Version 1.15.
+*(Session 115, Crit Overflow (`./gradlew critCheck`) and the account's achievements (`domain/Achievement.kt`). Still in force: deed names are saved, append only; **a new attack of the Abbot, a realm
+Guardian or Aetherion that is told beforehand goes into `engine/Untouched.kt`'s rule**; `tools/test_achievements.mjs`.)*
+
+## Session 116: touch controls on upright phones, and Move Controls (`Session116Test`)
+- `ui/TouchLayout.kt` (pure, dp of the HUD's safe area) places the thumbstick and the action buttons. Upright phones: the right half only, 20 dp higher, two tiers of three; under 344 dp of safe width (Android's gesture strips on a
+  360 dp phone) three tiers of two. Landscape and upright tablets keep the old arc. **A new touch button goes into all three clusters.**
+- Pause menu → Move Controls (`ui/MoveControls.kt`, touch only): drag, Save, Reset Default (this way up only, kept by Save), Cancel / back. `GameSettings.controls`, `padP:` / `padL:`, whole dp from the default place, held to the screen.
+- `node tools/test_touch_controls.mjs [folder]` plays it all; `state().touch.boxes` has the controls' boxes. Version 1.16.

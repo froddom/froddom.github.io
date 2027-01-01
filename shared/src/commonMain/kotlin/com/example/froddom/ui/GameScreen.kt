@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -78,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.Apex
 import com.example.froddom.domain.CausewayQuestState
+import com.example.froddom.domain.ControlOffsets
 import com.example.froddom.domain.GameSettings
 import com.example.froddom.domain.HeroClass
 import com.example.froddom.domain.Act2State
@@ -95,6 +97,7 @@ import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 import kotlinx.coroutines.delay
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 
 @Composable
@@ -160,6 +163,9 @@ fun GameScreen(vm: GameViewModel) {
 
     if (vm.automapOpen && state.modal == Modal.NONE && !state.paused) AutomapOverlay(vm)
 
+    val moving = state.paused && state.modal == Modal.NONE && vm.movingControls && !vm.desktopControls // Session 116
+    if (moving) Box(Modifier.fillMaxSize().background(Color(0x99000000)))
+
     // Controls & HUD live inside the cutout / gesture-safe area.
     val safe = WindowInsets.safeDrawing.union(WindowInsets.systemGestures)
     val face = remember(engine) { derivedStateOf { vm.frameTick; floor(engine.time * FramePacing.AMBIENT_FPS) / FramePacing.AMBIENT_FPS } } // Session 112: the portrait breathes as every other one does
@@ -171,12 +177,18 @@ fun GameScreen(vm: GameViewModel) {
       val compact = maxWidth < COMPACT_HUD_WIDTH
       val narrow = maxWidth < NARROW_MODAL // Session 87: an upright phone
       val desktop = vm.desktopControls
+      // Session 116: where the touch controls stand, moved ones too.
+      val offsets = vm.controls.of(TouchLayout.upright(maxWidth.value, maxHeight.value))
+      val touch = remember(maxWidth, maxHeight, offsets) { TouchLayout.of(maxWidth.value, maxHeight.value, offsets) }
       if (!desktop) {
+        val area = touch.stickArea
         FloatingThumbstick(
           onMove = { vm.stick = it },
-          modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
-          hidden = vm.padActive,
+          modifier = Modifier.align(Alignment.BottomStart).offset(x = area.x.dp).size(area.width.dp, area.height.dp),
+          hidden = vm.padActive && !moving,
+          rest = { Offset((touch.stick.centerX - area.x).dp.toPx(), (area.bottom - touch.stick.centerY).dp.toPx()) },
         )
+        Spacer(Modifier.offset(touch.stick.x.dp, touch.stick.y.dp).size(TouchLayout.STICK_SIZE.dp).spot("touch_stick"))
       }
       // Session 87: upright, the four buttons stand two by two, the purse hangs under the hero panel and the tracker has a line of its own.
       if (narrow) Column(Modifier.align(Alignment.TopStart).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -204,7 +216,7 @@ fun GameScreen(vm: GameViewModel) {
       )
       val buttons = hud.steady(hud.heroClass.skill(SkillSlot.SKILL_1).rageCost, bars = false)
       if (desktop) DesktopHotkeyBar(vm, buttons, hints = maxWidth >= NARROW_MODAL, Modifier.align(Alignment.BottomCenter), barModifier = Modifier.hud("hotkeys"), interactModifier = Modifier.hud("interact"))
-      else ActionCluster(vm, buttons, Modifier.align(Alignment.BottomEnd)) { Modifier.hud(it) }
+      else ActionCluster(vm, buttons, touch, moving, Modifier.matchParentSize()) { Modifier.hud(it).spot("touch_$it") }
       val chips = if (hud.dangerGap >= CombatEngine.LEVEL_GAP_THRESHOLD || hud.blessing != null) 19.dp else 0.dp
       val hint = vm.shownHint
       // Session 107: a town hint hangs clear of the hero panel and an upright phone's minimap, and the toasts under it.
@@ -215,6 +227,7 @@ fun GameScreen(vm: GameViewModel) {
         Toasts(state.toasts, Modifier)
       }
       else Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + (if (narrow) UPRIGHT_TOP else 0.dp) + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
+      if (moving) MoveControls(touch, { vm.moveControls(touch.upright, it) }, vm::saveControls, { vm.moveControls(touch.upright, ControlOffsets.DEFAULT) }, vm::cancelMoveControls)
     }
 
     if (showFps) FrameMeterView(vm, if (browser != null) vm.settings.graphics.label else "Native", Modifier.align(Alignment.TopStart).windowInsetsPadding(safe).padding(start = 6.dp, top = 4.dp)) // Session 114
@@ -253,8 +266,8 @@ fun GameScreen(vm: GameViewModel) {
       }
     }
     if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
-    if (state.paused && state.modal == Modal.NONE) PauseOverlay(
-      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onFps = vm::setShowFps, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGraphics = if (LocalPlatform.current.graphics != null) vm::setGraphics else null, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onBag = vm::openBagFromPause, onAchievements = { vm.openAchievements(fromDrawer = false) }, onResume = vm::resume, onExit = vm::exitToTitle,
+    if (state.paused && state.modal == Modal.NONE && !moving) PauseOverlay(
+      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onFps = vm::setShowFps, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGraphics = if (LocalPlatform.current.graphics != null) vm::setGraphics else null, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onBag = vm::openBagFromPause, onAchievements = { vm.openAchievements(fromDrawer = false) }, onMoveControls = if (vm.desktopControls) null else vm::startMoveControls, onResume = vm::resume, onExit = vm::exitToTitle,
       // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.
       onProvingGround = if (vm.engine?.hero?.provingGround == true) vm::enterProvingGround else null,
     )
@@ -751,7 +764,7 @@ private fun DesktopHotkeyBar(vm: GameViewModel, hud: HudState, hints: Boolean, m
 }
 
 @Composable
-private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier, placed: @Composable (String) -> Modifier) {
+private fun ActionCluster(vm: GameViewModel, hud: HudState, layout: TouchLayout, moving: Boolean, modifier: Modifier, placed: @Composable (String) -> Modifier) {
   val g = vm.engine ?: return
   val cls = hud.heroClass
   val inCombat = !hud.town
@@ -759,48 +772,55 @@ private fun ActionCluster(vm: GameViewModel, hud: HudState, modifier: Modifier, 
   val cd: (SkillSlot) -> () -> Float = { sweeps[it.ordinal] }
   val primary = primaryFill(cls)
   fun pads(a: PadAction) = if (vm.padActive) vm.badges(a) else emptyList()
-  Box(modifier.size(width = 300.dp, height = 210.dp)) {
+  // Session 116: [TouchLayout] says where each of them stands.
+  fun size(b: TouchButton) = layout.place(b).size.dp
+  Box(modifier) {
+    fun at(b: TouchButton) = layout.place(b).let { Modifier.align(Alignment.BottomEnd).offset(x = (-it.right).dp, y = (-it.bottom).dp) }
     val attack = cls.skill(SkillSlot.ATTACK)
     ActionButton(
-      attack.icon, attack.shortLabel, 84.dp, primary, cd(SkillSlot.ATTACK), Modifier.align(Alignment.BottomEnd).then(placed("attack")),
+      attack.icon, attack.shortLabel, size(TouchButton.ATTACK), primary, cd(SkillSlot.ATTACK), at(TouchButton.ATTACK).then(placed("attack")),
       enabled = inCombat, pads = pads(PadAction.ATTACK), onHold = { vm.attackHeld = it },
     )
     val s1 = cls.skill(SkillSlot.SKILL_1)
     ActionButton(
-      s1.icon, s1.shortLabel, 62.dp, Color(0xFF8A5A2A), cd(SkillSlot.SKILL_1),
-      Modifier.align(Alignment.BottomEnd).offset(x = (-96).dp, y = (-4).dp).then(placed("skill1")),
+      s1.icon, s1.shortLabel, size(TouchButton.SKILL_1), Color(0xFF8A5A2A), cd(SkillSlot.SKILL_1),
+      at(TouchButton.SKILL_1).then(placed("skill1")),
       // The Rage-powered Cyclone greys out until the bear has the Rage to spin.
       enabled = inCombat && hud.rage >= s1.rageCost, pads = pads(PadAction.SKILL_1),
       onPress = { vm.useSkill(SkillSlot.SKILL_1) },
     )
     val s2 = cls.skill(SkillSlot.SKILL_2)
     ActionButton(
-      s2.icon, s2.shortLabel, 62.dp, Color(0xFF2F6A8A), cd(SkillSlot.SKILL_2),
-      Modifier.align(Alignment.BottomEnd).offset(x = (-78).dp, y = (-76).dp).then(placed("skill2")), enabled = inCombat, pads = pads(PadAction.SKILL_2),
+      s2.icon, s2.shortLabel, size(TouchButton.SKILL_2), Color(0xFF2F6A8A), cd(SkillSlot.SKILL_2),
+      at(TouchButton.SKILL_2).then(placed("skill2")), enabled = inCombat, pads = pads(PadAction.SKILL_2),
       onPress = { vm.useSkill(SkillSlot.SKILL_2) },
     )
     val dash = cls.skill(SkillSlot.DASH)
     ActionButton(
-      dash.icon, dash.shortLabel, 58.dp, Color(0xFF3E6B3A), cd(SkillSlot.DASH),
-      Modifier.align(Alignment.BottomEnd).offset(x = (-12).dp, y = (-98).dp).then(placed("dash")), pads = pads(PadAction.DASH),
+      dash.icon, dash.shortLabel, size(TouchButton.DASH), Color(0xFF3E6B3A), cd(SkillSlot.DASH),
+      at(TouchButton.DASH).then(placed("dash")), pads = pads(PadAction.DASH),
       onPress = { vm.useSkill(SkillSlot.DASH) },
     )
     ActionButton(
-      "⚱", "Flask", 54.dp, Color(0xFFA0282A), { 0f },
-      Modifier.align(Alignment.BottomEnd).offset(x = (-172).dp, y = (-4).dp).then(placed("flask")),
+      "⚱", "Flask", size(TouchButton.FLASK), Color(0xFFA0282A), { 0f },
+      at(TouchButton.FLASK).then(placed("flask")),
       enabled = hud.flaskCharges > 0, badge = hud.flaskCharges.toString(), pips = hud.flaskCharges to hud.flaskMax, pads = pads(PadAction.FLASK), onPress = vm::drinkFlask,
     )
     // Session 30: opens the Town Portal, out in the wilds only.
-    if (inCombat) {
+    if (inCombat || moving) {
       ActionButton(
-        "🌀", "Portal", 46.dp, Color(0xFF2E4F9A), { 0f }, Modifier.align(Alignment.BottomEnd).offset(x = (-238).dp, y = (-4).dp).then(placed("portal")), pads = pads(PadAction.PORTAL),
+        "🌀", "Portal", size(TouchButton.PORTAL), Color(0xFF2E4F9A), { 0f }, at(TouchButton.PORTAL).then(placed("portal")), pads = pads(PadAction.PORTAL),
         onPress = vm::openTownPortal,
       )
     }
     val label = hud.interactLabel
-    if (label != null) {
+    if (label != null && !moving) {
       InteractButton(
-        label, vm::interact, Modifier.align(Alignment.BottomEnd).offset(x = (-150).dp, y = (-100).dp).then(placed("interact")),
+        label, vm::interact, Modifier.layout { m, c ->
+          val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
+          val to = layout.interact(p.width / density, p.height / density)
+          layout(p.width, p.height) { p.place((to.x * density).roundToInt(), (to.y * density).roundToInt()) }
+        }.then(placed("interact")),
         item = hud.interactItem, accent = hud.interactAccent?.let { Color(it) }, more = hud.interactMore, pad = PadButton.CROSS.takeIf { hud.crossUses }, cycle = hud.lootCycles,
       )
     }
@@ -886,7 +906,7 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 @Composable
 private fun PauseOverlay(
   exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onFps: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit,
-  onOrientation: (ScreenOrientation) -> Unit, onGraphics: ((GraphicsQuality) -> Unit)?, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onBag: () -> Unit, onAchievements: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
+  onOrientation: (ScreenOrientation) -> Unit, onGraphics: ((GraphicsQuality) -> Unit)?, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onBag: () -> Unit, onAchievements: () -> Unit, onMoveControls: (() -> Unit)?, onResume: () -> Unit, onExit: () -> Unit,
   onProvingGround: (() -> Unit)? = null,
 ) {
   BoxWithConstraints(
@@ -926,7 +946,8 @@ private fun PauseOverlay(
         SettingToggle("Pause on Overlay / Focus Loss", settings.pauseOnFocusLoss, onFocus) // Session 101
         if (!narrow) fps()
       }
-      if (narrow) fps()
+      val move = @Composable { if (onMoveControls != null) ParchmentButton("Move Controls", onMoveControls, Modifier.spot("moveControls")) } // Session 116
+      if (narrow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { fps(); move() }
       // Session 112: side by side where a phone on its side has no room for another row.
       val turn = @Composable { Choice("Screen Orientation", ScreenOrientation.entries, settings.orientation, narrow || low && onGraphics != null, { it.label }, { "turn${it.name}" }, onOrientation) }
       val finish = @Composable { if (onGraphics != null) Choice("Graphics Quality", GraphicsQuality.entries, settings.graphics, narrow || low, { it.label }, { "gfx${it.name}" }, onGraphics) }
@@ -934,6 +955,7 @@ private fun PauseOverlay(
       VolumeSlider(settings, onVolume)
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onProvingGround != null) ParchmentButton("⚙ Trap Proving Ground", onProvingGround)
+        if (!narrow) move()
         ParchmentButton("Save & Return to Title", onExit)
         if (!narrow) ApplyGraphics(settings)
       }

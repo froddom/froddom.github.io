@@ -19,7 +19,9 @@ import com.example.froddom.domain.AbbeyQuestState
 import com.example.froddom.domain.CraftOrb
 import com.example.froddom.domain.LootFilter
 import com.example.froddom.domain.ForgeAction
+import com.example.froddom.domain.ControlOffsets
 import com.example.froddom.domain.GameSettings
+import com.example.froddom.domain.TouchControls
 import com.example.froddom.domain.GuidePager
 import com.example.froddom.domain.RunePlace
 import com.example.froddom.domain.RuneSwap
@@ -282,6 +284,18 @@ class GameViewModel(
   fun setOrientation(o: ScreenOrientation) = applySettings(settings.copy(orientation = o)) // Session 104
   fun setGraphics(q: GraphicsQuality) = applySettings(settings.copy(graphics = q)) // Session 112
   fun setShowFps(on: Boolean) { meter.clear(); applySettings(settings.copy(showFps = on)) } // Session 114
+
+  /** Session 116: Move Controls is open (over the pause), and this is how the controls stand in it; nothing is kept before [saveControls]. */
+  private var controlsDraft by mutableStateOf<TouchControls?>(null)
+  val movingControls: Boolean get() = controlsDraft != null
+  /** Where the touch controls stand now. */
+  val controls: TouchControls get() = controlsDraft ?: settings.controls
+  fun startMoveControls() { if (_state.value.paused) controlsDraft = settings.controls }
+  fun moveControls(upright: Boolean, to: ControlOffsets) { controlsDraft = controlsDraft?.with(upright, to) }
+  fun saveControls() { controlsDraft?.let { applySettings(settings.copy(controls = it)) }; controlsDraft = null }
+  /** Back to the pause menu, the controls as they were. True if Move Controls was open. */
+  fun cancelMoveControls(): Boolean = movingControls.also { controlsDraft = null }
+
   fun setScreenShake(on: Boolean) = applySettings(settings.copy(screenShake = on))
 
   private fun applySettings(next: GameSettings) {
@@ -374,6 +388,7 @@ class GameViewModel(
         st.screen == Screen.CREATION -> backToTitle()
         st.screen != Screen.GAME -> Unit
         st.modal != Modal.NONE -> closeModal()
+        cancelMoveControls() -> Unit
         else -> resume()
       }
       PadAction.PREVIOUS_TAB, PadAction.NEXT_TAB -> if (st.modal == Modal.DRAWER) {
@@ -565,6 +580,7 @@ class GameViewModel(
   }
 
   fun exitToTitle() {
+    controlsDraft = null
     saveNow()
     stir()
     engine = null
@@ -848,6 +864,7 @@ class GameViewModel(
     val st = _state.value
     when {
       st.modal != Modal.NONE -> closeModal()
+      cancelMoveControls() -> Unit
       st.paused -> resume()
       automapOpen -> toggleAutomap()
       else -> pause()
@@ -1168,7 +1185,7 @@ class GameViewModel(
     if (settings.pauseOnFocusLoss && s.screen == Screen.GAME && !s.resting) pause()
   }
 
-  fun resume() = _state.update { it.copy(paused = false, exitArmed = false) }
+  fun resume() { controlsDraft = null; _state.update { it.copy(paused = false, exitArmed = false) } }
 
   /**
    * Back / edge-swipe guard: closes a modal first; otherwise the first back pauses and arms exit,
@@ -1178,6 +1195,7 @@ class GameViewModel(
     val s = _state.value
     when {
       s.modal != Modal.NONE -> closeModal()
+      cancelMoveControls() -> Unit
       s.exitArmed -> return true
       automapOpen && !s.paused -> toggleAutomap()
       else -> {

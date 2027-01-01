@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,9 +70,10 @@ val Skill.shortLabel: String
 /**
  * Floating left thumbstick: wherever the thumb lands inside this area becomes the stick's centre.
  * Reports a vector of length ≤ 1 through [onMove]. It still answers a thumb while [hidden].
+ * Session 116: [rest] is where it waits, in px from the area's lower left corner.
  */
 @Composable
-fun FloatingThumbstick(onMove: (Vec2) -> Unit, modifier: Modifier = Modifier, hidden: Boolean = false) {
+fun FloatingThumbstick(onMove: (Vec2) -> Unit, modifier: Modifier = Modifier, hidden: Boolean = false, rest: Density.() -> Offset) {
   var origin by remember { mutableStateOf<Offset?>(null) }
   var knob by remember { mutableStateOf(Offset.Zero) }
   val maxPx = with(LocalDensity.current) { 56.dp.toPx() }
@@ -98,7 +100,7 @@ fun FloatingThumbstick(onMove: (Vec2) -> Unit, modifier: Modifier = Modifier, hi
       }
     },
   ) {
-    val o = origin ?: Offset(maxPx * 1.5f, size.height - maxPx * 1.5f)
+    val o = origin ?: rest().let { Offset(it.x, size.height - it.y) }
     val active = origin != null
     if (hidden && !active) return@Canvas // Session 109: a gamepad has a stick of its own
     drawCircle(Color.Black.copy(alpha = if (active) 0.3f else 0.15f), maxPx, o)
@@ -167,7 +169,8 @@ fun ActionButton(
         if (glyph != null) GlyphIcon(glyph, Color.White, (size.value * 0.36f).dp)
         else Text(icon, fontSize = (size.value * 0.36f).sp, color = Color.White, maxLines = 1, softWrap = false, lineHeight = (size.value * 0.4f).sp)
         Text(
-          label, fontSize = 10.sp, lineHeight = 11.sp, color = Color.White, fontWeight = FontWeight.Bold, fontFamily = MedievalFont,
+          // Session 116: "Cyclone" in an upright phone's smaller button.
+          label, fontSize = if (size < 54.dp && label.length > 6) 8.5.sp else 10.sp, lineHeight = 11.sp, color = Color.White, fontWeight = FontWeight.Bold, fontFamily = MedievalFont,
           maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, textAlign = TextAlign.Center,
         )
       }

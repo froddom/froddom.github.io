@@ -2131,3 +2131,10 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - `ui/Thrift.kt`: glows and shadows as small pictures, trees' shadows first, half the motes; Android and High draw as ever. A picture still painted on is uploaded every frame: `settle()` a copy.
 - Phones' pixel ratio 1.35 (Auto) / 1 (Performance). One step a frame (`FramePacing.step`, at most 0.05 s).
 - Show FPS (`fps:on`, `ui/FrameMeter.kt`, `state().meter`): the graphics card's own time isn't in `draw`. Version 1.14.
+
+## Session 115: Crit Overflow and the account's achievements (`Session115Test`)
+- `domain/CritOverflow.kt`: Crit Chance counts to 75; each whole 2 % past it is +1 % Critical Strike Damage, added to the multiplier in `GameEngine.hit` (before Deadeye Hawk's). `GameEngine.critOverflow = false` is the bot's only.
+  `./gradlew critCheck [-Pruns=16]` (6 min) plays the crit builds both ways: Tier 15 clears 8 % faster as farmed, 15 % with three crit jewels; wins move by about 2 points at most overall.
+- `domain/Achievement.kt`: 16 `Achievement`s over the account's `Deeds` (`account_deeds`, in a backup, only ever added to; names saved, append only). `GameViewModel.noteDeeds` gives and saves them; a feat done in play is a `GameEvent.Feat`.
+- `engine/Untouched.kt`: **a new attack of the Abbot, a realm Guardian or Aetherion that is told beforehand goes into its rule** (`Enemy.struck`: dodged is no hit, blocked is).
+- Popups wait until no modal is up. `node tools/test_achievements.mjs [folder]` plays it all. Version 1.15.
