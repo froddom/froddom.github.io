@@ -279,3 +279,4 @@ tests and the web builds in one Gradle call**.)*
   the committed balance report still shows the first 12.
 - A test that plays `BuildPreset.ALL` grows with every build: `everyBuildIsWrittenUpInFull` took 46 s and `normalPacksAreStillFights` 53 s of their 180 s (full suite, 18 cores), so their timeouts stayed.
 - `ONLY=crown node tools/test_guides.mjs [folder]` finds, reads and takes each of the four. Version 1.13.
+- Right after the whole test suite, `publishWebToDocs` can hang with the Kotlin daemon's 2 GB full (`jstat -gcutil`); with `-Pkotlin.daemon.jvmargs=-Xmx4g` it took under 5 minutes.
