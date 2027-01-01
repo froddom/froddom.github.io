@@ -16,6 +16,8 @@
       overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none;
       -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
     /* viewport-fit=cover reaches under the notch; the game itself keeps clear of it (Compose has no web insets). */
+    /* Session 114: said of every box a finger can land on (the game's own canvas is in a shadow root, out of a style sheet's reach: see getContext below), so no touch waits to see whether it becomes a scroll or a pinch. */
+    #froddom, canvas { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
     #froddom { position: fixed; top: env(safe-area-inset-top); bottom: 0; left: env(safe-area-inset-left);
       right: env(safe-area-inset-right); background: #1E1610; }
     /* Session 104: "Portrait" on a wide window: the game stands in an upright 9:16 frame in its middle. A phone held sideways is too low for one and keeps its whole screen. */
@@ -59,7 +61,7 @@
     // the game has drawn (ready()), and if nothing can start, the page says why.
     // ?edition=js or ?edition=wasm forces one of them.
     (function () {
-      var BUILD = '1.13-a03d260';
+      var BUILD = '1.14-69c6997';
       var started = Date.now(), done = false, dead = false, notes = [];
       var settled = true; // false from switching builds until the new script has run: late errors still belong to the old one
       function el(id) { return document.getElementById(id); }
@@ -82,19 +84,20 @@
       }
 
       // Phones and tablets get a canvas of at most MAX_PIXELS: an iPad's full-density one alone can cost Safari its WebGL context.
-      // Session 112: and, unless "High" is chosen in the pause menu, one of at most CAPS pixels to a CSS pixel: a phone's 3 is three times the work of 1.75. A computer's screen is only held to
-      // "Performance". Compose sizes its canvas by devicePixelRatio and scales touches by it too, so one override keeps both in step.
+      // Session 112: and, unless "High" is chosen in the pause menu, one of at most CAPS pixels to a CSS pixel: a phone's 3 is five times the work of 1.35. A tablet may have
+      // 1.75, and a computer's screen is only held to "Performance". Compose sizes its canvas by devicePixelRatio and scales touches by it too, so one override keeps both in step.
       // Compose reads the ratio once, as it starts, so another quality waits for the next page load (waits()), and the override is one fixed number.
-      var MAX_PIXELS = 3200000, CAPS = { auto: 1.75, performance: 1.25 };
-      var real = window.devicePixelRatio || 1, touch = false, painted = real;
+      var MAX_PIXELS = 3200000, PHONE = { auto: 1.35, performance: 1 }, TABLET = { auto: 1.75, performance: 1 }, COMPUTER = { performance: 1.25 };
+      var real = window.devicePixelRatio || 1, touch = false, painted = real, light = false;
       function ratio(quality) {
-        var cap = touch || quality === 'performance' ? CAPS[quality] || real : real;
+        var cap = (!touch ? COMPUTER : Math.min(screen.width, screen.height) < 600 ? PHONE : TABLET)[quality] || real;
         if (touch) cap = Math.min(cap, Math.max(1, Math.floor(Math.sqrt(MAX_PIXELS / Math.max(1, screen.width * screen.height)) * 8) / 8));
         return Math.min(real, cap);
       }
       try {
         touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-        var held = ratio(store('localStorage', 'froddom_graphics') || 'auto');
+        var chosen = store('localStorage', 'froddom_graphics') || 'auto', held = ratio(chosen);
+        light = chosen === 'performance' || chosen === 'auto' && touch; // GraphicsQuality.light
         if (held < real) Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return held; } });
         painted = held;
       } catch (e) { /* keep the real ratio */ }
@@ -116,6 +119,8 @@
         var gl = getContext.apply(this, arguments);
         if (gl && /webgl/.test(type) && !this.froddomWatched) {
           this.froddomWatched = true;
+          this.style.touchAction = 'none'; this.style.userSelect = this.style.webkitUserSelect = 'none'; this.style.overscrollBehavior = 'none';
+          if (light) plain(gl);
           this.addEventListener('webglcontextlost', function () {
             if (!done) return fail('the graphics context was lost while starting');
             var again = function () {
@@ -129,6 +134,29 @@
         }
         return gl;
       };
+
+      // Session 114: Skiko asks for a canvas without antialiasing, but Skia sees that the card could and then paints its small paths into a fourfold multisampled target beside it and resolves that, every frame: two more
+      // passes, each of which makes a phone's tiled card put the whole picture away and fetch it back. Told that there is no multisampling, it smooths the paths' edges by itself.
+      function plain(gl) {
+        var parameter = gl.getParameter, format = gl.getInternalformatParameter;
+        gl.getParameter = function (name) { return name === gl.MAX_SAMPLES ? 0 : parameter.apply(gl, arguments); };
+        if (format) gl.getInternalformatParameter = function (target, kind, name) { return name === gl.SAMPLES ? new Int32Array(0) : format.apply(gl, arguments); };
+      }
+
+      // Session 114: for Show FPS: how long all of the page's scripts take over an animation frame. Nothing is wrapped until it is asked for.
+      var raf = window.requestAnimationFrame;
+      function watch(on) {
+        boot.work = 0;
+        if (!on) { window.requestAnimationFrame = raf; return; }
+        var frame = -1, sum = 0;
+        window.requestAnimationFrame = function (body) {
+          return raf.call(window, function (t) {
+            if (t !== frame) { boot.work = sum; frame = t; sum = 0; }
+            var from = performance.now();
+            try { body(t); } finally { sum += performance.now() - from; }
+          });
+        };
+      }
 
       // Which build? A leftover "starting" mark means the page was killed (out of memory) before its first frame.
       var forced = (/[?&]edition=(js|wasm)/.exec(location.search) || [])[1];
@@ -187,6 +215,9 @@
       var boot = window.froddomBoot = {
         edition: edition,
         load: load,
+        touch: touch,
+        watch: watch,
+        work: 0,
         /** The game calls this once its first real frame is on screen. */
         ready: function () {
           if (done || dead) return;
