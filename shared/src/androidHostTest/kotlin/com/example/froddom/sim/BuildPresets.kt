@@ -192,6 +192,10 @@ class BuildPreset(
         "weasel_scavenger",
         offense = 1.2f, defense = 1f, cooldownShare = 0.18f, extras = { (it.magicFindPct + it.findPct) * 0.002f },
       ),
+      BuildPreset("bear_threefold_crown", offense = 0.9f, defense = 1.2f, cooldownShare = 0.62f, extras = { it.blockChance * 0.015f + it.flatDamage * 0.002f }, taste = ::shieldBearer, tasteNote = "any shield (never a two-hander)"),
+      BuildPreset("cat_threefold_crown", offense = 1f, defense = 1.2f, cooldownShare = 0.32f, extras = { it.blockChance * 0.012f }),
+      BuildPreset("mole_threefold_crown", offense = 1.2f, defense = 1.1f, priorities = CASTER, extras = { it.maxMana * 0.0002f }),
+      BuildPreset("weasel_threefold_crown", offense = 1.4f, defense = 0.9f, cooldownShare = 0.18f, extras = { it.critChance * 0.006f }),
     )
 
     /** Presets whose id or name holds every word of [query] ("bear", "vanguard", "Bear Iron"...), or all of them. */

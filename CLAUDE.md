@@ -40,8 +40,8 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
 - Driving the game from adb: `input motionevent DOWN/MOVE/UP` holds the floating thumbstick (left 42% of the screen); a separate `input tap`
   cancels a held gesture (adb reuses one pointer id). The simulation runs in real time: script a route and its screenshots in one shell command.
   Compact-phone check: `wm size 720x1280 && wm density 320` (640 × 360 dp), then `wm size reset && wm density reset`.
-- **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction] [--acts N]` (Session 71: nothing is dodged sooner than 0.35 s after it shows; Session 90: `--acts 3` stops there, without the endgame: 10 runs of all 12 in 45 s) plays the whole campaign headless with every build preset and prints a boss
-  table (5 runs of all 12 take ~6 min; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
+- **Balance bot** (Session 62): `./gradlew balanceSim [--runs N] [--preset bear] [--humanReaction] [--acts N]` (Session 71: nothing is dodged sooner than 0.35 s after it shows; Session 90: `--acts 3` stops there, without the endgame: 10 runs of 12 in 45 s) plays the whole campaign headless with every build preset and prints a boss
+  table (5 runs of 12 builds take ~6 min, there are 16 now; also `shared/build/reports/balance.txt`; `-Dfroddom.trace=true` narrates). Run it after touching bosses, XP, loot or passives.
 - **Balance report** (Session 63): `./gradlew balanceReport [--runs N] [--preset bear]` runs the bot (15 campaigns a build, about 19 minutes) and prints `balance_report.pdf` at the repo root (committed).
   Its section 4 (Session 75) is the post-Act III Rift detour. Section 5 (Session 78) is the pacing Act by Act, section 6 (Sessions 82, 83) the ladder climbs, plain against crafted Rare; section 7 (Session 84) Tier 15 after 0, 15 and 40 farmed maps. Restyle it without playing again: `python3 tools/generate_balance_report.py [--html page.html]`, which reads `build/reports/balance_sim.json` (every `balanceSim` writes it). Standard library + headless Chromium (`$CHROME`, the PATH or Playwright's).
 - **Save tool** (Session 62): `python3 tools/save_tool.py inspect|clone|edit|tui|pull-android|push-android` (`--help`) works on the title screen's exported JSON. Tests:
@@ -143,7 +143,7 @@ shared/src/webMain/kotlin/.../web/   Main.kt (mount, keys, mouse), WebFonts, Web
 - Gauntlets are 90° dog-legs of ≥ 18 tiles (`Traps.Course`, `World.causewayCourse` / `courtCourse` / `cellarCourse`); never in Rifts.
 - Sounds: `TRAP_CLICK` on warning, `TRAP_CLANK` as spikes rise, `SPLINTER` for a cleaver, within `CLEAVER_EARSHOT` 11.
 
-**Sessions 40 to 111 are told in full at the end of `CHANGELOG.md`; what follows is what of them is still in force.**
+**Sessions 40 to 112 are told in full at the end of `CHANGELOG.md`; what follows is what of them is still in force.**
 
 *(Sessions 40 to 61 are at the end of `CHANGELOG.md`: ground hazards, foley and cleavers (40, 41), gauntlets and the Proving Ground (42, 43), TESTING43 and glyphs (44, 45), sequenced tracks (46 to 48), Act II and Vespera (49 to 52), the
 Mastery Ring and respecs (53), Crown-Runes and Jewel Sockets (54), Rift Crests and chase Uniques (55, 56), Rift XP and affix ranges (57), Krag's hunt (58), the caverns' walls (59), track traps, level 40, the Approach and the Belfry (60, 61).)*
@@ -218,7 +218,7 @@ portrait when a telegraph starts farther off.)*
 *(Sessions 92 and 93, the Arcane orb that strikes once, no stash in the Belfry and Quest XIII's last wave. Still in force: stash ids are kept (3 is unused); in Quest XIII's last wave **add stars, never heavier
 ones**: from about 1.6 `blows` a Falconer's dive fells the lightest Mole from full health.)*
 
-*(Session 94, the Endgame Masteries (`PassiveTree.masteries`) and the Build Suggestions. Still in force: draw and test the web with `nodesFor(heroClass)`; Mastery ids are saved, never rename; **the 12 builds' passive
+*(Session 94, the Endgame Masteries (`PassiveTree.masteries`) and the Build Suggestions. Still in force: draw and test the web with `nodesFor(heroClass)`; Mastery ids are saved, never rename; **the 16 builds' passive
 order lives in `domain/BuildGuide.kt`** for the game and the bot alike; 10 campaigns can't tell a change of a few percent apart.)*
 
 *(Session 95, the four towns (`World.isTown`, `inTown`) and `domain/Unlock.kt`'s two announcements. Still in force: use `inTown` for a town's rules and `inHaven` for safety; run `Session95Test`
@@ -251,7 +251,7 @@ Aetherion's strength is `MapPressure.APEX`; the chart's stars are placed by `Cha
 
 *(Session 104, the paged guides, Screen Orientation, Crown-Runes compared and swapped (`domain/RuneSwap.kt`) and the Build Suggestions' roads. Still in force: a guide's page fits unscrolled at 1280 x 720, 800 x 360 and
 360 x 800; the players' word "Jewel" = Crown-Rune; `BuildGuide.next` can always be taken and `WebLayout.bend` takes a link round a Mastery; **browser tests press buttons by name**: `Modifier.spot("name")` (`ui/Spots.kt`) puts a button's centre in
-`state().spots`, gone while scrolled out of sight; `node tools/test_guides.mjs [folder]` (`ONLY=campaign|endgame|turn|runes|builds|alt`, `SIZE=360`) plays it all; run the fights of `test_apex.mjs` with little else beside them.)*
+`state().spots`, gone while scrolled out of sight; `node tools/test_guides.mjs [folder]` (`ONLY=campaign|endgame|turn|runes|builds|crown|alt`, `SIZE=360`) plays it all; run the fights of `test_apex.mjs` with little else beside them.)*
 
 *(Session 105, the guides seen once an account (`domain/SeenGuides.kt`). Still in force: whether a guide opens by itself is `vm.guides`, never the hero's `campaignGuideSeen` / `endgameGuideSeen`; **a browser test
 seeds `campaign=true` (and `guide=true`) in any slot** or meets the guides.)*
@@ -271,9 +271,11 @@ tests and the web builds in one Gradle call**.)*
 
 *(Session 111, the pad's map (`MapView`), ground loot gone round (`GameEngine.cycleLoot`, `lootPick`, `vm.lootTarget`) and Hero & Bag by pad. Still in force: a **gamepad's own** touchpad clicks as `PadButton.TOUCHPAD`; other trackpads and mice click on.)*
 
-## Session 112: the web edition on phones, and L3 (`Session112Test`)
-- `index.html` overrides `devicePixelRatio`: touch screens at most 1.75 (Auto), 1.25 (Performance) or their own (High); computers only by Performance. Pause menu (web only, `PlatformHost.graphics`), `GameSettings.graphics`, `gfx:`. Compose reads the ratio once, so a change waits for "Reload to Apply Graphics".
-- World and HUD are on `graphicsLayer`s of their own; anything in the HUD that reads `frameTick` needs its own layer and a `derivedStateOf`. Hand a HUD panel `hud.steady(...)`, not `hud`, unless it shows the bars.
-- Ground squares are 128 px where a tile is under 56 px (`GroundGrid.sideFor`), else 256: bigger ones stall a phone's walk. Halving the sprites' pictures gained nothing: leave them.
-- What stands on the ground goes into `Bodies.add(y) { }`; `SpriteBank.held` reads the pictures' state once a frame.
-- L3 is always Hero & Bag; the drops are the D-pad's ("↕ Cycle") and Tab's. Version 1.12.
+*(Session 112, the web edition on phones (`devicePixelRatio` capped in `index.html`, Graphics Quality) and L3 as Hero & Bag. Still in force: anything in the HUD that reads `frameTick` needs its own layer and a
+`derivedStateOf`; hand a HUD panel `hud.steady(...)`; what stands on the ground goes into `Bodies.add(y) { }`; the ratio is read once, so a change waits for a reload; leave the sprites' size.)*
+
+## Session 113: the Threefold Crown builds
+- Four more Build Suggestions, one a class (`*_threefold_crown`): a Keystone of each outer pair, so all three Jewel Sockets open. 16 in `BuildGuides.ALL`, `BuildPreset.ALL` and `Playstyles.ALL`, in the same order. No balance changed;
+  the committed balance report still shows the first 12.
+- A test that plays `BuildPreset.ALL` grows with every build: `everyBuildIsWrittenUpInFull` took 46 s and `normalPacksAreStillFights` 53 s of their 180 s (full suite, 18 cores), so their timeouts stayed.
+- `ONLY=crown node tools/test_guides.mjs [folder]` finds, reads and takes each of the four. Version 1.13.

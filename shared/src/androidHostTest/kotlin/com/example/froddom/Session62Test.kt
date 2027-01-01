@@ -199,8 +199,8 @@ class Session62Test {
   }
 
   @Test
-  fun theFourBearsAreThere() {
-    val bears = listOf("bear_ironclad_bastion", "bear_bloodthirsty_berserker", "bear_righteous_bulwark", "bear_bulwark_vanguard_hybrid")
+  fun theFiveBearsAreThere() {
+    val bears = listOf("bear_ironclad_bastion", "bear_bloodthirsty_berserker", "bear_righteous_bulwark", "bear_bulwark_vanguard_hybrid", "bear_threefold_crown")
     assertEquals(bears, BuildPreset.matching("bear").map { it.id })
     for (b in bears) assertEquals(listOf(b), BuildPreset.matching(b).map { it.id })
     assertTrue(BuildPreset.matching("no such build").isEmpty())

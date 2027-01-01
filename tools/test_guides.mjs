@@ -1,6 +1,6 @@
 // Session 104: the two paged guides, the Screen Orientation choice and the Crown-Runes' comparison and swap (Pack, stash, Passive Web) in the built web edition, at 1280 x 720, 800 x 360 and 360 x 800, headless.
 // Run it from a directory where `npm i playwright-core` has been done: node <repo>/tools/test_guides.mjs [folder, default docs/]
-// EDITION=js one edition, SIZE=360 one screen, ONLY=hints|campaign|endgame|turn|runes|jewel|builds|alt one walk, SHOTS=dir keeps screenshots.
+// EDITION=js one edition, SIZE=360 one screen, ONLY=hints|campaign|endgame|turn|runes|jewel|builds|crown|alt one walk, SHOTS=dir keeps screenshots.
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
 const root = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs'));
@@ -160,6 +160,26 @@ const builds = async ({ p, state, check, shot, press }) => {
   const took = []; while ((w = (await state()).web).unspent > 0 && took.length < 20) { took.push(w.next); await press('takeNext', 250); if (!(await state()).web.nodes.includes(w.next)) break; }
   w = (await state()).web; check(w.unspent === 0 && took[0] === 'pk1' && took.length === 12, `every point went where it said: ${took}`);
 };
+// Session 113: a class's Threefold Crown, found in its list, read to the foot and taken from the first point to the last: all three Jewel Sockets open.
+const crown = (id, sockets = 3) => async ({ p, state, check, shot, press, size }) => {
+  const touch = size !== '1280x720', cdp = touch && await p.context().newCDPSession(p);
+  const scroll = async (x, y, by) => {
+    if (!touch) { await p.mouse.move(x, y); await p.mouse.wheel(0, by); return p.waitForTimeout(500); }
+    const at = dy => [{ x, y: y - dy }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+    for (let i = 1; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(by * i / 8) }); await p.waitForTimeout(30); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(700);
+  };
+  const f = await frame(p), spots = async () => (await state()).spots;
+  await p.keyboard.press('k'); await p.waitForTimeout(900); await press('builds'); await shot('list');
+  for (let i = 0; i < 12 && !(await spots())[`build_${id}`]; i++) { const at = Object.entries(await spots()).filter(([n]) => n.startsWith('build_')).pop()[1]; await scroll(f[0] + at[0], f[1] + at[1], 60); }
+  await shot('found'); check(await press(`build_${id}`), 'it is in the list');
+  let w = (await state()).web; check(w.guide === id && w.unspent === 49, `its page opens with ${w.unspent} points to spend`); await shot('page');
+  const take = (await spots()).takeNext; for (let i = 0; i < 12; i++) await scroll(f[0] + take[0], f[1] + take[1] - 45, 60); await shot('foot');
+  for (let i = 0; i < 60 && (w = (await state()).web).unspent > 0; i++) await press('takeNext', 120);
+  w = (await state()).web; check(w.unspent === 0 && w.next === null, `all its points are taken, ${w.unspent} left, next ${w.next}`);
+  check(w.sockets.filter(s => s.open).length === sockets, `${w.sockets.filter(s => s.open).length} Jewel Sockets open, Keystones ${w.keystones.join(', ')}`); await shot('taken');
+};
 // Session 105: what one hero has seen, the account has: Sprig dismisses the guide, Tester (never shown it) isn't met by it, nor by the endgame's once Sprig's save says that was seen.
 const alt = async g => {
   const { p, state, check, press, tap, size } = g, store = () => p.evaluate(() => JSON.parse(localStorage.getItem('froddom_hero')));
@@ -194,7 +214,8 @@ const frame = p => p.evaluate(() => { const r = document.getElementById('froddom
 const item = (where, id, slot, rarity, level, name, base, end = '') => `item=${where};${id};${slot};${rarity};${level};${name};${z(24)};;${base};0;${end ? 0 : 20}${end}\n`;
 const untaught = old.replace('level=50\n', 'level=50\norbs=TRANSMUTATION:2\n').replace('campaign=true\n', 'campaign=true\nguide=true\n').replace('rift=15,3,4,1-4,', 'rift=15,0,4,,')
   + item('worn', 11, 'CHEST', 'NORMAL', 1, 'Quilted Gambeson', 'Quilted Gambeson') + item('bag', 12, 'RING', 'MAGIC', 4, 'Gold Signet', 'Gold Signet') + item('bag', 50, 'RIFT_CREST', 'NORMAL', 50, 'Rift Crest (Tier 15)', 'Rift Crest (Tier 15)', ';0;15:');
-const walks = { hints: [untaught, hints, untaught.replace('name=Tester', 'name=Moss')],  campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes], jewel: [jeweller, jewel(true)], jewelAlone: [jeweller.replace(/item=(bag|stash:1);.*\n/g, ''), jewel(false), null, 'stash1\n'], builds: [barnaby, builds], alt: [young, alt, old.replace('campaign=true\n', '')] };
+const walks = { hints: [untaught, hints, untaught.replace('name=Tester', 'name=Moss')],  campaign: [young, campaign], endgame: [old, endgame], turn: [old, turn], runes: [jeweller, runes], jewel: [jeweller, jewel(true)], jewelAlone: [jeweller.replace(/item=(bag|stash:1);.*\n/g, ''), jewel(false), null, 'stash1\n'], builds: [barnaby, builds],
+  ...Object.fromEntries([['bear', 'TEDDY_GUARDIAN'], ['cat', 'PALADIN'], ['mole', 'WARLOCK'], ['weasel', 'WEASEL_SKIRMISHER']].map(([n, c]) => [`crown${n}`, [old.replace('class=PALADIN', `class=${c}`).replace('campaign=true\n', 'campaign=true\nguide=true\n'), crown(`${n}_threefold_crown`)]])), alt: [young, alt, old.replace('campaign=true\n', '')] };
 const queue = (process.env.EDITION ?? 'wasm,js').split(',').flatMap(e => Object.keys(SLOT).filter(s => s.startsWith(process.env.SIZE ?? '')).flatMap(s => Object.keys(walks).filter(n => n.includes(process.env.ONLY ?? '')).map(n => [e, s, n, ...walks[n]])));
 await Promise.all([1, 2].map(async () => { for (let q; (q = queue.shift());) await play(...q); }));
 await browser.close(); server.close();

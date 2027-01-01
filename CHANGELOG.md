@@ -2110,3 +2110,10 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - L3 with less to choose from, and the pause menu's button, open Hero & Bag. `AndroidPad.touch` makes a click on a **gamepad's own** touchpad `PadButton.TOUCHPAD`; other trackpads and mice click on.
 - `tools/test_gamepad.mjs` plays all but the loot. Version 1.11.
 - *(Session 112: L3 no longer goes round the drops; it is always Hero & Bag.)*
+
+## Session 112: the web edition on phones, and L3 (`Session112Test`)
+- `index.html` overrides `devicePixelRatio`: touch screens at most 1.75 (Auto), 1.25 (Performance) or their own (High); computers only by Performance. Pause menu (web only, `PlatformHost.graphics`), `GameSettings.graphics`, `gfx:`. Compose reads the ratio once, so a change waits for "Reload to Apply Graphics".
+- World and HUD are on `graphicsLayer`s of their own; anything in the HUD that reads `frameTick` needs its own layer and a `derivedStateOf`. Hand a HUD panel `hud.steady(...)`, not `hud`, unless it shows the bars.
+- Ground squares are 128 px where a tile is under 56 px (`GroundGrid.sideFor`), else 256: bigger ones stall a phone's walk. Halving the sprites' pictures gained nothing: leave them.
+- What stands on the ground goes into `Bodies.add(y) { }`; `SpriteBank.held` reads the pictures' state once a frame.
+- L3 is always Hero & Bag; the drops are the D-pad's ("↕ Cycle") and Tab's. Version 1.12.

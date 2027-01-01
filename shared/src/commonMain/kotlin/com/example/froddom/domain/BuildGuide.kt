@@ -125,6 +125,27 @@ object BuildGuides {
       "The farmer: loot flies to you, and every kill quickens your feet towards the next pack.",
       "s1 s3 s4 s8 sk g1 g3 g4 g8 v1 v3 v4 v8 s2 s7 mc1 mc1 mc1 mc2 mc2 mc2 pc2 pc2 pc2 g2 g5 g7 s6 v6 v2 v7 pc1 pc1 pc1 v5" + ranks("weasel1" to 8, "weasel2" to 6),
     ),
+    // The three-socket builds: one Keystone of each outer pair, for a Crown-Rune in every Jewel Socket.
+    BuildGuide(
+      "bear_threefold_crown", "Bear Threefold Crown", BEAR, setOf(Keystone.RIGHTEOUS_BULWARK, Keystone.IRONCLAD_BASTION, Keystone.DEADEYE_HAWK, Keystone.OVERCHARGED_ARCANIST),
+      "Three Jewel Sockets: a shield-bearer whose Crown-Runes, sure crits and burning Cyclone make up for the slow paws.",
+      "g1 g2 g4 v1 v2 v3 v4 v5 v6 v7 v8 vk g8 g3 mc2 mc2 mc2 mk1 g6 g5 g7 pc1 pc1 pc1 s1 s3 s4 s7 mc1 mc1 mc1 s8 pk1 lc2 lk2" + ranks("bear2" to 8, "bear1" to 6),
+    ),
+    BuildGuide(
+      "cat_threefold_crown", "Cat Threefold Crown", CAT, setOf(Keystone.RIGHTEOUS_BULWARK, Keystone.IRONCLAD_BASTION, Keystone.DEADEYE_HAWK, Keystone.OVERCHARGED_ARCANIST),
+      "Three Jewel Sockets: the Bulwark's blocks, with a rune behind every slash and a Lance that burns.",
+      "v1 v3 v4 v2 v5 v7 vk v8 g1 g3 g4 g8 v6 mc2 mc2 mc2 mk1 g2 g6 pc1 pc1 pc1 g5 g7 s1 s3 s4 s7 mc1 mc1 mc1 s8 pk1 lc2 lk2" + ranks("cat2" to 8, "cat1" to 6),
+    ),
+    BuildGuide(
+      "mole_threefold_crown", "Mole Threefold Crown", MOLE, setOf(Keystone.ELDRITCH_OVERCHARGE, Keystone.IRONCLAD_BASTION, Keystone.DEADEYE_HAWK, Keystone.OVERCHARGED_ARCANIST),
+      "Three Jewel Sockets: Void Bolts from above half mana, a thicker hide, and crits that land 30% harder.",
+      "h1 h2 h4 h8 hk h3 g1 g3 g4 g8 h6 h5 v1 v2 v4 v7 lc2 lc2 lc2 lk2 h7 g7 g5 mc2 mc2 mc2 mk1 lc1 lc1 lc1 s1 s2 s4 pc1 pk1" + ranks("mole1" to 8, "mole2" to 6),
+    ),
+    BuildGuide(
+      "weasel_threefold_crown", "Weasel Threefold Crown", WEASEL, setOf(Keystone.IRONCLAD_BASTION, Keystone.DEADEYE_HAWK, Keystone.OVERCHARGED_ARCANIST),
+      "Three Jewel Sockets: the Hawk in a harder pelt, with a rune for every fang.",
+      "s1 s2 s4 s3 v1 v3 v4 v8 pc1 pc1 pc1 pk1 s6 v6 g1 g3 g4 g8 s8 pc2 pc2 pc2 mc2 mc2 mc2 mk1 s7 mc1 mc1 mc1 g7 g5 v7 lc2 lk2" + ranks("weasel1" to 8, "weasel3" to 6),
+    ),
   )
 
   fun of(id: String?): BuildGuide? = ALL.firstOrNull { it.id == id }

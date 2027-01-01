@@ -25,7 +25,7 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.roundToInt
 
-/** Session 94: the Endgame Masteries, three a class of eight ranks, and the twelve Build Suggestions the game and the balance bot share. */
+/** Session 94: the Endgame Masteries, three a class of eight ranks, and the Build Suggestions (twelve then, sixteen since Session 113) the game and the balance bot share. */
 class Session94Test {
   private val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "CLAUDE.md").exists() && File(it, "gradle.properties").exists() }
 
@@ -202,10 +202,10 @@ class Session94Test {
 
   // ============================================================== 3. The Build Suggestions
 
-  @Test fun allTwelveGuidesFillTheirBranchesAndThenTheirMasteries() {
-    assertEquals(12, BuildGuides.ALL.size)
+  @Test fun allGuidesFillTheirBranchesAndThenTheirMasteries() {
+    assertEquals(16, BuildGuides.ALL.size)
     assertEquals(BuildGuides.ALL.map { it.id }, BuildPreset.ALL.map { it.id })
-    assertEquals(listOf(4, 2, 3, 3), listOf(HeroClass.TEDDY_GUARDIAN, HeroClass.PALADIN, HeroClass.WARLOCK, HeroClass.WEASEL_SKIRMISHER).map { BuildGuides.forClass(it).size })
+    assertEquals(listOf(5, 3, 4, 4), listOf(HeroClass.TEDDY_GUARDIAN, HeroClass.PALADIN, HeroClass.WARLOCK, HeroClass.WEASEL_SKIRMISHER).map { BuildGuides.forClass(it).size })
     for (g in BuildGuides.ALL) {
       assertEquals(g.id, Progression.MAX_LEVEL - 1, g.path.size)
       assertEquals("${g.id}: the bot spends as the panel says", g.path, BuildPreset.ALL.single { it.id == g.id }.path)

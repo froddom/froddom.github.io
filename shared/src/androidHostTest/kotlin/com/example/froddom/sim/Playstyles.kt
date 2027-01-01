@@ -78,5 +78,25 @@ object Playstyles {
       "A boss gives no kill haste, so it plays as a plain Weasel with 20 less life: poison, walk out of slams, and keep the lunge for escapes.",
       "The bot is set down beside each pack, so the speed and pickup range this Keystone pays for are never measured. Judge it on more than its boss table.",
     ),
+    "bear_threefold_crown" to Playstyle(
+      "Plays like the Righteous Bulwark: Roar to gather, block to heal, Cyclone when full of Rage. Overcharged Arcanist makes the Cyclone hit 25 % harder and every skill burn 3 % life, so don't leap just to travel.",
+      "Put the Cyclone where all of it lands: it is most of your damage and the only thing the Arcanist lifts. Crimson Valor runes suit all three sockets once gear alone has Crit Chance at its 75 % cap.",
+      "The bot sets whichever rune amplifies most, whatever its colour, and leaps to close gaps, paying the 3 % burn each time.",
+    ),
+    "cat_threefold_crown" to Playstyle(
+      "Lay the Ward in the pack and fight inside it, Lance on cooldown. Blocks pay back the 3 % life that each skill burns; the dash burns it too, so walk when nothing is chasing you.",
+      "Keep the three-hit combo running, and hold the dash for slams. Crimson Valor runes suit all three sockets once gear alone has Crit Chance at its 75 % cap.",
+      "The bot sets whichever rune amplifies most, whatever its colour, and dashes to close gaps, paying the 3 % burn each time.",
+    ),
+    "mole_threefold_crown" to Playstyle(
+      "Hex on a full bar, then Void Bolts from above half mana. Skills cost 50 % more mana and burn 3 % life, so cast few of them and let the bolts do the work.",
+      "Fight at bolt range and treat half mana as empty. Amethyst Void-Heart runes first, for Spell Power and Cast Speed; a Sapphire Lantern in the Martial Socket if you want life and mana.",
+      "The bot casts by cooldown, never looks at the half-mana line, and sets whichever rune amplifies most.",
+    ),
+    "weasel_threefold_crown" to Playstyle(
+      "The Hawk with room for a mistake: cloak, strike, Fan the pack. Ironclad Bastion takes 18 % off every hit for 10 % of your damage. Every skill burns 3 % life, the lunge too.",
+      "Stay close for Viper Slash and let Life on Hit cover the burn. Keep the lunge for slams. For speed over safety, take Bloodthirsty Vanguard in place of the Bastion.",
+      "The bot lunges to close gaps, paying the 3 % burn each time, and sets whichever rune amplifies most.",
+    ),
   )
 }

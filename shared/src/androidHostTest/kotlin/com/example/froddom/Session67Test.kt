@@ -224,7 +224,7 @@ class Session67Test {
     (p.score(h, h.stats + t.toStats(10)) - p.score(h, h.stats)) / 10f * LootGenerator.affixMid(t, h.level) * LootGenerator.AFFIX_SCALE * LootGenerator.coreAffixScale(t, h.level)
 
   @Test fun molesGearBySpellPowerFirst() {
-    assertEquals(3, moles.size)
+    assertEquals(4, moles.size)
     val order = listOf(AffixType.SPELL_POWER, AffixType.CAST_SPEED, AffixType.CRIT_CHANCE, AffixType.MAX_HP, AffixType.MAX_MANA, AffixType.ARMOUR, AffixType.FLAT_DAMAGE, AffixType.LIFE_ON_HIT)
     for (p in moles) for (level in listOf(12, 20, 30, 40)) {
       val h = StarterKit.newHero(HeroProfile.create("Mole", HeroClass.WARLOCK)).copy(level = level)
