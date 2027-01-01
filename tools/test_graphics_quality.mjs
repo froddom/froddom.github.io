@@ -18,8 +18,8 @@ let failed = 0;
 const hero = 'v1\nname=Tester\nclass=PALADIN\nlevel=12\ngold=500\nnextItemId=100\ncampaign=true\nguide=true\nresume=OAKHAVEN\n';
 const HINTS = 'UNSPENT_PASSIVES,UNEQUIPPED_BAG_GEAR,AFFORDABLE_MERCHANT_SLOT,WHITE_GEAR_TRANSMUTE,FIRST_RIFT_READY';
 const SCREENS = [
-  { name: '360x800', w: 360, h: 800, dpr: 3, touch: true, play: [80, 327], AUTO: 1.75, HIGH: 3, PERFORMANCE: 1.25 },
-  { name: '800x360', w: 800, h: 360, dpr: 3, touch: true, play: [118, 172], AUTO: 1.75, HIGH: 3, PERFORMANCE: 1.25 },
+  { name: '360x800', w: 360, h: 800, dpr: 3, touch: true, play: [80, 327], AUTO: 1.35, HIGH: 3, PERFORMANCE: 1 },
+  { name: '800x360', w: 800, h: 360, dpr: 3, touch: true, play: [118, 172], AUTO: 1.35, HIGH: 3, PERFORMANCE: 1 },
   { name: '1280x720 at 2', w: 1280, h: 720, dpr: 2, touch: false, play: [190, 358], AUTO: 2, HIGH: 2, PERFORMANCE: 1.25 },
 ];
 async function play(edition, m) {
@@ -66,6 +66,12 @@ async function play(edition, m) {
       await pause(); check(await press('turnLANDSCAPE') && (await state()).settings.orientation === 'LANDSCAPE', 'and land where they are meant to'); await press('turnAUTO');
     }
     await p.keyboard.press('Escape'); await p.waitForFunction(() => !froddom.state().paused); await p.waitForTimeout(500);
+    // Session 114: Show FPS, in the corner while it is on, measures play; it outlives a reload and goes again.
+    await pause(); check(await press('showFps') && (await state()).settings.showFps, 'Show FPS goes on'); await shot('fps_menu');
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => froddom.state().meter, null, { timeout: 8000 }); await p.waitForTimeout(1500);
+    const r = (await state()).meter; check(r.fps > 3 && Math.abs(r.fps * r.frame - 1000) < 5 && r.sim > 0 && r.draw > 0, `it reads ${r.fps.toFixed(0)} FPS, ${r.frame.toFixed(1)} ms, sim ${r.sim.toFixed(2)}, draw ${r.draw.toFixed(2)}`); await shot('fps');
+    await p.reload(); await start(); await p.waitForTimeout(1500); check((await state()).settings.showFps && !!(await state()).meter, 'and is there again after a reload');
+    await pause(); check(await press('showFps') && !(await state()).settings.showFps && !(await state()).meter, 'and goes off'); await p.keyboard.press('Escape'); await p.waitForFunction(() => !froddom.state().paused); await p.waitForTimeout(500);
     if (!m.touch) { // a click on the world is a place in the world
       const a = (await state()), at = a.hero.screen ?? [m.w / 2, m.h / 2]; await tap(at[0] + a.unit * 2, at[1]); await p.waitForTimeout(1500); const b = (await state()).hero;
       check(Math.abs(b.x - a.hero.x - 2) < 0.4 && Math.abs(b.y - a.hero.y) < 0.4, `a click two tiles east walks there: ${(b.x - a.hero.x).toFixed(2)}, ${(b.y - a.hero.y).toFixed(2)}`);

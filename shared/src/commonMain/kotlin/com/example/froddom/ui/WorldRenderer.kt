@@ -471,7 +471,9 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
   bodies.clear()
   // Session 29: the obstacle grid hands over only the trunks and stones on screen, however large the region.
   g.world.grid.forNear(cam.center.x, cam.center.y, cam.width / u / 2f + 4f, cam.height / u / 2f + 4f) { o ->
-    if (cam.visible(o.pos, 4f)) bodies.add(o.pos.y) { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos, (o.kind == ObstacleKind.HEDGE || o.kind == ObstacleKind.THORNS) && g.world.blighted(o)) }
+    val seen = cam.visible(o.pos, 4f)
+    if (seen && Thrift.on && (o.kind == ObstacleKind.TREE || o.kind == ObstacleKind.PINE)) treeShadow(o, cam.s(o.pos), u)
+    if (seen) bodies.add(o.pos.y) { drawObstacle(o, cam, ink, g.time, if (g.heroDead) null else g.pos, (o.kind == ObstacleKind.HEDGE || o.kind == ObstacleKind.THORNS) && g.world.blighted(o)) }
   }
   // Session 50: the old mine workings set into the caverns' walls.
   if (g.zone.isDeep) for (w in g.world.wallProps) if (w.zone == g.zone && cam.visible(w.pos, 3f)) bodies.add(w.pos.y) { drawWallProp(w, cam.s(w.pos), u) }
@@ -784,7 +786,7 @@ private fun DrawScope.drawScene(g: GameEngine, cam: Camera, tm: TextMeasurer, hu
     val ink = size * density * 0.11f
     scale(f.scale, f.scale, pivot = c) {
       drawText(layout, Color.Black, tl + Offset(ink, ink), alpha = f.alpha * 0.85f)
-      if (f.kind.shouted) drawText(layout, Palette.Ink, tl + Offset(-ink * 0.8f, 0f), alpha = f.alpha * 0.85f)
+      if (f.kind.shouted && !Thrift.on) drawText(layout, Palette.Ink, tl + Offset(-ink * 0.8f, 0f), alpha = f.alpha * 0.85f)
       drawText(layout, color, tl, alpha = f.alpha)
     }
   }

@@ -29,7 +29,7 @@ fun main() {
   lateinit var vm: GameViewModel
   // Session 32: the audio device is opened by the first click, tap or key, and never while the game is muted.
   vm = GameViewModel(HeroRepository(store), SoundEngine(PlatformSoundOutput { vm.settings.sound }))
-  val platform = PlatformHost(saveTransfer = WebSaveTransfer(store), nativeTextInput = WebNameInput(), graphics = GraphicsSwitch(waits = { graphicsWait(it.name.lowercase()) }, reload = { vm.pause(); reloadPage() }))
+  val platform = PlatformHost(saveTransfer = WebSaveTransfer(store), nativeTextInput = WebNameInput(), graphics = GraphicsSwitch(waits = { graphicsWait(it.name.lowercase()) }, reload = { vm.pause(); reloadPage() }, touch = touchScreen(), watch = ::watchFrames, frameWork = ::frameWork, pixelRatio = ::pixelRatio))
 
   listenPointerKind { desktop -> if (vm.desktopControls != desktop) vm.desktopControls = desktop }
   listenGamepads(vm::onPad) // Session 109
@@ -150,6 +150,11 @@ private fun holdOrientation(way: String): Unit = js(
 /** Session 112: "auto", "high" or "performance": index.html sets the canvas's pixel ratio by it at the next page load. */
 private fun keepGraphics(quality: String): Unit = js("{ if (window.froddomBoot && window.froddomBoot.graphics) window.froddomBoot.graphics(quality); }")
 private fun graphicsWait(quality: String): Boolean = js("!!(window.froddomBoot && window.froddomBoot.waits && window.froddomBoot.waits(quality))")
+/** Session 114: index.html says what kind of screen it is, so the two never disagree, and times the page's animation frames while asked to. */
+private fun touchScreen(): Boolean = js("!!(window.froddomBoot && window.froddomBoot.touch)")
+private fun watchFrames(on: Boolean): Unit = js("{ if (window.froddomBoot && window.froddomBoot.watch) window.froddomBoot.watch(on); }")
+private fun frameWork(): Float = js("(window.froddomBoot && window.froddomBoot.work) || 0")
+private fun pixelRatio(): Float = js("window.devicePixelRatio || 1")
 private fun reloadPage(): Unit = js("{ window.location.reload(); }")
 
 /** Tells index.html's boot guard that the game is on screen: it fades the loading screen out. */

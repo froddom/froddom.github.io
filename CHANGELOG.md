@@ -2117,3 +2117,10 @@ shared/src/commonMain/kotlin/com/example/froddom/     (Session 24; app/src/main/
 - Ground squares are 128 px where a tile is under 56 px (`GroundGrid.sideFor`), else 256: bigger ones stall a phone's walk. Halving the sprites' pictures gained nothing: leave them.
 - What stands on the ground goes into `Bodies.add(y) { }`; `SpriteBank.held` reads the pictures' state once a frame.
 - L3 is always Hero & Bag; the drops are the D-pad's ("↕ Cycle") and Tab's. Version 1.12.
+
+## Session 113: the Threefold Crown builds
+- Four more Build Suggestions, one a class (`*_threefold_crown`): a Keystone of each outer pair, so all three Jewel Sockets open. 16 in `BuildGuides.ALL`, `BuildPreset.ALL` and `Playstyles.ALL`, in the same order. No balance changed;
+  the committed balance report (v1.13) shows all 16: at Tier 15 the four win more than their classes' older builds, most of all on crafted Rare Visions. It doesn't count the runes worn.
+- A test that plays `BuildPreset.ALL` grows with every build: `everyBuildIsWrittenUpInFull` took 46 s and `normalPacksAreStillFights` 53 s of their 180 s (full suite, 18 cores), so their timeouts stayed.
+- `ONLY=crown node tools/test_guides.mjs [folder]` finds, reads and takes each of the four. Version 1.13.
+- Right after the whole test suite, `publishWebToDocs` can hang with the Kotlin daemon's 2 GB full (`jstat -gcutil`); with `-Pkotlin.daemon.jvmargs=-Xmx4g` it took under 5 minutes.

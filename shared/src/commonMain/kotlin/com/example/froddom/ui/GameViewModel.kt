@@ -247,6 +247,9 @@ class GameViewModel(
   var settings by mutableStateOf(GameSettings())
     private set
 
+  /** Session 114: what Show FPS shows. */
+  internal val meter = FrameMeter()
+
   /** Session 112: [settings] are the player's, no longer only the defaults. */
   var settingsLoaded by mutableStateOf(false)
     private set
@@ -273,6 +276,7 @@ class GameViewModel(
   fun setPauseOnFocusLoss(on: Boolean) = applySettings(settings.copy(pauseOnFocusLoss = on))
   fun setOrientation(o: ScreenOrientation) = applySettings(settings.copy(orientation = o)) // Session 104
   fun setGraphics(q: GraphicsQuality) = applySettings(settings.copy(graphics = q)) // Session 112
+  fun setShowFps(on: Boolean) { meter.clear(); applySettings(settings.copy(showFps = on)) } // Session 114
   fun setScreenShake(on: Boolean) = applySettings(settings.copy(screenShake = on))
 
   private fun applySettings(next: GameSettings) {
@@ -580,11 +584,14 @@ class GameViewModel(
     val s = _state.value
     if (!s.resting) {
       // The first frame after a rest is an ordinary one: the slow beat's long step isn't played.
-      val step = if (rested) dt.coerceAtMost(FramePacing.PLAY_NANOS / 1e9f) else dt
+      val step = FramePacing.step(dt, rested) // Session 114: one step a frame, never longer than MAX_STEP
+      val began = if (settings.showFps) clock.elapsedNow() else null
       val (move, attack) = steer(g, step)
       g.update(step, move, attackHeld || keyAttack || padAttack || attack)
       watchForIdling(g, step)
+      if (began != null) meter.frame(nanos, (clock.elapsedNow() - began).inWholeMicroseconds / 1000f)
     } else {
+      meter.rest()
       quiet = 0f
       _idling.value = false
     }

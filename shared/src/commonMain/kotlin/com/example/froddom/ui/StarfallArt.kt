@@ -69,7 +69,7 @@ internal fun DrawScope.drawStarfallSky(cam: Camera, time: Float) {
 /** Motes of starlight sinking slowly through the air. */
 internal fun DrawScope.drawStarfallAir(cam: Camera, time: Float) {
   val u = cam.unit
-  for (i in 0 until 24) {
+  for (i in 0 until 24 step if (Thrift.on) 2 else 1) {
     val x = ((i * 7.31f + 0.5f * sin(time * 0.5f + i) - cam.center.x) % 34f + 34f) % 34f - 17f
     val y = ((i * 4.77f + time * (0.35f + i % 4 * 0.1f) - cam.center.y) % 16f + 16f) % 16f - 8f
     drawGlow(Offset(size.width / 2f + x * u, size.height / 2f + y * u), u * 0.13f, if (i % 3 == 0) StarViolet else StarBlue, 0.45f + 0.3f * sin(time * 1.7f + i * 1.9f))

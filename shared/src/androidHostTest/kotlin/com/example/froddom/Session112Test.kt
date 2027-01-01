@@ -94,7 +94,7 @@ class Session112Test {
   @Test fun thePageHoldsPhonesAndAsksForNoPadEachFrame() {
     val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
     val page = File(root, "shared/src/webMain/resources/index.html").readText()
-    assertTrue("auto: 1.75, performance: 1.25" in page)
+    assertTrue("PHONE = { auto: 1.35, performance: 1 }, TABLET = { auto: 1.75, performance: 1 }, COMPUTER = { performance: 1.25 }" in page) // Session 114
     for (q in GraphicsQuality.entries - GraphicsQuality.HIGH) assertTrue(q.name, "${q.name.lowercase()}: " in page)
     val pad = File(root, "shared/src/webMain/kotlin/com/example/froddom/web/WebPad.kt").readText()
     assertTrue("'gamepadconnected'" in pad && "'gamepaddisconnected'" in pad && "if (any) window.requestAnimationFrame(read)" in pad && "2000)" in pad)

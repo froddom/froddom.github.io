@@ -3,7 +3,7 @@
 // processor time a frame (SwiftShader paints there, so it goes by the pixels) and how often `navigator.getGamepads()` was asked.
 // Run it from a directory where `npm i playwright-core` has been done, with nothing else running: node <repo>/tools/bench_mobile_web.mjs [folder, default docs/] [--json out.json]
 // EDITION=js|wasm one edition, SCENE=town|briar|causeway one scene, SECONDS=8 a scene, RATE=4 the slowdown, QUALITY=high|performance the pause menu's switch, GPU=1 the machine's own graphics instead of SwiftShader,
-// PROFILE=dir keeps a .cpuprofile of each scene (its own times are then no measurement), SHOTS=dir screenshots.
+// GL=1 counts a frame's draw calls, changes of render target and uploads (Session 114), PROFILE=dir keeps a .cpuprofile of each scene (its own times are then no measurement), SHOTS=dir screenshots.
 import { createRequire } from 'module'; import fs from 'fs'; import http from 'http'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const { chromium } = createRequire(process.cwd() + '/')('playwright-core');
 const args = process.argv.slice(2), at = args.indexOf('--json'), out = at >= 0 ? args.splice(at, 2)[1] : null, env = process.env;
@@ -29,15 +29,26 @@ async function run(edition, scene) {
   });
   try {
     const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' });
-    await ctx.addInitScript(([v, quality]) => {
+    await ctx.addInitScript(([v, quality, counting]) => {
       if (quality) localStorage.setItem('froddom_graphics', quality); // read before the game starts
       if (!localStorage.getItem('froddom_hero')) localStorage.setItem('froddom_hero', v);
       const b = window.bench = { on: false, frames: [], long: [], pads: 0, last: 0 };
       const step = t => { if (b.on) { if (b.last) b.frames.push(t - b.last); b.last = t; } requestAnimationFrame(step); }; requestAnimationFrame(step);
       new PerformanceObserver(l => { if (b.on) for (const e of l.getEntries()) b.long.push(e.duration); }).observe({ entryTypes: ['longtask'] });
       const pads = navigator.getGamepads?.bind(navigator); if (pads) navigator.getGamepads = () => { if (b.on) b.pads++; return pads(); };
-      const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind) { if (/webgl/.test(kind)) window.benchCanvas = this; return get.apply(this, arguments); };
-    }, [JSON.stringify({ slots_migrated: '1', town_hints_seen: HINTS, ...(env.QUALITY && { settings: `sfx:on,shake:on,vol:80,gfx:${env.QUALITY}` }), hero_slot_1: hero.replace('RESUME', SCENES[scene]) }), env.QUALITY]);
+      const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind) {
+        const gl = get.apply(this, arguments); if (!/webgl/.test(kind)) return gl; window.benchCanvas = this;
+        if (counting && gl && !gl.counted) { // Session 114: what a frame asks of the graphics card. On a phone's tiled one every change of target in the middle of a frame is a store and a load of the whole picture.
+          gl.counted = true; const c = b.gl = { draws: 0, targets: 0, offscreen: 0, clears: 0, uploads: 0, uploadKB: 0, bufferKB: 0, programs: 0 }; let target = null;
+          const on = (name, f) => { const was = gl[name]; gl[name] = function () { if (b.on) f(arguments); return was.apply(this, arguments); }; };
+          for (const n of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) on(n, () => c.draws++);
+          const bind = gl.bindFramebuffer; gl.bindFramebuffer = function (to, f) { if (b.on && to !== gl.READ_FRAMEBUFFER && f !== target) { c.targets++; if (f) c.offscreen++; } if (to !== gl.READ_FRAMEBUFFER) target = f; return bind.apply(this, arguments); };
+          on('clear', () => c.clears++); on('linkProgram', () => c.programs++); on('bufferData', a => { c.bufferKB += (a[1]?.byteLength ?? 0) / 1024; }); on('bufferSubData', a => { c.bufferKB += (a[4] ?? a[2]?.byteLength ?? 0) / 1024; });
+          on('texSubImage2D', a => { c.uploads++; c.uploadKB += a.length >= 9 ? a[4] * a[5] * 4 / 1024 : 0; }); on('texImage2D', a => { if (a.length >= 9 && a[8]) { c.uploads++; c.uploadKB += a[3] * a[4] * 4 / 1024; } });
+        }
+        return gl;
+      };
+    }, [JSON.stringify({ slots_migrated: '1', town_hints_seen: HINTS, ...(env.QUALITY && { settings: `sfx:on,shake:on,vol:80,gfx:${env.QUALITY}` }), hero_slot_1: hero.replace('RESUME', SCENES[scene]) }), env.QUALITY, !!env.GL]);
     const p = await ctx.newPage(), errors = [], cdp = await ctx.newCDPSession(p);
     p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', e => errors.push(e.message));
     const state = () => p.evaluate(() => froddom.state());
@@ -82,7 +93,7 @@ async function run(edition, scene) {
     const f = [...b.frames].sort((x, y) => x - y), sum = f.reduce((x, y) => x + y, 0), q = n => f[Math.min(f.length - 1, Math.floor(f.length * n))], n = f.length;
     return {
       edition, scene, canvas: b.canvas?.join(' x '), mean: sum / n, fps: 1000 * n / sum, p50: q(.5), p95: q(.95), p99: q(.99), over33: 100 * f.filter(v => v > 34).length / n, played: (s.tick - t0) / (sum / 1000),
-      long: b.long.length, longMs: b.long.reduce((x, y) => x + y, 0), script: 1000 * (to.ScriptDuration - from.ScriptDuration) / n, task: 1000 * (to.TaskDuration - from.TaskDuration) / n, graphics: 1000 * (gpu1 - gpu0) / n, pads: b.pads, heapMB: to.JSHeapUsedSize / 1e6, errors, zone: s.zone,
+      long: b.long.length, longMs: b.long.reduce((x, y) => x + y, 0), script: 1000 * (to.ScriptDuration - from.ScriptDuration) / n, task: 1000 * (to.TaskDuration - from.TaskDuration) / n, graphics: 1000 * (gpu1 - gpu0) / n, pads: b.pads, heapMB: to.JSHeapUsedSize / 1e6, errors, zone: s.zone, gl: b.gl && Object.fromEntries(Object.entries(b.gl).map(([k, v]) => [k, v / n])),
     };
   } finally { await browser.close(); }
 }
@@ -93,6 +104,7 @@ console.log('| edition | scene | canvas | frame ms (mean) | fps | p50 | p95 | p9
 for (const edition of env.EDITION ? [env.EDITION] : ['wasm', 'js']) for (const scene of env.SCENE ? [env.SCENE] : Object.keys(SCENES)) {
   const r = await run(edition, scene); rows.push(r);
   console.log(`| ${edition} | ${scene} | ${r.canvas} | ${r1(r.mean)} | ${r1(r.fps)} | ${r1(r.p50)} | ${r1(r.p95)} | ${r1(r.p99)} | ${r1(r.over33)} % | ${r.long} | ${Math.round(r.longMs)} | ${r1(r.script)} | ${r1(r.graphics)} | ${r.pads} |${r.errors.length ? ` ERRORS ${r.errors.join(' | ')}` : ''}`);
+  if (r.gl) console.log(`  a frame: ${Object.entries(r.gl).map(([k, v]) => `${k} ${v.toFixed(v < 10 ? 2 : 0)}`).join(', ')}`);
 }
 if (out) fs.writeFileSync(out, JSON.stringify(rows, null, 1));
 server.close(); process.exit(rows.some(r => r.errors.length) ? 1 : 0);

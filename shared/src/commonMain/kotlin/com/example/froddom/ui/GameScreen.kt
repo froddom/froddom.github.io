@@ -70,6 +70,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,6 +95,7 @@ import com.example.froddom.ui.theme.MedievalFont
 import com.example.froddom.ui.theme.Palette
 import kotlinx.coroutines.delay
 import kotlin.math.floor
+import kotlin.time.TimeSource
 
 @Composable
 fun GameScreen(vm: GameViewModel) {
@@ -114,6 +117,9 @@ fun GameScreen(vm: GameViewModel) {
   val tm = rememberTextMeasurer(cacheSize = WORLD_TEXTS)
   val cam = remember { Camera() }
   vm.camera = cam
+  val browser = LocalPlatform.current.graphics
+  val light = browser != null && vm.settings.graphics.light(browser.touch) // Session 114
+  val showFps = vm.settings.showFps
   // Session 8: where the top HUD panels sit (root px), so world labels never draw under them.
   val hudRects = remember { HashMap<String, Rect>() }
   @Composable
@@ -143,10 +149,13 @@ fun GameScreen(vm: GameViewModel) {
       }
     } else Modifier
     // Session 112: the world on a layer of its own, and the HUD on another: a frame of the one no longer goes through every panel, border and label of the other.
-    Canvas(Modifier.fillMaxSize().graphicsLayer().then(worldInput)) {
+    Canvas(Modifier.fillMaxSize().onSizeChanged { vm.meter.canvas = it.toSize() }.graphicsLayer().then(worldInput)) {
       @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
+      val began = if (showFps) TimeSource.Monotonic.markNow() else null
+      Thrift.on = light
       cam.follow(engine.pos, engine.world, size, engine.time)
       drawWorld(engine, cam, tm, hudRects.values, shake = vm.settings.screenShake, pick = vm.lootTarget)
+      if (began != null) { vm.meter.paint(began.elapsedNow().inWholeMicroseconds / 1000f) }
     }
 
     if (vm.automapOpen && state.modal == Modal.NONE && !state.paused) AutomapOverlay(vm)
@@ -154,7 +163,7 @@ fun GameScreen(vm: GameViewModel) {
     // Controls & HUD live inside the cutout / gesture-safe area.
     val safe = WindowInsets.safeDrawing.union(WindowInsets.systemGestures)
     val face = remember(engine) { derivedStateOf { vm.frameTick; floor(engine.time * FramePacing.AMBIENT_FPS) / FramePacing.AMBIENT_FPS } } // Session 112: the portrait breathes as every other one does
-    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 4.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 4.dp).padding(top = if (showFps) Thrift.METER_ROOM else 0.dp)) {
       val hud = vm.hud
       val steady = hud.steady(0) // Session 112: for all but the hero panel, whose bars change many times a second
       val worldTime = remember(face) { { face.value } }
@@ -179,18 +188,18 @@ fun GameScreen(vm: GameViewModel) {
           UprightButtons(steady, vm.settings.audible, vm.padActive, vm::toggleMute, { vm.openDrawer() }, { vm.openLootFilter() }, vm::pause, Modifier.padding(start = 6.dp).hud("buttons"))
         }
         Spacer(Modifier.height(4.dp))
-        CenterTracker(steady, Modifier.hud("tracker"), true)
+        CenterTracker(steady, Modifier.hud("tracker"), true, light)
       }
       // Session 36: one Row on every screen, so the tracker gets exactly the gap between the hero panel and the purse.
       else Row(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
         HeroPanel(hud, Modifier.hud("hero").graphicsLayer(), compact, worldTime)
         Box(Modifier.weight(1f).padding(horizontal = if (compact) 4.dp else 8.dp), contentAlignment = Alignment.TopCenter) {
-          CenterTracker(steady, Modifier.hud("tracker"), compact)
+          CenterTracker(steady, Modifier.hud("tracker"), compact, light)
         }
         TopRightButtons(steady, vm.settings.audible, vm.padActive, onMute = vm::toggleMute, onBag = { vm.openDrawer() }, onFilter = { vm.openLootFilter() }, onPause = vm::pause, modifier = Modifier.hud("buttons"), compact = compact)
       }
       Minimap(
-        vm, if (compact) 92.dp else 116.dp, if (compact) 54.dp else 84.dp,
+        vm, if (compact) 92.dp else 116.dp, if (compact) 54.dp else 84.dp, light,
         Modifier.align(Alignment.TopEnd).padding(top = if (narrow) UPRIGHT_MAP_TOP else if (compact) 84.dp else 52.dp).hud("minimap"),
       )
       val buttons = hud.steady(hud.heroClass.skill(SkillSlot.SKILL_1).rageCost, bars = false)
@@ -207,6 +216,8 @@ fun GameScreen(vm: GameViewModel) {
       }
       else Toasts(state.toasts, Modifier.align(Alignment.TopCenter).padding(top = chips + (if (narrow) UPRIGHT_TOP else 0.dp) + if (hud.bossHpPct != null) (if (hud.bossMods != null) 128.dp else 116.dp) else 78.dp))
     }
+
+    if (showFps) FrameMeterView(vm, if (browser != null) vm.settings.graphics.label else "Native", Modifier.align(Alignment.TopStart).windowInsetsPadding(safe).padding(start = 6.dp, top = 4.dp)) // Session 114
 
     ZoneBanner(
       state.banner, state.bannerSub, state.bannerId,
@@ -242,7 +253,7 @@ fun GameScreen(vm: GameViewModel) {
     }
     if (vm.guideOpen && state.modal != Modal.NONE) EndgameGuideDialog(vm) // Session 97
     if (state.paused && state.modal == Modal.NONE) PauseOverlay(
-      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGraphics = if (LocalPlatform.current.graphics != null) vm::setGraphics else null, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onBag = vm::openBagFromPause, onResume = vm::resume, onExit = vm::exitToTitle,
+      state.exitArmed, vm.settings, onSound = vm::setSound, onShake = vm::setScreenShake, onFocus = vm::setPauseOnFocusLoss, onFps = vm::setShowFps, onVolume = vm::setSoundVolume, onOrientation = vm::setOrientation, onGraphics = if (LocalPlatform.current.graphics != null) vm::setGraphics else null, onGuide = vm::openCampaignGuide, hintsSeen = vm.seenTownHints.isNotEmpty(), onResetHints = vm::resetTownHints, onBag = vm::openBagFromPause, onResume = vm::resume, onExit = vm::exitToTitle,
       // Session 43: only the hidden TESTING43 Cat gets the Trap Proving Ground button; everyone else's pause menu is unchanged.
       onProvingGround = if (vm.engine?.hero?.provingGround == true) vm::enterProvingGround else null,
     )
@@ -420,7 +431,7 @@ private fun crownLine(a: Act3State): String = when (a.crown) { // Session 65: Qu
 }
 
 @Composable
-private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = false) {
+private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = false, light: Boolean = false) {
   Column(modifier.widthIn(max = 540.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val q = hud.quest
     val a = hud.abbeyQuest
@@ -442,8 +453,9 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
     // Session 13: one slim, see-through pill (≈ 65% opaque) so the hero and anything just north of the
     // camera centre stay visible through it. Inside a Rift it shows the tier, modifiers and progress instead.
     val rift = hud.rift
+    fun faint(c: Color) = if (light) c.copy(alpha = c.alpha * TRACKER_ALPHA) else c // Session 114: each part by itself, without a layer for the whole
     Column(
-      Modifier.graphicsLayer { alpha = TRACKER_ALPHA }.clip(RoundedCornerShape(8.dp)).background(Palette.HudBg)
+      Modifier.graphicsLayer { if (!light) alpha = TRACKER_ALPHA }.clip(RoundedCornerShape(8.dp)).background(faint(Palette.HudBg))
         .padding(horizontal = 8.dp, vertical = 1.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -471,11 +483,11 @@ private fun CenterTracker(hud: HudState, modifier: Modifier, compact: Boolean = 
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
-            title, color = if (rift != null) Color(0xFFD9A8FF) else if (hud.town) Palette.Good else Color(0xFFE07A5F), style = base.merge(titleStyle(k)),
+            title, color = faint(if (rift != null) Color(0xFFD9A8FF) else if (hud.town) Palette.Good else Color(0xFFE07A5F)), style = base.merge(titleStyle(k)),
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = if (rift != null) Modifier else Modifier.weight(1f, fill = false),
           )
           Text(
-            tail, color = Palette.Parchment, style = subStyle(k), maxLines = 1, softWrap = false,
+            tail, color = faint(Palette.Parchment), style = subStyle(k), maxLines = 1, softWrap = false,
             // Session 36: the quest line is kept whole and the region's name gives way; in a Rift or a Vision its name is (Session 102).
             overflow = TextOverflow.Ellipsis, modifier = if (rift != null) Modifier.weight(1f, fill = false) else Modifier,
           )
@@ -871,7 +883,7 @@ fun OutlinedTitle(text: String, sizeSp: Int, modifier: Modifier = Modifier, alph
 
 @Composable
 private fun PauseOverlay(
-  exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit,
+  exitArmed: Boolean, settings: GameSettings, onSound: (Boolean) -> Unit, onShake: (Boolean) -> Unit, onFocus: (Boolean) -> Unit, onFps: (Boolean) -> Unit, onVolume: (Float, Boolean) -> Unit,
   onOrientation: (ScreenOrientation) -> Unit, onGraphics: ((GraphicsQuality) -> Unit)?, onGuide: () -> Unit, hintsSeen: Boolean, onResetHints: () -> Unit, onBag: () -> Unit, onResume: () -> Unit, onExit: () -> Unit,
   onProvingGround: (() -> Unit)? = null,
 ) {
@@ -903,7 +915,12 @@ private fun PauseOverlay(
         SettingToggle("Screen Shake", settings.screenShake, onShake)
         if (tight && low) ResetHints(hintsSeen, onResetHints)
       }
-      SettingToggle("Pause on Overlay / Focus Loss", settings.pauseOnFocusLoss, onFocus) // Session 101
+      val fps = @Composable { SettingToggle("Show FPS", settings.showFps, onFps, Modifier.spot("showFps")) } // Session 114
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingToggle("Pause on Overlay / Focus Loss", settings.pauseOnFocusLoss, onFocus) // Session 101
+        if (!narrow) fps()
+      }
+      if (narrow) fps()
       // Session 112: side by side where a phone on its side has no room for another row.
       val turn = @Composable { Choice("Screen Orientation", ScreenOrientation.entries, settings.orientation, narrow || low && onGraphics != null, { it.label }, { "turn${it.name}" }, onOrientation) }
       val finish = @Composable { if (onGraphics != null) Choice("Graphics Quality", GraphicsQuality.entries, settings.graphics, narrow || low, { it.label }, { "gfx${it.name}" }, onGraphics) }
@@ -1016,10 +1033,10 @@ private fun VolumeSlider(settings: GameSettings, onVolume: (Float, Boolean) -> U
 
 /** Session 32: one of the Pause menu's switches: its name and a brass ON / grey OFF tab. */
 @Composable
-private fun SettingToggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+private fun SettingToggle(label: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
   val shape = RoundedCornerShape(10.dp)
   Row(
-    Modifier.clip(shape).background(Palette.ParchmentDark).border(2.dp, Palette.Ink, shape).clickable { onChange(!on) }.padding(horizontal = 10.dp, vertical = 7.dp),
+    modifier.clip(shape).background(Palette.ParchmentDark).border(2.dp, Palette.Ink, shape).clickable { onChange(!on) }.padding(horizontal = 10.dp, vertical = 7.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Text(

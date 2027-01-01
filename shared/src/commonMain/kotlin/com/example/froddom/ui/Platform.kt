@@ -23,8 +23,13 @@ class PlatformHost(
   val graphics: GraphicsSwitch? = null,
 )
 
-/** Session 112: a browser's canvas keeps the fineness it started with: whether a quality [waits] for the page to be loaded again, and what does that. */
-class GraphicsSwitch(val waits: (GraphicsQuality) -> Boolean, val reload: () -> Unit)
+/**
+ * Session 112: a browser's canvas keeps the fineness it started with: whether a quality [waits] for the page to be loaded again, and what does that. Session 114: whether it is a [touch] screen, and the
+ * milliseconds all the page's scripts took over the last animation frame ([frameWork], counted only after [watch] was told to).
+ */
+class GraphicsSwitch(val waits: (GraphicsQuality) -> Boolean, val reload: () -> Unit, val touch: Boolean = false, val watch: (Boolean) -> Unit = {}, val frameWork: () -> Float = { 0f },
+  /** Canvas pixels to a CSS pixel; LocalDensity is larger on a computer, where the whole interface is scaled up (`WebFonts`). */
+  val pixelRatio: () -> Float = { 1f })
 
 /**
  * Session 45: a platform text field standing over a Compose one (the web's DOM `<input>`). Coordinates are the Compose field's bounds in

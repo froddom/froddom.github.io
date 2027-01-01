@@ -31,9 +31,12 @@ internal fun treeSprite(o: Obstacle): SpriteId = when {
 /** Half the trees are mirrored, by where they stand, so a grove doesn't repeat itself. */
 private fun mirrored(o: Obstacle) = (o.pos.x * 7.3f + o.pos.y * 3.1f).toInt() % 2 == 0
 
+/** Session 114: by itself, so that [Thrift] can lay a whole wood's down in one go, before the first trunk. */
+internal fun DrawScope.treeShadow(o: Obstacle, c: Offset, u: Float) = o.treeHeight().let { h -> shadow(c, u * h * 0.36f, u * h * 0.13f) }
+
 internal fun DrawScope.drawTree(o: Obstacle, c: Offset, u: Float, time: Float, alpha: Float) {
   val h = o.treeHeight()
-  shadow(c, u * h * 0.36f, u * h * 0.13f)
+  if (!Thrift.on) treeShadow(o, c, u)
   val sway = 0.55f * sin(time * 0.9f + o.pos.x * 1.7f + o.pos.y)
   drawSprite(treeSprite(o), SpriteFrame(SpritePose.IDLE, facingRight = !mirrored(o), tiltDeg = sway), c, u, h, alpha = alpha)
 }

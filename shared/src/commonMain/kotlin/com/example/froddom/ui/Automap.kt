@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +81,31 @@ internal class AutomapPicture {
   var image: ImageBitmap? = null
     private set
   private var canvas: androidx.compose.ui.graphics.Canvas? = null
+  /**
+   * Session 114: [image] as it is drawn: a finished copy. A browser hands a picture that may still change to the graphics card anew every frame, and this one did, all 65 KB of it, as long as the minimap was open.
+   * [lying] is the same on the minimap's own dark ground, so that [Thrift] can draw it see-through without a layer.
+   */
+  var shown: ImageBitmap? = null
+    private set
+  var lying: ImageBitmap? = null
+    private set
+  private val pace = Pace(COPY_EVERY)
+
+  /** Brings the copies up to date at [time] (the engine's seconds), a few times a second at most while the fog lifts. */
+  fun copy(time: Float, onGround: Boolean) {
+    val img = image ?: return
+    if (pace.due(time)) { shown = null; lying = null }
+    if (shown == null) shown = finished(img, null)
+    if (onGround && lying == null) lying = finished(img, Shroud.copy(alpha = 1f))
+  }
+
+  private fun finished(img: ImageBitmap, ground: Color?): ImageBitmap = ImageBitmap(img.width, img.height).also {
+    val c = androidx.compose.ui.graphics.Canvas(it)
+    if (ground != null) c.drawRect(0f, 0f, img.width.toFloat(), img.height.toFloat(), Paint().apply { color = ground })
+    c.drawImage(img, Offset.Zero, Paint())
+    it.settle()
+  }
+
   /** Lazy on purpose: the view model owns this picture, and the Kotlin/JS web build makes it before Skia has loaded. */
   private val paint by lazy { Paint().apply { blendMode = BlendMode.Src; isAntiAlias = false } }
   private var thorns: Set<Int> = emptySet()
@@ -86,6 +113,7 @@ internal class AutomapPicture {
   fun refresh(world: World, f: Fog) {
     if (fog !== f) {
       fog = f
+      pace.now()
       val w = (f.area.right - f.area.left).toInt()
       image = ImageBitmap(w, (f.area.bottom - f.area.top).toInt()).also { canvas = androidx.compose.ui.graphics.Canvas(it) }
       thorns = if (f.area != world.overworld) emptySet() else
@@ -95,6 +123,7 @@ internal class AutomapPicture {
       return
     }
     if (f.fresh.isEmpty()) return
+    pace.changed()
     // A fresh cell may take its neighbours off the fog's edge.
     val redo = HashSet<Int>(f.fresh.size * 2)
     for (i in f.fresh) for (dx in -1..1) for (dy in -1..1) {
@@ -139,6 +168,7 @@ internal class AutomapPicture {
 
   private companion object {
     const val TILE_ROW = 1000
+    const val COPY_EVERY = 0.2f
     val Woods = Color(0xFF566B38)
     val Thicket = Color(0xFF2F4224)
     val Glade = Color(0xFF82974F)
@@ -152,6 +182,21 @@ internal class AutomapPicture {
   }
 }
 
+/** Session 114: work that is put off until [every] seconds after it was last done, unless it is wanted [now]. */
+internal class Pace(private val every: Float) {
+  private var stale = true
+  private var at = Float.NEGATIVE_INFINITY
+  fun changed() { stale = true }
+  fun now() { stale = true; at = Float.NEGATIVE_INFINITY }
+  /** Is it time to do it? Then it counts as done. A clock that was set back (another hero's) doesn't hold it up. */
+  fun due(time: Float): Boolean {
+    if (!stale || time - at < every && time >= at) return false
+    stale = false
+    at = time
+    return true
+  }
+}
+
 private val Shroud = Color(0xE6140F0C)
 private val StoneBlue = Color(0xFF5FE0FF)
 private val GateRed = Color(0xFFE8402E)
@@ -159,17 +204,23 @@ private val RelicAmber = Color(0xFFFFB347)
 private val EventViolet = Color(0xFFCB84FF)
 
 /** Draws the picture and its landmarks into [box], [scale] px a tile, with world point [center] in the middle. */
-private fun DrawScope.drawAutomap(g: GameEngine, pic: AutomapPicture, box: Rect, center: Vec2, scale: Float, icon: Float) {
+private fun DrawScope.drawAutomap(g: GameEngine, pic: AutomapPicture, box: Rect, center: Vec2, scale: Float, icon: Float, onGround: Boolean = false) {
   val fog = g.fog()
   pic.refresh(g.world, fog)
-  val img = pic.image ?: return
+  pic.copy(g.time, onGround)
+  val img = (if (onGround) pic.lying else pic.shown) ?: return
   fun at(p: Vec2) = box.center + Offset((p.x - center.x) * scale, (p.y - center.y) * scale)
   clipRect(box.left, box.top, box.right, box.bottom) {
     val tl = at(Vec2(fog.area.left, fog.area.top))
-    drawImage(
-      img, dstOffset = IntOffset(tl.x.roundToInt(), tl.y.roundToInt()), dstSize = IntSize((img.width * scale).roundToInt(), (img.height * scale).roundToInt()),
-      filterQuality = FilterQuality.Low,
-    )
+    val corner = IntOffset(tl.x.roundToInt(), tl.y.roundToInt())
+    val spread = IntSize((img.width * scale).roundToInt(), (img.height * scale).roundToInt())
+    if (onGround) { // the dark ground past the picture's edges, never under it
+      val l = corner.x.toFloat().coerceIn(box.left, box.right); val r = (corner.x + spread.width).toFloat().coerceIn(l, box.right)
+      val t = corner.y.toFloat().coerceIn(box.top, box.bottom); val b = (corner.y + spread.height).toFloat().coerceIn(t, box.bottom)
+      for (edge in listOf(Rect(box.left, box.top, l, box.bottom), Rect(r, box.top, box.right, box.bottom), Rect(l, box.top, r, t), Rect(l, b, r, box.bottom)))
+        if (edge.width > 0f && edge.height > 0f) drawRect(Shroud.copy(alpha = MINIMAP_ALPHA), edge.topLeft, edge.size)
+    }
+    drawImage(img, dstOffset = corner, dstSize = spread, alpha = if (onGround) MINIMAP_ALPHA else 1f, filterQuality = FilterQuality.Low)
     for (n in g.world.npcs) {
       if (g.world.areaAt(n.pos) != fog.area || !fog.seenAt(n.pos)) continue
       val p = at(n.pos)
@@ -282,7 +333,7 @@ private fun DrawScope.drawHeroArrow(p: Offset, r: Float, facing: Float) = rotate
  * button in its corner folds it away to a "Map" tab (and back); [modifier] places whichever is there.
  */
 @Composable
-internal fun Minimap(vm: GameViewModel, width: Dp, height: Dp, modifier: Modifier) {
+internal fun Minimap(vm: GameViewModel, width: Dp, height: Dp, light: Boolean, modifier: Modifier) {
   val g = vm.engine ?: return
   val pic = vm.automap
   if (!vm.settings.minimap) {
@@ -292,16 +343,19 @@ internal fun Minimap(vm: GameViewModel, width: Dp, height: Dp, modifier: Modifie
     }
     return
   }
+  val slow = remember(g) { derivedStateOf { vm.frameTick; floor(g.time * FramePacing.AMBIENT_FPS) } }
   Box(modifier) {
     Box(
-      Modifier.size(width, height).graphicsLayer { alpha = MINIMAP_ALPHA }.clip(RoundedCornerShape(10.dp)).background(Shroud.copy(alpha = 1f)).border(2.dp, if (vm.automapOpen) Palette.Gold else Palette.Ink, RoundedCornerShape(10.dp))
+      // Session 114: see-through as a whole takes a render target of its own every frame; a phone's browser draws the picture, which has the ground in it, see-through instead. (CompositingStrategy.ModulateAlpha does nothing in a browser.)
+      Modifier.size(width, height).graphicsLayer { if (!light) alpha = MINIMAP_ALPHA }.clip(RoundedCornerShape(10.dp))
+        .then(if (light) Modifier else Modifier.background(Shroud.copy(alpha = 1f))).border(2.dp, (if (vm.automapOpen) Palette.Gold else Palette.Ink).let { if (light) it.copy(alpha = MINIMAP_ALPHA) else it }, RoundedCornerShape(10.dp))
         .focusProperties { canFocus = false }.clickable(onClick = vm::toggleAutomap),
     ) {
       Canvas(Modifier.fillMaxSize()) {
-        @Suppress("UNUSED_VARIABLE") val tick = vm.frameTick
+        if (light) slow.value else vm.frameTick
         val scale = size.width / MINIMAP_TILES
         val c = g.fog().area.clampView(g.pos, size.width / scale / 2f, size.height / scale / 2f)
-        drawAutomap(g, pic, Rect(Offset.Zero, size), c, scale, 3.6.dp.toPx())
+        drawAutomap(g, pic, Rect(Offset.Zero, size), c, scale, 3.6.dp.toPx(), onGround = light)
       }
     }
     MinimapToggle("−", "Hide the minimap", vm::toggleMinimap, Modifier.align(Alignment.TopEnd))

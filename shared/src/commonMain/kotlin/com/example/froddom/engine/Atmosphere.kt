@@ -48,13 +48,14 @@ object Atmosphere {
     VisionRealm.STARFALL_SANCTUM -> AirMood.STARLIGHT
   }
 
-  /** Calls [draw] with (kind, world x, world y, brightness 0..1) for every lit mote over the given world rectangle. */
+  /** Calls [draw] with (kind, world x, world y, brightness 0..1) for every lit mote over the given world rectangle; [thin] leaves out every other cell's, always the same ones (Session 114). */
   inline fun forEachMote(
-    mood: AirMood, left: Float, top: Float, right: Float, bottom: Float, time: Float, draw: (MoteKind, Float, Float, Float) -> Unit,
+    mood: AirMood, left: Float, top: Float, right: Float, bottom: Float, time: Float, thin: Boolean = false, draw: (MoteKind, Float, Float, Float) -> Unit,
   ) {
     if (mood == AirMood.NONE) return
     for (iy in floor(top / CELL).toInt() - 1..floor(bottom / CELL).toInt() + 1) {
       for (ix in floor(left / CELL).toInt() - 1..floor(right / CELL).toInt() + 1) {
+        if (thin && (ix + iy) and 1 != 0) continue
         val h = hash(ix, iy)
         val kind = kindAt(mood, h) ?: continue
         val glow = glow(kind, h, time)

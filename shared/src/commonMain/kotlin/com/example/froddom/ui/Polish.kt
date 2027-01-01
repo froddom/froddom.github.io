@@ -60,7 +60,7 @@ private fun DrawScope.drawUnitCircle(brush: Brush, c: Offset, rx: Float, ry: Flo
   withTransform({
     translate(c.x, c.y)
     scale(rx / UNIT, ry / UNIT, pivot = Offset.Zero)
-  }) { drawCircle(brush, UNIT, Offset.Zero, alpha = alpha, blendMode = blend) }
+  }) { if (!Thrift.on || blend != BlendMode.SrcOver || !with(Thrift) { drawSpot(brush, UNIT, alpha) }) drawCircle(brush, UNIT, Offset.Zero, alpha = alpha, blendMode = blend) }
 }
 
 /** Session 85: a radial gradient to lay over the whole view with [drawVeil], built once: its [stops] are shares of whatever radius it is drawn at. */
@@ -101,7 +101,7 @@ internal fun DrawScope.drawAtmosphere(g: GameEngine, cam: Camera) {
   val halfH = cam.height / u / 2f
   val indoors = g.zone.underground
   Atmosphere.forEachMote(
-    g.world.visionRealm?.takeIf { g.zone == Zone.STAR_VISION }?.let(Atmosphere::moodOf) ?: Atmosphere.moodOf(g.zone), cam.center.x - halfW, cam.center.y - halfH, cam.center.x + halfW, cam.center.y + halfH, g.time,
+    g.world.visionRealm?.takeIf { g.zone == Zone.STAR_VISION }?.let(Atmosphere::moodOf) ?: Atmosphere.moodOf(g.zone), cam.center.x - halfW, cam.center.y - halfH, cam.center.x + halfW, cam.center.y + halfH, g.time, thin = Thrift.on,
   ) { kind, x, y, glow ->
     // No dust hanging in solid rock.
     if (!indoors || !g.world.isSolidAt(Vec2(x, y))) {

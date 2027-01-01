@@ -21,9 +21,17 @@ object FramePacing {
   const val AMBIENT_FPS = 15
   /** While a menu or the pause overlay is up, saves, toasts and the HUD's figures are seen to this often (and right after every touch and key). */
   const val RESTING_MS = 100L
+  /**
+   * Session 114: the longest step of the world a frame may take, in seconds. However late a frame comes it is ONE step and no longer than this: the world slows down a little on a phone that can't keep up, and a
+   * slow frame never brings the next one more work. (The engine has always held its own step to as much; now everything told of the step is.)
+   */
+  const val MAX_STEP = 0.05f
   internal const val PLAY_NANOS = 1_000_000_000L / PLAY_FPS
   internal const val IDLE_NANOS = 1_000_000_000L / IDLE_FPS
   private const val AMBIENT_NANOS = 1_000_000_000L / AMBIENT_FPS
+
+  /** How far the world goes on in the one step of a frame [dt] seconds after the last; the first after a rest is an ordinary frame's ([rested]). */
+  fun step(dt: Float, rested: Boolean = false): Float = if (dt.isNaN()) 0f else dt.coerceIn(0f, if (rested) PLAY_NANOS / 1e9f else MAX_STEP)
 
   /**
    * From the frame at [nanos], how long until the next ambient step. Every ambient clock steps on the same beat of the frame clock, so several

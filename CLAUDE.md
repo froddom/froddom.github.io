@@ -69,7 +69,7 @@ browser-testing rules and the recent sessions. When it grows past ~30k, move the
   the waystone menu (Deepdelve Travel at (958, 599)). Clicking a `state().npcs` entry's screen coords walks to it and uses it.
 - **Mobile check** (Sessions 72, 76, 77, 81, 82): `node tools/test_mobile_web.mjs [folder]`, run from a dir with `playwright-core`, serves `docs/` and plays Respec, the Pack, the stash, the merchant, the forge, the Bestiary and the drawer's tabs in both editions at 360 × 800 and
   1280 × 720 (run `EDITION=js` and `EDITION=wasm` side by side; `ONLY=forge` picks one).
-- **Vision editor check**: `node tools/test_vision_editor.mjs [out dir]`, half a minute. **Frame times** (Session 112): `node tools/bench_mobile_web.mjs [folder]` with nothing else running; `node tools/test_graphics_quality.mjs [folder]`.
+- **Vision editor check**: `node tools/test_vision_editor.mjs [out dir]`, half a minute. **Frame times** (Sessions 112, 114): `node tools/bench_mobile_web.mjs [folder]` with nothing else running; `node tools/test_graphics_quality.mjs [folder]`.
 - Compose draws into a canvas inside a shadow root under `#froddom` (`document.querySelector('#froddom canvas')` is null); copy it to a 2D canvas
   inside rAF for exact frames. Mobile: `newContext({viewport 844x390, deviceScaleFactor 3, isMobile, hasTouch})`. Keyboard input switches the HUD
   to desktop controls, so screenshot the touch HUD first. Headless SwiftShader runs ~40–60 fps.
@@ -274,9 +274,12 @@ tests and the web builds in one Gradle call**.)*
 *(Session 112, the web edition on phones (`devicePixelRatio` capped in `index.html`, Graphics Quality) and L3 as Hero & Bag. Still in force: anything in the HUD that reads `frameTick` needs its own layer and a
 `derivedStateOf`; hand a HUD panel `hud.steady(...)`; what stands on the ground goes into `Bodies.add(y) { }`; the ratio is read once, so a change waits for a reload; leave the sprites' size.)*
 
-## Session 113: the Threefold Crown builds
-- Four more Build Suggestions, one a class (`*_threefold_crown`): a Keystone of each outer pair, so all three Jewel Sockets open. 16 in `BuildGuides.ALL`, `BuildPreset.ALL` and `Playstyles.ALL`, in the same order. No balance changed;
-  the committed balance report (v1.13) shows all 16: at Tier 15 the four win more than their classes' older builds, most of all on crafted Rare Visions. It doesn't count the runes worn.
-- A test that plays `BuildPreset.ALL` grows with every build: `everyBuildIsWrittenUpInFull` took 46 s and `normalPacksAreStillFights` 53 s of their 180 s (full suite, 18 cores), so their timeouts stayed.
-- `ONLY=crown node tools/test_guides.mjs [folder]` finds, reads and takes each of the four. Version 1.13.
-- Right after the whole test suite, `publishWebToDocs` can hang with the Kotlin daemon's 2 GB full (`jstat -gcutil`); with `-Pkotlin.daemon.jvmargs=-Xmx4g` it took under 5 minutes.
+*(Session 113, the Threefold Crown builds: 16 in `BuildGuides.ALL`, `BuildPreset.ALL` and `Playstyles.ALL`, in the same order. Still in force: a test that plays `BuildPreset.ALL` grows with every build; if `publishWebToDocs` hangs after
+the test suite (daemon's 2 GB full), add `-Pkotlin.daemon.jvmargs=-Xmx4g`.)*
+
+## Session 114: phones' browsers, by the draw call (`Session114Test`)
+- A phone's graphics card minds passes, draw calls and uploads more than pixels: `GL=1 node tools/bench_mobile_web.mjs` counts them. Under `GraphicsQuality.light` (Performance, or Auto on a touch screen) a frame is ONE pass: **no `alpha` on a
+  `graphicsLayer` that is always in the HUD** (`ModulateAlpha` does nothing on the web); `index.html` hides multisampling from Skia.
+- `ui/Thrift.kt`: glows and shadows as small pictures, trees' shadows first, half the motes; Android and High draw as ever. A picture still painted on is uploaded every frame: `settle()` a copy.
+- Phones' pixel ratio 1.35 (Auto) / 1 (Performance). One step a frame (`FramePacing.step`, at most 0.05 s).
+- Show FPS (`fps:on`, `ui/FrameMeter.kt`, `state().meter`): the graphics card's own time isn't in `draw`. Version 1.14.
