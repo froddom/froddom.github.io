@@ -160,7 +160,7 @@ const merchant = (phone, edition) => async g => {
 const forge = (phone, edition) => async g => {
   const { p, check, state, tap } = g, name = `forge-${edition}-${phone ? 360 : 1280}`, hero = async () => (await state()).hero, web = async () => (await state()).web;
   await visit(g, 'BLACKSMITH'); await shot(p, name);
-  const at = phone ? { tabs: [[53, 78], [137, 78], [221, 78], [305, 78]], first: [40, 195], last: [320, 310], work: [180, 768], close: [326, 36] }
+  const at = phone ? { tabs: [[53, 78], [137, 78], [221, 78], [305, 78]], first: [40, 206], last: [320, 287], work: [180, 768], close: [326, 36] }
     : { tabs: [[1001, 115], [1168, 115], [1001, 161], [1168, 161]], first: [72, 302], last: [527, 575], work: [1085, 674], close: [1232, 49] };
   await tap(...at.tabs[0]); await shot(p, name + '-anvil');
   await tap(...at.last); await shot(p, name + '-picked');
